@@ -167,10 +167,19 @@ async function readFormData(request: Request, max: number): Promise<FormData> {
   }
 }
 
+/**
+ * The most parts a multipart body may have. The widest request (`POST /ai-tasks`) sends six, each once; a body of
+ * thousands of tiny parts only costs work.
+ */
+const MAX_MULTIPART_PARTS = 32;
+
+/** Entries by key: one value as it is, a repeated key as the list of its values (in linear time). */
 function multiValueObject(entries: Iterable<[string, unknown]>) {
   const grouped = new Map<string, unknown[]>();
   for (const [key, value] of entries) {
-    grouped.set(key, [...(grouped.get(key) ?? []), value]);
+    const values = grouped.get(key);
+    if (values) values.push(value);
+    else grouped.set(key, [value]);
   }
   return Object.fromEntries(
     [...grouped].map(([key, values]) => [
@@ -192,7 +201,17 @@ async function readBody(
       });
     }
     const form = await readFormData(request, endpoint.maxBodyBytes);
-    return multiValueObject(form.entries());
+    const entries: [string, unknown][] = [];
+    for (const entry of form.entries()) {
+      if (entries.length === MAX_MULTIPART_PARTS) {
+        throw new ApiError(
+          "invalid_request",
+          `A multipart body has at most ${MAX_MULTIPART_PARTS} parts`,
+        );
+      }
+      entries.push(entry);
+    }
+    return multiValueObject(entries);
   }
   if (!JSON_CONTENT_TYPE.test(contentType)) {
     throw new ApiError("invalid_request", "Expected application/json", {
@@ -254,9 +273,23 @@ async function parseInput(
   return { params, query, body };
 }
 
+/**
+ * One source's issues as `{formErrors, fieldErrors}`, plus `unknownKeys` (only when there are any): the top-level keys a
+ * strict schema does not know, by name, so a client can tell "this server does not know the field" (an older server)
+ * without reading Zod's message text. Unknown keys inside a field stay that field's error.
+ */
 function flatten(error: z.ZodError) {
   const { formErrors, fieldErrors } = z.flattenError(error);
-  return { formErrors, fieldErrors };
+  const unknownKeys = error.issues.flatMap((issue) =>
+    issue.code === "unrecognized_keys" && issue.path.length === 0
+      ? issue.keys
+      : [],
+  );
+  return {
+    formErrors,
+    fieldErrors,
+    ...(unknownKeys.length > 0 ? { unknownKeys } : {}),
+  };
 }
 
 /**

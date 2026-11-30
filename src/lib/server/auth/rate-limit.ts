@@ -213,7 +213,7 @@ export const previewRequestLimiter = new RequestRateLimiter(
 );
 
 /** Spreadsheet imports per user: each one can keep the parse worker busy for seconds. */
-export const COST_IMPORTS_PER_MINUTE = 30;
+export const COST_IMPORTS_PER_MINUTE = 20;
 export const costImportLimiter = new RequestRateLimiter(
   COST_IMPORTS_PER_MINUTE,
   60_000,

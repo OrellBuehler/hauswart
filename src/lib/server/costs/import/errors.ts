@@ -1,8 +1,8 @@
 import type { CostImportErrorCode } from "../../../api/enums";
 
 /*
- * Imports stay relative here and in every module the parse worker loads: the worker is bundled on its own for the
- * production build (scripts/build-import-worker.ts), outside the SvelteKit module graph.
+ * Imports stay relative here and in every module the parser process loads: it is bundled on its own for the production
+ * build (scripts/build-import-parser.ts), outside the SvelteKit module graph.
  */
 
 /** Why a file or an import request was refused; `bind` turns it into a 400/413/415/503 with `details.code`. */

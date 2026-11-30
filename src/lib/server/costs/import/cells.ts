@@ -57,27 +57,41 @@ export function minorOfFine(fine: number): number {
   return out === 0 ? 0 : out;
 }
 
-const CURRENCY_SYMBOLS: Record<string, string> = {
-  "€": "EUR",
-  $: "USD",
-  US$: "USD",
-  "£": "GBP",
-  "¥": "JPY",
-  "FR.": "CHF",
-  FR: "CHF",
-  "SFR.": "CHF",
-  SFR: "CHF",
-};
+/** Text longer than this is never an amount or a date: it is refused before any pattern looks at it. */
+export const MAX_VALUE_CHARS = 64;
 
-function currencyOf(token: string): string | null {
-  const upper = token.toUpperCase();
-  if (/^[A-Z]{3}$/.test(upper)) return upper;
-  return CURRENCY_SYMBOLS[upper] ?? null;
+const CURRENCY_SYMBOLS = new Map<string, string>([
+  ["€", "EUR"],
+  ["$", "USD"],
+  ["US$", "USD"],
+  ["£", "GBP"],
+  ["¥", "JPY"],
+  ["FR.", "CHF"],
+  ["FR", "CHF"],
+  ["SFR.", "CHF"],
+  ["SFR", "CHF"],
+]);
+
+let isoCodes: Set<string> | undefined;
+
+/** Whether a code is an ISO 4217 currency the runtime knows (`Intl.supportedValuesOf`), so `STK` of "12 Stk" is none. */
+export function isCurrencyCode(code: string): boolean {
+  isoCodes ??= new Set(Intl.supportedValuesOf("currency"));
+  return isoCodes.has(code);
 }
 
-/** A currency column's text as an ISO 4217 code: the code itself, or `€`, `$`, `£`, `¥`, `Fr.`; null otherwise. */
+/** A symbol or name first (`SFr` is CHF, not "SFR"), then a real ISO 4217 code; null for anything else. */
+function currencyOf(token: string): string | null {
+  const upper = token.toUpperCase();
+  const symbol = CURRENCY_SYMBOLS.get(upper);
+  if (symbol) return symbol;
+  return /^[A-Z]{3}$/.test(upper) && isCurrencyCode(upper) ? upper : null;
+}
+
+/** A currency column's text as an ISO 4217 code: the code itself, or `€`, `$`, `£`, `¥`, `Fr.`, `SFr`; null otherwise. */
 export function currencyOfText(text: string): string | null {
-  return currencyOf(text.trim());
+  const trimmed = text.trim();
+  return trimmed.length > 8 ? null : currencyOf(trimmed);
 }
 
 export type AmountText =
@@ -102,10 +116,11 @@ export function readAmountText(
   decimalSeparator: "." | "," | null,
 ): AmountText {
   let text = input.trim();
+  if (text.length > MAX_VALUE_CHARS) return { ok: false, ambiguous: false };
   let currency: string | null = null;
   let negative = false;
   let percent = false;
-  if (/^\(.*\)$/.test(text)) {
+  if (text.startsWith("(") && text.endsWith(")")) {
     negative = true;
     text = text.slice(1, -1).trim();
   }
@@ -194,6 +209,7 @@ export function columnDecimalSeparator(
   let dot = 0;
   let comma = 0;
   for (const raw of texts) {
+    if (raw.length > MAX_VALUE_CHARS) continue;
     const text = raw.replace(GROUPING, "");
     const m = /(\d)([.,])(\d+)\D*$/.exec(text);
     if (!m) continue;
@@ -258,47 +274,47 @@ export function serialToDate(serial: number, date1904: boolean): string | null {
   return fromDayNumber(day + (date1904 ? EPOCH_1904 : EPOCH_1900));
 }
 
-const MONTHS: Record<string, number> = {
-  jan: 1,
-  januar: 1,
-  january: 1,
-  jän: 1,
-  jänner: 1,
-  feb: 2,
-  februar: 2,
-  february: 2,
-  mär: 3,
-  märz: 3,
-  maerz: 3,
-  mrz: 3,
-  mar: 3,
-  march: 3,
-  apr: 4,
-  april: 4,
-  mai: 5,
-  may: 5,
-  jun: 6,
-  juni: 6,
-  june: 6,
-  jul: 7,
-  juli: 7,
-  july: 7,
-  aug: 8,
-  august: 8,
-  sep: 9,
-  sept: 9,
-  september: 9,
-  okt: 10,
-  oct: 10,
-  oktober: 10,
-  october: 10,
-  nov: 11,
-  november: 11,
-  dez: 12,
-  dec: 12,
-  dezember: 12,
-  december: 12,
-};
+const MONTHS = new Map<string, number>([
+  ["jan", 1],
+  ["januar", 1],
+  ["january", 1],
+  ["jän", 1],
+  ["jänner", 1],
+  ["feb", 2],
+  ["februar", 2],
+  ["february", 2],
+  ["mär", 3],
+  ["märz", 3],
+  ["maerz", 3],
+  ["mrz", 3],
+  ["mar", 3],
+  ["march", 3],
+  ["apr", 4],
+  ["april", 4],
+  ["mai", 5],
+  ["may", 5],
+  ["jun", 6],
+  ["juni", 6],
+  ["june", 6],
+  ["jul", 7],
+  ["juli", 7],
+  ["july", 7],
+  ["aug", 8],
+  ["august", 8],
+  ["sep", 9],
+  ["sept", 9],
+  ["september", 9],
+  ["okt", 10],
+  ["oct", 10],
+  ["oktober", 10],
+  ["october", 10],
+  ["nov", 11],
+  ["november", 11],
+  ["dez", 12],
+  ["dec", 12],
+  ["dezember", 12],
+  ["december", 12],
+]);
 
 const yearOf = (text: string): number => {
   const n = Number(text);
@@ -353,6 +369,7 @@ export function readTextDate(
   order: CostImportDateOrder | null,
 ): TextDate {
   const text = input.trim().toLowerCase();
+  if (text.length > MAX_VALUE_CHARS) return { kind: "invalid" };
   let m = ISO.exec(text) ?? COMPACT.exec(text);
   if (m) {
     const date = dateOf(Number(m[1]), Number(m[2]), Number(m[3]));
@@ -386,13 +403,15 @@ export function readTextDate(
     return { kind: "ambiguous", dmy, mdy };
   }
   m = DAY_MONTH_NAME.exec(text);
-  if (m && MONTHS[m[2]!] !== undefined) {
-    const date = dateOf(yearOf(m[3]!), MONTHS[m[2]!]!, Number(m[1]));
+  const dayMonth = m ? MONTHS.get(m[2]!) : undefined;
+  if (m && dayMonth !== undefined) {
+    const date = dateOf(yearOf(m[3]!), dayMonth, Number(m[1]));
     return date ? { kind: "date", date } : { kind: "invalid" };
   }
   m = MONTH_NAME_DAY.exec(text);
-  if (m && MONTHS[m[1]!] !== undefined) {
-    const date = dateOf(Number(m[3]), MONTHS[m[1]!]!, Number(m[2]));
+  const monthDay = m ? MONTHS.get(m[1]!) : undefined;
+  if (m && monthDay !== undefined) {
+    const date = dateOf(Number(m[3]), monthDay, Number(m[2]));
     return date ? { kind: "date", date } : { kind: "invalid" };
   }
   return { kind: "invalid" };
@@ -408,6 +427,7 @@ export function columnDateOrder(
   let dmy = 0;
   let mdy = 0;
   for (const raw of texts) {
+    if (raw.length > MAX_VALUE_CHARS) continue;
     const m = SLASHED.exec(raw.trim().toLowerCase());
     if (!m) continue;
     if (Number(m[1]) > 12) dmy++;

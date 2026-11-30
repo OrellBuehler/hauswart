@@ -7,13 +7,13 @@ const people = [
   { id: "u3", name: "Carl" },
 ];
 const half = [
-  { userId: "u1", shareBps: 5000 },
-  { userId: "u2", shareBps: 5000 },
+  { userId: "u1", shareBps: 5000, shareMinor: null },
+  { userId: "u2", shareBps: 5000, shareMinor: null },
 ];
 const thirds = [
-  { userId: "u1", shareBps: 3334 },
-  { userId: "u2", shareBps: 3333 },
-  { userId: "u3", shareBps: 3333 },
+  { userId: "u1", shareBps: 3334, shareMinor: null },
+  { userId: "u2", shareBps: 3333, shareMinor: null },
+  { userId: "u3", shareBps: 3333, shareMinor: null },
 ];
 
 const balances = (ledger: ReturnType<typeof newLedger>) =>

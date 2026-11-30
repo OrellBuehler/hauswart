@@ -8,6 +8,7 @@ import type {
 } from "#lib/api/enums.ts";
 import {
   COST_IMPORT_HEADER_SCAN_ROWS,
+  COST_IMPORT_MAX_ENTRIES,
   COST_IMPORT_MAX_ISSUES,
   COST_IMPORT_MAX_ROWS,
   COST_IMPORT_MAX_UNMATCHED,
@@ -17,7 +18,10 @@ import {
   type CostImportRow,
 } from "#lib/api/schemas/cost-import.ts";
 import { MAX_COST_TAGS } from "#lib/api/schemas/cost-tags.ts";
+import type { CreateCostRequest } from "#lib/api/schemas/costs.ts";
+import type { CreateSettlementRequest } from "#lib/api/schemas/settlements.ts";
 import { nameKey } from "#lib/costs/names.ts";
+import { compareIds } from "#lib/money.ts";
 import {
   assets,
   costBooks,
@@ -32,14 +36,15 @@ import {
 import { getHousehold } from "#lib/server/household/household.ts";
 import type { ServiceContext } from "#lib/server/service.ts";
 import { defaultCostBook } from "../books";
-import { findCostsByKeys, insertCost, sameCostRequest } from "../costs";
-import { recordSettlement } from "../settlements";
+import { findCostsByKeys, sameCostRequest } from "../costs";
+import { insertCostsInBulk, insertSettlementsInBulk } from "./bulk";
 import { createCostTag } from "../tags";
 import {
   columnDateOrder,
   columnDecimalSeparator,
   dateOfCell,
   hasValue,
+  readAmountText,
   textOfCell,
 } from "./cells";
 import { CostImportError } from "./errors";
@@ -57,7 +62,7 @@ import {
   type PersonsMapping,
 } from "./headers";
 import { interpretRow, type BookInfo, type RowPlan } from "./rows";
-import { parseInWorker } from "./runner";
+import { parseIsolated } from "./runner";
 
 type Ctx = ServiceContext;
 
@@ -120,6 +125,11 @@ function sampleText(cell: Cell, date1904: boolean): string | null {
   return text === null ? null : text.slice(0, 60);
 }
 
+/** Whether a text reads as an amount, without any pattern running over long text. */
+function looksLikeAmount(text: string): boolean {
+  return readAmountText(text, ".").ok || readAmountText(text, ",").ok;
+}
+
 function columnKind(
   cells: readonly Cell[],
   date1904: boolean,
@@ -142,13 +152,7 @@ function columnKind(
       dateOfCell(cell, { date1904, order: "dmy", today })?.ok
     ) {
       dates++;
-    } else if (
-      typeof cell === "string" &&
-      /^[\s(+\-−]*[A-Za-z€$£¥.]*\s*[\d'’., ]+\s*[A-Za-z€$£¥.%]*\)?-?$/.test(
-        cell.trim(),
-      ) &&
-      /\d/.test(cell)
-    ) {
+    } else if (typeof cell === "string" && looksLikeAmount(cell)) {
       numbers++;
     } else texts++;
   }
@@ -162,7 +166,7 @@ function columnKind(
 
 function countList(map: Map<string, { text: string; count: number }>) {
   return [...map.values()]
-    .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text))
+    .sort((a, b) => b.count - a.count || compareIds(a.text, b.text))
     .slice(0, COST_IMPORT_MAX_UNMATCHED);
 }
 
@@ -204,7 +208,7 @@ function loadHousehold(ctx: Ctx): Household {
     })
     .from(users)
     .all()
-    .sort((a, b) => a.id.localeCompare(b.id));
+    .sort((a, b) => compareIds(a.id, b.id));
   const books = ctx.db
     .select()
     .from(costBooks)
@@ -332,7 +336,7 @@ function chunks<T>(list: readonly T[], size = 500): T[][] {
 }
 
 /**
- * `POST /costs/import`: reads a spreadsheet (xlsx, xls or CSV) in the parse worker, proposes a mapping or applies the
+ * `POST /costs/import`: reads a spreadsheet (xlsx, xls or CSV) in a parser process of its own, proposes a mapping or applies the
  * request's, and answers what would be booked row by row. With `dryRun: false` it books every row that is to be booked in
  * one transaction (entries through `recordCost`, payments through `recordSettlement`, new tags first), all or nothing,
  * and refuses while rows have errors unless `skipInvalid`. Each entry and payment carries an idempotency key made of the
@@ -346,9 +350,9 @@ export async function importCosts(
 ): Promise<CostImportResult> {
   const { bytes, options, today } = input;
   const fileSha = createHash("sha256").update(bytes).digest("hex");
-  const parsed = await parseInWorker(
+  const { file: parsed } = await parseIsolated(
     { bytes, sheet: options.sheet },
-    opts.timeoutMs,
+    { timeoutMs: opts.timeoutMs },
   );
   return buildImport(ctx, parsed, {
     fileSha,
@@ -764,6 +768,17 @@ export function buildImport(
     }
   }
 
+  const entryCount = decisions.reduce(
+    (acc, d) => acc + (d.action === "entry" ? d.insert.length : 0),
+    0,
+  );
+  if (entryCount > COST_IMPORT_MAX_ENTRIES) {
+    throw new CostImportError(
+      "too_large",
+      { limit: "costs", max: COST_IMPORT_MAX_ENTRIES, entries: entryCount },
+      "The import would book too many cost entries at once",
+    );
+  }
   const invalid = decisions.filter((d) => d.skipReason === "invalid");
   const toBook = decisions.filter((d) => d.action !== "skip");
   if (!options.dryRun && invalid.length > 0 && !options.skipInvalid) {
@@ -965,7 +980,7 @@ export function buildImport(
       warnings: decisions.filter((d) => d.plan.warnings.length > 0).length,
     },
     totals: [...totals.values()].sort((a, b) =>
-      a.currency.localeCompare(b.currency),
+      compareIds(a.currency, b.currency),
     ),
     unmatched: {
       categories: countList(unmatchedCategories),
@@ -978,10 +993,10 @@ export function buildImport(
 }
 
 /**
- * Books the rows in one transaction: new tags, then each row's entries and payment in sheet order. Any failure rolls
- * everything back. The keys were looked up just before in the same synchronous run (no other request can book in
- * between), so entries go through `insertCost`, which skips `recordCost`'s second lookup and the read-back; the unique
- * index on (person, key) still refuses a key twice.
+ * Books the rows in one transaction: new tags, then every entry and every payment, in sheet order, through the bulk path
+ * (`bulk.ts`), which books exactly what `insertCost` and `createSettlement` book. Any failure rolls everything back. The
+ * keys were looked up just before in the same synchronous run, so no other request can have booked one of them since;
+ * the unique index on (person, key) still refuses a key twice.
  */
 function book(
   ctx: Ctx,
@@ -1001,22 +1016,20 @@ function book(
       );
       tagsCreated++;
     }
-    let entries = 0;
-    let payments = 0;
+    const costs: CreateCostRequest[] = [];
+    const payments: CreateSettlementRequest[] = [];
     for (const d of rows) {
       if (d.action === "payment" && d.plan.payment) {
-        if (!recordSettlement(inner, d.plan.payment.request, userId).replayed)
-          payments++;
+        payments.push(d.plan.payment.request);
         continue;
       }
       const ids = d.plan.tags.map((t) => tagIds.get(nameKey(t)) as string);
       for (const e of d.insert) {
-        const request =
-          ids.length > 0 ? { ...e.request, tagIds: ids } : e.request;
-        insertCost(inner, request, userId);
-        entries++;
+        costs.push(ids.length > 0 ? { ...e.request, tagIds: ids } : e.request);
       }
     }
-    return { entries, payments, tagsCreated };
+    const entries = insertCostsInBulk(inner, costs, userId).length;
+    const recorded = insertSettlementsInBulk(inner, payments, userId).length;
+    return { entries, payments: recorded, tagsCreated };
   });
 }

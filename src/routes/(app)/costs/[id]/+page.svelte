@@ -30,8 +30,8 @@
     categoryIcons,
     categoryLabels,
     deductibleLabels,
+    entrySplitLabel,
     sourceLabels,
-    splitModeLabels,
   } from "#lib/costs/labels.ts";
   import { formatDateTime, formatDay, formatPercent } from "#lib/format.ts";
   import { formatMoney } from "#lib/format-money.ts";
@@ -383,7 +383,7 @@
         <Card.Header>
           <Card.Title class="text-base">{m.cost_shares_title()}</Card.Title>
           <Card.Description>
-            {splitModeLabels[cost.splitMode]()}
+            {entrySplitLabel(cost)}
           </Card.Description>
         </Card.Header>
         <Card.Content>

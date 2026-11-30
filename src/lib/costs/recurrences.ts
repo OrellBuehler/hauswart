@@ -297,18 +297,34 @@ export type RuleDraft = {
 };
 
 /** What the form of a recurring cost edits: the fields of an entry's form that a template has, and the rule. */
+/** A recurring cost's split is typed in percent only (the server takes no exact amounts for it). */
 export type RecurrenceDraft = Omit<
   CostDraft,
-  "date" | "defectId" | "serviceLogId" | "financeSuggestionId"
+  | "date"
+  | "defectId"
+  | "serviceLogId"
+  | "financeSuggestionId"
+  | "customSplitBy"
+  | "shareAmounts"
+  | "sharesTypedIn"
 > &
   RuleDraft;
 
 export function newRecurrenceDraft(
   defaults: NewDraftDefaults,
 ): RecurrenceDraft {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the fields a template does not have
-  const { date, defectId, serviceLogId, financeSuggestionId, ...template } =
-    newDraft(defaults);
+  const {
+    /* eslint-disable @typescript-eslint/no-unused-vars -- the fields a template does not have */
+    date,
+    defectId,
+    serviceLogId,
+    financeSuggestionId,
+    customSplitBy,
+    shareAmounts,
+    sharesTypedIn,
+    /* eslint-enable @typescript-eslint/no-unused-vars */
+    ...template
+  } = newDraft(defaults);
   return {
     ...template,
     frequency: "monthly",

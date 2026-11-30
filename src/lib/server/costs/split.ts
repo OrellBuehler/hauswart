@@ -1,19 +1,29 @@
 import { asc } from "drizzle-orm";
 import type { CostCustomSplitBy, CostSplitMode } from "#lib/api/enums.ts";
 import { SHARE_BPS_TOTAL } from "#lib/api/schemas/costs.ts";
-import { allocate, minor } from "#lib/money.ts";
+import { allocate, compareIds, minor } from "#lib/money.ts";
 import { costEntryShares, users } from "#lib/server/db.ts";
 import { invalidField, type ServiceContext } from "#lib/server/service.ts";
 
+/** The order of people wherever money is divided (defined in `money.ts` so client code can use it too). */
+export { compareIds };
+
+/**
+ * A frozen share as it is stored and read. `shareMinor` is required, null included, so a reader cannot leave it out by
+ * accident: rows selected without it (`shareColumns`) do not fit, and every split by basis points says null outright.
+ */
 export interface Share {
   userId: string;
   shareBps: number;
   /**
    * The person's exact part of a custom split entered as amounts: a positive magnitude in minor units of the entry's
-   * currency. Null (or left out) for every other split, and once the amount of the entry changed.
+   * currency. Null for every other split, and once the amount of the entry changed.
    */
-  shareMinor?: number | null;
+  shareMinor: number | null;
 }
+
+/** A share in basis points as a request names it (`shares`). */
+export type BpsShare = Pick<Share, "userId" | "shareBps">;
 
 /** A person's part of an entry: the share and what of the amount it comes to, signed like the entry. */
 export interface SharePart {
@@ -46,7 +56,7 @@ export function sharesFor(
   people: readonly Person[],
 ): Share[] {
   if (mode === "none" || people.length === 0) return [];
-  const sorted = [...people].sort((a, b) => a.id.localeCompare(b.id));
+  const sorted = [...people].sort((a, b) => compareIds(a.id, b.id));
   const weights =
     mode === "equal"
       ? sorted.map(() => 1)
@@ -54,19 +64,30 @@ export function sharesFor(
   const effective = weights.some((w) => w > 0) ? weights : sorted.map(() => 1);
   const bps = allocate(minor(SHARE_BPS_TOTAL), effective);
   return sorted
-    .map((p, i) => ({ userId: p.id, shareBps: bps[i] as number }))
+    .map((p, i) => ({
+      userId: p.id,
+      shareBps: bps[i] as number,
+      shareMinor: null,
+    }))
     .filter((s) => s.shareBps > 0);
 }
 
 /**
- * Whether the stored amounts of these shares are the parts of `amountMinor`: every share has one and together they make
- * its absolute value. Amounts that do not add up (which the writers never leave behind) are not taken for parts.
+ * Whether the stored amounts of these shares are the parts of `amountMinor`: every share has a positive whole one and
+ * together they make its absolute value. Anything else (amounts that do not add up, a zero or negative one; the writers
+ * leave neither behind) is not taken for parts.
  */
 function exactParts(amountMinor: number, shares: readonly Share[]): boolean {
   if (shares.length === 0) return false;
   let sum = 0;
   for (const s of shares) {
-    if (s.shareMinor === null || s.shareMinor === undefined) return false;
+    if (
+      s.shareMinor === null ||
+      !Number.isSafeInteger(s.shareMinor) ||
+      s.shareMinor <= 0
+    ) {
+      return false;
+    }
     sum += s.shareMinor;
   }
   return sum === Math.abs(amountMinor);
@@ -84,7 +105,7 @@ export function amountsFor(
   shares: readonly Share[],
 ): SharePart[] {
   if (shares.length === 0) return [];
-  const sorted = [...shares].sort((a, b) => a.userId.localeCompare(b.userId));
+  const sorted = [...shares].sort((a, b) => compareIds(a.userId, b.userId));
   if (exactParts(amountMinor, sorted)) {
     const sign = amountMinor < 0 ? -1 : 1;
     return sorted.map((s) => ({
@@ -124,14 +145,14 @@ export const shareColumns = {
   shareMinor: costEntryShares.shareMinor,
 };
 
-/** Share rows grouped by their entry. */
+/** Share rows (selected with `shareColumns`) grouped by their entry. */
 export function sharesByEntry(
   rows: readonly (Share & { entryId: string })[],
 ): Map<string, Share[]> {
   const out = new Map<string, Share[]>();
   for (const { entryId, userId, shareBps, shareMinor } of rows) {
     const list = out.get(entryId);
-    const share = { userId, shareBps, shareMinor: shareMinor ?? null };
+    const share = { userId, shareBps, shareMinor };
     if (list) list.push(share);
     else out.set(entryId, [share]);
   }
@@ -149,7 +170,7 @@ export function listPeople(ctx: Pick<ServiceContext, "db">): Person[] {
 /** Checks explicit shares: known people, each once, adding up to 100%. */
 export function validateCustomShares(
   ctx: Pick<ServiceContext, "db">,
-  shares: readonly Share[],
+  shares: readonly BpsShare[],
 ): Share[] {
   const known = new Set(listPeople(ctx).map((p) => p.id));
   const seen = new Set<string>();
@@ -170,37 +191,47 @@ export function validateCustomShares(
     );
   }
   return [...shares]
-    .sort((a, b) => a.userId.localeCompare(b.userId))
-    .map((s) => ({ userId: s.userId, shareBps: s.shareBps }));
+    .sort((a, b) => compareIds(a.userId, b.userId))
+    .map((s) => ({ userId: s.userId, shareBps: s.shareBps, shareMinor: null }));
 }
 
 /**
  * The basis points that stand for exact parts, so everything that reads only basis points (older clients, an entry whose
- * amounts were dropped) keeps working: the largest-remainder split of 10000 by the amounts, people in user id order and
- * ties to the earlier id, with **at least 1 for everybody who bears something**. A part too small for a basis point (one
- * cent of a million) takes it from the largest share (the earlier id on a tie), so the shares still add up to 10000 and
- * every row keeps a share of at least 1, as everywhere else.
+ * amounts were dropped) keeps working. People are taken in user id order (`compareIds`). Nobody is reserved at first;
+ * then, round by round: the 10000 basis points less one for every reserved person are split among the people who are
+ * not reserved by their amounts (largest remainder: each gets the whole part of their quota, the points left over go one
+ * each to the largest fractional remainders, the earlier id first on a tie). If nobody of them got 0 that is the result,
+ * and every reserved person gets exactly 1; otherwise everybody who got 0 is reserved too and the round is done again.
+ *
+ * So the shares add up to 10000, **everybody who bears something gets at least 1** (one cent of a million still shows),
+ * a larger amount never gets fewer basis points than a smaller one (equal amounts may differ by 1, the earlier id taking
+ * it), and where nobody would get 0 it is exactly the plain largest-remainder split. A reserved point is not taken from
+ * the largest share, which could put it below the next one ([500001, 499998, 1] gave [4999, 5000, 1]; now [5000, 4999,
+ * 1]), and reserved people take no part in the next round, which could otherwise give them a second point. A round can
+ * leave somebody at 0 who had a point before (a smaller total moves remainders: [23691, 1, 1] needs three rounds), so it
+ * repeats; at most one round per person.
  */
 export function sharesFromAmounts(amounts: readonly ShareAmount[]): Share[] {
-  const sorted = [...amounts].sort((a, b) => a.userId.localeCompare(b.userId));
-  const bps = allocate(
-    minor(SHARE_BPS_TOTAL),
-    sorted.map((a) => a.amountMinor),
-  ).map(Number);
-  for (let i = 0; i < bps.length; i++) {
-    if (bps[i] !== 0) continue;
-    let largest = 0;
-    for (let j = 1; j < bps.length; j++) {
-      if ((bps[j] as number) > (bps[largest] as number)) largest = j;
+  if (amounts.length === 0) return [];
+  const sorted = [...amounts].sort((a, b) => compareIds(a.userId, b.userId));
+  const reserved = sorted.map(() => false);
+  for (;;) {
+    const open = sorted.flatMap((_, i) => (reserved[i] ? [] : [i]));
+    const points = allocate(
+      minor(SHARE_BPS_TOTAL - (sorted.length - open.length)),
+      open.map((i) => (sorted[i] as ShareAmount).amountMinor),
+    );
+    const empty = open.filter((_, j) => points[j] === 0);
+    if (empty.length === 0) {
+      const bps = new Map(open.map((i, j) => [i, points[j] as number]));
+      return sorted.map((a, i) => ({
+        userId: a.userId,
+        shareBps: bps.get(i) ?? 1,
+        shareMinor: a.amountMinor,
+      }));
     }
-    bps[largest] = (bps[largest] as number) - 1;
-    bps[i] = 1;
+    for (const i of empty) reserved[i] = true;
   }
-  return sorted.map((a, i) => ({
-    userId: a.userId,
-    shareBps: bps[i] as number,
-    shareMinor: a.amountMinor,
-  }));
 }
 
 /**

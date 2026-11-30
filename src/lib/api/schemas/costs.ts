@@ -77,7 +77,9 @@ export const costShareSchema = z
     userName: z.string().nullable(),
     /**
      * The share in basis points; the shares of an entry add up to 10000. For a split entered as amounts it is derived
-     * from them (largest remainder, at least 1 for everybody who bears something), so it is a rounded view of the part.
+     * from them (largest remainder, at least 1 for everybody who bears something, a larger amount never fewer points),
+     * so it is a rounded view of the part. Sending these back as `shares` is accepted, but it is a split in percent like
+     * any other: it replaces the exact amounts.
      */
     shareBps: z.number().int(),
     /**
@@ -281,7 +283,8 @@ export type CreateCostRequest = z.output<typeof createCostRequestSchema>;
  * was entered as amounts. Changing only the amount keeps the frozen shares: a split entered as amounts no longer adds
  * up then, so its amounts are dropped and the entry is split by the frozen `shareBps` (`customSplitBy` reads `percent`)
  * unless the same request sends new `shareAmounts`; sending the same amount again, or the same amount with the other
- * sign, keeps them.
+ * sign, keeps them. So does a change of `currency` alone: the amounts are minor units like `amountMinor` and still add
+ * up; a currency change with another `amountMinor` drops them like any change of the amount.
  * `bookId` moves the entry to another book that is not archived. `tagIds` replaces the entry's tags (an empty list removes them all).
  * `financeSuggestionId` ties the entry to one of the caller's own pending cost suggestions from the finance app, as when
  * booking (checked against the amount and currency the entry has after the change); 409 for an entry that is tied to a

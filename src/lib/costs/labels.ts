@@ -23,6 +23,7 @@ import WrenchIcon from "@lucide/svelte/icons/wrench";
 import ZapIcon from "@lucide/svelte/icons/zap";
 import type {
   CostCategory,
+  CostCustomSplitBy,
   CostDeductible,
   CostSource,
   CostSplitMode,
@@ -84,6 +85,16 @@ export const splitModeLabels: Record<CostSplitMode, () => string> = {
   custom: () => m.cost_split_custom(),
   none: () => m.cost_split_none(),
 };
+
+/** The split of an entry by name: a custom split entered as amounts says so ("Individuell nach Betrag"). */
+export function entrySplitLabel(entry: {
+  splitMode: CostSplitMode;
+  customSplitBy?: CostCustomSplitBy | null | undefined;
+}): string {
+  return entry.splitMode === "custom" && entry.customSplitBy === "amount"
+    ? m.cost_split_custom_amount()
+    : splitModeLabels[entry.splitMode]();
+}
 
 export const splitModeHints: Record<CostSplitMode, () => string> = {
   ownership: () => m.cost_split_ownership_hint(),

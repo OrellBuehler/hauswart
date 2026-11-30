@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import { describe, expect, it } from "vitest";
 import {
+  compoundFile,
   csvBytes,
   partsOf,
   xlsBytes,
@@ -8,7 +9,7 @@ import {
   zipOf,
 } from "#lib/testing/fixtures/spreadsheets.ts";
 import { checkCfb } from "./cfb";
-import { keepsPart, prepareZip, sniff } from "./container";
+import { prepareZip, sniff } from "./container";
 import { CostImportError } from "./errors";
 import { parseFile } from "./parse";
 import { readWorkbook } from "./workbook";
@@ -119,77 +120,86 @@ describe("xlsx archives", () => {
     ]);
   });
 
-  it("drops media, embedded objects, macros and drawings unread, and SheetJS tolerates the gaps", () => {
-    const parts = partsOf(xlsxBytes(sheet));
+  it("hands SheetJS a package of its own: the cells, the shared strings, the number formats, and nothing else", () => {
+    const parts = partsOf(
+      xlsxBytes(
+        [
+          { name: "Kosten & mehr", rows: sheet[0]!.rows },
+          { name: "Alt", hidden: true, rows: [["x"]] },
+        ],
+        { sharedStrings: true, date1904: true },
+      ),
+    );
     const enc = (s: string) => new TextEncoder().encode(s);
     const sheetXml = new TextDecoder()
       .decode(parts["xl/worksheets/sheet1.xml"])
       .replace(
         "</worksheet>",
-        '<drawing r:id="rId9"/><legacyDrawing r:id="rId8"/></worksheet>',
+        '<mergeCells count="1"><mergeCell ref="A1:XFD1048576"/></mergeCells><hyperlinks><hyperlink ref="A1:XFD1048576" location="x"/></hyperlinks><drawing r:id="rId9"/><legacyDrawing r:id="rId8"/></worksheet>',
+      );
+    const workbookXml = new TextDecoder()
+      .decode(parts["xl/workbook.xml"])
+      .replace(
+        "</workbook>",
+        '<definedNames><definedName name="x">Kosten!$A$1:$XFD$1048576</definedName></definedNames></workbook>',
       );
     const withExtras = zipOf({
       ...parts,
+      "xl/workbook.xml": enc(workbookXml),
       "xl/worksheets/sheet1.xml": enc(sheetXml),
       "xl/worksheets/_rels/sheet1.xml.rels": enc(
-        '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/><Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>',
+        '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>',
       ),
       "xl/drawings/drawing1.xml": enc("<xdr:wsDr/>"),
-      "xl/drawings/vmlDrawing1.vml": enc("<xml/>"),
       "xl/media/image1.png": new Uint8Array(4096).fill(7),
       "xl/embeddings/oleObject1.bin": new Uint8Array(2048).fill(3),
       "xl/vbaProject.bin": new Uint8Array(1024).fill(1),
+      "META-INF/manifest.xml": enc("<manifest/>"),
+      "content.xml": enc("<office:document-content/>"),
       "docProps/thumbnail.jpeg": new Uint8Array(512).fill(9),
     });
     const repacked = prepareZip(withExtras);
-    const names = [...methodsOf(repacked).keys()];
-    expect(names).toContain("xl/workbook.xml");
-    expect(names).toContain("xl/worksheets/sheet1.xml");
-    for (const dropped of [
-      "xl/media/image1.png",
-      "xl/embeddings/oleObject1.bin",
-      "xl/vbaProject.bin",
-      "xl/drawings/drawing1.xml",
-      "xl/drawings/vmlDrawing1.vml",
-      "docProps/thumbnail.jpeg",
-    ]) {
-      expect(names).not.toContain(dropped);
-    }
-    expect(readWorkbook(repacked, "xlsx").rows[1]!.cells).toEqual([
-      "2024-03-15",
-      "Brot",
-      4.5,
+    expect([...methodsOf(repacked).keys()].sort()).toEqual([
+      "[Content_Types].xml",
+      "_rels/.rels",
+      "xl/_rels/workbook.xml.rels",
+      "xl/sharedStrings.xml",
+      "xl/styles.xml",
+      "xl/workbook.xml",
+      "xl/worksheets/sheet1.xml",
+      "xl/worksheets/sheet2.xml",
     ]);
-  });
-
-  it.each([
-    ["xl/workbook.xml", true],
-    ["xl/worksheets/sheet1.xml", true],
-    ["xl/_rels/workbook.xml.rels", true],
-    ["[Content_Types].xml", true],
-    ["xl/media/image1.png", false],
-    ["xl/drawings/drawing1.xml", false],
-    ["xl/vbaProject.bin", false],
-    ["XL/MEDIA/a.xml", false],
-    ["docProps/app.xml", false],
-  ])("keepsPart(%s) is %s", (name, kept) => {
-    expect(keepsPart(name)).toBe(kept);
+    const rebuilt = partsOf(repacked);
+    const text = (name: string) => new TextDecoder().decode(rebuilt[name]);
+    expect(text("xl/worksheets/sheet1.xml")).not.toMatch(
+      /hyperlink|mergeCell|drawing/,
+    );
+    expect(text("xl/workbook.xml")).not.toContain("definedName");
+    const parsed = readWorkbook(repacked, "xlsx");
+    expect(parsed).toMatchObject({
+      date1904: true,
+      sheets: [
+        { name: "Kosten & mehr", hidden: false, rows: 2 },
+        { name: "Alt", hidden: true, rows: 1 },
+      ],
+    });
+    expect(parsed.rows[1]!.cells).toEqual(["2024-03-15", "Brot", 4.5]);
   });
 
   it("refuses a part that inflates beyond what it declares (a zip bomb with a small declared size)", () => {
+    const parts = partsOf(xlsxBytes(sheet));
     const bomb = zipOf({
-      ...partsOf(xlsxBytes(sheet)),
-      "xl/worksheets/sheet2.xml": new Uint8Array(10 * 1024 * 1024),
+      ...parts,
+      "xl/worksheets/sheet1.xml": `<worksheet>${" ".repeat(10 * 1024 * 1024)}</worksheet>`,
     });
-    const at = centralOf(bomb, "xl/worksheets/sheet2.xml");
-    setU32(bomb, at + 24, 1000);
+    setU32(bomb, centralOf(bomb, "xl/worksheets/sheet1.xml") + 24, 1000);
     expect(refusal(() => prepareZip(bomb)).code).toBe("unreadable");
   });
 
-  it("refuses a part that declares more than 24 MiB, or parts that declare more than 32 MiB together, without unpacking them", () => {
+  it("refuses a part that declares more than 16 MiB, or parts that declare more than 20 MiB together, without unpacking them", () => {
     const huge = zipOf({
       ...partsOf(xlsxBytes(sheet)),
-      "xl/sharedStrings2.xml": new Uint8Array(25 * 1024 * 1024),
+      "xl/worksheets/sheet1.xml": `<worksheet>${" ".repeat(17 * 1024 * 1024)}</worksheet>`,
     });
     expect(refusal(() => prepareZip(huge))).toEqual({
       code: "too_large",
@@ -202,15 +212,41 @@ describe("xlsx archives", () => {
       0xfffffffe,
     );
     expect(refusal(() => prepareZip(declared)).code).toBe("too_large");
+    const two = partsOf(
+      xlsxBytes([sheet[0]!, { name: "Zwei", rows: [["x"]] }]),
+    );
+    const eleven = `<worksheet>${" ".repeat(11 * 1024 * 1024)}</worksheet>`;
     const together = zipOf({
-      ...partsOf(xlsxBytes(sheet)),
-      "xl/a.xml": new Uint8Array(17 * 1024 * 1024),
-      "xl/b.xml": new Uint8Array(17 * 1024 * 1024),
+      ...two,
+      "xl/worksheets/sheet1.xml": eleven,
+      "xl/worksheets/sheet2.xml": eleven,
     });
     expect(refusal(() => prepareZip(together))).toEqual({
       code: "too_large",
       details: { limit: "unzipped" },
     });
+    // A part nobody refers to is never read, however large it says it is.
+    const unread = zipOf({
+      ...partsOf(xlsxBytes(sheet)),
+      "xl/elsewhere.xml": new Uint8Array(17 * 1024 * 1024),
+    });
+    expect(readWorkbook(prepareZip(unread), "xlsx").rows).toHaveLength(2);
+  });
+
+  it("refuses names with backslashes and names that differ only in case", () => {
+    const parts = partsOf(xlsxBytes(sheet));
+    expect(
+      refusal(() =>
+        prepareZip(zipOf({ ...parts, "xl\\worksheets\\x.xml": "<a/>" })),
+      ).code,
+    ).toBe("unreadable");
+    expect(
+      refusal(() =>
+        prepareZip(
+          zipOf({ ...parts, "XL/Workbook.xml": parts["xl/workbook.xml"]! }),
+        ),
+      ).code,
+    ).toBe("unreadable");
   });
 
   it("refuses more than 500 entries", () => {
@@ -273,58 +309,6 @@ describe("xlsx archives", () => {
   });
 });
 
-/** A compound file of `count` 512-byte sectors with the given FAT entries; the FAT itself lives in the first sectors. */
-function syntheticCfb(opts: {
-  count: number;
-  fat: Record<number, number>;
-  dirStart: number;
-  entries: { name: string; type: number; start: number; size: number }[];
-  difat?: { start: number; count: number; self: boolean };
-}): Uint8Array {
-  const ssz = 512;
-  const fatSectors = Math.ceil(opts.count / 128);
-  const bytes = new Uint8Array(ssz * (opts.count + 1));
-  bytes.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1], 0);
-  setU16(bytes, 0x18, 0x3e);
-  setU16(bytes, 0x1a, 3);
-  setU16(bytes, 0x1c, 0xfffe);
-  setU16(bytes, 0x1e, 9);
-  setU16(bytes, 0x20, 6);
-  setU32(bytes, 0x2c, fatSectors);
-  setU32(bytes, 0x30, opts.dirStart);
-  setU32(bytes, 0x38, 4096);
-  setU32(bytes, 0x3c, 0xfffffffe);
-  setU32(bytes, 0x40, 0);
-  setU32(bytes, 0x44, opts.difat ? opts.difat.start : 0xfffffffe);
-  setU32(bytes, 0x48, opts.difat ? opts.difat.count : 0);
-  for (let i = 0; i < 109; i++) {
-    setU32(bytes, 0x4c + i * 4, i < fatSectors ? i : 0xffffffff);
-  }
-  const sector = (i: number) => ssz * (i + 1);
-  for (let i = 0; i < opts.count; i++) {
-    const value = i < fatSectors ? 0xfffffffd : (opts.fat[i] ?? 0xffffffff);
-    setU32(bytes, sector(Math.floor(i / 128)) + (i % 128) * 4, value >>> 0);
-  }
-  if (opts.difat) {
-    const at = sector(opts.difat.start);
-    for (let k = 0; k < 127; k++) setU32(bytes, at + k * 4, 0xffffffff);
-    setU32(bytes, at + 508, opts.difat.self ? opts.difat.start : 0xfffffffe);
-  }
-  opts.entries.forEach((e, i) => {
-    const at = sector(opts.dirStart) + i * 128;
-    for (let c = 0; c < e.name.length; c++)
-      setU16(bytes, at + c * 2, e.name.charCodeAt(c));
-    setU16(bytes, at + 64, (e.name.length + 1) * 2);
-    bytes[at + 66] = e.type;
-    setU32(bytes, at + 68, 0xffffffff);
-    setU32(bytes, at + 72, 0xffffffff);
-    setU32(bytes, at + 76, i === 0 && opts.entries.length > 1 ? 1 : 0xffffffff);
-    setU32(bytes, at + 116, e.start >>> 0);
-    setU32(bytes, at + 120, e.size);
-  });
-  return bytes;
-}
-
 const END = 0xfffffffe;
 
 describe("compound files", () => {
@@ -337,7 +321,7 @@ describe("compound files", () => {
     const fat: Record<number, number> = { 1: END };
     for (let i = 2; i < 12; i++) fat[i] = i + 1;
     fat[12] = END;
-    const bytes = syntheticCfb({
+    const bytes = compoundFile({
       count: 20,
       fat,
       dirStart: 1,
@@ -352,7 +336,7 @@ describe("compound files", () => {
   });
 
   it("refuses a stream whose chain starts inside another chain and loops (SheetJS would grow its arrays without end)", () => {
-    const bytes = syntheticCfb({
+    const bytes = compoundFile({
       count: 20,
       fat: { 1: END, 2: 3, 3: 4, 4: 3 },
       dirStart: 1,
@@ -367,7 +351,7 @@ describe("compound files", () => {
   it("refuses chains that run into each other (SheetJS would copy them again for every start: quadratic memory)", () => {
     const fat: Record<number, number> = { 5: END, 6: END };
     for (let i = 7; i < 600; i++) fat[i] = i - 1;
-    const bytes = syntheticCfb({
+    const bytes = compoundFile({
       count: 600,
       fat,
       dirStart: 5,
@@ -377,7 +361,7 @@ describe("compound files", () => {
   });
 
   it("refuses a DIFAT chain that points at itself", () => {
-    const bytes = syntheticCfb({
+    const bytes = compoundFile({
       count: 20,
       fat: { 1: END, 5: 0xfffffffc },
       dirStart: 1,

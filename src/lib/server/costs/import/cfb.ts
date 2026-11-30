@@ -20,6 +20,44 @@ const broken = (reason: string) =>
   new CostImportError("unreadable", {}, `The workbook is damaged: ${reason}`);
 
 /**
+ * The directory must be a tree hanging from the root entry: every left, right and child link (`-1` or `0` for none) names
+ * another entry in range, no entry is named twice, and every entry that links somewhere is reached from the root. SheetJS builds the entries' paths by following their parents without a check for cycles: a directory
+ * whose links loop makes it concatenate path strings forever (6 KB of file, 4.5 GB in under three seconds).
+ */
+function checkTree(links: readonly [number, number, number][]): void {
+  const n = links.length;
+  if (n === 0) throw broken("no directory");
+  const incoming = new Uint8Array(n);
+  // A link to the root counts as none: SheetJS stops every walk at entry 0 (unused entries are often zero-filled).
+  const none = (link: number) => link === -1 || link === 0;
+  links.forEach((own, i) => {
+    for (const link of own) {
+      if (none(link)) continue;
+      if (link < 0 || link >= n || link === i || incoming[link]! > 0) {
+        throw broken("directory is not a tree");
+      }
+      incoming[link] = 1;
+    }
+  });
+  const reached = new Uint8Array(n);
+  const queue = [0];
+  reached[0] = 1;
+  while (queue.length > 0) {
+    for (const link of links[queue.pop()!]!) {
+      if (none(link)) continue;
+      if (reached[link]) throw broken("directory is not a tree");
+      reached[link] = 1;
+      queue.push(link);
+    }
+  }
+  links.forEach((own, i) => {
+    if (!reached[i] && own.some((link) => !none(link))) {
+      throw broken("directory is not a tree");
+    }
+  });
+}
+
+/**
  * Checks a legacy workbook's compound file the way SheetJS (0.20.3) will walk it, before SheetJS sees it, and answers the
  * names of its streams so the caller can refuse encrypted packages and anything that is not a workbook.
  *
@@ -117,6 +155,7 @@ export function checkCfb(bytes: Uint8Array): { streams: Set<string> } {
   };
 
   const streams = new Set<string>();
+  const links: [number, number, number][] = [];
   for (const s of heads.get(dirStart) ?? []) {
     const sector = sectors[s];
     if (!sector) continue;
@@ -132,7 +171,13 @@ export function checkCfb(bytes: Uint8Array): { streams: Set<string> } {
       const size = i32(sector, at + 120);
       if (name) streams.add(name);
       if (type !== 5 && size >= MINI_CUTOFF) streamChain(i32(sector, at + 116));
+      links.push([
+        i32(sector, at + 68),
+        i32(sector, at + 72),
+        i32(sector, at + 76),
+      ]);
     }
   }
+  checkTree(links);
   return { streams };
 }

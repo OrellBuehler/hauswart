@@ -27,7 +27,7 @@ import {
   type CreateSettlementRequest,
 } from "#lib/api/schemas/settlements.ts";
 import { nameKey } from "#lib/costs/names.ts";
-import { currencyExponent } from "#lib/money.ts";
+import { compareIds, currencyExponent } from "#lib/money.ts";
 import { amountsFor, sharesFor, type Person } from "../split";
 import { PAYMENT_CATEGORY_TEXTS, categoryOfText } from "./categories";
 import {
@@ -150,34 +150,34 @@ export const PAYMENT_WORDS = new Set([
   "settlement",
 ]);
 
-const DEDUCTIBLE_TEXTS: Record<string, CostDeductible> = {
-  unknown: "unknown",
-  unbekannt: "unknown",
-  maintenance: "maintenance",
-  unterhalt: "maintenance",
-  werterhaltend: "maintenance",
-  investment: "investment",
-  investition: "investment",
-  wertvermehrend: "investment",
-  no: "no",
-  nein: "no",
-  "nicht abzugsfähig": "no",
-};
+const DEDUCTIBLE_TEXTS = new Map<string, CostDeductible>([
+  ["unknown", "unknown"],
+  ["unbekannt", "unknown"],
+  ["maintenance", "maintenance"],
+  ["unterhalt", "maintenance"],
+  ["werterhaltend", "maintenance"],
+  ["investment", "investment"],
+  ["investition", "investment"],
+  ["wertvermehrend", "investment"],
+  ["no", "no"],
+  ["nein", "no"],
+  ["nicht abzugsfähig", "no"],
+]);
 
-const SPLIT_TEXTS: Record<string, CostSplitMode> = {
-  ownership: "ownership",
-  eigentum: "ownership",
-  "nach eigentum": "ownership",
-  equal: "equal",
-  gleich: "equal",
-  gleichmässig: "equal",
-  gleichmäßig: "equal",
-  none: "none",
-  keine: "none",
-  "nicht geteilt": "none",
-  custom: "custom",
-  individuell: "custom",
-};
+const SPLIT_TEXTS = new Map<string, CostSplitMode>([
+  ["ownership", "ownership"],
+  ["eigentum", "ownership"],
+  ["nach eigentum", "ownership"],
+  ["equal", "equal"],
+  ["gleich", "equal"],
+  ["gleichmässig", "equal"],
+  ["gleichmäßig", "equal"],
+  ["none", "none"],
+  ["keine", "none"],
+  ["nicht geteilt", "none"],
+  ["custom", "custom"],
+  ["individuell", "custom"],
+]);
 
 /** Fields a payment between two people does not use: their errors do not stop it. */
 const NOT_FOR_PAYMENTS = new Set<CostImportField | null>([
@@ -593,7 +593,7 @@ export function interpretRow(
   let splitOfColumn: Exclude<CostSplitMode, "custom"> | null = null;
   const splitText = textOf("split");
   if (splitText !== null) {
-    const mode = SPLIT_TEXTS[normalizeHeader(splitText)];
+    const mode = SPLIT_TEXTS.get(normalizeHeader(splitText));
     if (!mode) {
       errors.push(issue("split", "invalid_value", "Not a split", splitText));
     } else if (mode === "custom") {
@@ -623,7 +623,7 @@ export function interpretRow(
   let deductible: CostDeductible = "unknown";
   const deductibleText = textOf("deductible");
   if (deductibleText !== null) {
-    const hit = DEDUCTIBLE_TEXTS[normalizeHeader(deductibleText)];
+    const hit = DEDUCTIBLE_TEXTS.get(normalizeHeader(deductibleText));
     if (!hit) {
       errors.push(
         issue("deductible", "invalid_value", "Not a tax class", deductibleText),
@@ -695,9 +695,18 @@ export function interpretRow(
       const result = partsFromAmounts(absMinor, paid);
       if (result.ok) {
         payers = [...result.parts.entries()]
-          .sort((a, b) => a[0].localeCompare(b[0]))
+          .sort((a, b) => compareIds(a[0], b[0]))
           .map(([userId, minor]) => ({ userId, amountMinor: minor }));
         if (payers.length === 1) payer = payers[0]!.userId;
+        if (result.weighted) {
+          warnings.push(
+            issue(
+              PERSONS,
+              "shares_as_weights",
+              "What the people paid did not add up to the cent; the amount was divided in proportion",
+            ),
+          );
+        }
       } else {
         personErrors.push(
           issue(
@@ -968,7 +977,7 @@ export function interpretRow(
             }
           : { splitMode: "custom", shareAmounts: split.shareAmounts };
       shown = [...plan.parts.entries()]
-        .sort((a, b) => a[0].localeCompare(b[0]))
+        .sort((a, b) => compareIds(a[0], b[0]))
         .map(([userId, part]) => ({ userId, amountMinor: sign * part }));
     } else {
       const modeOf = splitMode ?? "none";

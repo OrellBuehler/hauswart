@@ -299,6 +299,90 @@ describe("importing a spreadsheet: mapping and rows", () => {
       expect(codes(rowOf(result, 8)).errors).toEqual(["no_share"]);
     });
 
+    it("paid and share: payments a cent off are divided in proportion and the row says so", async () => {
+      const { anna, ben, run } = await world();
+      const result = run(
+        xlsx([
+          [
+            "Datum",
+            "Titel",
+            "Betrag",
+            "Anna bezahlt",
+            "Anna Anteil",
+            "Ben bezahlt",
+            "Ben Anteil",
+          ],
+          ["2026-02-01", "Möbel", 100, 60, 50, 40.01, 50],
+        ]),
+      );
+      const row = rowOf(result, 2);
+      expect(codes(row).warnings).toEqual([
+        "shares_as_weights",
+        "several_payers",
+      ]);
+      expect(
+        row.entries.map((e) => [e.paidByUserId, e.amountMinor]).sort(),
+      ).toEqual(
+        [
+          [anna.id, 5999],
+          [ben.id, 4001],
+        ].sort(),
+      );
+    });
+
+    it("reads values named like object properties as plain text", async () => {
+      const { run } = await world();
+      const result = run(
+        csvBytes([
+          [
+            "date",
+            "title",
+            "amount",
+            "currency",
+            "category",
+            "payee",
+            "paid_by",
+            "split",
+            "counts_as_expense",
+            "deductible",
+            "asset",
+            "room",
+            "defect",
+            "notes",
+            "source",
+            "id",
+          ],
+          [
+            "2026-01-02",
+            "A",
+            "1",
+            "CHF",
+            "__proto__",
+            "",
+            "",
+            "constructor",
+            "true",
+            "toString",
+            "",
+            "",
+            "",
+            "",
+            "manual",
+            "x",
+          ],
+        ]),
+      );
+      expect(
+        rowOf(result, 2).errors.map((e) => [e.field, e.code, e.message]),
+      ).toEqual([
+        ["split", "invalid_value", "Not a split"],
+        ["deductible", "invalid_value", "Not a tax class"],
+      ]);
+      expect(result.unmatched.categories).toEqual([
+        { text: "__proto__", count: 1 },
+      ]);
+    });
+
     it("share: a column of somebody who is not a member must stay empty", async () => {
       const { anna, ben, run } = await world();
       const result = run(
@@ -961,7 +1045,7 @@ describe("importing a spreadsheet: mapping and rows", () => {
       expect(rowOf(without, 1).entries).toHaveLength(1);
     });
 
-    it("refuses more than 10000 data rows, never cuts them", async () => {
+    it("refuses more than 5000 data rows, never cuts them", async () => {
       const { run } = await world();
       const rows = (n: number) => [
         ["Datum", "Titel", "Betrag"],
@@ -971,10 +1055,10 @@ describe("importing a spreadsheet: mapping and rows", () => {
           String(i + 1),
         ]),
       ];
-      expect(run(csvBytes(rows(10_000))).counts.rows).toBe(10_000);
-      expect(refusal(() => run(csvBytes(rows(10_001))))).toEqual({
+      expect(run(csvBytes(rows(5_000))).counts.rows).toBe(5_000);
+      expect(refusal(() => run(csvBytes(rows(5_001))))).toEqual({
         code: "too_many_rows",
-        details: { limit: 10_000, rows: 10_001 },
+        details: { limit: 5_000, rows: 5_001 },
       });
     }, 60_000);
 
@@ -1092,7 +1176,7 @@ describe("importing a spreadsheet: mapping and rows", () => {
     });
   });
 
-  it("goes through the worker the same way", async () => {
+  it("goes through the parser process the same way", async () => {
     const { anna } = await world();
     const bytes = csvBytes([
       ["Datum", "Titel", "Betrag"],

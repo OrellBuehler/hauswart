@@ -292,9 +292,49 @@ describe("text, booleans and currencies", () => {
     ["chf", "CHF"],
     ["€", "EUR"],
     ["Fr.", "CHF"],
+    ["SFr", "CHF"],
+    ["sfr.", "CHF"],
     [" usd ", "USD"],
     ["Franken", null],
+    ["Stk", null],
+    ["ABC", null],
+    ["constructor", null],
   ])("currencyOfText(%j) is %j", (text, code) => {
     expect(currencyOfText(text)).toBe(code);
+  });
+
+  it("takes a symbol before a code and only real ISO 4217 codes as currencies of an amount", () => {
+    expect(readAmountText("SFr 12.50", null)).toMatchObject({
+      ok: true,
+      currency: "CHF",
+    });
+    expect(readAmountText("12 Stk", null)).toEqual({
+      ok: false,
+      ambiguous: false,
+    });
+    expect(readAmountText("12.50 XYZ", null)).toEqual({
+      ok: false,
+      ambiguous: false,
+    });
+  });
+
+  it("refuses long text before any pattern looks at it", () => {
+    const started = performance.now();
+    for (const text of [
+      "1" + " ".repeat(7998) + "!",
+      "(".repeat(8000),
+      "12" + "-".repeat(8000),
+    ]) {
+      expect(readAmountText(text, null)).toEqual({
+        ok: false,
+        ambiguous: false,
+      });
+      expect(readTextDate(text, null)).toEqual({ kind: "invalid" });
+    }
+    expect(
+      columnDecimalSeparator(["1" + "a".repeat(10_000) + "1,5"]),
+    ).toBeNull();
+    expect(columnDateOrder(["15/" + "1".repeat(10_000)])).toBeNull();
+    expect(performance.now() - started).toBeLessThan(200);
   });
 });

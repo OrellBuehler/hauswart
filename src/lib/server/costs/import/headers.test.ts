@@ -35,6 +35,15 @@ const propose = (
   });
 
 describe("header texts", () => {
+  it("compares no text longer than 256 characters, and takes linear time for it", () => {
+    const started = performance.now();
+    expect(normalizeHeader(":".repeat(7999) + "x")).toBe("");
+    expect(normalizeHeader(" ".repeat(300))).toBe("");
+    expect(fieldOfHeader("(".repeat(8000))).toBeNull();
+    expect(fieldOfHeader("Betrag (" + "(".repeat(200))).toBe("amount");
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
   it.each([
     ["  Betrag  ", "betrag"],
     ["Währung:", "währung"],

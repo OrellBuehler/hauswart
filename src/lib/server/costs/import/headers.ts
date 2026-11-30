@@ -50,22 +50,51 @@ export const COLUMN_FIELDS: readonly ColumnField[] = [
 export const emptyColumns = (): ColumnMap =>
   Object.fromEntries(COLUMN_FIELDS.map((f) => [f, null])) as ColumnMap;
 
-/** Header text as it is compared: composed, lower case by German rules, single spaces, no trailing colon or asterisk. */
+/** Longest text that is ever compared with a header, a category, a name or a word; longer text matches nothing. */
+export const MAX_MATCH_CHARS = 256;
+
+const isSpace = (ch: string) => ch.trim() === "";
+
+/**
+ * Header text as it is compared: composed, lower case by German rules, single spaces, no trailing colon or asterisk.
+ * Text longer than `MAX_MATCH_CHARS` is "" (it matches nothing): no pattern ever runs over a long cell. Linear by
+ * construction (loops, no backtracking patterns).
+ */
 export function normalizeHeader(text: string): string {
-  return text
-    .normalize("NFC")
-    .toLocaleLowerCase("de")
-    .replace(/\s+/g, " ")
-    .replace(/[\s:*]+$/, "")
-    .trim();
+  if (text.length > MAX_MATCH_CHARS) return "";
+  const lower = text.normalize("NFC").toLocaleLowerCase("de");
+  let out = "";
+  let pendingSpace = false;
+  for (const ch of lower) {
+    if (isSpace(ch)) {
+      pendingSpace = out !== "";
+      continue;
+    }
+    if (pendingSpace) out += " ";
+    pendingSpace = false;
+    out += ch;
+  }
+  let end = out.length;
+  while (
+    end > 0 &&
+    (out[end - 1] === ":" || out[end - 1] === "*" || out[end - 1] === " ")
+  ) {
+    end--;
+  }
+  return out.slice(0, end);
 }
 
-/** "Betrag (CHF)" -> "betrag". */
-const withoutParens = (header: string) =>
-  header
-    .replace(/\s*\([^)]*\)\s*/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+/** "Betrag (CHF)" -> "betrag": every parenthesized part dropped, spaces collapsed, by a single pass. */
+function withoutParens(header: string): string {
+  let out = "";
+  let depth = 0;
+  for (const ch of header) {
+    if (ch === "(") depth++;
+    else if (ch === ")" && depth > 0) depth--;
+    else if (depth === 0) out += ch;
+  }
+  return normalizeHeader(out);
+}
 
 /**
  * Header texts (normalized) of each field, in German and English. The hauswart CSV's own names are recognised as a whole
@@ -269,6 +298,7 @@ export function memberOfName(
   personMap: ReadonlyMap<string, string | null>,
 ): string | null | undefined {
   const key = normalizeHeader(name);
+  if (key === "") return undefined;
   if (personMap.has(key)) return personMap.get(key);
   const hits = members.filter((m) =>
     m.names.some((n) => normalizeHeader(n) === key),

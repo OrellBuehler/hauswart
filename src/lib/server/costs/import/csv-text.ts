@@ -103,6 +103,8 @@ export function parseCsv(text: string): {
   let r = 0;
   let cells: Cell[] = [];
   let field = "";
+  /** Whether the field holds anything but white space yet: a quote opens a quoted field only before that. */
+  let fieldHasText = false;
   let quoted = false;
   let wasQuoted = false;
   let hasValue = false;
@@ -119,6 +121,7 @@ export function parseCsv(text: string): {
     }
     if (cells.length < IMPORT_LIMITS.columns) cells.push(cell);
     field = "";
+    fieldHasText = false;
     wasQuoted = false;
   };
   const endRow = () => {
@@ -147,9 +150,10 @@ export function parseCsv(text: string): {
       } else field += ch;
       continue;
     }
-    if (ch === '"' && field.trim() === "") {
+    if (ch === '"' && !fieldHasText) {
       quoted = true;
       wasQuoted = true;
+      fieldHasText = true;
       field = "";
     } else if (ch === delimiter) {
       endField();
@@ -158,6 +162,7 @@ export function parseCsv(text: string): {
       endRow();
     } else {
       field += ch;
+      if (!fieldHasText && ch.trim() !== "") fieldHasText = true;
     }
   }
   if (field !== "" || cells.length > 0 || quoted) endRow();

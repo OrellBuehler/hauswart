@@ -86,6 +86,44 @@ expect_status 403 -X POST "$base/api/v1/attachments" -b "$jar" \
 expect_status 403 -X POST "$base/api/v1/tokens" -b "$jar" -H "Origin: $evil" --data-urlencode name=forged
 api "$base/api/v1/attachments?ownerType=defect&ownerId=$defect" | jq -e '.items | length == 1' >/dev/null
 
+step "cost import: CSV and xlsx dry runs (the spreadsheet parser process)"
+# A broken path to the bundled parser (build/server/cost-import.parser.js) would turn every import into 503 busy.
+import_token="$(session -X POST "$base/api/v1/tokens" \
+  -d '{"name":"smoke import","kind":"integration","scopes":["read","costs:write"]}' | jq -r '.token')"
+import_file() {
+  curl --fail-with-body -sS -H "Authorization: Bearer $import_token" "$base/api/v1/costs/import" \
+    -F "file=@$1" --form-string 'options={"dryRun":true}'
+}
+printf 'Datum;Titel;Betrag\r\n2026-01-02;Brot;4.50\r\n' >"$work/costs.csv"
+import_file "$work/costs.csv" |
+  jq -e '.dryRun and .file.format == "csv" and .counts.entries == 1 and .rows[0].entries[0].amountMinor == 450' >/dev/null
+# a synthetic two-row workbook (built in code, no real data)
+tr -d '\n' <<'XLSX' | base64 -d >"$work/costs.xlsx"
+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
+XLSX
+import_file "$work/costs.xlsx" |
+  jq -e '.file.format == "xlsx" and .sheet == "Kosten" and .counts.entries == 1 and .rows[0].entries[0].amountMinor == 450' >/dev/null
+
 step "mcp over http"
 mcp_token="$(session -X POST "$base/api/v1/tokens" \
   -d '{"name":"smoke mcp","kind":"mcp","scopes":["read"]}' | jq -r '.token')"

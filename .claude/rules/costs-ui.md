@@ -40,6 +40,47 @@ paths:
   **Moving entries**: "Auswählen" on the list (checkboxes in the cards and the table, a sticky bar with the count, at most 500) and, on a list narrowed to a device, "Alle Einträge dieses Geräts verschieben"
   open `MoveCostsDialog` (`POST /costs/move-to-book`; `moveSummary` words moved / unchanged / tax class reset, `moveFailure` the 400s; for a device it first asks a dry run for the chosen book, again whenever the book changes, and shows `movePreview` above the buttons - a failed preview is worded and does not block the move). **Vehicles**: the asset form's "Kostenbuch" picks `costBookId` (every save sends it, a PUT would clear it),
   `VehicleCard` names the book, the fuel dialog offers a book (the vehicle's while it takes entries, else the default; a new fill takes that book's split; no "Für wen", the fuel API has no participants) and the list shows each fill's `bookName`.
+- **The custom split typed as amounts** (`lib/costs/custom-split.ts`, the rules and cases of the apps' `CustomSplit.kt`; `shares.ts` holds the percent
+  helpers): `SplitEditor` with `allowAmounts` (only the cost form: recurring costs, the accept dialog and the fuel log take percentages only and never
+  offer it) shows "Aufteilen nach" Prozent / Betrag under `custom`. Amount mode: a money field per member (blank or 0 bears nothing, magnitudes also for
+  a refund), the status line (`shareAmountsStatus`: Summe / es fehlen noch / zu viel), "Gleichmässig verteilen" to the cent, "Rest übernehmen (x)" under an
+  empty field while the others are readable and something is open (`restFor`), and under each name the percent the part stands for (the server's
+  `sharesFromAmounts`, compared with it in the test), never a re-allocation by basis points. One marker `sharesTypedIn` (percent, amount or none): a
+  switch refills the target way unless the person typed into it last, percent -> amount always, amount -> percent only when every part comes back to
+  the cent, else the percentages stay and `cost_share_amounts_not_convertible` says so; amounts nobody typed follow the entry's amount (`normalized`),
+  typed ones never do. An entry with `customSplitBy` `amount` opens in amount mode from the absolute stored parts (`draftFromEntry`). Create sends
+  `shares` or `shareAmounts` by mode, never both; `entrySplitPatch` sends `shareAmounts` when the split becomes one by amount, the parts differ from the
+  stored ones, or the size of the amount changed in amount mode (else the server would drop the parts), `shares` when an entry stored by amount is
+  saved in percent or the basis points differ, nothing on a sign flip of the same size; typed parts are checked against the amount as it stands
+  (`customSplitError`, on `shareAmounts` or `shares`). The detail page names the mode with `entrySplitLabel` ("Individuell nach Betrag") and shows each
+  person's `amountMinor`. Ids are ordered with `compareIds` (`money.ts`) like the server, never `localeCompare`.
+- **Importing a spreadsheet** (`/costs/import?book=`, see "Importing cost entries from a spreadsheet"): reached by "Importieren" next to the CSV
+  export (members with `costs:write`), the book on screen preselects where rows without a book go (`importBook`). The page keeps the `File` and sends
+  it again with every change through `LatestOnly` (`lib/costs/import-queue.ts`: one request at a time, a change while one runs waits, newer ones
+  replace it, only the latest answer is applied; changes within 400 ms go out as one and at most 15 a minute, `IMPORT_PACING`, below the server's 20,
+  so a booking and a retry still fit; a new file or leaving the page drops what runs); the answer on screen is stale (dimmed, `aria-busy`,
+  "Die Vorschau wird aktualisiert", booking disabled) until the answer for the current form is in; the currency is sent on change, never per keystroke.
+  `ImportForm` (`lib/costs/import-form.ts`) holds only what the person decided and `importOptions` turns it into `options` (the proposal does the
+  rest): `columns` the fields assigned (a column or null), `persons` the per-person columns as a whole once touched, `dateOrder`, `decimalSeparator`,
+  `defaults`, the three maps, `payments`, `includeDuplicates`, `rowOverrides`, `preview` (50 rows a page). `effectiveMapping` lays the form over the
+  echoed `mapping`; the columns are edited column by column (`assignColumn`: a field picked for a column leaves the one it was at, whatever the column
+  was before is not any more; "Spalte einer Person" starts mode `share` and guesses member and role from the header; the last person's column gone
+  means mode `none`); `withPersonMode` keeps what the new mode allows; `personsProblem` stops a mapping the server would refuse before it is sent.
+  Another sheet (hidden ones marked) or header row starts the mapping again (`withSheet`, `withHeaderRow`, no `mapping` sent). `no_header_row` lists
+  `details.rows` to pick from, or "Keine Kopfzeile". `importQuestions` asks for the date order while `dates.needsOrder` (or once answered) and for the
+  decimal separator when an `invalid_amount`/`invalid_share` value reads both ways (`readsBothWays`: the server has no code of its own for it). Texts
+  the server could not match get a select each and stay on screen once mapped (`rememberUnmatched`, `unmatchedOnScreen`); `newTags` are listed as
+  created when booking. The default payer "Niemand" says that such entries count in no balance. Preview: counts and totals, the duplicate and payment
+  switches, notes (duplicates, several payers, other currency), the issues (20 at a time) and the rows a page at a time, each with its entries (one per
+  payer), payment or skip reason, translated errors and warnings, and "Wie vorgeschlagen / Als Ausgabe / Als Zahlung / Auslassen"; `looks_like_payment`
+  rows get "Als Zahlung buchen". Booking is a `ConfirmDialog` naming the numbers and the book ("212 Einträge und 4 Zahlungen ins Buch «Haushalt»
+  buchen?"), with "die fehlerhaften Zeilen auslassen" (`skipInvalid`) when rows have errors; done shows `booked` and links to `bookedListQuery`.
+  **The same file again**: a row is only "already imported" when read with the same values, so the choices a file was booked with are kept per file
+  SHA-256 (`lib/costs/import-memory.ts`, localStorage, 20 files per person) and applied again to its first answer (a note offers "Neu zuordnen"; choices
+  the server refuses are dropped and the note says so). Every refusal is worded from `details.code` (`importErrorMessages` with the limit, field or
+  count; `too_large` by `details.limit`, each saying what to do (`importTooLargeMessages`; the limits are no API enum yet, so
+  `COST_IMPORT_TOO_LARGE_LIMITS` is checked against the server's throws in the test); numbers come from `cost-import-limits.ts` and the schemas; 413 without a code is the file size; 429 counts down `retryAfterSeconds`; `busy` and network failures offer a retry), the size is checked
+  before sending (`fileProblem`), and `import-labels.test.ts` fails when a value of any import enum has no label in either language.
 - **Quick entry, receipts and the review flag in the web app**: `/costs/quick` is for one hand on a phone (no bottom bar, a sticky save bar of its
   own; the costs page's round button leads there, the dashboard's costs card and the home screen shortcuts too; `?book=` names the book, `?mode=receipt`
   opens on the receipt). The load reads nothing from the address (`untrack`), so the mode switch and `?book` fetch nothing again. **Expense**: a big

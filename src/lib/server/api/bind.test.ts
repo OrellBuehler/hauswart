@@ -531,6 +531,46 @@ describe("bind", () => {
       expect(details.body.formErrors.join()).toMatch(/extra/i);
     });
 
+    it("names the top-level body keys the endpoint does not know, so a client can tell an older server", async () => {
+      const r = await call(bound, cookie, {
+        params: { id: "abc" },
+        ...json({ name: "x", shareAmounts: [], extra: 1 }),
+      });
+      expect([r.res.status, codeOf(r)]).toEqual([400, "invalid_request"]);
+      const body = r.body.error.details.body;
+      expect(body.unknownKeys).toEqual(["shareAmounts", "extra"]);
+      // The text stays as it was.
+      expect(body.formErrors.join()).toMatch(/shareAmounts/);
+      expect(body.fieldErrors).toEqual({});
+    });
+
+    it("leaves unknownKeys out when every key is known, and lists only top-level ones", async () => {
+      const known = await call(bound, cookie, {
+        params: { id: "abc" },
+        ...json({ name: "" }),
+      });
+      expect(known.res.status).toBe(400);
+      expect(known.body.error.details.body).not.toHaveProperty("unknownKeys");
+
+      const nested = bind(
+        defineEndpoint({
+          ...e,
+          id: "nested",
+          body: z.strictObject({
+            items: z.array(z.strictObject({ userId: z.string() })),
+          }),
+        }),
+        ({ body }) => ({ params: null, query: null, body }),
+      );
+      const r = await call(nested, cookie, {
+        params: { id: "abc" },
+        ...json({ items: [{ userId: "u1", shareBps: 1 }], more: true }),
+      });
+      expect(r.res.status).toBe(400);
+      expect(r.body.error.details.body.unknownKeys).toEqual(["more"]);
+      expect(r.body.error.details.body.fieldErrors.items).toHaveLength(1);
+    });
+
     it("does not echo submitted values back", async () => {
       const r = await call(bound, cookie, {
         params: { id: "abc" },
@@ -679,12 +719,72 @@ describe("bind", () => {
         expect(sent).toBeLessThan(10);
       });
 
+      /** A multipart body of `count` parts named `name`, each holding "1". */
+      function manyParts(count: number, name = "x") {
+        const boundary = "partsBOUNDARY";
+        const part = `--${boundary}\r\ncontent-disposition: form-data; name="${name}"\r\n\r\n1\r\n`;
+        return {
+          body: `${part.repeat(count)}--${boundary}--\r\n`,
+          headers: {
+            "content-type": `multipart/form-data; boundary=${boundary}`,
+          },
+        };
+      }
+      const wide$ = bind(
+        defineEndpoint({
+          ...base,
+          id: "mpWide",
+          method: "POST",
+          auth: "bearer",
+          bodyType: "multipart",
+          maxBodyBytes: 8 * 1024 * 1024,
+          body: z.object({ x: z.array(z.string()) }),
+          response: z.object({ count: z.number() }),
+        }),
+        ({ body }) => ({ count: body.x.length }),
+      );
+
+      it("refuses a body of more parts than any request needs, quickly", async () => {
+        // About 5.6 MiB: grouping the parts by copying the list each time took 26 s for this.
+        const { body, headers } = manyParts(114_366);
+        const started = performance.now();
+        const r = await call(wide$, bearer, { body, headers });
+        expect([r.res.status, codeOf(r)]).toEqual([400, "invalid_request"]);
+        expect(r.body.error.message).toMatch(/at most 32 parts/);
+        expect(performance.now() - started).toBeLessThan(2000);
+      });
+
+      it("keeps repeated part names as a list up to the cap", async () => {
+        const r = await call(wide$, bearer, manyParts(32));
+        expect([r.res.status, r.body]).toEqual([200, { count: 32 }]);
+        expect((await call(wide$, bearer, manyParts(33))).res.status).toBe(400);
+      });
+
       it("still accepts a valid upload within the limit", async () => {
         const r = await call(up$, bearer, {
           form: { title: "t", file: new File(["abc"], "a.txt") },
         });
         expect([r.res.status, r.body]).toEqual([200, { ok: true }]);
       });
+    });
+
+    it("groups a repeated query key in linear time", async () => {
+      const q = bind(
+        defineEndpoint({
+          ...base,
+          id: "qMany",
+          auth: "session",
+          query: z.object({ x: z.array(z.string()) }),
+          response: z.object({ count: z.number() }),
+        }),
+        ({ query }) => ({ count: query.x.length }),
+      );
+      const started = performance.now();
+      const r = await call(q, cookie, {
+        url: `http://localhost/api/v1/things?${"x=1&".repeat(60_000)}`,
+      });
+      expect(r.body).toEqual({ count: 60_000 });
+      expect(performance.now() - started).toBeLessThan(2000);
     });
 
     it("is not affected by a __proto__ query key", async () => {

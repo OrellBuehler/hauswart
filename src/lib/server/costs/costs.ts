@@ -81,6 +81,7 @@ import {
   validateCustomShares,
   validateParticipants,
   validateShareAmounts,
+  type BpsShare,
   type Share,
   type ShareAmount,
 } from "./split";
@@ -382,7 +383,7 @@ export interface ProviderOrigin {
 
 /** What a request says about the split besides its mode. */
 interface SplitInput {
-  shares?: readonly Share[] | undefined;
+  shares?: readonly BpsShare[] | undefined;
   shareAmounts?: readonly ShareAmount[] | undefined;
   participantIds?: readonly string[] | undefined;
 }
@@ -420,7 +421,7 @@ function resolveSplit(
     }
     return shareAmounts
       ? validateShareAmounts(ctx, shareAmounts, amountMinor)
-      : validateCustomShares(ctx, custom as readonly Share[]);
+      : validateCustomShares(ctx, custom as readonly BpsShare[]);
   }
   if (custom) {
     throw invalidField("shares", "Shares are only allowed for a custom split");
@@ -467,15 +468,12 @@ function writeShares(db: DB, entryId: string, shares: readonly Share[]) {
   if (shares.length > 0) {
     db.insert(costEntryShares)
       .values(
-        shares.map((s) => {
-          const exact = s.shareMinor ?? null;
-          return {
-            entryId,
-            userId: s.userId,
-            shareBps: s.shareBps,
-            shareMinor: exact === null ? null : minor(exact),
-          };
-        }),
+        shares.map((s) => ({
+          entryId,
+          userId: s.userId,
+          shareBps: s.shareBps,
+          shareMinor: s.shareMinor === null ? null : minor(s.shareMinor),
+        })),
       )
       .run();
   }

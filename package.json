@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun --bun vite dev",
-    "build": "bun scripts/i18n-compile.ts && bun --bun vite build && bun scripts/build-markdown-worker.ts && bun scripts/build-import-worker.ts && bun scripts/copy-service-worker.ts && bun scripts/build-start.ts",
+    "build": "bun scripts/i18n-compile.ts && bun --bun vite build && bun scripts/build-markdown-worker.ts && bun scripts/build-import-parser.ts && bun scripts/copy-service-worker.ts && bun scripts/build-start.ts",
     "preview": "bun --bun vite preview",
     "start": "NODE_ENV=production bun ./build/start.js",
     "i18n": "bun scripts/i18n-compile.ts",
@@ -79,7 +79,7 @@
     "pdfmake": "^0.3.14",
     "qrcode": "^1.5.4",
     "sanitize-html": "^2.18.1",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
+    "xlsx": "file:vendor/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },
   "engines": {

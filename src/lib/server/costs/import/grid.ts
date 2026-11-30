@@ -1,7 +1,7 @@
 import type { CostImportFormat } from "../../../api/enums";
 
 /**
- * One cell as the parse worker hands it over. Text is a string, a plain number a number; a number the workbook formats
+ * One cell as the parser hands it over. Text is a string, a plain number a number; a number the workbook formats
  * as a date stays the serial it is (`serial`, converted with integer day math later, never through a `Date`), a number
  * formatted as a percentage keeps its stored value (`percent`: 0.5 for 50 %). `date` is a date cell some writers store as
  * an ISO date (read in UTC). Formulas are never evaluated: a formula cell is its cached value. `error` is `#N/A` & co.
@@ -29,7 +29,7 @@ export interface SheetInfo {
   rows: number;
 }
 
-/** What the worker answers for a file: the sheets, and the rows of the one that was read. */
+/** What the parser answers for a file: the sheets, and the rows of the one that was read. */
 export interface ParsedFile {
   format: CostImportFormat;
   sheets: SheetInfo[];
@@ -46,6 +46,91 @@ export interface ParseJob {
   sheet?: string;
 }
 
+/**
+ * A cell on the wire between the parser process and the server: text as `[index]` into a table of distinct strings (a
+ * workbook that repeats one long string in every cell sends it once), the tagged cells as one-letter objects.
+ */
+type WireCell =
+  | null
+  | number
+  | boolean
+  | [number]
+  | { d: number }
+  | { p: number }
+  | { i: string }
+  | { e: 1 };
+
+export interface WireFile {
+  format: CostImportFormat;
+  sheets: SheetInfo[];
+  sheet: string;
+  date1904: boolean;
+  delimiter: string | null;
+  strings: string[];
+  rows: [number, WireCell[]][];
+}
+
 export type ParseJobResult =
-  | { ok: true; result: ParsedFile }
+  | { ok: true; result: WireFile }
   | { ok: false; code: string; details?: Record<string, unknown> };
+
+export function encodeParsed(file: ParsedFile): WireFile {
+  const index = new Map<string, number>();
+  const strings: string[] = [];
+  const cellOf = (cell: Cell): WireCell => {
+    if (
+      cell === null ||
+      typeof cell === "number" ||
+      typeof cell === "boolean"
+    ) {
+      return cell;
+    }
+    if (typeof cell === "string") {
+      let at = index.get(cell);
+      if (at === undefined) {
+        at = strings.length;
+        strings.push(cell);
+        index.set(cell, at);
+      }
+      return [at];
+    }
+    if ("serial" in cell) return { d: cell.serial };
+    if ("percent" in cell) return { p: cell.percent };
+    if ("date" in cell) return { i: cell.date };
+    return { e: 1 };
+  };
+  return {
+    format: file.format,
+    sheets: file.sheets,
+    sheet: file.sheet,
+    date1904: file.date1904,
+    delimiter: file.delimiter,
+    strings,
+    rows: file.rows.map((row) => [row.r, row.cells.map(cellOf)]),
+  };
+}
+
+export function decodeParsed(wire: WireFile): ParsedFile {
+  const cellOf = (cell: WireCell): Cell => {
+    if (
+      cell === null ||
+      typeof cell === "number" ||
+      typeof cell === "boolean"
+    ) {
+      return cell;
+    }
+    if (Array.isArray(cell)) return wire.strings[cell[0]] ?? null;
+    if ("d" in cell) return { serial: cell.d };
+    if ("p" in cell) return { percent: cell.p };
+    if ("i" in cell) return { date: cell.i };
+    return { error: true };
+  };
+  return {
+    format: wire.format,
+    sheets: wire.sheets,
+    sheet: wire.sheet,
+    date1904: wire.date1904,
+    delimiter: wire.delimiter,
+    rows: wire.rows.map(([r, cells]) => ({ r, cells: cells.map(cellOf) })),
+  };
+}

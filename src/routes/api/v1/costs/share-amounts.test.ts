@@ -31,6 +31,9 @@ type Failure = {
 
 const fieldsOf = (body: unknown) =>
   Object.keys((body as Failure).error.details?.body?.fieldErrors ?? {});
+const unknownKeysOf = (body: unknown) =>
+  (body as { error: { details?: { body?: { unknownKeys?: string[] } } } }).error
+    .details?.body?.unknownKeys;
 
 describe("costs API: a custom split entered as amounts", () => {
   useTestDB();
@@ -345,5 +348,65 @@ describe("costs API: a custom split entered as amounts", () => {
       },
     });
     expect(r.res.status).toBe(400);
+    expect(unknownKeysOf(r.body)).toEqual(["shareAmounts"]);
+  });
+
+  it("is not offered by the fuel log or the finance inbox, which name it as a field they do not know", async () => {
+    const { anna, ben, call } = await setup();
+    const amounts = [
+      { userId: anna.id, amountMinor: 3600 },
+      { userId: ben.id, amountMinor: 3600 },
+    ];
+    const car = (
+      await call("POST", "/api/v1/assets", {
+        json: { kind: "vehicle", name: "Testauto" },
+      })
+    ).body as { id: string };
+    const fill = {
+      date: today(),
+      odometer: 80_000,
+      quantity: 40,
+      amountMinor: 7_200,
+      splitMode: "custom",
+    };
+    const refused = await call("POST", `/api/v1/assets/${car.id}/fuel-logs`, {
+      json: { ...fill, shareAmounts: amounts },
+    });
+    expect(refused.res.status).toBe(400);
+    expect(unknownKeysOf(refused.body)).toEqual(["shareAmounts"]);
+
+    const created = await call("POST", `/api/v1/assets/${car.id}/fuel-logs`, {
+      json: {
+        ...fill,
+        shares: [
+          { userId: anna.id, shareBps: 5000 },
+          { userId: ben.id, shareBps: 5000 },
+        ],
+      },
+    });
+    expect(created.res.status).toBe(201);
+    const changed = await call(
+      "PATCH",
+      `/api/v1/fuel-logs/${(created.body as { id: string }).id}`,
+      { json: { shareAmounts: amounts } },
+    );
+    expect(changed.res.status).toBe(400);
+    expect(unknownKeysOf(changed.body)).toEqual(["shareAmounts"]);
+
+    // Validation comes first, so this needs no suggestion to exist.
+    const accepted = await call(
+      "POST",
+      "/api/v1/finance/suggestions/some-suggestion/accept",
+      { json: { splitMode: "custom", shareAmounts: amounts } },
+    );
+    expect(accepted.res.status).toBe(400);
+    expect(unknownKeysOf(accepted.body)).toEqual(["shareAmounts"]);
+  });
+
+  it("knows shareAmounts on the cost endpoints: no unknownKeys there", async () => {
+    const { book } = await setup();
+    const r = await book({ shareAmounts: [], extra: true });
+    expect(r.res.status).toBe(400);
+    expect(unknownKeysOf(r.body)).toEqual(["extra"]);
   });
 });

@@ -1,6 +1,16 @@
 import { inflateSync, zipSync } from "fflate";
 import { CostImportError } from "./errors";
 import { IMPORT_LIMITS } from "./limits";
+import {
+  attribute,
+  attributesOf,
+  countElements,
+  escapeXml,
+  findElement,
+  openTags,
+  rootElement,
+  unescapeXml,
+} from "./xml";
 
 export type Container = "zip" | "cfb" | "text";
 
@@ -32,41 +42,6 @@ const u32 = (b: Uint8Array, at: number) =>
 const EOCD = 0x06054b50;
 const CENTRAL = 0x02014b50;
 const LOCAL = 0x04034b50;
-
-/** Parts an xlsx carries that are never needed for cell values: they are neither unpacked nor handed on. */
-const DROPPED_PREFIXES = [
-  "xl/media/",
-  "xl/embeddings/",
-  "xl/drawings/",
-  "xl/charts/",
-  "xl/chartsheets/",
-  "xl/activeX/",
-  "xl/ctrlProps/",
-  "xl/printerSettings/",
-  "xl/pivotCache/",
-  "xl/pivotTables/",
-  "xl/externalLinks/",
-  "xl/diagrams/",
-  "xl/model/",
-  "xl/slicers/",
-  "xl/slicerCaches/",
-  "xl/timelines/",
-  "xl/timelineCaches/",
-  "xl/queryTables/",
-  "xl/richData/",
-  "xl/threadedComments/",
-  "xl/persons/",
-  "customXml/",
-  "docProps/",
-];
-
-/** Whether a part of the archive is handed to the reader: XML and relationships only, outside the dropped folders. */
-export function keepsPart(name: string): boolean {
-  if (!/\.(xml|rels)$/i.test(name)) return false;
-  return !DROPPED_PREFIXES.some((p) =>
-    name.toLowerCase().startsWith(p.toLowerCase()),
-  );
-}
 
 interface CentralEntry {
   name: string;
@@ -164,43 +139,270 @@ function unpack(data: Uint8Array, entry: CentralEntry): Uint8Array {
   return out;
 }
 
+const CT = "http://schemas.openxmlformats.org/package/2006/content-types";
+const REL = "http://schemas.openxmlformats.org/package/2006/relationships";
+const DOC_REL =
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+
+/** A relationship target as a part name: relative to `xl/` unless absolute; null for anything leaving the package. */
+function partOf(target: string): string | null {
+  const path = unescapeXml(target).trim();
+  if (path === "" || path.includes("\\") || /^[a-z]+:/i.test(path)) return null;
+  const full = path.startsWith("/") ? path.slice(1) : `xl/${path}`;
+  const segments: string[] = [];
+  for (const segment of full.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") return null;
+    segments.push(segment);
+  }
+  return segments.join("/").toLowerCase();
+}
+
+/** The open tag of the document element and its name; the part is unreadable without one. */
+function rootOf(xml: string, local: string): { openTag: string; name: string } {
+  const root = rootElement(xml);
+  const name = root?.name ?? "";
+  if (
+    !root ||
+    root.selfClosing ||
+    name.slice(name.indexOf(":") + 1) !== local
+  ) {
+    throw unreadable(`no ${local} element`);
+  }
+  return { openTag: root.openTag, name };
+}
+
+/** A worksheet reduced to its cells: the document element and `sheetData`, nothing else (hyperlinks, merges, ...). */
+function cellsOnly(xml: string): { xml: string; cells: number } {
+  const root = rootOf(xml, "worksheet");
+  const data = findElement(xml, "sheetData");
+  const prefix = root.name.includes(":")
+    ? root.name.slice(0, root.name.indexOf(":") + 1)
+    : "";
+  const body = data ? xml.slice(data.start, data.end) : `<${prefix}sheetData/>`;
+  const cells = data ? countElements(xml, "c", data.start, data.end) : 0;
+  return { xml: `${XML_HEAD}${root.openTag}${body}</${root.name}>`, cells };
+}
+
+/** The styles reduced to what tells dates and percentages apart: the number formats and the cell formats. */
+function formatsOnly(xml: string): string {
+  const root = rootOf(xml, "styleSheet");
+  const numFmts = findElement(xml, "numFmts");
+  const cellXfs = findElement(xml, "cellXfs");
+  const formats = numFmts
+    ? countElements(xml, "numFmt", numFmts.start, numFmts.end)
+    : 0;
+  const xfs = cellXfs
+    ? countElements(xml, "xf", cellXfs.start, cellXfs.end)
+    : 0;
+  if (
+    formats > IMPORT_LIMITS.numberFormats ||
+    xfs > IMPORT_LIMITS.cellFormats
+  ) {
+    throw new CostImportError("too_large", { limit: "styles" });
+  }
+  const part = (e: typeof numFmts) => (e ? xml.slice(e.start, e.end) : "");
+  return `${XML_HEAD}${root.openTag}${part(numFmts)}${part(cellXfs)}</${root.name}>`;
+}
+
+interface SheetRef {
+  name: string;
+  hidden: string | undefined;
+  part: string;
+}
+
 /**
- * Checks an xlsx archive and repacks the parts the reader needs, stored without compression, so that SheetJS (which
- * allocates whatever a local header declares and has no limits of its own) never unpacks anything from the upload:
- * at most `zipEntries` entries, methods 0 and 8 only, no encrypted entries, each part read at most `zipEntryBytes` and all
- * of them `zipTotalBytes` as declared, every part's size and CRC as declared. Media, embedded objects, macros and drawings
- * are dropped unread. Needs `xl/workbook.xml`; an archive without it (xlsb, ods, any other zip) is not a supported type.
+ * The sheets of a workbook that are worksheets, with the part each lives in: from `xl/workbook.xml` and its
+ * relationships, by our own reading. Chart and dialog sheets are left out; two sheets in one part are refused.
+ */
+function sheetsOf(
+  workbook: string,
+  rels: string,
+): {
+  sheets: SheetRef[];
+  date1904: boolean;
+  strings: string | null;
+  styles: string | null;
+} {
+  rootOf(workbook, "workbook");
+  const targets = new Map<string, { type: string; part: string | null }>();
+  for (const tag of openTags(rels, "Relationship")) {
+    const a = attributesOf(tag);
+    const id = a.get("Id");
+    if (id === undefined || a.get("TargetMode") === "External") continue;
+    targets.set(unescapeXml(id), {
+      type: a.get("Type") ?? "",
+      part: partOf(a.get("Target") ?? ""),
+    });
+  }
+  const pr = findElement(workbook, "workbookPr");
+  const flag = pr ? attribute(attributesOf(pr.openTag), "date1904") : undefined;
+  const sheets: SheetRef[] = [];
+  const parts = new Set<string>();
+  const list = findElement(workbook, "sheets");
+  for (const tag of list
+    ? openTags(workbook, "sheet", list.start, list.end)
+    : []) {
+    const a = attributesOf(tag);
+    const id = attribute(a, "id");
+    const target = id === undefined ? undefined : targets.get(unescapeXml(id));
+    if (
+      !target ||
+      !target.type.endsWith("/worksheet") ||
+      target.part === null
+    ) {
+      continue;
+    }
+    if (
+      !target.part.startsWith("xl/worksheets/") ||
+      !target.part.endsWith(".xml")
+    ) {
+      throw unreadable("a sheet lives outside xl/worksheets");
+    }
+    if (parts.has(target.part)) throw unreadable("two sheets share a part");
+    parts.add(target.part);
+    sheets.push({
+      name: unescapeXml(a.get("name") ?? ""),
+      hidden: a.get("state"),
+      part: target.part,
+    });
+    if (sheets.length > IMPORT_LIMITS.sheets) {
+      throw new CostImportError("too_large", { limit: "sheets" });
+    }
+  }
+  const byType = (suffix: string) =>
+    [...targets.values()].find((t) => t.type.endsWith(suffix))?.part ?? null;
+  return {
+    sheets,
+    date1904: flag === "1" || flag === "true",
+    strings: byType("/sharedStrings"),
+    styles: byType("/styles"),
+  };
+}
+
+/**
+ * Checks an xlsx archive and builds a new, minimal one for SheetJS from what it needs for cell values, so that nothing
+ * in the upload decides how SheetJS reads it:
+ * - the central directory is checked before a byte is unpacked: at most `zipEntries` entries, no ZIP64, no encrypted
+ *   entries, no backslashes in names, no two names that differ only in case (SheetJS looks parts up without regard to
+ *   case or slash direction); only methods 0 and 8 for the parts that are read;
+ * - only `xl/workbook.xml`, its relationships, the worksheets they name under `xl/worksheets/`, the shared strings and
+ *   the styles are unpacked, each into a buffer of exactly its declared size, checked against size and CRC, within
+ *   `partBytes` / `unzippedBytes`;
+ * - the content types, the package relationships, the workbook (sheet names, hidden state, the 1904 flag) and its
+ *   relationships are written anew; every worksheet keeps only its `sheetData` (hyperlinks, merges, validations,
+ *   conditional formats and the like are dropped: SheetJS expands some of their ranges cell by cell); the styles keep
+ *   only number and cell formats; at most `sheets` sheets, `cells` cells, `strings` shared strings.
+ * The result is stored without compression, so SheetJS never inflates anything from the upload. An archive without
+ * `xl/workbook.xml` (xlsb, ods, Numbers, any other zip) is not a supported type.
  */
 export function prepareZip(bytes: Uint8Array): Uint8Array {
   const entries = centralDirectory(bytes);
-  const names = new Set<string>();
-  const kept: CentralEntry[] = [];
-  let total = 0;
+  const byName = new Map<string, CentralEntry>();
   for (const entry of entries) {
-    if (names.has(entry.name)) throw unreadable("duplicate entry");
-    names.add(entry.name);
+    if (entry.name.includes("\\")) throw unreadable("backslash in a name");
+    const key = entry.name.toLowerCase();
+    if (byName.has(key)) throw unreadable("duplicate entry");
     if (entry.flags & 0x1) throw new CostImportError("encrypted");
-    if (!keepsPart(entry.name)) continue;
+    byName.set(key, entry);
+  }
+  if (!byName.has("xl/workbook.xml")) {
+    throw new CostImportError("unsupported_type");
+  }
+  let total = 0;
+  const decoder = new TextDecoder("utf-8", { fatal: false });
+  const read = (name: string, cap: number): string | null => {
+    const entry = byName.get(name);
+    if (!entry) return null;
     if (entry.method !== 0 && entry.method !== 8) {
       throw unreadable("unsupported compression");
     }
-    if (entry.size > IMPORT_LIMITS.zipEntryBytes) {
-      throw new CostImportError("too_large", { limit: "unzipped" });
-    }
     total += entry.size;
-    if (total > IMPORT_LIMITS.zipTotalBytes) {
+    if (entry.size > cap || total > IMPORT_LIMITS.unzippedBytes) {
       throw new CostImportError("too_large", { limit: "unzipped" });
     }
-    kept.push(entry);
-  }
-  if (!names.has("xl/workbook.xml")) {
-    throw new CostImportError("unsupported_type");
-  }
+    return decoder.decode(unpack(dataOf(bytes, entry), entry));
+  };
+  const workbook = read("xl/workbook.xml", IMPORT_LIMITS.smallPartBytes) ?? "";
+  const rels =
+    read("xl/_rels/workbook.xml.rels", IMPORT_LIMITS.smallPartBytes) ?? "";
+  const { sheets, date1904, strings, styles } = sheetsOf(workbook, rels);
+  if (sheets.length === 0) throw unreadable("no worksheet");
+
+  const enc = new TextEncoder();
   const files: Record<string, Uint8Array> = Object.create(null) as Record<
     string,
     Uint8Array
   >;
-  for (const entry of kept)
-    files[entry.name] = unpack(dataOf(bytes, entry), entry);
+  const overrides: string[] = [
+    `<Override PartName="/xl/workbook.xml" ContentType="${TYPE}.sheet.main+xml"/>`,
+  ];
+  const workbookRels: string[] = [];
+  const sheetTags: string[] = [];
+  let cells = 0;
+  sheets.forEach((sheet, i) => {
+    const xml = read(sheet.part, IMPORT_LIMITS.partBytes);
+    if (xml === null) throw unreadable("a sheet's part is missing");
+    const reduced = cellsOnly(xml);
+    cells += reduced.cells;
+    if (cells > IMPORT_LIMITS.cells) {
+      throw new CostImportError("too_large", { limit: "cells" });
+    }
+    const n = i + 1;
+    files[`xl/worksheets/sheet${n}.xml`] = enc.encode(reduced.xml);
+    overrides.push(
+      `<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="${TYPE}.worksheet+xml"/>`,
+    );
+    workbookRels.push(
+      `<Relationship Id="rId${n}" Type="${DOC_REL}/worksheet" Target="worksheets/sheet${n}.xml"/>`,
+    );
+    const state =
+      sheet.hidden === "hidden" || sheet.hidden === "veryHidden"
+        ? ` state="${sheet.hidden}"`
+        : "";
+    sheetTags.push(
+      `<sheet name="${escapeXml(sheet.name)}" sheetId="${n}"${state} r:id="rId${n}"/>`,
+    );
+  });
+  const sst = strings === null ? null : read(strings, IMPORT_LIMITS.partBytes);
+  if (sst !== null) {
+    rootOf(sst, "sst");
+    if (countElements(sst, "si") > IMPORT_LIMITS.strings) {
+      throw new CostImportError("too_large", { limit: "strings" });
+    }
+    files["xl/sharedStrings.xml"] = enc.encode(sst);
+    overrides.push(
+      `<Override PartName="/xl/sharedStrings.xml" ContentType="${TYPE}.sharedStrings+xml"/>`,
+    );
+    workbookRels.push(
+      `<Relationship Id="rIdStrings" Type="${DOC_REL}/sharedStrings" Target="sharedStrings.xml"/>`,
+    );
+  }
+  const sty =
+    styles === null ? null : read(styles, IMPORT_LIMITS.smallPartBytes);
+  if (sty !== null) {
+    files["xl/styles.xml"] = enc.encode(formatsOnly(sty));
+    overrides.push(
+      `<Override PartName="/xl/styles.xml" ContentType="${TYPE}.styles+xml"/>`,
+    );
+    workbookRels.push(
+      `<Relationship Id="rIdStyles" Type="${DOC_REL}/styles" Target="styles.xml"/>`,
+    );
+  }
+  files["[Content_Types].xml"] = enc.encode(
+    `${XML_HEAD}<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${overrides.join("")}</Types>`,
+  );
+  files["_rels/.rels"] = enc.encode(
+    `${XML_HEAD}<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${DOC_REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+  );
+  files["xl/workbook.xml"] = enc.encode(
+    `${XML_HEAD}<workbook xmlns="${MAIN}" xmlns:r="${DOC_REL}">${date1904 ? '<workbookPr date1904="1"/>' : ""}<sheets>${sheetTags.join("")}</sheets></workbook>`,
+  );
+  files["xl/_rels/workbook.xml.rels"] = enc.encode(
+    `${XML_HEAD}<Relationships xmlns="${REL}">${workbookRels.join("")}</Relationships>`,
+  );
   return zipSync(files, { level: 0 });
 }

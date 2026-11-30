@@ -10,7 +10,7 @@ export const CSV_SHEET = "csv";
 
 /**
  * Reads an uploaded file: an xlsx archive is checked and repacked first, a legacy workbook's compound file checked, and
- * anything else read as CSV text by our own reader. Throws `CostImportError` for every refusal. Runs in the parse worker
+ * anything else read as CSV text by our own reader. Throws `CostImportError` for every refusal. Runs in the parser process
  * (`runner.ts`); tests call it directly.
  */
 export function parseFile(job: ParseJob): ParsedFile {

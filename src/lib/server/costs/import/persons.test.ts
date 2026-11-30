@@ -95,7 +95,7 @@ describe("partsFromPercents and partsFromWeights", () => {
     userId,
     fine: Math.round(percent * 100 * FINE),
   });
-  it("divides by percent within 0.1 points per person", () => {
+  it("divides by percent within 0.1 points per person, and says so when they do not add up to exactly 100", () => {
     expect(
       partsFromPercents(10000, [
         pct("a", 33.3),
@@ -109,20 +109,29 @@ describe("partsFromPercents and partsFromWeights", () => {
         ["b", 3333],
         ["c", 3333],
       ]),
-      weighted: false,
+      weighted: true,
     });
-    expect(
-      partsFromPercents(10001, [pct("a", 50), pct("b", 50)]),
-    ).toMatchObject({
+    expect(partsFromPercents(10000, [pct("a", 50), pct("b", 50.2)])).toEqual({
+      ok: true,
+      parts: parts([
+        ["a", 4990],
+        ["b", 5010],
+      ]),
+      weighted: true,
+    });
+    expect(partsFromPercents(10001, [pct("a", 50), pct("b", 50)])).toEqual({
       ok: true,
       parts: parts([
         ["a", 5001],
         ["b", 5000],
       ]),
+      weighted: false,
     });
     expect(
       partsFromPercents(10000, [pct("a", 50), pct("b", 40)]),
-    ).toMatchObject({ ok: false });
+    ).toMatchObject({
+      ok: false,
+    });
   });
 
   it("divides by any weights", () => {

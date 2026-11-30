@@ -456,6 +456,36 @@ describe("booking an imported spreadsheet", () => {
     expect(result.newTags).toEqual([{ text: "Eins", count: 2 }]);
   });
 
+  it("refuses an import that would book more entries than one booking takes (several payers multiply rows)", async () => {
+    const { anna, ben, run } = await world();
+    const chris = await createTestUser({ displayName: "Chris" });
+    const dora = await createTestUser({ displayName: "Dora" });
+    const head = ["Datum", "Titel", "Betrag"];
+    for (const name of ["Anna", "Ben", "Chris", "Dora"])
+      head.push(`${name} bezahlt`, `${name} Anteil`);
+    const lines: (string | number)[][] = [head];
+    for (let i = 0; i < 3_751; i++) {
+      lines.push([
+        "2026-03-01",
+        `P${i}`,
+        "40",
+        "10",
+        "10",
+        "10",
+        "10",
+        "10",
+        "10",
+        "10",
+        "10",
+      ]);
+    }
+    expect(refusal(() => run(csvBytes(lines)))).toEqual({
+      code: "too_large",
+      details: { limit: "costs", max: 15_000, entries: 15_004 },
+    });
+    expect([anna, ben, chris, dora].every(Boolean)).toBe(true);
+  }, 60_000);
+
   it("round-trips the hauswart CSV export: export, import into an empty ledger, the same export", async () => {
     const { anna, ben, book } = await world();
     const room = createRoom(

@@ -1,4 +1,4 @@
-import { allocate, minor } from "#lib/money.ts";
+import { allocate, compareIds, minor } from "#lib/money.ts";
 import { amountsFor, sharesFor, type Person } from "../split";
 import { FINE } from "./cells";
 
@@ -19,7 +19,7 @@ export type PartsResult =
   | { ok: false; code: "no_share" | "shares_do_not_add_up"; sum: number };
 
 const byUser = (a: PersonValue, b: PersonValue) =>
-  a.userId.localeCompare(b.userId);
+  compareIds(a.userId, b.userId);
 
 /** Largest-remainder division of `absMinor` by the values, people in user id order (ties to the earlier id). */
 function divide(
@@ -66,7 +66,10 @@ export function partsFromAmounts(
   return { ok: false, code: "shares_do_not_add_up", sum };
 }
 
-/** Percentages (fine units of a hundredth of a percent) must add up to 100 within 0.1 points per person. */
+/**
+ * Percentages (fine units of a hundredth of a percent) must add up to 100 within 0.1 points per person; a set that does
+ * not add up to exactly 100 is divided in proportion and says so (`weighted`).
+ */
 export function partsFromPercents(
   absMinor: number,
   values: readonly PersonValue[],
@@ -78,7 +81,11 @@ export function partsFromPercents(
   if (Math.abs(sum - hundred) > nonzero.length * 10 * FINE) {
     return { ok: false, code: "shares_do_not_add_up", sum };
   }
-  return { ok: true, parts: divide(absMinor, nonzero), weighted: false };
+  return {
+    ok: true,
+    parts: divide(absMinor, nonzero),
+    weighted: sum !== hundred,
+  };
 }
 
 /** Weights in any unit: 2 bears twice what 1 bears. */
@@ -108,7 +115,7 @@ export function splitForParts(
   parts: ReadonlyMap<string, number>,
   people: readonly Person[],
 ): EntrySplit {
-  const ids = [...parts.keys()].sort((a, b) => a.localeCompare(b));
+  const ids = [...parts.keys()].sort(compareIds);
   const participants = people.filter((p) => parts.has(p.id));
   if (participants.length === ids.length) {
     const equal = amountsFor(absMinor, sharesFor("equal", participants));
@@ -141,7 +148,7 @@ export function splitAmongPayers(
   payers: readonly { userId: string; amountMinor: number }[],
   parts: ReadonlyMap<string, number>,
 ): { userId: string; amountMinor: number; parts: Map<string, number> }[] {
-  const people = [...parts.keys()].sort((a, b) => a.localeCompare(b));
+  const people = [...parts.keys()].sort(compareIds);
   const left = new Map(parts);
   return payers.map((payer, index) => {
     const out = new Map<string, number>();

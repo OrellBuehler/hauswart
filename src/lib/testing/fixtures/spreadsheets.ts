@@ -52,12 +52,14 @@ export function workbookOf(
 /** An .xlsx file (zip, deflated as Excel writes it). */
 export function xlsxBytes(
   sheets: readonly FixtureSheet[],
-  opts: { date1904?: boolean } = {},
+  opts: { date1904?: boolean; sharedStrings?: boolean } = {},
 ): Uint8Array {
   const out = XLSX.write(workbookOf(sheets, opts), {
     type: "array",
     bookType: "xlsx",
     compression: true,
+    // Excel, LibreOffice and Google Sheets keep text in a shared string table; SheetJS writes it inline by default.
+    bookSST: opts.sharedStrings ?? false,
   }) as ArrayBuffer;
   return new Uint8Array(out);
 }
@@ -145,4 +147,79 @@ export function withHugeDeclaredRange(bytes: Uint8Array): Uint8Array {
   return new Uint8Array(
     XLSX.CFB.write(cfb, { type: "array" } as never) as ArrayBuffer,
   );
+}
+
+const setU32 = (b: Uint8Array, at: number, v: number) => {
+  b[at] = v & 0xff;
+  b[at + 1] = (v >>> 8) & 0xff;
+  b[at + 2] = (v >>> 16) & 0xff;
+  b[at + 3] = (v >>> 24) & 0xff;
+};
+const setU16 = (b: Uint8Array, at: number, v: number) => {
+  b[at] = v & 0xff;
+  b[at + 1] = (v >>> 8) & 0xff;
+};
+
+/** A compound file of `count` 512-byte sectors with the given FAT entries; the FAT itself lives in the first sectors. */
+export function compoundFile(opts: {
+  count: number;
+  fat: Record<number, number>;
+  dirStart: number;
+  entries: {
+    name: string;
+    type: number;
+    start: number;
+    size: number;
+    /** Left, right and child links; by default the root's child is entry 1 and every other link is none. */
+    links?: [number, number, number];
+  }[];
+  difat?: { start: number; count: number; self: boolean };
+}): Uint8Array {
+  const ssz = 512;
+  const fatSectors = Math.ceil(opts.count / 128);
+  const bytes = new Uint8Array(ssz * (opts.count + 1));
+  bytes.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1], 0);
+  setU16(bytes, 0x18, 0x3e);
+  setU16(bytes, 0x1a, 3);
+  setU16(bytes, 0x1c, 0xfffe);
+  setU16(bytes, 0x1e, 9);
+  setU16(bytes, 0x20, 6);
+  setU32(bytes, 0x2c, fatSectors);
+  setU32(bytes, 0x30, opts.dirStart);
+  setU32(bytes, 0x38, 4096);
+  setU32(bytes, 0x3c, 0xfffffffe);
+  setU32(bytes, 0x40, 0);
+  setU32(bytes, 0x44, opts.difat ? opts.difat.start : 0xfffffffe);
+  setU32(bytes, 0x48, opts.difat ? opts.difat.count : 0);
+  for (let i = 0; i < 109; i++) {
+    setU32(bytes, 0x4c + i * 4, i < fatSectors ? i : 0xffffffff);
+  }
+  const sector = (i: number) => ssz * (i + 1);
+  for (let i = 0; i < opts.count; i++) {
+    const value = i < fatSectors ? 0xfffffffd : (opts.fat[i] ?? 0xffffffff);
+    setU32(bytes, sector(Math.floor(i / 128)) + (i % 128) * 4, value >>> 0);
+  }
+  if (opts.difat) {
+    const at = sector(opts.difat.start);
+    for (let k = 0; k < 127; k++) setU32(bytes, at + k * 4, 0xffffffff);
+    setU32(bytes, at + 508, opts.difat.self ? opts.difat.start : 0xfffffffe);
+  }
+  opts.entries.forEach((e, i) => {
+    const at = sector(opts.dirStart) + i * 128;
+    for (let c = 0; c < e.name.length; c++)
+      setU16(bytes, at + c * 2, e.name.charCodeAt(c));
+    setU16(bytes, at + 64, (e.name.length + 1) * 2);
+    bytes[at + 66] = e.type;
+    const [left, right, child] = e.links ?? [
+      -1,
+      -1,
+      i === 0 && opts.entries.length > 1 ? 1 : -1,
+    ];
+    setU32(bytes, at + 68, left >>> 0);
+    setU32(bytes, at + 72, right >>> 0);
+    setU32(bytes, at + 76, child >>> 0);
+    setU32(bytes, at + 116, e.start >>> 0);
+    setU32(bytes, at + 120, e.size);
+  });
+  return bytes;
 }

@@ -8,6 +8,7 @@ import {
   costEntryShares,
   users,
 } from "#lib/server/db.ts";
+import { compareIds } from "#lib/money.ts";
 import { getHousehold } from "#lib/server/household/household.ts";
 import type { ServiceContext } from "#lib/server/service.ts";
 import { clockAt } from "#lib/server/tasks/evaluator.ts";
@@ -37,7 +38,7 @@ export function settle(
   balances: readonly { userId: string; balanceMinor: number }[],
 ): Transfer[] {
   const order = (a: { userId: string; left: number }, b: typeof a) =>
-    b.left - a.left || a.userId.localeCompare(b.userId);
+    b.left - a.left || compareIds(a.userId, b.userId);
   const debtors = balances
     .filter((b) => b.balanceMinor < 0)
     .map((b) => ({ userId: b.userId, left: -b.balanceMinor }))

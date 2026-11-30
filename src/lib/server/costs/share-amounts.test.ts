@@ -467,6 +467,54 @@ describe("a custom split entered as amounts", () => {
       expect(Object.values(stored(e.id))).toEqual([null]);
     });
 
+    it("accepts the shares it answered with sent back, as a split in percent that replaces the amounts", async () => {
+      const { anna, ben, thirds, patch, parts } = await world();
+      const c = thirds();
+      const echoed = patch(c.id, {
+        shares: c.shares.map(({ userId, shareBps }) => ({ userId, shareBps })),
+      });
+      expect(echoed.customSplitBy).toBe("percent");
+      expect(parts(echoed)).toEqual({ [anna.id]: 33330, [ben.id]: 66670 });
+    });
+
+    it("keeps the amounts when only the currency changes, and drops them when the minor amount changes with it", async () => {
+      const { anna, ben, thirds, patch, parts, stored } = await world();
+      const relabelled = patch(thirds().id, { currency: "JPY" });
+      expect(relabelled.currency).toBe("JPY");
+      expect(relabelled.customSplitBy).toBe("amount");
+      expect(parts(relabelled)).toEqual({ [anna.id]: 33333, [ben.id]: 66667 });
+
+      const c = thirds();
+      const converted = patch(c.id, { currency: "JPY", amountMinor: 1600 });
+      expect(converted.customSplitBy).toBe("percent");
+      // 1600 by 3333 / 6667
+      expect(parts(converted)).toEqual({ [anna.id]: 533, [ben.id]: 1067 });
+      expect(stored(c.id)).toEqual({ [anna.id]: null, [ben.id]: null });
+    });
+
+    it("refuses participants next to share amounts, as next to shares", async () => {
+      const { anna, ben, thirds, patch } = await world();
+      const c = thirds();
+      const amounts = [
+        { userId: anna.id, amountMinor: 50000 },
+        { userId: ben.id, amountMinor: 50000 },
+      ];
+      for (const body of [
+        { shareAmounts: amounts, participantIds: [anna.id] },
+        {
+          splitMode: "custom",
+          shareAmounts: amounts,
+          participantIds: [anna.id, ben.id],
+        },
+      ]) {
+        const err = await failure(() => patch(c.id, body));
+        expect(fieldErrors(err, "participantIds").join(" ")).toMatch(
+          /only allowed for an equal split/,
+        );
+      }
+      expect(getCost(ctx(), c.id).customSplitBy).toBe("amount");
+    });
+
     it("keeps the amounts when the entry moves to another book, one by one or many at once", async () => {
       const { anna, ben, book, thirds, patch, parts } = await world();
       const one = thirds();
@@ -589,6 +637,102 @@ describe("a custom split entered as amounts", () => {
       const square = costBalances(ctx());
       expect(square.people.map((p) => p.balanceMinor)).toEqual([0, 0]);
       expect(square.suggestedPayments).toEqual([]);
+    });
+
+    it("counts a refund entered as amounts with the entry's sign", async () => {
+      const { anna, ben, thirds } = await world();
+      // Ben got 1000.00 back; Anna's part of it is 333.33.
+      thirds({ amountMinor: -100000, paidByUserId: ben.id });
+      const balances = costBalances(ctx());
+      const byUser = Object.fromEntries(
+        balances.people.map((p) => [p.userId, p]),
+      );
+      expect(byUser[anna.id]).toMatchObject({
+        paidMinor: 0,
+        shareMinor: -33333,
+        balanceMinor: 33333,
+      });
+      expect(byUser[ben.id]).toMatchObject({
+        paidMinor: -100000,
+        shareMinor: -66667,
+        balanceMinor: -33333,
+      });
+      const summary = costsSummary(ctx(), 2026);
+      expect(summary.settlement).toMatchObject([
+        { fromUserId: ben.id, toUserId: anna.id, amountMinor: 33333 },
+      ]);
+    });
+
+    it("splits by the frozen basis points once the amounts are dropped", async () => {
+      const { anna, ben, thirds, patch } = await world();
+      const c = thirds();
+      patch(c.id, { amountMinor: 120000 });
+      // 3333 / 6667 of 1200.00, not the 400.00 / 800.00 the dropped amounts stood for
+      const shareOf = () =>
+        Object.fromEntries(
+          costBalances(ctx()).people.map((p) => [p.userId, p.shareMinor]),
+        );
+      expect(shareOf()).toEqual({ [anna.id]: 39996, [ben.id]: 80004 });
+      expect(
+        Object.fromEntries(
+          costsSummary(ctx(), 2026).people.map((p) => [
+            p.userId,
+            p.balanceMinor,
+          ]),
+        ),
+      ).toEqual({ [anna.id]: 80004, [ben.id]: -80004 });
+    });
+
+    it("books twenty people, most of them with a minimum basis point, by their exact amounts", async () => {
+      const { anna, ben } = await world();
+      const others = [];
+      for (let i = 0; i < 18; i++) {
+        others.push(await createTestUser({ displayName: `Person ${i + 1}` }));
+      }
+      const everybody = [anna, ben, ...others];
+      // Eighteen people with a cent or two of 100'000.00, two with the rest.
+      const small = others.map((p, i) => ({
+        userId: p.id,
+        amountMinor: 1 + (i % 2),
+      }));
+      const rest = 10_000_000 - small.reduce((a, s) => a + s.amountMinor, 0);
+      const c = createCost(
+        ctx(),
+        createCostRequestSchema.parse({
+          title: "Vereinsfest",
+          amountMinor: 10_000_000,
+          category: "leisure",
+          date: "2026-06-10",
+          paidByUserId: anna.id,
+          splitMode: "custom",
+          shareAmounts: [
+            { userId: anna.id, amountMinor: rest - 4_000_000 },
+            { userId: ben.id, amountMinor: 4_000_000 },
+            ...small,
+          ],
+        }),
+        anna.id,
+      );
+      expect(c.customSplitBy).toBe("amount");
+      expect(c.shares).toHaveLength(20);
+      const byUser = new Map(c.shares.map((s) => [s.userId, s]));
+      for (const s of small) {
+        expect(byUser.get(s.userId)).toMatchObject({
+          shareBps: 1,
+          amountMinor: s.amountMinor,
+        });
+      }
+      expect(c.shares.reduce((a, s) => a + s.shareBps, 0)).toBe(10000);
+      expect(byUser.get(ben.id)?.shareBps).toBe(3993);
+      expect(byUser.get(anna.id)?.shareBps).toBe(5989);
+      const balances = costBalances(ctx());
+      expect(balances.people.reduce((a, p) => a + p.shareMinor, 0)).toBe(
+        10_000_000,
+      );
+      expect(balances.people.find((p) => p.userId === ben.id)?.shareMinor).toBe(
+        4_000_000,
+      );
+      expect(everybody).toHaveLength(20);
     });
 
     it("counts a book's balance from the exact parts too", async () => {

@@ -21,7 +21,12 @@ export const errorEnvelopeSchema = z
     error: z.object({
       code: errorCodeSchema,
       message: z.string(),
-      details: z.unknown().optional(),
+      details: z
+        .unknown()
+        .optional()
+        .describe(
+          "Depends on the error. A failed validation (`invalid_request`) has one object per part of the request that failed (`params`, `query`, `body`): `{formErrors: string[], fieldErrors: {<field>: string[]}}`, plus `unknownKeys: string[]` when the part has top-level keys the endpoint does not know (a field this server does not have yet). Field names and `unknownKeys` are the contract; the messages are English text and are not.",
+        ),
     }),
   })
   .meta({ id: "ErrorEnvelope" });

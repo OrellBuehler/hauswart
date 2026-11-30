@@ -1,4 +1,5 @@
 import type { CostSplitMode } from "#lib/api/enums.ts";
+import { compareIds } from "#lib/money.ts";
 import { amountsFor, type Share } from "./split";
 
 /**
@@ -97,6 +98,6 @@ export function personBalances(
     .sort(
       (a, b) =>
         (a.userName ?? "").localeCompare(b.userName ?? "", "de") ||
-        a.userId.localeCompare(b.userId),
+        compareIds(a.userId, b.userId),
     );
 }
