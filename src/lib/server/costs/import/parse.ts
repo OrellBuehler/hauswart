@@ -1,12 +1,11 @@
 import { checkCfb } from "./cfb";
 import { prepareZip, sniff } from "./container";
-import { decodeText, parseCsv } from "./csv-text";
+import { CSV_SHEET, decodeText, parseCsv } from "./csv-text";
 import { CostImportError } from "./errors";
 import type { ParsedFile, ParseJob } from "./grid";
 import { readWorkbook } from "./workbook";
 
-/** The one sheet of a CSV file. */
-export const CSV_SHEET = "csv";
+export { CSV_SHEET };
 
 /**
  * Reads an uploaded file: an xlsx archive is checked and repacked first, a legacy workbook's compound file checked, and
@@ -16,16 +15,18 @@ export const CSV_SHEET = "csv";
 export function parseFile(job: ParseJob): ParsedFile {
   const kind = sniff(job.bytes);
   if (kind === "zip") {
-    return readWorkbook(prepareZip(job.bytes), "xlsx", job.sheet);
+    const prepared = prepareZip(job.bytes);
+    // What the rebuild read and wrote is garbage now: collect it before SheetJS starts, which keeps the parser's peak about
+    // 60 MiB lower for the largest workbook the caps allow.
+    Bun.gc(true);
+    return readWorkbook(prepared.bytes, "xlsx", job.sheet, prepared.sheets);
   }
   if (kind === "cfb") {
-    const { streams } = checkCfb(job.bytes);
+    const { streams, workbook } = checkCfb(job.bytes);
     if (streams.has("EncryptedPackage") || streams.has("EncryptionInfo")) {
       throw new CostImportError("encrypted");
     }
-    if (!streams.has("Workbook") && !streams.has("Book")) {
-      throw new CostImportError("unsupported_type");
-    }
+    if (!workbook) throw new CostImportError("unsupported_type");
     return readWorkbook(job.bytes, "xls", job.sheet);
   }
   const { rows, delimiter } = parseCsv(decodeText(job.bytes));

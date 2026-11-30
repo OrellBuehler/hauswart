@@ -493,6 +493,17 @@ describe("the people's columns", () => {
     expect(roleOfHeader("Bezahlt", "share")).toBe("share");
     expect(roleOfHeader("Gezahlt", "paid_and_share")).toBe("paid");
     expect(roleOfHeader("Saldo", "net")).toBe("net");
+    // Tricount: "Bezahlt für X" / "Paid for X" is what X bears, "Bezahlt von X" what X paid.
+    expect(roleOfHeader("Bezahlt für Person Eins", "paid_and_share")).toBe(
+      "share",
+    );
+    expect(roleOfHeader("Paid for Person Eins", "paid_and_share")).toBe(
+      "share",
+    );
+    expect(roleOfHeader("Paid by Person Eins", "paid_and_share")).toBe("paid");
+    expect(roleOfHeader("Bezahlt von Person Eins", "paid_and_share")).toBe(
+      "paid",
+    );
   });
 });
 
@@ -651,6 +662,19 @@ describe("files and refusals", () => {
       { name: "Kosten", hidden: false, rows: 40 },
     ]);
     expect(withSheets.sheet).toBe("Deckblatt");
+    // Any refusal that names the sheets offers them, not only this one.
+    expect(
+      importFailure(
+        refusal("too_many_rows", {
+          limit: 5000,
+          sheets: [{ name: "Kosten", hidden: false, rows: 9000 }],
+          sheet: "Kosten",
+        }),
+      ).sheets,
+    ).toEqual([{ name: "Kosten", hidden: false, rows: 9000 }]);
+    expect(
+      importFailure(refusal("unknown_sheet", { sheets: ["A", "B"] })).sheets,
+    ).toBeUndefined();
     expect(importFailure(refusal("no_header_row", { rows: "x" })).rows).toBe(
       undefined,
     );
@@ -671,13 +695,17 @@ describe("files and refusals", () => {
     });
   });
 
-  it("takes a body over the limit for a file that is too large", () => {
+  it("says that the server or a proxy refused an upload over its body limit", () => {
     const failure = importFailure(
       new ApiError("invalid_request", "Request body too large", {
         status: 413,
       }),
     );
-    expect(failure).toMatchObject({ code: "too_large", fileProblem: true });
+    expect(failure).toMatchObject({
+      code: "upload_refused",
+      message: m.costs_import_error_upload_refused(),
+      fileProblem: true,
+    });
   });
 
   it("waits as long as a 429 says", () => {
@@ -700,6 +728,16 @@ describe("files and refusals", () => {
   it("offers to try again when the server could not be reached", () => {
     expect(importFailure(new TypeError("Failed to fetch"))).toMatchObject({
       code: "network",
+      retry: true,
+    });
+  });
+
+  it("says that a booking whose answer got lost may have booked, and that again books nothing twice", () => {
+    expect(
+      importFailure(new TypeError("Failed to fetch"), { booking: true }),
+    ).toMatchObject({
+      code: "network",
+      message: m.costs_import_error_booking_lost(),
       retry: true,
     });
   });

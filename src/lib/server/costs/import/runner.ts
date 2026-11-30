@@ -54,7 +54,14 @@ function locateParser(): string | null {
 /** Linux exposes a process's memory in /proc; elsewhere (macOS development machines) only the timeout applies. */
 const procAvailable = existsSync("/proc/self/status");
 
-/** The resident set of a process in KiB, or null once it is gone. */
+const kbOf = (status: string, field: string): number => {
+  const at = status.indexOf(`${field}:`);
+  return at < 0
+    ? 0
+    : Number.parseInt(status.slice(at + field.length + 1).trimStart(), 10) || 0;
+};
+
+/** The memory a process holds in KiB, resident and swapped out together, or null once it is gone. */
 function residentKb(pid: number): number | null {
   let status: string;
   try {
@@ -64,10 +71,42 @@ function residentKb(pid: number): number | null {
     if (code === "ENOENT" || code === "ESRCH") return null;
     throw err;
   }
-  const at = status.indexOf("VmRSS:");
-  if (at < 0) return null;
-  return Number.parseInt(status.slice(at + 6).trimStart(), 10);
+  if (!status.includes("VmRSS:")) return null;
+  return kbOf(status, "VmRSS") + kbOf(status, "VmSwap");
 }
+
+/** The parser's exit when the shell could not set its limits, and when its input ended early (`parser.child.ts`). */
+const LIMITS_FAILED = 97;
+const INPUT_CUT = 3;
+
+/**
+ * The parser runs under limits the kernel enforces, set by the shell that starts it (`ulimit`, then `exec`): its data
+ * segment (`-d`, which counts JavaScriptCore's heap) and its CPU time (`-t`: SIGXCPU at the soft limit, SIGKILL two seconds
+ * later). They hold while the server's event loop is blocked and after the server is gone; the watchdog and the timeout
+ * here are the faster layer on top. `ulimit -v` cannot be used: Bun reserves far more address space than it touches.
+ */
+function launch(script: string, dataKb: number, cpuSeconds: number): string[] {
+  return [
+    "/bin/sh",
+    "-c",
+    `ulimit -S -t ${cpuSeconds} && ulimit -H -t ${cpuSeconds + 2} && ulimit -d ${dataKb} || exit ${LIMITS_FAILED}; exec "$0" "$@"`,
+    process.execPath,
+    "--smol",
+    script,
+  ];
+}
+
+/** Signals a process dies of when an allocation fails under the data limit (or memory runs out in native code). */
+const CRASH_SIGNALS = new Set([
+  "SIGABRT",
+  "SIGSEGV",
+  "SIGBUS",
+  "SIGTRAP",
+  "SIGILL",
+]);
+
+const log = (event: string, fields: Record<string, unknown> = {}) =>
+  console.error(JSON.stringify({ event, ...fields }));
 
 let oomAdjustLogged = false;
 
@@ -105,6 +144,11 @@ export interface ParseStats {
 export interface ParseOptions {
   timeoutMs?: number;
   rssLimitBytes?: number;
+  /** The kernel's limit on the parser's data segment (`ulimit -d`) and CPU time (`ulimit -t`). */
+  dataLimitBytes?: number;
+  cpuLimitSeconds?: number;
+  /** Who asked: one parse per person at a time, running or waiting; a second one is `busy` at once. */
+  owner?: string;
   /** Told how long the parse took and how much memory it used, however it ended (tests measure refusals with it). */
   onStats?: (stats: ParseStats) => void;
 }
@@ -121,16 +165,29 @@ async function runParser(
   const rssLimitKb = Math.floor(
     (options.rssLimitBytes ?? IMPORT_LIMITS.parserRssBytes) / 1024,
   );
-  const proc = Bun.spawn([process.execPath, "--smol", script], {
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "inherit",
-    env: {
-      PATH: process.env.PATH ?? "",
-      // JavaScriptCore sizes its heap to the RAM it thinks it has: make it collect within the budget.
-      BUN_JSC_forceRAMSize: String(rssLimitKb * 1024),
+  const proc = Bun.spawn(
+    launch(
+      script,
+      Math.floor(
+        (options.dataLimitBytes ?? IMPORT_LIMITS.parserDataBytes) / 1024,
+      ),
+      options.cpuLimitSeconds ?? IMPORT_LIMITS.parserCpuSeconds,
+    ),
+    {
+      stdin: "pipe",
+      stdout: "pipe",
+      // SheetJS's chatter and anything it would print from the file never reaches the server's log.
+      stderr: "ignore",
+      env: {
+        PATH: process.env.PATH ?? "",
+        // JavaScriptCore sizes its heap to the RAM it thinks it has: make it collect within the budget.
+        BUN_JSC_forceRAMSize: String(rssLimitKb * 1024),
+        // The parser's own watchdog thread (`parser.child.ts`).
+        PARSER_RSS_BYTES: String(rssLimitKb * 1024),
+        PARSER_TIMEOUT_MS: String(timeoutMs),
+      },
     },
-  });
+  );
   preferForOomKiller(proc.pid);
   let killedFor: "memory" | "timeout" | null = null;
   const kill = (reason: "memory" | "timeout") => {
@@ -150,7 +207,10 @@ async function runParser(
   const timer = setTimeout(() => kill("timeout"), timeoutMs);
   try {
     const header = new TextEncoder().encode(
-      JSON.stringify(job.sheet === undefined ? {} : { sheet: job.sheet }),
+      JSON.stringify({
+        ...(job.sheet === undefined ? {} : { sheet: job.sheet }),
+        bytes: job.bytes.length,
+      }),
     );
     const length = new Uint8Array(4);
     new DataView(length.buffer).setUint32(0, header.length, true);
@@ -185,19 +245,26 @@ async function runParser(
       throw new CostImportError("too_large", { limit: "memory" });
     }
     if (killedFor === "timeout") throw new CostImportError("timeout");
-    if (exitCode !== 0) {
-      // Killed from outside (the kernel's OOM killer) or crashed: it ran out of memory or could not read the file.
-      if (proc.signalCode === "SIGKILL") {
-        throw new CostImportError("too_large", { limit: "memory" });
-      }
-      console.error(
-        JSON.stringify({ event: "costs.import_parser_failed", exitCode }),
-      );
-      throw new CostImportError("unreadable");
+    const signal = proc.signalCode;
+    if (signal === "SIGXCPU") throw new CostImportError("timeout");
+    // Killed from outside (the kernel's OOM killer) or crashed in an allocation the data limit refused.
+    if (signal === "SIGKILL") {
+      throw new CostImportError("too_large", { limit: "memory" });
     }
-    if (writeFailed) {
-      console.error(
-        JSON.stringify({ event: "costs.import_parser_input_lost" }),
+    if (typeof signal === "string" && CRASH_SIGNALS.has(signal)) {
+      log("costs.import_parser_crashed", { signal });
+      throw new CostImportError("too_large", { limit: "memory" });
+    }
+    if (exitCode === LIMITS_FAILED) {
+      log("costs.import_parser_limits_failed");
+      throw new CostImportError("busy");
+    }
+    if (exitCode !== 0 || writeFailed) {
+      log(
+        exitCode === INPUT_CUT || writeFailed
+          ? "costs.import_parser_input_lost"
+          : "costs.import_parser_failed",
+        { exitCode, signal },
       );
       throw new CostImportError("unreadable");
     }
@@ -207,10 +274,13 @@ async function runParser(
       message = JSON.parse(text) as ParseJobResult;
     } catch (err) {
       if (!(err instanceof SyntaxError)) throw err;
-      console.error(JSON.stringify({ event: "costs.import_parser_garbled" }));
+      log("costs.import_parser_garbled");
       throw new CostImportError("unreadable");
     }
     if (!message.ok) {
+      if (message.failure !== undefined) {
+        log("costs.import_parse_failed", { name: message.failure });
+      }
       throw new CostImportError(knownCode(message.code), message.details);
     }
     return {
@@ -235,6 +305,8 @@ interface Pending {
 
 const queue: Pending[] = [];
 let running = false;
+/** Whose parse runs or waits: one each. */
+const owners = new Set<string>();
 
 function pump(): void {
   if (running) return;
@@ -260,11 +332,30 @@ export function parseIsolated(
   options: ParseOptions = {},
 ): Promise<{ file: ParsedFile; stats: ParseStats }> {
   return new Promise((resolve, reject) => {
-    if (queue.length >= MAX_QUEUED_JOBS) {
+    const owner = options.owner;
+    if (
+      queue.length >= MAX_QUEUED_JOBS ||
+      (owner !== undefined && owners.has(owner))
+    ) {
       reject(new CostImportError("busy"));
       return;
     }
-    queue.push({ job, options, resolve, reject });
+    if (owner !== undefined) owners.add(owner);
+    const release = () => {
+      if (owner !== undefined) owners.delete(owner);
+    };
+    queue.push({
+      job,
+      options,
+      resolve: (result) => {
+        release();
+        resolve(result);
+      },
+      reject: (error) => {
+        release();
+        reject(error);
+      },
+    });
     pump();
   });
 }

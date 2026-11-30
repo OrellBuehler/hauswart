@@ -11,7 +11,10 @@
   import { m } from "#lib/paraglide/messages.js";
   import ImportRow from "./import-row.svelte";
 
-  /** The rows of the sheet a page at a time (`preview.offset` and `limit`), each with what booking makes of it. */
+  /**
+   * The rows of the sheet a page at a time (`preview.offset` and `limit`, 200 a request so looking through a file costs few
+   * uploads), each with what booking makes of it; a page renders 50 rows at a time.
+   */
   let {
     result,
     form,
@@ -33,16 +36,24 @@
     onpage: (offset: number) => void;
   } = $props();
 
+  const CHUNK = 50;
   const total = $derived(result.preview.total);
   const from = $derived(result.preview.offset);
   const to = $derived(Math.min(total, from + result.rows.length));
+  let shown = $state(CHUNK);
+  // Another page starts with its first rows again.
+  $effect(() => {
+    void result.preview.offset;
+    shown = CHUNK;
+  });
+  const visible = $derived(result.rows.slice(0, shown));
 </script>
 
 <Card.Root>
   <Card.Header>
     <Card.Title id="import-rows-title">{m.costs_import_rows_title()}</Card.Title
     >
-    {#if total > 0}
+    {#if total > 0 && from < to}
       <Card.Description class="tabular-nums">
         {m.costs_import_rows_range({ from: from + 1, to, total })}
       </Card.Description>
@@ -57,7 +68,7 @@
       />
     {:else}
       <ul class="flex flex-col gap-2" aria-labelledby="import-rows-title">
-        {#each result.rows as row (row.row)}
+        {#each visible as row (row.row)}
           <ImportRow
             id={`import-preview-${row.row}`}
             {row}
@@ -69,6 +80,18 @@
           />
         {/each}
       </ul>
+      {#if result.rows.length > shown}
+        <Button
+          type="button"
+          variant="outline"
+          class="self-center"
+          onclick={() => (shown += CHUNK)}
+        >
+          {m.costs_import_rows_more({
+            count: Math.min(CHUNK, result.rows.length - shown),
+          })}
+        </Button>
+      {/if}
       {#if total > IMPORT_PAGE_SIZE}
         <nav
           class="flex items-center justify-between gap-2"

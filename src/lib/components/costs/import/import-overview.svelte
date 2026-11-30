@@ -33,13 +33,16 @@
     onheader: (row: number) => void;
   } = $props();
 
+  // A sheet is asked for by name, so of two sheets with the same name (a crafted workbook) only the first can be read.
   const sheetOptions = $derived(
-    sheets.map((s) => ({
-      value: s.name,
-      label: s.hidden
-        ? m.costs_import_sheet_hidden({ name: s.name })
-        : m.costs_import_sheet_rows({ name: s.name, count: s.rows }),
-    })),
+    sheets
+      .filter((s, i) => sheets.findIndex((t) => t.name === s.name) === i)
+      .map((s) => ({
+        value: s.name,
+        label: s.hidden
+          ? m.costs_import_sheet_hidden({ name: s.name })
+          : m.costs_import_sheet_rows({ name: s.name, count: s.rows }),
+      })),
   );
   const currentHeader = $derived(headerRow ?? result?.headerRow);
   const headerOptions = $derived([

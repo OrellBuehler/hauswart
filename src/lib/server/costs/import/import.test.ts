@@ -178,6 +178,13 @@ describe("importing a spreadsheet: mapping and rows", () => {
         entryRows: 4,
         payments: 0,
         skipped: 2,
+        skippedBy: {
+          override: 0,
+          invalid: 2,
+          already_imported: 0,
+          payments_skipped: 0,
+          duplicate: 0,
+        },
         entries: 4,
         severalPayers: 0,
         otherCurrency: 0,
@@ -196,7 +203,8 @@ describe("importing a spreadsheet: mapping and rows", () => {
       expect(result.unmatched.categories).toEqual([
         { text: "Fahrräder", count: 1 },
       ]);
-      expect(result.issues.map((r) => r.row)).toEqual([8, 9]);
+      // The total line too, as information.
+      expect(result.issues.map((r) => r.row)).toEqual([8, 9, 11]);
       expect(test.db.select().from(costEntries).all()).toHaveLength(0);
     });
 
@@ -222,6 +230,28 @@ describe("importing a spreadsheet: mapping and rows", () => {
       // The map's text as the request gave it, the rows it applied to, and what it stands for.
       expect(result.mapped.categories).toEqual([
         { text: "fahrräder", count: 1, category: "transport" },
+      ]);
+    });
+
+    it("keeps a real last row titled Total, and lists the total lines it leaves out among the issues", async () => {
+      const { run } = await world();
+      const result = run(
+        csvBytes([
+          ["Datum", "Titel", "Betrag"],
+          ["2026-05-01", "Brot", "4.50"],
+          ["2026-05-03", "Total", "55.00"],
+          ["", "Total", "59.50"],
+          ["2026-05-04", "Summe", ""],
+        ]),
+      );
+      expect(rowOf(result, 3).entries[0]).toMatchObject({
+        title: "Total",
+        amountMinor: 5500,
+      });
+      expect(result.counts).toMatchObject({ rows: 2, footer: 2, entries: 2 });
+      expect(result.issues.map((r) => [r.row, r.skipReason])).toEqual([
+        [4, "footer"],
+        [5, "footer"],
       ]);
     });
 
@@ -1189,9 +1219,55 @@ describe("importing a spreadsheet: mapping and rows", () => {
       expect(run(csvBytes(rows(5_000))).counts.rows).toBe(5_000);
       expect(refusal(() => run(csvBytes(rows(5_001))))).toEqual({
         code: "too_many_rows",
-        details: { limit: 5_000, rows: 5_001 },
+        details: {
+          limit: 5_000,
+          rows: 5_001,
+          sheets: [{ name: "csv", hidden: false, rows: 5_002 }],
+          sheet: "csv",
+        },
       });
     }, 60_000);
+
+    it("names the workbook's sheets when the sheet read is over a cap, so another one can be picked", async () => {
+      const { run } = await world();
+      const wide: FixtureCell[] = Array.from({ length: 70 }, (_, i) => i);
+      const bytes = xlsxBytes([
+        { name: "Pivot", rows: [["Datum", "Titel", "Betrag"], wide] },
+        {
+          name: "Kosten",
+          rows: [
+            ["Datum", "Titel", "Betrag"],
+            ["2026-01-02", "Brot", 4.5],
+          ],
+        },
+      ]);
+      expect(refusal(() => run(bytes))).toEqual({
+        code: "too_many_columns",
+        details: {
+          limit: 64,
+          row: 2,
+          sheets: [
+            { name: "Pivot", hidden: false, rows: 2 },
+            { name: "Kosten", hidden: false, rows: 2 },
+          ],
+          sheet: "Pivot",
+        },
+      });
+      expect(rowOf(run(bytes, { sheet: "Kosten" }), 2).entries).toHaveLength(1);
+      expect(
+        refusal(() =>
+          run(csvBytes([["Datum", "Titel", "Betrag"], wide.map(String)])),
+        ),
+      ).toEqual({
+        code: "too_many_columns",
+        details: {
+          limit: 64,
+          row: 2,
+          sheets: [{ name: "csv", hidden: false, rows: 2 }],
+          sheet: "csv",
+        },
+      });
+    });
 
     it("refuses mappings that do not fit", async () => {
       const { anna, book, run } = await world();

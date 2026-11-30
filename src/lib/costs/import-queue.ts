@@ -31,6 +31,7 @@ export class LatestOnly<I, R> {
   readonly #run: (input: I) => Promise<R>;
   readonly #onOutcome: (outcome: QueueOutcome<I, R>) => void;
   readonly #onPending: ((pending: boolean) => void) | undefined;
+  readonly #onWait: ((until: number | null) => void) | undefined;
   readonly #quietMs: number;
   readonly #budget: { max: number; windowMs: number } | undefined;
   readonly #now: () => number;
@@ -41,12 +42,15 @@ export class LatestOnly<I, R> {
     handlers: {
       onOutcome: (outcome: QueueOutcome<I, R>) => void;
       onPending?: (pending: boolean) => void;
+      /** The next request waits for the budget until then (ms of the clock); null once it does not wait any more. */
+      onWait?: (until: number | null) => void;
     },
     options: QueueOptions = {},
   ) {
     this.#run = run;
     this.#onOutcome = handlers.onOutcome;
     this.#onPending = handlers.onPending;
+    this.#onWait = handlers.onWait;
     this.#quietMs = options.quietMs ?? 0;
     this.#budget = options.budget;
     this.#now = options.now ?? Date.now;
@@ -89,7 +93,9 @@ export class LatestOnly<I, R> {
       }
       const wait = this.#budgetWait();
       if (wait > 0) {
+        this.#onWait?.(this.#now() + wait);
         await this.#sleep(wait);
+        this.#onWait?.(null);
         continue;
       }
       if (!this.#next) break;

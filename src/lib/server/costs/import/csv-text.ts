@@ -86,6 +86,15 @@ function cellOf(raw: string, wasQuoted: boolean): Cell {
  * quotes), CRLF, LF or CR line ends, an Excel `sep=` first line. More rows than a sheet may have, or a value beyond the
  * last column, are refused, never cut off.
  */
+/** The one sheet of a CSV file. */
+export const CSV_SHEET = "csv";
+
+/** The sheet list a refusal of a CSV file names (the rows with a value read before it). */
+const csvSheets = (rows: number) => ({
+  sheets: [{ name: CSV_SHEET, hidden: false, rows }],
+  sheet: CSV_SHEET,
+});
+
 export function parseCsv(text: string): {
   rows: GridRow[];
   delimiter: string;
@@ -115,6 +124,7 @@ export function parseCsv(text: string): {
         throw new CostImportError("too_many_columns", {
           limit: IMPORT_LIMITS.columns,
           row: r + 1,
+          ...csvSheets(rows.length + 1),
         });
       }
       hasValue = true;
@@ -132,6 +142,7 @@ export function parseCsv(text: string): {
       if (rows.length > IMPORT_LIMITS.sheetRows) {
         throw new CostImportError("too_many_rows", {
           limit: IMPORT_LIMITS.rows,
+          ...csvSheets(rows.length),
         });
       }
     }

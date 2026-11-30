@@ -1,46 +1,81 @@
+import "./quiet";
 import { CostImportError } from "./errors";
 import { encodeParsed, type ParseJobResult } from "./grid";
 import { parseFile } from "./parse";
 
 /*
  * The parser process: reads one upload from stdin, writes what it holds to stdout as JSON, and exits. The server starts
- * a fresh one per file (`runner.ts`), watches its memory and kills it when it takes too much or too long, so nothing a
- * hostile file makes SheetJS allocate outlives the parse. Input: a 4-byte little-endian length, that many bytes of JSON
- * (`{sheet?}`), then the file. Imports stay relative: the script is bundled on its own for the production build
+ * a fresh one per file (`runner.ts`) under resource limits of the kernel (data size, CPU time), the process watches its own
+ * memory and time on a thread of its own (`startWatchdog`), and the server watches it besides, so nothing a hostile file
+ * makes SheetJS allocate outlives the parse. Input: a 4-byte little-endian length, that many bytes
+ * of JSON (`{sheet?, bytes}`), then the file. Input that ends early (the server is gone) ends the process without a word.
+ * It prints nothing (`quiet.ts`). Imports stay relative: the script is bundled on its own for the production build
  * (scripts/build-import-parser.ts).
  */
 
+/** The process exits with this when its input ended before the file did. */
+const INPUT_CUT = 3;
+
+/**
+ * A thread of its own that ends this process when it holds more than its memory budget (`SIGKILL`) or runs past its time
+ * (`SIGXCPU`, read as a timeout): it needs neither this process's main thread, busy inside SheetJS, nor the server's event
+ * loop, which another request may hold for a second or two. `process.memoryUsage().rss` works where `/proc` does not.
+ */
+function startWatchdog(): void {
+  const rss = Number(process.env.PARSER_RSS_BYTES);
+  const ms = Number(process.env.PARSER_TIMEOUT_MS);
+  if (!(rss > 0) || !(ms > 0)) return;
+  const code = `const deadline = Date.now() + ${ms};
+setInterval(() => {
+  if (process.memoryUsage().rss > ${rss}) process.kill(process.pid, "SIGKILL");
+  else if (Date.now() > deadline) process.kill(process.pid, "SIGXCPU");
+}, 20);`;
+  const worker = new Worker(
+    URL.createObjectURL(new Blob([code], { type: "application/javascript" })),
+  );
+  // Bun's workers can be unreferenced: the watchdog never keeps the process alive once the parse is done.
+  (worker as Worker & { unref(): void }).unref();
+}
+
+function cut(): never {
+  process.exit(INPUT_CUT);
+}
+
 async function main(): Promise<ParseJobResult> {
+  startWatchdog();
   const input = new Uint8Array(await Bun.stdin.arrayBuffer());
-  if (input.length < 4) return { ok: false, code: "empty" };
+  if (input.length < 4) cut();
   const headerLength =
     (input[0]! | (input[1]! << 8) | (input[2]! << 16) | (input[3]! << 24)) >>>
     0;
-  if (headerLength > 4096 || 4 + headerLength > input.length) {
-    return { ok: false, code: "unreadable" };
+  if (headerLength > 4096 || 4 + headerLength > input.length) cut();
+  let header: { sheet?: unknown; bytes?: unknown };
+  try {
+    header = JSON.parse(
+      new TextDecoder().decode(input.subarray(4, 4 + headerLength)),
+    ) as { sheet?: unknown; bytes?: unknown };
+  } catch (err) {
+    if (!(err instanceof SyntaxError)) throw err;
+    cut();
   }
-  const header = JSON.parse(
-    new TextDecoder().decode(input.subarray(4, 4 + headerLength)),
-  ) as { sheet?: unknown };
+  const bytes = input.subarray(4 + headerLength);
+  if (header.bytes !== bytes.length) cut();
   const sheet = typeof header.sheet === "string" ? header.sheet : undefined;
   try {
-    const parsed = parseFile({
-      bytes: input.subarray(4 + headerLength),
-      sheet,
-    });
-    return { ok: true, result: encodeParsed(parsed) };
+    return { ok: true, result: encodeParsed(parseFile({ bytes, sheet })) };
   } catch (error) {
     if (error instanceof CostImportError) {
       return { ok: false, code: error.code, details: error.details };
     }
-    // Name only: a message could quote the file.
-    console.error(
-      JSON.stringify({
-        event: "costs.import_parse_failed",
-        name: error instanceof Error ? error.name : "NonError",
-      }),
-    );
-    return { ok: false, code: "unreadable" };
+    // JavaScriptCore answers an allocation the data limit refuses with this error.
+    if (error instanceof RangeError && /out of memory/i.test(error.message)) {
+      return { ok: false, code: "too_large", details: { limit: "memory" } };
+    }
+    return {
+      ok: false,
+      code: "unreadable",
+      failure: error instanceof Error ? error.name : "NonError",
+    };
   }
 }
 

@@ -17,12 +17,15 @@
   let {
     result,
     form,
+    answeredIncludeDuplicates,
     currency,
     disabled = false,
     onchange,
   }: {
     result: CostImportResult;
     form: ImportForm;
+    /** Whether the answer on screen was asked with duplicates included (the switch may differ while a new one loads). */
+    answeredIncludeDuplicates: boolean;
     /** The household's currency: rows in another one count in no balance. */
     currency: string;
     disabled?: boolean;
@@ -54,7 +57,7 @@
       detail: undefined,
     },
   ]);
-  const skipped = $derived(skippedBreakdown(counts, form.includeDuplicates));
+  const skipped = $derived(skippedBreakdown(counts, answeredIncludeDuplicates));
   const skippedParts = $derived(
     [
       skipped.already > 0
@@ -96,7 +99,7 @@
   const already = $derived(allAlreadyImported(result));
   const notes = $derived(
     [
-      counts.duplicates > 0 && !form.includeDuplicates
+      counts.duplicates > 0 && !answeredIncludeDuplicates
         ? m.costs_import_duplicates_note({ count: counts.duplicates })
         : null,
       counts.severalPayers > 0

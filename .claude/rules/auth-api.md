@@ -61,8 +61,9 @@ application/json` (`multipart/form-data` for multipart endpoints), else 403 `csr
   `Referrer-Policy` and `Permissions-Policy` (hook); pages get a nonce-based CSP from `kit.csp`
   (kit.config.ts), so inline scripts need `%sveltekit.nonce%` (the theme script lives in
   `app.html` for that reason). A multipart body has at most 32 parts (`MAX_MULTIPART_PARTS` in `bind.ts`; the widest request,
-  `POST /ai-tasks`, sends six, each once), else a 400 `invalid_request`: thousands of tiny parts within the size limit
-  only cost work. Repeated keys (query or parts) are grouped in linear time. Unexpected errors on `/api/*` become the 500 envelope. Sessions end
+  `POST /ai-tasks`, sends six, each once), else a 400 `invalid_request`. It is a sanity limit, not a saving: it is
+  checked after `formData()` has parsed the whole body, so what parsing thousands of tiny parts costs is bounded by the
+  body's size limit alone. Repeated keys (query or parts) are grouped in linear time. Unexpected errors on `/api/*` become the 500 envelope. Sessions end
   180 days after login at the latest; a scheduler (`auth/purge.ts`) deletes sessions that expired
   over 7 days ago and tokens that were revoked or expired over 30 days ago. `HAUSWART_SETUP_TOKEN`,
   if set, guards first-run setup. An administrator's password reset revokes all of the user's API

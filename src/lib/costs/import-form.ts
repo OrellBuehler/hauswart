@@ -74,8 +74,8 @@ export const IMPORT_PACING = {
   budget: { max: 15, windowMs: 60_000 },
 } as const;
 
-/** How many rows the preview shows at a time. */
-export const IMPORT_PAGE_SIZE = 50;
+/** How many rows one request reads for the preview (the server takes up to 500); the list renders them in chunks. */
+export const IMPORT_PAGE_SIZE = 200;
 
 /**
  * What the person chose, as the page keeps it. Everything left out is the server's proposal: `columns` holds only the
@@ -306,7 +306,12 @@ export function roleOfHeader(
   mode: CostImportPersonMode,
 ): CostImportPersonRole {
   const roles = rolesFor(mode);
-  if (roles.includes("paid") && /bezahlt|paid|gezahlt/i.test(header)) {
+  // "Bezahlt für X" / "Paid for X" (Tricount) is what X bears; only then "bezahlt" / "paid" says what X paid.
+  if (
+    roles.includes("paid") &&
+    !/\b(?:für|for)\b/i.test(header) &&
+    /bezahlt|paid|gezahlt/i.test(header)
+  ) {
     return "paid";
   }
   return roles.includes("share") ? "share" : "net";
@@ -527,7 +532,12 @@ const sheetsSchema = z.array(
 
 /** A refusal of the import, worded, with what the page can offer next. */
 export type ImportFailure = {
-  code: CostImportErrorCode | "rate_limited" | "network" | "other";
+  code:
+    | CostImportErrorCode
+    | "upload_refused"
+    | "rate_limited"
+    | "network"
+    | "other";
   message: string;
   /** Sending the same request again may work (busy, too many requests, no connection). */
   retry: boolean;
@@ -537,7 +547,7 @@ export type ImportFailure = {
   fileProblem: boolean;
   /** `no_header_row`: the first rows of the sheet, to pick the header from. */
   rows?: { row: number; cells: string[] }[] | undefined;
-  /** `no_header_row`: the sheets of the workbook and the one read, so another sheet can be picked. */
+  /** The sheets of the workbook and the one read, where the refusal names them (`no_header_row`), so another can be picked. */
   sheets?: CostImportResult["sheets"] | undefined;
   sheet?: string | undefined;
 };
@@ -549,8 +559,6 @@ const FILE_CODES: ReadonlySet<CostImportErrorCode> = new Set([
   "encrypted",
   "unreadable",
   "timeout",
-  "too_many_rows",
-  "too_many_columns",
 ]);
 
 function detailsOf(err: unknown): Record<string, unknown> {
@@ -575,11 +583,20 @@ export function retryAfterSeconds(err: unknown): number | undefined {
   return typeof value === "number" && value > 0 ? Math.ceil(value) : undefined;
 }
 
-export function importFailure(err: unknown): ImportFailure {
+/**
+ * A refusal worded, with what helps next. `booking`: the request booked, so a lost answer leaves it unclear whether it did
+ * (booking again books nothing twice: the rows' keys are already there).
+ */
+export function importFailure(
+  err: unknown,
+  opts: { booking?: boolean } = {},
+): ImportFailure {
   if (!isApiError(err)) {
     return {
       code: "network",
-      message: m.costs_import_error_network(),
+      message: opts.booking
+        ? m.costs_import_error_booking_lost()
+        : m.costs_import_error_network(),
       retry: true,
       fileProblem: false,
     };
@@ -589,22 +606,27 @@ export function importFailure(err: unknown): ImportFailure {
   if (code) {
     const header = code === "no_header_row";
     const rows = header ? headerRowsSchema.safeParse(details.rows) : undefined;
-    const sheets = header ? sheetsSchema.safeParse(details.sheets) : undefined;
+    // `no_header_row` names the workbook's sheets; any other refusal that does (a sheet over a cap) is read the same way.
+    const sheets = sheetsSchema.safeParse(details.sheets);
     return {
       code,
       message: importErrorMessages[code](details),
       retry: code === "busy",
-      fileProblem: FILE_CODES.has(code),
+      // Too many entries to book is the mapping's doing (several payers per row), not the file's.
+      fileProblem:
+        FILE_CODES.has(code) &&
+        !(code === "too_large" && details.limit === "costs"),
       rows: rows?.success ? rows.data : undefined,
-      sheets: sheets?.success ? sheets.data : undefined,
-      sheet:
-        header && typeof details.sheet === "string" ? details.sheet : undefined,
+      sheets: sheets.success ? sheets.data : undefined,
+      sheet: typeof details.sheet === "string" ? details.sheet : undefined,
     };
   }
   if (err.status === 413) {
+    // The client never sends a file over the cap: a 413 without the import's code is a body limit in front of it
+    // (`BODY_SIZE_LIMIT` or a proxy) that whoever runs hauswart has to raise.
     return {
-      code: "too_large",
-      message: importErrorMessages.too_large({ limit: "file" }),
+      code: "upload_refused",
+      message: m.costs_import_error_upload_refused(),
       retry: false,
       fileProblem: true,
     };

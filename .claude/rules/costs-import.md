@@ -19,76 +19,125 @@ again to remap or to book. `dryRun` (default true) answers a preview and writes 
 - **Refusals** are 400 `invalid_request` with `details.code` from `COST_IMPORT_ERROR_CODES` (`enums.ts`; `CostImportError` in
   `import/errors.ts`, mapped in `api/errors.ts`): `empty`, `too_large` (413; `details.limit` from `COST_IMPORT_TOO_LARGE_LIMITS` says
   which limit: `request` (the body is over `COST_IMPORT_MAX_REQUEST_BYTES`; raised by `bind` itself from the registry entry's
-  `tooLargeDetails`, so no other endpoint's 413 changes), `file` (5 MiB), `entries` (zip entries), `unzipped` (parts read), `sheets`,
-  `cells`, `strings`, `styles`, `memory` (the parser was killed at its memory budget or its answer was too large), `costs` (more than
-  `COST_IMPORT_MAX_ENTRIES` entries to book, with `details.max` and `details.entries`); `CostImportError` is typed so a `too_large` without
-  one of these limits does not compile), `unsupported_type` (415), `encrypted`, `unreadable`, `timeout`, `too_many_rows`,
-  `too_many_columns`, `no_header_row` (`details.rows`: the first 20 rows as text so a client can let the person pick; `details.sheets` and
-  `details.sheet` as in the answer, so it can offer another sheet), `unknown_sheet` (`details.sheets`), `mapping_invalid`
-  (`details.field`, the options path), `invalid_rows` (`details.invalid` and the first 20 row errors); `busy` is 503 `internal`. 20 imports per person and
-  minute (`costImportLimiter`, 429): a mapping screen that previews on every change (debounced) never gets near it.
-- **Never logged**: cell contents, names, file names. The parser logs `costs.import_parse_failed` with the error's name only; the runner
-  logs `costs.import_parser_missing|_failed|_garbled|_input_lost` and `costs.import_oom_score_unavailable` without any content.
+  `tooLargeDetails`, so no other endpoint's 413 changes; a deployment whose `BODY_SIZE_LIMIT` is below that limit answers an empty 413
+  from Bun first, the image's 30M is above it), `file` (5 MiB), `entries` (zip entries), `unzipped` (parts read), `sheets`, `cells`,
+  `strings`, `styles`, `memory` (the parser died at its memory budget or of an allocation the kernel refused, or its answer was too
+  large), `costs` (more cost entries to book than this household's cap, with `details.max` and `details.entries`); `CostImportError` is
+  typed so a `too_large` without one of these limits does not compile), `unsupported_type` (415), `encrypted`, `unreadable`, `timeout`,
+  `too_many_rows`, `too_many_columns`, `no_header_row` (`details.rows`: the first 20 rows as text so a client can let the person pick),
+  `unknown_sheet` (`details.sheets`, names only), `mapping_invalid` (`details.field`, the options path), `invalid_rows`
+  (`details.invalid` and the first 20 row errors); `busy` is 503 `internal`. `no_header_row`, `too_many_rows` and `too_many_columns`
+  also carry `details.sheets` (as in the answer: name, hidden, rows) and `details.sheet` (the one read), so a client can offer the
+  workbook's other sheets. 20 imports per person and minute (`costImportLimiter`, 429), and one parse per person at a time (a second
+  one while the first runs or waits is `busy` at once): a mapping screen that previews on every change (debounced, one request at a
+  time) never gets near either.
+- **Never logged**: cell contents, names, file names. The parser process prints nothing: `quiet.ts`, imported first, replaces every
+  `console` method, and the runner discards its stderr (`stderr: "ignore"`). SheetJS prints a line per BIFF record it does not know
+  (1.2 million lines, 42 MB, for one 4.6 MiB file) and, on some paths, names and references from the file; none of it reaches the log
+  (`runner.test.ts` reads the parser's stderr: empty). Only the runner logs, event names with codes, signals and error names:
+  `costs.import_parse_failed` (the name of an unexpected error, which the parser answers instead of printing),
+  `costs.import_parser_missing|_failed|_garbled|_input_lost|_crashed|_limits_failed` and `costs.import_oom_score_unavailable`.
 
 ## The file and the fence around SheetJS
 
 - **Dependency**: SheetJS CE 0.20.3, **vendored** as `vendor/xlsx-0.20.3.tgz` (from `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`;
   the npm `xlsx` is frozen at 0.18.5 with High advisories: never install it), `"xlsx": "file:vendor/xlsx-0.20.3.tgz"`. Provenance, hashes
-  and the update procedure are in `vendor/README.md`. **Bun does not check the lockfile's integrity of a local tarball** (a changed file
-  installs silently), so the sha256 is checked by both install stages of the Dockerfile (`sha256sum -c`) and the sha512 (the lockfile's
-  integrity) and sha256 by `vendor.test.ts`. `bun audit`, `trivy fs` and Dependabot do not see it (Dependabot ignores `xlsx`): check
+  and the update procedure are in `vendor/README.md`. Whether Bun's own check of the lockfile's integrity protects a local tarball depends
+  on its cache (Bun 1.4.2 refuses a changed tarball with an empty cache and installs the cached original without reading the file with a
+  warm one), so the sha256 is checked by both install stages of the Dockerfile (`sha256sum -c`) and the sha512 (the lockfile's integrity)
+  and sha256 by `vendor.test.ts`. `bun audit`, `trivy fs` and Dependabot do not see it (Dependabot ignores `xlsx`): check
   **https://cdn.sheetjs.com/advisories** by hand before every release. `fflate` (>= 0.8.3; older ones have GHSA-px8p-9vwx-vf98) is a
   direct dependency. Only the parser imports either; the server never loads SheetJS.
-- **The parser process** (`runner.ts`, `parser.child.ts`): every file is read by a process of its own, `bun --smol <parser>`, started per
-  import (`process.execPath`; `./parser.child.ts` in a checkout and in tests, `build/server/cost-import.parser.js` in the build, bundled by
+- **The parser process** (`runner.ts`, `parser.child.ts`): every file is read by a process of its own, started per import
+  (`process.execPath --smol`; `./parser.child.ts` in a checkout and in tests, `build/server/cost-import.parser.js` in the build, bundled by
   `scripts/build-import-parser.ts`; the runner looks for `../cost-import.parser.js` and `./cost-import.parser.js` next to its chunk). The
-  file goes in on stdin (a length-prefixed JSON header `{sheet}`, then the bytes), the sheet comes back on stdout as JSON with a table of
-  distinct strings (`grid.ts` `encodeParsed`: a string repeated in every cell is sent once), at most 64 MiB. Its environment is `PATH` and
-  `BUN_JSC_forceRAMSize` (the budget) only. It is killed (`SIGKILL`) after **5 s** (`timeout`) and, on Linux, when its resident memory
-  passes **512 MiB** (`parserRssBytes`; read from `/proc/<pid>/status` every 25 ms: `too_large`, `details.limit` `memory`); its
-  `oom_score_adj` is set to 1000 so the kernel takes it before the server. **Where `/proc` does not exist (macOS development machines)
-  only the timeout applies.** Nothing a file makes SheetJS allocate outlives the parse: the process is gone afterwards. One parse at a time,
-  at most 4 waiting (`busy` beyond); a missing parser script is `busy` too and logged. Starting the parser costs 50-80 ms with the bundle
-  (130-170 ms with the TypeScript entry in development), so CSV goes through it too: one isolation for every format. **Measured**
-  (this machine, under load): the largest workbook the caps allow (5000 x 64, 18 MiB of XML, 95k long distinct shared strings) 1.8-2.5 s
-  and 400-430 MiB; 5000 x 64 of short values 1.0-1.4 s and 190-230 MiB; a legacy xls of 5000 x 52 (4.6 MiB) 0.4 s and 280 MiB.
+  file goes in on stdin (a length-prefixed JSON header `{sheet, bytes}`, then the file; input that ends before `bytes` did, because the
+  server is gone, ends the parser with exit 3 and no output), the sheet comes back on stdout as JSON with a table of distinct strings
+  (`grid.ts` `encodeParsed`), at most 64 MiB. Its environment is `PATH`, `BUN_JSC_forceRAMSize` and its own budget. **Three bounds, none
+  needing the server's event loop for the hard one**:
+  1. **The kernel's**: `/bin/sh -c 'ulimit -S -t 10 && ulimit -H -t 12 && ulimit -d 3145728 || exit 97; exec "$0" "$@"'` (CPU time: SIGXCPU
+     at 10 s, SIGKILL at 12 s; data segment 3 GiB). They hold when the server is blocked or gone. A shell that cannot set them (exit 97)
+     makes the runner answer `busy` and log `costs.import_parser_limits_failed`: never a parse without them. The data limit is the last
+     resort, not the budget: below about 2.5 GiB JavaScriptCore (Bun 1.4.2) collects without pause (the largest legitimate workbook took
+     14 s instead of 1.45 s at 768 MiB to 2 GiB), and `ulimit -v` cannot be used at all (Bun reserves far more address space than it
+     touches). Checked with dash, bash and busybox ash 1.30 (Alpine's image runs busybox ash; the smoke script's dry runs would be `busy`
+     without the limits).
+  2. **The parser's own watchdog**: a worker thread (`startWatchdog`) reads `process.memoryUsage().rss` every 20 ms and kills its own process
+     at **512 MiB** (`SIGKILL`) or after **5 s** (`SIGXCPU`): it needs neither the parser's main thread, busy inside SheetJS, nor the
+     server's event loop, which a booking of another person may hold for a second or two (`runner.test.ts` blocks the server for 1.5 s:
+     the parser is gone before the block ends). It works on macOS too (untested there).
+  3. **The server's watchdog and timer**: `/proc/<pid>/status` `VmRSS + VmSwap` every 25 ms (`too_large`, `details.limit` `memory`) and a 5 s
+     timer (`timeout`), both `SIGKILL`; where `/proc` does not exist only the timer.
+     How the parser ended decides the answer: killed by the server for memory or time as such; `SIGXCPU` `timeout`; `SIGKILL` from anyone
+     else (the parser itself, the kernel's OOM killer, whose `oom_score_adj` is set to 1000 for it) `too_large` `memory`; `SIGABRT`, `SIGSEGV`,
+     `SIGBUS`, `SIGTRAP`, `SIGILL` (an allocation the data limit refused in native code) `too_large` `memory`, logged
+     `costs.import_parser_crashed`; JavaScriptCore's `RangeError: Out of memory` is answered by the parser as `too_large` `memory`; exit 97
+     `busy`; exit 3 and any other exit `unreadable`, logged. Nothing a file makes SheetJS allocate outlives the parse. One parse at a time, at
+     most 4 waiting, one per person (`owner`), `busy` beyond; a missing parser script is `busy` too and logged. Starting the parser costs
+     50-80 ms with the bundle (130-170 ms with the TypeScript entry in development), so CSV goes through it too. **Measured** (this machine,
+     Bun 1.4.2, peak from `/usr/bin/time`): the largest workbook the caps allow (5000 x 64, 18 MiB of XML, 95k long distinct shared strings)
+     1.48 s and 424-432 MiB of the 512 (with the server blocked for 1.5 s meanwhile: the same peak; before `Bun.gc` between the rebuild and
+     SheetJS it was 460-494 MiB); every hostile file of both reviews is refused in 65-300 ms at 56-89 MiB, the server blocked or not.
 - **What is read** is decided by the bytes, never the name (`container.ts` `sniff`): `50 4B 03 04` an xlsx archive, `D0 CF 11 E0 A1 B1 1A E1`
   a legacy workbook (compound file), anything else text read as CSV by our own reader. At most 5 MiB (`COST_IMPORT_MAX_FILE_BYTES`; the
   request body may be 5 MiB + 576 KiB for the options). SheetJS never sees text, so its HTML, XML, RTF, SYLK and CSV guessers never run.
-- **xlsx** (`prepareZip`; XML read with `xml.ts`, which only walks text left to right): SheetJS decides how to read a zip by what it finds
-  in it (`META-INF/manifest.xml` or `objectdata.xml` route to its OpenDocument reader, which expands `number-rows-repeated` x
-  `number-columns-repeated` cell by cell: 3 GB from a 1 KB file; `[Content_Types].xml` names the workbook), looks parts up without regard to
-  case or slash direction, and expands some worksheet ranges cell by cell (a hyperlink over `A1:XFD1048576`: 1.3 GB). So nothing of the
-  upload's package reaches it: **the archive is rebuilt**. Our own central directory reader checks everything before a byte is unpacked
-  (at most 500 entries, no ZIP64, no encrypted entries (`encrypted`), no backslash in a name, no two names that differ only in case,
-  methods 0 and 8 only for the parts that are read); then only `xl/workbook.xml`, `xl/_rels/workbook.xml.rels`, the worksheets they name
-  (inside `xl/worksheets/`, each in a part of its own: two sheets in one part are `unreadable`), the shared strings and the styles are
-  unpacked, each into a buffer of exactly its declared size and checked against size and CRC (a lying header is `unreadable`), each at most
-  16 MiB (workbook, relationships, styles 4 MiB) and all together 20 MiB as declared (`unzipped`). A new package is written: our own
-  content types and package relationships, a workbook with only the sheet names, their hidden state and the 1904 flag (no defined names,
-  no external links), its relationships, every worksheet reduced to its document element and `sheetData` (hyperlinks, merges,
-  validations, conditional formats, filters, columns, drawings, everything else gone), the shared strings as they are (at most 100'000,
-  `strings`), the styles reduced to number and cell formats (at most 1000 and 65'536, `styles`); at most 50 worksheets (`sheets`) and
-  450'000 cells together (`cells`). It is stored without compression, so SheetJS never inflates anything from the upload, and an archive
-  without `xl/workbook.xml` (xlsb, ods, Numbers, any other zip) is not a supported type. The caps come from measurements: a 5000 x 64
-  sheet of distinct text is 10 MiB of cells plus up to 9 MiB of shared strings, or 16 MiB with its text inline; 20 MiB of XML keeps the
-  parser below about 450 MiB.
+- **xlsx** (`container.ts` `prepareZip`, `ooxml.ts`, `xml.ts`): SheetJS decides how to read a zip by what it finds in it (`META-INF/manifest.xml`
+  or `objectdata.xml` route to its OpenDocument reader, which expands repeated rows and columns cell by cell: 3 GB from a 1 KB file),
+  looks parts up without regard to case or slash direction, reads XML with regular expressions (a `sheetData` ends at the first
+  `</x:sheetData>` whatever its prefix, a tag pattern cannot cross a `<`, markup inside a comment counts) and expands some worksheet
+  ranges cell by cell (a hyperlink over `A1:XFD1048576`: 500 MB-1.3 GB). So **nothing of the upload's markup reaches it: every part
+  SheetJS reads is written by us** from what our own reader read. The central directory is checked before a byte is unpacked (at most 500
+  entries, no ZIP64, no encrypted entries (`encrypted`), no backslash in a name, no two names that differ only in case, methods 0 and 8
+  only for the parts that are read); only `xl/workbook.xml`, its relationships, the worksheets they name (inside `xl/worksheets/`, each in
+  a part of its own), the shared strings and the styles are unpacked, each into a buffer of exactly its declared size and checked against
+  size and CRC, each at most 16 MiB (workbook, relationships, styles 4 MiB) and all together 20 MiB as declared (`unzipped`).
+  **The reader** (`xml.ts` `XmlReader`) is strict and linear: every token starts where the last ended and every search starts there (16 MiB of
+  `<`, `<c`, `<!--` or unclosed attributes take under 0.5 s; the old scanner took 5 s for 64 KB of `<`); it skips comments and processing
+  instructions, reads CDATA as text, resolves the five entities and numeric references, and refuses (`unreadable`) a DOCTYPE, a `<` inside
+  an attribute value, a close tag that does not match its open tag exactly (prefix included), an unclosed element, a name over 256
+  characters, more than 64 attributes, nesting deeper than 256. **What is written** (`ooxml.ts`): content types and package relationships;
+  a workbook whose sheets are named `s1`, `s2`, ... (the real names, their hidden state and the 1904 flag are kept by us and handed to
+  `readWorkbook`; an empty name, or two names equal without regard to case or as SheetJS would read `_x0041_`, are `unreadable`); every
+  worksheet as a fixed `<worksheet><sheetData>` with only `<row r>` and `<c r s t>` and the value we escaped (`r` computed the way SheetJS
+  does: a cell without one follows the one before, a row without one the row before; a row number beyond 1,048,576 or a malformed
+  reference is `unreadable`; `s` only when it names a cell format; shared, inline and formula strings, booleans, errors, numbers; an ISO
+  date cell, `t="d"`, becomes the calendar date as written, so `+02:00` never moves it to another day; a shared string index that does not
+  exist becomes an error cell instead of SheetJS's TypeError; cells right of the first 64 columns are reduced to the first one per row that
+  holds a value, placed in column 65, so the row is still refused while no row is thousands of cells wide); everything else in a
+  worksheet (hyperlinks, merges, validations, filters, a second `sheetData` is refused) is never even read; the shared strings as plain
+  texts (a first child `t` is the text, else the `t` of every run outside phonetic runs, as SheetJS reads them; at most 100'000 elements,
+  `strings`: a `</si>` without its `<si>` is malformed, not a string); the styles as number formats (at most 1000, codes up to 1000
+  characters) and cell formats with their `numFmtId` (at most 65'536), `styles`; at most 50 worksheets (`sheets`) and 450'000 cells
+  written (`cells`). Stored without compression. An archive without `xl/workbook.xml` (xlsb, ods, Numbers, any other zip) is not a supported
+  type. **`ooxml.test.ts`** generates 400 workbooks with everything a writer may vary (prefixes, quotes, white space, entities in every
+  form, CDATA, rich text with phonetic runs, rows and cells without positions, styles, wide rows) and checks that the rebuilt file reads
+  exactly like SheetJS reading the original (it showed one difference, fixed by the rebuild: SheetJS turns a numeric reference to a
+  character above 0x7F inside a formula string's value into U+FFFD).
 - **xls** (`cfb.ts` `checkCfb`): SheetJS 0.20.3 trusts the compound file. It builds a buffer for the chain from every sector not yet seen
-  (chains that run into each other are copied again for each start: quadratic memory without any loop), follows the chain of a large
-  stream that starts mid-chain without a loop check (10 KB of file, 2.8 GB in 4 s), recurses along the DIFAT chain as often as the header
-  says, and builds the entries' paths by following their parents without a cycle check (6 KB, 4.5 GB in under 3 s). `checkCfb` runs the
-  same sector walks first with a budget of 4 x sectors + 64 steps and a visited set, and checks that the directory is a tree hanging from the
-  root (every left, right and child link `-1`/`0` or another entry in range, no entry named twice, every entry with links reached from the
-  root); anything else is `unreadable`. `EncryptionInfo`/`EncryptedPackage` streams (a password protected xlsx) are `encrypted`; a compound
-  file without a `Workbook` or `Book` stream (Word & co.) is `unsupported_type`; SheetJS's own "password-protected" errors (a BIFF FILEPASS
-  record) also become `encrypted`. BIFF hyperlinks only touch cells that exist and merges stay ranges, so the worksheet records need no
-  rewriting; what SheetJS allocates for an xls is bounded by its 5 MiB and the parser's budget.
+  (quadratic without any loop), follows the chain of a large stream that starts mid-chain without a loop check (10 KB, 2.8 GB in 4 s),
+  recurses along the DIFAT chain as often as the header says, and builds the entries' paths (`build_full_paths`) by following parent
+  links without a cycle check, treating every link of 0 as entry 0 (3.5 KB, 543 MB in 0.84 s), and with paths quadratic in a deep chain.
+  `checkCfb` runs the same sector walks first with a budget of 4 x sectors + 64 steps and a visited set; reads every directory entry the
+  way SheetJS does (the name from the first `min(length, 128)` bytes with every NUL removed; size and start both negative make an unknown
+  entry); then `checkLinks` requires one root entry, the first, **without siblings** (left and right `-1`), runs **SheetJS's
+  `build_full_paths` step for step** (`fullPaths`, with SheetJS's quirks: it reads the last entry's links in its second loop) within a
+  budget of `8 x entries + 64` steps and `256 x entries + 4096` characters of paths, and checks the tree besides (`checkTree`, a second
+  layer). `cfb.test.ts` checks every directory of three entries (3 x 4^9) and 300'000 trees of four to nine entries with links changed
+  at random against a copy of SheetJS's code: everything accepted finishes there with the same paths. **The stream SheetJS reads** must be
+  safe to read: `Workbook`, else `Book`, by name without regard to case, must be the only entry of that name, a stream (not a storage)
+  directly under the root and not empty, else `unreadable` (a storage named `Workbook` made SheetJS look for a Quattro Pro stream); an
+  entry named `PerfectOffice_MAIN`, `NativeContent_MAIN` or `MN0` (Quattro Pro, Works) anywhere is `unsupported_type`; a compound file
+  without either stream is `unsupported_type`; `EncryptionInfo`/`EncryptedPackage` (a password protected xlsx) are `encrypted`; SheetJS's
+  own "password-protected" errors (a BIFF FILEPASS record) also become `encrypted`. BIFF hyperlinks only touch cells that exist and merges
+  stay ranges, so the worksheet records need no rewriting; what SheetJS allocates for an xls is bounded by its 5 MiB and the parser's
+  bounds (an xls of 1.15 million unknown records: 0.33 s, 277 MiB).
 - **SheetJS options** (`workbook.ts`): `dense`, `nodim` (a declared `A1:XFD1048576` costs nothing), `cellFormula: false` (formulas are never
   evaluated or even read, shared and array formula ranges included; the cached value is read), `cellNF: true` (only to tell date and
   percent formats), `cellDates: false` (dates stay serials; SheetJS would convert through the server's zone and ignore the 1904 flag), no
   styles, stubs, VBA, files or `sheet_to_json`. **No `sheetRows`**: SheetJS's xlsx reader drops rows beyond it without saying so, which
   would cut a sheet silently; the caps above bound the work instead. Cells become `Cell` values (`grid.ts`): text (cut to 4000 characters,
-  the longest any field takes), number, boolean, `{serial}` (date formats), `{percent}`, `{date}` (ISO date cells, read in UTC), `{error}`.
+  the longest any field takes), number, boolean, `{serial}` (date formats), `{percent}`, `{error}` (SheetJS never answers a date cell: an xlsx
+  `t="d"` is written as its calendar date by the rebuild, a legacy workbook has none).
   At most 64 columns (a value further right is `too_many_columns`) and 6000 rows with values (the precise cap is applied after the header).
   All sheets are listed (`hidden` for hidden and very hidden ones); the one read is `options.sheet` (exact, then without regard to case),
   else the first visible sheet with values. A CSV file is the one sheet `csv`.
@@ -155,9 +204,11 @@ category | bookId | userId}`, `text` as the request gave it, the later of two en
 
 ## Rows (`rows.ts`)
 
-- Data rows are the rows with values below the header; entirely empty rows are counted (`counts.empty`) and skipped; trailing rows with a
-  total word (`Total`, `Total balance`, `Summe`, `Gesamtsaldo`, ...) or with numbers but no date, title or payee are footers (skipped,
-  `counts.footer`). More than 5000 data rows is `too_many_rows` (never cut).
+- Data rows are the rows with values below the header; entirely empty rows are counted (`counts.empty`) and skipped; trailing rows are
+  footers (skipped, `counts.footer`, and listed in `issues` so the person sees what was left out) when they hold a total word (`Total`,
+  `Total balance`, `Summe`, `Gesamtsaldo`, ...) and no date or no amount (a real last row `2026-05-03;Total;55.00` stays a row;
+  Splitwise's `Total balance` line has a date but no cost), or numbers but no date, title or payee (in a workbook; a CSV's values are
+  text). More than 5000 data rows is `too_many_rows` (never cut).
 - Fields: currency (column, else the amount's own, else the default), book, amount, date, title (cut to 200 with `title_truncated`; empty
   takes the payee with `title_from_payee`, else `missing_value`), payee (`COST_PAYEE_MAX`, 200, with `payee_truncated`), notes (4000), category, payer, recipient, tags (split at `,`/`;`,
   once each, at most 10 (`too_many_tags`) of at most 40 characters (`tag_invalid`); unknown names are created gray when booking, listed in
@@ -239,16 +290,24 @@ silently); `rowOverrides` `payment` turns it into one. A payment row that does n
   checks with the same field errors, but people, books, tags, the referenced devices, rooms, defects and service log entries, and who has
   pending finance offers are read once, the rows go in as multi-row inserts, and `linkWaitingOffer` runs only for entries whose payer has a
   pending cost offer. Any failure rolls everything back. The keys were looked up in the same synchronous run, so no request books one of
-  them in between (the unique index would still refuse it). At most **15'000 entries** per import (`COST_IMPORT_MAX_ENTRIES`; several
-  payers make one row several entries), else `too_large` with `details.limit` `costs`, in a preview too. Measured (a household of three):
-  preview and booking of 5000 rows 0.5-0.8 s, of 15'000 entries (three payers per row) 1.2-1.9 s, the same file again 0.3 s and 0.7 s,
-  all on the main thread. Entries keep `source` `manual` (adding an
+  them in between (the unique index would still refuse it). **The cap on entries** (several payers make one row several entries) is
+  `min(COST_IMPORT_MAX_ENTRIES, floor(COST_IMPORT_MAX_SHARES / members))`: 15'000 up to six members, 5000 with twenty, because every
+  entry may book a share row for each member and booking time grows with the share rows (15'000 entries split among 20 took 3.9 s).
+  Entries are counted while the rows are read, so a file over the cap is refused (`too_large`, `details.limit` `costs`, `details.max` the
+  cap that applied, `details.entries` the count when it was passed) without reading the rest, in a preview too (a 100'000-entry file in a
+  household of 20: 0.2 s instead of 3.5 s). **Measured** at the caps, all on the main thread (preview / booking / the same file again):
+  three members, 5000 rows of one payer 0.24 / 0.47 / 0.29 s, 15'000 entries split among all 0.44 / 1.13 / 0.61 s; twenty members, 5000
+  rows of one payer split among all 0.55 / 1.44 / 0.88 s, 5000 entries with shares of all 0.84 / 1.56 / 1.0 s. Entries keep `source` `manual` (adding an
   enum value would break released apps), get no review flag, and link a waiting finance offer like any `POST /costs`. Other currencies
   are booked as they are (no conversion); `counts.otherCurrency` says how many rows the balances and totals leave out.
 - **The answer** (`costImportResultSchema`): `rows` are the data rows of `preview` (`offset`, `limit` default 100, at most 500; footers are listed
-  too, empty rows not), `issues` every row with an error, a warning or the duplicate flag (at most 500, `issuesTruncated`); `counts`, `totals`
-  (per currency, what is booked), `unmatched`, `mapped` and `newTags` always cover the whole sheet. `booked` (entries, payments, tags created)
-  only when booked. **The counts have one base**, the data rows (`rows`: below the header, with a value, not a total line):
+  too, empty rows not), `issues` every row with an error, a warning or the duplicate flag, then the footers (at most 500,
+  `issuesTruncated`); `counts`, `totals` (per currency, what is booked), `unmatched`, `mapped` and `newTags` always cover the whole sheet.
+  `booked` (entries, payments, tags created, and `years`: the years of what was booked, each once, ascending, so a client can open the
+  list on them) only when booked. A payment left out with `payments: skip` is never flagged `duplicate`. `counts.skippedBy` has every
+  reason a data row can be skipped for (`override`, `invalid`, `already_imported`, `payments_skipped`, `duplicate`), each present, adding
+  up to `skipped`. `skippedBy` and `booked.years` are optional in the schema only so the web's fixtures written before them still compile;
+  the server always sends them. **The counts have one base**, the data rows (`rows`: below the header, with a value, not a total line):
   `rows = entryRows + payments + skipped` (`entryRows` books entries, one or one per payer; `payments` records one payment each; `skipped`
   every other reason) and `rows = valid + invalid` (`invalid`: `skipReason` `invalid` only); `empty` and `footer` are counted apart and
   `preview.total = rows + footer`. `entries` counts entries, not rows. `expectCountsAddUp` in `import-booking.test.ts` checks every identity

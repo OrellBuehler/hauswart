@@ -101,9 +101,55 @@ describe("ImportRow", () => {
       ],
     });
     expect(html({ row: looks })).toContain(m.costs_import_action_payment());
-    expect(html({ row: looks, override: "payment" })).toContain(
-      m.costs_import_as_payment_chosen(),
+  });
+
+  it("offers to take back what the person decided for a row", () => {
+    // With a payment decided the server no longer warns that the row looks like one: the decision itself offers the way back.
+    const decided = html({
+      row: row({
+        action: "payment",
+        entries: [],
+        payment: {
+          bookId: "b1",
+          date: "2026-04-04",
+          fromUserId: "u1",
+          toUserId: "u2",
+          amountMinor: 2500,
+          currency: "CHF",
+          note: null,
+        },
+      }),
+      override: "payment",
+    });
+    expect(decided).toContain(
+      m.costs_import_override_chosen({
+        action: m.costs_import_action_payment(),
+      }),
     );
+    expect(decided).toContain(m.common_undo());
+    expect(html({ row: row() })).not.toContain(m.common_undo());
+  });
+
+  it("says that an equal payment exists, not an entry, for a payment row", () => {
+    const body = html({
+      row: row({
+        action: "skip",
+        skipReason: "duplicate",
+        duplicate: true,
+        entries: [],
+        payment: {
+          bookId: "b1",
+          date: "2026-04-03",
+          fromUserId: "u2",
+          toUserId: "u1",
+          amountMinor: 5000,
+          currency: "CHF",
+          note: null,
+        },
+      }),
+    });
+    expect(body).toContain(m.costs_import_duplicate_flag_payment());
+    expect(body).not.toContain(m.costs_import_duplicate_flag());
   });
 
   it("shows a payment between two people", () => {

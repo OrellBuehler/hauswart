@@ -24,16 +24,28 @@
     mapping,
     books,
     people,
+    currencyDraft,
+    currencyError,
     disabled = false,
     onchange,
+    oncurrencyinput,
+    oncurrencycommit,
   }: {
     result: CostImportResult;
     form: ImportForm;
     mapping: ImportMapping;
     books: CostBook[];
     people: DirectoryUser[];
+    /** The currency as typed and not committed yet; null shows the one that goes out. */
+    currencyDraft: string | null;
+    /** The currency typed is not a code: the page keeps booking off while it is there. */
+    currencyError: string | undefined;
     disabled?: boolean;
     onchange: (next: ImportForm) => void;
+    /** Every keystroke: the page treats the preview as stale until the field is left. */
+    oncurrencyinput: (text: string) => void;
+    /** The field was left (or Enter): the page checks the text and sends it. */
+    oncurrencycommit: () => void;
   } = $props();
 
   const bookOptions = $derived(
@@ -59,28 +71,11 @@
       : (result.defaults.paidByUserId ?? ""),
   );
   const currencyShown = $derived(
-    form.defaults.currency || result.defaults.currency,
+    currencyDraft ?? (form.defaults.currency || result.defaults.currency),
   );
-  let currencyError = $state<string | undefined>();
 
   function set(patch: Partial<ImportForm["defaults"]>) {
     onchange({ ...form, defaults: { ...form.defaults, ...patch } });
-  }
-
-  function commitCurrency(event: Event & { currentTarget: HTMLInputElement }) {
-    const text = event.currentTarget.value.toUpperCase().replace(/[^A-Z]/g, "");
-    event.currentTarget.value = text;
-    if (text === "" || text === form.defaults.currency) {
-      currencyError = undefined;
-      if (text === "" && form.defaults.currency !== "") set({ currency: "" });
-      return;
-    }
-    if (!/^[A-Z]{3}$/.test(text)) {
-      currencyError = m.cost_currency_invalid();
-      return;
-    }
-    currencyError = undefined;
-    set({ currency: text });
   }
 </script>
 
@@ -163,7 +158,8 @@
           aria-invalid={invalid || undefined}
           aria-describedby={describedby}
           value={currencyShown}
-          onchange={commitCurrency}
+          oninput={(event) => oncurrencyinput(event.currentTarget.value)}
+          onchange={oncurrencycommit}
         />
       {/snippet}
     </Field>

@@ -33,6 +33,13 @@ export const IMPORT_LIMITS = {
   timeoutMs: 5000,
   /** Resident memory of the parser process (Linux), beyond which it is killed: `too_large`, `details.limit` `memory`. */
   parserRssBytes: 512 * 1024 * 1024,
+  /**
+   * The kernel's limits on the parser (`ulimit -d`, `ulimit -t`), which need no thread at all: the last bound. Below about
+   * 2.5 GiB of data segment JavaScriptCore (Bun 1.4.2) collects garbage without pause: the largest legitimate workbook
+   * took 14 s instead of 1.45 s at 768 MiB to 2 GiB, so the memory budget proper is the parser's own watchdog.
+   */
+  parserDataBytes: 3 * 1024 * 1024 * 1024,
+  parserCpuSeconds: 10,
   /** The parser's answer (JSON) the server reads at most. */
   outputBytes: 64 * 1024 * 1024,
 } as const;

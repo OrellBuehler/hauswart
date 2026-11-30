@@ -12,8 +12,17 @@ export const COST_IMPORT_MAX_REQUEST_BYTES =
   COST_IMPORT_MAX_FILE_BYTES + COST_IMPORT_MAX_OPTIONS_CHARS + 64 * 1024;
 /** Most data rows a sheet may have below its header; one more is refused (`too_many_rows`), never cut. */
 export const COST_IMPORT_MAX_ROWS = 5_000;
-/** Most cost entries one import books (several payers make one row several entries); more is `too_large`, `details.limit` `costs`. */
+/**
+ * Most cost entries one import books (several payers make one row several entries); more is `too_large`, `details.limit`
+ * `costs`, with `details.max` the cap that applied. A large household has a lower cap: see `COST_IMPORT_MAX_SHARES`.
+ */
 export const COST_IMPORT_MAX_ENTRIES = 15_000;
+/**
+ * Most shares one import may book, an entry counting once for every member who could bear it: booking time grows with the
+ * share rows, so the cap on entries is `min(COST_IMPORT_MAX_ENTRIES, floor(COST_IMPORT_MAX_SHARES / members))` (15'000 up
+ * to 6 members, 5000 with 20).
+ */
+export const COST_IMPORT_MAX_SHARES = 100_000;
 /** Most columns a sheet may use; a value further right is refused (`too_many_columns`). */
 export const COST_IMPORT_MAX_COLUMNS = 64;
 /** How far down the header row is looked for when the request names none. */

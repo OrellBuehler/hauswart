@@ -36,7 +36,7 @@
             <span class="text-muted-foreground shrink-0 text-xs tabular-nums">
               {m.costs_import_row_number({ row: item.row })}
             </span>
-            <span class="min-w-0 flex-1 wrap-anywhere">
+            <span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere">
               {cells.length > 0
                 ? cells.join(" · ")
                 : m.costs_import_header_row_empty()}

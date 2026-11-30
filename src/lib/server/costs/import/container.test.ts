@@ -1,8 +1,10 @@
 import * as XLSX from "xlsx";
 import { describe, expect, it } from "vitest";
 import {
+  SHEET_NS,
   compoundFile,
   csvBytes,
+  handmadeXlsx,
   partsOf,
   xlsBytes,
   xlsxBytes,
@@ -34,6 +36,12 @@ function refusal(run: () => unknown): { code: string; details: unknown } {
     throw err;
   }
   throw new Error("expected a refusal");
+}
+
+/** Reads an xlsx the way the parser does: rebuilt first, then through SheetJS with the real sheet names. */
+function readXlsx(bytes: Uint8Array, wanted?: string) {
+  const prepared = prepareZip(bytes);
+  return readWorkbook(prepared.bytes, "xlsx", wanted, prepared.sheets);
 }
 
 const u32 = (b: Uint8Array, at: number) =>
@@ -111,9 +119,9 @@ describe("xlsx archives", () => {
   it("repacks the parts stored without compression, and SheetJS reads the result", () => {
     const original = xlsxBytes(sheet);
     expect([...methodsOf(original).values()]).toContain(8);
-    const repacked = prepareZip(original);
+    const repacked = prepareZip(original).bytes;
     expect(new Set(methodsOf(repacked).values())).toEqual(new Set([0]));
-    const parsed = readWorkbook(repacked, "xlsx");
+    const parsed = readXlsx(original);
     expect(parsed.rows.map((r) => r.cells)).toEqual([
       ["Datum", "Titel", "Betrag"],
       ["2024-03-15", "Brot", 4.5],
@@ -158,7 +166,7 @@ describe("xlsx archives", () => {
       "content.xml": enc("<office:document-content/>"),
       "docProps/thumbnail.jpeg": new Uint8Array(512).fill(9),
     });
-    const repacked = prepareZip(withExtras);
+    const repacked = prepareZip(withExtras).bytes;
     expect([...methodsOf(repacked).keys()].sort()).toEqual([
       "[Content_Types].xml",
       "_rels/.rels",
@@ -175,7 +183,7 @@ describe("xlsx archives", () => {
       /hyperlink|mergeCell|drawing/,
     );
     expect(text("xl/workbook.xml")).not.toContain("definedName");
-    const parsed = readWorkbook(repacked, "xlsx");
+    const parsed = readXlsx(withExtras);
     expect(parsed).toMatchObject({
       date1904: true,
       sheets: [
@@ -230,7 +238,7 @@ describe("xlsx archives", () => {
       ...partsOf(xlsxBytes(sheet)),
       "xl/elsewhere.xml": new Uint8Array(17 * 1024 * 1024),
     });
-    expect(readWorkbook(prepareZip(unread), "xlsx").rows).toHaveLength(2);
+    expect(readXlsx(unread).rows).toHaveLength(2);
   });
 
   it("refuses names with backslashes and names that differ only in case", () => {
@@ -311,6 +319,218 @@ describe("xlsx archives", () => {
 
 const END = 0xfffffffe;
 
+const NS = SHEET_NS;
+const ROWS = `<row r="1"><c r="A1" t="inlineStr"><is><t>Datum</t></is></c><c r="B1" t="inlineStr"><is><t>Betrag</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>2024-01-02</t></is></c><c r="B2"><v>5</v></c></row>`;
+const worksheet = (body: string, root = `<worksheet xmlns="${NS}">`) =>
+  `<?xml version="1.0" encoding="UTF-8"?>${root}${body}</worksheet>`;
+const one = (xml: string, parts: Parameters<typeof handmadeXlsx>[1] = {}) =>
+  handmadeXlsx([{ name: "Kosten", xml }], parts);
+const cellsOf = (bytes: Uint8Array) => readXlsx(bytes).rows.map((r) => r.cells);
+
+describe("the rebuilt worksheet: nothing of the upload's markup reaches SheetJS", () => {
+  it("refuses the three files that brought back a hyperlink over the whole sheet", () => {
+    const link = `<hyperlink ref='A1:XFD1048576' location='x'>`;
+    const files = [
+      // a: another prefix on the close tag; SheetJS ended sheetData there and read the rest as the sheet's tail.
+      worksheet(
+        `<sheetData>${ROWS}</x:sheetData><hyperlinks><hyperlink ref="A1:XFD1048576" location="Kosten!A1"/></hyperlinks></sheetData>`,
+      ),
+      // b: markup inside an attribute of the root, which SheetJS's patterns cannot see across.
+      worksheet(
+        `<sheetData>${ROWS}</sheetData>`,
+        `<worksheet xmlns="${NS}" a="<sheetData></sheetData>${link}">`,
+      ),
+      // c: markup inside an attribute of sheetData.
+      worksheet(`<sheetData a="</sheetData>${link}">${ROWS}</sheetData>`),
+    ];
+    for (const xml of files) {
+      const bytes = one(xml);
+      expect(bytes.length).toBeLessThan(2048);
+      expect(refusal(() => prepareZip(bytes)).code).toBe("unreadable");
+    }
+  });
+
+  it("reads the real sheetData, not one inside a comment, a CDATA section or a processing instruction", () => {
+    const decoy = `<sheetData><row r="9"><c r="A9"><v>666</v></c></row></sheetData><hyperlinks><hyperlink ref="A1:XFD1048576" location="x"/></hyperlinks>`;
+    const xml = worksheet(
+      `<!-- ${decoy} --><?decoy ${decoy} ?><sheetPr><tabColor rgb="FF0000"/></sheetPr><sheetData >${ROWS}</sheetData ><extLst><![CDATA[${decoy}]]></extLst>`,
+    );
+    expect(cellsOf(one(xml))).toEqual([
+      ["Datum", "Betrag"],
+      ["2024-01-02", 5],
+    ]);
+    const rebuilt = new TextDecoder().decode(
+      partsOf(prepareZip(one(xml)).bytes)["xl/worksheets/sheet1.xml"],
+    );
+    expect(rebuilt).not.toMatch(
+      /hyperlink|666|sheetPr|extLst|<!--|CDATA|<\?decoy/,
+    );
+    // Only elements the importer writes itself.
+    expect(
+      new Set([...rebuilt.matchAll(/<\/?([\w:]+)/g)].map((m) => m[1])),
+    ).toEqual(new Set(["worksheet", "sheetData", "row", "c", "v", "is", "t"]));
+  });
+
+  it("writes every value itself: entities, CDATA, prefixes and rich text come out as plain escaped text", () => {
+    const xml = worksheet(
+      `<x:sheetData><x:row r="1"><x:c r="A1" t="inlineStr"><x:is><x:r><x:t>a &amp; </x:t></x:r><x:rPh><x:t>ignored</x:t></x:rPh><x:r><x:t><![CDATA[<b>]]></x:t></x:r></x:is></x:c><x:c r="B1" t="str"><x:v>&lt;/sheetData&gt;</x:v></x:c><x:c r="C1"><x:v>1&#46;5</x:v></x:c><x:c r="D1" t="b"><x:v>true</x:v></x:c></x:row></x:sheetData>`,
+      `<x:worksheet xmlns:x="${NS}">`,
+    ).replace("</worksheet>", "</x:worksheet>");
+    expect(cellsOf(one(xml))).toEqual([["a & <b>", "</sheetData>", 1.5, true]]);
+  });
+
+  it("takes the calendar date of an ISO date cell as written, whatever its time and offset", () => {
+    const xml = worksheet(
+      `<sheetData><row r="1"><c r="A1" t="d"><v>2024-03-15T00:30:00+02:00</v></c><c r="B1" t="d"><v>2024-03-15T23:59:59-11:00</v></c><c r="C1" t="d"><v>2024-03-15</v></c><c r="D1" t="d"><v>morgen</v></c></row></sheetData>`,
+    );
+    expect(cellsOf(one(xml))).toEqual([
+      ["2024-03-15", "2024-03-15", "2024-03-15", { error: true }],
+    ]);
+  });
+
+  it("refuses two sheets whose names differ only in case, or only as SheetJS would read them", () => {
+    const xml = worksheet(`<sheetData>${ROWS}</sheetData>`);
+    for (const [a, b] of [
+      ["Kosten", "KOSTEN"],
+      ["A", "_x0041_"],
+    ]) {
+      const bytes = handmadeXlsx([
+        { name: a!, xml },
+        { name: b!, xml },
+      ]);
+      expect(refusal(() => prepareZip(bytes)).code).toBe("unreadable");
+    }
+    expect(
+      refusal(() => prepareZip(handmadeXlsx([{ name: "", xml }]))).code,
+    ).toBe("unreadable");
+  });
+
+  it("keeps the real sheet names, characters SheetJS would read otherwise included", () => {
+    const xml = worksheet(`<sheetData>${ROWS}</sheetData>`);
+    const bytes = handmadeXlsx([
+      { name: "Kosten & <mehr>", xml },
+      { name: "Alt", xml, state: "veryHidden" },
+    ]);
+    expect(readXlsx(bytes).sheets).toEqual([
+      { name: "Kosten & <mehr>", hidden: false, rows: 2 },
+      { name: "Alt", hidden: true, rows: 2 },
+    ]);
+    expect(readXlsx(bytes, "alt").sheet).toBe("Alt");
+  });
+
+  it("refuses a second sheetData, a row number or cell reference out of range", () => {
+    for (const body of [
+      `<sheetData>${ROWS}</sheetData><sheetData/>`,
+      `<sheetData><row r="1048577"><c><v>1</v></c></row></sheetData>`,
+      `<sheetData><row r="x"><c><v>1</v></c></row></sheetData>`,
+      `<sheetData><row><c r="XFE1"><v>1</v></c></row></sheetData>`,
+      `<sheetData><row><c r="a1"><v>1</v></c></row></sheetData>`,
+    ]) {
+      expect([
+        body,
+        refusal(() => prepareZip(one(worksheet(body)))).code,
+      ]).toEqual([body, "unreadable"]);
+    }
+  });
+
+  it("places cells without a reference after the one before, rows without a number after the row before", () => {
+    const xml = worksheet(
+      `<sheetData><row><c><v>1</v></c><c r="C1"><v>3</v></c><c><v>4</v></c></row><row r="3"><c><v>5</v></c></row><row><c r="B4"><v>6</v></c></row></sheetData>`,
+    );
+    expect(readXlsx(one(xml)).rows).toEqual([
+      { r: 0, cells: [1, null, 3, 4] },
+      { r: 2, cells: [5] },
+      { r: 3, cells: [null, 6] },
+    ]);
+  });
+
+  it("keeps one value right of the 64 columns per row, so the row is still refused, and SheetJS never builds wide rows", () => {
+    const wide = worksheet(
+      `<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="XFD1" t="inlineStr"><is><t> </t></is></c></row><row r="2"><c r="A2"><v>2</v></c><c r="CV2" t="inlineStr"><is><t></t></is></c><c r="XFD2"><v>7</v></c><c r="XFC2"><v>8</v></c></row></sheetData>`,
+    );
+    expect(refusal(() => readXlsx(one(wide)))).toMatchObject({
+      code: "too_many_columns",
+      details: { limit: 64, row: 2, sheet: "Kosten" },
+    });
+    const rebuilt = new TextDecoder().decode(
+      partsOf(prepareZip(one(wide)).bytes)["xl/worksheets/sheet1.xml"],
+    );
+    expect(rebuilt).toContain('<c r="BM2"><v>7</v></c>');
+    expect(rebuilt).not.toMatch(/XFD|XFC|CV2|BM1/);
+  });
+
+  it("answers an error for a shared string that does not exist, and reads phonetic runs out of shared strings", () => {
+    const strings = `<sst xmlns="${NS}"><si><t>Brot</t></si><si><r><t>Mil</t></r><rPh sb="0" eb="1"><t>みるく</t></rPh><r><rPr><b/></rPr><t>ch</t></r></si><si/></sst>`;
+    const xml = worksheet(
+      `<sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c><c r="D1" t="s"><v>3</v></c><c r="E1" t="s"><v>-1</v></c></row></sheetData>`,
+    );
+    expect(cellsOf(one(xml, { strings }))).toEqual([
+      ["Brot", "Milch", null, { error: true }, { error: true }],
+    ]);
+  });
+
+  it("refuses shared strings, number formats or cell formats beyond their caps, counted the way they are read", () => {
+    const xml = worksheet(`<sheetData>${ROWS}</sheetData>`);
+    expect(
+      refusal(() =>
+        prepareZip(
+          one(xml, {
+            strings: `<sst>${"<si><t/></si>".repeat(100_001)}</sst>`,
+          }),
+        ),
+      ),
+    ).toEqual({ code: "too_large", details: { limit: "strings" } });
+    // Close tags alone are no strings: SheetJS counted 3.3 million of them in 25 KB.
+    expect(
+      refusal(() =>
+        prepareZip(one(xml, { strings: `<sst>${"</si>".repeat(10)}</sst>` })),
+      ).code,
+    ).toBe("unreadable");
+    expect(
+      refusal(() =>
+        prepareZip(
+          one(xml, {
+            styles: `<styleSheet><cellXfs>${"<xf/>".repeat(65_537)}</cellXfs></styleSheet>`,
+          }),
+        ),
+      ),
+    ).toEqual({ code: "too_large", details: { limit: "styles" } });
+  });
+
+  it("reads any part in time proportional to its size: 16 MiB of what made the old scanner quadratic", () => {
+    const size = 16 * 1024 * 1024 - 1024;
+    const bodies = [
+      "<".repeat(size),
+      `<sheetData>${"<".repeat(size)}`,
+      `<sheetData>${"<c".repeat(size / 2)}`,
+      `<sheetData>${"<!--".repeat(size / 4)}`,
+      `<sheetData>${'<row r="1" a="'.repeat(size / 14)}`,
+      `<sheetData><row r="1">${"<c><v>1</v></c>".repeat(size / 16)}</row></sheetData>`,
+    ];
+    for (const body of bodies) {
+      const bytes = one(`<worksheet xmlns="${NS}">${body}</worksheet>`);
+      expect(bytes.length).toBeLessThan(5 * 1024 * 1024);
+      const started = performance.now();
+      try {
+        prepareZip(bytes);
+      } catch (err) {
+        if (!(err instanceof CostImportError)) throw err;
+      }
+      expect(performance.now() - started, body.slice(0, 24)).toBeLessThan(3000);
+    }
+  }, 60_000);
+
+  it("tells dates and percentages by the rewritten number formats", () => {
+    const styles = `<styleSheet xmlns="${NS}"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy;@"/></numFmts><fonts/><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="164" applyNumberFormat="1"><alignment/></xf><xf numFmtId="10"/><xf numFmtId="14"/></cellXfs></styleSheet>`;
+    const xml = worksheet(
+      `<sheetData><row r="1"><c r="A1" s="1"><v>45000</v></c><c r="B1" s="2"><v>0.5</v></c><c r="C1" s="3"><v>45001</v></c><c r="D1" s="9"><v>7</v></c></row></sheetData>`,
+    );
+    expect(cellsOf(one(xml, { styles }))).toEqual([
+      [{ serial: 45000 }, { percent: 0.5 }, { serial: 45001 }, 7],
+    ]);
+  });
+});
+
 describe("compound files", () => {
   it("lists the streams of a workbook SheetJS wrote", () => {
     const { streams } = checkCfb(xlsBytes(sheet));
@@ -358,6 +578,101 @@ describe("compound files", () => {
       entries: [{ name: "Root Entry", type: 5, start: END, size: 0 }],
     });
     expect(refusal(() => checkCfb(bytes)).code).toBe("unreadable");
+  });
+
+  it("refuses a directory whose root has a sibling (the reviewer's 3.5 KB file: SheetJS's path builder loops)", () => {
+    const bytes = compoundFile({
+      count: 11,
+      fat: { 1: END, 2: END },
+      dirStart: 1,
+      entries: [
+        {
+          name: "Root Entry",
+          type: 5,
+          start: END,
+          size: 0,
+          links: [1, -1, 2],
+        },
+        { name: "Workbook", type: 2, start: 2, size: 100, links: [0, -1, -1] },
+        {
+          name: "\u0001Sh33tJ5",
+          type: 2,
+          start: END,
+          size: 0,
+          links: [-1, -1, 0],
+        },
+      ],
+    });
+    expect(bytes.length).toBeLessThan(8192);
+    expect(refusal(() => checkCfb(bytes)).code).toBe("unreadable");
+  });
+
+  it("reads the workbook only from a stream named Workbook or Book directly under the root, once, not empty; never another program's file", () => {
+    const file = (entries: Parameters<typeof compoundFile>[0]["entries"]) =>
+      compoundFile({
+        count: 11,
+        fat: { 1: END, 2: END },
+        dirStart: 1,
+        entries,
+      });
+    const root = (child: number) => ({
+      name: "Root Entry",
+      type: 5,
+      start: END,
+      size: 0,
+      links: [-1, -1, child] as [number, number, number],
+    });
+    const leaf = (name: string, type: number, size: number, right = -1) => ({
+      name,
+      type,
+      start: type === 2 && size > 0 ? 2 : END,
+      size,
+      links: [-1, right, -1] as [number, number, number],
+    });
+    // A storage named Workbook, next to a Quattro Pro stream: SheetJS would read the Quattro Pro stream.
+    expect(
+      refusal(() =>
+        checkCfb(
+          file([
+            root(1),
+            leaf("Workbook", 1, 0, 2),
+            leaf("PerfectOffice_MAIN", 2, 100),
+          ]),
+        ),
+      ).code,
+    ).toBe("unsupported_type");
+    for (const name of ["NativeContent_MAIN", "MN0", "mn0"]) {
+      expect(
+        refusal(() =>
+          checkCfb(
+            file([root(1), leaf("Workbook", 2, 100, 2), leaf(name, 2, 10)]),
+          ),
+        ).code,
+      ).toBe("unsupported_type");
+    }
+    for (const entries of [
+      // a storage of that name alone
+      [root(1), leaf("Workbook", 1, 0)],
+      // an empty stream
+      [root(1), leaf("Workbook", 2, 0)],
+      // two of them (without regard to case)
+      [root(1), leaf("Workbook", 2, 100, 2), leaf("WORKBOOK", 2, 100)],
+      // a stream inside a storage
+      [
+        root(1),
+        {
+          ...leaf("Sub", 1, 0),
+          links: [-1, -1, 2] as [number, number, number],
+        },
+        leaf("Workbook", 2, 100),
+      ],
+    ]) {
+      expect(refusal(() => checkCfb(file(entries))).code).toBe("unreadable");
+    }
+    expect(checkCfb(file([root(1), leaf("BOOK", 2, 100)])).workbook).toBe(true);
+    expect(checkCfb(file([root(1), leaf("Other", 2, 100)])).workbook).toBe(
+      false,
+    );
   });
 
   it("refuses a DIFAT chain that points at itself", () => {

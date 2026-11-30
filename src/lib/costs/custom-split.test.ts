@@ -4,7 +4,6 @@ import { formatMoney } from "#lib/format-money.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { sharesFromAmounts as serverSharesFromAmounts } from "#lib/server/costs/split.ts";
 import {
-  amountSplitPreview,
   checkShareAmounts,
   customSplitError,
   customSplitView,
@@ -148,6 +147,15 @@ describe("checkShareAmounts", () => {
     );
     expect(negative.error).toBe(m.cost_share_amounts_negative());
     expect(negative.invalid).toBe(true);
+    // Up to 15 digits before the point are read, as the app does, and a part over the cap is too large, not unreadable.
+    for (const text of ["1000000001", "999999999999999"]) {
+      expect(checkShareAmounts({ u1: text }, PEOPLE, 500, "CHF").error).toBe(
+        m.cost_amount_too_large({ max: chf(MAX_COST_MINOR) }),
+      );
+    }
+    expect(
+      checkShareAmounts({ u1: "1000000000000000" }, PEOPLE, 500, "CHF").error,
+    ).toBe(m.cost_amount_invalid({ decimals: 2 }));
     const large = checkShareAmounts({ u1: "1000000001" }, PEOPLE, 500, "CHF");
     expect(large.error).toBe(
       m.cost_amount_too_large({ max: chf(MAX_COST_MINOR) }),
@@ -523,18 +531,35 @@ describe("customSplitError", () => {
   });
 });
 
-describe("amountSplitPreview", () => {
-  it("shows the amounts as typed, signed like the entry", () => {
-    const preview = amountSplitPreview(
-      [
-        { userId: "u2", amountMinor: 66667 },
-        { userId: "u1", amountMinor: 33333 },
-      ],
-      -100000,
-    );
-    expect([...preview.entries()]).toEqual([
-      ["u1", -33333],
-      ["u2", -66667],
-    ]);
+describe("percentStatus, as the app words it", () => {
+  const status = (values: Record<string, string>) =>
+    customSplitView(percents(values), ctx(1000, THREE)).status?.text;
+
+  it.each<[Record<string, string>, string]>([
+    [{}, m.cost_shares_empty()],
+    [{ u1: "75", u2: "20" }, m.cost_shares_missing({ percent: "5" })],
+    [{ u1: "70", u2: "40" }, m.cost_shares_over({ percent: "10" })],
+    [{ u1: "abc", u2: "30" }, m.cost_shares_missing({ percent: "70" })],
+    [{ u1: "abc" }, m.cost_shares_invalid()],
+    [{ u1: "50", u2: "50" }, m.cost_shares_total_ok()],
+  ])("%j", (values, text) => {
+    expect(status(values)).toBe(text);
+  });
+});
+
+describe("each field says whether it can be read", () => {
+  it("marks unreadable percentages and amounts, not blank or zero ones", () => {
+    expect(
+      customSplitView(
+        percents({ u1: "abc", u2: "0", u3: "" }),
+        ctx(1000, THREE),
+      ).fields.map((f) => f.invalid),
+    ).toEqual([true, false, false]);
+    expect(
+      customSplitView(
+        amounts({ u1: "x", u2: "-5", u3: "5" }),
+        ctx(1000, THREE),
+      ).fields.map((f) => f.invalid),
+    ).toEqual([true, true, false]);
   });
 });

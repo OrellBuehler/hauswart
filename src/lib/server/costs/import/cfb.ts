@@ -19,16 +19,119 @@ const u16 = (b: Uint8Array, at: number) =>
 const broken = (reason: string) =>
   new CostImportError("unreadable", {}, `The workbook is damaged: ${reason}`);
 
+/** A directory entry as SheetJS reads it. */
+export interface DirectoryEntry {
+  /** UTF-16 of the first `min(name length, 128)` bytes of the entry with every NUL removed (SheetJS's `__utf16le`). */
+  name: string;
+  /** 0 unknown (also an entry whose size and start are both negative), 1 storage, 2 stream, 5 root. */
+  type: number;
+  start: number;
+  size: number;
+  L: number;
+  R: number;
+  C: number;
+}
+
 /**
- * The directory must be a tree hanging from the root entry: every left, right and child link (`-1` or `0` for none) names
- * another entry in range, no entry is named twice, and every entry that links somewhere is reached from the root. SheetJS builds the entries' paths by following their parents without a check for cycles: a directory
- * whose links loop makes it concatenate path strings forever (6 KB of file, 4.5 GB in under three seconds).
+ * The full paths SheetJS (0.20.3) gives the directory's entries: its `build_full_paths`, step for step, with a budget.
+ * SheetJS walks parent links without a cycle check and treats every link of 0 as entry 0, so links that loop make it
+ * concatenate path strings without end (3.5 KB of file, 543 MB in under a second; 4.5 GB with other links), and a deep
+ * chain of entries makes its paths quadratic. A directory that needs more than `8 x entries + 64` steps, or paths longer
+ * than `256 x entries + 4096` characters together, is refused.
+ */
+export function fullPaths(entries: readonly DirectoryEntry[]): string[] {
+  const pl = entries.length;
+  for (const e of entries) {
+    for (const link of [e.L, e.R, e.C]) {
+      if (link !== -1 && (link < 0 || link >= pl)) {
+        throw broken("a directory link out of range");
+      }
+    }
+  }
+  let budget = 8 * pl + 64;
+  const spend = () => {
+    if (--budget < 0) throw broken("directory links loop");
+  };
+  // Paths of a deep chain are quadratic even without a loop (40'000 entries fit in 5 MiB): a writer's are a few levels.
+  let chars = 256 * pl + 4096;
+  // Plain arrays on purpose: SheetJS reads `dad[-1]` and such as undefined, and so must this.
+  const dad: number[] = [];
+  const q: number[] = [];
+  const FP: string[] = [];
+  /** The last place of each entry in `q` (SheetJS's `q.lastIndexOf`, without its quadratic cost). */
+  const last = new Map<number, number>();
+  for (let i = 0; i < pl; ++i) {
+    dad[i] = q[i] = i;
+    FP[i] = entries[i]!.name;
+    last.set(i, i);
+  }
+  let i: number;
+  let L = 0;
+  let R = 0;
+  let C: number;
+  for (let j = 0; j < q.length; ++j) {
+    spend();
+    i = q[j]!;
+    L = entries[i]!.L;
+    R = entries[i]!.R;
+    C = entries[i]!.C;
+    if (dad[i] === i) {
+      if (L !== -1 && dad[L] !== L) dad[i] = dad[L]!;
+      if (R !== -1 && dad[R] !== R) dad[i] = dad[R]!;
+    }
+    if (C !== -1) dad[C] = i;
+    if (L !== -1 && i != dad[i]) {
+      dad[L] = dad[i]!;
+      if ((last.get(L) ?? -1) < j) {
+        q.push(L);
+        last.set(L, q.length - 1);
+      }
+    }
+    if (R !== -1 && i != dad[i]) {
+      dad[R] = dad[i]!;
+      if ((last.get(R) ?? -1) < j) {
+        q.push(R);
+        last.set(R, q.length - 1);
+      }
+    }
+  }
+  // SheetJS reads L and R of the last entry the loop above saw here, not of `i`: so does this.
+  for (i = 1; i < pl; ++i) {
+    if (dad[i] === i) {
+      if (R !== -1 && dad[R] !== R) dad[i] = dad[R]!;
+      else if (L !== -1 && dad[L] !== L) dad[i] = dad[L]!;
+    }
+  }
+  for (i = 1; i < pl; ++i) {
+    if (entries[i]!.type === 0) continue;
+    let j = i;
+    if (j != dad[j]) {
+      do {
+        spend();
+        j = dad[j]!;
+        FP[i] = FP[j] + "/" + FP[i];
+        chars -= (FP[j]?.length ?? 9) + 1;
+        if (chars < 0) throw broken("directory paths are too long");
+      } while (j !== 0 && -1 !== dad[j] && j != dad[j]);
+    }
+    dad[i] = -1;
+  }
+  FP[0] += "/";
+  for (i = 1; i < pl; ++i) {
+    if (entries[i]!.type !== 2) FP[i] += "/";
+  }
+  return FP;
+}
+
+/**
+ * The directory must also be a tree hanging from the root entry: every left, right and child link (`-1` or `0` for
+ * none) names another entry in range, no entry is named twice, and every entry that links somewhere is reached from the
+ * root. A second layer behind `fullPaths`, which decides.
  */
 function checkTree(links: readonly [number, number, number][]): void {
   const n = links.length;
   if (n === 0) throw broken("no directory");
   const incoming = new Uint8Array(n);
-  // A link to the root counts as none: SheetJS stops every walk at entry 0 (unused entries are often zero-filled).
   const none = (link: number) => link === -1 || link === 0;
   links.forEach((own, i) => {
     for (const link of own) {
@@ -58,6 +161,53 @@ function checkTree(links: readonly [number, number, number][]): void {
 }
 
 /**
+ * The links of a directory SheetJS can follow: one root entry, the first, without siblings (every loop that exhaustive
+ * search over small directories found needs one), paths within `fullPaths`'s budget, and a tree. Answers the paths.
+ */
+export function checkLinks(entries: readonly DirectoryEntry[]): string[] {
+  if (entries.length === 0) throw broken("no directory");
+  const root = entries[0]!;
+  if (root.type !== 5 || entries.some((e, i) => i > 0 && e.type === 5)) {
+    throw broken("one root entry, first");
+  }
+  if (root.L !== -1 || root.R !== -1) throw broken("the root has siblings");
+  const paths = fullPaths(entries);
+  checkTree(entries.map((e) => [e.L, e.R, e.C]));
+  return paths;
+}
+
+/** Names SheetJS takes for another spreadsheet program's file (Quattro Pro, Works): never read. */
+const FOREIGN = new Set(["PERFECTOFFICE_MAIN", "NATIVECONTENT_MAIN", "MN0"]);
+
+/**
+ * Checks the directory the way SheetJS reads it: its links (`checkLinks`), no entry belongs to another program's format, and the stream SheetJS will read (`Workbook`, else `Book`, by
+ * name without regard to case) is the only entry of that name, a stream directly under the root, and not empty: a
+ * storage of that name would make SheetJS look for a Quattro Pro stream instead. Answers whether there is one.
+ */
+export function checkDirectory(entries: readonly DirectoryEntry[]): boolean {
+  const paths = checkLinks(entries);
+  const upper = entries.map((e) => e.name.toUpperCase());
+  if (upper.some((name) => FOREIGN.has(name))) {
+    throw new CostImportError("unsupported_type");
+  }
+  for (const wanted of ["WORKBOOK", "BOOK"]) {
+    const hits = upper.flatMap((name, i) => (name === wanted ? [i] : []));
+    if (hits.length === 0) continue;
+    if (hits.length > 1) throw broken("two workbook streams");
+    const at = hits[0]!;
+    const entry = entries[at]!;
+    const underRoot =
+      paths[at]!.toUpperCase() ===
+      `${paths[0]!.slice(0, -1)}/${entry.name}`.toUpperCase();
+    if (entry.type !== 2 || entry.size <= 0 || !underRoot) {
+      throw broken("the workbook stream is not a stream under the root");
+    }
+    return true;
+  }
+  return false;
+}
+
+/**
  * Checks a legacy workbook's compound file the way SheetJS (0.20.3) will walk it, before SheetJS sees it, and answers the
  * names of its streams so the caller can refuse encrypted packages and anything that is not a workbook.
  *
@@ -68,7 +218,10 @@ function checkTree(links: readonly [number, number, number][]): void {
  * header says. A legitimate file walks each sector once. So the same walks run here with a budget of a few times the
  * sector count, and a file that needs more, or loops, is refused as unreadable.
  */
-export function checkCfb(bytes: Uint8Array): { streams: Set<string> } {
+export function checkCfb(bytes: Uint8Array): {
+  streams: Set<string>;
+  workbook: boolean;
+} {
   if (bytes.length < 512) throw broken("too short");
   const major = u16(bytes, 0x1a);
   const ssz = major === 3 ? 512 : major === 4 ? 4096 : 0;
@@ -154,30 +307,37 @@ export function checkCfb(bytes: Uint8Array): { streams: Set<string> } {
     heads.set(start, [...seen]);
   };
 
-  const streams = new Set<string>();
-  const links: [number, number, number][] = [];
+  const entries: DirectoryEntry[] = [];
   for (const s of heads.get(dirStart) ?? []) {
     const sector = sectors[s];
     if (!sector) continue;
     for (let at = 0; at + 128 <= sector.length; at += 128) {
-      const nameBytes = Math.min(64, u16(sector, at + 64));
+      // SheetJS: `__utf16le(blob, 0, namelen)` on the 128-byte entry, every NUL removed.
+      const nameBytes = Math.min(128, u16(sector, at + 64)) & ~1;
       let name = "";
-      for (let c = 0; c + 1 < nameBytes; c += 2) {
+      for (let c = 0; c < nameBytes; c += 2) {
         const code = u16(sector, at + c);
-        if (code === 0) break;
-        name += String.fromCharCode(code);
+        if (code !== 0) name += String.fromCharCode(code);
       }
-      const type = sector[at + 66];
+      const start = i32(sector, at + 116);
       const size = i32(sector, at + 120);
-      if (name) streams.add(name);
-      if (type !== 5 && size >= MINI_CUTOFF) streamChain(i32(sector, at + 116));
-      links.push([
-        i32(sector, at + 68),
-        i32(sector, at + 72),
-        i32(sector, at + 76),
-      ]);
+      const empty = size < 0 && start < 0;
+      const type = empty ? 0 : sector[at + 66]!;
+      if (type !== 5 && size >= MINI_CUTOFF) streamChain(start);
+      entries.push({
+        name: empty ? "" : name,
+        type,
+        start,
+        size: empty ? 0 : size,
+        L: i32(sector, at + 68),
+        R: i32(sector, at + 72),
+        C: i32(sector, at + 76),
+      });
     }
   }
-  checkTree(links);
-  return { streams };
+  const workbook = checkDirectory(entries);
+  return {
+    streams: new Set(entries.flatMap((e) => (e.name ? [e.name] : []))),
+    workbook,
+  };
 }

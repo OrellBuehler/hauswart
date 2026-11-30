@@ -265,7 +265,7 @@
                   "h-10 text-end tabular-nums",
                   view.byAmount ? (unit ? "pe-12" : "") : "pe-8",
                 )}
-                aria-invalid={Boolean(error) || undefined}
+                aria-invalid={field.invalid || Boolean(error) || undefined}
                 aria-label={view.byAmount
                   ? m.cost_share_amounts_person({ name })
                   : m.cost_shares_person({ name })}

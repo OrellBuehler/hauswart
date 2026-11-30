@@ -4,6 +4,7 @@
   import { onDestroy, untrack } from "svelte";
   import { resolve } from "$app/paths";
   import { api } from "#lib/api/browser.ts";
+  import { isApiError } from "#lib/api/errors.ts";
   import type { CostImportRowAction } from "#lib/api/enums.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { CostImportResult } from "#lib/api/schemas/cost-import.ts";
@@ -24,12 +25,10 @@
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import {
-    allAlreadyImported,
     answerFits,
     bookedListQuery,
     effectiveMapping,
     fileProblem,
-    hasSomethingToBook,
     IMPORT_PACING,
     importFailure,
     importOptions,
@@ -43,6 +42,18 @@
     type ImportForm,
     type ImportOptionsInput,
   } from "#lib/costs/import-form.ts";
+  import {
+    BookingNotSent,
+    bookingBlock,
+    bookingRefusal,
+    bookingWhat,
+    clampOffset,
+    currencyInput,
+    defaultCurrencyNote,
+    failureClearsAnswer,
+    previewStale,
+    type PageState,
+  } from "#lib/costs/import-page.ts";
   import { LatestOnly } from "#lib/costs/import-queue.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { cn } from "#lib/utils.ts";
@@ -77,6 +88,16 @@
   /** When trying again makes sense after a 429 (ms), and the clock that counts down to it. */
   let retryAt = $state(0);
   let now = $state(Date.now());
+  /** Until when the next request waits for the page's own budget of requests a minute (ms); 0 when it does not. */
+  let waitUntil = $state(0);
+  /** The sheets of the workbook as last told (by an answer or a refusal), so another sheet can always be picked. */
+  let knownSheets = $state.raw<CostImportResult["sheets"]>([]);
+  /** The currency as typed and not committed yet (null: the field shows what goes out), and why it cannot go out. */
+  let currencyDraft = $state<string | null>(null);
+  let currencyError = $state<string | undefined>();
+  /** A booking got no answer: it is unclear whether it booked, so the next booking's done card words it accordingly. */
+  let lostAnswer = $state(false);
+  let afterLostAnswer = $state(false);
 
   const queue = new LatestOnly<Request, CostImportResult>(
     ({ file, options }) =>
@@ -85,13 +106,28 @@
       }),
     {
       onPending: (value) => (pending = value),
+      onWait: (until) => {
+        now = Date.now();
+        waitUntil = until ?? 0;
+      },
       onOutcome: (outcome) => {
         if (outcome.ok) {
           // The answer is for the form it was asked for: a form changed since (and not sent, such as per-person columns the
           // server would refuse) leaves it stale.
           answeredForm = outcome.input.form;
           result = outcome.value;
+          knownSheets = outcome.value.sheets;
           failure = null;
+          // Fewer rows than the page on screen starts at (another mapping found other total lines): the last page.
+          const { offset, total } = outcome.value.preview;
+          const clamped = clampOffset(
+            offset,
+            total,
+            outcome.value.preview.limit,
+          );
+          if (clamped !== offset && form === outcome.input.form) {
+            update({ ...form, offset: clamped });
+          }
           return;
         }
         const failed = importFailure(outcome.error);
@@ -100,12 +136,10 @@
           now = Date.now();
           retryAt = now + failed.retryAfterSeconds * 1000;
         }
-        // An answer for another sheet or header row, or for a file that cannot be read, no longer fits.
-        if (
-          failed.fileProblem ||
-          failed.code === "no_header_row" ||
-          failed.code === "unknown_sheet"
-        ) {
+        if (failed.sheets) knownSheets = failed.sheets;
+        // A file that cannot be read, or a sheet that cannot be read at all, takes the answer away; a sheet over a cap or a
+        // mapping that books too much keeps it, dimmed, with the sheets to pick another one.
+        if (failureClearsAnswer(failed)) {
           result = null;
           answeredForm = null;
         }
@@ -117,11 +151,14 @@
   onDestroy(() => queue.reset());
 
   $effect(() => {
-    if (retryAt <= now) return;
+    if (retryAt <= now && waitUntil <= now) return;
     const timer = setInterval(() => (now = Date.now()), 1000);
     return () => clearInterval(timer);
   });
   const waitSeconds = $derived(Math.max(0, Math.ceil((retryAt - now) / 1000)));
+  const budgetSeconds = $derived(
+    Math.max(0, Math.ceil((waitUntil - now) / 1000)),
+  );
 
   const fits = $derived(result !== null && answerFits(result, form));
   const mapping = $derived(
@@ -133,27 +170,26 @@
   const questions = $derived(
     result && fits ? importQuestions(result, form) : null,
   );
+  const pageState = $derived<PageState>({
+    result,
+    answeredForm,
+    form,
+    pending,
+    waitSeconds: budgetSeconds,
+    failure,
+    problem,
+    currencyError,
+    currencyUncommitted: currencyDraft !== null && currencyError === undefined,
+  });
   /** The answer on screen is not the one for what the form says now. */
-  const stale = $derived(pending || (result !== null && answeredForm !== form));
-  const canBook = $derived(
-    result !== null &&
-      !stale &&
-      failure === null &&
-      problem === undefined &&
-      hasSomethingToBook(result),
-  );
+  const stale = $derived(previewStale(pageState));
+  /** Why booking is off, said in the booking bar; undefined when it is on. */
+  const block = $derived(bookingBlock(pageState));
   const bookName = $derived(
     result ? (bookNames.get(result.defaults.bookId) ?? "") : "",
   );
   const what = $derived(
-    result
-      ? result.counts.payments > 0
-        ? m.costs_import_and({
-            a: m.costs_import_n_entries({ count: result.counts.entries }),
-            b: m.costs_import_n_payments({ count: result.counts.payments }),
-          })
-        : m.costs_import_n_entries({ count: result.counts.entries })
-      : "",
+    result ? bookingWhat(result.counts.entries, result.counts.payments) : "",
   );
   const costsHref = $derived(
     booked
@@ -182,6 +218,11 @@
     answeredForm = null;
     failure = null;
     skipInvalid = false;
+    knownSheets = [];
+    currencyDraft = null;
+    currencyError = undefined;
+    lostAnswer = false;
+    afterLostAnswer = false;
     const problem = fileProblem(picked);
     if (problem) {
       file = null;
@@ -200,7 +241,33 @@
     result = null;
     answeredForm = null;
     failure = null;
+    knownSheets = [];
+    currencyDraft = null;
+    currencyError = undefined;
+    lostAnswer = false;
+    afterLostAnswer = false;
     form = newImportForm(form.defaults.bookId);
+  }
+
+  function currencyTyped(text: string) {
+    currencyDraft = text;
+    currencyError = undefined;
+  }
+
+  /** The currency field was left: a code goes out, anything else stays in the field with its error and keeps booking off. */
+  function currencyCommit() {
+    if (currencyDraft === null) return;
+    const input = currencyInput(currencyDraft);
+    if (input.error !== undefined) {
+      currencyError = input.error;
+      return;
+    }
+    currencyDraft = null;
+    currencyError = undefined;
+    const currency = input.value ?? "";
+    if (currency !== form.defaults.currency) {
+      update({ ...form, defaults: { ...form.defaults, currency } });
+    }
   }
 
   function retry() {
@@ -214,19 +281,32 @@
 
   async function book() {
     if (!file || !result) return;
-    const answer = await api.call(endpoints.costsImport, {
-      body: {
-        file,
-        options: JSON.stringify(
-          importOptions(form, { dryRun: false, skipInvalid }),
-        ),
-      },
-    });
-    booked = answer;
+    // A booking certain to be refused is not sent: it would cost one of the imports a minute and change nothing.
+    const refusal = bookingRefusal(result, skipInvalid);
+    if (refusal) throw new BookingNotSent(refusal);
+    try {
+      const answer = await api.call(endpoints.costsImport, {
+        body: {
+          file,
+          options: JSON.stringify(
+            importOptions(form, { dryRun: false, skipInvalid }),
+          ),
+        },
+      });
+      afterLostAnswer = lostAnswer;
+      booked = answer;
+    } catch (err) {
+      if (!isApiError(err)) lostAnswer = true;
+      throw err;
+    }
   }
 
-  /** The sheets to pick from: the answer's, or those a refusal for a sheet without a header row names. */
-  const sheets = $derived(result?.sheets ?? failure?.sheets ?? []);
+  function bookingError(err: unknown): string {
+    return err instanceof BookingNotSent
+      ? err.message
+      : importFailure(err, { booking: true }).message;
+  }
+
   const sheetRead = $derived(result?.sheet ?? failure?.sheet);
 
   const fileFailure = $derived(
@@ -249,17 +329,20 @@
       <Alert.Description>{m.costs_import_no_permission()}</Alert.Description>
     </Alert.Root>
   {:else if booked}
-    <ImportDone result={booked} {costsHref} onagain={again} />
+    <ImportDone result={booked} {costsHref} {afterLostAnswer} onagain={again} />
   {:else}
     <ImportFile {file} error={fileError ?? fileFailure} onchoose={choose} />
 
-    {#if file && !result && pending && !failure}
+    {#if file && pending && (!result || !fits)}
+      <!-- A new file, sheet or header row: what is on screen does not fit, so say that it is being read (or waits). -->
       <p
         class="text-muted-foreground flex items-center gap-2 text-sm"
         role="status"
       >
         <LoaderCircleIcon class="size-4 animate-spin" aria-hidden="true" />
-        {m.costs_import_reading()}
+        {budgetSeconds > 0
+          ? m.costs_import_waiting({ seconds: budgetSeconds })
+          : m.costs_import_reading()}
       </p>
     {/if}
 
@@ -285,10 +368,10 @@
       </Alert.Root>
     {/if}
 
-    {#if file && (result || failure?.code === "no_header_row" || sheets.length > 1)}
+    {#if file && (result || knownSheets.length > 0 || failure?.code === "no_header_row")}
       <ImportOverview
         {result}
-        {sheets}
+        sheets={knownSheets}
         sheet={form.sheet ?? sheetRead}
         headerRow={form.headerRow}
         onsheet={(name) => update(withSheet(form, name))}
@@ -327,7 +410,11 @@
           {mapping}
           books={data.books}
           people={data.people}
+          {currencyDraft}
+          {currencyError}
           onchange={update}
+          oncurrencyinput={currencyTyped}
+          oncurrencycommit={currencyCommit}
         />
         <ImportUnmatched
           {result}
@@ -339,6 +426,8 @@
         <ImportSummary
           {result}
           {form}
+          answeredIncludeDuplicates={answeredForm?.includeDuplicates ??
+            form.includeDuplicates}
           currency={data.currency}
           onchange={update}
         />
@@ -369,18 +458,20 @@
           class="text-muted-foreground flex min-w-0 flex-1 items-center gap-2 text-sm"
           aria-live="polite"
         >
-          {#if pending}
+          {#if block?.reason === "updating" || block?.reason === "waiting"}
             <LoaderCircleIcon
               class="size-4 shrink-0 animate-spin"
               aria-hidden="true"
             />
-            <span>{m.costs_import_updating()}</span>
-          {:else if problem}
-            <span class="text-destructive text-pretty">{problem}</span>
-          {:else if allAlreadyImported(result)}
-            <span class="text-pretty">{m.costs_import_nothing_new()}</span>
-          {:else if !hasSomethingToBook(result)}
-            <span class="text-pretty">{m.costs_import_nothing_to_book()}</span>
+            <span>{block.text}</span>
+          {:else if block}
+            <span
+              class={cn(
+                "text-pretty",
+                (block.reason === "problem" || block.reason === "currency") &&
+                  "text-destructive",
+              )}>{block.text}</span
+            >
           {:else}
             <span class="text-foreground font-medium text-pretty">{what}</span>
           {/if}
@@ -388,7 +479,7 @@
         <Button
           type="button"
           size="lg"
-          disabled={!canBook}
+          disabled={block !== undefined}
           onclick={() => (confirmOpen = true)}
         >
           {m.costs_import_book()}
@@ -408,8 +499,13 @@
     confirmLabel={m.costs_import_book()}
     pendingLabel={m.costs_import_booking()}
     onconfirm={book}
-    errorMessage={(err) => importFailure(err).message}
+    errorMessage={bookingError}
   >
+    {#if result}
+      <p class="text-muted-foreground text-sm text-pretty">
+        {defaultCurrencyNote(result)}
+      </p>
+    {/if}
     {#if result && result.counts.invalid > 0}
       <div class="flex items-start gap-3 rounded-lg border p-3">
         <Checkbox

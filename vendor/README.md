@@ -11,8 +11,11 @@
 - **sha512** (the integrity `bun.lock` records): `oLDq3jw7AcLqKWH2AhCpVTZl8mf6X2YReP+Neh0SJUzV/BdZYjth94tG5toiMB1PPrYtxOCfaoUCkvtuH+3AJA==`
 - **sha256**: `8dc73fc3b00203e72d176e85b50938627c7b086e607c682e8d3c22c02bb99fe8`
 
-Bun does not check the lockfile's integrity of a local tarball, so the hash is checked twice: by the Dockerfile before each
-`bun install` (`sha256sum -c`), and by `src/lib/server/costs/import/vendor.test.ts`, which also compares it with the lockfile.
+Whether Bun's own check of the lockfile's integrity protects a local tarball depends on its cache: Bun 1.4.2 with an empty
+cache refuses a changed tarball, but with a warm cache it installs the cached original without reading the file, so a
+changed file can go unnoticed on a developer's machine (and a check that passed there says nothing about the file). The
+hash is therefore checked twice more: by the Dockerfile before each `bun install` (`sha256sum -c`), and by
+`src/lib/server/costs/import/vendor.test.ts`, which also compares it with the lockfile.
 
 **Updating**: download the new version from `https://cdn.sheetjs.com/`, read `https://cdn.sheetjs.com/advisories` and the
 changelog (the import fences SheetJS in: re-check what `container.ts`, `cfb.ts` and `workbook.ts` say about its readers),

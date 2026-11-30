@@ -297,7 +297,10 @@ const rowSchema = z.object({
    */
   entries: z.array(plannedEntrySchema),
   payment: plannedPaymentSchema.nullable(),
-  /** An entry with the same book, date, amount, currency and title (or the same payment) exists already. */
+  /**
+   * An entry with the same book, date, amount, currency and title (or the same payment) exists already. Never set on a
+   * payment left out with `payments: skip`.
+   */
   duplicate: z.boolean(),
   /**
    * The caller booked this very row of this very file before, under any of its keys: as entries or as a payment, read with
@@ -398,7 +401,7 @@ export const costImportResultSchema = z.object({
   }),
   /** The data rows of `preview` (offset and limit), in sheet order. */
   rows: z.array(rowSchema),
-  /** Every row with an error, a warning or the duplicate flag, in sheet order, at most 500. */
+  /** Every row with an error, a warning or the duplicate flag, then the total lines left out (`skipReason` `footer`), at most 500. */
   issues: z.array(rowSchema),
   issuesTruncated: z.boolean(),
   preview: z.object({
@@ -432,6 +435,19 @@ export const costImportResultSchema = z.object({
     payments: z.number().int(),
     /** Rows that book nothing (`action` `skip`: override, invalid, already imported, payments skipped, duplicate). */
     skipped: z.number().int(),
+    /**
+     * `skipped` by `skipReason`: every reason a data row can have, each present (0 when none), adding up to `skipped`.
+     * Empty rows and total lines are `empty` and `footer`.
+     */
+    skippedBy: z
+      .object({
+        override: z.number().int(),
+        invalid: z.number().int(),
+        already_imported: z.number().int(),
+        payments_skipped: z.number().int(),
+        duplicate: z.number().int(),
+      })
+      .optional(),
     /** Cost entries booking creates (or created). */
     entries: z.number().int(),
     severalPayers: z.number().int(),
@@ -496,6 +512,8 @@ export const costImportResultSchema = z.object({
       entries: z.number().int(),
       payments: z.number().int(),
       tagsCreated: z.number().int(),
+      /** The years of the entries and payments booked, each once, ascending (empty when nothing was booked). */
+      years: z.array(z.number().int()).optional(),
     })
     .nullable(),
 });

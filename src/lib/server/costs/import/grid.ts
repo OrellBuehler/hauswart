@@ -13,7 +13,6 @@ export type Cell =
   | boolean
   | { serial: number }
   | { percent: number }
-  | { date: string }
   | { error: true };
 
 /** A row that holds at least one value: its 0-based index in the sheet and its cells from column A on. */
@@ -51,14 +50,7 @@ export interface ParseJob {
  * workbook that repeats one long string in every cell sends it once), the tagged cells as one-letter objects.
  */
 type WireCell =
-  | null
-  | number
-  | boolean
-  | [number]
-  | { d: number }
-  | { p: number }
-  | { i: string }
-  | { e: 1 };
+  null | number | boolean | [number] | { d: number } | { p: number } | { e: 1 };
 
 export interface WireFile {
   format: CostImportFormat;
@@ -72,7 +64,13 @@ export interface WireFile {
 
 export type ParseJobResult =
   | { ok: true; result: WireFile }
-  | { ok: false; code: string; details?: Record<string, unknown> };
+  | {
+      ok: false;
+      code: string;
+      details?: Record<string, unknown>;
+      /** The name of an unexpected error (never its message: it could quote the file), for the runner to log. */
+      failure?: string;
+    };
 
 export function encodeParsed(file: ParsedFile): WireFile {
   const index = new Map<string, number>();
@@ -96,7 +94,6 @@ export function encodeParsed(file: ParsedFile): WireFile {
     }
     if ("serial" in cell) return { d: cell.serial };
     if ("percent" in cell) return { p: cell.percent };
-    if ("date" in cell) return { i: cell.date };
     return { e: 1 };
   };
   return {
@@ -122,7 +119,6 @@ export function decodeParsed(wire: WireFile): ParsedFile {
     if (Array.isArray(cell)) return wire.strings[cell[0]] ?? null;
     if ("d" in cell) return { serial: cell.d };
     if ("p" in cell) return { percent: cell.p };
-    if ("i" in cell) return { date: cell.i };
     return { error: true };
   };
   return {

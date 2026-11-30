@@ -1,191 +1,237 @@
+import { CostImportError } from "./errors";
+
 /*
- * Just enough XML for taking an xlsx apart and building a smaller one: finding elements by their local name, counting
- * them and reading the attributes of one tag. Every function walks the text once from left to right (indexOf and
- * loops, no patterns that backtrack), so a hostile part costs time in proportion to its size and no more. Not a parser:
- * it trusts nothing it finds and only ever copies whole elements it located.
+ * A strict, linear XML reader for the few parts of an xlsx that are read (workbook, relationships, worksheets, shared
+ * strings, styles). It walks the text once from left to right: every token starts where the last one ended and every
+ * search (`indexOf`) starts there too, so a hostile part costs time in proportion to its size. It skips comments and
+ * processing instructions, reads CDATA sections as text, refuses a DOCTYPE, a `<` inside an attribute value, a name over
+ * `MAX_NAME` characters, more than `MAX_ATTRIBUTES` attributes, elements nested deeper than `MAX_DEPTH` and a close tag that
+ * does not match its open tag (the reader keeps the stack): what it reads is a tree, and the importer writes new parts
+ * from it instead of copying any of its text.
  */
 
-const isNameEnd = (ch: string | undefined) =>
-  ch === undefined ||
-  ch === ">" ||
-  ch === "/" ||
-  ch === " " ||
-  ch === "\t" ||
-  ch === "\n" ||
-  ch === "\r";
+/** The longest element or attribute name read; anything longer is not an xlsx part. */
+const MAX_NAME = 256;
+/** How deep elements nest and how many attributes one has at most (an xlsx part needs about 10 and 10). */
+const MAX_DEPTH = 256;
+const MAX_ATTRIBUTES = 64;
 
-export interface Element {
-  /** Where the element starts (its `<`) and ends (after its close tag or `/>`). */
-  start: number;
-  end: number;
-  /** The open tag, `<x:sheet name="a">` or `<sheet/>`, as written. */
-  openTag: string;
-  /** The tag name as written, prefix included (`x:sheetData`). */
-  name: string;
-  selfClosing: boolean;
+export const OPEN = 1;
+export const CLOSE = 2;
+export const TEXT = 3;
+export const END = 0;
+export type Token = typeof OPEN | typeof CLOSE | typeof TEXT | typeof END;
+
+const malformed = (reason: string) =>
+  new CostImportError("unreadable", {}, `The file is damaged: ${reason}`);
+
+/** Name characters: letters, digits, `_ - . :` and everything outside ASCII. */
+function isNameChar(code: number): boolean {
+  return (
+    (code >= 97 && code <= 122) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 48 && code <= 58) ||
+    code === 95 ||
+    code === 45 ||
+    code === 46 ||
+    code >= 0x80
+  );
 }
 
-/** The end of the tag that starts at `from` (after its `>`), quotes respected; -1 when it never ends. */
-function tagEnd(xml: string, from: number): number {
-  let quote = "";
-  for (let i = from + 1; i < xml.length; i++) {
-    const ch = xml[i]!;
-    if (quote) {
-      if (ch === quote) quote = "";
-    } else if (ch === '"' || ch === "'") quote = ch;
-    else if (ch === ">") return i + 1;
-  }
-  return -1;
-}
+const isSpace = (code: number) =>
+  code === 32 || code === 9 || code === 10 || code === 13;
 
-/** The name of the tag that starts at `at` (`<name ...`); "" for anything that is not an element (`<?`, `<!`, `</`). */
-function tagName(xml: string, at: number): string {
-  const first = xml[at + 1];
-  if (first === undefined || first === "?" || first === "!" || first === "/") {
-    return "";
-  }
-  let i = at + 1;
-  while (i < xml.length && !isNameEnd(xml[i])) i++;
-  return xml.slice(at + 1, i);
-}
-
-const localOf = (name: string) => {
+export const localName = (name: string) => {
   const colon = name.indexOf(":");
   return colon < 0 ? name : name.slice(colon + 1);
 };
 
 /**
- * The first element with this local name (any prefix) at or after `from`, or null. An element that is opened but never
- * closed is null as well.
+ * Reads one part token by token: `next()` answers `OPEN` (an element starts; `name`, `selfClosing` and the attributes are
+ * set; a self-closing element is followed by its `CLOSE`), `CLOSE`, `TEXT` (`text()` unescaped) or `END`. `depth` is the
+ * number of open elements. Throws `unreadable` for anything that is not well-formed.
  */
-export function findElement(
-  xml: string,
-  local: string,
-  from = 0,
-): Element | null {
-  for (
-    let at = xml.indexOf("<", from);
-    at >= 0;
-    at = xml.indexOf("<", at + 1)
-  ) {
-    const name = tagName(xml, at);
-    if (name === "" || localOf(name) !== local) continue;
-    const end = tagEnd(xml, at);
-    if (end < 0) return null;
-    const openTag = xml.slice(at, end);
-    const selfClosing = openTag.endsWith("/>");
-    if (selfClosing) return { start: at, end, openTag, name, selfClosing };
-    const close = `</${name}>`;
-    const closeAt = xml.indexOf(close, end);
-    if (closeAt < 0) return null;
-    return {
-      start: at,
-      end: closeAt + close.length,
-      openTag,
-      name,
-      selfClosing: false,
-    };
-  }
-  return null;
-}
+export class XmlReader {
+  private pos = 0;
+  private readonly stack: string[] = [];
+  private pendingClose = false;
+  private textStart = 0;
+  private textEnd = 0;
+  private cdata = false;
+  private sawRoot = false;
+  name = "";
+  selfClosing = false;
+  readonly attrNames: string[] = [];
+  readonly attrValues: string[] = [];
 
-/** The first element of the document (after the declaration and comments): its open tag and name. */
-export function rootElement(xml: string): Element | null {
-  for (let at = xml.indexOf("<"); at >= 0; at = xml.indexOf("<", at + 1)) {
-    const name = tagName(xml, at);
-    if (name === "") continue;
-    const end = tagEnd(xml, at);
-    if (end < 0) return null;
-    const openTag = xml.slice(at, end);
-    return {
-      start: at,
-      end,
-      openTag,
-      name,
-      selfClosing: openTag.endsWith("/>"),
-    };
-  }
-  return null;
-}
+  constructor(private readonly xml: string) {}
 
-/** Every open tag with this local name between `from` and `to`, as written. */
-export function openTags(
-  xml: string,
-  local: string,
-  from = 0,
-  to = xml.length,
-): string[] {
-  const out: string[] = [];
-  for (
-    let at = xml.indexOf("<", from);
-    at >= 0 && at < to;
-    at = xml.indexOf("<", at + 1)
-  ) {
-    const name = tagName(xml, at);
-    if (name === "" || localOf(name) !== local) continue;
-    const end = tagEnd(xml, at);
-    if (end < 0) break;
-    out.push(xml.slice(at, end));
-    at = end - 1;
+  get depth(): number {
+    return this.stack.length;
   }
-  return out;
-}
 
-/** How many elements with this local name start between `from` and `to`. */
-export function countElements(
-  xml: string,
-  local: string,
-  from = 0,
-  to = xml.length,
-): number {
-  let n = 0;
-  for (
-    let at = xml.indexOf("<", from);
-    at >= 0 && at < to;
-    at = xml.indexOf("<", at + 1)
-  ) {
-    const name = tagName(xml, at);
-    if (name !== "" && localOf(name) === local) n++;
+  /** The local name of the element just opened or closed (`x:c` is `c`). */
+  get local(): string {
+    return localName(this.name);
   }
-  return n;
-}
 
-/** The attributes of one open tag, values as written (still escaped), keyed by their name as written. */
-export function attributesOf(openTag: string): Map<string, string> {
-  const out = new Map<string, string>();
-  let i = 1;
-  while (i < openTag.length && !isNameEnd(openTag[i])) i++;
-  while (i < openTag.length) {
-    while (i < openTag.length && isNameEnd(openTag[i]) && openTag[i] !== ">") {
+  /** An attribute of the element just opened, by its local name, unescaped; undefined when it has none. */
+  attribute(local: string): string | undefined {
+    for (let i = 0; i < this.attrNames.length; i++) {
+      if (localName(this.attrNames[i]!) === local) {
+        return unescapeXml(this.attrValues[i]!);
+      }
+    }
+    return undefined;
+  }
+
+  /** The text just read, entities resolved (a CDATA section as it is). */
+  text(): string {
+    const raw = this.xml.slice(this.textStart, this.textEnd);
+    return this.cdata ? raw : unescapeXml(raw);
+  }
+
+  /** Whether the text just read is nothing but white space. */
+  blank(): boolean {
+    for (let i = this.textStart; i < this.textEnd; i++) {
+      if (!isSpace(this.xml.charCodeAt(i))) return false;
+    }
+    return true;
+  }
+
+  private readName(from: number): number {
+    let i = from;
+    const xml = this.xml;
+    while (i < xml.length && isNameChar(xml.charCodeAt(i))) {
+      if (i - from >= MAX_NAME) throw malformed("a name is too long");
       i++;
     }
-    if (i >= openTag.length || openTag[i] === ">") break;
-    const nameStart = i;
-    while (i < openTag.length && openTag[i] !== "=" && !isNameEnd(openTag[i])) {
-      i++;
-    }
-    const name = openTag.slice(nameStart, i);
-    while (i < openTag.length && (openTag[i] === " " || openTag[i] === "="))
-      i++;
-    const quote = openTag[i];
-    if (quote !== '"' && quote !== "'") break;
-    const valueEnd = openTag.indexOf(quote, i + 1);
-    if (valueEnd < 0) break;
-    out.set(name, openTag.slice(i + 1, valueEnd));
-    i = valueEnd + 1;
+    if (i === from) throw malformed("a tag without a name");
+    return i;
   }
-  return out;
-}
 
-/** The value of an attribute by its local name (any prefix), as written. */
-export function attribute(
-  attributes: ReadonlyMap<string, string>,
-  local: string,
-): string | undefined {
-  for (const [name, value] of attributes) {
-    if (localOf(name) === local) return value;
+  private skipSpace(from: number): number {
+    let i = from;
+    while (i < this.xml.length && isSpace(this.xml.charCodeAt(i))) i++;
+    return i;
   }
-  return undefined;
+
+  next(): Token {
+    if (this.pendingClose) {
+      this.pendingClose = false;
+      this.name = this.stack.pop()!;
+      return CLOSE;
+    }
+    const xml = this.xml;
+    for (;;) {
+      if (this.pos >= xml.length) {
+        if (this.stack.length > 0) throw malformed("an element is not closed");
+        return END;
+      }
+      if (xml.charCodeAt(this.pos) !== 60) {
+        const end = xml.indexOf("<", this.pos);
+        this.textStart = this.pos;
+        this.textEnd = end < 0 ? xml.length : end;
+        this.cdata = false;
+        this.pos = this.textEnd;
+        return TEXT;
+      }
+      const c1 = xml.charCodeAt(this.pos + 1);
+      if (c1 === 33) {
+        if (xml.startsWith("<!--", this.pos)) {
+          const end = xml.indexOf("-->", this.pos + 4);
+          if (end < 0) throw malformed("a comment is not closed");
+          this.pos = end + 3;
+          continue;
+        }
+        if (xml.startsWith("<![CDATA[", this.pos)) {
+          const end = xml.indexOf("]]>", this.pos + 9);
+          if (end < 0) throw malformed("a CDATA section is not closed");
+          this.textStart = this.pos + 9;
+          this.textEnd = end;
+          this.cdata = true;
+          this.pos = end + 3;
+          return TEXT;
+        }
+        throw malformed("a declaration (DOCTYPE)");
+      }
+      if (c1 === 63) {
+        const end = xml.indexOf("?>", this.pos + 2);
+        if (end < 0) throw malformed("a processing instruction is not closed");
+        this.pos = end + 2;
+        continue;
+      }
+      if (c1 === 47) {
+        const nameEnd = this.readName(this.pos + 2);
+        const name = xml.slice(this.pos + 2, nameEnd);
+        const close = this.skipSpace(nameEnd);
+        if (xml.charCodeAt(close) !== 62) throw malformed("a close tag");
+        if (this.stack.pop() !== name) {
+          throw malformed("a close tag does not match its element");
+        }
+        this.pos = close + 1;
+        this.name = name;
+        return CLOSE;
+      }
+      return this.openTag();
+    }
+  }
+
+  private openTag(): Token {
+    const xml = this.xml;
+    const nameEnd = this.readName(this.pos + 1);
+    this.name = xml.slice(this.pos + 1, nameEnd);
+    this.attrNames.length = 0;
+    this.attrValues.length = 0;
+    let i = nameEnd;
+    for (;;) {
+      const before = i;
+      i = this.skipSpace(i);
+      const code = xml.charCodeAt(i);
+      if (code === 62 || (code === 47 && xml.charCodeAt(i + 1) === 62)) {
+        this.selfClosing = code === 47;
+        this.pos = i + (code === 47 ? 2 : 1);
+        break;
+      }
+      if (i === before) throw malformed("attributes without space");
+      const attrEnd = this.readName(i);
+      const attrName = xml.slice(i, attrEnd);
+      i = this.skipSpace(attrEnd);
+      if (xml.charCodeAt(i) !== 61) throw malformed("an attribute without =");
+      i = this.skipSpace(i + 1);
+      const quote = xml[i];
+      if (quote !== '"' && quote !== "'") {
+        throw malformed("an attribute without quotes");
+      }
+      const valueEnd = xml.indexOf(quote, i + 1);
+      if (valueEnd < 0) throw malformed("an attribute value is not closed");
+      const value = xml.slice(i + 1, valueEnd);
+      if (value.includes("<")) throw malformed("a < inside an attribute");
+      if (this.attrNames.length >= MAX_ATTRIBUTES) {
+        throw malformed("too many attributes");
+      }
+      this.attrNames.push(attrName);
+      this.attrValues.push(value);
+      i = valueEnd + 1;
+    }
+    if (this.stack.length === 0) {
+      if (this.sawRoot) throw malformed("a second document element");
+      this.sawRoot = true;
+    }
+    if (this.stack.length >= MAX_DEPTH)
+      throw malformed("elements nest too deep");
+    this.stack.push(this.name);
+    this.pendingClose = this.selfClosing;
+    return OPEN;
+  }
+
+  /** Skips the rest of the element just opened (its content and its close tag). */
+  skipElement(): void {
+    const depth = this.stack.length;
+    while (this.stack.length >= depth) {
+      if (this.next() === END) throw malformed("an element is not closed");
+    }
+  }
 }
 
 const ENTITIES = new Map([
@@ -197,6 +243,7 @@ const ENTITIES = new Map([
 ]);
 
 export function unescapeXml(text: string): string {
+  if (!text.includes("&")) return text;
   return text.replace(
     /&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-z]{2,4});/g,
     (whole, entity: string) => {

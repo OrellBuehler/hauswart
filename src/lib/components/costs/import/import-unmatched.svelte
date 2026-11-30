@@ -90,8 +90,10 @@
             class="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_16rem]"
           >
             <Label for={id} class="block min-w-0 font-normal">
-              <span class="wrap-anywhere">«{item.text}»</span>
-              <span class="text-muted-foreground ms-1 text-xs tabular-nums"
+              <span class="line-clamp-2 wrap-anywhere" title={item.text}
+                >«{item.text}»</span
+              >
+              <span class="text-muted-foreground block text-xs tabular-nums"
                 >{m.costs_import_rows_count({ count: item.count })}</span
               >
             </Label>

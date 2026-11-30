@@ -1,7 +1,9 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  SHEET_NS,
   compoundFile,
+  handmadeXlsx,
   partsOf,
   xlsxBytes,
   zipOf,
@@ -72,7 +74,103 @@ function handmade(extra: Record<string, string> = {}): Uint8Array {
   });
 }
 
+const ROWS = `<row r="1"><c r="A1" t="inlineStr"><is><t>Datum</t></is></c><c r="B1" t="inlineStr"><is><t>Betrag</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>2024-01-02</t></is></c><c r="B2"><v>5</v></c></row>`;
+const LINK = `<hyperlink ref='A1:XFD1048576' location='x'>`;
+const sheetOf = (body: string, root = `<worksheet xmlns="${SHEET_NS}">`) =>
+  handmadeXlsx([
+    { name: "Kosten", xml: `<?xml version="1.0"?>${root}${body}</worksheet>` },
+  ]);
+
+/** The files of the second review: each brought back SheetJS's hyperlink expansion over the whole sheet (509-543 MB). */
+const REVIEW_TWO = {
+  "close tag with another prefix": () =>
+    sheetOf(
+      `<sheetData>${ROWS}</x:sheetData><hyperlinks><hyperlink ref="A1:XFD1048576" location="Kosten!A1"/></hyperlinks></sheetData>`,
+    ),
+  "markup in an attribute of the root": () =>
+    sheetOf(
+      `<sheetData>${ROWS}</sheetData>`,
+      `<worksheet xmlns="${SHEET_NS}" a="<sheetData></sheetData>${LINK}">`,
+    ),
+  "markup in an attribute of sheetData": () =>
+    sheetOf(`<sheetData a="</sheetData>${LINK}">${ROWS}</sheetData>`),
+  "a directory whose root has a sibling (path builder loop)": () =>
+    compoundFile({
+      count: 11,
+      fat: { 1: 0xfffffffe, 2: 0xfffffffe },
+      dirStart: 1,
+      entries: [
+        {
+          name: "Root Entry",
+          type: 5,
+          start: 0xfffffffe,
+          size: 0,
+          links: [1, -1, 2],
+        },
+        { name: "Workbook", type: 2, start: 2, size: 100, links: [0, -1, -1] },
+        {
+          name: "\u0001Sh33tJ5",
+          type: 2,
+          start: 0xfffffffe,
+          size: 0,
+          links: [-1, -1, 0],
+        },
+      ],
+    }),
+  "a storage named Workbook next to a Quattro Pro stream": () =>
+    compoundFile({
+      count: 11,
+      fat: { 1: 0xfffffffe, 2: 0xfffffffe },
+      dirStart: 1,
+      entries: [
+        { name: "Root Entry", type: 5, start: 0xfffffffe, size: 0 },
+        {
+          name: "Workbook",
+          type: 1,
+          start: 0xfffffffe,
+          size: 0,
+          links: [-1, 2, -1],
+        },
+        {
+          name: "PerfectOffice_MAIN",
+          type: 2,
+          start: 2,
+          size: 100,
+          links: [-1, -1, -1],
+        },
+      ],
+    }),
+} as const;
+
 describe("hostile files through the parser process", () => {
+  it.each(Object.entries(REVIEW_TWO))(
+    "the second review's %s: refused before SheetJS reads it, quickly and cheaply",
+    async (_name, build) => {
+      const bytes = build();
+      expect(bytes.length).toBeLessThan(8192);
+      const result = await parse(bytes);
+      expect(["unreadable", "unsupported_type"]).toContain(result.code);
+      expect(result.stats.ms).toBeLessThan(2000);
+      cheap(result.stats);
+    },
+    30_000,
+  );
+
+  it("well-formed decoys in comments, CDATA and processing instructions: the real cells, nothing else", async () => {
+    const decoy = `<sheetData><row r="9"><c r="A9"><v>666</v></c></row></sheetData><hyperlinks><hyperlink ref="A1:XFD1048576" location="x"/></hyperlinks><mergeCells><mergeCell ref="A1:XFD1048576"/></mergeCells>`;
+    const result = await parse(
+      sheetOf(
+        `<!-- ${decoy} --><?x ${decoy} ?><sheetData>${ROWS}</sheetData ><extLst><![CDATA[${decoy}]]></extLst>`,
+      ),
+    );
+    expect(result.code).toBe("ok");
+    expect(result.file?.rows.map((r) => r.cells)).toEqual([
+      ["Datum", "Betrag"],
+      ["2024-01-02", 5],
+    ]);
+    cheap(result.stats);
+  }, 30_000);
+
   it("an OpenDocument package with an empty xl/workbook.xml: refused, SheetJS never takes the ods path", async () => {
     const ods = zipOf({
       "content.xml":
@@ -162,7 +260,18 @@ describe("hostile files through the parser process", () => {
       (_, i) => `<sheet name="S${i}" sheetId="${i + 1}" r:id="rId1"/>`,
     ).join("");
     const many = handmade({ "xl/workbook.xml": WORKBOOK(tags) });
-    const shared = await parse(many);
+    const listed = await parse(many);
+    expect(listed).toMatchObject({
+      code: "too_large",
+      details: { limit: "sheets" },
+    });
+    cheap(listed.stats);
+    const three = handmade({
+      "xl/workbook.xml": WORKBOOK(
+        tags.split("/>").slice(0, 3).join("/>") + "/>",
+      ),
+    });
+    const shared = await parse(three);
     expect(shared).toMatchObject({ code: "unreadable" });
     cheap(shared.stats);
     const rels = Array.from(

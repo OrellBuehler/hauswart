@@ -39,8 +39,6 @@ function isDateFormat(format: string): boolean {
   return isDate;
 }
 
-const pad = (n: number, width = 2) => String(n).padStart(width, "0");
-
 function cellOf(raw: SheetCell | undefined): Cell {
   if (!raw) return null;
   switch (raw.t) {
@@ -58,14 +56,6 @@ function cellOf(raw: SheetCell | undefined): Cell {
     }
     case "b":
       return raw.v === true;
-    case "d": {
-      const d = raw.v;
-      if (!(d instanceof Date) || Number.isNaN(d.getTime()))
-        return { error: true };
-      return {
-        date: `${pad(d.getUTCFullYear(), 4)}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`,
-      };
-    }
     case "e":
       return { error: true };
     default:
@@ -170,25 +160,51 @@ function chooseSheet(
   return first;
 }
 
-/** Reads a workbook that passed the container checks: its sheets, and the rows of the one asked for. */
+/**
+ * Reads a workbook that passed the container checks: its sheets, and the rows of the one asked for. For an xlsx the sheets
+ * are named by the rebuilt package (`s1`, `s2`, ...) and `names` gives their real names and hidden state in order; a
+ * legacy workbook names its own.
+ */
 export function readWorkbook(
   bytes: Uint8Array,
   format: "xlsx" | "xls",
   wanted?: string,
+  names?: readonly { name: string; hidden: boolean }[],
 ): ParsedFile {
   const wb = readOrRefuse(bytes);
   const meta = wb.Workbook?.Sheets ?? [];
+  if (names && names.length !== wb.SheetNames.length) {
+    throw new CostImportError("unreadable");
+  }
   const sheets: SheetInfo[] = wb.SheetNames.map((name, i) => ({
-    name,
-    hidden: Boolean(meta[i]?.Hidden),
+    name: names ? names[i]!.name : name,
+    hidden: names ? names[i]!.hidden : Boolean(meta[i]?.Hidden),
     rows: countRows(rowsOf(wb.Sheets[name])),
   }));
   const chosen = chooseSheet(sheets, wanted);
+  const index = sheets.indexOf(chosen);
+  let rows: GridRow[];
+  try {
+    rows = extractRows(rowsOf(wb.Sheets[wb.SheetNames[index]!]));
+  } catch (err) {
+    // A sheet over a cap: name the others, so another one can be picked.
+    if (
+      err instanceof CostImportError &&
+      (err.code === "too_many_rows" || err.code === "too_many_columns")
+    ) {
+      throw new CostImportError(err.code, {
+        ...err.details,
+        sheets,
+        sheet: chosen.name,
+      });
+    }
+    throw err;
+  }
   return {
     format,
     sheets,
     sheet: chosen.name,
-    rows: extractRows(rowsOf(wb.Sheets[chosen.name])),
+    rows,
     date1904: Boolean(wb.Workbook?.WBProps?.date1904),
     delimiter: null,
   };

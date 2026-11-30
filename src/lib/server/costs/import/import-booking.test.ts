@@ -135,7 +135,11 @@ describe("booking an imported spreadsheet", () => {
 
     const result = run(group(), { dryRun: false });
     expect(result.dryRun).toBe(false);
-    expect(result.booked).toEqual({ entries: 4, payments: 1, tagsCreated: 2 });
+    expect(result.booked).toMatchObject({
+      entries: 4,
+      payments: 1,
+      tagsCreated: 2,
+    });
     const booked = listCosts(ctx(), {}, { limit: 50 }, anna.id).items;
     expect(booked).toHaveLength(4);
     for (const e of booked) {
@@ -191,7 +195,11 @@ describe("booking an imported spreadsheet", () => {
     const { run } = await world();
     run(group(), { dryRun: false });
     const again = run(group(), { dryRun: false });
-    expect(again.booked).toEqual({ entries: 0, payments: 0, tagsCreated: 0 });
+    expect(again.booked).toMatchObject({
+      entries: 0,
+      payments: 0,
+      tagsCreated: 0,
+    });
     expect(again.counts).toMatchObject({
       alreadyImported: 4,
       entries: 0,
@@ -243,7 +251,7 @@ describe("booking an imported spreadsheet", () => {
       skipped: 4,
     });
     const booked = run(group(), { ...options, dryRun: false });
-    expect(booked.booked).toEqual(nothingBooked);
+    expect(booked.booked).toMatchObject(nothingBooked);
     expect(entries()).toHaveLength(4);
     expect(payments()).toHaveLength(1);
   });
@@ -279,7 +287,7 @@ describe("booking an imported spreadsheet", () => {
       errors: [],
     });
     expect(codes(rowOf(swapped, 2)).warnings).toEqual(["imported_differently"]);
-    expect(swapped.booked).toEqual(nothingBooked);
+    expect(swapped.booked).toMatchObject(nothingBooked);
     expect(entries()).toHaveLength(1);
   });
 
@@ -299,7 +307,7 @@ describe("booking an imported spreadsheet", () => {
     // What this run would have booked is still shown.
     expect(rowOf(asEntry, 4).entries).toHaveLength(1);
     expect(codes(rowOf(asEntry, 4)).warnings).toEqual(["imported_differently"]);
-    expect(asEntry.booked).toEqual(nothingBooked);
+    expect(asEntry.booked).toMatchObject(nothingBooked);
     expect(entries()).toHaveLength(4);
     expect(payments()).toHaveLength(1);
   });
@@ -323,7 +331,7 @@ describe("booking an imported spreadsheet", () => {
     expect(codes(rowOf(asPayment, 4)).warnings).toEqual([
       "imported_differently",
     ]);
-    expect(asPayment.booked).toEqual(nothingBooked);
+    expect(asPayment.booked).toMatchObject(nothingBooked);
     expect(payments()).toHaveLength(0);
     expect(entries()).toHaveLength(5);
   });
@@ -366,7 +374,7 @@ describe("booking an imported spreadsheet", () => {
       alreadyImported: true,
       skipReason: "already_imported",
     });
-    expect(after.booked).toEqual(nothingBooked);
+    expect(after.booked).toMatchObject(nothingBooked);
     expect(entries().filter((e) => e.title === "Mietauto")).toHaveLength(1);
   });
 
@@ -397,7 +405,7 @@ describe("booking an imported spreadsheet", () => {
     });
     expect(
       run(group(), { ...other, dryRun: false, skipInvalid: true }).booked,
-    ).toEqual(nothingBooked);
+    ).toMatchObject(nothingBooked);
     expect(mietauto()).toHaveLength(1);
 
     const again = run(group(), { dryRun: false });
@@ -406,7 +414,11 @@ describe("booking an imported spreadsheet", () => {
       alreadyImported: false,
     });
     expect(again.counts).toMatchObject({ entries: 1, entryRows: 1 });
-    expect(again.booked).toEqual({ entries: 1, payments: 0, tagsCreated: 0 });
+    expect(again.booked).toMatchObject({
+      entries: 1,
+      payments: 0,
+      tagsCreated: 0,
+    });
     expect(
       mietauto()
         .map((e) => e.amountMinor)
@@ -440,7 +452,7 @@ describe("booking an imported spreadsheet", () => {
       invalid: 0,
       valid: 4,
     });
-    expect(run(group(), { ...options, dryRun: false }).booked).toEqual(
+    expect(run(group(), { ...options, dryRun: false }).booked).toMatchObject(
       nothingBooked,
     );
     expect(entries()).toHaveLength(4);
@@ -452,7 +464,11 @@ describe("booking an imported spreadsheet", () => {
     const glace = entries().find((e) => e.title === "Glace")!;
     deleteCost(ctx(), glace.id);
     const again = run(group(), { dryRun: false });
-    expect(again.booked).toEqual({ entries: 1, payments: 0, tagsCreated: 0 });
+    expect(again.booked).toMatchObject({
+      entries: 1,
+      payments: 0,
+      tagsCreated: 0,
+    });
     expect(entries().filter((e) => e.title === "Glace")).toHaveLength(1);
   });
 
@@ -480,7 +496,11 @@ describe("booking an imported spreadsheet", () => {
       { dryRun: false, includeDuplicates: true },
       ben.id,
     );
-    expect(anyway.booked).toEqual({ entries: 4, payments: 1, tagsCreated: 0 });
+    expect(anyway.booked).toMatchObject({
+      entries: 4,
+      payments: 1,
+      tagsCreated: 0,
+    });
     expect(entries()).toHaveLength(8);
   });
 
@@ -545,6 +565,17 @@ describe("booking an imported spreadsheet", () => {
       warnings: c.warnings,
     });
     expect(data.some((r) => r.skipReason === "empty")).toBe(false);
+    // Every reason present, adding up to `skipped`, each as many as the rows say.
+    expect(c.skippedBy).toEqual({
+      override: where((r) => r.skipReason === "override"),
+      invalid: where((r) => r.skipReason === "invalid"),
+      already_imported: where((r) => r.skipReason === "already_imported"),
+      payments_skipped: where((r) => r.skipReason === "payments_skipped"),
+      duplicate: where((r) => r.skipReason === "duplicate"),
+    });
+    expect(Object.values(c.skippedBy ?? {}).reduce((a, b) => a + b, 0)).toBe(
+      c.skipped,
+    );
   }
 
   it("counts over one base: rows = entry rows + payments + skipped, empty and total lines apart", async () => {
@@ -607,7 +638,12 @@ describe("booking an imported spreadsheet", () => {
     expectCountsAddUp(preview);
 
     const booked = run(bytes, { ...options, dryRun: false, skipInvalid: true });
-    expect(booked.booked).toEqual({ entries: 3, payments: 1, tagsCreated: 0 });
+    expect(booked.booked).toMatchObject({
+      entries: 3,
+      payments: 1,
+      tagsCreated: 0,
+      years: [2026],
+    });
     expectCountsAddUp(booked);
 
     const again = run(bytes, options);
@@ -623,6 +659,77 @@ describe("booking an imported spreadsheet", () => {
     expectCountsAddUp(again);
     expectCountsAddUp(run(group(), { preview: { limit: 500 } }));
   });
+
+  it("says which years it booked, so the list can open on them", async () => {
+    const { run } = await world();
+    const bytes = csvBytes([
+      ["Datum", "Titel", "Betrag"],
+      ["2026-03-01", "Brot", "4.50"],
+      ["2024-12-31", "Milch", "1.20"],
+      ["2025-06-01", "Käse", "8.00"],
+      ["2024-01-02", "Butter", "3.00"],
+    ]);
+    expect(run(bytes).booked).toBeNull();
+    expect(run(bytes, { dryRun: false }).booked).toEqual({
+      entries: 4,
+      payments: 0,
+      tagsCreated: 0,
+      years: [2024, 2025, 2026],
+    });
+    expect(run(bytes, { dryRun: false }).booked).toEqual({
+      entries: 0,
+      payments: 0,
+      tagsCreated: 0,
+      years: [],
+    });
+  });
+
+  it("flags no payment as a duplicate when payments are left out", async () => {
+    const { anna, ben, book, run } = await world();
+    run(group(), { dryRun: false }, ben.id);
+    // Ben booked the same file: his payment exists, so Anna's would be a duplicate, unless payments are left out.
+    expect(rowOf(run(group()), 4)).toMatchObject({ duplicate: true });
+    const skipped = run(group(), { payments: "skip" });
+    expect(rowOf(skipped, 4)).toMatchObject({
+      duplicate: false,
+      skipReason: "payments_skipped",
+    });
+    expect(skipped.counts.skippedBy).toMatchObject({
+      payments_skipped: 1,
+      duplicate: 3,
+    });
+    expect([anna.id, book("Wohnung").id].every(Boolean)).toBe(true);
+  });
+
+  it("refuses a file over the entry cap as soon as it is read past it; the cap shrinks with a large household", async () => {
+    const { anna, ben, run } = await world();
+    for (let i = 0; i < 18; i++) {
+      await createTestUser({ displayName: `Gast ${i}`, username: `gast${i}` });
+    }
+    // 20 members: every entry may book a share for each, so at most 100'000 / 20 = 5000 entries.
+    const head = [
+      "Datum",
+      "Titel",
+      "Betrag",
+      "Anna bezahlt",
+      "Anna Anteil",
+      "Ben bezahlt",
+      "Ben Anteil",
+    ];
+    const lines: string[][] = [head];
+    for (let i = 0; i < 4_000; i++) {
+      lines.push(["2026-03-01", `P${i}`, "40", "20", "20", "20", "20"]);
+    }
+    const started = performance.now();
+    expect(refusal(() => run(csvBytes(lines)))).toEqual({
+      code: "too_large",
+      details: { limit: "costs", max: 5_000, entries: 5_002 },
+    });
+    // Refused at row 2501 of 4000: the rest is never read.
+    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(run(csvBytes(lines.slice(0, 2_501))).counts.entries).toBe(5_000);
+    expect([anna, ben].every(Boolean)).toBe(true);
+  }, 60_000);
 
   it("is all or nothing: a row that fails while booking leaves nothing behind", async () => {
     const { run } = await world();
@@ -659,7 +766,11 @@ describe("booking an imported spreadsheet", () => {
     });
     expect(entries()).toHaveLength(0);
     const result = run(bytes, { dryRun: false, skipInvalid: true });
-    expect(result.booked).toEqual({ entries: 1, payments: 0, tagsCreated: 0 });
+    expect(result.booked).toMatchObject({
+      entries: 1,
+      payments: 0,
+      tagsCreated: 0,
+    });
     expect(rowOf(result, 3)).toMatchObject({
       action: "skip",
       skipReason: "invalid",
@@ -719,7 +830,7 @@ describe("booking an imported spreadsheet", () => {
     expect(
       run(bytes, { dryRun: false, rowOverrides: [{ row: 3, action: "skip" }] })
         .booked,
-    ).toEqual({ entries: 0, payments: 0, tagsCreated: 0 });
+    ).toMatchObject({ entries: 0, payments: 0, tagsCreated: 0 });
     expect(tags()).toHaveLength(0);
   });
 

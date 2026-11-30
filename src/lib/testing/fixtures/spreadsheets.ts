@@ -76,6 +76,34 @@ export function xlsBytes(
   return new Uint8Array(out);
 }
 
+/**
+ * A legacy workbook whose Workbook stream holds `count` records of a type SheetJS does not know (0x7FFF, empty) after its
+ * first BOF: SheetJS prints a line for each ("Missing Info for XLS Record").
+ */
+export function xlsWithUnknownRecords(
+  sheets: readonly FixtureSheet[],
+  count: number,
+): Uint8Array {
+  const cfb = XLSX.CFB.read(xlsBytes(sheets), { type: "array" } as never);
+  const entry = XLSX.CFB.find(cfb, "/Workbook")!;
+  const stream = Uint8Array.from(entry.content as ArrayLike<number>);
+  const cut = 4 + (stream[2]! | (stream[3]! << 8));
+  const extra = new Uint8Array(4 * count);
+  for (let k = 0; k < count; k++) {
+    extra[k * 4] = 0xff;
+    extra[k * 4 + 1] = 0x7f;
+  }
+  const patched = new Uint8Array(stream.length + extra.length);
+  patched.set(stream.subarray(0, cut), 0);
+  patched.set(extra, cut);
+  patched.set(stream.subarray(cut), cut + extra.length);
+  entry.content = patched as never;
+  entry.size = patched.length;
+  return new Uint8Array(
+    XLSX.CFB.write(cfb, { type: "array" } as never) as ArrayBuffer,
+  );
+}
+
 /** CSV text as bytes: `;` and a byte order mark by default, like the hauswart export. */
 export function csvBytes(
   rows: readonly (readonly (string | number | null)[])[],
@@ -104,6 +132,67 @@ export function zipOf(
       typeof content === "string" ? new TextEncoder().encode(content) : content;
   }
   return zipSync(input, { level });
+}
+
+export const SHEET_NS =
+  "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const PKG_REL = "http://schemas.openxmlformats.org/package/2006/relationships";
+const DOC_REL =
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+
+/**
+ * An xlsx written by hand: the worksheets as given (XML text, in order, by name), and optionally the shared strings and
+ * the styles as given. For tests of what an importer does with parts no spreadsheet program would write.
+ */
+export function handmadeXlsx(
+  sheets: { name: string; xml: string; state?: string }[],
+  parts: { strings?: string; styles?: string; workbook?: string } = {},
+): Uint8Array {
+  const rels = sheets.map(
+    (_, i) =>
+      `<Relationship Id="rId${i + 1}" Type="${DOC_REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`,
+  );
+  if (parts.strings !== undefined) {
+    rels.push(
+      `<Relationship Id="rIdS" Type="${DOC_REL}/sharedStrings" Target="sharedStrings.xml"/>`,
+    );
+  }
+  if (parts.styles !== undefined) {
+    rels.push(
+      `<Relationship Id="rIdY" Type="${DOC_REL}/styles" Target="styles.xml"/>`,
+    );
+  }
+  const escape = (text: string) =>
+    text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const files: Record<string, string> = {
+    "[Content_Types].xml": `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${TYPE}.sheet.main+xml"/>${sheets
+      .map(
+        (_, i) =>
+          `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${TYPE}.worksheet+xml"/>`,
+      )
+      .join(
+        "",
+      )}${parts.strings === undefined ? "" : `<Override PartName="/xl/sharedStrings.xml" ContentType="${TYPE}.sharedStrings+xml"/>`}${parts.styles === undefined ? "" : `<Override PartName="/xl/styles.xml" ContentType="${TYPE}.styles+xml"/>`}</Types>`,
+    "_rels/.rels": `<Relationships xmlns="${PKG_REL}"><Relationship Id="rId1" Type="${DOC_REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    "xl/workbook.xml":
+      parts.workbook ??
+      `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="${SHEET_NS}" xmlns:r="${DOC_REL}"><sheets>${sheets
+        .map(
+          (s, i) =>
+            `<sheet name="${escape(s.name)}" sheetId="${i + 1}"${s.state ? ` state="${s.state}"` : ""} r:id="rId${i + 1}"/>`,
+        )
+        .join("")}</sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="${PKG_REL}">${rels.join("")}</Relationships>`,
+  };
+  sheets.forEach((s, i) => {
+    files[`xl/worksheets/sheet${i + 1}.xml`] = s.xml;
+  });
+  if (parts.strings !== undefined) {
+    files["xl/sharedStrings.xml"] = parts.strings;
+  }
+  if (parts.styles !== undefined) files["xl/styles.xml"] = parts.styles;
+  return zipOf(files);
 }
 
 /** The parts of a zip, unpacked (for tests that change an xlsx and pack it again; trusted input only). */

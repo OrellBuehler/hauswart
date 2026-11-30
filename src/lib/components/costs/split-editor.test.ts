@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { render } from "svelte/server";
 import type { DirectoryUser } from "#lib/api/schemas/users.ts";
@@ -90,5 +92,31 @@ describe("SplitEditor", () => {
       amountMinor: 100000,
     });
     expect(body).toContain(m.cost_share_amounts_not_convertible());
+  });
+});
+
+describe("where amounts are offered", () => {
+  function svelteFiles(dir: string): string[] {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) return svelteFiles(path);
+      return entry.name.endsWith(".svelte") ? [path] : [];
+    });
+  }
+
+  it("is the cost form only: the server takes exact amounts for cost entries alone", () => {
+    const users = [...svelteFiles("src/lib"), ...svelteFiles("src/routes")]
+      .filter((path) => !path.endsWith("split-editor.svelte"))
+      .filter((path) =>
+        [
+          ...readFileSync(path, "utf8").matchAll(/<SplitEditor\b[\s\S]*?\/>/g),
+        ].some((tag) => /\ballowAmounts\b/.test(tag[0])),
+      );
+    expect(users).toEqual(["src/lib/components/costs/cost-form.svelte"]);
+  });
+
+  it("marks an unreadable field on its own", () => {
+    const body = html({ shares: { u1: "abc", u2: "50" } });
+    expect(body.match(/aria-invalid="true"/g)).toHaveLength(1);
   });
 });

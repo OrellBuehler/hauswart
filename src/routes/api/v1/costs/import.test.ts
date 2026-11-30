@@ -99,6 +99,7 @@ describe("POST /api/v1/costs/import", () => {
       entries: 2,
       payments: 0,
       tagsCreated: 0,
+      years: [2026],
     });
     expect(await count()).toBe(2);
     const again = await send({ dryRun: false });
@@ -255,6 +256,11 @@ describe("POST /api/v1/costs/import", () => {
         options: JSON.stringify({ dryRun: false }),
       },
     });
-    expect(result.booked).toEqual({ entries: 2, payments: 0, tagsCreated: 0 });
+    expect(result.booked).toEqual({
+      entries: 2,
+      payments: 0,
+      tagsCreated: 0,
+      years: [2026],
+    });
   });
 });

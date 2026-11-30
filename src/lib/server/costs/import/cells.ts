@@ -462,8 +462,6 @@ export function dateOfCell(
   let date: string | null = null;
   if (typeof cell === "object" && "serial" in cell) {
     date = serialToDate(cell.serial, ctx.date1904);
-  } else if (typeof cell === "object" && "date" in cell) {
-    date = isValidDate(cell.date) ? cell.date : null;
   } else if (typeof cell === "number") {
     const compact = /^(\d{4})(\d{2})(\d{2})$/.exec(String(cell));
     date = compact
@@ -493,7 +491,6 @@ export function textOfCell(cell: Cell, date1904 = false): string | null {
   if ("serial" in cell)
     return serialToDate(cell.serial, date1904) ?? plainDecimal(cell.serial);
   if ("percent" in cell) return `${plainDecimal(cell.percent * 100)}%`;
-  if ("date" in cell) return cell.date;
   return null;
 }
 

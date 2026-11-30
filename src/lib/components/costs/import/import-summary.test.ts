@@ -30,6 +30,7 @@ const html = (c: CostImportResult["counts"]) =>
     props: {
       result: { counts: c, totals: [], issues: [] } as never,
       form: newImportForm(),
+      answeredIncludeDuplicates: false,
       currency: "CHF",
       onchange: () => {},
     } as never,

@@ -11,7 +11,6 @@ import {
   compareIds,
   currencyExponent,
   minor,
-  parseAmount,
   toDecimalString,
 } from "#lib/money.ts";
 import { m } from "#lib/paraglide/messages.js";
@@ -85,14 +84,25 @@ function trimAmount(text: string): string {
   return text.trim().replace(/[.,]$/, "");
 }
 
-/** The amount in minor units, or null when the text is not one of this currency. */
+/**
+ * The amount in minor units, or null when the text is not one of this currency. As in the app (`Money.parse`), up to 15
+ * digits before the point are read, so a part over the cap is reported as too large rather than unreadable; such a value
+ * comes back as one minor unit over `MAX_COST_MINOR`.
+ */
 function readAmount(text: string, currency: string): number | null {
-  try {
-    return parseAmount(text, exponentOf(currency));
-  } catch (err) {
-    if (err instanceof SyntaxError || err instanceof RangeError) return null;
-    throw err;
-  }
+  const decimals = exponentOf(currency);
+  const match = /^([+-])?(\d+)(?:[.,](\d+))?$/.exec(
+    text.trim().replace(/[\s'’]/g, ""),
+  );
+  if (!match) return null;
+  const [, sign, whole = "", fraction = ""] = match;
+  if (fraction.length > decimals || whole.length > 15) return null;
+  const value =
+    BigInt(whole) * 10n ** BigInt(decimals) +
+    BigInt(fraction.padEnd(decimals, "0") || "0");
+  const magnitude =
+    value > BigInt(MAX_COST_MINOR) ? MAX_COST_MINOR + 1 : Number(value);
+  return sign === "-" ? -magnitude : magnitude;
 }
 
 function magnitudeOf(amountMinor: number | undefined): number | undefined {
@@ -193,26 +203,35 @@ export function shareAmountsStatus(
   };
 }
 
-/** "Summe: 100 %", "Es fehlen noch 20 %", "5 % zu viel", or what is wrong with the texts. */
+/**
+ * "Summe: 100 %", "Es fehlen noch 20 %", "5 % zu viel", or what is wrong with the texts, as the app words it
+ * (`sharesStatusText`): what is missing or too much comes first, also beside an unreadable text.
+ */
 export function percentStatus(
   percents: Record<string, string>,
   userIds: readonly string[],
 ): SplitStatus {
   const parsed = parseShares(percents, userIds);
-  if (parsed.invalid.length > 0) {
-    return { tone: "bad", text: m.cost_shares_invalid() };
+  const { error } = validateShares(percents, userIds);
+  const total = parsed.totalBps;
+  if (error && parsed.items.length > 0 && total < SHARE_BPS_TOTAL) {
+    return {
+      tone: "bad",
+      text: m.cost_shares_missing({
+        percent: formatPercent(SHARE_BPS_TOTAL - total),
+      }),
+    };
   }
-  const missing = SHARE_BPS_TOTAL - parsed.totalBps;
-  if (missing === 0) return { tone: "ok", text: m.cost_shares_total_ok() };
-  return missing > 0
-    ? {
-        tone: "bad",
-        text: m.cost_shares_missing({ percent: formatPercent(missing) }),
-      }
-    : {
-        tone: "bad",
-        text: m.cost_shares_over({ percent: formatPercent(-missing) }),
-      };
+  if (error && total > SHARE_BPS_TOTAL) {
+    return {
+      tone: "bad",
+      text: m.cost_shares_over({
+        percent: formatPercent(total - SHARE_BPS_TOTAL),
+      }),
+    };
+  }
+  if (error) return { tone: "bad", text: error };
+  return { tone: "ok", text: m.cost_shares_total_ok() };
 }
 
 /**
@@ -260,20 +279,6 @@ export function amountInputsOf(
         part !== undefined && part > 0 ? amountInput(part, currency) : "",
       ];
     }),
-  );
-}
-
-/** Each person's part as typed, signed like the entry, the people in id order: never a re-allocation by basis points. */
-export function amountSplitPreview(
-  items: readonly ShareAmountItem[],
-  amountMinor: number,
-): Map<string, number> {
-  const sorted = [...items].sort((a, b) => compareIds(a.userId, b.userId));
-  return new Map(
-    sorted.map((item) => [
-      item.userId,
-      amountMinor < 0 ? -item.amountMinor : item.amountMinor,
-    ]),
   );
 }
 
@@ -387,7 +392,7 @@ export function spread(
     ctx.userIds.map(() => 1),
   ).map((part, i) => ({
     userId: ctx.userIds[i] as string,
-    amountMinor: Number(part),
+    amountMinor: part,
   }));
   return {
     ...inputs,
@@ -459,6 +464,14 @@ export function customSplitError(
   return error ? { field: "shares", message: error } : undefined;
 }
 
+/** An amount text that bears something but cannot be booked: not an amount, negative or over the cap. */
+function amountUnreadable(text: string, currency: string): boolean {
+  const trimmed = trimAmount(text);
+  if (trimmed === "") return false;
+  const value = readAmount(trimmed, currency);
+  return value === null || value < 0 || value > MAX_COST_MINOR;
+}
+
 /** Whether the person typed amounts that the percentages on screen do not book exactly (they stay under "amount"). */
 function amountsLostInPercent(
   inputs: CustomSplitInputs,
@@ -479,6 +492,8 @@ function amountsLostInPercent(
 export type CustomSplitField = {
   userId: string;
   value: string;
+  /** The text cannot be read (blank and 0 can: they bear nothing). */
+  invalid: boolean;
   /** What "take the rest" would give this person; undefined when it is not offered. */
   restMinor: number | undefined;
 };
@@ -505,11 +520,20 @@ export function customSplitView(
   const inputs = normalized(split, ctx);
   const byAmount = inputs.splitBy === "amount";
   const values = byAmount ? inputs.amounts : inputs.percents;
-  const fields = ctx.userIds.map((userId) => ({
-    userId,
-    value: values[userId] ?? "",
-    restMinor: restFor(inputs, userId, ctx),
-  }));
+  const unreadablePercents = new Set(
+    byAmount ? [] : parseShares(inputs.percents, ctx.userIds).invalid,
+  );
+  const fields = ctx.userIds.map((userId) => {
+    const value = values[userId] ?? "";
+    return {
+      userId,
+      value,
+      invalid: byAmount
+        ? amountUnreadable(value, ctx.currency)
+        : unreadablePercents.has(userId),
+      restMinor: restFor(inputs, userId, ctx),
+    };
+  });
   let status: SplitStatus | undefined;
   let ok: boolean;
   let bps = new Map<string, number>();

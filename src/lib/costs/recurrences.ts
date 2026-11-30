@@ -296,8 +296,10 @@ export type RuleDraft = {
   endDate: string;
 };
 
-/** What the form of a recurring cost edits: the fields of an entry's form that a template has, and the rule. */
-/** A recurring cost's split is typed in percent only (the server takes no exact amounts for it). */
+/**
+ * What the form of a recurring cost edits: the fields of an entry's form that a template has, and the rule. Its split is
+ * typed in percent only (the server takes no exact amounts for it).
+ */
 export type RecurrenceDraft = Omit<
   CostDraft,
   | "date"

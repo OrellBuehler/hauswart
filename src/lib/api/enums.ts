@@ -632,7 +632,7 @@ export type CostImportErrorCode = (typeof COST_IMPORT_ERROR_CODES)[number];
  * and the options may be together), `file` (the file is over 5 MiB), `entries` (zip entries), `unzipped` (a part or all parts
  * of an xlsx read together), `sheets`, `cells`, `strings` (shared strings), `styles` (number or cell formats), `memory` (the
  * parser process went past its memory budget or its answer was too large) and `costs` (more cost entries to book than one
- * import takes; with `details.max` and `details.entries`).
+ * import takes in this household; with `details.max` and `details.entries`).
  */
 export const COST_IMPORT_TOO_LARGE_LIMITS = [
   "request",

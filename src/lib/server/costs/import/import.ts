@@ -9,6 +9,7 @@ import type {
 import {
   COST_IMPORT_HEADER_SCAN_ROWS,
   COST_IMPORT_MAX_ENTRIES,
+  COST_IMPORT_MAX_SHARES,
   COST_IMPORT_MAX_ISSUES,
   COST_IMPORT_MAX_ROWS,
   COST_IMPORT_MAX_UNMATCHED,
@@ -66,6 +67,15 @@ import { parseIsolated } from "./runner";
 
 type Ctx = ServiceContext;
 
+/** The reasons a data row books nothing (`counts.skippedBy`); empty rows and total lines are counted apart. */
+const DATA_SKIP_REASONS = [
+  "override",
+  "invalid",
+  "already_imported",
+  "payments_skipped",
+  "duplicate",
+] as const satisfies readonly CostImportSkipReason[];
+
 export interface CostImportInput {
   bytes: Uint8Array;
   options: CostImportOptions;
@@ -103,12 +113,26 @@ const FOOTER_WORDS = new Set([
   "sum",
 ]);
 
-function isFooterLike(cells: readonly Cell[], columns: ColumnMap): boolean {
+/**
+ * A total line: a total or balance word in a row whose date cell holds no date or whose amount cell is empty (a real last
+ * row titled "Total" with a date and an amount stays a row; Splitwise's "Total balance" line has a date but no cost), or
+ * numbers without a date, a title or a payee.
+ */
+function isFooterLike(
+  cells: readonly Cell[],
+  columns: ColumnMap,
+  dates: { date1904: boolean; today: string },
+): boolean {
+  const at = (i: number | null) => (i === null ? null : (cells[i] ?? null));
   const words = cells.some(
     (c) => typeof c === "string" && FOOTER_WORDS.has(normalizeHeader(c)),
   );
-  if (words) return true;
-  const at = (i: number | null) => (i === null ? null : (cells[i] ?? null));
+  if (words) {
+    const date = dateOfCell(at(columns.date), { ...dates, order: null });
+    // Ambiguous or implausible: still a date someone wrote.
+    const dated = date !== null && (date.ok || date.code !== "invalid_date");
+    return !dated || !hasValue(at(columns.amount));
+  }
   return (
     !hasValue(at(columns.date)) &&
     !hasValue(at(columns.title)) &&
@@ -140,7 +164,7 @@ function columnKind(
   let texts = 0;
   for (const cell of cells) {
     if (cell === null) continue;
-    if (typeof cell === "object" && ("serial" in cell || "date" in cell)) {
+    if (typeof cell === "object" && "serial" in cell) {
       dates++;
     } else if (
       typeof cell === "number" ||
@@ -451,7 +475,7 @@ export async function importCosts(
   const fileSha = createHash("sha256").update(bytes).digest("hex");
   const { file: parsed } = await parseIsolated(
     { bytes, sheet: options.sheet },
-    { timeoutMs: opts.timeoutMs },
+    { timeoutMs: opts.timeoutMs, owner: userId },
   );
   return buildImport(ctx, parsed, {
     fileSha,
@@ -587,7 +611,14 @@ export function buildImport(
   // Footer lines at the end.
   const footers = new Set<number>();
   for (let i = dataRows.length - 1; i >= 0; i--) {
-    if (!isFooterLike(dataRows[i]!.cells, columns)) break;
+    if (
+      !isFooterLike(dataRows[i]!.cells, columns, {
+        date1904: parsed.date1904,
+        today,
+      })
+    ) {
+      break;
+    }
     footers.add(dataRows[i]!.r);
   }
   const bodyRows = dataRows.filter((r) => !footers.has(r.r));
@@ -595,6 +626,8 @@ export function buildImport(
     throw new CostImportError("too_many_rows", {
       limit: COST_IMPORT_MAX_ROWS,
       rows: bodyRows.length,
+      sheets: parsed.sheets,
+      sheet: parsed.sheet,
     });
   }
   const lastRow =
@@ -691,7 +724,26 @@ export function buildImport(
       importKey(fileSha, parsed.sheet, row, part),
   };
 
-  const plans = bodyRows.map((r) => interpretRow(r.cells, r.r + 1, rowCtx));
+  // Entries are counted as the rows are read: a file over the cap is refused before the rest is read. The cap shrinks with
+  // the household, since every entry may book a share for each member and booking time grows with the shares.
+  const maxEntries = Math.min(
+    COST_IMPORT_MAX_ENTRIES,
+    Math.floor(COST_IMPORT_MAX_SHARES / Math.max(1, household.people.length)),
+  );
+  const plans: ReturnType<typeof interpretRow>[] = [];
+  let plannedEntries = 0;
+  for (const r of bodyRows) {
+    const plan = interpretRow(r.cells, r.r + 1, rowCtx);
+    plannedEntries += plan.entries.length;
+    if (plannedEntries > maxEntries) {
+      throw new CostImportError(
+        "too_large",
+        { limit: "costs", max: maxEntries, entries: plannedEntries },
+        "The import would book too many cost entries at once",
+      );
+    }
+    plans.push(plan);
+  }
 
   // What the caller booked from this file before, under every key a row can have whatever this run makes of it: its
   // entries (`e0`, `e1`, ... one per payer, so at most one per member) and its payment (`p`).
@@ -809,7 +861,12 @@ export function buildImport(
           value: null,
         });
       }
-    } else if (plan.override !== "skip" && plan.payment) {
+    } else if (
+      plan.override !== "skip" &&
+      plan.payment &&
+      options.payments !== "skip"
+    ) {
+      // A payment left out with `payments: skip` is no duplicate of anything: it is not booked either way.
       duplicate = take(existingPayments, paymentKey(plan.payment.display));
     }
 
@@ -863,17 +920,6 @@ export function buildImport(
     }
   }
 
-  const entryCount = decisions.reduce(
-    (acc, d) => acc + (d.action === "entry" ? d.insert.length : 0),
-    0,
-  );
-  if (entryCount > COST_IMPORT_MAX_ENTRIES) {
-    throw new CostImportError(
-      "too_large",
-      { limit: "costs", max: COST_IMPORT_MAX_ENTRIES, entries: entryCount },
-      "The import would book too many cost entries at once",
-    );
-  }
   const invalid = decisions.filter((d) => d.skipReason === "invalid");
   const toBook = decisions.filter((d) => d.action !== "skip");
   if (!options.dryRun && invalid.length > 0 && !options.skipInvalid) {
@@ -1023,10 +1069,14 @@ export function buildImport(
   });
   const offset = options.preview?.offset ?? 0;
   const limit = options.preview?.limit ?? 100;
-  const attention = decisions.filter(
-    (d) =>
-      d.plan.errors.length > 0 || d.plan.warnings.length > 0 || d.duplicate,
-  );
+  // Total lines are listed too: the person sees what was left out.
+  const attention = [
+    ...decisions.filter(
+      (d) =>
+        d.plan.errors.length > 0 || d.plan.warnings.length > 0 || d.duplicate,
+    ),
+    ...footerPlans,
+  ];
 
   const columnInfo = Array.from({ length: width }, (_, c) => {
     const cells = bodyRows.map((r) => r.cells[c] ?? null);
@@ -1099,6 +1149,12 @@ export function buildImport(
       entryRows: toBook.filter((d) => d.action === "entry").length,
       payments,
       skipped: decisions.length - toBook.length,
+      skippedBy: Object.fromEntries(
+        DATA_SKIP_REASONS.map((reason) => [
+          reason,
+          decisions.filter((d) => d.skipReason === reason).length,
+        ]),
+      ) as Record<(typeof DATA_SKIP_REASONS)[number], number>,
       entries,
       severalPayers: decisions.filter(
         (d) =>
@@ -1174,6 +1230,14 @@ function book(
     }
     const entries = insertCostsInBulk(inner, costs, userId).length;
     const recorded = insertSettlementsInBulk(inner, payments, userId).length;
-    return { entries, payments: recorded, tagsCreated };
+    const years = new Set<number>();
+    for (const c of costs) if (c.date) years.add(Number(c.date.slice(0, 4)));
+    for (const p of payments) if (p.date) years.add(Number(p.date.slice(0, 4)));
+    return {
+      entries,
+      payments: recorded,
+      tagsCreated,
+      years: [...years].sort((a, b) => a - b),
+    };
   });
 }

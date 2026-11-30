@@ -101,8 +101,10 @@
 </script>
 
 <li
+  id={`${id}-item`}
+  tabindex="-1"
   class={cn(
-    "flex min-w-0 flex-col gap-3 rounded-lg border p-3",
+    "focus-visible:ring-ring/50 flex min-w-0 flex-col gap-3 rounded-lg border p-3 outline-none focus-visible:ring-[3px]",
     row.errors.length > 0 && !row.alreadyImported && "border-destructive/40",
   )}
 >
@@ -170,9 +172,9 @@
                     class="text-muted-foreground mx-1"
                     aria-hidden="true">·</span
                   >{/if}
-                <span class="whitespace-nowrap"
+                <span
                   >{nameOf(part.userId)}
-                  <span class="tabular-nums"
+                  <span class="whitespace-nowrap tabular-nums"
                     >{formatMoney(part.amountMinor, entry.currency)}</span
                   ></span
                 >
@@ -228,7 +230,7 @@
   {:else}
     {@const summary = row.summary}
     <div class="flex items-start justify-between gap-3 opacity-70">
-      <span class="min-w-0 text-sm wrap-anywhere">
+      <span class="line-clamp-2 min-w-0 text-sm wrap-anywhere">
         {[summary.date ? formatDay(summary.date) : null, summary.title]
           .filter(Boolean)
           .join(" · ") || m.costs_import_row_unread()}
@@ -295,35 +297,42 @@
             class="text-warning mt-0.5 size-3.5 shrink-0"
             aria-hidden="true"
           />
-          <span class="min-w-0">{m.costs_import_duplicate_flag()}</span>
+          <span class="min-w-0"
+            >{row.payment
+              ? m.costs_import_duplicate_flag_payment()
+              : m.costs_import_duplicate_flag()}</span
+          >
         </li>
       {/if}
     </ul>
   {/if}
 
-  {#if looksLikePayment && decidable}
+  {#if decidable && override !== undefined}
+    <!-- What the person decided can be taken back right here: the answer for it no longer shows why it was decided. -->
     <div class="flex flex-wrap items-center gap-2">
-      {#if override === "payment"}
-        <span class="text-muted-foreground text-xs"
-          >{m.costs_import_as_payment_chosen()}</span
-        >
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          {disabled}
-          onclick={() => onaction("auto")}>{m.common_undo()}</Button
-        >
-      {:else}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          {disabled}
-          onclick={() => onaction("payment")}
-          >{importRowActionLabels.payment()}</Button
-        >
-      {/if}
+      <span class="text-muted-foreground text-xs"
+        >{m.costs_import_override_chosen({
+          action: importRowActionLabels[override](),
+        })}</span
+      >
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        {disabled}
+        onclick={() => onaction("auto")}>{m.common_undo()}</Button
+      >
+    </div>
+  {:else if decidable && looksLikePayment}
+    <div class="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        {disabled}
+        onclick={() => onaction("payment")}
+        >{importRowActionLabels.payment()}</Button
+      >
     </div>
   {/if}
 </li>

@@ -110,12 +110,16 @@ describe("LatestOnly with a quiet period and a budget", () => {
     let clock = 0;
     const sentAt: [string, number][] = [];
     const outcomes: string[] = [];
+    const waits: (number | null)[] = [];
     const queue = new LatestOnly<string, string>(
       async (input) => {
         sentAt.push([input, clock]);
         return `answer ${input}`;
       },
-      { onOutcome: (o) => outcomes.push(o.input) },
+      {
+        onOutcome: (o) => outcomes.push(o.input),
+        onWait: (until) => waits.push(until),
+      },
       {
         quietMs: options.quietMs,
         budget:
@@ -130,7 +134,13 @@ describe("LatestOnly with a quiet period and a budget", () => {
         },
       },
     );
-    return { queue, sentAt, outcomes, tick: (ms: number) => (clock += ms) };
+    return {
+      queue,
+      sentAt,
+      outcomes,
+      waits,
+      tick: (ms: number) => (clock += ms),
+    };
   }
 
   it("sends a burst of changes as one request once they are quiet", async () => {
@@ -159,5 +169,37 @@ describe("LatestOnly with a quiet period and a budget", () => {
       // "c" waits until "a" has left the minute.
       ["c", 60_000],
     ]);
+  });
+
+  it("says until when a request waits for the budget", async () => {
+    const { queue, waits, tick } = timed({ max: 1 });
+    queue.request("a");
+    await settle();
+    tick(10_000);
+    queue.request("b");
+    await settle();
+    expect(waits).toEqual([60_000, null]);
+  });
+
+  it("sends nothing that was reset during the quiet period", async () => {
+    const { queue, sentAt, outcomes } = timed({ quietMs: 400 });
+    queue.request("a");
+    queue.reset();
+    await settle();
+    expect(sentAt).toEqual([]);
+    expect(outcomes).toEqual([]);
+    expect(queue.pending).toBe(false);
+  });
+
+  it("sends nothing that was reset while it waited for the budget", async () => {
+    const { queue, sentAt, tick, waits } = timed({ max: 1 });
+    queue.request("a");
+    await settle();
+    tick(1_000);
+    queue.request("b");
+    queue.reset();
+    await settle();
+    expect(sentAt).toEqual([["a", 0]]);
+    expect(waits.at(-1)).toBeNull();
   });
 });
