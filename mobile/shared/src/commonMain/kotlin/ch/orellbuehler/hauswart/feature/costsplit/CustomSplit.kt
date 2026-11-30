@@ -94,21 +94,24 @@ fun shareAmountsStatusText(
 
 /**
  * The basis points the server stores next to exact parts, as `sharesFromAmounts` in `src/lib/server/costs/split.ts`
- * derives them: the largest-remainder split of 10000 by the amounts, people in id order, and every person keeps at least
- * 1, taken from the largest share.
+ * derives them. People in user id order; round by round, 10000 less one for every reserved person is split among the
+ * others by their amounts (largest remainder, the earlier id first on a tie). When nobody of them got 0 that is the
+ * result and every reserved person gets exactly 1; otherwise everybody who got 0 is reserved too and the round repeats.
  */
 fun sharesFromAmounts(items: List<ShareAmount>): List<ShareBps> {
     if (items.isEmpty()) return emptyList()
     val sorted = items.sortedBy { it.userId }
-    val bps = allocate(SHARE_BPS_TOTAL, sorted.map { it.amountMinor }).toMutableList()
-    for (i in bps.indices) {
-        if (bps[i] != 0L) continue
-        var largest = 0
-        for (j in 1 until bps.size) if (bps[j] > bps[largest]) largest = j
-        bps[largest] -= 1
-        bps[i] = 1
+    val reserved = BooleanArray(sorted.size)
+    while (true) {
+        val open = sorted.indices.filter { !reserved[it] }
+        val points = allocate(SHARE_BPS_TOTAL - (sorted.size - open.size), open.map { sorted[it].amountMinor })
+        val empty = open.filterIndexed { j, _ -> points[j] == 0L }
+        if (empty.isEmpty()) {
+            val bps = open.mapIndexed { j, i -> i to points[j] }.toMap()
+            return sorted.mapIndexed { i, item -> ShareBps(item.userId, bps[i] ?: 1L) }
+        }
+        empty.forEach { reserved[it] = true }
     }
-    return sorted.mapIndexed { i, item -> ShareBps(item.userId, bps[i]) }
 }
 
 internal fun amountInputsOf(
@@ -318,8 +321,9 @@ internal fun customSplitView(
 }
 
 /**
- * A 400 of a server that does not know [field] yet: its strict schema refuses the key as unknown (`Unrecognized key:
- * "shareAmounts"`) instead of naming it among the field errors.
+ * A 400 of a server that does not know [field] yet: its strict schema refuses the key as unknown instead of naming it
+ * among the field errors. Newer servers list such keys in `unknownKeys`; released ones up to 0.4.0 only say it in the
+ * message text (`Unrecognized key: "shareAmounts"`).
  */
 internal fun refusedAsUnknown(
     e: UiError,
@@ -327,6 +331,7 @@ internal fun refusedAsUnknown(
 ): Boolean {
     if (e.code != "invalid_request" || e.fields.containsKey(field)) return false
     val body = (e.details as? JsonObject)?.get("body") as? JsonObject ?: return false
+    (body["unknownKeys"] as? JsonArray)?.let { keys -> return keys.any { (it as? JsonPrimitive)?.content == field } }
     val messages = body["formErrors"] as? JsonArray ?: return false
     return messages.any { (it as? JsonPrimitive)?.content?.contains("\"$field\"") == true }
 }

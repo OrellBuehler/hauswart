@@ -137,24 +137,70 @@ class CustomSplitTest {
 
     @Test
     fun basisPointsFollowTheServer() {
+        fun id(i: Int) = "u${(i + 1).toString().padStart(2, '0')}"
         listOf(
             listOf(33333L, 66667L) to listOf(3333L, 6667L),
             listOf(100L, 100L, 100L) to listOf(3334L, 3333L, 3333L),
+            listOf(3333L, 3334L, 3334L) to listOf(3333L, 3334L, 3333L),
             listOf(1L, 99_999_999L) to listOf(1L, 9999L),
             listOf(1L, 1L, 999_998L) to listOf(1L, 1L, 9998L),
             listOf(4250L) to listOf(10000L),
-            listOf(1L, 50_000_000L, 50_000_000L) to listOf(1L, 4999L, 5000L),
-            listOf(50_000_000L, 1L, 50_000_000L) to listOf(4999L, 1L, 5000L),
+            listOf(500_001L, 499_998L, 1L) to listOf(5000L, 4999L, 1L),
+            listOf(23_691L, 1L, 1L) to listOf(9998L, 1L, 1L),
+            List(19) { 1L } + 99_999_981L to List(19) { 1L } + 9981L,
+            (1L..12L).toList() + listOf(1_000_003L, 2_000_005L, 1_500_001L, 700_000L, 3_000_000L, 999_999L, 1_234_567L, 89L) to
+                List(12) { 1L } + listOf(957L, 1914L, 1436L, 670L, 2871L, 957L, 1182L, 1L),
+            listOf(1L, 50_000_000L, 50_000_000L) to listOf(1L, 5000L, 4999L),
+            listOf(50_000_000L, 1L, 50_000_000L) to listOf(5000L, 1L, 4999L),
         ).forEach { (parts, bps) ->
-            val shares = sharesFromAmounts(parts.mapIndexed { i, part -> ShareAmount("u${i + 1}", part) })
+            val shares = sharesFromAmounts(parts.mapIndexed { i, part -> ShareAmount(id(i), part) })
             assertEquals(bps, shares.map { it.shareBps }, "$parts")
-            assertEquals(10000L, shares.sumOf { it.shareBps })
+            assertEquals(parts.indices.map(::id), shares.map { it.userId })
         }
         assertEquals(
-            listOf(ShareBps("u1", 1), ShareBps("u2", 9999)),
-            sharesFromAmounts(listOf(ShareAmount("u2", 99_999_999), ShareAmount("u1", 1))),
+            listOf(ShareBps("u1", 3333), ShareBps("u2", 6667)),
+            sharesFromAmounts(listOf(ShareAmount("u2", 66667), ShareAmount("u1", 33333))),
         )
+        assertEquals(listOf("A", "B", "a"), sharesFromAmounts(listOf("a", "B", "A").map { ShareAmount(it, 1) }).map { it.userId })
         assertEquals(emptyList(), sharesFromAmounts(emptyList()))
+    }
+
+    @Test
+    fun basisPointsAddUpKeepTheOrderAndNeverDropAPart() {
+        var seed = 7L
+
+        fun next(n: Long): Long {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            return seed % n
+        }
+        repeat(3000) {
+            val count = 1 + next(20).toInt()
+            val base = 1 + next(1_000_000)
+            val parts =
+                List(count) {
+                    when (next(3)) {
+                        0L -> 1 + next(4)
+                        1L -> maxOf(1L, base + next(7) - 3)
+                        else -> 1 + next(MAX_COST_MINOR / 20)
+                    }
+                }
+            val bps =
+                sharesFromAmounts(
+                    parts.mapIndexed {
+                        i,
+                        part,
+                        ->
+                        ShareAmount("u${i.toString().padStart(2, '0')}", part)
+                    },
+                ).map { it.shareBps }
+            assertEquals(10000L, bps.sum(), "$parts")
+            assertTrue(bps.all { it >= 1 }, "$parts")
+            for (i in parts.indices) {
+                for (j in parts.indices) {
+                    if (parts[i] > parts[j]) assertTrue(bps[i] >= bps[j], "$parts")
+                }
+            }
+        }
     }
 
     @Test
@@ -352,5 +398,30 @@ class CustomSplitTest {
             ),
         )
         assertFalse(refusedAsUnknown(UiError("x", "internal_error"), "shareAmounts"))
+    }
+
+    @Test
+    fun theNamedUnknownKeysComeBeforeTheMessageText() {
+        assertTrue(
+            refusedAsUnknown(
+                refusal("""{"body":{"formErrors":["Something else"],"fieldErrors":{},"unknownKeys":["shareAmounts"]}}"""),
+                "shareAmounts",
+            ),
+        )
+        assertTrue(
+            refusedAsUnknown(
+                refusal(
+                    """{"body":{"formErrors":["x"],"fieldErrors":{"title":["Too long"]},"unknownKeys":["x","shareAmounts"]}}""",
+                    fields = mapOf("title" to "Too long"),
+                ),
+                "shareAmounts",
+            ),
+        )
+        assertFalse(
+            refusedAsUnknown(
+                refusal("""{"body":{"formErrors":["Unrecognized key: \"shareAmounts\""],"fieldErrors":{},"unknownKeys":["other"]}}"""),
+                "shareAmounts",
+            ),
+        )
     }
 }
