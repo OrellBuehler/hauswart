@@ -13,6 +13,11 @@ struct QuickFields {
     var participants: [String] = []
     var participantsTouched = false
     var notShared = false
+    var splitCustom = false
+    var customSplitBy = "percent"
+    var shares: [String: String] = [:]
+    var shareAmounts: [String: String] = [:]
+    var sharesEdited = false
 
     init() {}
 
@@ -27,6 +32,11 @@ struct QuickFields {
         participants = form.participants
         participantsTouched = form.participantsTouched
         notShared = form.notShared
+        splitCustom = form.splitCustom
+        customSplitBy = form.customSplitBy
+        shares = form.shares
+        shareAmounts = form.shareAmounts
+        sharesEdited = form.sharesEdited
     }
 
     var kotlin: QuickForm {
@@ -40,7 +50,12 @@ struct QuickFields {
             paidByUserId: paidByUserId,
             participants: participants,
             participantsTouched: participantsTouched,
-            notShared: notShared
+            notShared: notShared,
+            splitCustom: splitCustom,
+            customSplitBy: customSplitBy,
+            shares: shares,
+            shareAmounts: shareAmounts,
+            sharesEdited: sharesEdited
         )
     }
 }
@@ -157,24 +172,39 @@ struct QuickEntryScreen: View {
                 FormHeading(text: tr("cost_paid_by"))
             }
             Section {
-                CostChipGrid(
-                    options: whoOptions(state),
-                    isSelected: { value in
-                        value == QuickEntryScreen.notSharedValue ? view.notSharedOn : fields.participants
-                            .contains(value)
-                    },
-                    onTap: { value in
-                        if value == QuickEntryScreen.notSharedValue {
-                            fields = QuickFields(model.store.chooseNotShared(form: fields.kotlin))
-                        } else {
-                            fields = QuickFields(model.store.toggleParticipant(form: fields.kotlin, userId: value))
+                if view.customSplit == nil {
+                    CostChipGrid(
+                        options: whoOptions(state),
+                        isSelected: { value in
+                            value == QuickEntryScreen.notSharedValue ? view.notSharedOn : fields.participants
+                                .contains(value)
+                        },
+                        onTap: { value in
+                            if value == QuickEntryScreen.notSharedValue {
+                                fields = QuickFields(model.store.chooseNotShared(form: fields.kotlin))
+                            } else {
+                                fields = QuickFields(model.store.toggleParticipant(form: fields.kotlin, userId: value))
+                            }
                         }
-                    }
-                )
-                Text(view.splitText)
-                    .font(.footnote)
-                    .foregroundStyle(view.unchosen ? Color.red : Color.secondary)
-                FieldError(text: state.fieldErrors["participants"])
+                    )
+                    Text(view.splitText)
+                        .font(.footnote)
+                        .foregroundStyle(view.unchosen ? Color.red : Color.secondary)
+                    FieldError(text: state.fieldErrors["participants"])
+                }
+                ToggleEntry(label: tr("quick_split_custom"), isOn: customSplitBinding)
+                if let split = view.customSplit {
+                    CustomSplitEditor(
+                        split: split,
+                        error: state.splitError,
+                        onSplitBy: { fields = QuickFields(model.store.withSplitBy(form: fields.kotlin, splitBy: $0)) },
+                        onValue: { userId, text in
+                            fields = QuickFields(model.store.withShare(form: fields.kotlin, userId: userId, text: text))
+                        },
+                        onSpread: { fields = QuickFields(model.store.equalizeShares(form: fields.kotlin)) },
+                        onRest: { fields = QuickFields(model.store.takeRest(form: fields.kotlin, userId: $0)) }
+                    )
+                }
             } header: {
                 FormHeading(text: tr("cost_for_whom"))
             }
@@ -229,6 +259,13 @@ struct QuickEntryScreen: View {
     }
 
     private static let notSharedValue = "__not_shared"
+
+    private var customSplitBinding: Binding<Bool> {
+        Binding(
+            get: { fields.splitCustom },
+            set: { fields = QuickFields(model.store.withCustomSplit(form: fields.kotlin, on: $0)) }
+        )
+    }
 
     private func whoOptions(_ state: QuickEntryState) -> [Choice] {
         state.people.map { Choice(value: $0.id, label: $0.name) }

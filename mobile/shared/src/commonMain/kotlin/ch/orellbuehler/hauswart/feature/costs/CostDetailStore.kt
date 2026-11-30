@@ -6,6 +6,7 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.feature.costsplit.SPLIT_BY_AMOUNT
 import ch.orellbuehler.hauswart.i18n.tr
 
 /** A label and its value on the detail screen; [linkKind] (`asset`, `room`, `defect`) and [linkId] make it a link. */
@@ -173,7 +174,12 @@ class CostDetailStore(
             badges = row.badges,
             tags = row.tags,
             facts = facts,
-            splitTitle = costSplitLabel(entry.splitMode),
+            splitTitle =
+                if (entry.splitMode == "custom" && entry.customSplitBy == SPLIT_BY_AMOUNT) {
+                    tr("cost_split_custom_amount")
+                } else {
+                    costSplitLabel(entry.splitMode)
+                },
             shares =
                 entry.shares.map {
                     ShareLine(

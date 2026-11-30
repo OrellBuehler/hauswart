@@ -36,6 +36,7 @@ import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
+import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
@@ -114,24 +115,42 @@ fun QuickEntryScreen(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Label(tr("cost_for_whom"))
-                        MultiChips(
-                            options = state.people.map { CostOption(it.id, it.name) },
-                            selected = current.participants,
-                            onToggle = { form = store.toggleParticipant(current, it) },
-                            extra = {
-                                FilterChip(
-                                    selected = view.notSharedOn,
-                                    onClick = { form = store.chooseNotShared(current) },
-                                    label = { Text(tr("quick_split_not_shared"), maxLines = 1) },
-                                )
-                            },
+                        val split = view.customSplit
+                        if (split == null) {
+                            MultiChips(
+                                options = state.people.map { CostOption(it.id, it.name) },
+                                selected = current.participants,
+                                onToggle = { form = store.toggleParticipant(current, it) },
+                                extra = {
+                                    FilterChip(
+                                        selected = view.notSharedOn,
+                                        onClick = { form = store.chooseNotShared(current) },
+                                        label = { Text(tr("quick_split_not_shared"), maxLines = 1) },
+                                    )
+                                },
+                            )
+                            Text(
+                                view.splitText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (view.unchosen) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            state.fieldErrors["participants"]?.let { InlineError(it) }
+                        }
+                        SwitchField(
+                            label = tr("quick_split_custom"),
+                            checked = current.splitCustom,
+                            onChange = { form = store.withCustomSplit(current, it) },
                         )
-                        Text(
-                            view.splitText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (view.unchosen) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        state.fieldErrors["participants"]?.let { InlineError(it) }
+                        if (split != null) {
+                            CustomSplitEditor(
+                                split = split,
+                                error = state.splitError,
+                                onSplitBy = { form = store.withSplitBy(current, it) },
+                                onValue = { userId, text -> form = store.withShare(current, userId, text) },
+                                onSpread = { form = store.equalizeShares(current) },
+                                onRest = { form = store.takeRest(current, it) },
+                            )
+                        }
                     }
                     if (view.bookChips.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

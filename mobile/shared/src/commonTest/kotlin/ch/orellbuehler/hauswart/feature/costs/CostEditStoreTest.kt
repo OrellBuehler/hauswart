@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.costs
 
+import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
@@ -7,9 +8,11 @@ import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlin.test.AfterTest
@@ -213,15 +216,17 @@ class CostEditStoreTest {
             assertEquals(listOf("CHF 60.01", "CHF 40.00"), ownership.preview.map { it.amount })
             assertEquals(listOf("60 %", "40 %"), ownership.preview.map { it.percent })
 
+            assertNull(equal.customSplit)
             val custom = store.view(form.copy(amount = "10", splitMode = "custom", shares = mapOf("u1" to "75", "u2" to "20")))
-            assertTrue(custom.showShares)
-            assertEquals(tr("cost_shares_missing", "percent" to "5"), custom.sharesStatus)
-            assertEquals(false, custom.sharesOk)
+            val shares = assertNotNull(custom.customSplit)
+            assertEquals(tr("cost_shares_missing", "percent" to "5"), shares.status)
+            assertEquals(false, shares.ok)
+            assertEquals(tr("cost_split_custom_hint"), custom.splitHint)
             val over = store.view(form.copy(amount = "10", splitMode = "custom", shares = mapOf("u1" to "75", "u2" to "30")))
-            assertEquals(tr("cost_shares_over", "percent" to "5"), over.sharesStatus)
+            assertEquals(tr("cost_shares_over", "percent" to "5"), over.customSplit?.status)
             val ok = store.view(form.copy(amount = "10", splitMode = "custom", shares = mapOf("u1" to "75", "u2" to "25")))
-            assertEquals(tr("cost_shares_total_ok"), ok.sharesStatus)
-            assertTrue(ok.sharesOk)
+            assertEquals(tr("cost_shares_total_ok"), ok.customSplit?.status)
+            assertEquals(true, ok.customSplit?.ok)
             assertEquals(listOf("CHF 7.50", "CHF 2.50"), ok.preview.map { it.amount })
 
             assertTrue(store.view(form.copy(amount = "x")).preview.isEmpty())
@@ -426,6 +431,308 @@ class CostEditStoreTest {
             (1..12).forEach { current = store.toggleTag(current, "t$it") }
             assertEquals(10, current.tagIds.size)
             assertEquals(9, store.toggleTag(current, "t1").tagIds.size)
+            store.close()
+        }
+
+    private fun amountsOf(body: JsonObject): List<Pair<String, Long?>> =
+        body.getValue("shareAmounts").jsonArray.map {
+            it.jsonObject
+                .getValue("userId")
+                .jsonPrimitive.content to
+                it.jsonObject
+                    .getValue("amountMinor")
+                    .jsonPrimitive.longOrNull
+        }
+
+    private fun amountEntry(
+        amountMinor: Long = 100000,
+        title: String = "Möbel",
+    ): String {
+        val sign = if (amountMinor < 0) -1 else 1
+        return costEntry(
+            "c1",
+            title = title,
+            amountMinor = amountMinor,
+            splitMode = "custom",
+            customSplitBy = "amount",
+            shares =
+                """[{"userId":"u1","userName":"Anna","shareBps":3333,"amountMinor":${33333 * sign}},
+                    {"userId":"u2","userName":"Ben","shareBps":6667,"amountMinor":${66667 * sign}}]""",
+        )
+    }
+
+    @Test
+    fun aSplitByAmountSendsTheExactParts() =
+        runTest {
+            val (store, form) = newStore()
+            val custom = store.withSplitBy(store.withSplitMode(form.copy(title = "Möbel", amount = "1000"), "custom"), "amount")
+            assertEquals("amount", custom.customSplitBy)
+            assertEquals(mapOf("u1" to "500.00", "u2" to "500.00"), custom.shareAmounts)
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            store.save(store.withShare(store.withShare(custom, "u1", "333.33"), "u2", "666.67"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("POST", "/api/v1/costs").single().json
+            assertEquals("custom", body.getValue("splitMode").jsonPrimitive.content)
+            assertNull(body["shares"])
+            assertEquals(listOf("u1" to 33333L, "u2" to 66667L), amountsOf(body))
+            store.close()
+        }
+
+    @Test
+    fun aRefundByAmountSendsPositiveParts() =
+        runTest {
+            val (store, form) = newStore()
+            val custom =
+                store.withSplitBy(
+                    store.withSplitMode(form.copy(title = "Gutschrift", amount = "10", refund = true), "custom"),
+                    "amount",
+                )
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            store.save(store.withShare(store.withShare(custom, "u1", ""), "u2", "10"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("POST", "/api/v1/costs").single().json
+            assertEquals(-1000L, body.getValue("amountMinor").jsonPrimitive.longOrNull)
+            assertEquals(listOf("u2" to 1000L), amountsOf(body))
+            store.close()
+        }
+
+    @Test
+    fun amountsThatDoNotAddUpAreRefusedBeforeTheServer() =
+        runTest {
+            val (store, form) = newStore()
+            val custom = store.withSplitBy(store.withSplitMode(form.copy(title = "Möbel", amount = "100"), "custom"), "amount")
+            store.save(store.withShare(store.withShare(custom, "u1", "30"), "u2", "60"))
+            val state = store.await { it.fieldErrors.isNotEmpty() }
+            val message = tr("cost_share_amounts_sum", "total" to "CHF 90.00", "amount" to "CHF 100.00")
+            assertEquals(message, state.fieldErrors["shareAmounts"])
+            assertEquals(message, state.splitError)
+            assertTrue(server.requestsTo("POST", "/api/v1/costs").isEmpty())
+            store.close()
+        }
+
+    @Test
+    fun theSplitEditorSpreadsAndFillsTheRest() =
+        runTest {
+            val (store, form) = newStore()
+            val custom = store.withSplitBy(store.withSplitMode(form.copy(amount = "100.01"), "custom"), "amount")
+            assertEquals(mapOf("u1" to "50.01", "u2" to "50.00"), store.equalizeShares(store.withShare(custom, "u1", "1")).shareAmounts)
+            val open = store.withShare(store.withShare(custom, "u1", "20"), "u2", "")
+            val view = assertNotNull(store.view(open).customSplit)
+            assertEquals(tr("cost_share_amounts_rest", "amount" to "CHF 80.01"), view.fields[1].restLabel)
+            assertEquals("80.01", store.takeRest(open, "u2").shareAmounts["u2"])
+            store.close()
+        }
+
+    @Test
+    fun thePreviewShowsTheTypedAmountsNotARoundingOfThePercent() =
+        runTest {
+            val (store, form) = newStore()
+            val custom =
+                form.copy(
+                    amount = "1000",
+                    splitMode = "custom",
+                    customSplitBy = "amount",
+                    shareAmounts =
+                        mapOf(
+                            "u1" to "333.33",
+                            "u2" to "666.67",
+                        ),
+                )
+            val view = store.view(custom)
+            assertEquals(listOf("CHF 333.33", "CHF 666.67"), view.preview.map { it.amount })
+            assertEquals(listOf("33.33 %", "66.67 %"), view.preview.map { it.percent })
+            assertEquals(tr("cost_split_custom_amount_hint"), view.splitHint)
+            assertEquals(true, view.customSplit?.byAmount)
+            assertTrue(store.view(custom.copy(amount = "1200")).preview.isEmpty())
+            store.close()
+        }
+
+    @Test
+    fun editingASplitByAmountStartsWithTheStoredParts() =
+        runTest {
+            val (store, form) = editStore(amountEntry(amountMinor = -100000))
+            assertEquals("custom", form.splitMode)
+            assertEquals("amount", form.customSplitBy)
+            assertEquals(mapOf("u1" to "333.33", "u2" to "666.67"), form.shareAmounts)
+            assertEquals(mapOf("u1" to "33.33", "u2" to "66.67"), form.shares)
+            assertEquals(true, store.view(form).customSplit?.ok)
+            store.close()
+        }
+
+    @Test
+    fun aCustomSplitOfAnOlderServerStartsInPercent() =
+        runTest {
+            val shares = """[{"userId":"u1","userName":"Anna","shareBps":7000,"amountMinor":2975},
+                {"userId":"u2","userName":"Ben","shareBps":3000,"amountMinor":1275}]"""
+            val (store, form) = editStore(costEntry("c1", splitMode = "custom", shares = shares))
+            assertEquals("percent", form.customSplitBy)
+            assertEquals(mapOf("u1" to "70", "u2" to "30"), form.shares)
+            assertTrue(form.shareAmounts.values.all { it.isEmpty() })
+            store.close()
+        }
+
+    @Test
+    fun anUnchangedSplitByAmountIsNotSentAgain() =
+        runTest {
+            val (store, form) = editStore(amountEntry())
+            store.save(form)
+            assertEquals("c1", store.await { it.savedId != null }.savedId)
+            assertTrue(server.requestsTo("PATCH", "/api/v1/costs/c1").isEmpty())
+            store.close()
+
+            val (titled, titledForm) = editStore(amountEntry())
+            server.on("PATCH", "/api/v1/costs/c1", amountEntry(title = "Sofa"))
+            titled.save(titledForm.copy(title = "Sofa"))
+            titled.await { it.savedId != null }
+            assertEquals(
+                setOf("title"),
+                server
+                    .requestsTo("PATCH", "/api/v1/costs/c1")
+                    .single()
+                    .json.keys,
+            )
+            titled.close()
+        }
+
+    @Test
+    fun aRefundOfTheSameSizeKeepsTheParts() =
+        runTest {
+            val (store, form) = editStore(amountEntry())
+            server.on("PATCH", "/api/v1/costs/c1", amountEntry(amountMinor = -100000))
+            store.save(form.copy(refund = true))
+            store.await { it.savedId != null }
+            assertEquals(
+                setOf("amountMinor"),
+                server
+                    .requestsTo("PATCH", "/api/v1/costs/c1")
+                    .single()
+                    .json.keys,
+            )
+            store.close()
+        }
+
+    @Test
+    fun aNewAmountNeedsPartsThatAddUpToIt() =
+        runTest {
+            val (store, form) = editStore(amountEntry())
+            val resized = form.copy(amount = "1200")
+            store.save(resized)
+            val state = store.await { it.fieldErrors.isNotEmpty() }
+            assertEquals(
+                tr("cost_share_amounts_sum", "total" to Money.format(100000, "CHF"), "amount" to Money.format(120000, "CHF")),
+                state.fieldErrors["shareAmounts"],
+            )
+            assertTrue(server.requestsTo("PATCH", "/api/v1/costs/c1").isEmpty())
+
+            server.on("PATCH", "/api/v1/costs/c1", amountEntry(amountMinor = 120000))
+            store.save(store.withShare(resized, "u2", "866.67"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("PATCH", "/api/v1/costs/c1").single().json
+            assertEquals(setOf("amountMinor", "shareAmounts"), body.keys)
+            assertEquals(120000L, body.getValue("amountMinor").jsonPrimitive.longOrNull)
+            assertEquals(listOf("u1" to 33333L, "u2" to 86667L), amountsOf(body))
+            store.close()
+        }
+
+    @Test
+    fun changedPartsAreSentWithoutTheMode() =
+        runTest {
+            val (store, form) = editStore(amountEntry())
+            server.on("PATCH", "/api/v1/costs/c1", amountEntry())
+            store.save(store.withShare(store.withShare(form, "u1", "400"), "u2", "600"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("PATCH", "/api/v1/costs/c1").single().json
+            assertEquals(setOf("shareAmounts"), body.keys)
+            assertEquals(listOf("u1" to 40000L, "u2" to 60000L), amountsOf(body))
+            store.close()
+        }
+
+    @Test
+    fun switchingASplitByAmountToPercentSendsTheShares() =
+        runTest {
+            val (store, form) = editStore(amountEntry())
+            server.on("PATCH", "/api/v1/costs/c1", amountEntry())
+            val percent = store.withSplitBy(form, "percent")
+            assertEquals(tr("cost_share_amounts_not_convertible"), store.view(percent).customSplit?.note)
+            store.save(percent)
+            store.await { it.savedId != null }
+            val body = server.requestsTo("PATCH", "/api/v1/costs/c1").single().json
+            assertEquals(setOf("shares"), body.keys)
+            assertEquals(
+                listOf(3333L, 6667L),
+                body.getValue("shares").jsonArray.map {
+                    it.jsonObject
+                        .getValue("shareBps")
+                        .jsonPrimitive.longOrNull
+                },
+            )
+            store.close()
+        }
+
+    @Test
+    fun switchingAPercentSplitToAmountsSendsTheAmounts() =
+        runTest {
+            val shares = """[{"userId":"u1","userName":"Anna","shareBps":5000,"amountMinor":2125},
+                {"userId":"u2","userName":"Ben","shareBps":5000,"amountMinor":2125}]"""
+            val (store, form) = editStore(costEntry("c1", splitMode = "custom", customSplitBy = "percent", shares = shares))
+            server.on("PATCH", "/api/v1/costs/c1", costEntry("c1"))
+            val amounts = store.withSplitBy(form, "amount")
+            assertEquals(mapOf("u1" to "21.25", "u2" to "21.25"), amounts.shareAmounts)
+            store.save(amounts)
+            store.await { it.savedId != null }
+            val body = server.requestsTo("PATCH", "/api/v1/costs/c1").single().json
+            assertEquals(setOf("shareAmounts"), body.keys)
+            assertEquals(listOf("u1" to 2125L, "u2" to 2125L), amountsOf(body))
+            store.close()
+        }
+
+    @Test
+    fun anotherModeLeavesTheAmountsBehind() =
+        runTest {
+            val (store, form) = editStore(amountEntry())
+            server.on("PATCH", "/api/v1/costs/c1", amountEntry())
+            store.save(store.withSplitMode(form, "equal"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("PATCH", "/api/v1/costs/c1").single().json
+            assertEquals(setOf("splitMode"), body.keys)
+            store.close()
+        }
+
+    @Test
+    fun aServerThatDoesNotKnowAmountsSaysSoAtTheSplit() =
+        runTest {
+            val (store, form) = newStore()
+            server.onError(
+                "POST",
+                "/api/v1/costs",
+                HttpStatusCode.BadRequest,
+                "invalid_request",
+                details = """{"body":{"formErrors":["Unrecognized key: \"shareAmounts\""],"fieldErrors":{}}}""",
+            )
+            val custom = store.withSplitBy(store.withSplitMode(form.copy(title = "Möbel", amount = "100"), "custom"), "amount")
+            store.save(custom)
+            val state = store.await { !it.saving && it.fieldErrors.isNotEmpty() }
+            assertEquals(tr("cost_share_amounts_unsupported"), state.splitError)
+            assertEquals(tr("form_check_fields"), state.error?.message)
+            store.close()
+        }
+
+    @Test
+    fun theServersRefusalOfTheAmountsShowsAtTheSplit() =
+        runTest {
+            val (store, form) = newStore()
+            server.onError(
+                "POST",
+                "/api/v1/costs",
+                HttpStatusCode.BadRequest,
+                "invalid_request",
+                details = """{"body":{"formErrors":[],"fieldErrors":{"shareAmounts":["The share amounts do not add up"]}}}""",
+            )
+            val custom = store.withSplitBy(store.withSplitMode(form.copy(title = "Möbel", amount = "100"), "custom"), "amount")
+            store.save(custom)
+            val state = store.await { !it.saving && it.fieldErrors.isNotEmpty() }
+            assertEquals("The share amounts do not add up", state.splitError)
+            assertNull(state.error)
             store.close()
         }
 }

@@ -7,19 +7,38 @@ import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.CostEntry
 import ch.orellbuehler.hauswart.api.generated.CostTag
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
+import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestShareAmountsItem
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestSharesItem
 import ch.orellbuehler.hauswart.api.generated.CostsUpdateRequest
+import ch.orellbuehler.hauswart.api.generated.CostsUpdateRequestShareAmountsItem
 import ch.orellbuehler.hauswart.api.generated.CostsUpdateRequestSharesItem
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitInputs
+import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitView
+import ch.orellbuehler.hauswart.feature.costsplit.SPLIT_BY_AMOUNT
+import ch.orellbuehler.hauswart.feature.costsplit.SPLIT_BY_PERCENT
+import ch.orellbuehler.hauswart.feature.costsplit.ShareAmount
+import ch.orellbuehler.hauswart.feature.costsplit.amountInputsOf
+import ch.orellbuehler.hauswart.feature.costsplit.amountSplitPreview
+import ch.orellbuehler.hauswart.feature.costsplit.checkCustomShares
+import ch.orellbuehler.hauswart.feature.costsplit.checkShareAmounts
+import ch.orellbuehler.hauswart.feature.costsplit.customSplitError
+import ch.orellbuehler.hauswart.feature.costsplit.customSplitView
+import ch.orellbuehler.hauswart.feature.costsplit.refusedAsUnknown
+import ch.orellbuehler.hauswart.feature.costsplit.spread
+import ch.orellbuehler.hauswart.feature.costsplit.switchedTo
+import ch.orellbuehler.hauswart.feature.costsplit.withInput
+import ch.orellbuehler.hauswart.feature.costsplit.withRest
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 /** What the full entry form holds: every field as the person typed it. */
 data class CostForm(
@@ -42,6 +61,9 @@ data class CostForm(
     val participants: List<String> = emptyList(),
     /** Percent as typed per user id for a custom split; blank or 0 means the person bears nothing. */
     val shares: Map<String, String> = emptyMap(),
+    val customSplitBy: String = SPLIT_BY_PERCENT,
+    val shareAmounts: Map<String, String> = emptyMap(),
+    val sharesEdited: Boolean = false,
     val countsAsExpense: Boolean = true,
     /** The switch was set by hand, so a category change no longer moves it. */
     val countsTouched: Boolean = false,
@@ -54,13 +76,10 @@ data class CostFormView(
     /** The tax class means something in the chosen book. */
     val taxClassApplies: Boolean,
     val showParticipants: Boolean,
-    val showShares: Boolean,
     val splitHint: String,
-    /** Each person's part of the amount as the server will book it; empty while the amount cannot be read. */
+    /** Each person's part of the amount as the server will book it; empty while it cannot be worked out. */
     val preview: List<ShareLine>,
-    /** For a custom split: whether the percentages add up ("Summe: 100 %", "Es fehlen noch 20 %"). */
-    val sharesStatus: String?,
-    val sharesOk: Boolean,
+    val customSplit: CustomSplitView?,
     val countsHint: String,
 )
 
@@ -89,7 +108,9 @@ data class CostEditState(
     val savedId: String? = null,
     /** The bank transactions that fit the entry as typed, while a finance app is connected. */
     val matches: MatchesView = MatchesView(),
-)
+) {
+    val splitError: String? get() = fieldErrors["shareAmounts"] ?: fieldErrors["shares"]
+}
 
 /** Books an entry in the full form ([id] null) or edits one. */
 class CostEditStore(
@@ -181,11 +202,33 @@ class CostEditStore(
     fun withShare(
         form: CostForm,
         userId: String,
-        percent: String,
-    ): CostForm = form.copy(shares = form.shares + (userId to percent))
+        text: String,
+    ): CostForm = form.withSplit(splitOf(form).withInput(userId, text))
+
+    fun withSplitBy(
+        form: CostForm,
+        splitBy: String,
+    ): CostForm = form.withSplit(splitOf(form).switchedTo(splitBy, amountOf(form), people, form.currency))
 
     /** The custom shares divided evenly among everybody. */
-    fun equalizeShares(form: CostForm): CostForm = form.copy(shares = equalShareInputs(people.map { it.id }))
+    fun equalizeShares(form: CostForm): CostForm = form.withSplit(splitOf(form).spread(amountOf(form), people, form.currency))
+
+    fun takeRest(
+        form: CostForm,
+        userId: String,
+    ): CostForm = form.withSplit(splitOf(form).withRest(userId, amountOf(form), people, form.currency))
+
+    private fun splitOf(form: CostForm) = CustomSplitInputs(form.customSplitBy, form.shares, form.shareAmounts, form.sharesEdited)
+
+    private fun CostForm.withSplit(split: CustomSplitInputs): CostForm =
+        copy(customSplitBy = split.splitBy, shares = split.percents, shareAmounts = split.amounts, sharesEdited = split.edited)
+
+    private fun amountOf(form: CostForm): Long? = parseAmountText(form.amount, form.currency, form.refund).minor
+
+    private fun byAmount(form: CostForm): Boolean = form.splitMode == "custom" && form.customSplitBy == SPLIT_BY_AMOUNT
+
+    private fun shareAmountItems(form: CostForm): List<ShareAmount> =
+        checkShareAmounts(form.shareAmounts, people, amountOf(form), form.currency).items
 
     fun toggleTag(
         form: CostForm,
@@ -198,44 +241,54 @@ class CostEditStore(
     fun view(form: CostForm): CostFormView {
         val book = books.firstOrNull { it.id == form.bookId }
         val amount = parseAmountText(form.amount, form.currency, form.refund)
-        val checked = if (form.splitMode == "custom") checkShares(form) else null
+        val custom = form.splitMode == "custom"
+        val byAmount = byAmount(form)
         val shares =
             when (form.splitMode) {
                 "ownership" -> sharesFor("ownership", people)
                 "equal" -> sharesFor("equal", people.filter { it.id in form.participants })
-                "custom" -> checked?.items.orEmpty()
+                "custom" -> if (byAmount) emptyList() else checkCustomShares(form.shares, people).items
                 else -> emptyList()
             }
+        val checkedAmounts = if (byAmount) checkShareAmounts(form.shareAmounts, people, amount.minor, form.currency) else null
+        val minor = amount.minor
         val preview =
-            amount.minor?.let { minor ->
-                amountsFor(minor, shares).map { (userId, part) ->
-                    val bps = shares.first { it.userId == userId }.shareBps
-                    ShareLine(
-                        userId = userId,
-                        name = people.firstOrNull { it.id == userId }?.name ?: tr("cost_person_unknown"),
-                        percent = tr("cost_percent", "value" to shareToInput(bps)),
-                        amount = Money.format(part, form.currency),
-                    )
-                }
-            } ?: emptyList()
+            when {
+                checkedAmounts == null -> amountPreview(minor, shares, form.currency)
+                minor != null && checkedAmounts.error == null -> amountSplitPreview(checkedAmounts.items, minor, form.currency, people)
+                else -> emptyList()
+            }
         return CostFormView(
             taxClassApplies = book?.taxRelevant ?: true,
             showParticipants = form.splitMode == "equal",
-            showShares = form.splitMode == "custom",
             splitHint =
-                if (form.splitMode == "equal" &&
-                    form.participants.size == people.size
-                ) {
-                    tr("cost_split_equal_everyone_hint")
-                } else {
-                    costSplitHint(form.splitMode)
+                when {
+                    form.splitMode == "equal" && form.participants.size == people.size -> tr("cost_split_equal_everyone_hint")
+                    byAmount -> tr("cost_split_custom_amount_hint")
+                    else -> costSplitHint(form.splitMode)
                 },
             preview = preview,
-            sharesStatus = checked?.let(::sharesStatus),
-            sharesOk = checked != null && checked.error == null,
+            customSplit = if (custom) customSplitView(splitOf(form), people, minor, form.currency) else null,
             countsHint = tr("cost_counts_as_expense_hint"),
         )
     }
+
+    private fun amountPreview(
+        amountMinor: Long?,
+        shares: List<ShareBps>,
+        currency: String,
+    ): List<ShareLine> =
+        amountMinor?.let { minor ->
+            amountsFor(minor, shares).map { (userId, part) ->
+                val bps = shares.first { it.userId == userId }.shareBps
+                ShareLine(
+                    userId = userId,
+                    name = people.firstOrNull { it.id == userId }?.name ?: tr("cost_person_unknown"),
+                    percent = tr("cost_percent", "value" to shareToInput(bps)),
+                    amount = Money.format(part, currency),
+                )
+            }
+        } ?: emptyList()
 
     fun save(form: CostForm) {
         if (current.saving) return
@@ -246,7 +299,7 @@ class CostEditStore(
         }
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
         val tie = bank.chosenFor(matchOf(form))
-        launch({ e -> failed(e, tie.isNotEmpty(), form) }) {
+        launch({ e -> failed(e, tie.isNotEmpty(), byAmount(form), form) }) {
             val saved = entry
             val savedId =
                 if (id == null || saved == null) {
@@ -271,8 +324,19 @@ class CostEditStore(
     private fun failed(
         e: UiError,
         sentTie: Boolean,
+        sentAmounts: Boolean,
         form: CostForm,
     ) {
+        if (sentAmounts && refusedAsUnknown(e, "shareAmounts")) {
+            update {
+                it.copy(
+                    saving = false,
+                    error = UiError(tr("form_check_fields"), e.code),
+                    fieldErrors = e.fields + ("shareAmounts" to tr("cost_share_amounts_unsupported")),
+                )
+            }
+            return
+        }
         val refused = tieFailure(e, sentTie)
         if (refused == null) {
             update { it.copy(saving = false, error = if (e.fields.isEmpty()) e else null, fieldErrors = e.fields) }
@@ -310,42 +374,14 @@ class CostEditStore(
         }
         if (form.payee.trim().length > COST_PAYEE_MAX) errors["payee"] = tr("field_too_long", "max" to COST_PAYEE_MAX)
         if (form.notes.trim().length > COST_NOTES_MAX) errors["notes"] = tr("field_too_long", "max" to COST_NOTES_MAX)
-        if (form.splitMode == "custom") checkShares(form).error?.let { errors["shares"] = it }
+        if (form.splitMode == "custom") customSplitError(splitOf(form), people, amountOf(form), form.currency)?.let { errors += it }
         if (form.splitMode == "equal" && chosenParticipants(form).isEmpty()) errors["participantIds"] = tr("cost_for_whom_none")
         return errors
     }
 
     private fun chosenParticipants(form: CostForm): List<String> = people.map { it.id }.filter { it in form.participants }
 
-    private fun checkShares(form: CostForm): CheckedShares {
-        val items = mutableListOf<ShareBps>()
-        var invalid = false
-        for (person in people) {
-            val text = form.shares[person.id].orEmpty().trim()
-            if (text.isEmpty() || isZeroPercent(text)) continue
-            val bps = parseSharePercent(text)
-            if (bps == null) invalid = true else items += ShareBps(person.id, bps)
-        }
-        val total = items.sumOf { it.shareBps }
-        val error =
-            when {
-                invalid -> tr("cost_shares_invalid")
-                items.isEmpty() -> tr("cost_shares_empty")
-                total != SHARE_BPS_TOTAL -> tr("cost_shares_sum", "total" to shareToInput(total))
-                else -> null
-            }
-        return CheckedShares(items, total, error)
-    }
-
-    private fun sharesStatus(checked: CheckedShares): String =
-        when {
-            checked.error != null && checked.items.isNotEmpty() && checked.totalBps < SHARE_BPS_TOTAL ->
-                tr("cost_shares_missing", "percent" to shareToInput(SHARE_BPS_TOTAL - checked.totalBps))
-            checked.error != null && checked.totalBps > SHARE_BPS_TOTAL ->
-                tr("cost_shares_over", "percent" to shareToInput(checked.totalBps - SHARE_BPS_TOTAL))
-            checked.error != null -> checked.error
-            else -> tr("cost_shares_total_ok")
-        }
+    private fun percentItems(form: CostForm): List<ShareBps> = checkCustomShares(form.shares, people).items
 
     private fun narrowed(form: CostForm): List<String>? {
         val chosen = chosenParticipants(form)
@@ -372,10 +408,17 @@ class CostEditStore(
             paidByUserId = form.paidByUserId.ifEmpty { null },
             splitMode = form.splitMode,
             shares =
-                if (form.splitMode ==
-                    "custom"
+                if (form.splitMode == "custom" && !byAmount(form)) {
+                    percentItems(form).map { CostsCreateRequestSharesItem(it.userId, it.shareBps) }
+                } else {
+                    null
+                },
+            shareAmounts =
+                if (byAmount(
+                        form,
+                    )
                 ) {
-                    checkShares(form).items.map { CostsCreateRequestSharesItem(it.userId, it.shareBps) }
+                    shareAmountItems(form).map { CostsCreateRequestShareAmountsItem(it.userId, it.amountMinor) }
                 } else {
                     null
                 },
@@ -399,7 +442,7 @@ class CostEditStore(
         val title = form.title.trim()
         val payee = form.payee.trim().ifEmpty { null }
         val notes = form.notes.trim().ifEmpty { null }
-        val split = splitChange(form, saved, userIds)
+        val split = splitChange(form, saved, userIds, amount)
         val tagsChanged = form.tagIds.toSet() != saved.tags.map { it.id }.toSet()
         val request =
             CostsUpdateRequest(
@@ -429,6 +472,7 @@ class CostEditStore(
                     },
                 splitMode = split.mode,
                 shares = split.shares?.map { CostsUpdateRequestSharesItem(it.userId, it.shareBps) },
+                shareAmounts = split.shareAmounts?.map { CostsUpdateRequestShareAmountsItem(it.userId, it.amountMinor) },
                 participantIds = split.participantIds,
                 countsAsExpense = form.countsAsExpense.takeIf { it != saved.countsAsExpense || form.category != saved.category },
                 deductible = form.deductible.takeIf { it != saved.deductible && taxClassApplies(form) },
@@ -441,31 +485,47 @@ class CostEditStore(
     private class SplitChange(
         val mode: String? = null,
         val shares: List<ShareBps>? = null,
+        val shareAmounts: List<ShareAmount>? = null,
         val participantIds: List<String>? = null,
     )
 
     /**
      * The part of an update that changes the split. Sending the split again would divide the amount by today's
      * ownership shares, so it goes only when the person changed the mode, the custom shares or the people of an equal split.
+     * A split by amount goes again whenever the size of [amountMinor] changed too: without new parts the server would
+     * drop the exact ones and split the new amount by the frozen percentages.
      */
     private fun splitChange(
         form: CostForm,
         saved: CostEntry,
         userIds: List<String>,
+        amountMinor: Long,
     ): SplitChange {
         val narrowed = if (form.splitMode == "equal") narrowed(form) else null
+        val byAmount = byAmount(form)
         if (form.splitMode != saved.splitMode) {
             return SplitChange(
                 mode = form.splitMode,
-                shares = if (form.splitMode == "custom") checkShares(form).items else null,
+                shares = if (form.splitMode == "custom" && !byAmount) percentItems(form) else null,
+                shareAmounts = if (byAmount) shareAmountItems(form) else null,
                 participantIds = narrowed,
             )
         }
-        val storedShares = saved.shares.map { ShareBps(it.userId, it.shareBps) }
+        val savedByAmount = saved.customSplitBy == SPLIT_BY_AMOUNT
+        if (byAmount) {
+            val items = shareAmountItems(form)
+            val stored = saved.shares.associate { it.userId to abs(it.amountMinor) }
+            val changed =
+                !savedByAmount ||
+                    abs(amountMinor) != abs(saved.amountMinor) ||
+                    items.associate { it.userId to it.amountMinor } != stored
+            return if (changed) SplitChange(shareAmounts = items) else SplitChange()
+        }
         if (form.splitMode == "custom") {
-            val items = checkShares(form).items
-            return if (items.associate { it.userId to it.shareBps } !=
-                storedShares.associate { it.userId to it.shareBps }
+            val items = percentItems(form)
+            val stored = saved.shares.associate { it.userId to it.shareBps }
+            return if (savedByAmount ||
+                items.associate { it.userId to it.shareBps } != stored
             ) {
                 SplitChange(shares = items)
             } else {
@@ -598,17 +658,22 @@ class CostEditStore(
                 } else {
                     equalShareInputs(userIds)
                 },
+            customSplitBy = if (byAmountSaved(saved)) SPLIT_BY_AMOUNT else SPLIT_BY_PERCENT,
+            shareAmounts =
+                if (byAmountSaved(saved)) {
+                    amountInputsOf(saved.shares.map { ShareAmount(it.userId, abs(it.amountMinor)) }, userIds, saved.currency)
+                } else {
+                    emptyMap()
+                },
             countsAsExpense = saved.countsAsExpense,
             countsTouched = saved.countsAsExpense != countsAsExpenseByDefault(saved.category),
             deductible = saved.deductible,
             tagIds = saved.tags.map { it.id },
         )
 
+    private fun byAmountSaved(saved: CostEntry): Boolean = saved.splitMode == "custom" && saved.customSplitBy == SPLIT_BY_AMOUNT
+
     companion object {
         const val MAX_TAGS = 10
     }
 }
-
-private val zeroPercent = Regex("^(?:0+(?:[.,]0*)?|[.,]0+)\\s*%?$")
-
-private fun isZeroPercent(text: String): Boolean = zeroPercent.matches(text)
