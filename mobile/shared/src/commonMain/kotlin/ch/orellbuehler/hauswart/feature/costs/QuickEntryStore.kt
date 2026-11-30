@@ -19,6 +19,7 @@ import ch.orellbuehler.hauswart.feature.costsplit.checkCustomShares
 import ch.orellbuehler.hauswart.feature.costsplit.checkShareAmounts
 import ch.orellbuehler.hauswart.feature.costsplit.customSplitError
 import ch.orellbuehler.hauswart.feature.costsplit.customSplitView
+import ch.orellbuehler.hauswart.feature.costsplit.normalized
 import ch.orellbuehler.hauswart.feature.costsplit.refusedAsUnknown
 import ch.orellbuehler.hauswart.feature.costsplit.spread
 import ch.orellbuehler.hauswart.feature.costsplit.switchedTo
@@ -176,7 +177,7 @@ data class QuickForm(
     val customSplitBy: String = SPLIT_BY_PERCENT,
     val shares: Map<String, String> = emptyMap(),
     val shareAmounts: Map<String, String> = emptyMap(),
-    val sharesEdited: Boolean = false,
+    val sharesTypedIn: String = "",
 )
 
 /** What the quick form shows around the fields, worked out from the form as it stands. */
@@ -224,6 +225,7 @@ class QuickEntryStore(
     private var people: List<PersonOption> = emptyList()
     private var history: List<RecentCategoriesItemsItem> = emptyList()
     private var key: String = newIdempotencyKey()
+    private var amountsUnsupported = false
     private val bank = BankMatching(app)
     private var matchJob: Job? = null
     internal var matchDelayMs: Long = MATCH_DEBOUNCE_MS
@@ -288,8 +290,7 @@ class QuickEntryStore(
         on: Boolean,
     ): QuickForm {
         if (!on) return form.copy(splitCustom = false)
-        val untouched = (form.shares.values + form.shareAmounts.values).all { it.isBlank() }
-        val shares = if (untouched) shareInputsOf(chipShares(form), people.map { it.id }) else form.shares
+        val shares = if (form.sharesTypedIn.isEmpty()) shareInputsOf(chipShares(form), people.map { it.id }) else form.shares
         return form.copy(splitCustom = true, shares = shares)
     }
 
@@ -302,7 +303,7 @@ class QuickEntryStore(
         form: QuickForm,
         userId: String,
         text: String,
-    ): QuickForm = form.withSplit(splitOf(form).withInput(userId, text))
+    ): QuickForm = form.withSplit(splitOf(form).withInput(userId, text, amountOf(form), people, current.currency))
 
     fun equalizeShares(form: QuickForm): QuickForm = form.withSplit(splitOf(form).spread(amountOf(form), people, current.currency))
 
@@ -311,10 +312,10 @@ class QuickEntryStore(
         userId: String,
     ): QuickForm = form.withSplit(splitOf(form).withRest(userId, amountOf(form), people, current.currency))
 
-    private fun splitOf(form: QuickForm) = CustomSplitInputs(form.customSplitBy, form.shares, form.shareAmounts, form.sharesEdited)
+    private fun splitOf(form: QuickForm) = CustomSplitInputs(form.customSplitBy, form.shares, form.shareAmounts, form.sharesTypedIn)
 
     private fun QuickForm.withSplit(split: CustomSplitInputs): QuickForm =
-        copy(customSplitBy = split.splitBy, shares = split.percents, shareAmounts = split.amounts, sharesEdited = split.edited)
+        copy(customSplitBy = split.splitBy, shares = split.percents, shareAmounts = split.amounts, sharesTypedIn = split.typedIn)
 
     private fun amountOf(form: QuickForm): Long? = parseAmountText(form.amount, current.currency).minor
 
@@ -348,7 +349,8 @@ class QuickEntryStore(
             saveLabel =
                 amount.minor?.takeIf { it > 0 }?.let { tr("quick_save_amount", "amount" to Money.format(it, current.currency)) }
                     ?: tr("quick_save"),
-            customSplit = if (form.splitCustom) customSplitView(splitOf(form), people, amount.minor, current.currency) else null,
+            customSplit =
+                if (form.splitCustom) customSplitView(splitOf(form), people, amount.minor, current.currency, amountsUnsupported) else null,
         )
     }
 
@@ -397,8 +399,9 @@ class QuickEntryStore(
         } else if (errors.isEmpty() && split.kind == "unchosen") {
             errors["participants"] = tr("quick_split_unchosen")
         }
-        if (errors.isNotEmpty()) {
-            update { it.copy(fieldErrors = errors, error = null) }
+        val unsupported = byAmount && amountsUnsupported
+        if (errors.isNotEmpty() || unsupported) {
+            update { it.copy(fieldErrors = errors, error = if (unsupported) UiError(tr("form_check_fields"), "invalid_request") else null) }
             return
         }
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
@@ -430,7 +433,12 @@ class QuickEntryStore(
                         },
                     shareAmounts =
                         if (byAmount) {
-                            checkShareAmounts(form.shareAmounts, people, amount.minor, currency).items.map {
+                            checkShareAmounts(
+                                splitOf(form).normalized(amount.minor, people, currency).amounts,
+                                people,
+                                amount.minor,
+                                currency,
+                            ).items.map {
                                 CostsCreateRequestShareAmountsItem(it.userId, it.amountMinor)
                             }
                         } else {
@@ -455,13 +463,8 @@ class QuickEntryStore(
         form: QuickForm,
     ) {
         if (sentAmounts && refusedAsUnknown(e, "shareAmounts")) {
-            update {
-                it.copy(
-                    saving = false,
-                    error = UiError(tr("form_check_fields"), e.code),
-                    fieldErrors = e.fields + ("shareAmounts" to tr("cost_share_amounts_unsupported")),
-                )
-            }
+            amountsUnsupported = true
+            update { it.copy(saving = false, error = UiError(tr("form_check_fields"), e.code), fieldErrors = e.fields) }
             return
         }
         val refused = tieFailure(e, sentTie)

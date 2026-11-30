@@ -232,6 +232,11 @@ struct CustomSplitEditor: View {
                 }
             }
             .pickerStyle(.segmented)
+            if let warning = split.warning {
+                Text(warning)
+                    .font(.footnote)
+                    .foregroundStyle(Color.red)
+            }
             ForEach(split.fields, id: \.userId) { field in
                 if split.byAmount {
                     MoneyEntry(label: field.label, text: valueBinding(field), currency: split.currency)

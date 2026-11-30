@@ -155,6 +155,7 @@ fun CustomSplitEditor(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(tr("cost_shares_by"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         SingleChips(split.options, split.splitBy, onSplitBy)
+        split.warning?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         split.fields.forEach { field ->
             if (split.byAmount) {
                 MoneyField(

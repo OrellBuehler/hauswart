@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.feature.costs
 
 import ch.orellbuehler.hauswart.core.Dates
+import ch.orellbuehler.hauswart.feature.costsplit.settle
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
@@ -397,9 +398,74 @@ class QuickEntryStoreTest {
             )
             val byAmount = store.withSplitBy(store.withCustomSplit(form.copy(amount = "10", category = "gifts"), true), "amount")
             store.save(byAmount)
-            val state = store.await { !it.saving && it.fieldErrors.isNotEmpty() }
-            assertEquals(tr("cost_share_amounts_unsupported"), state.splitError)
+            val state = store.await { !it.saving && it.error != null }
             assertEquals(tr("form_check_fields"), state.error?.message)
+            assertNull(state.splitError)
+            assertEquals(tr("cost_share_amounts_unsupported"), store.view(byAmount, false).customSplit?.warning)
+            store.save(byAmount)
+            settle()
+            assertEquals(1, server.requestsTo("POST", "/api/v1/costs").size)
             store.close()
+        }
+
+    @Test
+    fun aPrefillFollowsTheChipsUntilThePersonTypes() =
+        runTest {
+            val (store, form) = open()
+            val on = store.withCustomSplit(form, true)
+            assertEquals(mapOf("u1" to "50", "u2" to "50"), on.shares)
+            val again = store.withCustomSplit(store.toggleParticipant(store.withCustomSplit(on, false), "u2"), true)
+            assertEquals(mapOf("u1" to "100", "u2" to ""), again.shares)
+            val byAmount = store.withSplitBy(again.copy(amount = "12"), "amount")
+            assertEquals(mapOf("u1" to "12.00", "u2" to ""), byAmount.shareAmounts)
+            val reticked = store.withCustomSplit(store.toggleParticipant(store.withCustomSplit(byAmount, false), "u2"), true)
+            assertEquals(
+                listOf("6.00", "6.00"),
+                store
+                    .view(reticked, false)
+                    .customSplit
+                    ?.fields
+                    ?.map { it.value },
+            )
+
+            val typed = store.withShare(on, "u1", "80")
+            assertEquals("80", store.withCustomSplit(store.toggleParticipant(store.withCustomSplit(typed, false), "u2"), true).shares["u1"])
+            store.close()
+        }
+
+    @Test
+    fun aCustomSplitNeverSendsTheTickedPeople() =
+        runTest {
+            val (store, form) = open()
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            val custom = store.withCustomSplit(store.toggleParticipant(form.copy(amount = "10", category = "gifts"), "u2"), true)
+            store.save(custom)
+            store.await { it.savedId != null }
+            val percent = server.requestsTo("POST", "/api/v1/costs").single().json
+            assertEquals("custom", percent.getValue("splitMode").jsonPrimitive.content)
+            assertNull(percent["participantIds"])
+            assertEquals(
+                listOf(10000L),
+                percent.getValue("shares").jsonArray.map {
+                    it.jsonObject
+                        .getValue("shareBps")
+                        .jsonPrimitive.longOrNull
+                },
+            )
+            store.close()
+
+            val (second, secondForm) = open()
+            val byAmount =
+                second.withSplitBy(
+                    second.withCustomSplit(second.toggleParticipant(secondForm.copy(amount = "10", category = "gifts"), "u2"), true),
+                    "amount",
+                )
+            second.save(byAmount)
+            second.await { it.savedId != null }
+            val amount = server.requestsTo("POST", "/api/v1/costs").last().json
+            assertNull(amount["participantIds"])
+            assertNull(amount["shares"])
+            assertEquals(1, amount.getValue("shareAmounts").jsonArray.size)
+            second.close()
         }
 }

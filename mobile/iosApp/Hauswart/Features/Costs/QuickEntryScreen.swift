@@ -17,7 +17,7 @@ struct QuickFields {
     var customSplitBy = "percent"
     var shares: [String: String] = [:]
     var shareAmounts: [String: String] = [:]
-    var sharesEdited = false
+    var sharesTypedIn = ""
 
     init() {}
 
@@ -36,7 +36,7 @@ struct QuickFields {
         customSplitBy = form.customSplitBy
         shares = form.shares
         shareAmounts = form.shareAmounts
-        sharesEdited = form.sharesEdited
+        sharesTypedIn = form.sharesTypedIn
     }
 
     var kotlin: QuickForm {
@@ -55,7 +55,7 @@ struct QuickFields {
             customSplitBy: customSplitBy,
             shares: shares,
             shareAmounts: shareAmounts,
-            sharesEdited: sharesEdited
+            sharesTypedIn: sharesTypedIn
         )
     }
 }

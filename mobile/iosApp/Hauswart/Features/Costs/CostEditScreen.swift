@@ -20,7 +20,7 @@ struct CostFields {
     var shares: [String: String] = [:]
     var customSplitBy = "percent"
     var shareAmounts: [String: String] = [:]
-    var sharesEdited = false
+    var sharesTypedIn = ""
     var countsAsExpense = true
     var countsTouched = false
     var deductible = "unknown"
@@ -46,7 +46,7 @@ struct CostFields {
         shares = form.shares
         customSplitBy = form.customSplitBy
         shareAmounts = form.shareAmounts
-        sharesEdited = form.sharesEdited
+        sharesTypedIn = form.sharesTypedIn
         countsAsExpense = form.countsAsExpense
         countsTouched = form.countsTouched
         deductible = form.deductible
@@ -72,7 +72,7 @@ struct CostFields {
             shares: shares,
             customSplitBy: customSplitBy,
             shareAmounts: shareAmounts,
-            sharesEdited: sharesEdited,
+            sharesTypedIn: sharesTypedIn,
             countsAsExpense: countsAsExpense,
             countsTouched: countsTouched,
             deductible: deductible,

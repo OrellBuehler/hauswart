@@ -47,12 +47,16 @@ fun checkShareAmounts(
 ): CheckedAmounts {
     val items = mutableListOf<ShareAmount>()
     var invalid = false
+    var negative = false
+    var tooLarge = false
     for (person in people) {
         val text = cleanAmount(amounts[person.id].orEmpty())
         if (text.isEmpty()) continue
         val value = Money.parse(text, currency)
         when {
-            value == null || value < 0 || value > MAX_COST_MINOR -> invalid = true
+            value == null -> invalid = true
+            value < 0 -> negative = true
+            value > MAX_COST_MINOR -> tooLarge = true
             value > 0 -> items += ShareAmount(person.id, value)
         }
     }
@@ -61,12 +65,14 @@ fun checkShareAmounts(
     val error =
         when {
             invalid -> tr("cost_amount_invalid", "decimals" to Money.exponent(currency))
+            negative -> tr("cost_share_amounts_negative")
+            tooLarge -> tr("cost_amount_too_large", "max" to Money.format(MAX_COST_MINOR, currency))
             items.isEmpty() -> tr("cost_shares_empty")
             target != null && total != target ->
                 tr("cost_share_amounts_sum", "total" to Money.format(total, currency), "amount" to Money.format(target, currency))
             else -> null
         }
-    return CheckedAmounts(items, total, target, invalid, error)
+    return CheckedAmounts(items, total, target, invalid || negative || tooLarge, error)
 }
 
 fun shareAmountsStatusText(
@@ -87,8 +93,9 @@ fun shareAmountsStatusText(
 }
 
 /**
- * The basis points the server stores next to exact parts (`sharesFromAmounts` of the web app): the largest-remainder
- * split of 10000 by the amounts, people in id order, and every person keeps at least 1, taken from the largest share.
+ * The basis points the server stores next to exact parts, as `sharesFromAmounts` in `src/lib/server/costs/split.ts`
+ * derives them: the largest-remainder split of 10000 by the amounts, people in id order, and every person keeps at least
+ * 1, taken from the largest share.
  */
 fun sharesFromAmounts(items: List<ShareAmount>): List<ShareBps> {
     if (items.isEmpty()) return emptyList()
@@ -130,31 +137,45 @@ internal fun amountSplitPreview(
     }
 }
 
+/**
+ * What the person typed for a custom split. Both ways keep their own texts. [typedIn] is the way the person last typed
+ * into ("" while nothing was typed): its values are theirs and stay as they are; the other way follows them wherever
+ * that books exactly the same parts. Amounts nobody typed are worked out again from the percentages, so they follow a
+ * change of the amount.
+ */
 internal data class CustomSplitInputs(
     val splitBy: String = SPLIT_BY_PERCENT,
     val percents: Map<String, String> = emptyMap(),
     val amounts: Map<String, String> = emptyMap(),
-    val edited: Boolean = false,
+    val typedIn: String = "",
 ) {
     val byAmount: Boolean get() = splitBy == SPLIT_BY_AMOUNT
+}
+
+internal fun CustomSplitInputs.normalized(
+    amountMinor: Long?,
+    people: List<PersonOption>,
+    currency: String,
+): CustomSplitInputs {
+    if (!byAmount || typedIn == SPLIT_BY_AMOUNT) return this
+    return percentsAsAmounts(amountMinor, people, currency)?.let { copy(amounts = it) } ?: this
 }
 
 internal fun CustomSplitInputs.withInput(
     userId: String,
     text: String,
-): CustomSplitInputs =
-    if (byAmount) {
-        copy(amounts = amounts + (userId to text), edited = true)
+    amountMinor: Long?,
+    people: List<PersonOption>,
+    currency: String,
+): CustomSplitInputs {
+    val shown = normalized(amountMinor, people, currency)
+    return if (byAmount) {
+        shown.copy(amounts = shown.amounts + (userId to text), typedIn = SPLIT_BY_AMOUNT)
     } else {
-        copy(percents = percents + (userId to text), edited = true)
+        shown.copy(percents = shown.percents + (userId to text), typedIn = SPLIT_BY_PERCENT)
     }
+}
 
-/**
- * The inputs after switching to [splitBy]. The values of the way left behind are carried across when they add up, the
- * result books exactly the same parts of [amountMinor] (percent to amount always does; amount to percent only when the
- * percentages give back every part to the cent) and the person changed them since the last switch or has typed nothing
- * in the new way yet. Otherwise the new way shows its own inputs as they were.
- */
 internal fun CustomSplitInputs.switchedTo(
     splitBy: String,
     amountMinor: Long?,
@@ -162,20 +183,15 @@ internal fun CustomSplitInputs.switchedTo(
     currency: String,
 ): CustomSplitInputs {
     if (splitBy == this.splitBy || splitBy !in SPLIT_BY_VALUES) return this
-    val switched = copy(splitBy = splitBy, edited = false)
-    val waiting = if (splitBy == SPLIT_BY_AMOUNT) amounts else percents
-    if (!edited && waiting.values.any { it.isNotBlank() }) return switched
-    val target = magnitudeOf(amountMinor) ?: return switched
-    val userIds = people.map { it.id }
+    val switched = normalized(amountMinor, people, currency).copy(splitBy = splitBy)
+    if (typedIn == splitBy) return switched
     if (splitBy == SPLIT_BY_AMOUNT) {
-        val checked = checkCustomShares(percents, people)
-        if (checked.error != null) return switched
-        val parts = amountsFor(target, checked.items).map { (userId, part) -> ShareAmount(userId, part) }
-        return switched.copy(amounts = amountInputsOf(parts, userIds, currency))
+        return switched.percentsAsAmounts(amountMinor, people, currency)?.let { switched.copy(amounts = it) } ?: switched
     }
-    val checked = checkShareAmounts(amounts, people, target, currency)
+    val target = magnitudeOf(amountMinor) ?: return switched
+    val checked = checkShareAmounts(switched.amounts, people, target, currency)
     val exact = if (checked.error == null) exactPercents(checked.items, target) else null
-    return if (exact == null) switched else switched.copy(percents = shareInputsOf(exact, userIds))
+    return if (exact == null) switched else switched.copy(percents = shareInputsOf(exact, people.map { it.id }))
 }
 
 internal fun CustomSplitInputs.spread(
@@ -184,11 +200,11 @@ internal fun CustomSplitInputs.spread(
     currency: String,
 ): CustomSplitInputs {
     val userIds = people.map { it.id }
-    if (!byAmount) return copy(percents = equalShareInputs(userIds), edited = true)
+    if (!byAmount) return copy(percents = equalShareInputs(userIds), typedIn = SPLIT_BY_PERCENT)
     val target = magnitudeOf(amountMinor) ?: return this
     if (userIds.isEmpty()) return this
     val parts = allocate(target, userIds.map { 1L }).mapIndexed { i, part -> ShareAmount(userIds[i], part) }
-    return copy(amounts = amountInputsOf(parts, userIds, currency), edited = true)
+    return copy(amounts = amountInputsOf(parts, userIds, currency), typedIn = SPLIT_BY_AMOUNT)
 }
 
 internal fun CustomSplitInputs.restFor(
@@ -199,9 +215,10 @@ internal fun CustomSplitInputs.restFor(
 ): Long? {
     if (!byAmount) return null
     val target = magnitudeOf(amountMinor) ?: return null
-    val own = cleanAmount(amounts[userId].orEmpty())
+    val shown = normalized(amountMinor, people, currency).amounts
+    val own = cleanAmount(shown[userId].orEmpty())
     if (own.isNotEmpty() && Money.parse(own, currency) != 0L) return null
-    val checked = checkShareAmounts(amounts, people, target, currency)
+    val checked = checkShareAmounts(shown, people, target, currency)
     if (checked.invalid) return null
     return (target - checked.totalMinor).takeIf { it > 0 }
 }
@@ -213,7 +230,8 @@ internal fun CustomSplitInputs.withRest(
     currency: String,
 ): CustomSplitInputs {
     val rest = restFor(userId, amountMinor, people, currency) ?: return this
-    return copy(amounts = amounts + (userId to Money.toInput(rest, currency)), edited = true)
+    val shown = normalized(amountMinor, people, currency)
+    return shown.copy(amounts = shown.amounts + (userId to Money.toInput(rest, currency)), typedIn = SPLIT_BY_AMOUNT)
 }
 
 internal fun customSplitError(
@@ -223,7 +241,9 @@ internal fun customSplitError(
     currency: String,
 ): Pair<String, String>? =
     if (inputs.byAmount) {
-        checkShareAmounts(inputs.amounts, people, amountMinor, currency).error?.let { "shareAmounts" to it }
+        checkShareAmounts(inputs.normalized(amountMinor, people, currency).amounts, people, amountMinor, currency).error?.let {
+            "shareAmounts" to it
+        }
     } else {
         checkCustomShares(inputs.percents, people).error?.let { "shares" to it }
     }
@@ -246,14 +266,17 @@ data class CustomSplitView(
     val spreadLabel: String,
     val canSpread: Boolean,
     val note: String?,
+    val warning: String?,
 )
 
 internal fun customSplitView(
-    inputs: CustomSplitInputs,
+    split: CustomSplitInputs,
     people: List<PersonOption>,
     amountMinor: Long?,
     currency: String,
+    amountsUnsupported: Boolean,
 ): CustomSplitView {
+    val inputs = split.normalized(amountMinor, people, currency)
     val byAmount = inputs.byAmount
     val values = if (byAmount) inputs.amounts else inputs.percents
     val fields =
@@ -289,15 +312,8 @@ internal fun customSplitView(
         ok = ok,
         spreadLabel = tr("cost_shares_equalize"),
         canSpread = !byAmount || magnitudeOf(amountMinor) != null,
-        note =
-            if (!byAmount &&
-                !inputs.edited &&
-                amountsLostInPercent(inputs, people, amountMinor, currency)
-            ) {
-                tr("cost_share_amounts_not_convertible")
-            } else {
-                null
-            },
+        note = if (amountsLostInPercent(inputs, people, amountMinor, currency)) tr("cost_share_amounts_not_convertible") else null,
+        warning = if (byAmount && amountsUnsupported) tr("cost_share_amounts_unsupported") else null,
     )
 }
 
@@ -317,6 +333,18 @@ internal fun refusedAsUnknown(
 
 private fun magnitudeOf(amountMinor: Long?): Long? = amountMinor?.let(::abs)?.takeIf { it > 0 }
 
+private fun CustomSplitInputs.percentsAsAmounts(
+    amountMinor: Long?,
+    people: List<PersonOption>,
+    currency: String,
+): Map<String, String>? {
+    val target = magnitudeOf(amountMinor) ?: return null
+    val checked = checkCustomShares(percents, people)
+    if (checked.error != null) return null
+    val parts = amountsFor(target, checked.items).map { (userId, part) -> ShareAmount(userId, part) }
+    return amountInputsOf(parts, people.map { it.id }, currency)
+}
+
 private fun exactPercents(
     items: List<ShareAmount>,
     target: Long,
@@ -332,6 +360,7 @@ private fun amountsLostInPercent(
     amountMinor: Long?,
     currency: String,
 ): Boolean {
+    if (inputs.byAmount || inputs.typedIn != SPLIT_BY_AMOUNT) return false
     val target = magnitudeOf(amountMinor) ?: return false
     val checked = checkShareAmounts(inputs.amounts, people, target, currency)
     return checked.error == null && exactPercents(checked.items, target) == null
