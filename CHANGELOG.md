@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.5.0
+
+Still early development. **Back up `/data` before you upgrade**; one new database migration runs at start.
+
+### Added
+
+- **Import costs from a spreadsheet.** The costs page has an import next to the CSV export. It reads
+  `.xlsx`, `.xls` and `.csv` files, proposes which column is what, shows every row as it would be booked
+  and books entries and payments together or not at all. Columns per person (a share, what was paid and
+  the share, or the change of the balance) become the split of the entry, so exports of other
+  expense-splitting apps and hauswart's own CSV can be taken over. A file that is imported twice books
+  nothing twice. A file holds at most 5 MB and 5,000 rows.
+- **Split a cost by amounts.** A custom split takes either a percentage or an exact amount per person
+  ("of 1000.00, 333.33 and 666.67"), in the web app and in the mobile apps, where the quick entry offers
+  it too. The amounts are stored as given, so the parts no longer depend on rounding a percentage.
+
+### Changed
+
+- A repeated booking with the same idempotency key is refused when it names another split than the first
+  one, like a repeated booking with another amount or title.
+- A request with a field the server does not know names that field in the error
+  (`details.<part>.unknownKeys`), so an app can tell an older server apart.
+- The spreadsheet reader (SheetJS 0.20.3) ships with the repository under `vendor/`. Uploaded files are
+  read in a separate process with a limit on memory and time.
+
+### Fixed
+
+- A form upload with a very large number of parts could keep the server busy for many seconds. Parts are
+  grouped in linear time now and a request holds at most 32 of them.
+- The percentages shown for a split and the cent that is left over when dividing no longer depend on the
+  language settings of the server.
+
 ## 0.4.0
 
 Still early development. **Back up `/data` before you upgrade**; sixteen new database migrations run at
