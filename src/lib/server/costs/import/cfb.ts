@@ -21,7 +21,7 @@ const broken = (reason: string) =>
 
 /** A directory entry as SheetJS reads it. */
 export interface DirectoryEntry {
-  /** UTF-16 of the first `min(name length, 128)` bytes of the entry with every NUL removed (SheetJS's `__utf16le`). */
+  /** UTF-16 of the first `name length` bytes (at most 64) of the entry with every NUL removed (SheetJS's `__utf16le`). */
   name: string;
   /** 0 unknown (also an entry whose size and start are both negative), 1 storage, 2 stream, 5 root. */
   type: number;
@@ -186,7 +186,9 @@ export function checkLinks(entries: readonly DirectoryEntry[]): string[] {
  * loop needed); it follows the chain of every large stream that starts in the middle of another without noticing a loop
  * (`get_sector_list`), which grows its arrays until memory runs out; and it recurses along the DIFAT chain as often as the
  * header says. A legitimate file walks each sector once. So the same walks run here with a budget of a few times the
- * sector count, and a file that needs more, or loops, is refused as unreadable.
+ * sector count, and a file that needs more, or loops, is refused as unreadable. While it reads the directory SheetJS
+ * also reads every entry's name as long as the entry says and copies every entry's content: a name length past the 64
+ * bytes of the name field, and entries whose contents together read more than the file holds, are refused too.
  */
 export function checkCfb(bytes: Uint8Array): { paths: string[] } {
   if (bytes.length < 512) throw broken("too short");
@@ -274,14 +276,23 @@ export function checkCfb(bytes: Uint8Array): { paths: string[] } {
     heads.set(start, [...seen]);
   };
 
+  // What the entries' contents read, from the mini stream and from the sectors: SheetJS copies each entry's content as it
+  // reads the directory, so entries that read the same bytes again (40'000 entries of the same 4 KB: 450 MiB; of the same
+  // 8 KB chain: 3.4 GB) cost far more than the file. A legitimate file's streams do not overlap, so they read at most the
+  // file's size together.
+  let contentLeft = bytes.length;
   const entries: DirectoryEntry[] = [];
   for (const s of heads.get(dirStart) ?? []) {
     const sector = sectors[s];
     if (!sector) continue;
     for (let at = 0; at + 128 <= sector.length; at += 128) {
+      // The name field holds 64 bytes; SheetJS reads as many bytes as the length says, one character at a time, for every
+      // entry, used or not (65'535 for each of 40'000 entries: past the time limit).
+      const nameLength = u16(sector, at + 64);
+      if (nameLength > 64) throw broken("a directory entry name is too long");
       // SheetJS: `__utf16le(blob, 0, namelen)` on the 128-byte entry: whole UTF-16 units up to the byte count rounded
       // up (a length of 17 reads 9), every NUL removed. The path builder uses this name even for an entry it empties.
-      const units = Math.ceil(Math.min(128, u16(sector, at + 64)) / 2);
+      const units = Math.ceil(nameLength / 2);
       let name = "";
       for (let c = 0; c < units; c++) {
         const code = u16(sector, at + c * 2);
@@ -291,7 +302,17 @@ export function checkCfb(bytes: Uint8Array): { paths: string[] } {
       const size = i32(sector, at + 120);
       const empty = size < 0 && start < 0;
       const type = empty ? 0 : sector[at + 66]!;
-      if (type !== 5 && size >= MINI_CUTOFF) streamChain(start);
+      if (type !== 5 && size >= MINI_CUTOFF) {
+        streamChain(start);
+        // SheetJS slices the chain to the size: a stream reads its size, at most its chain.
+        contentLeft -= Math.min(size, (heads.get(start)?.length ?? 0) * ssz);
+      } else if (type !== 5 && size > 0) {
+        // `get_mfat_entry`: a 64-byte mini sector per step while size is left, at most ceil(size / 64) of them.
+        contentLeft -= Math.ceil(size / 64) * 64;
+      }
+      if (contentLeft < 0) {
+        throw broken("streams read more than the file holds");
+      }
       entries.push({
         name,
         type,

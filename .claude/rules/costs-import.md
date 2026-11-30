@@ -198,7 +198,9 @@ silently); `rowOverrides` `payment` turns it into one. A payment row that does n
   before with a scan per row), members by a name index built once, and the duplicate check reads only the sheet's own days and the six
   columns it compares (1000 rows against 90'000 entries with 3000-character notes in their span: 40 ms and no heap to speak of, 524 ms and
   360 MiB before). **Residual risk**: a booking at the caps holds the main thread for 1-2 s, and so does every one of up to 20 previews a
-  minute per person at the caps; the figures do not grow with the number of books or the size of the ledger. Entries keep `source` `manual` (adding an
+  minute per person at the caps (20 bookings a minute: the main thread busy 30-60 % of the time); the figures do not grow with the number
+  of books or the size of the ledger, but every booking may add up to 15'000 entries to it, and other endpoints read the whole ledger (all
+  residual risks of the import are listed under "The parser process" in `costs-import-parser.md`). Entries keep `source` `manual` (adding an
   enum value would break released apps), get no review flag, and link a waiting finance offer like any `POST /costs`. Other currencies
   are booked as they are (no conversion); `counts.otherCurrency` says how many rows the balances and totals leave out.
 - **The answer** (`costImportResultSchema`): `rows` are the data rows of `preview` (`offset`, `limit` default 100, at most 500; footers are listed

@@ -450,7 +450,7 @@ describe("the rebuilt worksheet: nothing of the upload's markup reaches SheetJS"
 
   it("keeps one value right of the 64 columns per row, so the row is still refused, and SheetJS never builds wide rows", () => {
     const wide = worksheet(
-      `<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="XFD1" t="inlineStr"><is><t> </t></is></c></row><row r="2"><c r="A2"><v>2</v></c><c r="CV2" t="inlineStr"><is><t></t></is></c><c r="XFD2"><v>7</v></c><c r="XFC2"><v>8</v></c></row></sheetData>`,
+      `<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="XFD1" t="inlineStr"><is><t> </t></is></c></row><row r="2"><c r="A2"><v>2</v></c><c r="CV2" t="inlineStr"><is><t></t></is></c><c r="XFC2"><v>7</v></c><c r="XFD2"><v>8</v></c></row></sheetData>`,
     );
     expect(refusal(() => readXlsx(one(wide)))).toMatchObject({
       code: "too_many_columns",
@@ -554,12 +554,20 @@ describe("the rebuilt worksheet: nothing of the upload's markup reaches SheetJS"
     ]);
   });
 
-  it("refuses two cells in one place, a row counted past the last one, and a cell counted past column XFD", () => {
+  it("refuses rows and cells out of order (two cells in one place among them), a row counted past the last one, and a cell counted past column XFD", () => {
     for (const body of [
       `<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="A1"><v>2</v></c></row></sheetData>`,
       `<sheetData><row r="1"><c r="B1"><v>1</v></c></row><row r="2"><c r="B1"><v>2</v></c></row></sheetData>`,
       `<sheetData><row r="1048576"><c><v>1</v></c></row><row><c><v>2</v></c></row></sheetData>`,
       `<sheetData><row r="1"><c r="XFD1"><v>1</v></c><c><v>2</v></c></row></sheetData>`,
+      // Out of order, with or without values: Excel and LibreOffice write rows and cells in ascending order.
+      `<sheetData><row r="2"><c r="A2"><v>1</v></c></row><row r="1"><c r="A1"><v>2</v></c></row></sheetData>`,
+      `<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="1"/></sheetData>`,
+      `<sheetData><row r="3"/><row r="2"/></sheetData>`,
+      `<sheetData><row r="1"><c r="B1"><v>1</v></c><c r="A1"><v>2</v></c></row></sheetData>`,
+      `<sheetData><row r="1"><c r="B1"/><c r="A1"/></row></sheetData>`,
+      `<sheetData><row r="1"><c/><c/><c r="B1"/></row></sheetData>`,
+      `<sheetData><row r="2"><c r="A2"/></row><row r="3"><c r="A1"/></row></sheetData>`,
     ]) {
       expect([
         body,

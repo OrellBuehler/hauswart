@@ -24,14 +24,17 @@ how an upload is read, in a process of its own, without SheetJS ever seeing the 
   (`process.execPath --smol --no-env-file`, in the working directory `/`; `./parser.child.ts` in a checkout and in tests,
   `build/server/cost-import.parser.js` in the build, bundled by `scripts/build-import-parser.ts`; the runner looks for
   `../cost-import.parser.js` and `./cost-import.parser.js` next to its chunk). Its environment is `PATH`, `BUN_JSC_forceRAMSize` and its own
-  budget (`PARSER_RSS_BYTES`, `PARSER_TIMEOUT_MS`) and nothing else: Bun loads a `.env` and a `bunfig.toml` from the working directory even when
+  budget (`PARSER_RSS_BYTES`, `PARSER_TIMEOUT_MS`), plus what the shell exports by itself (`PWD=/`; bash and busybox ash also `SHLVL`), and
+  nothing else: Bun loads a `.env` and a `bunfig.toml` from the working directory even when
   `env` is given, so wherever the server runs next to a `.env` holding `HAUSWART_SECRET_KEY` the parser had it; `--no-env-file` and `/` keep it
   out (`runner.test.ts` puts a canary in a `.env` and reads the parser's environment). The file goes in on stdin (a length-prefixed JSON
   header `{sheet, bytes}`, then the file; input that ends before `bytes` did, because the server is gone, ends the parser with exit 3 and
   no output), the sheet comes back on stdout as JSON with a table of distinct strings (`grid.ts` `encodeParsed`), at most 24 MiB (the
   largest legitimate workbook answers 9.8 MB; more is `too_large` `memory`), and the answer is checked with a Zod schema
-  (`parserAnswerSchema`, 80 ms for 320'000 cells) before the server uses it: anything else is `unreadable`, logged as garbled. **Three
-  bounds, the hard ones needing nothing of the server**:
+  (`parserAnswerSchema`) before the server uses it: anything else is `unreadable`, logged as garbled. That check runs on the server's main
+  thread: the largest workbook's answer (320'000 cells, 10 MB) takes 100-120 ms to decode, `JSON.parse`, check and turn into rows (the schema
+  70-85 ms of it); an answer at the caps, 6000 rows of 64 distinct texts (a 3.3 MB CSV, a 7.4 MB answer), 270-290 ms (the schema 190-205 ms;
+  the fourth review measured about 165 ms at the caps). **Three bounds, the hard ones needing nothing of the server**:
   1. **The kernel's**: a shell sets them and `exec`s Bun (`parserCommand`): CPU time (SIGXCPU at 10 s, SIGKILL at 12 s), data segment 3 GiB,
      core dumps off (`ulimit -c 0`: Docker's default core size is unlimited and an abort at the data limit would write the upload to disk).
      Each is what is wanted or the hard limit the server inherited, whichever is lower, so a server started under tighter limits still
@@ -55,10 +58,18 @@ how an upload is read, in a process of its own, without SheetJS ever seeing the 
      most 4 waiting, one per person (`owner`), `busy` beyond; a missing parser script is `busy` too and logged. Starting the parser costs
      50-80 ms with the bundle (130-170 ms with the TypeScript entry in development), so CSV goes through it too. **Measured** (this machine,
      Bun 1.4.2, peak from `/usr/bin/time`): the largest workbook the caps allow (5000 x 64, 18 MiB of XML, 95k long distinct shared strings)
-     1.66-1.69 s and 420-422 MiB of the 512; the hostile files of the three reviews are refused or read in 70-970 ms at 56-134 MiB. The third
-     review measured every hostile input it tried ending within about 5 s and 575 MiB at worst, also with the server blocked or killed: that
-     is the bound, the figures above are what the checks in front of SheetJS make of today's files. **Residual risk**: one member can keep
-     the single parse slot busy within the rate limit (20 files a minute, each up to 5 s), so others get `busy` meanwhile.
+     1.66-1.69 s and 420-422 MiB of the 512; the hostile files of the four reviews (`hostile.test.ts`, two runs each) are refused in 65-300 ms
+     at 38-110 MiB (most in 65-100 ms below 65 MiB; three million empty shared strings 290-300 ms at 97-109 MiB) or read in 80-990 ms at
+     52-170 MiB (4.2 million empty cells 850-890 ms at 115-130 MiB; formula strings of ampersands, the heaviest, 950-990 ms at 128-170 MiB,
+     the peak depending on when the collector runs); a compound file built to make `XLSX.CFB.read` walk
+     as much as `checkCfb` allows peaks at 440 MiB (see "xls"). The third review measured every hostile input it tried ending within about 5 s
+     and 575 MiB at worst, also with the server blocked or killed: that is the bound, the figures above are what the checks in front of
+     SheetJS make of today's files. **Residual risks**: one member can keep the single parse slot busy within the rate limit (20 files a
+     minute, each up to 5 s), so others get `busy` meanwhile, and five members (one parse running, four waiting, one each) make every other
+     person's import `busy`; one member booking at the caps 20 times a minute keeps the server's main thread busy 30-60 % of the time (a
+     booking holds it 1-2 s, see "Duplicates, idempotency and booking" in `costs-import.md`); and imports grow the ledger fast (up to the
+     entry cap, 15'000, per booking), which the import itself no longer scales with but other endpoints (lists, summaries, balances, the CSV)
+     may.
 - **What is read** is decided by the bytes, never the name (`container.ts` `sniff`): `50 4B 03 04` an xlsx archive, `D0 CF 11 E0 A1 B1 1A E1`
   a legacy workbook (compound file), anything else text read as CSV by our own reader. At most 5 MiB (`COST_IMPORT_MAX_FILE_BYTES`; the
   request body may be 5 MiB + 576 KiB for the options). SheetJS never sees text, so its HTML, XML, RTF, SYLK and CSV guessers never run.
@@ -87,13 +98,16 @@ how an upload is read, in a process of its own, without SheetJS ever seeing the 
   worksheet as a fixed `<worksheet><sheetData>` with only `<row r>` and `<c r s t>` and the value we escaped (text: `&`, `<`, `>`; quotes only in
   attribute values, escaping them made a part of quotes six times larger); `r` computed the way SheetJS does (a cell without one follows
   the one before, a row without one the row before); `unreadable`: a row number past 1,048,576 (also one reached by counting), a cell
-  reference that is malformed or past column XFD (also by counting), **two cells in one place** (Excel shows one; which a reader keeps is not
-  for us to guess); `s` only when it names a cell format; shared, inline and formula strings, booleans, errors; **numbers in their canonical
+  reference that is malformed or past column XFD (also by counting), **rows or cells out of order**: row numbers must rise and so must cell
+  positions (row, then column) through the sheet, as Excel, LibreOffice, SheetJS and the other libraries we know write them (Excel reports
+  cells out of order as damaged content and repairs the sheet, which is why writers sort them). That refuses **two cells in one place** (Excel shows one; which a reader keeps is not for us to guess)
+  without remembering any position: the set of positions it used to keep held 4.2 million empty `<c/>` of a 20 KB file, 420-440 MiB; `s`
+  only when it names a cell format; shared, inline and formula strings, booleans, errors; **numbers in their canonical
   form** (an `xsd:double` without INF and NaN, written as JavaScript prints it: `12abc`, which SheetJS's `parseFloat` read as 12, is an error
   cell); a shared string index only as plain digits naming a string (else an error cell, not SheetJS's TypeError); an ISO date cell,
   `t="d"`, becomes the calendar date as written, so `+02:00` never moves it to another day; cells right of the first 64 columns are reduced
   to the first one per row that holds a value, placed in column 65, so the row is still refused while no row is thousands of cells wide;
-  **hidden rows** (`hidden="1"`, by hand or by a filter) are listed per sheet and come back as `GridRow.hidden`, read with the warning
+  **hidden rows** (`hidden="1"`, by hand or by a filter) that hold a cell are listed per sheet and come back as `GridRow.hidden`, read with the warning
   `hidden_row` (a legacy workbook does not say: SheetJS reads row flags only with `cellStyles`, which is off). Everything else in a worksheet
   (hyperlinks, merges, validations, filters; a second `sheetData` is refused) is never even read. The shared strings as plain texts (a first
   child `t` is the text, else the `t` of every run outside phonetic runs, as SheetJS reads them; at most 100'000 elements, `strings`: a
@@ -110,21 +124,31 @@ how an upload is read, in a process of its own, without SheetJS ever seeing the 
   DIFAT chain as often as the header says, and builds the entries' paths (`build_full_paths`) by following parent links without a cycle
   check, treating every link of 0 as entry 0 (3.5 KB, 543 MB in 0.84 s), with paths quadratic in a deep chain. `checkCfb` runs the same sector
   walks first with a budget of 4 x sectors + 64 steps and a visited set; reads every directory entry the way SheetJS does (the name from
-  `ceil(min(length, 128) / 2)` UTF-16 units with every NUL removed, kept for the path even where SheetJS empties the entry); then `checkLinks`
+  `ceil(length / 2)` UTF-16 units with every NUL removed, kept for the path even where SheetJS empties the entry) and refuses a **name length
+  past the 64 bytes of the name field** (SheetJS reads as many bytes as the length says, one character at a time, for every entry, used or
+  not: 40'599 entries claiming 65'535 bytes ran past 25 s) and **entries whose contents together read more than the file holds** (SheetJS
+  copies every entry's content while it reads the directory, a stream in the sectors its size but at most its chain, one in the mini stream
+  `ceil(size / 64)` mini sectors; 40'000 entries reading the same 4 KB of the mini stream took 450 MiB, the same 8 KB chain 3.4 GB; a
+  legitimate file's streams do not overlap); then `checkLinks`
   requires one root entry, the first, **without siblings**, runs **SheetJS's `build_full_paths` step for step** (`fullPaths`, with its
   quirks) within `8 x entries + 64` steps and `256 x entries + 4096` characters of paths, and checks the tree besides (`checkTree`).
   `cfb.test.ts` checks every directory of three entries and 300'000 trees of four to nine entries with links changed at random against a
-  copy of SheetJS's code (everything accepted finishes there with the same paths), and 3000 directories with odd name lengths, lengths
-  past the name field, slashes, NULs and emptied entries against `XLSX.CFB.read` (the same full paths). Once checked, `XLSX.CFB.read` opens the
-  file safely, and **SheetJS's own `CFB.find`** picks the stream its xls reader would read (`/Workbook`, else `/Book`): that one stream, if it is a
+  copy of SheetJS's code (everything accepted finishes there with the same paths), and 3000 directories with odd name lengths, slashes,
+  NULs and emptied entries against `XLSX.CFB.read` (the same full paths; every one with a name length past 64 refused). **What these checks
+  add**: `XLSX.CFB.read`'s work is linear in the file (every walk within the budget, 32 characters a name, contents at most the file's
+  size, paths within theirs), not that it is cheap: SheetJS holds every chain it walks as an array of numbers, 8 bytes and more for each byte
+  of the file, so a plain 5 MiB compound file costs the parser 234 MiB and one whose chains run into one another as far as the walk budget
+  allows 440 MiB of the 512 (0.45 s, then `unreadable`). What bounds its memory is the parser's own limits, as for everything SheetJS
+  does; the checks keep it linear. Then **SheetJS's own `CFB.find`** picks the stream its xls reader would read (`/Workbook`, else `/Book`): that one stream, if it is a
   stream with content (else `unreadable`; none is `unsupported_type`), goes alone into a new compound file (`CFB.utils.cfb_new`, `cfb_add`,
   `CFB.write`) for `XLSX.read`. So no other stream, no property set (`SummaryInformation` with a property count of 0xFFFFFFFF made SheetJS
   allocate fastest of all), no `CompObj` and no name that leads SheetJS to another reader (`PerfectOffice_MAIN`, `NativeContent_MAIN`, `MN0`:
   Quattro Pro, Works) reaches it, and which stream is read is SheetJS's lookup, not a second reading of the names (two files of the third
   review reached the Quattro Pro reader through odd name lengths and slash names). `EncryptionInfo`/`EncryptedPackage` (a password protected
   xlsx) and `/encryption` are `encrypted`; SheetJS's own "password-protected" errors (a BIFF FILEPASS record) also become `encrypted`. BIFF
-  hyperlinks only touch cells that exist and merges stay ranges, so the worksheet records need no rewriting; what SheetJS allocates for an
-  xls is bounded by its 5 MiB and the parser's bounds (an xls of 1.15 million unknown records: 0.33 s, 277 MiB).
+  hyperlinks only touch cells that exist and merges stay ranges, so the worksheet records need no rewriting. What SheetJS's xls reader
+  allocates from that stream (at most 5 MiB) is bounded by the parser's limits alone, not by any check of ours (an xls of 1.15 million
+  unknown records: 0.33 s, 277 MiB).
 - **SheetJS options** (`workbook.ts`): `dense`, `nodim` (a declared `A1:XFD1048576` costs nothing), `cellFormula: false` (formulas are never
   evaluated or even read, shared and array formula ranges included; the cached value is read), `cellNF: true` (only to tell date and
   percent formats), `cellDates: false` (dates stay serials; SheetJS would convert through the server's zone and ignore the 1904 flag), no

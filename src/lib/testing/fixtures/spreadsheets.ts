@@ -300,6 +300,10 @@ export function compoundFile(opts: {
     links?: [number, number, number];
   }[];
   difat?: { start: number; count: number; self: boolean };
+  /** The MiniFAT's first sector and its number of sectors (by default there is none). */
+  miniFat?: { start: number; count: number };
+  /** Bytes written at the start of a sector: a MiniFAT, a mini stream, a stream's contents. */
+  data?: Record<number, Uint8Array>;
 }): Uint8Array {
   const ssz = 512;
   const fatSectors = Math.ceil(opts.count / 128);
@@ -313,8 +317,8 @@ export function compoundFile(opts: {
   setU32(bytes, 0x2c, fatSectors);
   setU32(bytes, 0x30, opts.dirStart);
   setU32(bytes, 0x38, 4096);
-  setU32(bytes, 0x3c, 0xfffffffe);
-  setU32(bytes, 0x40, 0);
+  setU32(bytes, 0x3c, opts.miniFat ? opts.miniFat.start : 0xfffffffe);
+  setU32(bytes, 0x40, opts.miniFat ? opts.miniFat.count : 0);
   setU32(bytes, 0x44, opts.difat ? opts.difat.start : 0xfffffffe);
   setU32(bytes, 0x48, opts.difat ? opts.difat.count : 0);
   for (let i = 0; i < 109; i++) {
@@ -329,6 +333,9 @@ export function compoundFile(opts: {
     const at = sector(opts.difat.start);
     for (let k = 0; k < 127; k++) setU32(bytes, at + k * 4, 0xffffffff);
     setU32(bytes, at + 508, opts.difat.self ? opts.difat.start : 0xfffffffe);
+  }
+  for (const [at, data] of Object.entries(opts.data ?? {})) {
+    bytes.set(data, sector(Number(at)));
   }
   opts.entries.forEach((e, i) => {
     const at = sector(opts.dirStart) + i * 128;
@@ -348,4 +355,81 @@ export function compoundFile(opts: {
     setU32(bytes, at + 120, e.size);
   });
   return bytes;
+}
+
+/**
+ * A compound file of a root and `streams` streams in one chain of siblings, each `size` bytes long and all reading the
+ * same bytes: the first `size` of a 4 KB mini stream when `size` is below 4096, else one chain of sectors. With many
+ * streams that is the fourth review's file that made SheetJS copy the same 4 KB 40'000 times; `nameLength` (the
+ * name field holds 64 bytes) the one that made it read 32'767 characters for every name.
+ */
+export function compoundFileOfStreams(opts: {
+  streams: number;
+  size: number;
+  nameLength?: number;
+}): Uint8Array {
+  const END = 0xfffffffe;
+  const mini = opts.size > 0 && opts.size < 4096;
+  const miniSectors = mini ? 8 : 0;
+  const chainSectors = opts.size >= 4096 ? Math.ceil(opts.size / 512) : 0;
+  const dirSectors = Math.ceil((opts.streams + 1) / 4);
+  const rest = (mini ? 1 : 0) + miniSectors + chainSectors + dirSectors;
+  let fatSectors = 1;
+  while (Math.ceil((fatSectors + rest) / 128) > fatSectors) fatSectors++;
+  // The FAT, then the MiniFAT and the mini stream, then the shared chain, then the directory.
+  const miniFat = fatSectors;
+  const miniStream = miniFat + (mini ? 1 : 0);
+  const chain = miniStream + miniSectors;
+  const dirStart = chain + chainSectors;
+  const fat: Record<number, number> = {};
+  const link = (from: number, length: number) => {
+    for (let i = 0; i < length; i++) {
+      fat[from + i] = i + 1 < length ? from + i + 1 : END;
+    }
+  };
+  const data: Record<number, Uint8Array> = {};
+  if (mini) {
+    link(miniFat, 1);
+    link(miniStream, miniSectors);
+    const table = new Uint8Array(512).fill(0xff);
+    for (let i = 0; i < 64; i++) {
+      setU32(table, i * 4, i < 63 ? i + 1 : END);
+    }
+    data[miniFat] = table;
+    data[miniStream] = new Uint8Array(4096).fill(0x41);
+  }
+  link(chain, chainSectors);
+  if (chainSectors > 0) {
+    data[chain] = new Uint8Array(chainSectors * 512).fill(0x42);
+  }
+  link(dirStart, dirSectors);
+  return compoundFile({
+    count: fatSectors + rest,
+    fat,
+    dirStart,
+    ...(mini ? { miniFat: { start: miniFat, count: 1 } } : {}),
+    data,
+    entries: [
+      {
+        name: "Root Entry",
+        type: 5,
+        start: mini ? miniStream : END,
+        size: mini ? 4096 : 0,
+      },
+      ...Array.from({ length: opts.streams }, (_, k) => ({
+        name: `S${k + 1}`,
+        type: 2,
+        start: mini ? 0 : opts.size >= 4096 ? chain : END,
+        size: opts.size,
+        ...(opts.nameLength === undefined
+          ? {}
+          : { nameLength: opts.nameLength }),
+        links: [-1, k + 1 < opts.streams ? k + 2 : -1, -1] as [
+          number,
+          number,
+          number,
+        ],
+      })),
+    ],
+  });
 }

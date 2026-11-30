@@ -411,8 +411,11 @@ function cellXml(
  * the importer still refuses the row (`too_many_columns`) while SheetJS never builds a row thousands of cells wide.
  * Everything outside `sheetData` (hyperlinks, merges, validations, ...) is never read. Refused: a second `sheetData`, a
  * row number past 1,048,576 (also one reached by counting rows without a number), a cell reference that is malformed or
- * past column XFD, and two cells with the same reference (Excel shows one of them; which one a reader keeps is not
- * something to guess). Rows hidden in the workbook (by hand or by a filter) are listed in `hiddenRows`.
+ * past column XFD, and rows or cells out of order: row numbers must rise, and so must cell positions (row, then column)
+ * through the sheet, as Excel and LibreOffice write them. That also refuses two cells with the same reference (Excel
+ * shows one of them; which one a reader keeps is not something to guess) without remembering a single position, so
+ * millions of empty cells cost no memory. Rows hidden in the workbook (by hand or by a filter) that hold a cell written
+ * here are listed in `hiddenRows`.
  */
 export function rewriteSheet(
   xml: string,
@@ -426,10 +429,11 @@ export function rewriteSheet(
   const reader = rootOf(xml, "worksheet");
   const out: string[] = [];
   const hiddenRows: number[] = [];
-  const seen = new Set<number>();
   let cells = 0;
   let sheetData = 0;
   let rowNumber = 0;
+  /** The position of the last cell read, row by column: the next one must lie after it. */
+  let lastPosition = -1;
   eachChild(reader, (local) => {
     if (local !== "sheetData") return;
     if (++sheetData > 1) throw unreadable("two sheetData elements");
@@ -438,11 +442,11 @@ export function rewriteSheet(
       const r = reader.attribute("r");
       if (r === undefined) rowNumber++;
       else if (!/^[1-9][0-9]{0,6}$/.test(r)) throw unreadable("a row number");
+      else if (Number(r) <= rowNumber) throw unreadable("rows out of order");
       else rowNumber = Number(r);
       if (rowNumber > MAX_ROW) throw unreadable("a row number");
       const row = rowNumber;
       const hidden = reader.attribute("hidden");
-      if (hidden === "1" || hidden === "true") hiddenRows.push(row);
       let column = -1;
       let beyond = false;
       const emitted: string[] = [];
@@ -459,8 +463,8 @@ export function rewriteSheet(
         }
         if (column >= MAX_COLUMN) throw unreadable("a cell reference");
         const position = cellRow * MAX_COLUMN + column;
-        if (seen.has(position)) throw unreadable("two cells in one place");
-        seen.add(position);
+        if (position <= lastPosition) throw unreadable("cells out of order");
+        lastPosition = position;
         const style = reader.attribute("s");
         const pieces: CellPieces = {
           t: reader.attribute("t"),
@@ -499,6 +503,7 @@ export function rewriteSheet(
         emitted.push(context.budget.spend(written.xml));
       });
       if (emitted.length > 0) {
+        if (hidden === "1" || hidden === "true") hiddenRows.push(row);
         out.push(
           context.budget.spend(`<row r="${row}">`),
           ...emitted,

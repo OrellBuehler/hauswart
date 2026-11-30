@@ -1,6 +1,9 @@
 import * as XLSX from "xlsx";
 import { describe, expect, it } from "vitest";
-import { compoundFile } from "#lib/testing/fixtures/spreadsheets.ts";
+import {
+  compoundFile,
+  compoundFileOfStreams,
+} from "#lib/testing/fixtures/spreadsheets.ts";
 import { checkCfb, checkLinks, type DirectoryEntry } from "./cfb";
 import { CostImportError } from "./errors";
 
@@ -211,7 +214,7 @@ describe("compound file directories", () => {
     expect(refusals).toBeGreaterThan(50_000);
   });
 
-  it("reads every entry's name as SheetJS does: odd lengths, lengths past the name field, slashes, NULs, emptied entries", () => {
+  it("reads every entry's name as SheetJS does: odd lengths, slashes, NULs, emptied entries; refuses lengths past the name field", () => {
     const next = random(424242);
     const END = 0xfffffffe;
     const ALPHABET = [
@@ -265,6 +268,8 @@ describe("compound file directories", () => {
         if (!(err instanceof CostImportError)) throw err;
         continue;
       }
+      // A name length past the 64 bytes of the name field is refused, whatever else the directory holds.
+      expect(entries.every((e) => e.nameLength <= 64)).toBe(true);
       const theirs = (
         XLSX.CFB.read(bytes, { type: "array" } as never) as {
           FullPaths: string[];
@@ -327,6 +332,69 @@ describe("compound file directories", () => {
       "E4/",
       "E5/",
     ]);
+  });
+
+  it("refuses a name length past the 64 bytes of the name field: SheetJS reads that many bytes of every entry", () => {
+    const refused = (bytes: Uint8Array) => {
+      try {
+        checkCfb(bytes);
+        return false;
+      } catch (err) {
+        if (err instanceof CostImportError && err.code === "unreadable")
+          return true;
+        throw err;
+      }
+    };
+    expect(
+      refused(compoundFileOfStreams({ streams: 1, size: 0, nameLength: 64 })),
+    ).toBe(false);
+    expect(
+      refused(compoundFileOfStreams({ streams: 1, size: 0, nameLength: 66 })),
+    ).toBe(true);
+    // An entry that is not used must say 0 too: SheetJS reads the name of every slot, used or not.
+    const unused = compoundFileOfStreams({ streams: 1, size: 0 });
+    unused[512 * (1 + 1) + 2 * 128 + 64] = 0xff;
+    expect(refused(unused)).toBe(true);
+    // The review's 5 MiB file: SheetJS read 32'767 characters for each of 40'599 entries (past 25 s).
+    const long = compoundFileOfStreams({
+      streams: 40_599,
+      size: 0,
+      nameLength: 0xffff,
+    });
+    expect(long.length).toBeLessThanOrEqual(5 * 1024 * 1024);
+    expect(refused(long)).toBe(true);
+  });
+
+  it("refuses entries whose contents add up to more than the file: streams that read the same bytes again", () => {
+    const refused = (bytes: Uint8Array) => {
+      try {
+        checkCfb(bytes);
+        return false;
+      } catch (err) {
+        if (err instanceof CostImportError && err.code === "unreadable")
+          return true;
+        throw err;
+      }
+    };
+    // One stream in the mini stream, one in a chain of its own: what writers write, and SheetJS reads them.
+    for (const size of [4095, 8192]) {
+      const one = compoundFileOfStreams({ streams: 1, size });
+      expect(refused(one)).toBe(false);
+      const read = XLSX.CFB.read(one, { type: "array" } as never) as {
+        FileIndex: { content?: ArrayLike<number> }[];
+      };
+      expect(read.FileIndex[1]!.content?.length).toBe(size);
+    }
+    // 40'000 entries reading the same 4 KB of the mini stream (SheetJS: 450 MiB), the same 8 KB chain (3.4 GB).
+    for (const size of [4095, 8192]) {
+      const many = compoundFileOfStreams({ streams: 40_000, size });
+      expect(many.length).toBeLessThanOrEqual(5 * 1024 * 1024);
+      expect([size, refused(many)]).toEqual([size, true]);
+    }
+    // Two streams reading the same 4 KB of a 6 KB file: more than the file holds.
+    expect(refused(compoundFileOfStreams({ streams: 2, size: 4095 }))).toBe(
+      true,
+    );
   });
 
   it("refuses a deep chain of entries, whose paths SheetJS would build in quadratic time and memory", () => {

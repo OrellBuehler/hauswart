@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   SHEET_NS,
   compoundFile,
+  compoundFileOfStreams,
   handmadeXlsx,
   partsOf,
   propertySetClaiming,
@@ -21,8 +22,12 @@ import { parseIsolated, type ParseStats } from "./runner";
  */
 
 const MiB = 1024 * 1024;
-/** What a refused or defused hostile file may cost the parser at most (a bare parser takes 40-50 MiB). */
-const HOSTILE_BUDGET_KB = (160 * MiB) / 1024;
+/**
+ * What a refused or defused hostile file may cost the parser at most, under half its 512 MiB budget. A bare parser takes
+ * 40-50 MiB; the heaviest file read (formula strings of ampersands) peaks anywhere from 128 to 170 MiB depending on
+ * when the collector runs, so a threshold of 160 MiB failed now and then.
+ */
+const HOSTILE_BUDGET_KB = (224 * MiB) / 1024;
 const measured = existsSync("/proc/self/status");
 
 async function parse(bytes: Uint8Array) {
@@ -221,7 +226,44 @@ const REVIEW_THREE = {
     ),
 } as const;
 
+/** The files of the fourth review: memory or time that grew with what the checks let through. */
+const REVIEW_FOUR = {
+  "4.2 million empty cells (the duplicate check remembered each)": {
+    build: () =>
+      sheetOf(
+        `<sheetData>${ROWS}${`<row>${"<c/>".repeat(16_384)}</row>`.repeat(255)}</sheetData>`,
+      ),
+    code: "ok",
+  },
+  "40'599 directory entries whose names claim 65'535 bytes": {
+    build: () =>
+      compoundFileOfStreams({ streams: 40_599, size: 0, nameLength: 0xffff }),
+    code: "unreadable",
+  },
+  "40'000 streams that all read the same 4 KB of the mini stream": {
+    build: () => compoundFileOfStreams({ streams: 40_000, size: 4095 }),
+    code: "unreadable",
+  },
+  "40'000 large streams that all read the same chain of sectors": {
+    build: () => compoundFileOfStreams({ streams: 40_000, size: 8192 }),
+    code: "unreadable",
+  },
+} as const;
+
 describe("hostile files through the parser process", () => {
+  it.each(Object.entries(REVIEW_FOUR))(
+    "the fourth review's %s: an answer far below the memory budget",
+    async (_name, { build, code }) => {
+      const bytes = build();
+      expect(bytes.length).toBeLessThanOrEqual(IMPORT_LIMITS.fileBytes);
+      const result = await parse(bytes);
+      expect(result.code).toBe(code);
+      if (code === "ok") expect(result.file?.rows).toHaveLength(2);
+      cheap(result.stats);
+    },
+    30_000,
+  );
+
   it.each(Object.entries(REVIEW_THREE))(
     "the third review's %s: no reader but SheetJS's workbook reader, on that stream alone",
     async (_name, build) => {

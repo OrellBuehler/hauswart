@@ -4,7 +4,8 @@ import { CostImportError } from "./errors";
 
 /*
  * A legacy workbook is read the way an xlsx is: SheetJS's workbook reader never sees the upload's container. Once
- * `checkCfb` has walked its sectors and directory, `XLSX.CFB.read` opens it safely; SheetJS's own `CFB.find` picks the
+ * `checkCfb` has walked its sectors and directory, `XLSX.CFB.read` opens it in time linear in the file (its memory is
+ * bounded by the parser's limits: it holds every chain as an array of numbers); SheetJS's own `CFB.find` picks the
  * stream its xls reader would read (`/Workbook`, else `/Book`); that stream alone goes into a new compound file. So no
  * other stream, no property set (`SummaryInformation`, whose property count SheetJS trusts), no `CompObj` and no name that
  * leads SheetJS to another reader (Quattro Pro, Works) reaches it, and which stream is read is decided by SheetJS's own
