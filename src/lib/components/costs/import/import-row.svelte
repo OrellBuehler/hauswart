@@ -59,21 +59,23 @@
   const bookOf = (id: string | null) =>
     id === null ? m.costbook_all() : (books.get(id) ?? id);
 
+  /** A total line is only information: it is never booked, and nothing is to be done about it. */
+  const footer = $derived(row.skipReason === "footer");
   /**
    * Footers and empty rows are not rows the server takes decisions for, and a row booked from this file before is skipped
    * whatever is decided for it.
    */
   const decidable = $derived(
-    row.skipReason !== "footer" &&
-      row.skipReason !== "empty" &&
-      !row.alreadyImported,
+    !footer && row.skipReason !== "empty" && !row.alreadyImported,
   );
   const status = $derived(
-    row.action === "skip"
-      ? importSkipReasonLabels[row.skipReason ?? "invalid"]()
-      : row.action === "payment"
-        ? m.costs_import_status_payment()
-        : m.costs_import_status_entries({ count: row.entries.length }),
+    footer
+      ? m.costs_import_footer_row()
+      : row.action === "skip"
+        ? importSkipReasonLabels[row.skipReason ?? "invalid"]()
+        : row.action === "payment"
+          ? m.costs_import_status_payment()
+          : m.costs_import_status_entries({ count: row.entries.length }),
   );
   const looksLikePayment = $derived(
     row.warnings.some((w) => w.code === "looks_like_payment"),
@@ -106,6 +108,7 @@
   class={cn(
     "focus-visible:ring-ring/50 flex min-w-0 flex-col gap-3 rounded-lg border p-3 outline-none focus-visible:ring-[3px]",
     row.errors.length > 0 && !row.alreadyImported && "border-destructive/40",
+    footer && "bg-muted/30 border-dashed",
   )}
 >
   <div class="flex flex-wrap items-center justify-between gap-2">
@@ -116,13 +119,17 @@
       >
       <span
         class={cn(
-          "text-xs font-medium",
+          "flex items-center gap-1 text-xs font-medium",
           row.action === "skip"
             ? row.skipReason === "invalid"
               ? "text-destructive"
               : "text-muted-foreground"
             : "text-success",
-        )}>{status}</span
+        )}
+        >{#if footer}<InfoIcon
+            class="size-3.5 shrink-0"
+            aria-hidden="true"
+          />{/if}{status}</span
       >
     </div>
     {#if decidable}

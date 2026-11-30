@@ -3,9 +3,17 @@ import { ApiError } from "#lib/api/errors.ts";
 import {
   costImportResultSchema,
   type CostImportResult,
+  type CostImportRow,
 } from "#lib/api/schemas/cost-import.ts";
+import { formatList } from "#lib/format.ts";
 import { m } from "#lib/paraglide/messages.js";
-import { COLUMN_FIELDS, importFailure, newImportForm } from "./import-form";
+import {
+  COLUMN_FIELDS,
+  importFailure,
+  newImportForm,
+  withSheet,
+} from "./import-form";
+import { importErrorMessages } from "./import-labels";
 import {
   BookingNotSent,
   bookingBlock,
@@ -16,8 +24,13 @@ import {
   defaultCurrencyNote,
   doneWording,
   failureClearsAnswer,
+  footersNotListed,
+  issueCounts,
   nextFocusRow,
   previewStale,
+  sheetChoice,
+  sheetsAfterFailure,
+  yearRanges,
   type PageState,
 } from "./import-page";
 
@@ -70,6 +83,13 @@ function result(over: Partial<CostImportResult> = {}): CostImportResult {
       entryRows: 2,
       payments: 0,
       skipped: 0,
+      skippedBy: {
+        override: 0,
+        invalid: 0,
+        already_imported: 0,
+        payments_skipped: 0,
+        duplicate: 0,
+      },
       entries: 2,
       severalPayers: 0,
       otherCurrency: 0,
@@ -257,34 +277,89 @@ describe("bookingWhat", () => {
   });
 });
 
+describe("yearRanges", () => {
+  it.each<[number[], string]>([
+    [[2025], "2025"],
+    [[2019, 2020, 2021, 2022, 2023, 2024, 2025], "2019–2025"],
+    [[2024, 2025], "2024–2025"],
+    [[2019, 2021], formatList(["2019", "2021"])],
+    [
+      [2015, 2016, 2017, 2020, 2022, 2023],
+      formatList(["2015–2017", "2020", "2022–2023"]),
+    ],
+  ])("%j: %s", (years, text) => {
+    expect(yearRanges(years)).toBe(text);
+  });
+});
+
 describe("doneWording", () => {
+  const YEAR = 2026;
   const done = (
-    booked: { entries: number; payments: number; tagsCreated: number },
+    booked: {
+      entries: number;
+      payments: number;
+      tagsCreated: number;
+      years?: number[];
+    },
     already = 0,
   ) =>
     result({
       dryRun: false,
-      booked,
+      booked: { years: [YEAR], ...booked },
       counts: counts({ alreadyImported: already }),
     });
 
   it("says what was booked", () => {
     expect(
-      doneWording(done({ entries: 3, payments: 1, tagsCreated: 0 }), false),
+      doneWording(
+        done({ entries: 3, payments: 1, tagsCreated: 0 }),
+        false,
+        YEAR,
+      ),
     ).toEqual({
       wrote: true,
       title: m.costs_import_done_title({ what: bookingWhat(3, 1) }),
       description: m.costs_import_done_hint(),
     });
     expect(
-      doneWording(done({ entries: 3, payments: 0, tagsCreated: 2 }), false)
-        .description,
+      doneWording(
+        done({ entries: 3, payments: 0, tagsCreated: 2 }),
+        false,
+        YEAR,
+      ).description,
     ).toBe(m.costs_import_done_tags({ count: 2 }));
+  });
+
+  it("names the years when they are not just the current one, and where the list opens", () => {
+    const wording = (years: number[], tagsCreated = 0) =>
+      doneWording(
+        done({ entries: 3, payments: 0, tagsCreated, years }),
+        false,
+        YEAR,
+      ).description;
+    expect(wording([2025])).toBe(m.costs_import_done_year({ year: "2025" }));
+    expect(wording([2019, 2020, 2021, 2022, 2023, 2024, 2025])).toBe(
+      m.costs_import_done_years({ years: "2019–2025", latest: "2025" }),
+    );
+    expect(wording([2019, 2021, 2026])).toBe(
+      m.costs_import_done_years({
+        years: formatList(["2019", "2021", "2026"]),
+        latest: "2026",
+      }),
+    );
+    expect(wording([2024, 2025], 2)).toBe(
+      `${m.costs_import_done_years({ years: "2024–2025", latest: "2025" })} ${m.costs_import_done_tags({ count: 2 })}`,
+    );
+    expect(wording([YEAR])).toBe(m.costs_import_done_hint());
   });
 
   it("does not call a file booked before a failure", () => {
     expect(
-      doneWording(done({ entries: 0, payments: 0, tagsCreated: 0 }, 4), false),
+      doneWording(
+        done({ entries: 0, payments: 0, tagsCreated: 0, years: [] }, 4),
+        false,
+        YEAR,
+      ),
     ).toEqual({
       wrote: false,
       title: m.costs_import_done_nothing_title(),
@@ -294,19 +369,36 @@ describe("doneWording", () => {
 
   it("calls it booked after an answer that got lost, naming what the earlier attempt booked", () => {
     expect(
-      doneWording(done({ entries: 0, payments: 0, tagsCreated: 0 }, 4), true),
+      doneWording(
+        done({ entries: 0, payments: 0, tagsCreated: 0, years: [] }, 4),
+        true,
+        YEAR,
+      ),
     ).toEqual({
       wrote: true,
       title: m.costs_import_done_booked_title(),
       description: m.costs_import_done_earlier({ count: 4 }),
     });
     expect(
-      doneWording(done({ entries: 2, payments: 0, tagsCreated: 0 }, 4), true),
+      doneWording(
+        done({ entries: 2, payments: 0, tagsCreated: 0 }, 4),
+        true,
+        YEAR,
+      ),
     ).toEqual({
       wrote: true,
       title: m.costs_import_done_title({ what: bookingWhat(2, 0) }),
       description: m.costs_import_done_earlier({ count: 4 }),
     });
+    expect(
+      doneWording(
+        done({ entries: 2, payments: 0, tagsCreated: 0, years: [2020] }, 4),
+        true,
+        YEAR,
+      ).description,
+    ).toBe(
+      `${m.costs_import_done_year({ year: "2020" })} ${m.costs_import_done_earlier({ count: 4 })}`,
+    );
   });
 });
 
@@ -364,5 +456,176 @@ describe("nextFocusRow", () => {
 
   it("moves it to the heading when no row is left", () => {
     expect(nextFocusRow([], { row: 7, index: 0 })).toBeNull();
+  });
+});
+
+describe("the issues and the total lines", () => {
+  const issue = (row: number, over: Partial<CostImportRow> = {}) =>
+    ({
+      row,
+      action: "entry",
+      skipReason: null,
+      summary: { date: null, title: "x", amountMinor: null, currency: null },
+      entries: [],
+      payment: null,
+      duplicate: false,
+      alreadyImported: false,
+      errors: [],
+      warnings: [],
+      ...over,
+    }) satisfies CostImportRow;
+  const error = {
+    code: "invalid_date",
+    field: "date",
+    message: "x",
+    value: "x",
+  } as const;
+  const rounded = {
+    code: "amount_rounded",
+    field: "amount",
+    message: "x",
+    value: null,
+  } as const;
+  const footer = (row: number) =>
+    issue(row, { action: "skip", skipReason: "footer" });
+
+  it("counts neither the total lines nor rows that cannot stop anything among the rows to check", () => {
+    const answer = result({
+      issues: [
+        issue(2, { action: "skip", skipReason: "invalid", errors: [error] }),
+        issue(3, { warnings: [rounded] }),
+        issue(4, { action: "skip", skipReason: "override", errors: [error] }),
+        issue(5, {
+          action: "skip",
+          skipReason: "already_imported",
+          alreadyImported: true,
+          errors: [error],
+        }),
+        footer(9),
+      ],
+      counts: counts({ footer: 1 }),
+    });
+    expect(issueCounts(answer)).toEqual({ checks: 4, errors: 1, footers: 1 });
+    expect(footersNotListed(answer)).toBe(false);
+  });
+
+  it("names the total lines in the summary only when the issues do not list them", () => {
+    expect(footersNotListed(result({ counts: counts({ footer: 0 }) }))).toBe(
+      false,
+    );
+    // The list was cut before the total lines at its end.
+    expect(
+      footersNotListed(
+        result({
+          issues: [issue(2, { warnings: [rounded] })],
+          issuesTruncated: true,
+          counts: counts({ footer: 2 }),
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      footersNotListed(
+        result({
+          issues: [footer(9), footer(10)],
+          counts: counts({ footer: 2 }),
+        }),
+      ),
+    ).toBe(false);
+    expect(issueCounts(result({ issues: [footer(9)] }))).toEqual({
+      checks: 0,
+      errors: 0,
+      footers: 1,
+    });
+  });
+});
+
+describe("the sheets on screen", () => {
+  const sheets = [
+    { name: "Kosten", hidden: false, rows: 9000 },
+    { name: "Archiv", hidden: false, rows: 40 },
+  ];
+  const tooLong = importFailure(
+    new ApiError("invalid_request", "x", {
+      details: { code: "too_many_rows", limit: 5000, sheets, sheet: "Kosten" },
+    }),
+  );
+
+  it("offers the other sheets when the first sheet of a new file is over the row cap", () => {
+    const form = newImportForm("b1");
+    // The first answer for the file is this refusal: there is no answer to keep, and the sheets come from the refusal.
+    expect(failureClearsAnswer(tooLong)).toBe(false);
+    const known = sheetsAfterFailure([], tooLong);
+    expect(known).toEqual(sheets);
+    // The header row was not the problem: only the sheet is offered.
+    expect(
+      sheetChoice({ result: null, failure: tooLong, knownSheets: known, form }),
+    ).toEqual({ sheets, sheet: "Kosten", header: false });
+    expect(tooLong.message).toBe(
+      importErrorMessages.too_many_rows({ limit: 5000, sheets }),
+    );
+    // Picking the other sheet asks for it by name.
+    expect(withSheet(form, "Archiv").sheet).toBe("Archiv");
+    expect(
+      sheetChoice({
+        result: null,
+        failure: tooLong,
+        knownSheets: known,
+        form: withSheet(form, "Archiv"),
+      })?.sheet,
+    ).toBe("Archiv");
+  });
+
+  it("keeps the sheets known when a refusal names none", () => {
+    const busy = importFailure(
+      new ApiError("internal", "x", { status: 503, details: { code: "busy" } }),
+    );
+    expect(sheetsAfterFailure(sheets, busy)).toBe(sheets);
+  });
+
+  it("offers nothing before anything named the sheets, except the header rows of a sheet without one", () => {
+    const form = newImportForm("b1");
+    const busy = importFailure(
+      new ApiError("internal", "x", { status: 503, details: { code: "busy" } }),
+    );
+    expect(
+      sheetChoice({ result: null, failure: busy, knownSheets: [], form }),
+    ).toBeNull();
+    const noHeader = importFailure(
+      new ApiError("invalid_request", "x", {
+        details: { code: "no_header_row", rows: [] },
+      }),
+    );
+    expect(
+      sheetChoice({ result: null, failure: noHeader, knownSheets: [], form }),
+    ).toEqual({ sheets: [], sheet: undefined, header: true });
+    expect(
+      sheetChoice({
+        result: result(),
+        failure: null,
+        knownSheets: result().sheets,
+        form,
+      }),
+    ).toEqual({ sheets: result().sheets, sheet: "csv", header: true });
+  });
+
+  it("offers nothing when the only sheet is over a cap: there is nothing to pick", () => {
+    const one = importFailure(
+      new ApiError("invalid_request", "x", {
+        details: {
+          code: "too_many_rows",
+          limit: 5000,
+          sheets: sheets.slice(0, 1),
+          sheet: "Kosten",
+        },
+      }),
+    );
+    expect(
+      sheetChoice({
+        result: null,
+        failure: one,
+        knownSheets: sheetsAfterFailure([], one),
+        form: newImportForm("b1"),
+      }),
+    ).toBeNull();
   });
 });

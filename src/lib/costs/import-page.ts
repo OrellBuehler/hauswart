@@ -1,4 +1,5 @@
 import type { CostImportResult } from "#lib/api/schemas/cost-import.ts";
+import { formatList } from "#lib/format.ts";
 import { m } from "#lib/paraglide/messages.js";
 import {
   allAlreadyImported,
@@ -129,17 +130,59 @@ export function bookingWhat(entries: number, payments: number): string {
   });
 }
 
+/** Years as few words as they take: runs of consecutive years as ranges ("2019–2025"), the rest listed. */
+export function yearRanges(years: readonly number[]): string {
+  const sorted = [...new Set(years)].sort((a, b) => a - b);
+  const runs: string[] = [];
+  for (let i = 0; i < sorted.length;) {
+    let j = i;
+    while (
+      j + 1 < sorted.length &&
+      sorted[j + 1] === (sorted[j] as number) + 1
+    ) {
+      j++;
+    }
+    runs.push(j === i ? String(sorted[i]) : `${sorted[i]}–${sorted[j]}`);
+    i = j + 1;
+  }
+  return formatList(runs);
+}
+
+/** Where the entries booked are in the list of costs, when that is not just the current year (which it opens on). */
+function yearsSentence(
+  years: readonly number[],
+  currentYear: number,
+): string | undefined {
+  if (years.length === 0 || years.every((year) => year === currentYear)) {
+    return undefined;
+  }
+  const latest = String(Math.max(...years));
+  return new Set(years).size === 1
+    ? m.costs_import_done_year({ year: latest })
+    : m.costs_import_done_years({ years: yearRanges(years), latest });
+}
+
 /**
  * What the done card says. After a booking whose answer got lost and a second attempt, rows the first attempt booked come
- * back as already imported: that is booked, not "nothing booked".
+ * back as already imported: that is booked, not "nothing booked". Entries in other years than the current one are named
+ * with the year the list opens on (`bookedListQuery`).
  */
 export function doneWording(
   result: CostImportResult,
   afterLostAnswer: boolean,
+  currentYear: number,
 ): { wrote: boolean; title: string; description: string } {
-  const booked = result.booked ?? { entries: 0, payments: 0, tagsCreated: 0 };
+  const booked = result.booked ?? {
+    entries: 0,
+    payments: 0,
+    tagsCreated: 0,
+    years: [],
+  };
   const wrote = booked.entries + booked.payments > 0;
   const already = result.counts.alreadyImported;
+  const years = wrote ? yearsSentence(booked.years, currentYear) : undefined;
+  const sentences = (...parts: (string | undefined)[]) =>
+    parts.filter((part) => part !== undefined).join(" ");
   if (afterLostAnswer && already > 0) {
     return {
       wrote: true,
@@ -148,7 +191,10 @@ export function doneWording(
             what: bookingWhat(booked.entries, booked.payments),
           })
         : m.costs_import_done_booked_title(),
-      description: m.costs_import_done_earlier({ count: already }),
+      description: sentences(
+        years,
+        m.costs_import_done_earlier({ count: already }),
+      ),
     };
   }
   if (wrote) {
@@ -159,8 +205,11 @@ export function doneWording(
       }),
       description:
         booked.tagsCreated > 0
-          ? m.costs_import_done_tags({ count: booked.tagsCreated })
-          : m.costs_import_done_hint(),
+          ? sentences(
+              years,
+              m.costs_import_done_tags({ count: booked.tagsCreated }),
+            )
+          : (years ?? m.costs_import_done_hint()),
     };
   }
   return {
@@ -170,6 +219,73 @@ export function doneWording(
       already > 0
         ? m.costs_import_done_already({ count: already })
         : m.costs_import_done_nothing(),
+  };
+}
+
+/**
+ * What the list of issues holds: the rows to check (errors, warnings, duplicates) and, at its end, the total lines, which
+ * are information only. `errors` are the rows whose errors stop them, as the summary counts them: a row booked before only
+ * shows what it cannot read, and a row the person left out is not booked either way.
+ */
+export function issueCounts(result: CostImportResult): {
+  checks: number;
+  errors: number;
+  footers: number;
+} {
+  let footers = 0;
+  let errors = 0;
+  for (const row of result.issues) {
+    if (row.skipReason === "footer") {
+      footers++;
+    } else if (
+      row.errors.length > 0 &&
+      !row.alreadyImported &&
+      row.skipReason !== "override"
+    ) {
+      errors++;
+    }
+  }
+  return { checks: result.issues.length - footers, errors, footers };
+}
+
+/**
+ * Whether the summary names the total lines itself: only when the issues do not list every one of them (the list was cut
+ * before its end), so they are said once.
+ */
+export function footersNotListed(result: CostImportResult): boolean {
+  return issueCounts(result).footers < result.counts.footer;
+}
+
+/** The sheets to pick from after a refusal: those it names (a sheet without a header row or over a cap), else those known. */
+export function sheetsAfterFailure(
+  known: CostImportResult["sheets"],
+  failure: ImportFailure,
+): CostImportResult["sheets"] {
+  return failure.sheets ?? known;
+}
+
+/**
+ * The sheet and header row pickers, null while there is nothing to pick. `header`: the header row can be picked, with an
+ * answer or when none was found; a sheet refused for its size (and no answer kept) only offers the other sheets. `sheet` is
+ * the one asked for, else the one read.
+ */
+export function sheetChoice(input: {
+  result: CostImportResult | null;
+  failure: ImportFailure | null;
+  knownSheets: CostImportResult["sheets"];
+  form: ImportForm;
+}): {
+  sheets: CostImportResult["sheets"];
+  sheet: string | undefined;
+  header: boolean;
+} | null {
+  const { result, failure, knownSheets, form } = input;
+  const header = result !== null || failure?.code === "no_header_row";
+  if (!header && knownSheets.length < 2) return null;
+  return {
+    sheets: knownSheets,
+    sheet: form.sheet ?? result?.sheet ?? failure?.sheet,
+    header,
   };
 }
 

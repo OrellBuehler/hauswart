@@ -439,15 +439,13 @@ export const costImportResultSchema = z.object({
      * `skipped` by `skipReason`: every reason a data row can have, each present (0 when none), adding up to `skipped`.
      * Empty rows and total lines are `empty` and `footer`.
      */
-    skippedBy: z
-      .object({
-        override: z.number().int(),
-        invalid: z.number().int(),
-        already_imported: z.number().int(),
-        payments_skipped: z.number().int(),
-        duplicate: z.number().int(),
-      })
-      .optional(),
+    skippedBy: z.object({
+      override: z.number().int(),
+      invalid: z.number().int(),
+      already_imported: z.number().int(),
+      payments_skipped: z.number().int(),
+      duplicate: z.number().int(),
+    }),
     /** Cost entries booking creates (or created). */
     entries: z.number().int(),
     severalPayers: z.number().int(),
@@ -513,7 +511,7 @@ export const costImportResultSchema = z.object({
       payments: z.number().int(),
       tagsCreated: z.number().int(),
       /** The years of the entries and payments booked, each once, ascending (empty when nothing was booked). */
-      years: z.array(z.number().int()).optional(),
+      years: z.array(z.number().int()),
     })
     .nullable(),
 });

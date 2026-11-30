@@ -52,6 +52,8 @@
     defaultCurrencyNote,
     failureClearsAnswer,
     previewStale,
+    sheetChoice,
+    sheetsAfterFailure,
     type PageState,
   } from "#lib/costs/import-page.ts";
   import { LatestOnly } from "#lib/costs/import-queue.ts";
@@ -136,7 +138,7 @@
           now = Date.now();
           retryAt = now + failed.retryAfterSeconds * 1000;
         }
-        if (failed.sheets) knownSheets = failed.sheets;
+        knownSheets = sheetsAfterFailure(knownSheets, failed);
         // A file that cannot be read, or a sheet that cannot be read at all, takes the answer away; a sheet over a cap or a
         // mapping that books too much keeps it, dimmed, with the sheets to pick another one.
         if (failureClearsAnswer(failed)) {
@@ -191,11 +193,11 @@
   const what = $derived(
     result ? bookingWhat(result.counts.entries, result.counts.payments) : "",
   );
+  /** The current year in the household's zone, the one the costs list opens on. */
+  const currentYear = $derived(Number(data.today.slice(0, 4)));
   const costsHref = $derived(
     booked
-      ? resolve(
-          `costs?book=${encodeURIComponent(bookedListQuery(booked).book)}`,
-        )
+      ? resolve(`costs${bookedListQuery(booked, currentYear)}`)
       : resolve("costs"),
   );
 
@@ -307,7 +309,10 @@
       : importFailure(err, { booking: true }).message;
   }
 
-  const sheetRead = $derived(result?.sheet ?? failure?.sheet);
+  /** The sheet and header row pickers, once an answer or a refusal named the sheets. */
+  const sheetPicker = $derived(
+    file ? sheetChoice({ result, failure, knownSheets, form }) : null,
+  );
 
   const fileFailure = $derived(
     failure?.fileProblem ? failure.message : undefined,
@@ -329,7 +334,13 @@
       <Alert.Description>{m.costs_import_no_permission()}</Alert.Description>
     </Alert.Root>
   {:else if booked}
-    <ImportDone result={booked} {costsHref} {afterLostAnswer} onagain={again} />
+    <ImportDone
+      result={booked}
+      {costsHref}
+      {currentYear}
+      {afterLostAnswer}
+      onagain={again}
+    />
   {:else}
     <ImportFile {file} error={fileError ?? fileFailure} onchoose={choose} />
 
@@ -368,11 +379,12 @@
       </Alert.Root>
     {/if}
 
-    {#if file && (result || knownSheets.length > 0 || failure?.code === "no_header_row")}
+    {#if sheetPicker}
       <ImportOverview
         {result}
-        sheets={knownSheets}
-        sheet={form.sheet ?? sheetRead}
+        sheets={sheetPicker.sheets}
+        sheet={sheetPicker.sheet}
+        header={sheetPicker.header}
         headerRow={form.headerRow}
         onsheet={(name) => update(withSheet(form, name))}
         onheader={(row) => update(withHeaderRow(form, row))}

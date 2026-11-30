@@ -16,6 +16,7 @@
     sheets,
     sheet,
     headerRow,
+    header = true,
     disabled = false,
     onsheet,
     onheader,
@@ -28,6 +29,8 @@
     sheet: string | undefined;
     /** The header row asked for, else the one found. */
     headerRow: number | undefined;
+    /** Whether the header row can be picked (not for a sheet refused for its size). */
+    header?: boolean;
     disabled?: boolean;
     onsheet: (name: string) => void;
     onheader: (row: number) => void;
@@ -70,7 +73,11 @@
 
 <Card.Root>
   <Card.Header>
-    <Card.Title>{m.costs_import_overview_title()}</Card.Title>
+    <Card.Title
+      >{header
+        ? m.costs_import_overview_title()
+        : m.costs_import_overview_title_sheet()}</Card.Title
+    >
     {#if result}
       <Card.Description class="text-pretty">
         {m.costs_import_overview_found({
@@ -100,24 +107,26 @@
           {/snippet}
         </Field>
       {/if}
-      <Field
-        id="import-header"
-        label={m.costs_import_header()}
-        hint={m.costs_import_header_hint()}
-      >
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="import-header"
-            value={currentHeader === undefined ? "" : String(currentHeader)}
-            options={headerOptions}
-            placeholder={m.costs_import_header_unknown()}
-            {disabled}
-            {invalid}
-            {describedby}
-            onchange={(value) => onheader(Number(value))}
-          />
-        {/snippet}
-      </Field>
+      {#if header}
+        <Field
+          id="import-header"
+          label={m.costs_import_header()}
+          hint={m.costs_import_header_hint()}
+        >
+          {#snippet children({ describedby, invalid })}
+            <OptionSelect
+              id="import-header"
+              value={currentHeader === undefined ? "" : String(currentHeader)}
+              options={headerOptions}
+              placeholder={m.costs_import_header_unknown()}
+              {disabled}
+              {invalid}
+              {describedby}
+              onchange={(value) => onheader(Number(value))}
+            />
+          {/snippet}
+        </Field>
+      {/if}
     </div>
   </Card.Content>
 </Card.Root>

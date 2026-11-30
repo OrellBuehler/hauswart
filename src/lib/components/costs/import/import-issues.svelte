@@ -7,11 +7,14 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import type { ImportForm } from "#lib/costs/import-form.ts";
-  import { nextFocusRow } from "#lib/costs/import-page.ts";
+  import { issueCounts, nextFocusRow } from "#lib/costs/import-page.ts";
   import { m } from "#lib/paraglide/messages.js";
   import ImportRow from "./import-row.svelte";
 
-  /** Every row with an error, a warning or the duplicate flag (at most 500 from the server), a few at a time. */
+  /**
+   * Every row with an error, a warning or the duplicate flag, then the total lines (at most 500 from the server), a few at
+   * a time.
+   */
   let {
     result,
     form,
@@ -31,18 +34,8 @@
   const STEP = 20;
   let shown = $state(STEP);
 
-  /**
-   * Rows whose errors stop them, as the summary counts them: a row booked before only shows what it cannot read, and a row
-   * the person left out is not booked either way.
-   */
-  const errors = $derived(
-    result.issues.filter(
-      (row) =>
-        row.errors.length > 0 &&
-        !row.alreadyImported &&
-        row.skipReason !== "override",
-    ).length,
-  );
+  /** The rows to check and those of them whose errors stop them; the total lines at the end are information only. */
+  const tally = $derived(issueCounts(result));
   const visible = $derived(result.issues.slice(0, shown));
 
   /** The row a decision was taken for, so focus can follow when it leaves the list with the next answer. */
@@ -79,24 +72,25 @@
       >{m.costs_import_issues_title()}</Card.Title
     >
     <Card.Description class="text-pretty">
-      {result.issues.length === 0
+      {tally.checks === 0
         ? m.costs_import_issues_none_short()
-        : errors === 0
-          ? m.costs_import_issues_count_notes({ count: result.issues.length })
+        : tally.errors === 0
+          ? m.costs_import_issues_count_notes({ count: tally.checks })
           : m.costs_import_issues_count({
-              count: result.issues.length,
-              errors,
+              count: tally.checks,
+              errors: tally.errors,
             })}
     </Card.Description>
   </Card.Header>
   <Card.Content class="flex flex-col gap-3">
-    {#if result.issues.length === 0}
+    {#if tally.checks === 0}
       <EmptyState
         icon={CircleCheckIcon}
         title={m.costs_import_issues_none()}
         description={m.costs_import_issues_none_hint()}
       />
-    {:else}
+    {/if}
+    {#if result.issues.length > 0}
       <ul class="flex flex-col gap-2">
         {#each visible as row (row.row)}
           <ImportRow

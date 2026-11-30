@@ -18,6 +18,13 @@ const counts = (
   entryRows: 3,
   payments: 1,
   skipped: 8,
+  skippedBy: {
+    override: 1,
+    invalid: 1,
+    already_imported: 4,
+    payments_skipped: 0,
+    duplicate: 2,
+  },
   entries: 4,
   severalPayers: 1,
   otherCurrency: 0,
@@ -25,10 +32,18 @@ const counts = (
   ...over,
 });
 
-const html = (c: CostImportResult["counts"]) =>
+const html = (
+  c: CostImportResult["counts"],
+  issues: Partial<CostImportResult["issues"][number]>[] = [],
+) =>
   render(ImportSummary as never, {
     props: {
-      result: { counts: c, totals: [], issues: [] } as never,
+      result: {
+        counts: c,
+        totals: [],
+        issues,
+        issuesTruncated: false,
+      } as never,
       form: newImportForm(),
       answeredIncludeDuplicates: false,
       currency: "CHF",
@@ -48,21 +63,48 @@ describe("ImportSummary", () => {
     expect(body).toContain(m.costs_import_n_entries({ count: 4 }));
   });
 
-  it("says why rows are left out, adding up to those left out", () => {
+  it("says why rows are left out, from the reasons the answer counts", () => {
     const body = html(counts({}));
     expect(body).toContain(m.costs_import_skipped_already({ count: 4 }));
     expect(body).toContain(m.costs_import_skipped_invalid({ count: 1 }));
     expect(body).toContain(m.costs_import_skipped_duplicates({ count: 2 }));
-    expect(body).toContain(m.costs_import_skipped_other({ count: 1 }));
+    expect(body).toContain(m.costs_import_skipped_override({ count: 1 }));
+    expect(body).not.toContain(m.costs_import_skipped_payments({ count: 0 }));
   });
 
-  it("names total lines apart from the rows", () => {
+  it("names the payments left out on their own, not as duplicates", () => {
+    const body = html(
+      counts({
+        payments: 0,
+        skipped: 3,
+        alreadyImported: 0,
+        invalid: 0,
+        duplicates: 0,
+        entryRows: 9,
+        skippedBy: {
+          override: 0,
+          invalid: 0,
+          already_imported: 0,
+          payments_skipped: 3,
+          duplicate: 0,
+        },
+      }),
+    );
+    expect(body).toContain(m.costs_import_skipped_payments({ count: 3 }));
+    expect(body).not.toContain(m.costs_import_skipped_duplicates({ count: 3 }));
+  });
+
+  it("names total lines apart from the rows while the issues do not list them", () => {
     expect(html(counts({}))).toContain(
       m.costs_import_footer_note({ count: 1 }),
     );
     expect(html(counts({ footer: 0 }))).not.toContain(
       m.costs_import_footer_note({ count: 1 }),
     );
+    // The issues name them, each as a total line that is not booked: said once.
+    expect(
+      html(counts({}), [{ row: 14, action: "skip", skipReason: "footer" }]),
+    ).not.toContain(m.costs_import_footer_note({ count: 1 }));
   });
 
   it("says when every row was booked before", () => {

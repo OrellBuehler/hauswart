@@ -9,7 +9,7 @@ export const load: PageLoad = async ({ fetch, url, untrack }) => {
   // The book in the address only preselects where rows without a book go; the page never loads again for it.
   const redirectTo = untrack(() => url.pathname + url.search);
   const requested = untrack(() => url.searchParams.get("book"));
-  const [{ household }, books, people] = await Promise.all([
+  const [{ household, today }, books, people] = await Promise.all([
     loadHouseholdToday(client, redirectTo),
     loadCostBooks(client, redirectTo),
     loadDirectory(client, redirectTo),
@@ -18,6 +18,7 @@ export const load: PageLoad = async ({ fetch, url, untrack }) => {
     books,
     people,
     currency: household.currency,
+    today,
     bookId: importBook(books, requested)?.id ?? "",
   };
 };

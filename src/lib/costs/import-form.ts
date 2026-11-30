@@ -652,23 +652,6 @@ export function importFailure(
   };
 }
 
-/**
- * Why the skipped rows book nothing, adding up to `counts.skipped`: already imported, with errors, existing already (left
- * out unless `includeDuplicates`), and the rest (left out by the person, payments left out). The answer counts the duplicate
- * flag, not the reason, so a payment left out that is also a duplicate would be counted twice: the duplicates are capped by
- * what is left.
- */
-export function skippedBreakdown(
-  counts: CostImportResult["counts"],
-  includeDuplicates: boolean,
-): { already: number; invalid: number; duplicates: number; other: number } {
-  const already = counts.alreadyImported;
-  const invalid = counts.invalid;
-  const left = Math.max(0, counts.skipped - already - invalid);
-  const duplicates = includeDuplicates ? 0 : Math.min(counts.duplicates, left);
-  return { already, invalid, duplicates, other: left - duplicates };
-}
-
 /** Whether booking would write anything. */
 export function hasSomethingToBook(result: CostImportResult): boolean {
   return result.counts.entries + result.counts.payments > 0;
@@ -679,9 +662,21 @@ export function allAlreadyImported(result: CostImportResult): boolean {
   return result.counts.alreadyImported > 0 && !hasSomethingToBook(result);
 }
 
-/** The costs list to look at after booking: the book the rows went to, or every book when the file names books. */
-export function bookedListQuery(result: CostImportResult): { book: string } {
-  return {
+/**
+ * The query of the costs list to look at after booking: the book the rows went to (every book when the file names books),
+ * opened on the latest year booked unless that is the current year, which the list opens on anyway.
+ */
+export function bookedListQuery(
+  result: CostImportResult,
+  currentYear: number,
+): string {
+  const params = new URLSearchParams({
     book: result.mapping.columns.book !== null ? "all" : result.defaults.bookId,
-  };
+  });
+  const years = result.booked?.years ?? [];
+  const latest = years.length > 0 ? Math.max(...years) : undefined;
+  if (latest !== undefined && latest !== currentYear) {
+    params.set("year", String(latest));
+  }
+  return `?${params}`;
 }

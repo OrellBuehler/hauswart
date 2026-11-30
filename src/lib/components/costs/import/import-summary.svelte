@@ -6,9 +6,9 @@
   import * as Card from "#lib/components/ui/card/index.js";
   import {
     allAlreadyImported,
-    skippedBreakdown,
     type ImportForm,
   } from "#lib/costs/import-form.ts";
+  import { footersNotListed } from "#lib/costs/import-page.ts";
   import { formatMoney } from "#lib/format-money.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { cn } from "#lib/utils.ts";
@@ -57,45 +57,49 @@
       detail: undefined,
     },
   ]);
-  const skipped = $derived(skippedBreakdown(counts, answeredIncludeDuplicates));
+  /** Why the rows left out book nothing, as the answer counts them (adding up to `counts.skipped`). */
   const skippedParts = $derived(
     [
-      skipped.already > 0
-        ? {
-            key: "already",
-            text: m.costs_import_skipped_already({ count: skipped.already }),
-            bad: false,
-          }
-        : null,
-      skipped.invalid > 0
-        ? {
-            key: "invalid",
-            text: m.costs_import_skipped_invalid({ count: skipped.invalid }),
-            bad: true,
-          }
-        : null,
-      skipped.duplicates > 0
-        ? {
-            key: "duplicates",
-            text: m.costs_import_skipped_duplicates({
-              count: skipped.duplicates,
-            }),
-            bad: false,
-          }
-        : null,
-      skipped.other > 0
-        ? {
-            key: "other",
-            text: m.costs_import_skipped_other({ count: skipped.other }),
-            bad: false,
-          }
-        : null,
-    ].filter((part) => part !== null) as {
-      key: string;
-      text: string;
-      bad: boolean;
-    }[],
+      {
+        key: "already",
+        count: counts.skippedBy.already_imported,
+        text: m.costs_import_skipped_already,
+        bad: false,
+      },
+      {
+        key: "invalid",
+        count: counts.skippedBy.invalid,
+        text: m.costs_import_skipped_invalid,
+        bad: true,
+      },
+      {
+        key: "duplicate",
+        count: counts.skippedBy.duplicate,
+        text: m.costs_import_skipped_duplicates,
+        bad: false,
+      },
+      {
+        key: "payments",
+        count: counts.skippedBy.payments_skipped,
+        text: m.costs_import_skipped_payments,
+        bad: false,
+      },
+      {
+        key: "override",
+        count: counts.skippedBy.override,
+        text: m.costs_import_skipped_override,
+        bad: false,
+      },
+    ]
+      .filter((part) => part.count > 0)
+      .map((part) => ({
+        key: part.key,
+        text: part.text({ count: part.count }) as string,
+        bad: part.bad,
+      })),
   );
+  /** The total lines are named here only when the issues do not list them. */
+  const footerNote = $derived(footersNotListed(result));
   const already = $derived(allAlreadyImported(result));
   const notes = $derived(
     [
@@ -156,7 +160,7 @@
         {/each}
       </p>
     {/if}
-    {#if counts.footer > 0}
+    {#if footerNote}
       <p class="text-muted-foreground text-xs text-pretty">
         {m.costs_import_footer_note({ count: counts.footer })}
       </p>

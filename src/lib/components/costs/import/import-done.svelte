@@ -14,18 +14,21 @@
   let {
     result,
     costsHref,
+    currentYear,
     afterLostAnswer = false,
     onagain,
   }: {
     result: CostImportResult;
-    /** The costs list of the book the rows went to. */
+    /** The costs list of the book the rows went to, on the latest year booked (`bookedListQuery`). */
     costsHref: string;
+    /** The current year in the household's zone: the one the list opens on. */
+    currentYear: number;
     /** An earlier attempt to book got no answer, so this one may find its rows booked already. */
     afterLostAnswer?: boolean;
     onagain: () => void;
   } = $props();
 
-  const wording = $derived(doneWording(result, afterLostAnswer));
+  const wording = $derived(doneWording(result, afterLostAnswer, currentYear));
   const Icon = $derived(wording.wrote ? CircleCheckIcon : InfoIcon);
 </script>
 

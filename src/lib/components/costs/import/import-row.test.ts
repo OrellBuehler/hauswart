@@ -238,7 +238,7 @@ describe("ImportRow", () => {
     expect(body).not.toContain(m.costs_import_action_auto());
   });
 
-  it("offers no decision for a total line", () => {
+  it("shows a total line as information, with no decision", () => {
     const body = html({
       row: row({
         action: "skip",
@@ -252,7 +252,8 @@ describe("ImportRow", () => {
         },
       }),
     });
-    expect(body).toContain(m.costs_import_skip_footer());
+    expect(body).toContain(m.costs_import_footer_row());
     expect(body).not.toContain(m.costs_import_action_auto());
+    expect(body).not.toContain("text-destructive");
   });
 });

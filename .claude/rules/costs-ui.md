@@ -72,28 +72,34 @@ paths:
   was before is not any more; "Spalte einer Person" starts mode `share` and guesses member and role from the header; the last person's column gone
   means mode `none`); `withPersonMode` keeps what the new mode allows; `personsProblem` stops a mapping the server would refuse before it is sent.
   Another sheet (hidden ones marked) or header row starts the mapping again (`withSheet`, `withHeaderRow`, no `mapping` sent). `no_header_row` lists
-  `details.rows` to pick from, or "Keine Kopfzeile", and offers the other sheets from `details.sheets` / `details.sheet`. The sheets last told
+  `details.rows` to pick from, or "Keine Kopfzeile". `no_header_row`, `too_many_rows` and `too_many_columns` name the workbook's sheets
+  (`details.sheets` / `details.sheet`): the pickers offer them (`sheetsAfterFailure`, `sheetChoice`; also when the first sheet of a new file is over
+  the row cap and there is no answer yet) and the wording says to pick another sheet when there is one. The sheets last told
   stay on screen: a file that cannot be read or a sheet that cannot be read at all takes the answer away (`failureClearsAnswer`), a sheet over the
   row or column cap and a mapping that books too many entries (`too_large` `costs`) keep it, dimmed, so another sheet can be picked. `importQuestions` asks for the
   date order while `dates.needsOrder` and for the decimal separator while `amounts.needsSeparator` (both also once answered; the select shows
   `dates.order` / `amounts.separator` as the current reading). Texts to map come from the answer alone (`textsToResolve`): the open ones from
   `unmatched`, those a map resolved from `mapped` (so they stay on screen, still editable); what each stands for is the form's map. `newTags` are
   listed as created when booking. The default payer "Niemand" says that such entries count in no balance. Preview: the data rows split as the answer counts them, adding up to
-  `counts.rows` (with entries - and how many entries -, payments, left out), why rows are left out (`skippedBreakdown`: already imported, with errors,
-  existing already, other reasons), total lines named apart, totals per currency, the duplicate and payment switches, notes (duplicates, several
-  payers, other currency), the issues ("Fehler und Hinweise", 20 at a time; focus moves on to the next one when a decided row leaves the list, `nextFocusRow`)
-  and the rows a page at a time, each with its entries (one per
+  `counts.rows` (with entries - and how many entries -, payments, left out), why rows are left out (from `counts.skippedBy`: already imported, with
+  errors, existing already, payments between people left out, left out by the person), totals per currency, the duplicate and payment switches, notes
+  (duplicates, several payers, other currency), the issues ("Fehler und Hinweise", 20 at a time; focus moves on to the next one when a decided row
+  leaves the list, `nextFocusRow`; the total lines at the end of `issues` are shown as information, "Summenzeile, wird nicht gebucht", and counted
+  neither among the rows to check nor among those with errors, `issueCounts`; the summary names the total lines only when the issues do not list
+  them, `footersNotListed`) and the rows a page at a time, each with its entries (one per
   payer), payment or skip reason, translated errors and warnings, and "Wie vorgeschlagen / Als Ausgabe / Als Zahlung / Auslassen" (a decided row says so and
   offers "Rückgängig"); `looks_like_payment` rows get "Als Zahlung buchen". Booking is a `ConfirmDialog` naming the numbers and the book ("212 Einträge und 4 Zahlungen ins Buch «Haushalt»
   buchen?"), naming the currency rows take (`defaultCurrencyNote`), with "die fehlerhaften Zeilen auslassen" (`skipInvalid`) when rows have errors; unticked, nothing is
   sent (`bookingRefusal`: it would be refused and cost an import). A booking whose answer got lost says that it is unclear whether it booked and that
-  booking again books nothing twice; the done card (`doneWording`) then counts the rows the first attempt booked as booked. Done shows `booked` and
-  links to `bookedListQuery`.
+  booking again books nothing twice; the done card (`doneWording`) then counts the rows the first attempt booked as booked. Done shows `booked`,
+  names `booked.years` when they are not just the current year ("in den Jahren 2019–2025", runs of years as ranges, `yearRanges`) and links to
+  `bookedListQuery`: the book, and `year=` the latest year booked unless that is the current year (the load's `today`, the household's zone).
   **The same file again** reads as "already imported" from the answer alone, whatever the options: such rows offer no decision, the warning
   `imported_differently` says they were booked earlier with other settings and are not booked again, and what they cannot be read for is shown as
   information ("hindert nichts"), not as an error, and not counted among the rows with errors. Every refusal is worded from `details.code` (`importErrorMessages` with the limit, field or
   count; `too_large` by `details.limit` (`COST_IMPORT_TOO_LARGE_LIMITS`), each saying what to do (`importTooLargeMessages`, `request` included); numbers
-  come from `cost-import-limits.ts` and the schemas; a 413 without a code is a body limit in front of the app (`BODY_SIZE_LIMIT` or a proxy, the client never sends a file over the cap), worded as such:
+  come from `cost-import-limits.ts` and the schemas, except the cap on entries, which is the household's (`details.max`, lower with many members) and
+  never a constant (without `max` no number is named); `busy` says that a file of the person's is still being read or the importer is busy; a 413 without a code is a body limit in front of the app (`BODY_SIZE_LIMIT` or a proxy, the client never sends a file over the cap), worded as such:
   whoever runs hauswart has to raise it; 429 counts down `retryAfterSeconds`; `busy` and network failures offer a retry), the size is checked
   before sending (`fileProblem`), and `import-labels.test.ts` fails when a value of any import enum has no label in either language.
 - **Quick entry, receipts and the review flag in the web app**: `/costs/quick` is for one hand on a phone (no bottom bar, a sticky save bar of its

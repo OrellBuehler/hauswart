@@ -131,10 +131,15 @@ describe("labels of the import", () => {
         entries: formatNumber(16200),
       }),
     );
+    // The cap is the household's (fewer with many members): never a number of its own when the answer names none.
+    expect(importErrorMessages.too_large({ limit: "costs", max: 5000 })).toBe(
+      m.costs_import_error_too_large_costs_plain({ max: formatNumber(5000) }),
+    );
     expect(importErrorMessages.too_large({ limit: "costs" })).toBe(
-      m.costs_import_error_too_large_costs_plain({
-        max: formatNumber(COST_IMPORT_MAX_ENTRIES),
-      }),
+      m.costs_import_error_too_large_costs_unknown(),
+    );
+    expect(importErrorMessages.too_large({ limit: "costs" })).not.toContain(
+      formatNumber(COST_IMPORT_MAX_ENTRIES),
     );
     expect(importErrorMessages.too_large({ limit: "memory" })).toBe(
       m.costs_import_error_too_large_memory(),
@@ -164,6 +169,37 @@ describe("labels of the import", () => {
     );
     expect(importErrorMessages.too_many_columns({ limit: 64, row: 3 })).toBe(
       m.costs_import_error_too_many_columns({ max: formatNumber(64) }),
+    );
+  });
+
+  it("points to the other sheets when the sheet read is over a cap and there are some", () => {
+    const sheets = [
+      { name: "Kosten", hidden: false, rows: 9000 },
+      { name: "Archiv", hidden: false, rows: 40 },
+    ];
+    expect(
+      importErrorMessages.too_many_rows({
+        limit: 5000,
+        sheets,
+        sheet: "Kosten",
+      }),
+    ).toBe(
+      m.costs_import_error_too_many_rows_sheets({ max: formatNumber(5000) }),
+    );
+    expect(
+      importErrorMessages.too_many_rows({
+        limit: 5000,
+        sheets: sheets.slice(0, 1),
+      }),
+    ).toBe(m.costs_import_error_too_many_rows({ max: formatNumber(5000) }));
+    expect(
+      importErrorMessages.too_many_columns({
+        limit: 64,
+        sheets,
+        sheet: "Kosten",
+      }),
+    ).toBe(
+      m.costs_import_error_too_many_columns_sheets({ max: formatNumber(64) }),
     );
   });
 

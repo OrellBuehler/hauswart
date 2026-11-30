@@ -25,7 +25,6 @@ import {
   personsProblem,
   roleOfHeader,
   setPersonColumn,
-  skippedBreakdown,
   textsToResolve,
   withHeaderRow,
   withMapped,
@@ -109,6 +108,13 @@ function result(over: Partial<CostImportResult> = {}): CostImportResult {
       entryRows: 2,
       payments: 0,
       skipped: 0,
+      skippedBy: {
+        override: 0,
+        invalid: 0,
+        already_imported: 0,
+        payments_skipped: 0,
+        duplicate: 0,
+      },
       entries: 2,
       severalPayers: 0,
       otherCurrency: 0,
@@ -758,56 +764,37 @@ describe("after booking", () => {
     expect(allAlreadyImported(result())).toBe(false);
   });
 
+  const booked = (years: number[], over: Partial<CostImportResult> = {}) =>
+    result({
+      dryRun: false,
+      booked: { entries: 2, payments: 0, tagsCreated: 0, years },
+      ...over,
+    });
+
   it("leads to the book the rows went to, or to every book when the file names books", () => {
-    expect(bookedListQuery(result())).toEqual({ book: "b1" });
+    expect(bookedListQuery(booked([2026]), 2026)).toBe("?book=b1");
     expect(
       bookedListQuery(
-        result({
+        booked([2026], {
           mapping: {
             ...result().mapping,
             columns: { ...result().mapping.columns, book: 5 },
           },
         }),
+        2026,
       ),
-    ).toEqual({ book: "all" });
-  });
-});
-
-describe("skippedBreakdown", () => {
-  const counts = (over: Partial<CostImportResult["counts"]>) => ({
-    ...result().counts,
-    ...over,
+    ).toBe("?book=all");
   });
 
-  it("adds up to the rows left out", () => {
-    const parts = skippedBreakdown(
-      counts({
-        rows: 12,
-        skipped: 9,
-        alreadyImported: 5,
-        invalid: 1,
-        duplicates: 2,
-      }),
-      false,
+  it("opens the list on the latest year booked when that is not the current one", () => {
+    expect(bookedListQuery(booked([2019, 2020, 2024]), 2026)).toBe(
+      "?book=b1&year=2024",
     );
-    expect(parts).toEqual({ already: 5, invalid: 1, duplicates: 2, other: 1 });
-    expect(parts.already + parts.invalid + parts.duplicates + parts.other).toBe(
-      9,
+    expect(bookedListQuery(booked([2024, 2026]), 2026)).toBe("?book=b1");
+    expect(bookedListQuery(booked([2026, 2027]), 2026)).toBe(
+      "?book=b1&year=2027",
     );
-  });
-
-  it("counts no duplicates as left out while they are booked", () => {
-    expect(
-      skippedBreakdown(counts({ skipped: 1, duplicates: 3, invalid: 1 }), true),
-    ).toEqual({ already: 0, invalid: 1, duplicates: 0, other: 0 });
-  });
-
-  it("never counts a duplicate twice", () => {
-    expect(
-      skippedBreakdown(
-        counts({ skipped: 2, duplicates: 4, invalid: 1 }),
-        false,
-      ),
-    ).toEqual({ already: 0, invalid: 1, duplicates: 1, other: 0 });
+    // Nothing booked: the list as it opens anyway.
+    expect(bookedListQuery(booked([]), 2026)).toBe("?book=b1");
   });
 });

@@ -17,7 +17,6 @@ import {
 import {
   COST_IMPORT_HEADER_SCAN_ROWS,
   COST_IMPORT_MAX_COLUMNS,
-  COST_IMPORT_MAX_ENTRIES,
   COST_IMPORT_MAX_FILE_BYTES,
   COST_IMPORT_MAX_ROWS,
 } from "#lib/api/schemas/cost-import.ts";
@@ -231,19 +230,24 @@ export const importTooLargeMessages: Record<
   strings: () => m.costs_import_error_too_large_strings(),
   styles: () => m.costs_import_error_too_large_styles(),
   memory: () => m.costs_import_error_too_large_memory(),
+  // The cap is the household's (`details.max`, lower with many members), so without it no number is named.
   costs: (details) => {
-    const max = formatNumber(
-      numberIn(details, "max") ?? COST_IMPORT_MAX_ENTRIES,
-    );
+    const max = numberIn(details, "max");
+    if (max === undefined)
+      return m.costs_import_error_too_large_costs_unknown();
     const entries = numberIn(details, "entries");
     return entries === undefined
-      ? m.costs_import_error_too_large_costs_plain({ max })
+      ? m.costs_import_error_too_large_costs_plain({ max: formatNumber(max) })
       : m.costs_import_error_too_large_costs({
-          max,
+          max: formatNumber(max),
           entries: formatNumber(entries),
         });
   },
 };
+
+/** The refusal names the workbook's sheets and there is another one to pick. */
+const otherSheets = (details: Details): boolean =>
+  Array.isArray(details.sheets) && details.sheets.length > 1;
 
 const isTooLargeLimit = (value: unknown): value is CostImportTooLargeLimit =>
   (COST_IMPORT_TOO_LARGE_LIMITS as readonly unknown[]).includes(value);
@@ -263,16 +267,24 @@ export const importErrorMessages: Record<
   unreadable: () => m.costs_import_error_unreadable(),
   timeout: () => m.costs_import_error_timeout(),
   busy: () => m.costs_import_error_busy(),
-  too_many_rows: (details) =>
-    m.costs_import_error_too_many_rows({
-      max: formatNumber(numberIn(details, "limit") ?? COST_IMPORT_MAX_ROWS),
-    }),
-  too_many_columns: (details) =>
-    m.costs_import_error_too_many_columns({
-      max: formatNumber(numberIn(details, "limit") ?? COST_IMPORT_MAX_COLUMNS),
-    }),
+  too_many_rows: (details) => {
+    const max = formatNumber(
+      numberIn(details, "limit") ?? COST_IMPORT_MAX_ROWS,
+    );
+    return otherSheets(details)
+      ? m.costs_import_error_too_many_rows_sheets({ max })
+      : m.costs_import_error_too_many_rows({ max });
+  },
+  too_many_columns: (details) => {
+    const max = formatNumber(
+      numberIn(details, "limit") ?? COST_IMPORT_MAX_COLUMNS,
+    );
+    return otherSheets(details)
+      ? m.costs_import_error_too_many_columns_sheets({ max })
+      : m.costs_import_error_too_many_columns({ max });
+  },
   no_header_row: (details) =>
-    Array.isArray(details.sheets) && details.sheets.length > 1
+    otherSheets(details)
       ? m.costs_import_error_no_header_row_sheets({
           rows: COST_IMPORT_HEADER_SCAN_ROWS,
         })

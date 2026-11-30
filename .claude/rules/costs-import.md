@@ -306,8 +306,7 @@ silently); `rowOverrides` `payment` turns it into one. A payment row that does n
   `booked` (entries, payments, tags created, and `years`: the years of what was booked, each once, ascending, so a client can open the
   list on them) only when booked. A payment left out with `payments: skip` is never flagged `duplicate`. `counts.skippedBy` has every
   reason a data row can be skipped for (`override`, `invalid`, `already_imported`, `payments_skipped`, `duplicate`), each present, adding
-  up to `skipped`. `skippedBy` and `booked.years` are optional in the schema only so the web's fixtures written before them still compile;
-  the server always sends them. **The counts have one base**, the data rows (`rows`: below the header, with a value, not a total line):
+  up to `skipped`; both are required in the schema. **The counts have one base**, the data rows (`rows`: below the header, with a value, not a total line):
   `rows = entryRows + payments + skipped` (`entryRows` books entries, one or one per payer; `payments` records one payment each; `skipped`
   every other reason) and `rows = valid + invalid` (`invalid`: `skipReason` `invalid` only); `empty` and `footer` are counted apart and
   `preview.total = rows + footer`. `entries` counts entries, not rows. `expectCountsAddUp` in `import-booking.test.ts` checks every identity

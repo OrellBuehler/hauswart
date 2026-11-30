@@ -20963,6 +20963,7 @@
                         "entryRows",
                         "payments",
                         "skipped",
+                        "skippedBy",
                         "entries",
                         "severalPayers",
                         "otherCurrency",
@@ -21248,7 +21249,8 @@
                           "required": [
                             "entries",
                             "payments",
-                            "tagsCreated"
+                            "tagsCreated",
+                            "years"
                           ],
                           "additionalProperties": false
                         },
