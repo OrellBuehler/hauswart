@@ -212,6 +212,13 @@ export const previewRequestLimiter = new RequestRateLimiter(
   60_000,
 );
 
+/** Spreadsheet imports per user: each one can keep the parse worker busy for seconds. */
+export const COST_IMPORTS_PER_MINUTE = 30;
+export const costImportLimiter = new RequestRateLimiter(
+  COST_IMPORTS_PER_MINUTE,
+  60_000,
+);
+
 /** Requests per client address on the public calendar feeds and guest pages. */
 export const SHARE_REQUESTS_PER_MINUTE = 240;
 export const shareRequestLimiter = new RequestRateLimiter(
@@ -252,4 +259,5 @@ export function resetRateLimiters(): void {
   tokenRequestLimiter.reset();
   publicRequestLimiter.reset();
   previewRequestLimiter.reset();
+  costImportLimiter.reset();
 }

@@ -240,8 +240,10 @@ export const costFields = {
  * decided already.
  * `idempotencyKey` (8 to 128 characters, chosen by the caller, unique per person who books) makes a retried request return
  * the first entry with status 200 instead of booking a second one; the same key for a different entry (amount, currency,
- * category, title, and book, date or payer when the retry names them) is a 409. The split (`splitMode`, `shares`,
- * `shareAmounts`, `participantIds`) does not count: a retry answers with the entry as the first request booked it.
+ * category, title, and book, date or payer when the retry names them) is a 409. So is a retry whose split differs as
+ * far as it names one: `splitMode` the entry's mode, `shares` a custom split entered in percent with the same basis points
+ * per person, `shareAmounts` one entered as amounts with the same amount per person, `participantIds` the same people
+ * bearing the entry. A retry that names no split answers with the entry as the first request booked it.
  */
 export const createCostRequestSchema = z.strictObject({
   bookId: costFields.bookId.optional(),

@@ -602,7 +602,7 @@ describe("a custom split entered as amounts", () => {
   });
 
   describe("a retried booking", () => {
-    it("answers with the first entry even when the retry names other amounts, as with shares", async () => {
+    it("answers with the first entry for the same amounts, and refuses other amounts with idempotency_key_reused", async () => {
       const { anna, ben, parts } = await world();
       const body = (a: number, b: number) =>
         createCostRequestSchema.parse({
@@ -622,9 +622,17 @@ describe("a custom split entered as amounts", () => {
       expect(first.replayed).toBe(false);
       const same = recordCost(ctx(), body(33333, 66667), anna.id);
       expect(same).toEqual({ cost: first.cost, replayed: true });
-      const other = recordCost(ctx(), body(50000, 50000), anna.id);
-      expect(other.replayed).toBe(true);
-      expect(parts(other.cost)).toEqual({
+      let refused: unknown;
+      try {
+        recordCost(ctx(), body(50000, 50000), anna.id);
+      } catch (err) {
+        refused = err;
+      }
+      expect(refused).toMatchObject({
+        code: "conflict",
+        details: { code: "idempotency_key_reused" },
+      });
+      expect(parts(getCost(ctx(), first.cost.id))).toEqual({
         [anna.id]: 33333,
         [ben.id]: 66667,
       });

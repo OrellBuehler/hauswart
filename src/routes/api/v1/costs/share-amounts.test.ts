@@ -281,10 +281,13 @@ describe("costs API: a custom split entered as amounts", () => {
     ).toEqual({ [anna.id]: 33333, [ben.id]: 66667 });
   });
 
-  it("answers a retry with the first entry, whatever amounts the retry names", async () => {
+  it("answers a retry with the same amounts with the first entry, and one with other amounts with 409", async () => {
     const { anna, ben, book, parts } = await setup();
     const first = await book({ idempotencyKey: "split-retry-0002" });
     expect(first.res.status).toBe(201);
+    const same = await book({ idempotencyKey: "split-retry-0002" });
+    expect(same.res.status).toBe(200);
+    expect((same.body as Cost).id).toBe((first.body as Cost).id);
     const retry = await book({
       idempotencyKey: "split-retry-0002",
       shareAmounts: [
@@ -292,9 +295,12 @@ describe("costs API: a custom split entered as amounts", () => {
         { userId: ben.id, amountMinor: 50000 },
       ],
     });
-    expect(retry.res.status).toBe(200);
-    expect((retry.body as Cost).id).toBe((first.body as Cost).id);
-    expect(parts(retry.body as Cost)).toEqual({
+    expect(retry.res.status).toBe(409);
+    expect(
+      (retry.body as { error: { details: { code: string } } }).error.details
+        .code,
+    ).toBe("idempotency_key_reused");
+    expect(parts(first.body as Cost)).toEqual({
       [anna.id]: 33333,
       [ben.id]: 66667,
     });

@@ -12,6 +12,9 @@ paths:
 
 # Costs and finance providers
 
+Importing entries from a spreadsheet (`POST /costs/import`, `costs/import/`) has its own file: see "Importing cost entries from a spreadsheet"
+(`costs-import.md`).
+
 - **Cost entries** (`cost_entries`, domain data shared by the household): `bookId` (see "Cost books"), `date`, `title`,
   `amountMinor` (positive = expense, negative = refund, never 0) + `currency`, `category`
   (`repair|utilities|renewal_fund|purchase|mortgage_interest|mortgage_principal|insurance|renovation|maintenance|fuel|taxes_fees|groceries|household|dining|leisure|travel|health|gifts|transport|subscriptions|other`;
@@ -29,8 +32,8 @@ paths:
   reviewing an entry nobody has to review changes nothing (the first reviewer stays). It changes no total, split or balance.
   `POST /costs` takes an optional `idempotencyKey` (8 to 128 characters, migration `0029`, unique per person who books whatever credential they
   use, exactly like `POST /settlements`): a retry returns the first entry with 200 instead of 201, the same key for another entry (amount,
-  currency, category or title; book, date or payer when the retry names them; notes, payee and device do not count) is a 409, and the key is
-  free again once the entry is deleted (`recordCost`; `createCost` stays the plain booking, also used by the finance inbox and the fuel log).
+  currency, category or title; book, date or payer when the retry names them; the split as far as the retry names it, see "Split as amounts";
+  notes, payee and device do not count) is a 409, and the key is free again once the entry is deleted (`recordCost`; `createCost` stays the plain booking, also used by the finance inbox and the fuel log).
   **The 409s say which they are** (`error.details.code`, `COST_CONFLICT_CODES` in `enums.ts`, built by `costConflict` in `costs/conflicts.ts`):
   `idempotency_key_reused` (also on `POST /settlements` and `POST /ai-tasks`), `suggestion_decided` (the suggestion named by `financeSuggestionId` is
   accepted or dismissed already, or its transaction is booked; also on accepting and dismissing a suggestion), `entry_tied` (`PATCH` of an entry that
@@ -73,8 +76,10 @@ paths:
   amount's size without new `shareAmounts` (any caller: `PATCH`, the fuel log keeping its entry in step) clears `share_minor` and keeps the
   frozen bps, so the entry stays `custom`, reads `percent` and splits the new amount in proportion; never a 400, so an app that edits only
   the amount keeps working. The same amount again or the same amount with the other sign keeps them; going back to the old amount does not
-  bring them back. Moving between books (`PATCH bookId`, `move-to-book`) keeps them. `POST /costs` retries (`idempotencyKey`) do not
-  compare the split, `shareAmounts` included: a retry with other amounts gets the first entry (200). The CSV has no per-person column, so
+  bring them back. Moving between books (`PATCH bookId`, `move-to-book`) keeps them. A `POST /costs` retry (`idempotencyKey`, `sameCostRequest`)
+  compares the split it names: `splitMode` the mode, `shares` a split entered in percent with the same basis points per person, `shareAmounts`
+  one entered as amounts with the same amount per person, `participantIds` the same people bearing the entry; a difference is the 409
+  `idempotency_key_reused`, a retry that names no split gets the first entry (200) as before. The CSV has no per-person column, so
   it is unchanged; the MCP `create_cost` offers no custom split at all (its `list_costs` rows show the exact parts); the finance inbox's
   accept and the fuel log take `shares` only.
 - **Cost books** (`cost_books`, migration `0026`; `costs/books.ts`; `/cost-books`, reads `read`, writes `costs:write`): the

@@ -536,6 +536,20 @@ export function createCost(
   origin?: ProviderOrigin,
   recurrence?: { id: string; date: string },
 ): CostRecord {
+  return getCost(ctx, insertCost(ctx, input, createdBy, origin, recurrence));
+}
+
+/**
+ * `createCost` without reading the new entry back: answers its id. For bookings of many entries at once (the spreadsheet
+ * import), where the read-back is most of the work and nobody looks at the result.
+ */
+export function insertCost(
+  ctx: ServiceContext,
+  input: CreateCostRequest,
+  createdBy: string | null,
+  origin?: ProviderOrigin,
+  recurrence?: { id: string; date: string },
+): string {
   const { book, splitMode, shares, tagIds } = prepareCost(ctx, input);
   if (input.receiptTaskId) assertTaskOpenForBooking(ctx, input.receiptTaskId);
   const currency = input.currency ?? getHousehold(ctx).currency;
@@ -653,7 +667,7 @@ export function createCost(
       connectionId: provider.connectionId,
     });
   }
-  return getCost(ctx, id);
+  return id;
 }
 
 /** The entry the person booked with this key, if any. */
@@ -674,11 +688,62 @@ export function findCostByKey(
 }
 
 /**
- * A retry names the same entry: same amount, currency, category, title and receipt task, and the same book, date and
- * payer when the retry names them (a request that left them to the defaults accepts whatever the first one got). Notes,
- * payee, device and the other links do not count.
+ * Whether the split a retry names is the entry's: the mode when it names one; with `shares` a custom split entered in
+ * percent with the same basis points per person; with `shareAmounts` one entered as amounts with the same amount per
+ * person (magnitudes, also for a refund); with `participantIds` the same people bear the entry. A retry that names no
+ * split accepts whatever the first request got.
  */
-function sameRequest(
+function sameSplit(existing: CostRecord, input: CreateCostRequest): boolean {
+  if (input.splitMode !== undefined && existing.splitMode !== input.splitMode) {
+    return false;
+  }
+  const bearers = new Map(existing.shares.map((s) => [s.userId, s]));
+  if (input.shares !== undefined) {
+    if (
+      existing.splitMode !== "custom" ||
+      existing.customSplitBy !== "percent"
+    ) {
+      return false;
+    }
+    if (
+      input.shares.length !== bearers.size ||
+      !input.shares.every((s) => bearers.get(s.userId)?.shareBps === s.shareBps)
+    ) {
+      return false;
+    }
+  }
+  if (input.shareAmounts !== undefined) {
+    if (existing.customSplitBy !== "amount") return false;
+    if (
+      input.shareAmounts.length !== bearers.size ||
+      !input.shareAmounts.every((s) => {
+        const bearer = bearers.get(s.userId);
+        return (
+          bearer !== undefined && Math.abs(bearer.amountMinor) === s.amountMinor
+        );
+      })
+    ) {
+      return false;
+    }
+  }
+  if (input.participantIds !== undefined) {
+    const named = new Set(input.participantIds);
+    if (
+      named.size !== bearers.size ||
+      ![...named].every((id) => bearers.has(id))
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * A retry names the same entry: same amount, currency, category, title and receipt task, the same book, date and
+ * payer when the retry names them (a request that left them to the defaults accepts whatever the first one got), and
+ * the same split as far as the retry names one (`sameSplit`). Notes, payee, device and the other links do not count.
+ */
+export function sameCostRequest(
   ctx: Db,
   existing: CostRecord,
   input: CreateCostRequest,
@@ -692,8 +757,32 @@ function sameRequest(
     (input.date === undefined || existing.date === input.date) &&
     (input.paidByUserId === undefined ||
       existing.paidByUserId === input.paidByUserId) &&
-    existing.aiTaskId === (input.receiptTaskId ?? null)
+    existing.aiTaskId === (input.receiptTaskId ?? null) &&
+    sameSplit(existing, input)
   );
+}
+
+/** The entries the person booked with these keys, by key (one read per 500 keys). */
+export function findCostsByKeys(
+  ctx: Db,
+  createdBy: string,
+  keys: readonly string[],
+): Map<string, CostRecord> {
+  const out = new Map<string, CostRecord>();
+  for (let i = 0; i < keys.length; i += 500) {
+    const rows = selectCosts(ctx.db)
+      .where(
+        and(
+          eq(costEntries.createdBy, createdBy),
+          inArray(costEntries.idempotencyKey, keys.slice(i, i + 500)),
+        ),
+      )
+      .all();
+    for (const record of toRecords(ctx.db, rows)) {
+      out.set(record.idempotencyKey as string, record);
+    }
+  }
+  return out;
 }
 
 /**
@@ -711,7 +800,7 @@ export function recordCost(
     if (!key || createdBy === null) return null;
     const existing = findCostByKey(ctx, createdBy, key);
     if (!existing) return null;
-    if (!sameRequest(ctx, existing, input)) {
+    if (!sameCostRequest(ctx, existing, input)) {
       throw costConflict(
         "idempotency_key_reused",
         "This idempotency key was used for another cost entry",

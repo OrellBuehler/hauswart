@@ -1,0 +1,1022 @@
+import { createHash } from "node:crypto";
+import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import type {
+  CostCategory,
+  CostImportDateOrder,
+  CostImportRowAction,
+  CostImportSkipReason,
+} from "#lib/api/enums.ts";
+import {
+  COST_IMPORT_HEADER_SCAN_ROWS,
+  COST_IMPORT_MAX_ISSUES,
+  COST_IMPORT_MAX_ROWS,
+  COST_IMPORT_MAX_UNMATCHED,
+  COST_IMPORT_SAMPLES,
+  type CostImportOptions,
+  type CostImportResult,
+  type CostImportRow,
+} from "#lib/api/schemas/cost-import.ts";
+import { MAX_COST_TAGS } from "#lib/api/schemas/cost-tags.ts";
+import { nameKey } from "#lib/costs/names.ts";
+import {
+  assets,
+  costBooks,
+  costEntries,
+  costTags,
+  defects,
+  rooms,
+  settlements,
+  users,
+  type DB,
+} from "#lib/server/db.ts";
+import { getHousehold } from "#lib/server/household/household.ts";
+import type { ServiceContext } from "#lib/server/service.ts";
+import { defaultCostBook } from "../books";
+import { findCostsByKeys, insertCost, sameCostRequest } from "../costs";
+import { recordSettlement } from "../settlements";
+import { createCostTag } from "../tags";
+import {
+  columnDateOrder,
+  columnDecimalSeparator,
+  dateOfCell,
+  hasValue,
+  textOfCell,
+} from "./cells";
+import { CostImportError } from "./errors";
+import type { Cell, GridRow, ParsedFile } from "./grid";
+import {
+  COLUMN_FIELDS,
+  columnLetter,
+  findHeaderRow,
+  headersOf,
+  isRoleLabelRow,
+  normalizeHeader,
+  proposeMapping,
+  type ColumnMap,
+  type Member,
+  type PersonsMapping,
+} from "./headers";
+import { interpretRow, type BookInfo, type RowPlan } from "./rows";
+import { parseInWorker } from "./runner";
+
+type Ctx = ServiceContext;
+
+export interface CostImportInput {
+  bytes: Uint8Array;
+  options: CostImportOptions;
+  /** Today in the household time zone. */
+  today: string;
+}
+
+const invalidMapping = (field: string, message: string) =>
+  new CostImportError("mapping_invalid", { field }, message);
+
+/** The idempotency key of a part of a row: the file, the sheet and the row decide it, the mapping does not. */
+export function importKey(
+  fileSha: string,
+  sheet: string,
+  row: number,
+  part: string,
+): string {
+  const digest = createHash("sha256")
+    .update(`${fileSha}\n${sheet}\n${row}\n${part}`)
+    .digest("base64url");
+  return `imp1.${digest.slice(0, 43)}`;
+}
+
+/** Rows at the end of a sheet that are totals: a total or balance word, or numbers without a date or a title. */
+const FOOTER_WORDS = new Set([
+  "total",
+  "totals",
+  "total balance",
+  "summe",
+  "gesamt",
+  "gesamtsumme",
+  "gesamtsaldo",
+  "saldo",
+  "balance",
+  "sum",
+]);
+
+function isFooterLike(cells: readonly Cell[], columns: ColumnMap): boolean {
+  const words = cells.some(
+    (c) => typeof c === "string" && FOOTER_WORDS.has(normalizeHeader(c)),
+  );
+  if (words) return true;
+  const at = (i: number | null) => (i === null ? null : (cells[i] ?? null));
+  return (
+    !hasValue(at(columns.date)) &&
+    !hasValue(at(columns.title)) &&
+    !hasValue(at(columns.payee)) &&
+    cells.some((c) => typeof c === "number")
+  );
+}
+
+function sampleText(cell: Cell, date1904: boolean): string | null {
+  if (cell !== null && typeof cell === "object" && "error" in cell) {
+    return "#ERROR";
+  }
+  const text = textOfCell(cell, date1904);
+  return text === null ? null : text.slice(0, 60);
+}
+
+function columnKind(
+  cells: readonly Cell[],
+  date1904: boolean,
+  today: string,
+): CostImportResult["columns"][number]["kind"] {
+  let dates = 0;
+  let numbers = 0;
+  let texts = 0;
+  for (const cell of cells) {
+    if (cell === null) continue;
+    if (typeof cell === "object" && ("serial" in cell || "date" in cell)) {
+      dates++;
+    } else if (
+      typeof cell === "number" ||
+      (typeof cell === "object" && "percent" in cell)
+    ) {
+      numbers++;
+    } else if (
+      typeof cell === "string" &&
+      dateOfCell(cell, { date1904, order: "dmy", today })?.ok
+    ) {
+      dates++;
+    } else if (
+      typeof cell === "string" &&
+      /^[\s(+\-−]*[A-Za-z€$£¥.]*\s*[\d'’., ]+\s*[A-Za-z€$£¥.%]*\)?-?$/.test(
+        cell.trim(),
+      ) &&
+      /\d/.test(cell)
+    ) {
+      numbers++;
+    } else texts++;
+  }
+  const total = dates + numbers + texts;
+  if (total === 0) return "empty";
+  if (dates >= total * 0.8) return "date";
+  if (numbers >= total * 0.8) return "number";
+  if (texts >= total * 0.8) return "text";
+  return "mixed";
+}
+
+function countList(map: Map<string, { text: string; count: number }>) {
+  return [...map.values()]
+    .sort((a, b) => b.count - a.count || a.text.localeCompare(b.text))
+    .slice(0, COST_IMPORT_MAX_UNMATCHED);
+}
+
+function tally(
+  map: Map<string, { text: string; count: number }>,
+  text: string,
+) {
+  const key = normalizeHeader(text);
+  const hit = map.get(key);
+  if (hit) hit.count++;
+  else map.set(key, { text, count: 1 });
+}
+
+/** The first rows of a sheet as text, for a client that asks the person to name the header row. */
+function firstRows(rows: readonly GridRow[], date1904: boolean) {
+  return rows
+    .filter((r) => r.r < COST_IMPORT_HEADER_SCAN_ROWS)
+    .map((r) => ({
+      row: r.r + 1,
+      cells: r.cells.map((c) => (sampleText(c, date1904) ?? "").slice(0, 50)),
+    }));
+}
+
+interface Household {
+  currency: string;
+  people: { id: string; ownershipBps: number }[];
+  members: Member[];
+  memberIds: Set<string>;
+  books: BookInfo[];
+}
+
+function loadHousehold(ctx: Ctx): Household {
+  const rows = ctx.db
+    .select({
+      id: users.id,
+      username: users.username,
+      displayName: users.displayName,
+      ownershipBps: users.ownershipBps,
+    })
+    .from(users)
+    .all()
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const books = ctx.db
+    .select()
+    .from(costBooks)
+    .all()
+    .map((b): BookInfo => ({
+      id: b.id,
+      name: b.name,
+      slug: b.slug,
+      archived: b.archivedAt !== null,
+      taxRelevant: b.taxRelevant,
+      defaultSplitMode: b.defaultSplitMode,
+    }));
+  return {
+    currency: getHousehold(ctx).currency,
+    people: rows.map((u) => ({ id: u.id, ownershipBps: u.ownershipBps })),
+    members: rows.map((u) => ({
+      id: u.id,
+      names: [u.displayName, u.username].filter((n): n is string => !!n),
+    })),
+    memberIds: new Set(rows.map((u) => u.id)),
+    books,
+  };
+}
+
+/** A lookup of things by name: one hit, or nothing for a name that is missing or not unique. */
+function byName(rows: readonly { id: string; name: string }[]) {
+  const map = new Map<string, string | null>();
+  for (const r of rows) {
+    const key = nameKey(r.name);
+    map.set(key, map.has(key) ? null : r.id);
+  }
+  return (text: string) => map.get(nameKey(text)) ?? undefined;
+}
+
+function resolvePersons(
+  requested: CostImportOptions["mapping"],
+  proposal: PersonsMapping,
+  columns: ColumnMap,
+  household: Household,
+): PersonsMapping {
+  const persons = requested?.persons ?? proposal;
+  const allowed: Record<PersonsMapping["mode"], readonly string[]> = {
+    none: [],
+    share: ["share"],
+    paid_and_share: ["paid", "share"],
+    net: ["net"],
+  };
+  const used = new Set(
+    Object.values(columns).filter((c): c is number => c !== null),
+  );
+  const seen = new Set<number>();
+  for (const column of persons.columns) {
+    if (!allowed[persons.mode].includes(column.role)) {
+      throw invalidMapping(
+        "mapping.persons.columns",
+        `A ${column.role} column does not belong to the mode ${persons.mode}`,
+      );
+    }
+    if (seen.has(column.column)) {
+      throw invalidMapping(
+        "mapping.persons.columns",
+        "A column is listed twice",
+      );
+    }
+    seen.add(column.column);
+    if (used.has(column.column)) {
+      throw invalidMapping(
+        "mapping.persons.columns",
+        "A person's column is also mapped to a field",
+      );
+    }
+    if (column.userId !== null && !household.memberIds.has(column.userId)) {
+      throw invalidMapping(
+        "mapping.persons.columns",
+        "A person's column names somebody who is not a member",
+      );
+    }
+  }
+  if (persons.mode !== "none" && persons.columns.length === 0) {
+    throw invalidMapping(
+      "mapping.persons.columns",
+      "The mode needs per-person columns",
+    );
+  }
+  return {
+    mode: persons.mode,
+    shareUnit: persons.shareUnit,
+    columns: [...persons.columns],
+  };
+}
+
+interface Decision {
+  plan: RowPlan;
+  /** The entries booking inserts (the row's, less those booked from this file before). */
+  insert: RowPlan["entries"];
+  action: CostImportRowAction;
+  skipReason: CostImportSkipReason | null;
+  duplicate: boolean;
+  alreadyImported: boolean;
+}
+
+const entryKey = (e: {
+  bookId: string;
+  date: string;
+  amountMinor: number;
+  currency: string;
+  title: string;
+}) =>
+  `${e.bookId}|${e.date}|${e.amountMinor}|${e.currency}|${nameKey(e.title).replace(/\s+/g, " ")}`;
+
+const paymentKey = (p: {
+  bookId: string | null;
+  date: string;
+  fromUserId: string;
+  toUserId: string;
+  amountMinor: number;
+  currency: string;
+}) =>
+  `${p.bookId}|${p.date}|${p.fromUserId}|${p.toUserId}|${p.amountMinor}|${p.currency}`;
+
+function chunks<T>(list: readonly T[], size = 500): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+/**
+ * `POST /costs/import`: reads a spreadsheet (xlsx, xls or CSV) in the parse worker, proposes a mapping or applies the
+ * request's, and answers what would be booked row by row. With `dryRun: false` it books every row that is to be booked in
+ * one transaction (entries through `recordCost`, payments through `recordSettlement`, new tags first), all or nothing,
+ * and refuses while rows have errors unless `skipInvalid`. Each entry and payment carries an idempotency key made of the
+ * file's hash, the sheet and the row, so the same file books nothing twice for the same person.
+ */
+export async function importCosts(
+  ctx: Ctx,
+  input: CostImportInput,
+  userId: string,
+  opts: { timeoutMs?: number } = {},
+): Promise<CostImportResult> {
+  const { bytes, options, today } = input;
+  const fileSha = createHash("sha256").update(bytes).digest("hex");
+  const parsed = await parseInWorker(
+    { bytes, sheet: options.sheet },
+    opts.timeoutMs,
+  );
+  return buildImport(ctx, parsed, {
+    fileSha,
+    bytes: bytes.length,
+    options,
+    today,
+    userId,
+  });
+}
+
+/** Everything after the parse, on the main thread: mapping, rows, duplicates, counts, and the booking itself. */
+export function buildImport(
+  ctx: Ctx,
+  parsed: ParsedFile,
+  input: {
+    fileSha: string;
+    bytes: number;
+    options: CostImportOptions;
+    today: string;
+    userId: string;
+  },
+): CostImportResult {
+  const { options, today, userId, fileSha } = input;
+  const household = loadHousehold(ctx);
+  const rows = parsed.rows;
+
+  // Options that name things in the database.
+  const personMap = new Map<string, string | null>();
+  for (const [i, entry] of (options.personMap ?? []).entries()) {
+    if (entry.userId !== null && !household.memberIds.has(entry.userId)) {
+      throw invalidMapping(
+        `personMap.${i}.userId`,
+        "Not a member of the household",
+      );
+    }
+    personMap.set(normalizeHeader(entry.text), entry.userId);
+  }
+  const bookMap = new Map<string, BookInfo>();
+  for (const [i, entry] of (options.bookMap ?? []).entries()) {
+    const book = household.books.find((b) => b.id === entry.bookId);
+    if (!book) throw invalidMapping(`bookMap.${i}.bookId`, "No such cost book");
+    bookMap.set(normalizeHeader(entry.text), book);
+  }
+  const categoryMap = new Map<string, CostCategory>();
+  for (const entry of options.categoryMap ?? []) {
+    categoryMap.set(normalizeHeader(entry.text), entry.category);
+  }
+  const defaults = options.defaults ?? {};
+  let defaultBook: BookInfo;
+  if (defaults.bookId !== undefined) {
+    const hit = household.books.find((b) => b.id === defaults.bookId);
+    if (!hit) throw invalidMapping("defaults.bookId", "No such cost book");
+    if (hit.archived) {
+      throw invalidMapping("defaults.bookId", "The cost book is archived");
+    }
+    defaultBook = hit;
+  } else {
+    const id = defaultCostBook(ctx).id;
+    defaultBook = household.books.find((b) => b.id === id) as BookInfo;
+  }
+  const defaultPayer = defaults.paidByUserId ?? null;
+  if (defaultPayer !== null && !household.memberIds.has(defaultPayer)) {
+    throw invalidMapping(
+      "defaults.paidByUserId",
+      "Not a member of the household",
+    );
+  }
+
+  // The header row and where the data starts.
+  let header: number;
+  if (options.headerRow !== undefined) {
+    header = options.headerRow - 1;
+  } else {
+    const width = Math.max(0, ...rows.slice(0, 40).map((r) => r.cells.length));
+    const found = findHeaderRow(rows, width);
+    if (found === null) {
+      throw new CostImportError("no_header_row", {
+        rows: firstRows(rows, parsed.date1904),
+      });
+    }
+    header = found;
+  }
+  const rowAt = new Map(rows.map((r) => [r.r, r]));
+  const subHeader = header >= 0 && isRoleLabelRow(rowAt.get(header + 1));
+  const dataStart = header + (subHeader ? 2 : 1);
+  const dataRows = rows.filter((r) => r.r >= dataStart);
+  const width = Math.max(
+    0,
+    rowAt.get(header)?.cells.length ?? 0,
+    ...dataRows.map((r) => r.cells.length),
+  );
+  const headers =
+    header >= 0
+      ? headersOf(rowAt.get(header), width)
+      : Array.from({ length: width }, () => "");
+  const proposal = proposeMapping({
+    headers,
+    above:
+      header >= 1 && rowAt.has(header - 1)
+        ? headersOf(rowAt.get(header - 1), width)
+        : null,
+    below: subHeader ? headersOf(rowAt.get(header + 1), width) : null,
+    members: household.members,
+    personMap,
+  });
+
+  // The mapping: the request's parts over the proposal.
+  const requested = options.mapping?.columns ?? {};
+  const columns = Object.fromEntries(
+    COLUMN_FIELDS.map((f) => [
+      f,
+      requested[f] === undefined ? proposal.columns[f] : requested[f],
+    ]),
+  ) as ColumnMap;
+  const persons = resolvePersons(
+    options.mapping,
+    proposal.persons,
+    columns,
+    household,
+  );
+
+  // Footer lines at the end.
+  const footers = new Set<number>();
+  for (let i = dataRows.length - 1; i >= 0; i--) {
+    if (!isFooterLike(dataRows[i]!.cells, columns)) break;
+    footers.add(dataRows[i]!.r);
+  }
+  const bodyRows = dataRows.filter((r) => !footers.has(r.r));
+  if (bodyRows.length > COST_IMPORT_MAX_ROWS) {
+    throw new CostImportError("too_many_rows", {
+      limit: COST_IMPORT_MAX_ROWS,
+      rows: bodyRows.length,
+    });
+  }
+  const lastRow =
+    dataRows.length > 0 ? dataRows[dataRows.length - 1]!.r : dataStart - 1;
+  const emptyRows = Math.max(0, lastRow - dataStart + 1 - dataRows.length);
+
+  const cellsOf = (field: "date" | "amount") =>
+    columns[field] === null
+      ? []
+      : bodyRows
+          .map((r) => r.cells[columns[field] as number])
+          .filter((c): c is string => typeof c === "string");
+  const dateOrder: CostImportDateOrder | null =
+    options.mapping?.dateOrder ?? columnDateOrder(cellsOf("date"));
+  const decimalSeparator =
+    options.mapping?.decimalSeparator ??
+    columnDecimalSeparator([
+      ...cellsOf("amount"),
+      ...persons.columns.flatMap((p) =>
+        bodyRows
+          .map((r) => r.cells[p.column])
+          .filter((c): c is string => typeof c === "string"),
+      ),
+    ]);
+
+  // Lookups for the hauswart CSV's links, read only when a column asks for them.
+  const assetOfText =
+    columns.asset === null
+      ? () => undefined
+      : byName(
+          ctx.db
+            .select({ id: assets.id, name: assets.name })
+            .from(assets)
+            .all(),
+        );
+  const roomOfText =
+    columns.room === null
+      ? () => undefined
+      : byName(
+          ctx.db.select({ id: rooms.id, name: rooms.name }).from(rooms).all(),
+        );
+  const defectNumbers =
+    columns.defect === null
+      ? new Map<number, string>()
+      : new Map(
+          ctx.db
+            .select({ id: defects.id, number: defects.number })
+            .from(defects)
+            .all()
+            .map((d) => [d.number, d.id]),
+        );
+  const defectOfText = (text: string) => {
+    const m = /^#?\s*(\d+)/.exec(text.trim());
+    return m ? defectNumbers.get(Number(m[1])) : undefined;
+  };
+  const bookOfText = (text: string) => {
+    const mapped = bookMap.get(normalizeHeader(text));
+    if (mapped) return mapped;
+    const key = nameKey(text);
+    return (
+      household.books.find((b) => nameKey(b.name) === key) ??
+      household.books.find((b) => b.slug === text.trim().toLowerCase())
+    );
+  };
+
+  const overrides = new Map(
+    (options.rowOverrides ?? []).map((o) => [o.row, o.action]),
+  );
+  const rowCtx = {
+    today,
+    date1904: parsed.date1904,
+    columns,
+    persons,
+    dateOrder,
+    decimalSeparator,
+    defaults: {
+      book: defaultBook,
+      paidByUserId: defaultPayer,
+      category: defaults.category ?? ("other" as const),
+      currency: defaults.currency ?? household.currency,
+      splitMode: defaults.splitMode ?? null,
+    },
+    people: household.people,
+    members: household.members,
+    personMap,
+    categoryMap,
+    bookOfText,
+    assetOfText,
+    roomOfText,
+    defectOfText,
+    overrides,
+    keyOf: (row: number, part: string) =>
+      importKey(fileSha, parsed.sheet, row, part),
+  };
+
+  const plans = bodyRows.map((r) => interpretRow(r.cells, r.r + 1, rowCtx));
+
+  // What the caller booked from this file before (by key), and what exists already by content.
+  const keys = plans.flatMap((p) =>
+    p.entries.map((e) => e.request.idempotencyKey as string),
+  );
+  const imported = findCostsByKeys(ctx, userId, keys);
+  const paymentKeys = plans.flatMap((p) =>
+    p.payment ? [p.payment.request.idempotencyKey as string] : [],
+  );
+  const importedPayments = new Map<string, typeof settlements.$inferSelect>();
+  for (const part of chunks(paymentKeys)) {
+    for (const row of ctx.db
+      .select()
+      .from(settlements)
+      .where(
+        and(
+          eq(settlements.createdBy, userId),
+          inArray(settlements.idempotencyKey, part),
+        ),
+      )
+      .all()) {
+      importedPayments.set(row.idempotencyKey as string, row);
+    }
+  }
+  const dates = plans
+    .flatMap((p) => [
+      ...p.entries.map((e) => e.display.date),
+      ...(p.payment ? [p.payment.display.date] : []),
+    ])
+    .sort();
+  const existing = new Map<string, number>();
+  const existingPayments = new Map<string, number>();
+  if (dates.length > 0) {
+    const from = dates[0]!;
+    const to = dates[dates.length - 1]!;
+    const importedIds = new Set([...imported.values()].map((e) => e.id));
+    for (const e of ctx.db
+      .select()
+      .from(costEntries)
+      .where(and(gte(costEntries.date, from), lte(costEntries.date, to)))
+      .all()) {
+      if (importedIds.has(e.id)) continue;
+      const key = entryKey(e);
+      existing.set(key, (existing.get(key) ?? 0) + 1);
+    }
+    const importedPaymentIds = new Set(
+      [...importedPayments.values()].map((p) => p.id),
+    );
+    for (const p of ctx.db
+      .select()
+      .from(settlements)
+      .where(and(gte(settlements.date, from), lte(settlements.date, to)))
+      .all()) {
+      if (importedPaymentIds.has(p.id)) continue;
+      const key = paymentKey(p);
+      existingPayments.set(key, (existingPayments.get(key) ?? 0) + 1);
+    }
+  }
+  const take = (map: Map<string, number>, key: string) => {
+    const n = map.get(key) ?? 0;
+    if (n === 0) return false;
+    map.set(key, n - 1);
+    return true;
+  };
+
+  const decisions: Decision[] = [];
+  for (const plan of plans) {
+    let alreadyImported = false;
+    let duplicate = false;
+    // The entries booking inserts: those of the row that the caller did not book from this file before.
+    let insert = plan.entries;
+    if (plan.override === "skip") {
+      // decided by the person: neither a duplicate nor anything else
+    } else if (plan.entries.length > 0) {
+      const earlier = plan.entries.map((e) =>
+        imported.get(e.request.idempotencyKey as string),
+      );
+      const differing = plan.entries.some(
+        (e, i) =>
+          earlier[i] !== undefined &&
+          !sameCostRequest(ctx, earlier[i]!, e.request),
+      );
+      if (differing) {
+        plan.errors.push({
+          field: null,
+          code: "imported_differently",
+          message:
+            "This row of this file was booked before with other values; delete that entry to book it again",
+          value: null,
+        });
+        plan.entries = [];
+        insert = [];
+      } else {
+        alreadyImported = earlier.every((e) => e !== undefined);
+        // A split entry deleted since comes back; the others stay as they are.
+        insert = plan.entries.filter((_, i) => earlier[i] === undefined);
+        if (!alreadyImported) {
+          const hits = insert.map((e) => take(existing, entryKey(e.display)));
+          duplicate = hits.every(Boolean);
+          if (!duplicate && hits.some(Boolean)) {
+            plan.warnings.push({
+              field: null,
+              code: "partial_duplicate",
+              message: "Some of the entries of this row exist already",
+              value: null,
+            });
+          }
+        }
+      }
+    } else if (plan.payment) {
+      const earlier = importedPayments.get(
+        plan.payment.request.idempotencyKey as string,
+      );
+      const r = plan.payment.request;
+      if (earlier) {
+        const same =
+          earlier.fromUserId === r.fromUserId &&
+          earlier.toUserId === r.toUserId &&
+          earlier.amountMinor === r.amountMinor &&
+          earlier.currency === r.currency &&
+          earlier.bookId === (r.bookId ?? null);
+        if (same) alreadyImported = true;
+        else {
+          plan.errors.push({
+            field: null,
+            code: "imported_differently",
+            message:
+              "This row of this file was recorded before with other values; delete that payment to record it again",
+            value: null,
+          });
+          plan.payment = null;
+        }
+      } else {
+        duplicate = take(existingPayments, paymentKey(plan.payment.display));
+      }
+    }
+
+    let skipReason: CostImportSkipReason | null = null;
+    if (plan.override === "skip") skipReason = "override";
+    else if (plan.errors.length > 0) skipReason = "invalid";
+    else if (plan.isPayment && options.payments === "skip")
+      skipReason = "payments_skipped";
+    else if (alreadyImported) skipReason = "already_imported";
+    else if (duplicate && !options.includeDuplicates) skipReason = "duplicate";
+    decisions.push({
+      plan,
+      insert,
+      action: skipReason ? "skip" : plan.isPayment ? "payment" : "entry",
+      skipReason,
+      duplicate,
+      alreadyImported,
+    });
+  }
+
+  // Tags: those the booked rows name and that do not exist are created when booking, as long as there is room.
+  const tagRows = ctx.db
+    .select({ id: costTags.id, name: costTags.name })
+    .from(costTags)
+    .all();
+  const existingTags = new Map(tagRows.map((t) => [nameKey(t.name), t]));
+  let room = MAX_COST_TAGS - tagRows.length;
+  const newTags = new Map<string, { text: string; count: number }>();
+  for (const d of decisions) {
+    if (d.action !== "entry") continue;
+    const fresh = d.plan.tags.filter((t) => !existingTags.has(nameKey(t)));
+    const unseen = fresh.filter((t) => !newTags.has(nameKey(t)));
+    if (unseen.length > room) {
+      d.plan.errors.push({
+        field: "tags",
+        code: "tag_limit",
+        message: `There is no room for more tags (at most ${MAX_COST_TAGS})`,
+        value: unseen.join(", ").slice(0, 100),
+      });
+      d.plan.entries = [];
+      d.insert = [];
+      d.action = "skip";
+      d.skipReason = "invalid";
+      continue;
+    }
+    room -= unseen.length;
+    for (const t of fresh) {
+      const hit = newTags.get(nameKey(t));
+      if (hit) hit.count++;
+      else newTags.set(nameKey(t), { text: t, count: 1 });
+    }
+  }
+
+  const invalid = decisions.filter((d) => d.skipReason === "invalid");
+  const toBook = decisions.filter((d) => d.action !== "skip");
+  if (!options.dryRun && invalid.length > 0 && !options.skipInvalid) {
+    throw new CostImportError("invalid_rows", {
+      invalid: invalid.length,
+      errors: invalid.slice(0, 20).map((d) => ({
+        row: d.plan.row,
+        ...d.plan.errors[0],
+      })),
+    });
+  }
+
+  let booked: CostImportResult["booked"] = null;
+  if (!options.dryRun) {
+    booked = book(ctx, toBook, newTags, existingTags, userId);
+  }
+
+  // Counts and totals over the whole sheet.
+  const totals = new Map<
+    string,
+    {
+      currency: string;
+      entries: number;
+      amountMinor: number;
+      payments: number;
+      paymentsMinor: number;
+    }
+  >();
+  const totalOf = (currency: string) => {
+    let t = totals.get(currency);
+    if (!t) {
+      t = {
+        currency,
+        entries: 0,
+        amountMinor: 0,
+        payments: 0,
+        paymentsMinor: 0,
+      };
+      totals.set(currency, t);
+    }
+    return t;
+  };
+  let entries = 0;
+  let payments = 0;
+  let otherCurrency = 0;
+  for (const d of toBook) {
+    if (d.plan.payment && d.action === "payment") {
+      payments++;
+      const t = totalOf(d.plan.payment.display.currency);
+      t.payments++;
+      t.paymentsMinor += d.plan.payment.display.amountMinor;
+      if (d.plan.payment.display.currency !== household.currency)
+        otherCurrency++;
+    } else {
+      for (const e of d.insert) {
+        entries++;
+        const t = totalOf(e.display.currency);
+        t.entries++;
+        t.amountMinor += e.display.amountMinor;
+      }
+      if (d.insert.some((e) => e.display.currency !== household.currency))
+        otherCurrency++;
+    }
+  }
+  const unmatchedCategories = new Map<
+    string,
+    { text: string; count: number }
+  >();
+  const unmatchedBooks = new Map<string, { text: string; count: number }>();
+  const unmatchedPeople = new Map<string, { text: string; count: number }>();
+  for (const d of decisions) {
+    if (d.plan.unmatched.category)
+      tally(unmatchedCategories, d.plan.unmatched.category);
+    if (d.plan.unmatched.book) tally(unmatchedBooks, d.plan.unmatched.book);
+    for (const p of d.plan.unmatched.people) tally(unmatchedPeople, p);
+  }
+
+  // The rows a client sees: the window it asked for, and those that need a look.
+  const footerPlans: Decision[] = dataRows
+    .filter((r) => footers.has(r.r))
+    .map((r) => ({
+      plan: {
+        row: r.r + 1,
+        override: null,
+        isPayment: false,
+        summary: {
+          date: null,
+          title:
+            r.cells
+              .map((c) => sampleText(c, parsed.date1904))
+              .find((t) => t !== null) ?? null,
+          amountMinor: null,
+          currency: null,
+        },
+        entries: [],
+        payment: null,
+        errors: [],
+        warnings: [],
+        unmatched: { category: null, book: null, people: [] },
+        tags: [],
+      },
+      insert: [],
+      action: "skip",
+      skipReason: "footer",
+      duplicate: false,
+      alreadyImported: false,
+    }));
+  const listed = [...decisions, ...footerPlans];
+  const toWire = (d: Decision): CostImportRow => ({
+    row: d.plan.row,
+    action: d.action,
+    skipReason: d.skipReason,
+    summary: d.plan.summary,
+    entries: d.plan.entries.map((e) => e.display),
+    payment: d.plan.payment?.display ?? null,
+    duplicate: d.duplicate,
+    alreadyImported: d.alreadyImported,
+    errors: d.plan.errors,
+    warnings: d.plan.warnings,
+  });
+  const offset = options.preview?.offset ?? 0;
+  const limit = options.preview?.limit ?? 100;
+  const attention = decisions.filter(
+    (d) =>
+      d.plan.errors.length > 0 || d.plan.warnings.length > 0 || d.duplicate,
+  );
+
+  const columnInfo = Array.from({ length: width }, (_, c) => {
+    const cells = bodyRows.map((r) => r.cells[c] ?? null);
+    const samples: string[] = [];
+    for (const cell of cells) {
+      const text = sampleText(cell, parsed.date1904);
+      if (text !== null) samples.push(text);
+      if (samples.length >= COST_IMPORT_SAMPLES) break;
+    }
+    return {
+      index: c,
+      letter: columnLetter(c),
+      header: (headers[c] ?? "").slice(0, 200),
+      samples,
+      kind: columnKind(cells.slice(0, 200), parsed.date1904, today),
+    };
+  });
+
+  return {
+    dryRun: options.dryRun,
+    file: {
+      format: parsed.format,
+      bytes: input.bytes,
+      sha256: fileSha,
+      date1904: parsed.date1904,
+      delimiter: parsed.delimiter,
+    },
+    sheets: parsed.sheets,
+    sheet: parsed.sheet,
+    layout: proposal.layout,
+    headerRow: header + 1,
+    columns: columnInfo,
+    mapping: {
+      columns,
+      persons,
+      dateOrder: options.mapping?.dateOrder ?? null,
+      decimalSeparator: options.mapping?.decimalSeparator ?? null,
+    },
+    dates: {
+      order: dateOrder,
+      needsOrder: plans.some((p) =>
+        p.errors.some((e) => e.code === "date_ambiguous"),
+      ),
+    },
+    defaults: {
+      bookId: defaultBook.id,
+      paidByUserId: defaultPayer,
+      category: rowCtx.defaults.category,
+      currency: rowCtx.defaults.currency,
+      splitMode: rowCtx.defaults.splitMode,
+    },
+    rows: listed.slice(offset, offset + limit).map(toWire),
+    issues: attention.slice(0, COST_IMPORT_MAX_ISSUES).map(toWire),
+    issuesTruncated: attention.length > COST_IMPORT_MAX_ISSUES,
+    preview: { offset, limit, total: listed.length },
+    counts: {
+      rows: decisions.length,
+      empty: emptyRows,
+      footer: footers.size,
+      valid: decisions.length - invalid.length,
+      invalid: invalid.length,
+      duplicates: decisions.filter((d) => d.duplicate).length,
+      alreadyImported: decisions.filter((d) => d.alreadyImported).length,
+      skipped: decisions.length - toBook.length + footers.size + emptyRows,
+      entries,
+      payments,
+      severalPayers: decisions.filter(
+        (d) =>
+          d.action === "entry" &&
+          d.plan.warnings.some((w) => w.code === "several_payers"),
+      ).length,
+      otherCurrency,
+      warnings: decisions.filter((d) => d.plan.warnings.length > 0).length,
+    },
+    totals: [...totals.values()].sort((a, b) =>
+      a.currency.localeCompare(b.currency),
+    ),
+    unmatched: {
+      categories: countList(unmatchedCategories),
+      books: countList(unmatchedBooks),
+      people: countList(unmatchedPeople),
+    },
+    newTags: [...newTags.values()],
+    booked,
+  };
+}
+
+/**
+ * Books the rows in one transaction: new tags, then each row's entries and payment in sheet order. Any failure rolls
+ * everything back. The keys were looked up just before in the same synchronous run (no other request can book in
+ * between), so entries go through `insertCost`, which skips `recordCost`'s second lookup and the read-back; the unique
+ * index on (person, key) still refuses a key twice.
+ */
+function book(
+  ctx: Ctx,
+  rows: readonly Decision[],
+  newTags: ReadonlyMap<string, { text: string; count: number }>,
+  existingTags: ReadonlyMap<string, { id: string; name: string }>,
+  userId: string,
+): NonNullable<CostImportResult["booked"]> {
+  return ctx.db.transaction((tx) => {
+    const inner: Ctx = { db: tx as unknown as DB, now: ctx.now };
+    const tagIds = new Map([...existingTags].map(([key, t]) => [key, t.id]));
+    let tagsCreated = 0;
+    for (const [key, tag] of newTags) {
+      tagIds.set(
+        key,
+        createCostTag(inner, { name: tag.text, color: "gray" }).id,
+      );
+      tagsCreated++;
+    }
+    let entries = 0;
+    let payments = 0;
+    for (const d of rows) {
+      if (d.action === "payment" && d.plan.payment) {
+        if (!recordSettlement(inner, d.plan.payment.request, userId).replayed)
+          payments++;
+        continue;
+      }
+      const ids = d.plan.tags.map((t) => tagIds.get(nameKey(t)) as string);
+      for (const e of d.insert) {
+        const request =
+          ids.length > 0 ? { ...e.request, tagIds: ids } : e.request;
+        insertCost(inner, request, userId);
+        entries++;
+      }
+    }
+    return { entries, payments, tagsCreated };
+  });
+}

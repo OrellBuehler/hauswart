@@ -18327,7 +18327,7 @@
       "post": {
         "operationId": "costsCreate",
         "summary": "Book a cost",
-        "description": "`bookId` defaults to the default book (`isDefault` in `GET /cost-books`; an archived book is a 400 on `bookId`), `currency` to the household's, `date` to today. `splitMode` defaults to the book's default split: `ownership` divides by the people's current ownership shares, `equal` equally among everybody or, with `participantIds`, among those household members only (each listed once), `custom` by `shares` (basis points, sum 10000), `none` does not split; `participantIds` with any other split and `shares` with any other than `custom` are a 400. The shares are frozen with the entry; the parts add up to the amount exactly (largest remainder, ties to the earlier user id). `countsAsExpense` defaults to false for a mortgage repayment (equity), else true. `deductible` other than `unknown` needs a tax relevant book (400 on `deductible` otherwise). `tagIds` label the entry with tags (`/cost-tags`; 400 on `tagIds` for one that does not exist). A finance provider's transaction is booked by accepting its suggestion; `financeSuggestionId` instead ties an entry you book by hand to one of your own pending cost suggestions from the finance app (`GET /finance/matches` finds them): in the same transaction the suggestion is accepted and the entry remembers the transaction, so it is never booked twice and its back-link is written (404 for a suggestion that is not yours, 400 on the field when it is not a cost or its amount or currency differs from the entry's, 409 when it is decided already). Without `financeSuggestionId`, when exactly one of the payer's pending cost suggestions looks like the new entry (same amount and currency, at most 3 days apart, similar text) it becomes a `link` suggestion to this entry in the same transaction (a recurring booking does the same); nothing is accepted by itself, and several fitting suggestions change nothing. `receiptTaskId` books the entry for a task of the receipt queue (`/ai-tasks`): in the same transaction the entry is flagged `reviewNeeded` and recorded on the task (`bookedSoFar` of `GET /ai-tasks/{id}`, `receiptTaskId` on the entry), so an interrupted client or another one sees what is booked already; an unknown task is a 400 on the field, a task that is done or dismissed a 409 `conflict` (`details.status`). A repeated `idempotencyKey` (8 to 128 characters; unique per person who books, whatever credential they use) returns the first entry with status 200 and books nothing; the same key for a different entry (amount, currency, category, title or receipt task, or book, date or payer when the retry names them) is a 409 `conflict`; once the entry is deleted its key is free again. Send one per attempt to save, and keep it for a retry that got no answer. A 409 `conflict` carries `details.code` so a client does not have to guess: `idempotency_key_reused` (the key stands for another entry), `suggestion_decided` (the suggestion named by `financeSuggestionId` was accepted or dismissed already, or its transaction is booked) or `receipt_task_closed` (the receipt task is not waiting any more; `details.status`). A refused request books nothing and spends no key.",
+        "description": "`bookId` defaults to the default book (`isDefault` in `GET /cost-books`; an archived book is a 400 on `bookId`), `currency` to the household's, `date` to today. `splitMode` defaults to the book's default split: `ownership` divides by the people's current ownership shares, `equal` equally among everybody or, with `participantIds`, among those household members only (each listed once), `custom` by exactly one of `shares` (percent as basis points, sum 10000) or `shareAmounts` (each person's exact part: household members, each once, positive minor units adding up to the absolute amount, also for a refund; a person who bears nothing is left out), `none` does not split; `participantIds` with any other split, and `shares` or `shareAmounts` with any other than `custom`, are a 400 on the field, both together a 400 on `shareAmounts`, `custom` with neither a 400 on `shares`. The shares are frozen with the entry; the parts (`shares[].amountMinor`) add up to the amount exactly (the amounts entered, else largest remainder, ties to the earlier user id), and `customSplitBy` says how a custom split was entered (`percent` or `amount`). `countsAsExpense` defaults to false for a mortgage repayment (equity), else true. `deductible` other than `unknown` needs a tax relevant book (400 on `deductible` otherwise). `tagIds` label the entry with tags (`/cost-tags`; 400 on `tagIds` for one that does not exist). A finance provider's transaction is booked by accepting its suggestion; `financeSuggestionId` instead ties an entry you book by hand to one of your own pending cost suggestions from the finance app (`GET /finance/matches` finds them): in the same transaction the suggestion is accepted and the entry remembers the transaction, so it is never booked twice and its back-link is written (404 for a suggestion that is not yours, 400 on the field when it is not a cost or its amount or currency differs from the entry's, 409 when it is decided already). Without `financeSuggestionId`, when exactly one of the payer's pending cost suggestions looks like the new entry (same amount and currency, at most 3 days apart, similar text) it becomes a `link` suggestion to this entry in the same transaction (a recurring booking does the same); nothing is accepted by itself, and several fitting suggestions change nothing. `receiptTaskId` books the entry for a task of the receipt queue (`/ai-tasks`): in the same transaction the entry is flagged `reviewNeeded` and recorded on the task (`bookedSoFar` of `GET /ai-tasks/{id}`, `receiptTaskId` on the entry), so an interrupted client or another one sees what is booked already; an unknown task is a 400 on the field, a task that is done or dismissed a 409 `conflict` (`details.status`). A repeated `idempotencyKey` (8 to 128 characters; unique per person who books, whatever credential they use) returns the first entry with status 200 and books nothing; the same key for a different entry (amount, currency, category, title or receipt task; book, date or payer when the retry names them; the split as far as the retry names it: the mode, the same basis points per person for `shares` on an entry split in percent, the same amounts per person for `shareAmounts` on one split as amounts, the same people for `participantIds`) is a 409 `conflict`; once the entry is deleted its key is free again. Send one per attempt to save, and keep it for a retry that got no answer. A 409 `conflict` carries `details.code` so a client does not have to guess: `idempotency_key_reused` (the key stands for another entry), `suggestion_decided` (the suggestion named by `financeSuggestionId` was accepted or dismissed already, or its transaction is booked) or `receipt_task_closed` (the receipt task is not waiting any more; `details.status`). A refused request books nothing and spends no key.",
         "tags": [
           "costs"
         ],
@@ -19081,6 +19081,2663 @@
         }
       }
     },
+    "/api/v1/costs/import": {
+      "post": {
+        "operationId": "costsImport",
+        "summary": "Import cost entries from a spreadsheet",
+        "description": "multipart/form-data with `file` (an Excel workbook, .xlsx or legacy .xls, or a CSV file; at most 5 MiB; judged by its bytes, never its name) and optionally `options`, JSON text (`CostImportOptions`). Stateless: nothing is stored, the client sends the same file again to book. With `dryRun` (the default) nothing is written and the answer is a preview: the workbook's `sheets` and the one read (`sheet`, by name; else the first visible one with values), the recognised `layout` (`hauswart_csv` = the CSV export of `GET /costs/export.csv`, `splid`, `splitwise`, `tricount`, `generic`), the `headerRow` (found in the first 20 rows, or `options.headerRow`, the row number as the spreadsheet shows it; 0 = none), the `columns` (index, letter, header, three sample values, kind), the `mapping` used (the proposal, with every part the request gives taking its place: send it back changed to remap), the `defaults` applied, the data rows of `options.preview` (`offset`, `limit` up to 500, 100 by default) and every row with an error, a warning or the duplicate flag in `issues` (at most 500), each with what it would book (`entries` as `POST /costs` would get them, one per payer when several paid; or a `payment` between two people as `POST /settlements` would get it) and `errors`/`warnings` (`field`, `code`, an English `message`, the cell text in `value`), plus `counts` and `totals` per currency over the whole sheet and the texts that matched nothing (`unmatched`: categories, books, people; `categoryMap`, `bookMap`, `personMap` map them) and the tags booking would create (`newTags`). Per-person columns (`mapping.persons`): `share` (one column per person: amount, percent or weight), `paid_and_share` (what each paid and their share), `net` (each person's balance change); a column of somebody who is not a member must be empty or zero. Parts that add up to the amount to the minor unit are booked as they are, parts off by at most one minor unit per person or with more decimals than the currency are divided by largest remainder (`shares_as_weights`); parts equal to the equal split are booked as `equal` (with `participantIds` when not everybody shares), others as `custom` with `shareAmounts`. Several payers book one entry per payer (`several_payers`). Payments between two people (a type column saying so, the category `Payment`/`Zahlung`, or a payment word as the title of a row where one person paid what one other bears) are recorded as payments, or left out with `payments: skip`; a row that only looks like one is booked as an entry with the warning `looks_like_payment` (`rowOverrides` decides single rows). With `dryRun: false` the rows to book are booked in one transaction, all or nothing; while rows have errors that is refused with 400 `invalid_request` `details.code` `invalid_rows` unless `skipInvalid`. Rows that look like an entry that exists (same book, date, amount, currency and title; for a payment the same people too) are `duplicate` and left out unless `includeDuplicates`. Every entry and payment gets an idempotency key made of the file's SHA-256, the sheet and the row: the same file booked again by the same person books nothing again (`alreadyImported`), and a row of it booked before with other values is the row error `imported_differently`. Entries are booked with `source` `manual`. Refusals are 400 `invalid_request` with `details.code` (`COST_IMPORT_ERROR_CODES`): `empty`, `too_large` (413; `details.limit` `file`, `entries` or `unzipped`), `unsupported_type` (415: HTML, XML, PDF, xlsb, ods, ... are not read), `encrypted`, `unreadable`, `timeout` (reading took more than 5 s), `too_many_rows` (more than 10000 data rows; never cut), `too_many_columns` (a value beyond column 64), `no_header_row` (`details.rows`: the first 20 rows as text, to pick one), `unknown_sheet` (`details.sheets`), `mapping_invalid` (`details.field`), `invalid_rows`; `busy` is a 503 `internal`. At most 30 imports per person and minute (429).",
+        "tags": [
+          "costs"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": [
+              "costs:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "costs:write"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dryRun": {
+                      "type": "boolean"
+                    },
+                    "file": {
+                      "type": "object",
+                      "properties": {
+                        "format": {
+                          "type": "string",
+                          "enum": [
+                            "xlsx",
+                            "xls",
+                            "csv"
+                          ]
+                        },
+                        "bytes": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "sha256": {
+                          "type": "string"
+                        },
+                        "date1904": {
+                          "type": "boolean"
+                        },
+                        "delimiter": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "format",
+                        "bytes",
+                        "sha256",
+                        "date1904",
+                        "delimiter"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "hidden": {
+                            "type": "boolean"
+                          },
+                          "rows": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "hidden",
+                          "rows"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "sheet": {
+                      "type": "string"
+                    },
+                    "layout": {
+                      "type": "string",
+                      "enum": [
+                        "hauswart_csv",
+                        "splid",
+                        "splitwise",
+                        "tricount",
+                        "generic"
+                      ]
+                    },
+                    "headerRow": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "index": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "letter": {
+                            "type": "string"
+                          },
+                          "header": {
+                            "type": "string"
+                          },
+                          "samples": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "empty",
+                              "date",
+                              "number",
+                              "text",
+                              "mixed"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "letter",
+                          "header",
+                          "samples",
+                          "kind"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "mapping": {
+                      "type": "object",
+                      "properties": {
+                        "columns": {
+                          "type": "object",
+                          "properties": {
+                            "date": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "title": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "amount": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "currency": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "category": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "payee": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "notes": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "payer": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "recipient": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "book": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "tags": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "split": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "countsAsExpense": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "deductible": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "asset": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "room": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "defect": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "date",
+                            "title",
+                            "amount",
+                            "currency",
+                            "category",
+                            "payee",
+                            "notes",
+                            "payer",
+                            "recipient",
+                            "book",
+                            "tags",
+                            "kind",
+                            "split",
+                            "countsAsExpense",
+                            "deductible",
+                            "asset",
+                            "room",
+                            "defect"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "persons": {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "none",
+                                "share",
+                                "paid_and_share",
+                                "net"
+                              ]
+                            },
+                            "shareUnit": {
+                              "type": "string",
+                              "enum": [
+                                "amount",
+                                "percent",
+                                "weight"
+                              ]
+                            },
+                            "columns": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "column": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "role": {
+                                    "type": "string",
+                                    "enum": [
+                                      "share",
+                                      "paid",
+                                      "net"
+                                    ]
+                                  },
+                                  "userId": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "column",
+                                  "role",
+                                  "userId"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "shareUnit",
+                            "columns"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "dateOrder": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "dmy",
+                                "mdy",
+                                "ymd"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "decimalSeparator": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                ".",
+                                ","
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "columns",
+                        "persons",
+                        "dateOrder",
+                        "decimalSeparator"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "dates": {
+                      "type": "object",
+                      "properties": {
+                        "order": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "dmy",
+                                "mdy",
+                                "ymd"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "needsOrder": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "order",
+                        "needsOrder"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "defaults": {
+                      "type": "object",
+                      "properties": {
+                        "bookId": {
+                          "type": "string"
+                        },
+                        "paidByUserId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "category": {
+                          "type": "string",
+                          "enum": [
+                            "repair",
+                            "utilities",
+                            "renewal_fund",
+                            "purchase",
+                            "mortgage_interest",
+                            "mortgage_principal",
+                            "insurance",
+                            "renovation",
+                            "maintenance",
+                            "fuel",
+                            "taxes_fees",
+                            "groceries",
+                            "household",
+                            "dining",
+                            "leisure",
+                            "travel",
+                            "health",
+                            "gifts",
+                            "transport",
+                            "subscriptions",
+                            "other"
+                          ]
+                        },
+                        "currency": {
+                          "type": "string"
+                        },
+                        "splitMode": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ownership",
+                                "equal",
+                                "custom",
+                                "none"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "bookId",
+                        "paidByUserId",
+                        "category",
+                        "currency",
+                        "splitMode"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "entry",
+                              "payment",
+                              "skip"
+                            ]
+                          },
+                          "skipReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "empty",
+                                  "footer",
+                                  "override",
+                                  "invalid",
+                                  "duplicate",
+                                  "already_imported",
+                                  "payments_skipped"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "summary": {
+                            "type": "object",
+                            "properties": {
+                              "date": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "amountMinor": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "date",
+                              "title",
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "entries": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "bookId": {
+                                  "type": "string"
+                                },
+                                "date": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "amountMinor": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "category": {
+                                  "type": "string",
+                                  "enum": [
+                                    "repair",
+                                    "utilities",
+                                    "renewal_fund",
+                                    "purchase",
+                                    "mortgage_interest",
+                                    "mortgage_principal",
+                                    "insurance",
+                                    "renovation",
+                                    "maintenance",
+                                    "fuel",
+                                    "taxes_fees",
+                                    "groceries",
+                                    "household",
+                                    "dining",
+                                    "leisure",
+                                    "travel",
+                                    "health",
+                                    "gifts",
+                                    "transport",
+                                    "subscriptions",
+                                    "other"
+                                  ]
+                                },
+                                "payee": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "notes": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "paidByUserId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "splitMode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ownership",
+                                    "equal",
+                                    "custom",
+                                    "none"
+                                  ]
+                                },
+                                "participantIds": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "shareAmounts": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "userId": {
+                                            "type": "string"
+                                          },
+                                          "amountMinor": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "userId",
+                                          "amountMinor"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "parts": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "userId": {
+                                        "type": "string"
+                                      },
+                                      "amountMinor": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "userId",
+                                      "amountMinor"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "countsAsExpense": {
+                                  "type": "boolean"
+                                },
+                                "deductible": {
+                                  "type": "string",
+                                  "enum": [
+                                    "unknown",
+                                    "maintenance",
+                                    "investment",
+                                    "no"
+                                  ]
+                                },
+                                "tags": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "assetId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "roomId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "defectId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "bookId",
+                                "date",
+                                "title",
+                                "amountMinor",
+                                "currency",
+                                "category",
+                                "payee",
+                                "notes",
+                                "paidByUserId",
+                                "splitMode",
+                                "participantIds",
+                                "shareAmounts",
+                                "parts",
+                                "countsAsExpense",
+                                "deductible",
+                                "tags",
+                                "assetId",
+                                "roomId",
+                                "defectId"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "payment": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "bookId": {
+                                    "type": "string"
+                                  },
+                                  "date": {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  "fromUserId": {
+                                    "type": "string"
+                                  },
+                                  "toUserId": {
+                                    "type": "string"
+                                  },
+                                  "amountMinor": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "bookId",
+                                  "date",
+                                  "fromUserId",
+                                  "toUserId",
+                                  "amountMinor",
+                                  "currency",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "duplicate": {
+                            "type": "boolean"
+                          },
+                          "alreadyImported": {
+                            "type": "boolean"
+                          },
+                          "errors": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "date",
+                                        "title",
+                                        "amount",
+                                        "currency",
+                                        "category",
+                                        "payee",
+                                        "notes",
+                                        "payer",
+                                        "recipient",
+                                        "book",
+                                        "tags",
+                                        "kind",
+                                        "split",
+                                        "countsAsExpense",
+                                        "deductible",
+                                        "asset",
+                                        "room",
+                                        "defect",
+                                        "persons"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "missing_value",
+                                    "invalid_date",
+                                    "date_ambiguous",
+                                    "date_out_of_range",
+                                    "invalid_amount",
+                                    "zero_amount",
+                                    "amount_out_of_range",
+                                    "invalid_currency",
+                                    "invalid_value",
+                                    "unknown_book",
+                                    "book_archived",
+                                    "unknown_person",
+                                    "non_member_value",
+                                    "invalid_share",
+                                    "no_share",
+                                    "shares_do_not_add_up",
+                                    "paid_does_not_add_up",
+                                    "payer_undetermined",
+                                    "payment_parties",
+                                    "too_many_tags",
+                                    "tag_invalid",
+                                    "tag_limit",
+                                    "imported_differently",
+                                    "title_from_payee",
+                                    "title_truncated",
+                                    "payee_truncated",
+                                    "notes_truncated",
+                                    "amount_rounded",
+                                    "shares_as_weights",
+                                    "several_payers",
+                                    "looks_like_payment",
+                                    "payer_missing",
+                                    "split_not_reproduced",
+                                    "deductible_reset",
+                                    "unknown_asset",
+                                    "unknown_room",
+                                    "unknown_defect",
+                                    "partial_duplicate"
+                                  ]
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "code",
+                                "message",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "warnings": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "date",
+                                        "title",
+                                        "amount",
+                                        "currency",
+                                        "category",
+                                        "payee",
+                                        "notes",
+                                        "payer",
+                                        "recipient",
+                                        "book",
+                                        "tags",
+                                        "kind",
+                                        "split",
+                                        "countsAsExpense",
+                                        "deductible",
+                                        "asset",
+                                        "room",
+                                        "defect",
+                                        "persons"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "missing_value",
+                                    "invalid_date",
+                                    "date_ambiguous",
+                                    "date_out_of_range",
+                                    "invalid_amount",
+                                    "zero_amount",
+                                    "amount_out_of_range",
+                                    "invalid_currency",
+                                    "invalid_value",
+                                    "unknown_book",
+                                    "book_archived",
+                                    "unknown_person",
+                                    "non_member_value",
+                                    "invalid_share",
+                                    "no_share",
+                                    "shares_do_not_add_up",
+                                    "paid_does_not_add_up",
+                                    "payer_undetermined",
+                                    "payment_parties",
+                                    "too_many_tags",
+                                    "tag_invalid",
+                                    "tag_limit",
+                                    "imported_differently",
+                                    "title_from_payee",
+                                    "title_truncated",
+                                    "payee_truncated",
+                                    "notes_truncated",
+                                    "amount_rounded",
+                                    "shares_as_weights",
+                                    "several_payers",
+                                    "looks_like_payment",
+                                    "payer_missing",
+                                    "split_not_reproduced",
+                                    "deductible_reset",
+                                    "unknown_asset",
+                                    "unknown_room",
+                                    "unknown_defect",
+                                    "partial_duplicate"
+                                  ]
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "code",
+                                "message",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "row",
+                          "action",
+                          "skipReason",
+                          "summary",
+                          "entries",
+                          "payment",
+                          "duplicate",
+                          "alreadyImported",
+                          "errors",
+                          "warnings"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "issues": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "entry",
+                              "payment",
+                              "skip"
+                            ]
+                          },
+                          "skipReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "empty",
+                                  "footer",
+                                  "override",
+                                  "invalid",
+                                  "duplicate",
+                                  "already_imported",
+                                  "payments_skipped"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "summary": {
+                            "type": "object",
+                            "properties": {
+                              "date": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "title": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "amountMinor": {
+                                "anyOf": [
+                                  {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "date",
+                              "title",
+                              "amountMinor",
+                              "currency"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "entries": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "bookId": {
+                                  "type": "string"
+                                },
+                                "date": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "amountMinor": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                "currency": {
+                                  "type": "string"
+                                },
+                                "category": {
+                                  "type": "string",
+                                  "enum": [
+                                    "repair",
+                                    "utilities",
+                                    "renewal_fund",
+                                    "purchase",
+                                    "mortgage_interest",
+                                    "mortgage_principal",
+                                    "insurance",
+                                    "renovation",
+                                    "maintenance",
+                                    "fuel",
+                                    "taxes_fees",
+                                    "groceries",
+                                    "household",
+                                    "dining",
+                                    "leisure",
+                                    "travel",
+                                    "health",
+                                    "gifts",
+                                    "transport",
+                                    "subscriptions",
+                                    "other"
+                                  ]
+                                },
+                                "payee": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "notes": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "paidByUserId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "splitMode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "ownership",
+                                    "equal",
+                                    "custom",
+                                    "none"
+                                  ]
+                                },
+                                "participantIds": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "shareAmounts": {
+                                  "anyOf": [
+                                    {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "properties": {
+                                          "userId": {
+                                            "type": "string"
+                                          },
+                                          "amountMinor": {
+                                            "type": "integer",
+                                            "minimum": -9007199254740991,
+                                            "maximum": 9007199254740991
+                                          }
+                                        },
+                                        "required": [
+                                          "userId",
+                                          "amountMinor"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "parts": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "userId": {
+                                        "type": "string"
+                                      },
+                                      "amountMinor": {
+                                        "type": "integer",
+                                        "minimum": -9007199254740991,
+                                        "maximum": 9007199254740991
+                                      }
+                                    },
+                                    "required": [
+                                      "userId",
+                                      "amountMinor"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "countsAsExpense": {
+                                  "type": "boolean"
+                                },
+                                "deductible": {
+                                  "type": "string",
+                                  "enum": [
+                                    "unknown",
+                                    "maintenance",
+                                    "investment",
+                                    "no"
+                                  ]
+                                },
+                                "tags": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                },
+                                "assetId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "roomId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "defectId": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "bookId",
+                                "date",
+                                "title",
+                                "amountMinor",
+                                "currency",
+                                "category",
+                                "payee",
+                                "notes",
+                                "paidByUserId",
+                                "splitMode",
+                                "participantIds",
+                                "shareAmounts",
+                                "parts",
+                                "countsAsExpense",
+                                "deductible",
+                                "tags",
+                                "assetId",
+                                "roomId",
+                                "defectId"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "payment": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "bookId": {
+                                    "type": "string"
+                                  },
+                                  "date": {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  "fromUserId": {
+                                    "type": "string"
+                                  },
+                                  "toUserId": {
+                                    "type": "string"
+                                  },
+                                  "amountMinor": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "currency": {
+                                    "type": "string"
+                                  },
+                                  "note": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "bookId",
+                                  "date",
+                                  "fromUserId",
+                                  "toUserId",
+                                  "amountMinor",
+                                  "currency",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "duplicate": {
+                            "type": "boolean"
+                          },
+                          "alreadyImported": {
+                            "type": "boolean"
+                          },
+                          "errors": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "date",
+                                        "title",
+                                        "amount",
+                                        "currency",
+                                        "category",
+                                        "payee",
+                                        "notes",
+                                        "payer",
+                                        "recipient",
+                                        "book",
+                                        "tags",
+                                        "kind",
+                                        "split",
+                                        "countsAsExpense",
+                                        "deductible",
+                                        "asset",
+                                        "room",
+                                        "defect",
+                                        "persons"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "missing_value",
+                                    "invalid_date",
+                                    "date_ambiguous",
+                                    "date_out_of_range",
+                                    "invalid_amount",
+                                    "zero_amount",
+                                    "amount_out_of_range",
+                                    "invalid_currency",
+                                    "invalid_value",
+                                    "unknown_book",
+                                    "book_archived",
+                                    "unknown_person",
+                                    "non_member_value",
+                                    "invalid_share",
+                                    "no_share",
+                                    "shares_do_not_add_up",
+                                    "paid_does_not_add_up",
+                                    "payer_undetermined",
+                                    "payment_parties",
+                                    "too_many_tags",
+                                    "tag_invalid",
+                                    "tag_limit",
+                                    "imported_differently",
+                                    "title_from_payee",
+                                    "title_truncated",
+                                    "payee_truncated",
+                                    "notes_truncated",
+                                    "amount_rounded",
+                                    "shares_as_weights",
+                                    "several_payers",
+                                    "looks_like_payment",
+                                    "payer_missing",
+                                    "split_not_reproduced",
+                                    "deductible_reset",
+                                    "unknown_asset",
+                                    "unknown_room",
+                                    "unknown_defect",
+                                    "partial_duplicate"
+                                  ]
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "code",
+                                "message",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "warnings": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "field": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "date",
+                                        "title",
+                                        "amount",
+                                        "currency",
+                                        "category",
+                                        "payee",
+                                        "notes",
+                                        "payer",
+                                        "recipient",
+                                        "book",
+                                        "tags",
+                                        "kind",
+                                        "split",
+                                        "countsAsExpense",
+                                        "deductible",
+                                        "asset",
+                                        "room",
+                                        "defect",
+                                        "persons"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "code": {
+                                  "type": "string",
+                                  "enum": [
+                                    "missing_value",
+                                    "invalid_date",
+                                    "date_ambiguous",
+                                    "date_out_of_range",
+                                    "invalid_amount",
+                                    "zero_amount",
+                                    "amount_out_of_range",
+                                    "invalid_currency",
+                                    "invalid_value",
+                                    "unknown_book",
+                                    "book_archived",
+                                    "unknown_person",
+                                    "non_member_value",
+                                    "invalid_share",
+                                    "no_share",
+                                    "shares_do_not_add_up",
+                                    "paid_does_not_add_up",
+                                    "payer_undetermined",
+                                    "payment_parties",
+                                    "too_many_tags",
+                                    "tag_invalid",
+                                    "tag_limit",
+                                    "imported_differently",
+                                    "title_from_payee",
+                                    "title_truncated",
+                                    "payee_truncated",
+                                    "notes_truncated",
+                                    "amount_rounded",
+                                    "shares_as_weights",
+                                    "several_payers",
+                                    "looks_like_payment",
+                                    "payer_missing",
+                                    "split_not_reproduced",
+                                    "deductible_reset",
+                                    "unknown_asset",
+                                    "unknown_room",
+                                    "unknown_defect",
+                                    "partial_duplicate"
+                                  ]
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "value": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "field",
+                                "code",
+                                "message",
+                                "value"
+                              ],
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "required": [
+                          "row",
+                          "action",
+                          "skipReason",
+                          "summary",
+                          "entries",
+                          "payment",
+                          "duplicate",
+                          "alreadyImported",
+                          "errors",
+                          "warnings"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "issuesTruncated": {
+                      "type": "boolean"
+                    },
+                    "preview": {
+                      "type": "object",
+                      "properties": {
+                        "offset": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "limit": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "offset",
+                        "limit",
+                        "total"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "counts": {
+                      "type": "object",
+                      "properties": {
+                        "rows": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "empty": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "footer": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "valid": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "invalid": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "duplicates": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "alreadyImported": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "skipped": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "entries": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "payments": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "severalPayers": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "otherCurrency": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "warnings": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "rows",
+                        "empty",
+                        "footer",
+                        "valid",
+                        "invalid",
+                        "duplicates",
+                        "alreadyImported",
+                        "skipped",
+                        "entries",
+                        "payments",
+                        "severalPayers",
+                        "otherCurrency",
+                        "warnings"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "totals": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "currency": {
+                            "type": "string"
+                          },
+                          "entries": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "amountMinor": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "payments": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "paymentsMinor": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "currency",
+                          "entries",
+                          "amountMinor",
+                          "payments",
+                          "paymentsMinor"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "unmatched": {
+                      "type": "object",
+                      "properties": {
+                        "categories": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "count"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "books": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "count"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "people": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "count": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "count"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "categories",
+                        "books",
+                        "people"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "newTags": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "text": {
+                            "type": "string"
+                          },
+                          "count": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": [
+                          "text",
+                          "count"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "booked": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "entries": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "payments": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "tagsCreated": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            }
+                          },
+                          "required": [
+                            "entries",
+                            "payments",
+                            "tagsCreated"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "dryRun",
+                    "file",
+                    "sheets",
+                    "sheet",
+                    "layout",
+                    "headerRow",
+                    "columns",
+                    "mapping",
+                    "dates",
+                    "defaults",
+                    "rows",
+                    "issues",
+                    "issuesTruncated",
+                    "preview",
+                    "counts",
+                    "totals",
+                    "unmatched",
+                    "newTags",
+                    "booked"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error: `unauthenticated`, `setup_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: `forbidden`, `csrf_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Error: `invalid_request` (request body too large)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Error: `invalid_request` (unsupported content type)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error: `rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error: `internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "contentEncoding": "binary"
+                  },
+                  "options": {
+                    "description": "JSON text with the import options (dryRun, sheet, headerRow, mapping, defaults, categoryMap, bookMap, personMap, payments, includeDuplicates, skipInvalid, rowOverrides, preview): `contentSchema` describes them.",
+                    "contentMediaType": "application/json",
+                    "contentSchema": {
+                      "type": "object",
+                      "properties": {
+                        "dryRun": {
+                          "default": true,
+                          "type": "boolean"
+                        },
+                        "sheet": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "headerRow": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1000
+                        },
+                        "mapping": {
+                          "type": "object",
+                          "properties": {
+                            "columns": {
+                              "type": "object",
+                              "properties": {
+                                "date": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "title": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "amount": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "currency": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "category": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "payee": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "notes": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "payer": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "recipient": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "book": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "tags": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "split": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "countsAsExpense": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "deductible": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "asset": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "room": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "defect": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "additionalProperties": false
+                            },
+                            "persons": {
+                              "type": "object",
+                              "properties": {
+                                "mode": {
+                                  "type": "string",
+                                  "enum": [
+                                    "none",
+                                    "share",
+                                    "paid_and_share",
+                                    "net"
+                                  ]
+                                },
+                                "shareUnit": {
+                                  "default": "amount",
+                                  "type": "string",
+                                  "enum": [
+                                    "amount",
+                                    "percent",
+                                    "weight"
+                                  ]
+                                },
+                                "columns": {
+                                  "default": [],
+                                  "maxItems": 64,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "column": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "maximum": 63
+                                      },
+                                      "role": {
+                                        "type": "string",
+                                        "enum": [
+                                          "share",
+                                          "paid",
+                                          "net"
+                                        ]
+                                      },
+                                      "userId": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "column",
+                                      "role",
+                                      "userId"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "mode"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "dateOrder": {
+                              "type": "string",
+                              "enum": [
+                                "dmy",
+                                "mdy",
+                                "ymd"
+                              ]
+                            },
+                            "decimalSeparator": {
+                              "type": "string",
+                              "enum": [
+                                ".",
+                                ","
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "defaults": {
+                          "type": "object",
+                          "properties": {
+                            "bookId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            "paidByUserId": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "category": {
+                              "type": "string",
+                              "enum": [
+                                "repair",
+                                "utilities",
+                                "renewal_fund",
+                                "purchase",
+                                "mortgage_interest",
+                                "mortgage_principal",
+                                "insurance",
+                                "renovation",
+                                "maintenance",
+                                "fuel",
+                                "taxes_fees",
+                                "groceries",
+                                "household",
+                                "dining",
+                                "leisure",
+                                "travel",
+                                "health",
+                                "gifts",
+                                "transport",
+                                "subscriptions",
+                                "other"
+                              ]
+                            },
+                            "currency": {
+                              "type": "string",
+                              "pattern": "^[A-Z]{3}$"
+                            },
+                            "splitMode": {
+                              "type": "string",
+                              "enum": [
+                                "ownership",
+                                "equal",
+                                "none"
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "categoryMap": {
+                          "maxItems": 500,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "category": {
+                                "type": "string",
+                                "enum": [
+                                  "repair",
+                                  "utilities",
+                                  "renewal_fund",
+                                  "purchase",
+                                  "mortgage_interest",
+                                  "mortgage_principal",
+                                  "insurance",
+                                  "renovation",
+                                  "maintenance",
+                                  "fuel",
+                                  "taxes_fees",
+                                  "groceries",
+                                  "household",
+                                  "dining",
+                                  "leisure",
+                                  "travel",
+                                  "health",
+                                  "gifts",
+                                  "transport",
+                                  "subscriptions",
+                                  "other"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "category"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "bookMap": {
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "bookId": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "bookId"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "personMap": {
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "text": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "userId": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "text",
+                              "userId"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "payments": {
+                          "default": "settlement",
+                          "type": "string",
+                          "enum": [
+                            "settlement",
+                            "skip"
+                          ]
+                        },
+                        "includeDuplicates": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "skipInvalid": {
+                          "default": false,
+                          "type": "boolean"
+                        },
+                        "rowOverrides": {
+                          "maxItems": 10000,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "row": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 9007199254740991
+                              },
+                              "action": {
+                                "type": "string",
+                                "enum": [
+                                  "entry",
+                                  "payment",
+                                  "skip"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "row",
+                              "action"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "preview": {
+                          "type": "object",
+                          "properties": {
+                            "offset": {
+                              "default": 0,
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 9007199254740991
+                            },
+                            "limit": {
+                              "default": 100,
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 500
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "type": "string",
+                    "maxLength": 524288
+                  }
+                },
+                "required": [
+                  "file"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/costs/export.csv": {
       "get": {
         "operationId": "costsExport",
@@ -19329,7 +21986,7 @@
       "patch": {
         "operationId": "costsUpdate",
         "summary": "Change a cost entry",
-        "description": "Setting `splitMode` to `ownership` or `equal` splits again by the people's current shares (`equal` among everybody); `shares` need `custom`; `participantIds` need an `equal` split (the entry's, or the one set in the same request) and split again among those members. Changing only the amount keeps the frozen shares. `tagIds` replaces the entry's tags (an empty list removes them all). `financeSuggestionId` ties the entry to one of your own pending cost suggestions from the finance app as when booking (checked against the amount and currency the entry has after the change; 409 for an entry that is tied to a finance item already, unless it is that very suggestion, which changes nothing). `bookId` moves the entry to another book that is not archived (an entry may stay in an archived book); moving it to a book that is not tax relevant resets its `deductible` to `unknown` unless the request sets it, and `deductible` other than `unknown` (and other than the entry's own) is a 400 there. An entry booked from a finance provider keeps its source; its back-link in the provider is refreshed. An entry a fuel log entry booked (`fuelLogId` is set) keeps its amount, currency, date and device as that entry has them: asking for other values is a 409 `conflict` with `details.fuelLogId` (the first three change with `PATCH /fuel-logs/{id}`, the device is the vehicle and stays); sending the current values is fine, and category, title, notes, payee, payer, split, deductibility, room, defect and service log entry stay editable here. A 409 about the finance link carries `details.code`: `entry_tied` (the entry is tied to a finance item already) or `suggestion_decided` (the suggestion named by `financeSuggestionId` is decided already); the fuel log lock has `details.fuelLogId` instead.",
+        "description": "Setting `splitMode` to `ownership` or `equal` splits again by the people's current shares (`equal` among everybody); `shares` (basis points) and `shareAmounts` (each person's exact part, positive minor units adding up to the absolute amount the entry has after the change, also for a refund) need `custom` (the entry's, or the one set in the same request), never both (400 on `shareAmounts`), and `custom` set on an entry with another split needs one of them (400 on `shares`); `participantIds` need an `equal` split (the entry's, or the one set in the same request) and split again among those members. `shareAmounts` replace the split; `shares`, `participantIds` or another mode replace it and leave no exact amounts (`customSplitBy` reads `percent` then). Changing only the amount keeps the frozen shares: an entry split as amounts whose amount changes in size without new `shareAmounts` drops its exact amounts and keeps the proportions (its basis points), so it stays `custom` and reads `customSplitBy: percent`; the same amount again, or with the other sign, keeps them. `tagIds` replaces the entry's tags (an empty list removes them all). `financeSuggestionId` ties the entry to one of your own pending cost suggestions from the finance app as when booking (checked against the amount and currency the entry has after the change; 409 for an entry that is tied to a finance item already, unless it is that very suggestion, which changes nothing). `bookId` moves the entry to another book that is not archived (an entry may stay in an archived book); moving it to a book that is not tax relevant resets its `deductible` to `unknown` unless the request sets it, and `deductible` other than `unknown` (and other than the entry's own) is a 400 there. An entry booked from a finance provider keeps its source; its back-link in the provider is refreshed. An entry a fuel log entry booked (`fuelLogId` is set) keeps its amount, currency, date and device as that entry has them: asking for other values is a 409 `conflict` with `details.fuelLogId` (the first three change with `PATCH /fuel-logs/{id}`, the device is the vehicle and stays); sending the current values is fine, and category, title, notes, payee, payer, split, deductibility, room, defect and service log entry stay editable here. A 409 about the finance link carries `details.code`: `entry_tied` (the entry is tied to a finance item already) or `suggestion_decided` (the suggestion named by `financeSuggestionId` is decided already); the fuel log lock has `details.fuelLogId` instead.",
         "tags": [
           "costs"
         ],

@@ -2,6 +2,10 @@ import { isHttpError } from "@sveltejs/kit";
 import { ApiError, type ErrorCode } from "#lib/api/errors.ts";
 import { RateLimitedError } from "#lib/server/auth/rate-limit.ts";
 import { AuthError } from "#lib/server/auth/types.ts";
+import {
+  COST_IMPORT_ERROR_STATUS,
+  CostImportError,
+} from "#lib/server/costs/import/errors.ts";
 import { MarkdownError } from "#lib/server/docs/markdown-core.ts";
 import { FileError, type FileErrorCode } from "#lib/server/files/errors.ts";
 
@@ -73,6 +77,18 @@ function markdownApiError(err: MarkdownError): ApiError {
   );
 }
 
+function costImportApiError(err: CostImportError): ApiError {
+  const status = COST_IMPORT_ERROR_STATUS[err.code] ?? 400;
+  return new ApiError(
+    status === 503 ? "internal" : "invalid_request",
+    err.message,
+    {
+      status,
+      details: { ...err.details, code: err.code },
+    },
+  );
+}
+
 export function rateLimitedError(retryAfterMs: number): ApiError {
   return new ApiError("rate_limited", "Too many requests, slow down.", {
     details: { retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)) },
@@ -89,6 +105,7 @@ export function toApiError(err: unknown): ApiError | null {
   }
   if (err instanceof FileError) return fileApiError(err);
   if (err instanceof MarkdownError) return markdownApiError(err);
+  if (err instanceof CostImportError) return costImportApiError(err);
   if (err instanceof AuthError) {
     return new ApiError(AUTH_ERROR_CODES[err.code], err.message);
   }

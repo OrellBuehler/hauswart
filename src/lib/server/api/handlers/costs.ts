@@ -14,6 +14,12 @@ import {
   type CostRecord,
 } from "#lib/server/costs/costs.ts";
 import { costsCsv } from "#lib/server/costs/csv.ts";
+import { CostImportError } from "#lib/server/costs/import/errors.ts";
+import { importCosts } from "#lib/server/costs/import/import.ts";
+import { costImportOptionsSchema } from "#lib/api/schemas/cost-import.ts";
+import { COST_IMPORT_MAX_FILE_BYTES } from "#lib/api/schemas/cost-import-limits.ts";
+import { rateLimitedError } from "#lib/server/api/errors.ts";
+import { costImportLimiter } from "#lib/server/auth/rate-limit.ts";
 import { moveCostsToBook } from "#lib/server/costs/move.ts";
 import { recentCategories } from "#lib/server/costs/recent-categories.ts";
 import { costsSummary } from "#lib/server/costs/summary.ts";
@@ -125,6 +131,27 @@ export const moveToBook: Handler<typeof endpoints.costsMoveToBook> = ({
   ctx,
   body,
 }) => moveCostsToBook(ctx, body);
+
+export const importSheet: Handler<typeof endpoints.costsImport> = async ({
+  ctx,
+  body,
+}) => {
+  const hit = costImportLimiter.hit(ctx.user.id);
+  if (!hit.allowed) throw rateLimitedError(hit.retryAfterMs);
+  if (body.file.size > COST_IMPORT_MAX_FILE_BYTES) {
+    throw new CostImportError("too_large", { limit: "file" });
+  }
+  const bytes = new Uint8Array(await body.file.arrayBuffer());
+  return importCosts(
+    ctx,
+    {
+      bytes,
+      options: body.options ?? costImportOptionsSchema.parse({}),
+      today: ctx.today,
+    },
+    ctx.user.id,
+  );
+};
 
 export const summary: Handler<typeof endpoints.costsSummary> = ({
   ctx,

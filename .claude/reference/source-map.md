@@ -58,7 +58,10 @@ src/lib/server/asset-notes/      asset notes: notes.ts (CRUD, to a defect), reso
 src/lib/server/costs/            cost entries: split.ts (frozen shares, exact amounts, `amountsFor` = a person's part), costs.ts (CRUD, list), move.ts (bulk move to a book), books.ts (cost books), summary.ts (year totals,
                                  settlement), ledger.ts (paid/share/payments per person, shared by summary and balances), balances.ts (running
                                  balances), settlements.ts (recorded payments), csv.ts, totals.ts (cost sums on defects and service log entries),
-                                 tags.ts, budgets.ts, recurrences.ts + recurrence-scheduler.ts (recurring costs; see "Tags, budgets and recurring costs")
+                                 tags.ts, budgets.ts, recurrences.ts + recurrence-scheduler.ts (recurring costs; see "Tags, budgets and recurring costs");
+                                 import/ (the spreadsheet import, see "Importing cost entries from a spreadsheet"): container.ts + cfb.ts (checks
+                                 before SheetJS), workbook.ts, csv-text.ts, parse.ts, import.worker.ts + runner.ts (the parse worker), cells.ts,
+                                 headers.ts (layouts, proposal), categories.ts, persons.ts (split math), rows.ts, import.ts (the service, booking)
 src/lib/server/ai-tasks/         the receipt queue: ai-tasks.ts (upload, list, count, complete, dismiss, claim, delete), booking.ts (booking for a task and the lease: a leaf
                                  module the cost service imports), preview.ts (the task's file sized for an assistant);
                                  see "Receipt queue"
@@ -126,7 +129,8 @@ src/lib/costs/                   client-safe: recurrence.ts (the rule of a recur
                                  matches.ts (what the form asks the bank for); see "Costs in the web app", "Quick entry, receipts and the review flag in the web app" and "Tags, budgets, recurring costs and bank matching in the web app"
 src/lib/attachments/             client-safe upload logic: files.ts, list.svelte.ts, upload.ts (XHR with progress), receipt-file.ts (checks and the HEIC
                                  decision), receipt-convert.ts (the canvas conversion, browser only)
-src/lib/testing/                 useTestDB, createTestUser/Token, createTestEvent, callRoute, fixtures/
+src/lib/testing/                 useTestDB, createTestUser/Token, createTestEvent, callRoute, fixtures/ (spreadsheets.ts: xlsx, xls and CSV
+                                 built in code for the import tests)
 src/hooks.server.ts              init (secret key, time zone, migrations) + auth gate + Paraglide locale
 src/routes/api/v1/**             one-liner route files: export const GET = bind(endpoints.x, handler)
 src/routes/api/health            liveness probe, no database
