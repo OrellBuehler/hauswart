@@ -430,6 +430,12 @@ data class CostsCreateRequestSharesItem(
 )
 
 @Serializable
+data class CostsCreateRequestShareAmountsItem(
+    val userId: String,
+    val amountMinor: Long,
+)
+
+@Serializable
 data class CostsCreateRequest(
     val bookId: String? = null,
     /** date */
@@ -449,6 +455,7 @@ data class CostsCreateRequest(
     /** ownership | equal | custom | none */
     val splitMode: String? = null,
     val shares: List<CostsCreateRequestSharesItem>? = null,
+    val shareAmounts: List<CostsCreateRequestShareAmountsItem>? = null,
     val participantIds: List<String>? = null,
     val countsAsExpense: Boolean? = null,
     /** unknown | maintenance | investment | no */
@@ -480,6 +487,12 @@ data class CostsUpdateRequestSharesItem(
 )
 
 @Serializable
+data class CostsUpdateRequestShareAmountsItem(
+    val userId: String,
+    val amountMinor: Long,
+)
+
+@Serializable
 data class CostsUpdateRequest(
     val bookId: String? = null,
     /** date */
@@ -499,6 +512,7 @@ data class CostsUpdateRequest(
     /** ownership | equal | custom | none */
     val splitMode: String? = null,
     val shares: List<CostsUpdateRequestSharesItem>? = null,
+    val shareAmounts: List<CostsUpdateRequestShareAmountsItem>? = null,
     val participantIds: List<String>? = null,
     val countsAsExpense: Boolean? = null,
     /** unknown | maintenance | investment | no */

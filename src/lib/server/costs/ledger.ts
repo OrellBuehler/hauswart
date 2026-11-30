@@ -29,8 +29,9 @@ const add = (map: Map<string, number>, key: string, amount: number) =>
 
 /**
  * Books one entry in the household currency: the payer paid the whole amount, each person in the frozen shares bears their
- * part (the parts add up to the amount exactly). An entry that is not split is nobody's business; a split one without a
- * payer is only counted.
+ * part as `amountsFor` decides it (the exact amount of a split entered as amounts, else the split by basis points; the
+ * parts add up to the amount exactly), so the shares must carry `shareMinor` as stored (`shareColumns`). An entry that is
+ * not split is nobody's business; a split one without a payer is only counted.
  */
 export function bookEntry(
   ledger: Ledger,

@@ -14,7 +14,7 @@ import { clockAt } from "#lib/server/tasks/evaluator.ts";
 import { getCostBookRow } from "./books";
 import { hasTag, yearRange } from "./costs";
 import { bookEntry, newLedger, personBalances } from "./ledger";
-import type { Share } from "./split";
+import { shareColumns, sharesByEntry } from "./split";
 import { getCostTagRow } from "./tags";
 
 type Db = Pick<ServiceContext, "db">;
@@ -126,23 +126,14 @@ export function costsSummary(
     .leftJoin(assets, eq(assets.id, costEntries.assetId))
     .where(inYear)
     .all();
-  const shareRows = ctx.db
-    .select({
-      entryId: costEntryShares.entryId,
-      userId: costEntryShares.userId,
-      shareBps: costEntryShares.shareBps,
-    })
-    .from(costEntryShares)
-    .innerJoin(costEntries, eq(costEntries.id, costEntryShares.entryId))
-    .where(inYear)
-    .all();
-  const sharesByEntry = new Map<string, Share[]>();
-  for (const s of shareRows) {
-    sharesByEntry.set(s.entryId, [
-      ...(sharesByEntry.get(s.entryId) ?? []),
-      { userId: s.userId, shareBps: s.shareBps },
-    ]);
-  }
+  const shares = sharesByEntry(
+    ctx.db
+      .select(shareColumns)
+      .from(costEntryShares)
+      .innerJoin(costEntries, eq(costEntries.id, costEntryShares.entryId))
+      .where(inYear)
+      .all(),
+  );
 
   const people = ctx.db
     .select({
@@ -183,7 +174,7 @@ export function costsSummary(
     } else {
       equity += e.amountMinor;
     }
-    bookEntry(ledger, e, sharesByEntry.get(e.id) ?? []);
+    bookEntry(ledger, e, shares.get(e.id) ?? []);
   }
 
   const peopleRows = personBalances(

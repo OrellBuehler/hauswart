@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   COST_CATEGORIES,
   COST_CONFLICT_CODES,
+  COST_CUSTOM_SPLIT_BY,
   COST_DEDUCTIBLE,
   COST_SOURCES,
   COST_SPLIT_MODES,
@@ -54,15 +55,36 @@ export const costSharesInputSchema = z
   .array(costShareInputSchema)
   .min(1)
   .max(20);
+/**
+ * A person's exact part of a `custom` split: a positive magnitude in minor units of the entry's currency, also for a
+ * refund (the entry's sign is put back when the part is read). A person who bears nothing is left out.
+ */
+export const costShareAmountInputSchema = z.strictObject({
+  userId: idSchema,
+  amountMinor: z.number().int().min(1).max(MAX_COST_MINOR),
+});
+export const costShareAmountsInputSchema = z
+  .array(costShareAmountInputSchema)
+  .min(1)
+  .max(20);
 /** The people an equal split is narrowed to; each is a household member and listed once. */
 export const costParticipantsInputSchema = z.array(idSchema).min(1).max(20);
+export const costCustomSplitBySchema = z.enum(COST_CUSTOM_SPLIT_BY);
 
 export const costShareSchema = z
   .object({
     userId: z.string(),
     userName: z.string().nullable(),
+    /**
+     * The share in basis points; the shares of an entry add up to 10000. For a split entered as amounts it is derived
+     * from them (largest remainder, at least 1 for everybody who bears something), so it is a rounded view of the part.
+     */
     shareBps: z.number().int(),
-    /** The person's part of the amount in minor units; the parts add up to the amount exactly. */
+    /**
+     * The person's part of the amount in minor units, signed like the entry; the parts add up to the amount exactly.
+     * For a split entered as amounts (`customSplitBy` `amount`) it is the amount entered, else the largest-remainder
+     * split of the amount by `shareBps`.
+     */
     amountMinor: z.number().int(),
   })
   .meta({ id: "CostShare" });
@@ -95,6 +117,13 @@ export const costEntrySchema = z
     paidByUserId: z.string().nullable(),
     paidByName: z.string().nullable(),
     splitMode: costSplitModeSchema,
+    /**
+     * How the shares of a `custom` split were entered: `percent` (`shares`) or `amount` (`shareAmounts`, each person's
+     * exact part); null for every other split. A split entered as amounts reads `percent` once its amounts were dropped
+     * because the amount of the entry changed without new `shareAmounts`: it is then split by the frozen `shareBps`.
+     * Servers from before this field leave it out; for a `custom` split read that as `percent`.
+     */
+    customSplitBy: costCustomSplitBySchema.nullable().optional(),
     /**
      * Who bears which part; empty for `none`. Frozen when the split was set. For an `equal` split these are exactly
      * the participants.
@@ -185,6 +214,7 @@ export const costFields = {
   paidByUserId: idSchema.nullable(),
   splitMode: costSplitModeSchema,
   shares: costSharesInputSchema,
+  shareAmounts: costShareAmountsInputSchema,
   participantIds: costParticipantsInputSchema,
   countsAsExpense: z.boolean(),
   deductible: costDeductibleSchema,
@@ -194,7 +224,10 @@ export const costFields = {
 /**
  * `bookId` defaults to the default book (`isDefault` of `GET /cost-books`), `date` to today, `currency` to the
  * household's, `splitMode` to the book's default split, `countsAsExpense` to true (false for a mortgage repayment).
- * `shares` are required for `custom` and refused otherwise; `participantIds` narrow an `equal` split to those people
+ * A `custom` split needs exactly one of `shares` (percent as basis points, adding up to 10000) or `shareAmounts` (each
+ * person's exact part as a positive amount in minor units, adding up to the absolute amount of the entry, also for a
+ * refund); both are refused for any other split (400 on the field), and sending both is a 400 on `shareAmounts`. Each
+ * names household members, each once. `participantIds` narrow an `equal` split to those people
  * (everybody without it) and are refused for any other split. `deductible` other than `unknown` needs a tax relevant book.
  * `receiptTaskId` names the receipt task (`/ai-tasks`) the entry is booked for: the entry is flagged `reviewNeeded` at
  * once and recorded on the task (`bookedSoFar`) in the same transaction; an unknown task is a 400 on the field, a task that
@@ -207,7 +240,8 @@ export const costFields = {
  * decided already.
  * `idempotencyKey` (8 to 128 characters, chosen by the caller, unique per person who books) makes a retried request return
  * the first entry with status 200 instead of booking a second one; the same key for a different entry (amount, currency,
- * category, title, and book, date or payer when the retry names them) is a 409.
+ * category, title, and book, date or payer when the retry names them) is a 409. The split (`splitMode`, `shares`,
+ * `shareAmounts`, `participantIds`) does not count: a retry answers with the entry as the first request booked it.
  */
 export const createCostRequestSchema = z.strictObject({
   bookId: costFields.bookId.optional(),
@@ -225,6 +259,7 @@ export const createCostRequestSchema = z.strictObject({
   paidByUserId: costFields.paidByUserId.optional(),
   splitMode: costFields.splitMode.optional(),
   shares: costFields.shares.optional(),
+  shareAmounts: costFields.shareAmounts.optional(),
   participantIds: costFields.participantIds.optional(),
   countsAsExpense: costFields.countsAsExpense.optional(),
   deductible: costFields.deductible.default("unknown"),
@@ -237,8 +272,14 @@ export type CreateCostRequest = z.output<typeof createCostRequestSchema>;
 
 /**
  * Setting `splitMode` to `ownership` or `equal` splits again by the people's
- * current shares; sending `shares` needs `custom`, `participantIds` an `equal` split (the entry's, or the one set in
- * the same request) and split again among those people. Changing only the amount keeps the frozen shares.
+ * current shares; sending `shares` or `shareAmounts` needs `custom`, `participantIds` an `equal` split (the entry's, or
+ * the one set in the same request) and split again among those people. `custom` set on an entry with another split
+ * needs `shares` or `shareAmounts`; never both (400 on `shareAmounts`). `shareAmounts` replace the split and must add up
+ * to the absolute amount the entry has after the change; `shares`, or a change to another split, replace a split that
+ * was entered as amounts. Changing only the amount keeps the frozen shares: a split entered as amounts no longer adds
+ * up then, so its amounts are dropped and the entry is split by the frozen `shareBps` (`customSplitBy` reads `percent`)
+ * unless the same request sends new `shareAmounts`; sending the same amount again, or the same amount with the other
+ * sign, keeps them.
  * `bookId` moves the entry to another book that is not archived. `tagIds` replaces the entry's tags (an empty list removes them all).
  * `financeSuggestionId` ties the entry to one of the caller's own pending cost suggestions from the finance app, as when
  * booking (checked against the amount and currency the entry has after the change); 409 for an entry that is tied to a
@@ -261,6 +302,7 @@ export const updateCostRequestSchema = atLeastOne(
     paidByUserId: costFields.paidByUserId.optional(),
     splitMode: costFields.splitMode.optional(),
     shares: costFields.shares.optional(),
+    shareAmounts: costFields.shareAmounts.optional(),
     participantIds: costFields.participantIds.optional(),
     countsAsExpense: costFields.countsAsExpense.optional(),
     deductible: costFields.deductible.optional(),

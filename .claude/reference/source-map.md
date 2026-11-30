@@ -55,7 +55,7 @@ src/lib/server/insurance/        insurance policies: policies.ts (CRUD, filters,
                                  reminder task); see "Insurance policies and asset notes"
 src/lib/server/asset-notes/      asset notes: notes.ts (CRUD, to a defect), resolve.ts (service log resolution), events.ts (undo
                                  reopens), counts.ts (openNoteCount)
-src/lib/server/costs/            cost entries: split.ts (frozen shares), costs.ts (CRUD, list), move.ts (bulk move to a book), books.ts (cost books), summary.ts (year totals,
+src/lib/server/costs/            cost entries: split.ts (frozen shares, exact amounts, `amountsFor` = a person's part), costs.ts (CRUD, list), move.ts (bulk move to a book), books.ts (cost books), summary.ts (year totals,
                                  settlement), ledger.ts (paid/share/payments per person, shared by summary and balances), balances.ts (running
                                  balances), settlements.ts (recorded payments), csv.ts, totals.ts (cost sums on defects and service log entries),
                                  tags.ts, budgets.ts, recurrences.ts + recurrence-scheduler.ts (recurring costs; see "Tags, budgets and recurring costs")

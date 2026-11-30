@@ -550,6 +550,13 @@ export type CostSplitMode = (typeof COST_SPLIT_MODES)[number];
 export const COST_BOOK_SPLIT_MODES = ["ownership", "equal", "none"] as const;
 export type CostBookSplitMode = (typeof COST_BOOK_SPLIT_MODES)[number];
 
+/**
+ * How the shares of a `custom` split were entered: in percent (`shares`, basis points) or as each person's exact amount
+ * (`shareAmounts`, minor units).
+ */
+export const COST_CUSTOM_SPLIT_BY = ["percent", "amount"] as const;
+export type CostCustomSplitBy = (typeof COST_CUSTOM_SPLIT_BY)[number];
+
 /** Swiss tax distinction: value-preserving (maintenance) costs are deductible, value-increasing (investment) ones are not. */
 export const COST_DEDUCTIBLE = [
   "unknown",

@@ -18608,6 +18608,31 @@
                       "additionalProperties": false
                     }
                   },
+                  "shareAmounts": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "userId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "amountMinor": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100000000000
+                        }
+                      },
+                      "required": [
+                        "userId",
+                        "amountMinor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "participantIds": {
                     "minItems": 1,
                     "maxItems": 20,
@@ -19603,6 +19628,31 @@
                       "required": [
                         "userId",
                         "shareBps"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "shareAmounts": {
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "userId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "amountMinor": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100000000000
+                        }
+                      },
+                      "required": [
+                        "userId",
+                        "amountMinor"
                       ],
                       "additionalProperties": false
                     }
@@ -46906,6 +46956,20 @@
               "equal",
               "custom",
               "none"
+            ]
+          },
+          "customSplitBy": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "percent",
+                  "amount"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "shares": {
