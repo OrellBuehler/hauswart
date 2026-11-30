@@ -5,6 +5,7 @@ import {
   buildCreateBody,
   buildUpdateBody,
   chosenParticipants,
+  customSplitOf,
   draftFromEntry,
   entryParticipants,
   equalShares,
@@ -17,9 +18,18 @@ import {
   taxClassApplies,
   validateShares,
   withBook,
+  withCustomSplit,
   type CostDraft,
 } from "./form";
 import { amountsFor, sharesFor } from "#lib/server/costs/split.ts";
+import { formatMoney } from "#lib/format-money.ts";
+import { m } from "#lib/paraglide/messages.js";
+import {
+  customSplitView,
+  switchedTo,
+  withInput,
+  type CustomSplitInputs,
+} from "./custom-split";
 
 const USERS = ["u1", "u2", "u3"];
 
@@ -977,5 +987,302 @@ describe("tying an entry to a bank transaction", () => {
   it("starts without a choice", () => {
     expect(draft().financeSuggestionId).toBe("");
     expect(draftFromEntry(entry(), USERS).financeSuggestionId).toBe("");
+  });
+});
+
+/*
+ * The amount mode of the custom split: the same cases as the apps' CostEditStoreTest.kt (the ones about `shareAmounts`), so
+ * the web and the apps send the same requests. Two people, as there.
+ */
+describe("a custom split by amount", () => {
+  const TWO = ["u1", "u2"];
+  const ctx = (d: CostDraft) => ({
+    amountMinor: (() => {
+      const parsed = parseDraftAmount(d.amount, d.refund, d.currency);
+      return parsed.ok ? parsed.amountMinor : undefined;
+    })(),
+    userIds: TWO,
+    currency: d.currency,
+  });
+  const fresh = (over: Partial<CostDraft> = {}) =>
+    draft({
+      ...newDraft({
+        today: "2026-10-07",
+        currency: "CHF",
+        paidByUserId: "u1",
+        userIds: TWO,
+      }),
+      title: "Möbel",
+      amount: "189.50",
+      category: "household",
+      ...over,
+    });
+  const edit = (
+    d: CostDraft,
+    split: (s: CustomSplitInputs) => CustomSplitInputs,
+  ) => withCustomSplit(d, split(customSplitOf(d)));
+  const typed = (d: CostDraft, userId: string, text: string) =>
+    edit(d, (s) => withInput(s, userId, text, ctx(d)));
+  const switched = (d: CostDraft, to: string) =>
+    edit(d, (s) => switchedTo(s, to, ctx(d)));
+  const custom = (over: Partial<CostDraft> = {}) =>
+    switched(fresh({ splitMode: "custom", ...over }), "amount");
+
+  function amountEntry(amountMinor = 100000, title = "Möbel"): CostEntry {
+    const sign = amountMinor < 0 ? -1 : 1;
+    return entry({
+      title,
+      amountMinor,
+      category: "household",
+      splitMode: "custom",
+      customSplitBy: "amount",
+      shares: [
+        {
+          userId: "u1",
+          userName: "Person One",
+          shareBps: 3333,
+          amountMinor: 33333 * sign,
+        },
+        {
+          userId: "u2",
+          userName: "Person Two",
+          shareBps: 6667,
+          amountMinor: 66667 * sign,
+        },
+      ],
+    });
+  }
+  const editing = (e: CostEntry) => draftFromEntry(e, TWO);
+  const update = (d: CostDraft, e: CostEntry) => buildUpdateBody(d, e, TWO);
+
+  it("sends the exact parts of a new entry, never percentages with them", () => {
+    const start = custom({ amount: "1000" });
+    expect(start.customSplitBy).toBe("amount");
+    expect(start.shareAmounts).toEqual({ u1: "500.00", u2: "500.00" });
+    const { body } = buildCreateBody(
+      typed(typed(start, "u1", "333.33"), "u2", "666.67"),
+      TWO,
+    );
+    expect(body?.splitMode).toBe("custom");
+    expect(body && "shares" in body).toBe(false);
+    expect(body?.shareAmounts).toEqual([
+      { userId: "u1", amountMinor: 33333 },
+      { userId: "u2", amountMinor: 66667 },
+    ]);
+  });
+
+  it("sends positive parts for a refund and leaves out who bears nothing", () => {
+    const start = custom({ title: "Gutschrift", amount: "10", refund: true });
+    const { body } = buildCreateBody(
+      typed(typed(start, "u1", ""), "u2", "10"),
+      TWO,
+    );
+    expect(body?.amountMinor).toBe(-1000);
+    expect(body?.shareAmounts).toEqual([{ userId: "u2", amountMinor: 1000 }]);
+  });
+
+  it("sends percentages, and only those, for a split in percent", () => {
+    const { body } = buildCreateBody(fresh({ splitMode: "custom" }), TWO);
+    expect(body?.shares).toEqual([
+      { userId: "u1", shareBps: 5000 },
+      { userId: "u2", shareBps: 5000 },
+    ]);
+    expect(body && "shareAmounts" in body).toBe(false);
+  });
+
+  it("refuses parts that do not add up before the server does", () => {
+    const start = custom({ amount: "100" });
+    const { body, errors } = buildCreateBody(
+      typed(typed(start, "u1", "30"), "u2", "60"),
+      TWO,
+    );
+    expect(body).toBeUndefined();
+    expect(errors.shareAmounts).toBe(
+      m.cost_share_amounts_sum({
+        total: formatMoney(9000, "CHF"),
+        amount: formatMoney(10000, "CHF"),
+      }),
+    );
+    expect(errors.shares).toBeUndefined();
+  });
+
+  it("starts editing a split by amount from the stored parts", () => {
+    const d = editing(amountEntry(-100000));
+    expect(d.splitMode).toBe("custom");
+    expect(d.customSplitBy).toBe("amount");
+    expect(d.shareAmounts).toEqual({ u1: "333.33", u2: "666.67" });
+    expect(d.shares).toEqual({ u1: "33.33", u2: "66.67" });
+    expect(d.sharesTypedIn).toBe("amount");
+    expect(customSplitView(customSplitOf(d), ctx(d)).ok).toBe(true);
+  });
+
+  it("starts a split in percent from the percentages, with nothing typed as amounts", () => {
+    const d = editing(
+      entry({
+        splitMode: "custom",
+        customSplitBy: "percent",
+        shares: [
+          { userId: "u1", userName: null, shareBps: 7000, amountMinor: 13265 },
+          { userId: "u2", userName: null, shareBps: 3000, amountMinor: 5685 },
+        ],
+      }),
+    );
+    expect(d.customSplitBy).toBe("percent");
+    expect(d.sharesTypedIn).toBe("percent");
+    expect(d.shareAmounts).toEqual({});
+  });
+
+  it("sends nothing about an unchanged split, and nothing but the title for a new title", () => {
+    expect(update(editing(amountEntry()), amountEntry()).body).toEqual({});
+    expect(
+      update({ ...editing(amountEntry()), title: "Sofa" }, amountEntry()).body,
+    ).toEqual({ title: "Sofa" });
+  });
+
+  it("keeps the parts on a refund of the same size", () => {
+    expect(
+      update({ ...editing(amountEntry()), refund: true }, amountEntry()).body,
+    ).toEqual({ amountMinor: -100000 });
+  });
+
+  it("needs parts that add up to a new amount, and sends them with it", () => {
+    const resized = { ...editing(amountEntry()), amount: "1200" };
+    const refused = update(resized, amountEntry());
+    expect(refused.body).toBeUndefined();
+    expect(refused.errors.shareAmounts).toBe(
+      m.cost_share_amounts_sum({
+        total: formatMoney(100000, "CHF"),
+        amount: formatMoney(120000, "CHF"),
+      }),
+    );
+    expect(update(typed(resized, "u2", "866.67"), amountEntry()).body).toEqual({
+      amountMinor: 120000,
+      shareAmounts: [
+        { userId: "u1", amountMinor: 33333 },
+        { userId: "u2", amountMinor: 86667 },
+      ],
+    });
+  });
+
+  it("sends changed parts without the mode", () => {
+    const d = typed(typed(editing(amountEntry()), "u1", "400"), "u2", "600");
+    expect(update(d, amountEntry()).body).toEqual({
+      shareAmounts: [
+        { userId: "u1", amountMinor: 40000 },
+        { userId: "u2", amountMinor: 60000 },
+      ],
+    });
+  });
+
+  it("sends the percentages when a split by amount is switched to percent", () => {
+    const d = switched(editing(amountEntry()), "percent");
+    expect(customSplitView(customSplitOf(d), ctx(d)).note).toBe(true);
+    expect(update(d, amountEntry()).body).toEqual({
+      shares: [
+        { userId: "u1", shareBps: 3333 },
+        { userId: "u2", shareBps: 6667 },
+      ],
+    });
+  });
+
+  it("sends the amounts when a split in percent is switched to amounts", () => {
+    const stored = entry({
+      splitMode: "custom",
+      customSplitBy: "percent",
+      amountMinor: 4250,
+      shares: [
+        { userId: "u1", userName: null, shareBps: 5000, amountMinor: 2125 },
+        { userId: "u2", userName: null, shareBps: 5000, amountMinor: 2125 },
+      ],
+    });
+    const d = switched(editing(stored), "amount");
+    expect(d.shareAmounts).toEqual({ u1: "21.25", u2: "21.25" });
+    expect(update(d, stored).body).toEqual({
+      shareAmounts: [
+        { userId: "u1", amountMinor: 2125 },
+        { userId: "u2", amountMinor: 2125 },
+      ],
+    });
+  });
+
+  it("leaves the amounts behind for another mode", () => {
+    expect(
+      update({ ...editing(amountEntry()), splitMode: "equal" }, amountEntry())
+        .body,
+    ).toEqual({ splitMode: "equal" });
+  });
+
+  it("turns an equal split of one person into a split by amount", () => {
+    const stored = entry({
+      amountMinor: 4250,
+      splitMode: "equal",
+      shares: [
+        { userId: "u1", userName: null, shareBps: 10000, amountMinor: 4250 },
+      ],
+    });
+    const start = editing(stored);
+    expect(start.participants).toEqual(["u1"]);
+    const d = switched({ ...start, splitMode: "custom" }, "amount");
+    expect(d.shareAmounts).toEqual({ u1: "42.50", u2: "" });
+    expect(update(d, stored).body).toEqual({
+      splitMode: "custom",
+      shareAmounts: [{ userId: "u1", amountMinor: 4250 }],
+    });
+  });
+
+  it("lets parts nobody typed follow the amount", () => {
+    const start = typed(
+      typed(fresh({ splitMode: "custom", amount: "100" }), "u1", "70"),
+      "u2",
+      "30",
+    );
+    const byAmount = switched(start, "amount");
+    expect(byAmount.shareAmounts).toEqual({ u1: "70.00", u2: "30.00" });
+    const doubled = { ...byAmount, amount: "200" };
+    expect(
+      customSplitView(customSplitOf(doubled), ctx(doubled)).fields.map(
+        (f) => f.value,
+      ),
+    ).toEqual(["140.00", "60.00"]);
+    expect(switched(doubled, "percent").shares).toEqual({ u1: "70", u2: "30" });
+    expect(
+      switched(switched(doubled, "percent"), "amount").shareAmounts,
+    ).toEqual({ u1: "140.00", u2: "60.00" });
+    expect(buildCreateBody(doubled, TWO).body?.shareAmounts).toEqual([
+      { userId: "u1", amountMinor: 14000 },
+      { userId: "u2", amountMinor: 6000 },
+    ]);
+  });
+
+  it("checks parts typed in one currency in the next", () => {
+    const start = typed(
+      typed(custom({ amount: "25" }), "u1", "12.50"),
+      "u2",
+      "12.50",
+    );
+    const { errors } = buildCreateBody({ ...start, currency: "JPY" }, TWO);
+    expect(errors.shareAmounts).toBe(m.cost_amount_invalid({ decimals: 0 }));
+  });
+
+  it("sends no parts for another currency alone", () => {
+    expect(
+      update({ ...editing(amountEntry()), currency: "EUR" }, amountEntry())
+        .body,
+    ).toEqual({ currency: "EUR" });
+  });
+
+  it("measures the parts of a fuel log entry against its own amount, which it never sends", () => {
+    const fuel = {
+      ...amountEntry(),
+      fuelLogId: "f1",
+      category: "fuel" as const,
+    };
+    const d = typed(typed(editing(fuel), "u1", "500"), "u2", "500");
+    expect(update(d, fuel).body).toEqual({
+      shareAmounts: [
+        { userId: "u1", amountMinor: 50000 },
+        { userId: "u2", amountMinor: 50000 },
+      ],
+    });
   });
 });

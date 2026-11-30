@@ -1487,6 +1487,8 @@ data class CostEntry(
     val paidByName: String?,
     /** ownership | equal | custom | none */
     val splitMode: String,
+    /** percent | amount */
+    val customSplitBy: String? = null,
     val shares: List<CostShare>,
     val tags: List<CostTagRef>,
     val countsAsExpense: Boolean,
@@ -1513,6 +1515,7 @@ data class CostEntry(
     companion object {
         val CATEGORY_VALUES: List<String> = listOf("repair", "utilities", "renewal_fund", "purchase", "mortgage_interest", "mortgage_principal", "insurance", "renovation", "maintenance", "fuel", "taxes_fees", "groceries", "household", "dining", "leisure", "travel", "health", "gifts", "transport", "subscriptions", "other")
         val SPLIT_MODE_VALUES: List<String> = listOf("ownership", "equal", "custom", "none")
+        val CUSTOM_SPLIT_BY_VALUES: List<String> = listOf("percent", "amount")
         val DEDUCTIBLE_VALUES: List<String> = listOf("unknown", "maintenance", "investment", "no")
         val SOURCE_VALUES: List<String> = listOf("manual", "finance_transaction", "finance_bill", "recurring")
     }

@@ -628,10 +628,14 @@
         bind:mode={draft.splitMode}
         bind:shares={draft.shares}
         bind:participants={draft.participants}
+        allowAmounts
+        bind:splitBy={draft.customSplitBy}
+        bind:amounts={draft.shareAmounts}
+        bind:typedIn={draft.sharesTypedIn}
         {people}
         amountMinor={amount.ok ? amount.amountMinor : undefined}
         currency={draft.currency}
-        error={errors.shares}
+        error={errors.shareAmounts ?? errors.shares}
         participantsError={errors.participantIds}
         onmodechange={() => (draft.splitTouched = true)}
       />

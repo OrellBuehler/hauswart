@@ -7,6 +7,10 @@ updates:
     groups:
       minor-patch:
         update-types: ["minor", "patch"]
+    # SheetJS is vendored from its own CDN (vendor/README.md; the npm package `xlsx` is frozen at 0.18.5 with known
+    # advisories): an update must never move it back to npm. Check https://cdn.sheetjs.com/advisories and bump it by hand.
+    ignore:
+      - dependency-name: "xlsx"
 
   - package-ecosystem: "github-actions"
     directory: "/"

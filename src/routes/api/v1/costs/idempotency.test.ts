@@ -109,6 +109,42 @@ describe("POST /api/v1/costs with an idempotency key", () => {
     expect(await count()).toBe(1);
   });
 
+  it("compares the split a retry names: 409 for another mode, other shares or other people, 200 for the same", async () => {
+    const { anna, ben, pay, count } = await setup();
+    const first = await pay({
+      idempotencyKey: KEY,
+      splitMode: "equal",
+      participantIds: [anna.id, ben.id],
+    });
+    expect(first.res.status).toBe(201);
+    const same = await pay({
+      idempotencyKey: KEY,
+      splitMode: "equal",
+      participantIds: [ben.id, anna.id],
+    });
+    expect(same.res.status).toBe(200);
+    for (const change of [
+      { splitMode: "none" },
+      { splitMode: "equal", participantIds: [anna.id] },
+      {
+        splitMode: "custom",
+        shares: [
+          { userId: anna.id, shareBps: 5000 },
+          { userId: ben.id, shareBps: 5000 },
+        ],
+      },
+    ]) {
+      const r = await pay({ idempotencyKey: KEY, ...change });
+      expect([change, r.res.status, errorDetailCode(r)]).toEqual([
+        change,
+        409,
+        "idempotency_key_reused",
+      ]);
+    }
+    expect((await pay({ idempotencyKey: KEY })).res.status).toBe(200);
+    expect(await count()).toBe(1);
+  });
+
   it("frees the key once the entry is deleted", async () => {
     const { call, pay } = await setup();
     const first = await pay({ idempotencyKey: KEY });

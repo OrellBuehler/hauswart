@@ -18,6 +18,9 @@ struct CostFields {
     var splitTouched = false
     var participants: [String] = []
     var shares: [String: String] = [:]
+    var customSplitBy = "percent"
+    var shareAmounts: [String: String] = [:]
+    var sharesTypedIn = ""
     var countsAsExpense = true
     var countsTouched = false
     var deductible = "unknown"
@@ -41,6 +44,9 @@ struct CostFields {
         splitTouched = form.splitTouched
         participants = form.participants
         shares = form.shares
+        customSplitBy = form.customSplitBy
+        shareAmounts = form.shareAmounts
+        sharesTypedIn = form.sharesTypedIn
         countsAsExpense = form.countsAsExpense
         countsTouched = form.countsTouched
         deductible = form.deductible
@@ -64,6 +70,9 @@ struct CostFields {
             splitTouched: splitTouched,
             participants: participants,
             shares: shares,
+            customSplitBy: customSplitBy,
+            shareAmounts: shareAmounts,
+            sharesTypedIn: sharesTypedIn,
             countsAsExpense: countsAsExpense,
             countsTouched: countsTouched,
             deductible: deductible,
@@ -215,24 +224,17 @@ struct CostEditScreen: View {
                     }
                     FieldError(text: errors["participantIds"])
                 }
-                if view.showShares {
-                    ForEach(state.people, id: \.id) { person in
-                        TextEntry(
-                            label: tr("cost_shares_person", ["name": person.name]),
-                            text: shareBinding(person.id),
-                            keyboard: .decimalPad
-                        )
-                    }
-                    Button(tr("cost_shares_equalize")) {
-                        fields = CostFields(model.store.equalizeShares(form: fields.kotlin))
-                    }
-                    .buttonStyle(.borderless)
-                    if let status = view.sharesStatus {
-                        Text(status)
-                            .font(.footnote)
-                            .foregroundStyle(view.sharesOk ? Color.secondary : Color.red)
-                    }
-                    FieldError(text: errors["shares"])
+                if let split = view.customSplit {
+                    CustomSplitEditor(
+                        split: split,
+                        error: state.splitError,
+                        onSplitBy: { fields = CostFields(model.store.withSplitBy(form: fields.kotlin, splitBy: $0)) },
+                        onValue: { userId, text in
+                            fields = CostFields(model.store.withShare(form: fields.kotlin, userId: userId, text: text))
+                        },
+                        onSpread: { fields = CostFields(model.store.equalizeShares(form: fields.kotlin)) },
+                        onRest: { fields = CostFields(model.store.takeRest(form: fields.kotlin, userId: $0)) }
+                    )
                 }
                 ForEach(view.preview, id: \.userId) { line in
                     LabeledContent(line.name + " · " + line.percent, value: line.amount)
@@ -320,13 +322,6 @@ struct CostEditScreen: View {
         Binding(
             get: { fields.participants.contains(userId) },
             set: { _ in fields = CostFields(model.store.toggleParticipant(form: fields.kotlin, userId: userId)) }
-        )
-    }
-
-    private func shareBinding(_ userId: String) -> Binding<String> {
-        Binding(
-            get: { fields.shares[userId] ?? "" },
-            set: { fields = CostFields(model.store.withShare(form: fields.kotlin, userId: userId, percent: $0)) }
         )
     }
 

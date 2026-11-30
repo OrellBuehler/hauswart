@@ -1984,7 +1984,12 @@ export const costRecurrences = sqliteTable(
   ],
 );
 
-/** Each person's share of an entry in basis points (sum 10000), frozen when the entry is split, so later ownership changes never rewrite history. */
+/**
+ * Each person's share of an entry in basis points (sum 10000), frozen when the entry is split, so later ownership changes
+ * never rewrite history. A custom split entered as amounts also keeps each person's exact part in `share_minor` (a
+ * magnitude in minor units of the entry's currency, the rows adding up to the absolute amount); it is null for every other
+ * split and is cleared when the amount changes.
+ */
 export const costEntryShares = sqliteTable(
   "cost_entry_shares",
   {
@@ -1995,6 +2000,7 @@ export const costEntryShares = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     shareBps: integer("share_bps").notNull(),
+    shareMinor: integer("share_minor").$type<Minor>(),
   },
   (t) => [
     primaryKey({ columns: [t.entryId, t.userId] }),

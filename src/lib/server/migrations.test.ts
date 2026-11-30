@@ -423,18 +423,19 @@ describe("migrations", () => {
       })),
     );
 
-    // The frozen shares, the fuel log links, the comments and the document links are all still there.
+    // The frozen shares, the fuel log links, the comments and the document links are all still there; the exact
+    // amounts 0031 added are unset, so the shares split by their basis points as before.
     expect(
       rows(
         db,
-        "select entry_id, user_id, share_bps from cost_entry_shares order by entry_id, user_id",
+        "select entry_id, user_id, share_bps, share_minor from cost_entry_shares order by entry_id, user_id",
       ),
     ).toEqual([
-      { entry_id: "k1", user_id: "u1", share_bps: 7000 },
-      { entry_id: "k1", user_id: "u2", share_bps: 3000 },
-      { entry_id: "k2", user_id: "u1", share_bps: 3333 },
-      { entry_id: "k2", user_id: "u2", share_bps: 3334 },
-      { entry_id: "k2", user_id: "u3", share_bps: 3333 },
+      { entry_id: "k1", user_id: "u1", share_bps: 7000, share_minor: null },
+      { entry_id: "k1", user_id: "u2", share_bps: 3000, share_minor: null },
+      { entry_id: "k2", user_id: "u1", share_bps: 3333, share_minor: null },
+      { entry_id: "k2", user_id: "u2", share_bps: 3334, share_minor: null },
+      { entry_id: "k2", user_id: "u3", share_bps: 3333, share_minor: null },
     ]);
     expect(
       rows(db, "select id, cost_entry_id from fuel_logs order by id"),

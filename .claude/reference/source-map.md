@@ -55,10 +55,18 @@ src/lib/server/insurance/        insurance policies: policies.ts (CRUD, filters,
                                  reminder task); see "Insurance policies and asset notes"
 src/lib/server/asset-notes/      asset notes: notes.ts (CRUD, to a defect), resolve.ts (service log resolution), events.ts (undo
                                  reopens), counts.ts (openNoteCount)
-src/lib/server/costs/            cost entries: split.ts (frozen shares), costs.ts (CRUD, list), move.ts (bulk move to a book), books.ts (cost books), summary.ts (year totals,
+src/lib/server/costs/            cost entries: split.ts (frozen shares, exact amounts, `amountsFor` = a person's part), costs.ts (CRUD, list), move.ts (bulk move to a book), books.ts (cost books), summary.ts (year totals,
                                  settlement), ledger.ts (paid/share/payments per person, shared by summary and balances), balances.ts (running
                                  balances), settlements.ts (recorded payments), csv.ts, totals.ts (cost sums on defects and service log entries),
-                                 tags.ts, budgets.ts, recurrences.ts + recurrence-scheduler.ts (recurring costs; see "Tags, budgets and recurring costs")
+                                 tags.ts, budgets.ts, recurrences.ts + recurrence-scheduler.ts (recurring costs; see "Tags, budgets and recurring costs");
+                                 import/ (the spreadsheet import, see "Importing cost entries from a spreadsheet"): container.ts (the zip, the
+                                 rebuilt package) + ooxml.ts (each part read and written anew) + xml.ts (the strict linear XML reader) and cfb.ts
+                                 (checks before SheetJS, its path builder replicated) + xls.ts (the one stream SheetJS reads, in a compound file of its own),
+                                 workbook.ts, csv-text.ts, parse.ts, parser.child.ts + quiet.ts
+                                 + runner.ts (the parser process: kernel limits, its own watchdog thread, the server's watchdog), cells.ts, headers.ts
+                                 (layouts, proposal), categories.ts, persons.ts (split math), rows.ts, import.ts (the service), bulk.ts (booking many
+                                 entries exactly as insertCost does)
+vendor/                          vendored dependencies with their provenance (SheetJS; see vendor/README.md)
 src/lib/server/ai-tasks/         the receipt queue: ai-tasks.ts (upload, list, count, complete, dismiss, claim, delete), booking.ts (booking for a task and the lease: a leaf
                                  module the cost service imports), preview.ts (the task's file sized for an assistant);
                                  see "Receipt queue"
@@ -123,10 +131,19 @@ src/lib/costs/                   client-safe: recurrence.ts (the rule of a recur
                                  request bodies), balances.ts (wording), settlements.ts (drafts, bodies, filters), load.ts, quick.ts (category ranking,
                                  chips -> split, quick draft -> bodies), receipts.ts (queue page helpers), tags.ts (colours, choosing, names), budgets.ts
                                  (view, display, form), recurrences.ts (rule wording, preview, drafts, bodies), recurrence-controls.svelte.ts (pause, resume, book now),
-                                 matches.ts (what the form asks the bank for); see "Costs in the web app", "Quick entry, receipts and the review flag in the web app" and "Tags, budgets, recurring costs and bank matching in the web app"
+                                 matches.ts (what the form asks the bank for), shares.ts (percent shares: parse, check, preview), custom-split.ts (the custom
+                                 split typed in percent or as amounts: switching, rest, spread, view; the apps' CustomSplit.kt rules), import-form.ts (the
+                                 import page's form -> `options`, echoed mapping + overrides, column edits, questions, refusals), import-labels.ts (labels of
+                                 every import enum and refusal), import-queue.ts (`LatestOnly`: one request at a time, latest answer only, the budget wait),
+                                 import-page.ts (the import page's decisions: stale, why booking is off, which refusals clear, sheets offered, issue counts, done wording with the years); see "Costs in the web app", "Quick entry, receipts and the review flag in the
+                                 web app", "Tags, budgets, recurring costs and bank matching in the web app", "The custom split typed as amounts" and
+                                 "Importing a spreadsheet"
+src/lib/components/costs/import/ the import page's parts: file, overview (sheet, header row), header picker, mapping, defaults, unmatched texts, summary,
+                                 issues, rows (one `ImportRow` each), done; the page is src/routes/(app)/costs/import
 src/lib/attachments/             client-safe upload logic: files.ts, list.svelte.ts, upload.ts (XHR with progress), receipt-file.ts (checks and the HEIC
                                  decision), receipt-convert.ts (the canvas conversion, browser only)
-src/lib/testing/                 useTestDB, createTestUser/Token, createTestEvent, callRoute, fixtures/
+src/lib/testing/                 useTestDB, createTestUser/Token, createTestEvent, callRoute, fixtures/ (spreadsheets.ts: xlsx, xls and CSV
+                                 built in code for the import tests)
 src/hooks.server.ts              init (secret key, time zone, migrations) + auth gate + Paraglide locale
 src/routes/api/v1/**             one-liner route files: export const GET = bind(endpoints.x, handler)
 src/routes/api/health            liveness probe, no database

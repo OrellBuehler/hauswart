@@ -86,6 +86,90 @@ expect_status 403 -X POST "$base/api/v1/attachments" -b "$jar" \
 expect_status 403 -X POST "$base/api/v1/tokens" -b "$jar" -H "Origin: $evil" --data-urlencode name=forged
 api "$base/api/v1/attachments?ownerType=defect&ownerId=$defect" | jq -e '.items | length == 1' >/dev/null
 
+step "cost import: CSV and xlsx dry runs (the spreadsheet parser process)"
+# A broken path to the bundled parser (build/server/cost-import.parser.js) would turn every import into 503 busy, and so
+# would an image whose /bin/sh cannot set the parser's kernel limits (`ulimit -d` and `-t`; busybox ash can): the runner
+# refuses to start a parser without them and logs costs.import_parser_limits_failed. So these dry runs passing means the
+# limits are in place inside the image.
+import_token="$(session -X POST "$base/api/v1/tokens" \
+  -d '{"name":"smoke import","kind":"integration","scopes":["read","costs:write"]}' | jq -r '.token')"
+import_file() {
+  curl --fail-with-body -sS -H "Authorization: Bearer $import_token" "$base/api/v1/costs/import" \
+    -F "file=@$1" --form-string 'options={"dryRun":true}'
+}
+printf 'Datum;Titel;Betrag\r\n2026-01-02;Brot;4.50\r\n' >"$work/costs.csv"
+import_file "$work/costs.csv" |
+  jq -e '.dryRun and .file.format == "csv" and .counts.entries == 1 and .rows[0].entries[0].amountMinor == 450' >/dev/null
+# a synthetic two-row workbook (built in code, no real data)
+tr -d '\n' <<'XLSX' | base64 -d >"$work/costs.xlsx"
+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
+XLSX
+import_file "$work/costs.xlsx" |
+  jq -e '.file.format == "xlsx" and .sheet == "Kosten" and .counts.entries == 1 and .rows[0].entries[0].amountMinor == 450' >/dev/null
+# a synthetic legacy workbook (gzip, base64): checked, its one Workbook stream moved into a compound file of its own, read
+tr -d '\n' <<'XLS' | base64 -d | gunzip >"$work/costs.xls"
+H4sIAAAAAAACA+1Xz08TQRT+ZrtbtuVHt60okkjMXjQaI7QBuYC14UAwGkJNTMREICo1ohioB2/+vGn0D/Di0ZN60cSYWP8Ao+HoCbzq
+YUlIvCD1m7e7uBAPIIaE2Df53uy+nTczO+/NezOfP6Xnn71qX8A66kcMK7UE4hGZIozwxfHfNVZqtVoortVpR9FPYiWASftZgT3r+H+g
+93SMCO2v93wDYRMJIkk0Ek1EM9FCpPwQgDSRIbLELqKV2F33oR2DEWyNTFgqjCVqgzra16pWmFNKKCPPUsEQujc9fgaGjG8EuWfj8/bp
+LKYxg6uYYD3N+m/HD2kjOnqdRi38M9rs+FE6luvJbWXshM0oELcwMfOxIVFViDNwLPCU8NL8IGeFr8R53NDxpFTO5ytDJWwLFWUO40rP
+gdNCH58UnlKaxl6ZWUZ4VvgLafdOeJ/EM2BspjrQG9hrSRWk3SPhrvAW6B7fiM4XkXShHZ5oPAm2gqVO0LuuYBxT6DC70Ys2KBfJ04Ol
+o2gk38/OyiwuipddXGNxER9xMcviYu6W/j4vgRVYWmfcunx75etpTEz/gF8f64iGuDrJEDLLQHYJ1/GQIUaxfMM5nSw9P9DGvbbgEG3g
+9wE6RB6Nnna+90y9Nu7QeWBX6XqwC+hYdPz0azMN23uIH8zAy5KkfUqubkdnzXZsFkdtIr/ImejntIzuUHf5+eLcqYnh4xdEfkjkh4Xf
+FcntSP/3RH7fvwIYLSIzVgO6aWSDe4EFNUCPr+Am3dkXK198hltBr84Uxa2i7fCwoYoUVbhPxjHJD/tkKRz+jsqhEzn04AjrLuE5NkjL
+ujp6fYvUmqZujNNR0l0QlQvfMax/1hv0f9SzI8ucQszrlNr0Doos4Tl/MLCB5KqeDtf9Rgav5UJUiLR6q1L6J6K2n7SzRDThSTwo2weI
+tXlQujfXXLDMwJbbQr8A/ZMj9QAOAAA=
+XLS
+import_file "$work/costs.xls" |
+  jq -e '.file.format == "xls" and .sheet == "Kosten" and .counts.entries == 1 and .rows[0].entries[0].amountMinor == 450' >/dev/null
+# A hostile workbook (a sheetData closed under another prefix, then a hyperlink over the whole sheet: SheetJS expanded it
+# cell by cell, 500 MB from 1.6 KB) is refused by the parser's own XML reader before SheetJS sees anything.
+tr -d '\n' <<'XLSX' | base64 -d >"$work/hostile.xlsx"
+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
+BQAFAEUBAAB9BAAAAAA=
+XLSX
+hostile_status="$(curl -sS -o "$work/hostile.json" -w '%{http_code}' -H "Authorization: Bearer $import_token" \
+  "$base/api/v1/costs/import" -F "file=@$work/hostile.xlsx" --form-string 'options={"dryRun":true}')"
+[ "$hostile_status" = 400 ] || fail "hostile workbook answered $hostile_status"
+jq -e '.error.details.code == "unreadable"' "$work/hostile.json" >/dev/null
+
 step "mcp over http"
 mcp_token="$(session -X POST "$base/api/v1/tokens" \
   -d '{"name":"smoke mcp","kind":"mcp","scopes":["read"]}' | jq -r '.token')"

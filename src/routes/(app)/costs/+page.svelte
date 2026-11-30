@@ -13,6 +13,7 @@
   import ReceiptTextIcon from "@lucide/svelte/icons/receipt-text";
   import RepeatIcon from "@lucide/svelte/icons/repeat";
   import SearchIcon from "@lucide/svelte/icons/search";
+  import UploadIcon from "@lucide/svelte/icons/upload";
   import ZapIcon from "@lucide/svelte/icons/zap";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
@@ -109,6 +110,12 @@
   const newHref = $derived(
     resolve(
       `costs/new${filters.bookId ? `?book=${encodeURIComponent(filters.bookId)}` : ""}`,
+    ),
+  );
+  /** The import starts in the book on screen (rows that name no book go there). */
+  const importHref = $derived(
+    resolve(
+      `costs/import${filters.bookId ? `?book=${encodeURIComponent(filters.bookId)}` : ""}`,
     ),
   );
   const quickHref = $derived(
@@ -412,6 +419,10 @@
         {m.costs_csv({ year: filters.year })}
       </Button>
       {#if canWrite}
+        <Button href={importHref} variant="outline" size="lg">
+          <UploadIcon />
+          {m.costs_import_open()}
+        </Button>
         <Button
           href={quickHref}
           variant="outline"

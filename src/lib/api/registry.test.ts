@@ -248,6 +248,7 @@ describe("registry", () => {
         "POST /api/v1/costs both",
         "GET /api/v1/costs/summary both",
         "GET /api/v1/costs/recent-categories both",
+        "POST /api/v1/costs/import both",
         "GET /api/v1/costs/export.csv both",
         "GET /api/v1/costs/{id} both",
         "PATCH /api/v1/costs/{id} both",

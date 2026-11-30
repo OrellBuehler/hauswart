@@ -3,7 +3,10 @@
 FROM oven/bun:1-alpine AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile --ignore-scripts
+# SheetJS is vendored (vendor/README.md); bun does not check the lockfile's integrity of a local tarball, so this does.
+COPY vendor ./vendor
+RUN echo "8dc73fc3b00203e72d176e85b50938627c7b086e607c682e8d3c22c02bb99fe8  vendor/xlsx-0.20.3.tgz" | sha256sum -c - && \
+    bun install --frozen-lockfile --ignore-scripts
 
 FROM oven/bun:1-alpine AS builder
 WORKDIR /app
@@ -14,7 +17,9 @@ RUN bun --bun run build
 FROM oven/bun:1-alpine AS prod-deps
 WORKDIR /app
 COPY package.json bun.lock ./
-RUN bun install --frozen-lockfile --production --ignore-scripts
+COPY vendor ./vendor
+RUN echo "8dc73fc3b00203e72d176e85b50938627c7b086e607c682e8d3c22c02bb99fe8  vendor/xlsx-0.20.3.tgz" | sha256sum -c - && \
+    bun install --frozen-lockfile --production --ignore-scripts
 
 FROM oven/bun:1-alpine AS runner
 ARG APP_VERSION=dev

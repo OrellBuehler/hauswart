@@ -64,6 +64,37 @@ class CostDetailStoreTest {
         }
 
     @Test
+    fun aSplitByAmountShowsTheServersExactParts() =
+        runTest {
+            serve(
+                costEntry(
+                    "c1",
+                    amountMinor = 100000,
+                    splitMode = "custom",
+                    customSplitBy = "amount",
+                    shares =
+                        """[{"userId":"u1","userName":"Anna","shareBps":3333,"amountMinor":33333},
+                            {"userId":"u2","userName":"Ben","shareBps":6667,"amountMinor":66667}]""",
+                ),
+            )
+            val store = CostDetailStore(app, "c1")
+            val cost = assertNotNull(store.await { it.cost != null }.cost)
+            assertEquals(tr("cost_split_custom_amount"), cost.splitTitle)
+            assertEquals(listOf("CHF 333.33", "CHF 666.67"), cost.shares.map { it.amount })
+            assertEquals(listOf("33.33 %", "66.67 %"), cost.shares.map { it.percent })
+            store.close()
+        }
+
+    @Test
+    fun aSplitInPercentKeepsItsTitle() =
+        runTest {
+            serve(costEntry("c1", splitMode = "custom", customSplitBy = "percent"))
+            val store = CostDetailStore(app, "c1")
+            assertEquals(tr("cost_split_custom"), assertNotNull(store.await { it.cost != null }.cost).splitTitle)
+            store.close()
+        }
+
+    @Test
     fun anEntryWithoutSharesSaysItIsNotSplit() =
         runTest {
             serve(costEntry("c1", splitMode = "none", shares = "[]", taxRelevant = true, deductible = "maintenance"))

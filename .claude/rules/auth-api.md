@@ -42,7 +42,16 @@ application/json` (`multipart/form-data` for multipart endpoints), else 403 `csr
   the inventory.
 - **Errors** are always `{error: {code, message, details?}}` with the codes in
   `src/lib/api/errors.ts`; services throw `AuthError`-style domain errors or `ApiError`, `bind`
-  maps them. Unknown errors become 500 `internal` and are logged by name and code only.
+  maps them. Unknown errors become 500 `internal` and are logged by name and code only. A failed
+  validation is a 400 `invalid_request` whose `details` has one object per failing part (`params`,
+  `query`, `body`): `{formErrors, fieldErrors}` (`z.flattenError`; `invalidField` builds the same shape
+  for checks only a service can make) and, only when there are some, `unknownKeys`: the top-level keys
+  a strict schema does not know, by name (`flatten` in `bind.ts`). A client that sends a field an older
+  server lacks tells it from there, never from the English text in `formErrors`, which stays as it was;
+  unknown keys inside a field remain that field's error. The description of `ErrorEnvelope.details` in
+  OpenAPI says the same. A body over the endpoint's `maxBodyBytes` (declared or streamed) is a 413
+  `invalid_request` without `details`, unless the registry entry names `tooLargeDetails` (only
+  `POST /costs/import`: `{code: "too_large", limit: "request"}`, the import's own refusal shape).
 - **Rate limits**: failed password attempts (login, device-token login and the self-service password
   change share one budget, per user + client address, per address, per user); 300 requests/min per
   bearer token; 30 state-changing requests/min per client address on public endpoints (whatever the
@@ -51,7 +60,10 @@ application/json` (`multipart/form-data` for multipart endpoints), else 403 `csr
 - **Hardening**: every response carries `X-Frame-Options`, `X-Content-Type-Options`,
   `Referrer-Policy` and `Permissions-Policy` (hook); pages get a nonce-based CSP from `kit.csp`
   (kit.config.ts), so inline scripts need `%sveltekit.nonce%` (the theme script lives in
-  `app.html` for that reason). Unexpected errors on `/api/*` become the 500 envelope. Sessions end
+  `app.html` for that reason). A multipart body has at most 32 parts (`MAX_MULTIPART_PARTS` in `bind.ts`; the widest request,
+  `POST /ai-tasks`, sends six, each once), else a 400 `invalid_request`. It is a sanity limit, not a saving: it is
+  checked after `formData()` has parsed the whole body, so what parsing thousands of tiny parts costs is bounded by the
+  body's size limit alone. Repeated keys (query or parts) are grouped in linear time. Unexpected errors on `/api/*` become the 500 envelope. Sessions end
   180 days after login at the latest; a scheduler (`auth/purge.ts`) deletes sessions that expired
   over 7 days ago and tokens that were revoked or expired over 30 days ago. `HAUSWART_SETUP_TOKEN`,
   if set, guards first-run setup. An administrator's password reset revokes all of the user's API

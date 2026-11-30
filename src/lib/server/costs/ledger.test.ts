@@ -7,13 +7,13 @@ const people = [
   { id: "u3", name: "Carl" },
 ];
 const half = [
-  { userId: "u1", shareBps: 5000 },
-  { userId: "u2", shareBps: 5000 },
+  { userId: "u1", shareBps: 5000, shareMinor: null },
+  { userId: "u2", shareBps: 5000, shareMinor: null },
 ];
 const thirds = [
-  { userId: "u1", shareBps: 3334 },
-  { userId: "u2", shareBps: 3333 },
-  { userId: "u3", shareBps: 3333 },
+  { userId: "u1", shareBps: 3334, shareMinor: null },
+  { userId: "u2", shareBps: 3333, shareMinor: null },
+  { userId: "u3", shareBps: 3333, shareMinor: null },
 ];
 
 const balances = (ledger: ReturnType<typeof newLedger>) =>
@@ -56,6 +56,33 @@ describe("the ledger", () => {
       },
       shares: half,
       expected: { u1: -50, u2: 50, u3: 0 },
+    },
+    {
+      // The basis points 3333 / 6667 alone would make it 333.30 and 666.70.
+      name: "a split entered as amounts, by the amounts",
+      entry: {
+        amountMinor: 100000,
+        splitMode: "custom" as const,
+        paidByUserId: "u1",
+      },
+      shares: [
+        { userId: "u1", shareBps: 3333, shareMinor: 33333 },
+        { userId: "u2", shareBps: 6667, shareMinor: 66667 },
+      ],
+      expected: { u1: 66667, u2: -66667, u3: 0 },
+    },
+    {
+      name: "a refund entered as amounts, with the entry's sign",
+      entry: {
+        amountMinor: -100000,
+        splitMode: "custom" as const,
+        paidByUserId: "u2",
+      },
+      shares: [
+        { userId: "u1", shareBps: 3333, shareMinor: 33333 },
+        { userId: "u2", shareBps: 6667, shareMinor: 66667 },
+      ],
+      expected: { u1: 33333, u2: -33333, u3: 0 },
     },
     {
       name: "payer who bears nothing of it",
