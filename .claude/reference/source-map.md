@@ -61,7 +61,8 @@ src/lib/server/costs/            cost entries: split.ts (frozen shares, exact am
                                  tags.ts, budgets.ts, recurrences.ts + recurrence-scheduler.ts (recurring costs; see "Tags, budgets and recurring costs");
                                  import/ (the spreadsheet import, see "Importing cost entries from a spreadsheet"): container.ts (the zip, the
                                  rebuilt package) + ooxml.ts (each part read and written anew) + xml.ts (the strict linear XML reader) and cfb.ts
-                                 (checks before SheetJS, its path builder replicated), workbook.ts, csv-text.ts, parse.ts, parser.child.ts + quiet.ts
+                                 (checks before SheetJS, its path builder replicated) + xls.ts (the one stream SheetJS reads, in a compound file of its own),
+                                 workbook.ts, csv-text.ts, parse.ts, parser.child.ts + quiet.ts
                                  + runner.ts (the parser process: kernel limits, its own watchdog thread, the server's watchdog), cells.ts, headers.ts
                                  (layouts, proposal), categories.ts, persons.ts (split math), rows.ts, import.ts (the service), bulk.ts (booking many
                                  entries exactly as insertCost does)

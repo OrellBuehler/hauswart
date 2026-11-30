@@ -655,7 +655,9 @@ export type CostImportTooLargeLimit =
  * `mapping.decimalSeparator` settles it. `imported_partially`: some of the entries this row books were booked from this file
  * before and others are missing, and the row cannot be completed as it was booked. `imported_differently` (a warning on a row
  * that is `alreadyImported`): what was booked from this row before differs from what this run would book, or was booked as
- * the other kind (a payment, an entry).
+ * the other kind (a payment, an entry). `looks_like_total`: the row's title is a total word (`Total`, `Summe`, ...) but it has
+ * a date and an amount, so it is read as a row; leave it out if it sums up the rows above. `hidden_row`: the row is hidden
+ * in the workbook (by hand or by a filter) and read like any other (xlsx only; a legacy workbook does not say).
  */
 export const COST_IMPORT_ROW_CODES = [
   // errors
@@ -700,6 +702,8 @@ export const COST_IMPORT_ROW_CODES = [
   "unknown_room",
   "unknown_defect",
   "partial_duplicate",
+  "looks_like_total",
+  "hidden_row",
 ] as const;
 export type CostImportRowCode = (typeof COST_IMPORT_ROW_CODES)[number];
 

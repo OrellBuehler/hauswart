@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, eq, gte, inArray, lte } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type {
   CostCategory,
   CostImportDateOrder,
@@ -114,9 +114,26 @@ const FOOTER_WORDS = new Set([
 ]);
 
 /**
- * A total line: a total or balance word in a row whose date cell holds no date or whose amount cell is empty (a real last
- * row titled "Total" with a date and an amount stays a row; Splitwise's "Total balance" line has a date but no cost), or
- * numbers without a date, a title or a payee.
+ * The total word a row is titled with: in the title cell, or in its first text cell where no column is the title (a payee
+ * called "Total" is no total line); null when there is none.
+ */
+function totalWordOf(
+  cells: readonly Cell[],
+  columns: ColumnMap,
+): string | null {
+  const cell =
+    columns.title !== null
+      ? (cells[columns.title] ?? null)
+      : (cells.find((c) => typeof c === "string") ?? null);
+  return typeof cell === "string" && FOOTER_WORDS.has(normalizeHeader(cell))
+    ? cell.trim()
+    : null;
+}
+
+/**
+ * A total line: titled with a total or balance word and without a date or without an amount (a real last row titled
+ * "Total" with a date and an amount stays a row, with the warning `looks_like_total`; Splitwise's "Total balance" line has
+ * a date but no cost), or numbers without a date, a title or a payee.
  */
 function isFooterLike(
   cells: readonly Cell[],
@@ -124,10 +141,7 @@ function isFooterLike(
   dates: { date1904: boolean; today: string },
 ): boolean {
   const at = (i: number | null) => (i === null ? null : (cells[i] ?? null));
-  const words = cells.some(
-    (c) => typeof c === "string" && FOOTER_WORDS.has(normalizeHeader(c)),
-  );
-  if (words) {
+  if (totalWordOf(cells, columns) !== null) {
     const date = dateOfCell(at(columns.date), { ...dates, order: null });
     // Ambiguous or implausible: still a date someone wrote.
     const dated = date !== null && (date.ok || date.code !== "invalid_date");
@@ -520,9 +534,18 @@ export function buildImport(
     personMap.set(normalizeHeader(entry.text), entry.userId);
     mapTexts.people.set(normalizeHeader(entry.text), entry.text);
   }
+  // Books looked up by id, name and slug in maps built once: a member can create any number of books, and the CSV export
+  // names a book in every row.
+  const booksById = new Map(household.books.map((b) => [b.id, b]));
+  const booksByName = new Map<string, BookInfo>();
+  const booksBySlug = new Map<string, BookInfo>();
+  for (const b of household.books) {
+    if (!booksByName.has(nameKey(b.name))) booksByName.set(nameKey(b.name), b);
+    if (!booksBySlug.has(b.slug)) booksBySlug.set(b.slug, b);
+  }
   const bookMap = new Map<string, BookInfo>();
   for (const [i, entry] of (options.bookMap ?? []).entries()) {
-    const book = household.books.find((b) => b.id === entry.bookId);
+    const book = booksById.get(entry.bookId);
     if (!book) throw invalidMapping(`bookMap.${i}.bookId`, "No such cost book");
     bookMap.set(normalizeHeader(entry.text), book);
     mapTexts.books.set(normalizeHeader(entry.text), entry.text);
@@ -535,7 +558,7 @@ export function buildImport(
   const defaults = options.defaults ?? {};
   let defaultBook: BookInfo;
   if (defaults.bookId !== undefined) {
-    const hit = household.books.find((b) => b.id === defaults.bookId);
+    const hit = booksById.get(defaults.bookId);
     if (!hit) throw invalidMapping("defaults.bookId", "No such cost book");
     if (hit.archived) {
       throw invalidMapping("defaults.bookId", "The cost book is archived");
@@ -543,7 +566,7 @@ export function buildImport(
     defaultBook = hit;
   } else {
     const id = defaultCostBook(ctx).id;
-    defaultBook = household.books.find((b) => b.id === id) as BookInfo;
+    defaultBook = booksById.get(id) as BookInfo;
   }
   const defaultPayer = defaults.paidByUserId ?? null;
   if (defaultPayer !== null && !household.memberIds.has(defaultPayer)) {
@@ -686,10 +709,9 @@ export function buildImport(
   const bookOfText = (text: string) => {
     const mapped = bookMap.get(normalizeHeader(text));
     if (mapped) return mapped;
-    const key = nameKey(text);
     return (
-      household.books.find((b) => nameKey(b.name) === key) ??
-      household.books.find((b) => b.slug === text.trim().toLowerCase())
+      booksByName.get(nameKey(text)) ??
+      booksBySlug.get(text.trim().toLowerCase())
     );
   };
 
@@ -734,6 +756,24 @@ export function buildImport(
   let plannedEntries = 0;
   for (const r of bodyRows) {
     const plan = interpretRow(r.cells, r.r + 1, rowCtx);
+    if (totalWordOf(r.cells, columns) !== null) {
+      plan.warnings.push({
+        field: "title",
+        code: "looks_like_total",
+        message:
+          "The title is a total word but the row has a date and an amount, so it is read as a row; leave it out if it sums up the rows above",
+        value: null,
+      });
+    }
+    if (r.hidden) {
+      plan.warnings.push({
+        field: null,
+        code: "hidden_row",
+        message:
+          "The row is hidden in the workbook (by hand or by a filter); it is read like any other",
+        value: null,
+      });
+    }
     plannedEntries += plan.entries.length;
     if (plannedEntries > maxEntries) {
       throw new CostImportError(
@@ -784,28 +824,43 @@ export function buildImport(
       ...(p.payment ? [p.payment.display.date] : []),
     ])
     .sort();
+  // The entries and payments of the sheet's own days, and only what a duplicate is told by: the ledger can be any size,
+  // and a span of years would read all of it (with every note).
   const existing = new Map<string, number>();
   const existingPayments = new Map<string, number>();
-  if (dates.length > 0) {
-    const from = dates[0]!;
-    const to = dates[dates.length - 1]!;
-    const importedIds = new Set([...imported.values()].map((e) => e.id));
+  const importedIds = new Set([...imported.values()].map((e) => e.id));
+  const importedPaymentIds = new Set(
+    [...importedPayments.values()].map((p) => p.id),
+  );
+  for (const days of chunks([...new Set(dates)])) {
     for (const e of ctx.db
-      .select()
+      .select({
+        id: costEntries.id,
+        bookId: costEntries.bookId,
+        date: costEntries.date,
+        amountMinor: costEntries.amountMinor,
+        currency: costEntries.currency,
+        title: costEntries.title,
+      })
       .from(costEntries)
-      .where(and(gte(costEntries.date, from), lte(costEntries.date, to)))
+      .where(inArray(costEntries.date, days))
       .all()) {
       if (importedIds.has(e.id)) continue;
       const key = entryKey(e);
       existing.set(key, (existing.get(key) ?? 0) + 1);
     }
-    const importedPaymentIds = new Set(
-      [...importedPayments.values()].map((p) => p.id),
-    );
     for (const p of ctx.db
-      .select()
+      .select({
+        id: settlements.id,
+        bookId: settlements.bookId,
+        date: settlements.date,
+        fromUserId: settlements.fromUserId,
+        toUserId: settlements.toUserId,
+        amountMinor: settlements.amountMinor,
+        currency: settlements.currency,
+      })
       .from(settlements)
-      .where(and(gte(settlements.date, from), lte(settlements.date, to)))
+      .where(inArray(settlements.date, days))
       .all()) {
       if (importedPaymentIds.has(p.id)) continue;
       const key = paymentKey(p);
@@ -1033,10 +1088,13 @@ export function buildImport(
         isPayment: false,
         summary: {
           date: null,
+          // The total word names the line (Splitwise's starts with a date).
           title:
+            totalWordOf(r.cells, columns) ??
             r.cells
               .map((c) => sampleText(c, parsed.date1904))
-              .find((t) => t !== null) ?? null,
+              .find((t) => t !== null) ??
+            null,
           amountMinor: null,
           currency: null,
         },

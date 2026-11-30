@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CostImportError } from "./errors";
+import { budgetFrom, msOf } from "#lib/testing/timing.ts";
 import { CLOSE, END, OPEN, TEXT, XmlReader } from "./xml";
 
 /** Every token of a part as `open:name[attrs]`, `close:name`, `text:...` (white space left out). */
@@ -96,10 +97,14 @@ describe("XmlReader", () => {
       `<a>${"<![CDATA[x]]>".repeat(size / 13)}</a>`,
       `<a>${"<b>".repeat(250)}${"x".repeat(size)}${"</b>".repeat(250)}</a>`,
     ];
+    // A well-formed part of the same size, read to its end: the work every hostile input must stay near.
+    const plain = `<a>${"<b c='1'>text</b>".repeat(size / 17)}</a>`;
+    const budget = budgetFrom(() => tokens(plain), 4);
     for (const xml of inputs) {
-      const started = performance.now();
-      refusal(xml);
-      expect(performance.now() - started, xml.slice(0, 16)).toBeLessThan(1500);
+      expect(
+        msOf(() => refusal(xml)),
+        xml.slice(0, 16),
+      ).toBeLessThan(budget);
     }
   });
 });

@@ -4129,6 +4129,8 @@
   "costs_import_row_unknown_room": "Kein Raum mit diesem Namen: Der Eintrag wird ohne Raum gebucht.",
   "costs_import_row_unknown_defect": "Kein Mangel mit dieser Nummer: Der Eintrag wird ohne Mangel gebucht.",
   "costs_import_row_partial_duplicate": "Ein Teil der Einträge dieser Zeile gibt es schon.",
+  "costs_import_row_looks_like_total": "Diese Zeile heisst wie eine Summenzeile, hat aber ein Datum und einen Betrag und wird gebucht. Lass sie aus, wenn sie die Zeilen darüber zusammenzählt.",
+  "costs_import_row_hidden_row": "Diese Zeile ist in der Tabelle ausgeblendet (von Hand oder durch einen Filter) und wird trotzdem gelesen.",
   "costs_import_error_empty": "Die Datei ist leer.",
   "costs_import_error_too_large_file": "Die Datei ist grösser als {max}. Teile sie in kleinere Dateien auf.",
   "costs_import_error_too_large_entries": "Die Excel-Datei besteht aus zu vielen Teilen, um sie sicher zu lesen. Kopiere das Blatt mit den Ausgaben in eine neue Datei.",

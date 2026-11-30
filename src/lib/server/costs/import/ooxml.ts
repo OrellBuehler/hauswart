@@ -1,6 +1,6 @@
 import { CostImportError } from "./errors";
 import { IMPORT_LIMITS } from "./limits";
-import { CLOSE, END, OPEN, TEXT, XmlReader, escapeXml } from "./xml";
+import { CLOSE, END, OPEN, TEXT, XmlReader } from "./xml";
 
 /*
  * The parts of an xlsx that are read, read with our own strict reader (`xml.ts`) and written anew: nothing of the upload's
@@ -13,6 +13,50 @@ export const MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 export const XML_HEAD =
   '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 
+/** The spreadsheet namespaces read (transitional and strict); elements in any other are not the workbook's. */
+const SHEET = [MAIN, "http://purl.oclc.org/ooxml/spreadsheetml/main"];
+const PACKAGE_RELATIONSHIPS = [
+  "http://schemas.openxmlformats.org/package/2006/relationships",
+];
+/** `r:id` of a sheet. */
+const DOCUMENT_RELATIONSHIPS = [
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+  "http://purl.oclc.org/ooxml/officeDocument/relationships",
+];
+
+/**
+ * A text as long as it needs to be for the 4000 characters the importer keeps of a cell: SheetJS shortens text only where
+ * it reads `_xHHHH_` (7 characters become 1) and `\r\n` (2 become 1), so 2 x 4000 characters keep them, and 7 x 4000 where
+ * the text holds `_x`.
+ */
+function clip(text: string): string {
+  const plain = 2 * IMPORT_LIMITS.cellChars;
+  if (text.length <= plain) return text;
+  const coded = 7 * IMPORT_LIMITS.cellChars;
+  return text.slice(0, text.slice(0, coded).includes("_x") ? coded : plain);
+}
+
+/** Text content: `&`, `<`, `>` escaped, quotes as they are (escaping them made a part of quotes six times larger). */
+const escapeText = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** An attribute value: quotes escaped too. */
+const escapeAttribute = (text: string) =>
+  escapeText(text).replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+
+/** What the rebuilt package may hold, in characters of XML written, across all its parts (`unzipped` beyond). */
+export class WrittenBudget {
+  constructor(private left: number = IMPORT_LIMITS.writtenChars) {}
+
+  spend(text: string): string {
+    this.left -= text.length;
+    if (this.left < 0) {
+      throw new CostImportError("too_large", { limit: "unzipped" });
+    }
+    return text;
+  }
+}
+
 /** The most columns the importer reads; a value further right is all it needs to know of a row (`too_many_columns`). */
 const COLUMNS = IMPORT_LIMITS.columns;
 const MAX_COLUMN = 16_384;
@@ -23,20 +67,33 @@ const MAX_TEXT_DEPTH = 16;
 const unreadable = (reason: string) =>
   new CostImportError("unreadable", {}, `The file is damaged: ${reason}`);
 
-/** Opens a part: its document element must have this local name. */
-function rootOf(xml: string, local: string): XmlReader {
+/** Opens a part: its document element must have this local name, in one of these namespaces. */
+function rootOf(
+  xml: string,
+  local: string,
+  namespaces: readonly string[] = SHEET,
+): XmlReader {
   const reader = new XmlReader(xml);
   for (;;) {
     const token = reader.next();
     if (token === END) throw unreadable(`no ${local} element`);
     if (token !== OPEN) continue;
-    if (reader.local !== local) throw unreadable(`no ${local} element`);
+    if (reader.local !== local || !namespaces.includes(reader.namespace)) {
+      throw unreadable(`no ${local} element`);
+    }
     return reader;
   }
 }
 
-/** Calls `child` for every element directly inside the one just opened; elements it does not read are skipped. */
-function eachChild(reader: XmlReader, child: (local: string) => void): void {
+/**
+ * Calls `child` for every element directly inside the one just opened that is in one of these namespaces; every other
+ * element (`mc:AlternateContent`, extensions, ...) and every element `child` does not read to its end is skipped.
+ */
+function eachChild(
+  reader: XmlReader,
+  child: (local: string) => void,
+  namespaces: readonly string[] = SHEET,
+): void {
   const depth = reader.depth;
   if (reader.selfClosing) {
     reader.next();
@@ -47,9 +104,7 @@ function eachChild(reader: XmlReader, child: (local: string) => void): void {
     if (token === END) throw unreadable("an element is not closed");
     if (token === CLOSE && reader.depth < depth) return;
     if (token === OPEN && reader.depth === depth + 1) {
-      const local = reader.local;
-      child(local);
-      // A child that was not read to its end is skipped.
+      if (namespaces.includes(reader.namespace)) child(reader.local);
       if (reader.depth > depth) reader.skipElement();
     }
   }
@@ -123,7 +178,7 @@ export function readWorkbookXml(xml: string): WorkbookInfo {
         sheets.push({
           name: reader.attribute("name") ?? "",
           state: reader.attribute("state"),
-          rid: reader.attribute("id") ?? "",
+          rid: reader.attributeIn("id", DOCUMENT_RELATIONSHIPS) ?? "",
         });
         if (sheets.length > IMPORT_LIMITS.sheets * 4) {
           throw new CostImportError("too_large", { limit: "sheets" });
@@ -143,25 +198,32 @@ export function readRelationships(
     { type: string; target: string; external: boolean }
   >();
   if (xml.trim() === "") return out;
-  const reader = rootOf(xml, "Relationships");
-  eachChild(reader, (local) => {
-    if (local !== "Relationship") return;
-    const id = reader.attribute("Id");
-    if (id === undefined || out.has(id)) return;
-    out.set(id, {
-      type: reader.attribute("Type") ?? "",
-      target: reader.attribute("Target") ?? "",
-      external: reader.attribute("TargetMode") === "External",
-    });
-    if (out.size > IMPORT_LIMITS.zipEntries * 4) {
-      throw unreadable("too many relationships");
-    }
-  });
+  const reader = rootOf(xml, "Relationships", PACKAGE_RELATIONSHIPS);
+  eachChild(
+    reader,
+    (local) => {
+      if (local !== "Relationship") return;
+      const id = reader.attribute("Id");
+      if (id === undefined || out.has(id)) return;
+      out.set(id, {
+        type: reader.attribute("Type") ?? "",
+        target: reader.attribute("Target") ?? "",
+        external: reader.attribute("TargetMode") === "External",
+      });
+      if (out.size > IMPORT_LIMITS.zipEntries * 4) {
+        throw unreadable("too many relationships");
+      }
+    },
+    PACKAGE_RELATIONSHIPS,
+  );
   return out;
 }
 
 /** The styles reduced to what tells dates and percentages apart, written anew: number formats and cell formats. */
-export function rewriteStyles(xml: string): { xml: string; xfs: number } {
+export function rewriteStyles(
+  xml: string,
+  budget: WrittenBudget,
+): { xml: string; xfs: number } {
   const reader = rootOf(xml, "styleSheet");
   const formats: string[] = [];
   const xfs: string[] = [];
@@ -182,7 +244,9 @@ export function rewriteStyles(xml: string): { xml: string; xfs: number } {
         }
         if (!/^\d{1,5}$/.test(id)) return;
         formats.push(
-          `<numFmt numFmtId="${Number(id)}" formatCode="${escapeXml(code)}"/>`,
+          budget.spend(
+            `<numFmt numFmtId="${Number(id)}" formatCode="${escapeAttribute(code)}"/>`,
+          ),
         );
       });
     } else if (local === "cellXfs" && !seenXfs) {
@@ -194,7 +258,9 @@ export function rewriteStyles(xml: string): { xml: string; xfs: number } {
         }
         const id = reader.attribute("numFmtId") ?? "";
         xfs.push(
-          /^\d{1,5}$/.test(id) ? `<xf numFmtId="${Number(id)}"/>` : "<xf/>",
+          budget.spend(
+            /^\d{1,5}$/.test(id) ? `<xf numFmtId="${Number(id)}"/>` : "<xf/>",
+          ),
         );
       });
     }
@@ -206,7 +272,10 @@ export function rewriteStyles(xml: string): { xml: string; xfs: number } {
 }
 
 /** The shared strings, written anew as plain texts (rich text runs joined, phonetic runs left out). */
-export function rewriteStrings(xml: string): { xml: string; texts: string[] } {
+export function rewriteStrings(
+  xml: string,
+  budget: WrittenBudget,
+): { xml: string; texts: string[] } {
   const reader = rootOf(xml, "sst");
   const texts: string[] = [];
   eachChild(reader, (local) => {
@@ -214,9 +283,11 @@ export function rewriteStrings(xml: string): { xml: string; texts: string[] } {
     if (texts.length >= IMPORT_LIMITS.strings) {
       throw new CostImportError("too_large", { limit: "strings" });
     }
-    texts.push(richTextOf(reader));
+    texts.push(clip(richTextOf(reader)));
   });
-  const body = texts.map((t) => `<si><t>${escapeXml(t)}</t></si>`).join("");
+  const body = texts
+    .map((t) => budget.spend(`<si><t>${escapeText(t)}</t></si>`))
+    .join("");
   return {
     xml: `${XML_HEAD}<sst xmlns="${MAIN}" count="${texts.length}" uniqueCount="${texts.length}">${body}</sst>`,
     texts,
@@ -246,6 +317,16 @@ function parseRef(ref: string): { col: number; row: number } | null {
 }
 
 const ISO_DATE = /^(\d{4}-\d{2}-\d{2})/;
+/** A number as XML Schema writes a double, without INF and NaN: what a numeric cell's value must be. */
+const DECIMAL = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+
+/** A numeric cell's value in a form SheetJS reads exactly as written; null for anything that is no number. */
+function canonicalNumber(text: string): string | null {
+  const trimmed = text.trim();
+  if (trimmed.length > 64 || !DECIMAL.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? String(value) : null;
+}
 
 interface CellPieces {
   t: string | undefined;
@@ -256,8 +337,10 @@ interface CellPieces {
 
 /**
  * The `<c>` written for SheetJS, or null for a cell SheetJS would skip, and whether it holds a value. Types the importer
- * reads: shared and inline strings, formula strings, booleans, errors, numbers; an ISO date cell (`t="d"`) becomes the
- * calendar date as written (an offset such as `+02:00` never moves it to another day).
+ * reads: shared and inline strings, formula strings, booleans, errors, numbers. Numbers are written in their canonical form
+ * (`12abc`, which SheetJS's `parseFloat` read as 12, is an error); a shared string's index must be a plain number naming
+ * a string; an ISO date cell (`t="d"`) becomes the calendar date as written (an offset such as `+02:00` never moves it to
+ * another day); text is cut to what the importer can keep of it (`clip`).
  */
 function cellXml(
   ref: string,
@@ -266,7 +349,7 @@ function cellXml(
 ): { xml: string; valued: boolean } | null {
   const s = cell.s;
   const inline = (text: string) => ({
-    xml: `<c r="${ref}"${s} t="inlineStr"><is><t>${escapeXml(text)}</t></is></c>`,
+    xml: `<c r="${ref}"${s} t="inlineStr"><is><t>${escapeText(clip(text))}</t></is></c>`,
     valued: text.trim() !== "",
   });
   const error = (code: string) => ({
@@ -278,11 +361,10 @@ function cellXml(
       return inline(cell.inline ?? "");
     case "s": {
       if (cell.v === undefined || cell.v === "") return null;
-      const index = Number.parseInt(cell.v, 10);
-      const text =
-        strings && Number.isInteger(index) && index >= 0
-          ? strings[index]
-          : undefined;
+      const index = /^\d{1,9}$/.test(cell.v.trim())
+        ? Number(cell.v.trim())
+        : -1;
+      const text = strings && index >= 0 ? strings[index] : undefined;
       if (text === undefined) return error("#REF!");
       return {
         xml: `<c r="${ref}"${s} t="s"><v>${index}</v></c>`,
@@ -290,9 +372,9 @@ function cellXml(
       };
     }
     case "str": {
-      const text = cell.v ?? "";
+      const text = clip(cell.v ?? "");
       return {
-        xml: `<c r="${ref}"${s} t="str"><v>${escapeXml(text)}</v></c>`,
+        xml: `<c r="${ref}"${s} t="str"><v>${escapeText(text)}</v></c>`,
         valued: text.trim() !== "",
       };
     }
@@ -303,7 +385,7 @@ function cellXml(
       };
     case "e":
       return {
-        xml: `<c r="${ref}"${s} t="e"><v>${escapeXml(cell.v ?? "")}</v></c>`,
+        xml: `<c r="${ref}"${s} t="e"><v>${escapeText((cell.v ?? "").slice(0, 64))}</v></c>`,
         valued: true,
       };
     case "d": {
@@ -311,12 +393,12 @@ function cellXml(
       return date ? inline(date[1]!) : error("#VALUE!");
     }
     case undefined:
-    case "n":
+    case "n": {
       if (cell.v === undefined || cell.v === "") return null;
-      return {
-        xml: `<c r="${ref}"${s}><v>${escapeXml(cell.v)}</v></c>`,
-        valued: true,
-      };
+      const number = canonicalNumber(cell.v);
+      if (number === null) return error("#VALUE!");
+      return { xml: `<c r="${ref}"${s}><v>${number}</v></c>`, valued: true };
+    }
     default:
       return null;
   }
@@ -327,7 +409,10 @@ function cellXml(
  * position (`r`, computed here), its style (`s`, when it names a cell format) and its value. Cells right of the first
  * `COLUMNS` columns are reduced to the first one per row that holds a value, placed in the first column beyond them, so
  * the importer still refuses the row (`too_many_columns`) while SheetJS never builds a row thousands of cells wide.
- * Everything outside `sheetData` (hyperlinks, merges, validations, ...) is never read. A second `sheetData` is refused.
+ * Everything outside `sheetData` (hyperlinks, merges, validations, ...) is never read. Refused: a second `sheetData`, a
+ * row number past 1,048,576 (also one reached by counting rows without a number), a cell reference that is malformed or
+ * past column XFD, and two cells with the same reference (Excel shows one of them; which one a reader keeps is not
+ * something to guess). Rows hidden in the workbook (by hand or by a filter) are listed in `hiddenRows`.
  */
 export function rewriteSheet(
   xml: string,
@@ -335,10 +420,13 @@ export function rewriteSheet(
     strings: readonly string[] | null;
     xfs: number;
     cellsLeft: number;
+    budget: WrittenBudget;
   },
-): { xml: string; cells: number } {
+): { xml: string; cells: number; hiddenRows: number[] } {
   const reader = rootOf(xml, "worksheet");
   const out: string[] = [];
+  const hiddenRows: number[] = [];
+  const seen = new Set<number>();
   let cells = 0;
   let sheetData = 0;
   let rowNumber = 0;
@@ -349,13 +437,12 @@ export function rewriteSheet(
       if (rowLocal !== "row") return;
       const r = reader.attribute("r");
       if (r === undefined) rowNumber++;
-      else {
-        if (!/^[1-9][0-9]{0,6}$/.test(r) || Number(r) > MAX_ROW) {
-          throw unreadable("a row number");
-        }
-        rowNumber = Number(r);
-      }
+      else if (!/^[1-9][0-9]{0,6}$/.test(r)) throw unreadable("a row number");
+      else rowNumber = Number(r);
+      if (rowNumber > MAX_ROW) throw unreadable("a row number");
       const row = rowNumber;
+      const hidden = reader.attribute("hidden");
+      if (hidden === "1" || hidden === "true") hiddenRows.push(row);
       let column = -1;
       let beyond = false;
       const emitted: string[] = [];
@@ -370,6 +457,10 @@ export function rewriteSheet(
           column = at.col;
           cellRow = at.row;
         }
+        if (column >= MAX_COLUMN) throw unreadable("a cell reference");
+        const position = cellRow * MAX_COLUMN + column;
+        if (seen.has(position)) throw unreadable("two cells in one place");
+        seen.add(position);
         const style = reader.attribute("s");
         const pieces: CellPieces = {
           t: reader.attribute("t"),
@@ -405,15 +496,20 @@ export function rewriteSheet(
         if (++cells > context.cellsLeft) {
           throw new CostImportError("too_large", { limit: "cells" });
         }
-        emitted.push(written.xml);
+        emitted.push(context.budget.spend(written.xml));
       });
       if (emitted.length > 0) {
-        out.push(`<row r="${row}">${emitted.join("")}</row>`);
+        out.push(
+          context.budget.spend(`<row r="${row}">`),
+          ...emitted,
+          "</row>",
+        );
       }
     });
   });
   return {
     xml: `${XML_HEAD}<worksheet xmlns="${MAIN}"><sheetData>${out.join("")}</sheetData></worksheet>`,
     cells,
+    hiddenRows,
   };
 }

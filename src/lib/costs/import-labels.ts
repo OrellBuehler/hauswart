@@ -182,6 +182,8 @@ export const importRowCodeLabels: Record<CostImportRowCode, () => string> = {
   unknown_room: () => m.costs_import_row_unknown_room(),
   unknown_defect: () => m.costs_import_row_unknown_defect(),
   partial_duplicate: () => m.costs_import_row_partial_duplicate(),
+  looks_like_total: () => m.costs_import_row_looks_like_total(),
+  hidden_row: () => m.costs_import_row_hidden_row(),
 };
 
 type Details = Record<string, unknown>;

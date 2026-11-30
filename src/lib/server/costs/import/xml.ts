@@ -54,6 +54,8 @@ export const localName = (name: string) => {
 export class XmlReader {
   private pos = 0;
   private readonly stack: string[] = [];
+  /** The namespace declarations of each open element (null where it declares none), in step with `stack`. */
+  private readonly scopes: (Map<string, string> | null)[] = [];
   private pendingClose = false;
   private textStart = 0;
   private textEnd = 0;
@@ -75,10 +77,40 @@ export class XmlReader {
     return localName(this.name);
   }
 
-  /** An attribute of the element just opened, by its local name, unescaped; undefined when it has none. */
-  attribute(local: string): string | undefined {
+  /** The namespace a prefix stands for where the element just opened is ("" for none). */
+  private resolve(prefix: string): string {
+    if (prefix === "xml") return "http://www.w3.org/XML/1998/namespace";
+    for (let i = this.scopes.length - 1; i >= 0; i--) {
+      const uri = this.scopes[i]?.get(prefix);
+      if (uri !== undefined) return uri;
+    }
+    return "";
+  }
+
+  /** The namespace of the element just opened. */
+  get namespace(): string {
+    const colon = this.name.indexOf(":");
+    return this.resolve(colon < 0 ? "" : this.name.slice(0, colon));
+  }
+
+  /** An attribute without a prefix of the element just opened, unescaped; undefined when it has none. */
+  attribute(name: string): string | undefined {
     for (let i = 0; i < this.attrNames.length; i++) {
-      if (localName(this.attrNames[i]!) === local) {
+      if (this.attrNames[i] === name) return unescapeXml(this.attrValues[i]!);
+    }
+    return undefined;
+  }
+
+  /** An attribute in one of these namespaces (a prefixed one, as `r:id`), by its local name, unescaped. */
+  attributeIn(
+    local: string,
+    namespaces: readonly string[],
+  ): string | undefined {
+    for (let i = 0; i < this.attrNames.length; i++) {
+      const name = this.attrNames[i]!;
+      const colon = name.indexOf(":");
+      if (colon < 0 || name.slice(colon + 1) !== local) continue;
+      if (namespaces.includes(this.resolve(name.slice(0, colon)))) {
         return unescapeXml(this.attrValues[i]!);
       }
     }
@@ -120,6 +152,7 @@ export class XmlReader {
     if (this.pendingClose) {
       this.pendingClose = false;
       this.name = this.stack.pop()!;
+      this.scopes.pop();
       return CLOSE;
     }
     const xml = this.xml;
@@ -169,6 +202,7 @@ export class XmlReader {
         if (this.stack.pop() !== name) {
           throw malformed("a close tag does not match its element");
         }
+        this.scopes.pop();
         this.pos = close + 1;
         this.name = name;
         return CLOSE;
@@ -220,6 +254,18 @@ export class XmlReader {
     }
     if (this.stack.length >= MAX_DEPTH)
       throw malformed("elements nest too deep");
+    let declared: Map<string, string> | null = null;
+    for (let k = 0; k < this.attrNames.length; k++) {
+      const attr = this.attrNames[k]!;
+      if (attr === "xmlns" || attr.startsWith("xmlns:")) {
+        declared ??= new Map();
+        declared.set(
+          attr === "xmlns" ? "" : attr.slice(6),
+          unescapeXml(this.attrValues[k]!),
+        );
+      }
+    }
+    this.scopes.push(declared);
     this.stack.push(this.name);
     this.pendingClose = this.selfClosing;
     return OPEN;

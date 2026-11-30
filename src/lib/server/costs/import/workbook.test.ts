@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { budgetFrom, msOf } from "#lib/testing/timing.ts";
 import {
   dateCell,
   dateCell1904,
@@ -125,21 +126,21 @@ describe.each(formats)("reading %s", (format, write) => {
   });
 
   it("ignores a declared range of the whole sheet (A1:XFD1048576)", () => {
-    const bytes = withHugeDeclaredRange(
-      write([
-        {
-          name: "Riesig",
-          rows: [
-            ["Datum", "Betrag"],
-            ["2024-01-02", 5],
-          ],
-        },
-      ]),
-    );
-    const started = performance.now();
-    const parsed = parseFile({ bytes });
-    expect(parsed.rows).toHaveLength(2);
-    expect(performance.now() - started).toBeLessThan(2000);
+    const plain = write([
+      {
+        name: "Riesig",
+        rows: [
+          ["Datum", "Betrag"],
+          ["2024-01-02", 5],
+        ],
+      },
+    ]);
+    const bytes = withHugeDeclaredRange(plain);
+    // The range costs nothing: the file reads about as fast as without it.
+    const budget = budgetFrom(() => parseFile({ bytes: plain }), 5, 100);
+    let parsed: ReturnType<typeof parseFile> | undefined;
+    expect(msOf(() => (parsed = parseFile({ bytes })))).toBeLessThan(budget);
+    expect(parsed?.rows).toHaveLength(2);
   });
 
   it("keeps rows under a preamble where they are", () => {

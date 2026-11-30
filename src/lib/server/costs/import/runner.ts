@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 import {
   COST_IMPORT_ERROR_CODES,
+  COST_IMPORT_FORMATS,
   type CostImportErrorCode,
 } from "#lib/api/enums.ts";
 import { CostImportError } from "./errors";
@@ -9,7 +11,7 @@ import {
   decodeParsed,
   type ParsedFile,
   type ParseJob,
-  type ParseJobResult,
+  type WireFile,
 } from "./grid";
 import { IMPORT_LIMITS } from "./limits";
 
@@ -80,18 +82,33 @@ const LIMITS_FAILED = 97;
 const INPUT_CUT = 3;
 
 /**
- * The parser runs under limits the kernel enforces, set by the shell that starts it (`ulimit`, then `exec`): its data
- * segment (`-d`, which counts JavaScriptCore's heap) and its CPU time (`-t`: SIGXCPU at the soft limit, SIGKILL two seconds
- * later). They hold while the server's event loop is blocked and after the server is gone; the watchdog and the timeout
- * here are the faster layer on top. `ulimit -v` cannot be used: Bun reserves far more address space than it touches.
+ * The command that starts the parser: a shell sets limits the kernel enforces, then `exec`s Bun. The data segment (`-d`,
+ * which counts JavaScriptCore's heap), the CPU time (`-t`: SIGXCPU at the soft limit, SIGKILL two seconds later) and core
+ * dumps (`-c 0`: an abort at the data limit would otherwise write the upload to disk where the server runs with an
+ * unlimited core size, as Docker's default is). Each limit is what is wanted or the hard limit the server inherited,
+ * whichever is lower, so a server started under tighter limits still imports; only a shell that cannot set even those
+ * exits with `LIMITS_FAILED`. They hold while the server's event loop is blocked and after the server is gone; the
+ * parser's own watchdog and this module's are the faster layers on top. `ulimit -v` cannot be used: Bun reserves far more
+ * address space than it touches. `--no-env-file` (and the working directory `/`, see `runParser`) keeps Bun from loading
+ * a `.env` or `bunfig.toml` from where the server runs: the parser sees `PATH` and its budget and nothing else.
  */
-function launch(script: string, dataKb: number, cpuSeconds: number): string[] {
+export function parserCommand(
+  script: string,
+  limits: { dataKb: number; cpuSeconds: number },
+): string[] {
+  const { dataKb, cpuSeconds } = limits;
+  const shell = [
+    'fit() { h=$(ulimit -H "$1") || return 1; if [ "$h" = unlimited ] || [ "$h" -gt "$2" ]; then echo "$2"; else echo "$h"; fi; }',
+    `t=$(fit -t ${cpuSeconds}) && T=$(fit -t ${cpuSeconds + 2}) && d=$(fit -d ${dataKb}) && ulimit -S -t "$t" && ulimit -H -t "$T" && ulimit -S -d "$d" && ulimit -H -d "$d" && ulimit -S -c 0 && ulimit -H -c 0 || exit ${LIMITS_FAILED}`,
+    'exec "$0" "$@"',
+  ].join("\n");
   return [
     "/bin/sh",
     "-c",
-    `ulimit -S -t ${cpuSeconds} && ulimit -H -t ${cpuSeconds + 2} && ulimit -d ${dataKb} || exit ${LIMITS_FAILED}; exec "$0" "$@"`,
+    shell,
     process.execPath,
     "--smol",
+    "--no-env-file",
     script,
   ];
 }
@@ -129,16 +146,77 @@ function preferForOomKiller(pid: number): void {
   }
 }
 
+/** The parser's answer, checked like any other input before the server uses it. */
+const wireCellSchema = z.union([
+  z.null(),
+  z.number(),
+  z.boolean(),
+  z.tuple([z.number().int().min(0)]),
+  z.strictObject({ d: z.number() }),
+  z.strictObject({ p: z.number() }),
+  z.strictObject({ e: z.literal(1) }),
+]);
+
+const wireFileSchema = z.strictObject({
+  format: z.enum(COST_IMPORT_FORMATS),
+  sheets: z
+    .array(
+      z.strictObject({
+        name: z.string().max(1024),
+        hidden: z.boolean(),
+        rows: z.number().int().min(0),
+      }),
+    )
+    .max(IMPORT_LIMITS.sheets),
+  sheet: z.string().max(1024),
+  date1904: z.boolean(),
+  delimiter: z.string().max(1).nullable(),
+  strings: z.array(z.string()),
+  rows: z
+    .array(
+      z.union([
+        z.tuple([
+          z.number().int().min(0),
+          z.array(wireCellSchema).max(IMPORT_LIMITS.columns),
+        ]),
+        z.tuple([
+          z.number().int().min(0),
+          z.array(wireCellSchema).max(IMPORT_LIMITS.columns),
+          z.literal(1),
+        ]),
+      ]),
+    )
+    .max(IMPORT_LIMITS.sheetRows),
+}) satisfies z.ZodType<WireFile>;
+
+export const parserAnswerSchema = z.union([
+  z.strictObject({ ok: z.literal(true), result: wireFileSchema }),
+  z.strictObject({
+    ok: z.literal(false),
+    code: z.string().max(64),
+    details: z.record(z.string(), z.unknown()).optional(),
+    failure: z.string().optional(),
+  }),
+]);
+
 const knownCode = (code: string): CostImportErrorCode =>
   (COST_IMPORT_ERROR_CODES as readonly string[]).includes(code)
     ? (code as CostImportErrorCode)
     : "unreadable";
+
+/** An error's name as the parser reports it, if it is a plain name; anything else could carry text from the file. */
+const errorName = (name: string) =>
+  /^[A-Za-z]{1,64}$/.test(name) ? name : "Unknown";
 
 export interface ParseStats {
   /** Wall-clock time of the parse, spawn included. */
   ms: number;
   /** The largest resident set seen by the watchdog (KiB); null where /proc is missing. */
   peakRssKb: number | null;
+  /** The signal the parser died of, if one: `SIGXCPU` from its own watchdog or the kernel, `SIGKILL` from anyone. */
+  signal: string | null;
+  /** Whether this module killed it, and why; null when it ended any other way. */
+  killedBy: "memory" | "timeout" | null;
 }
 
 export interface ParseOptions {
@@ -151,6 +229,13 @@ export interface ParseOptions {
   owner?: string;
   /** Told how long the parse took and how much memory it used, however it ended (tests measure refusals with it). */
   onStats?: (stats: ParseStats) => void;
+  /** Told the parser's pid once its input is written. */
+  onInputSent?: (pid: number) => void;
+  /**
+   * False switches this module's watchdog and timer off, as if the server's event loop never ran again while the parser
+   * does: tests show with it that the parser bounds itself.
+   */
+  serverWatch?: boolean;
 }
 
 /** Runs the parser process for one file and turns how it ended into a result or a `CostImportError`. */
@@ -166,14 +251,15 @@ async function runParser(
     (options.rssLimitBytes ?? IMPORT_LIMITS.parserRssBytes) / 1024,
   );
   const proc = Bun.spawn(
-    launch(
-      script,
-      Math.floor(
+    parserCommand(script, {
+      dataKb: Math.floor(
         (options.dataLimitBytes ?? IMPORT_LIMITS.parserDataBytes) / 1024,
       ),
-      options.cpuLimitSeconds ?? IMPORT_LIMITS.parserCpuSeconds,
-    ),
+      cpuSeconds: options.cpuLimitSeconds ?? IMPORT_LIMITS.parserCpuSeconds,
+    }),
     {
+      // Nowhere near the server's files: Bun would read a `.env` or `bunfig.toml` from its working directory.
+      cwd: "/",
       stdin: "pipe",
       stdout: "pipe",
       // SheetJS's chatter and anything it would print from the file never reaches the server's log.
@@ -196,15 +282,25 @@ async function runParser(
     proc.kill("SIGKILL");
   };
   let peakRssKb: number | null = null;
-  const watch = procAvailable
-    ? setInterval(() => {
-        const rss = residentKb(proc.pid);
-        if (rss === null) return;
-        peakRssKb = Math.max(peakRssKb ?? 0, rss);
-        if (rss > rssLimitKb) kill("memory");
-      }, WATCH_MS)
-    : null;
-  const timer = setTimeout(() => kill("timeout"), timeoutMs);
+  const stats = (): ParseStats => ({
+    ms: performance.now() - started,
+    peakRssKb,
+    signal: typeof proc.signalCode === "string" ? proc.signalCode : null,
+    killedBy: killedFor,
+  });
+  const serverWatch = options.serverWatch ?? true;
+  const watch =
+    procAvailable && serverWatch
+      ? setInterval(() => {
+          const rss = residentKb(proc.pid);
+          if (rss === null) return;
+          peakRssKb = Math.max(peakRssKb ?? 0, rss);
+          if (rss > rssLimitKb) kill("memory");
+        }, WATCH_MS)
+      : null;
+  const timer = serverWatch
+    ? setTimeout(() => kill("timeout"), timeoutMs)
+    : undefined;
   try {
     const header = new TextEncoder().encode(
       JSON.stringify({
@@ -225,6 +321,7 @@ async function runParser(
       if (!(err instanceof Error)) throw err;
       writeFailed = true;
     }
+    options.onInputSent?.(proc.pid);
 
     const chunks: Uint8Array[] = [];
     let received = 0;
@@ -269,28 +366,31 @@ async function runParser(
       throw new CostImportError("unreadable");
     }
     const text = new TextDecoder().decode(Buffer.concat(chunks));
-    let message: ParseJobResult;
+    let raw: unknown;
     try {
-      message = JSON.parse(text) as ParseJobResult;
+      raw = JSON.parse(text);
     } catch (err) {
       if (!(err instanceof SyntaxError)) throw err;
       log("costs.import_parser_garbled");
       throw new CostImportError("unreadable");
     }
+    const answer = parserAnswerSchema.safeParse(raw);
+    if (!answer.success) {
+      log("costs.import_parser_garbled");
+      throw new CostImportError("unreadable");
+    }
+    const message = answer.data;
     if (!message.ok) {
       if (message.failure !== undefined) {
-        log("costs.import_parse_failed", { name: message.failure });
+        log("costs.import_parse_failed", { name: errorName(message.failure) });
       }
       throw new CostImportError(knownCode(message.code), message.details);
     }
-    return {
-      file: decodeParsed(message.result),
-      stats: { ms: performance.now() - started, peakRssKb },
-    };
+    return { file: decodeParsed(message.result), stats: stats() };
   } finally {
     clearTimeout(timer);
     if (watch) clearInterval(watch);
-    options.onStats?.({ ms: performance.now() - started, peakRssKb });
+    options.onStats?.(stats());
     if (proc.exitCode === null && proc.signalCode === null)
       proc.kill("SIGKILL");
   }

@@ -19,6 +19,8 @@ export type Cell =
 export interface GridRow {
   r: number;
   cells: Cell[];
+  /** The row is hidden in the workbook (hidden by hand or filtered out): xlsx only, a legacy workbook does not say. */
+  hidden?: true;
 }
 
 export interface SheetInfo {
@@ -49,7 +51,7 @@ export interface ParseJob {
  * A cell on the wire between the parser process and the server: text as `[index]` into a table of distinct strings (a
  * workbook that repeats one long string in every cell sends it once), the tagged cells as one-letter objects.
  */
-type WireCell =
+export type WireCell =
   null | number | boolean | [number] | { d: number } | { p: number } | { e: 1 };
 
 export interface WireFile {
@@ -59,7 +61,8 @@ export interface WireFile {
   date1904: boolean;
   delimiter: string | null;
   strings: string[];
-  rows: [number, WireCell[]][];
+  /** `[index, cells]`, or `[index, cells, 1]` for a hidden row. */
+  rows: ([number, WireCell[]] | [number, WireCell[], 1])[];
 }
 
 export type ParseJobResult =
@@ -103,7 +106,11 @@ export function encodeParsed(file: ParsedFile): WireFile {
     date1904: file.date1904,
     delimiter: file.delimiter,
     strings,
-    rows: file.rows.map((row) => [row.r, row.cells.map(cellOf)]),
+    rows: file.rows.map((row) =>
+      row.hidden
+        ? [row.r, row.cells.map(cellOf), 1]
+        : [row.r, row.cells.map(cellOf)],
+    ),
   };
 }
 
@@ -127,6 +134,10 @@ export function decodeParsed(wire: WireFile): ParsedFile {
     sheet: wire.sheet,
     date1904: wire.date1904,
     delimiter: wire.delimiter,
-    rows: wire.rows.map(([r, cells]) => ({ r, cells: cells.map(cellOf) })),
+    rows: wire.rows.map(([r, cells, hidden]) =>
+      hidden === 1
+        ? { r, cells: cells.map(cellOf), hidden: true as const }
+        : { r, cells: cells.map(cellOf) },
+    ),
   };
 }

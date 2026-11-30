@@ -27,9 +27,10 @@ const HOSTILE = [
 describe("hostile text in every cell", () => {
   const test = useTestDB();
 
+  let anna: { id: string } | null = null;
   async function preview(bytes: Uint8Array) {
-    const anna = await createTestUser({ displayName: "Anna" });
-    const parsed = await parseIsolated({ bytes }, { timeoutMs: 30_000 });
+    anna ??= await createTestUser({ displayName: "Anna" });
+    const parsed = await parseIsolated({ bytes }, { timeoutMs: 60_000 });
     const started = performance.now();
     const result = buildImport(ctxAt(test.db), parsed.file, {
       fileSha: createHash("sha256").update(bytes).digest("hex"),
@@ -70,7 +71,21 @@ describe("hostile text in every cell", () => {
     const { result, ms } = await preview(bytes);
     expect(result.counts.rows).toBe(5_000);
     expect(result.counts.invalid).toBe(5_000);
-    expect(ms).toBeLessThan(5_000);
+    // The same sheet of ordinary text: hostile text may cost a few times as much, not hundreds (it cost 173 s).
+    const plain = await preview(
+      xlsxBytes(
+        [
+          {
+            name: "Gut",
+            rows: rows.map((r, i) =>
+              i === 0 ? r : r.map((_, c) => `Text ${(c + i) % HOSTILE.length}`),
+            ),
+          },
+        ],
+        { sharedStrings: true },
+      ),
+    );
+    expect(ms).toBeLessThan(plain.ms * 6 + 500);
   }, 120_000);
 
   it("a 5 MiB CSV of 8000-character fields previews in a few seconds", async () => {
@@ -91,7 +106,14 @@ describe("hostile text in every cell", () => {
     expect(bytes.length).toBeGreaterThan(4 * 1024 * 1024);
     const { result, ms } = await preview(bytes);
     expect(result.counts.rows).toBe(19);
-    expect(ms).toBeLessThan(2_000);
+    const plain = await preview(
+      csvBytes(
+        lines.map((l, i) =>
+          i === 0 ? l : l.map((_, c) => `Text ${(c + i) % HOSTILE.length}`),
+        ),
+      ),
+    );
+    expect(ms).toBeLessThan(plain.ms * 20 + 500);
   }, 60_000);
 
   it("a category of hostile text on 200 rows, and unmapped columns of hostile text, preview at once", async () => {
@@ -112,10 +134,23 @@ describe("hostile text in every cell", () => {
     });
     const { result, ms } = await preview(bytes);
     expect(result.counts).toMatchObject({ rows: 200, invalid: 0 });
+    const plain = await preview(
+      xlsxBytes(
+        [
+          {
+            name: "Kosten",
+            rows: rows.map((r, i) =>
+              i === 0 ? r : r.map((c, j) => (j < 3 ? c : `Text ${j}`)),
+            ),
+          },
+        ],
+        { sharedStrings: true },
+      ),
+    );
     expect(result.unmatched.categories).toHaveLength(1);
     expect(result.unmatched.categories[0]!.text.length).toBeLessThanOrEqual(
       4000,
     );
-    expect(ms).toBeLessThan(1_000);
+    expect(ms).toBeLessThan(plain.ms * 20 + 300);
   }, 60_000);
 });

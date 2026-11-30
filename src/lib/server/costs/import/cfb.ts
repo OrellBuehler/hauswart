@@ -176,40 +176,10 @@ export function checkLinks(entries: readonly DirectoryEntry[]): string[] {
   return paths;
 }
 
-/** Names SheetJS takes for another spreadsheet program's file (Quattro Pro, Works): never read. */
-const FOREIGN = new Set(["PERFECTOFFICE_MAIN", "NATIVECONTENT_MAIN", "MN0"]);
-
 /**
- * Checks the directory the way SheetJS reads it: its links (`checkLinks`), no entry belongs to another program's format, and the stream SheetJS will read (`Workbook`, else `Book`, by
- * name without regard to case) is the only entry of that name, a stream directly under the root, and not empty: a
- * storage of that name would make SheetJS look for a Quattro Pro stream instead. Answers whether there is one.
- */
-export function checkDirectory(entries: readonly DirectoryEntry[]): boolean {
-  const paths = checkLinks(entries);
-  const upper = entries.map((e) => e.name.toUpperCase());
-  if (upper.some((name) => FOREIGN.has(name))) {
-    throw new CostImportError("unsupported_type");
-  }
-  for (const wanted of ["WORKBOOK", "BOOK"]) {
-    const hits = upper.flatMap((name, i) => (name === wanted ? [i] : []));
-    if (hits.length === 0) continue;
-    if (hits.length > 1) throw broken("two workbook streams");
-    const at = hits[0]!;
-    const entry = entries[at]!;
-    const underRoot =
-      paths[at]!.toUpperCase() ===
-      `${paths[0]!.slice(0, -1)}/${entry.name}`.toUpperCase();
-    if (entry.type !== 2 || entry.size <= 0 || !underRoot) {
-      throw broken("the workbook stream is not a stream under the root");
-    }
-    return true;
-  }
-  return false;
-}
-
-/**
- * Checks a legacy workbook's compound file the way SheetJS (0.20.3) will walk it, before SheetJS sees it, and answers the
- * names of its streams so the caller can refuse encrypted packages and anything that is not a workbook.
+ * Checks a legacy workbook's compound file the way SheetJS (0.20.3) will walk it, so that `XLSX.CFB.read` can be run on it
+ * safely (`xls.ts` then hands SheetJS's workbook reader a new compound file holding the one stream it reads), and answers
+ * the full paths SheetJS will give its entries.
  *
  * SheetJS trusts the file's sector tables: it builds a buffer for the chain that starts at every sector not yet seen
  * (`make_sector_list`), so chains that run into each other are copied again and again (quadratic in the sectors, with no
@@ -218,10 +188,7 @@ export function checkDirectory(entries: readonly DirectoryEntry[]): boolean {
  * header says. A legitimate file walks each sector once. So the same walks run here with a budget of a few times the
  * sector count, and a file that needs more, or loops, is refused as unreadable.
  */
-export function checkCfb(bytes: Uint8Array): {
-  streams: Set<string>;
-  workbook: boolean;
-} {
+export function checkCfb(bytes: Uint8Array): { paths: string[] } {
   if (bytes.length < 512) throw broken("too short");
   const major = u16(bytes, 0x1a);
   const ssz = major === 3 ? 512 : major === 4 ? 4096 : 0;
@@ -312,11 +279,12 @@ export function checkCfb(bytes: Uint8Array): {
     const sector = sectors[s];
     if (!sector) continue;
     for (let at = 0; at + 128 <= sector.length; at += 128) {
-      // SheetJS: `__utf16le(blob, 0, namelen)` on the 128-byte entry, every NUL removed.
-      const nameBytes = Math.min(128, u16(sector, at + 64)) & ~1;
+      // SheetJS: `__utf16le(blob, 0, namelen)` on the 128-byte entry: whole UTF-16 units up to the byte count rounded
+      // up (a length of 17 reads 9), every NUL removed. The path builder uses this name even for an entry it empties.
+      const units = Math.ceil(Math.min(128, u16(sector, at + 64)) / 2);
       let name = "";
-      for (let c = 0; c < nameBytes; c += 2) {
-        const code = u16(sector, at + c);
+      for (let c = 0; c < units; c++) {
+        const code = u16(sector, at + c * 2);
         if (code !== 0) name += String.fromCharCode(code);
       }
       const start = i32(sector, at + 116);
@@ -325,7 +293,7 @@ export function checkCfb(bytes: Uint8Array): {
       const type = empty ? 0 : sector[at + 66]!;
       if (type !== 5 && size >= MINI_CUTOFF) streamChain(start);
       entries.push({
-        name: empty ? "" : name,
+        name,
         type,
         start,
         size: empty ? 0 : size,
@@ -335,9 +303,5 @@ export function checkCfb(bytes: Uint8Array): {
       });
     }
   }
-  const workbook = checkDirectory(entries);
-  return {
-    streams: new Set(entries.flatMap((e) => (e.name ? [e.name] : []))),
-    workbook,
-  };
+  return { paths: checkLinks(entries) };
 }

@@ -16,18 +16,34 @@ import { parseFile } from "./parse";
 /** The process exits with this when its input ended before the file did. */
 const INPUT_CUT = 3;
 
+function cut(): never {
+  process.exit(INPUT_CUT);
+}
+
 /**
  * A thread of its own that ends this process when it holds more than its memory budget (`SIGKILL`) or runs past its time
  * (`SIGXCPU`, read as a timeout): it needs neither this process's main thread, busy inside SheetJS, nor the server's event
- * loop, which another request may hold for a second or two. `process.memoryUsage().rss` works where `/proc` does not.
+ * loop, which another request may hold for a second or two. Memory is `VmRSS + VmSwap` from `/proc/self/status` where that
+ * exists, else `process.memoryUsage().rss` (macOS).
  */
 function startWatchdog(): void {
   const rss = Number(process.env.PARSER_RSS_BYTES);
   const ms = Number(process.env.PARSER_TIMEOUT_MS);
   if (!(rss > 0) || !(ms > 0)) return;
-  const code = `const deadline = Date.now() + ${ms};
+  const code = `import { existsSync, readFileSync } from "node:fs";
+const proc = existsSync("/proc/self/status");
+const kb = (status, field) => {
+  const at = status.indexOf(field + ":");
+  return at < 0 ? 0 : Number.parseInt(status.slice(at + field.length + 1).trimStart(), 10) || 0;
+};
+const held = () => {
+  if (!proc) return process.memoryUsage().rss;
+  const status = readFileSync("/proc/self/status", "utf8");
+  return (kb(status, "VmRSS") + kb(status, "VmSwap")) * 1024;
+};
+const deadline = Date.now() + ${ms};
 setInterval(() => {
-  if (process.memoryUsage().rss > ${rss}) process.kill(process.pid, "SIGKILL");
+  if (held() > ${rss}) process.kill(process.pid, "SIGKILL");
   else if (Date.now() > deadline) process.kill(process.pid, "SIGXCPU");
 }, 20);`;
   const worker = new Worker(
@@ -35,10 +51,6 @@ setInterval(() => {
   );
   // Bun's workers can be unreferenced: the watchdog never keeps the process alive once the parse is done.
   (worker as Worker & { unref(): void }).unref();
-}
-
-function cut(): never {
-  process.exit(INPUT_CUT);
 }
 
 async function main(): Promise<ParseJobResult> {

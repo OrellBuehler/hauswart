@@ -109,7 +109,8 @@ it means the file about that subject.
 - `signals-integrations.md`: signal ingest, watch list, auto-complete, hint reactions, delivery and the "done" tap, connections, the SSRF host policy, the Home Assistant adapter, areas as rooms
 - `costs.md`: cost entries, split math, cost books, currency, summary, settlements and balances, CSV, the finance inbox, the provider seam, back-links, bill tasks
 - `costs-tags-budgets-recurring.md`: cost tags, budgets and their status, recurring costs and their booking
-- `costs-import.md`: the spreadsheet import (`POST /costs/import`): the fence around SheetJS, cells, layouts and mapping, per-person columns, payments, duplicates and idempotency
+- `costs-import.md`: the spreadsheet import (`POST /costs/import`): cells, layouts and mapping, per-person columns, payments, duplicates and idempotency, booking
+- `costs-import-parser.md`: reading an uploaded spreadsheet: the parser process and its limits, the rebuilt xlsx and xls, the caps, the vendored SheetJS, residual risks
 - `finance-matching.md`: matching bank transactions with entries made by hand (`link` suggestions, `GET /finance/matches`)
 - `kept.md`: the Kept adapter: connection settings, sync, books, back-links
 - `costs-ui.md`: the costs pages: books in the address, balances, moving entries, quick entry, receipts page, review flag, tags, budgets, recurring costs, bank matching

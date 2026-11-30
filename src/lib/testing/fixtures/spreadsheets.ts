@@ -104,6 +104,41 @@ export function xlsWithUnknownRecords(
   );
 }
 
+/** A legacy workbook with further streams in its compound file (property sets, another program's streams, ...). */
+export function xlsWithStreams(
+  sheets: readonly FixtureSheet[],
+  streams: Record<string, Uint8Array>,
+): Uint8Array {
+  const cfb = XLSX.CFB.read(xlsBytes(sheets), { type: "array" } as never);
+  for (const [path, content] of Object.entries(streams)) {
+    const existing = XLSX.CFB.find(cfb, path);
+    if (existing) {
+      existing.content = content as never;
+      existing.size = content.length;
+    } else {
+      XLSX.CFB.utils.cfb_add(cfb, path, content);
+    }
+  }
+  return new Uint8Array(
+    XLSX.CFB.write(cfb, { type: "array" } as never) as ArrayBuffer,
+  );
+}
+
+/**
+ * A property set stream (MS-OLEPS) whose one property set claims `count` properties: SheetJS's `parse_PropertySet`
+ * builds an array of that many before it reads one.
+ */
+export function propertySetClaiming(count: number): Uint8Array {
+  const bytes = new Uint8Array(56);
+  const view = new DataView(bytes.buffer);
+  view.setUint16(0, 0xfffe, true);
+  view.setUint32(24, 1, true);
+  view.setUint32(44, 48, true);
+  view.setUint32(48, 8, true);
+  view.setUint32(52, count >>> 0, true);
+  return bytes;
+}
+
 /** CSV text as bytes: `;` and a byte order mark by default, like the hauswart export. */
 export function csvBytes(
   rows: readonly (readonly (string | number | null)[])[],
@@ -259,6 +294,8 @@ export function compoundFile(opts: {
     type: number;
     start: number;
     size: number;
+    /** The name's length in bytes as written (by default the name's UTF-16 and its terminating NUL). */
+    nameLength?: number;
     /** Left, right and child links; by default the root's child is entry 1 and every other link is none. */
     links?: [number, number, number];
   }[];
@@ -297,7 +334,7 @@ export function compoundFile(opts: {
     const at = sector(opts.dirStart) + i * 128;
     for (let c = 0; c < e.name.length; c++)
       setU16(bytes, at + c * 2, e.name.charCodeAt(c));
-    setU16(bytes, at + 64, (e.name.length + 1) * 2);
+    setU16(bytes, at + 64, e.nameLength ?? (e.name.length + 1) * 2);
     bytes[at + 66] = e.type;
     const [left, right, child] = e.links ?? [
       -1,

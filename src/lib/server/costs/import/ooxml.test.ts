@@ -136,7 +136,8 @@ function workbook(seed: number): Uint8Array {
     const cellCount = r.int(6);
     for (let j = 0; j < cellCount; j++) {
       col += 1 + r.int(3);
-      if (r.next() < 0.03) col = 64 + r.int(10);
+      // Now and then past the 64 columns (never back onto a cell: two cells in one place are refused).
+      if (r.next() < 0.03) col = Math.max(col, 64 + r.int(10));
       const ref =
         r.next() < 0.85 || !numbered
           ? attr("r", `${column(col)}${rowNumber}`)

@@ -169,7 +169,7 @@ export function readWorkbook(
   bytes: Uint8Array,
   format: "xlsx" | "xls",
   wanted?: string,
-  names?: readonly { name: string; hidden: boolean }[],
+  names?: readonly { name: string; hidden: boolean; hiddenRows?: number[] }[],
 ): ParsedFile {
   const wb = readOrRefuse(bytes);
   const meta = wb.Workbook?.Sheets ?? [];
@@ -186,6 +186,10 @@ export function readWorkbook(
   let rows: GridRow[];
   try {
     rows = extractRows(rowsOf(wb.Sheets[wb.SheetNames[index]!]));
+    const hidden = new Set(names?.[index]?.hiddenRows ?? []);
+    if (hidden.size > 0) {
+      for (const row of rows) if (hidden.has(row.r + 1)) row.hidden = true;
+    }
   } catch (err) {
     // A sheet over a cap: name the others, so another one can be picked.
     if (

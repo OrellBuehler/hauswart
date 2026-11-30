@@ -291,7 +291,27 @@ export interface Member {
   names: string[];
 }
 
-/** The member a name stands for: display name or user name, without regard to case; null when none or several. */
+/** The members by their normalized names (null for a name two members share), built once per list of members. */
+const memberIndexes = new WeakMap<
+  readonly Member[],
+  Map<string, string | null>
+>();
+
+function memberIndex(members: readonly Member[]): Map<string, string | null> {
+  let index = memberIndexes.get(members);
+  if (index) return index;
+  index = new Map();
+  for (const m of members) {
+    for (const key of new Set(m.names.map(normalizeHeader))) {
+      if (key === "") continue;
+      index.set(key, index.has(key) ? null : m.id);
+    }
+  }
+  memberIndexes.set(members, index);
+  return index;
+}
+
+/** The member a name stands for: display name or user name, without regard to case; undefined when none or several. */
 export function memberOfName(
   name: string,
   members: readonly Member[],
@@ -300,10 +320,7 @@ export function memberOfName(
   const key = normalizeHeader(name);
   if (key === "") return undefined;
   if (personMap.has(key)) return personMap.get(key);
-  const hits = members.filter((m) =>
-    m.names.some((n) => normalizeHeader(n) === key),
-  );
-  return hits.length === 1 ? hits[0]!.id : undefined;
+  return memberIndex(members).get(key) ?? undefined;
 }
 
 /** How well a row reads as a header: one point per field its texts name, more for a known export. */

@@ -6,12 +6,16 @@ import {
   csvBytes,
   handmadeXlsx,
   partsOf,
+  propertySetClaiming,
+  xlsWithStreams,
   xlsBytes,
   xlsxBytes,
   zipOf,
 } from "#lib/testing/fixtures/spreadsheets.ts";
 import { checkCfb } from "./cfb";
+import { rebuildXls } from "./xls";
 import { prepareZip, sniff } from "./container";
+import { budgetFrom, msOf } from "#lib/testing/timing.ts";
 import { CostImportError } from "./errors";
 import { parseFile } from "./parse";
 import { readWorkbook } from "./workbook";
@@ -223,7 +227,7 @@ describe("xlsx archives", () => {
     const two = partsOf(
       xlsxBytes([sheet[0]!, { name: "Zwei", rows: [["x"]] }]),
     );
-    const eleven = `<worksheet>${" ".repeat(11 * 1024 * 1024)}</worksheet>`;
+    const eleven = `<worksheet xmlns="${SHEET_NS}">${" ".repeat(11 * 1024 * 1024)}</worksheet>`;
     const together = zipOf({
       ...two,
       "xl/worksheets/sheet1.xml": eleven,
@@ -475,7 +479,7 @@ describe("the rebuilt worksheet: nothing of the upload's markup reaches SheetJS"
       refusal(() =>
         prepareZip(
           one(xml, {
-            strings: `<sst>${"<si><t/></si>".repeat(100_001)}</sst>`,
+            strings: `<sst xmlns="${NS}">${"<si><t/></si>".repeat(100_001)}</sst>`,
           }),
         ),
       ),
@@ -490,7 +494,7 @@ describe("the rebuilt worksheet: nothing of the upload's markup reaches SheetJS"
       refusal(() =>
         prepareZip(
           one(xml, {
-            styles: `<styleSheet><cellXfs>${"<xf/>".repeat(65_537)}</cellXfs></styleSheet>`,
+            styles: `<styleSheet xmlns="${NS}"><cellXfs>${"<xf/>".repeat(65_537)}</cellXfs></styleSheet>`,
           }),
         ),
       ),
@@ -507,18 +511,124 @@ describe("the rebuilt worksheet: nothing of the upload's markup reaches SheetJS"
       `<sheetData>${'<row r="1" a="'.repeat(size / 14)}`,
       `<sheetData><row r="1">${"<c><v>1</v></c>".repeat(size / 16)}</row></sheetData>`,
     ];
-    for (const body of bodies) {
-      const bytes = one(`<worksheet xmlns="${NS}">${body}</worksheet>`);
-      expect(bytes.length).toBeLessThan(5 * 1024 * 1024);
-      const started = performance.now();
+    const read = (bytes: Uint8Array) => () => {
       try {
         prepareZip(bytes);
       } catch (err) {
         if (!(err instanceof CostImportError)) throw err;
       }
-      expect(performance.now() - started, body.slice(0, 24)).toBeLessThan(3000);
+    };
+    // A legitimate sheet of the same size (ten text cells a row, within the cell cap): the work every hostile part must
+    // stay near.
+    const cell = `<c t="inlineStr"><is><t>${"x".repeat(100)}</t></is></c>`;
+    const plain = one(
+      `<worksheet xmlns="${NS}"><sheetData>${`<row>${cell.repeat(10)}</row>`.repeat(Math.floor(size / (cell.length * 10 + 11)))}</sheetData></worksheet>`,
+    );
+    const budget = budgetFrom(read(plain), 3, 200);
+    for (const body of bodies) {
+      const bytes = one(`<worksheet xmlns="${NS}">${body}</worksheet>`);
+      expect(bytes.length).toBeLessThan(5 * 1024 * 1024);
+      expect(msOf(read(bytes)), body.slice(0, 24)).toBeLessThan(budget);
     }
   }, 60_000);
+
+  it("writes numbers in their canonical form and anything else in a numeric cell as an error", () => {
+    const xml = worksheet(
+      `<sheetData><row r="1"><c r="A1"><v>12abc</v></c><c r="B1"><v> 1e3 </v></c><c r="C1"><v>-0.50</v></c><c r="D1"><v>Infinity</v></c><c r="E1"><v>0x1A</v></c><c r="F1"><v>1e999</v></c><c r="G1" t="s"><v>0x0</v></c><c r="H1"><v>.5</v></c></row></sheetData>`,
+    );
+    expect(
+      cellsOf(
+        one(xml, { strings: `<sst xmlns="${NS}"><si><t>a</t></si></sst>` }),
+      ),
+    ).toEqual([
+      [
+        { error: true },
+        1000,
+        -0.5,
+        { error: true },
+        { error: true },
+        { error: true },
+        { error: true },
+        0.5,
+      ],
+    ]);
+  });
+
+  it("refuses two cells in one place, a row counted past the last one, and a cell counted past column XFD", () => {
+    for (const body of [
+      `<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="A1"><v>2</v></c></row></sheetData>`,
+      `<sheetData><row r="1"><c r="B1"><v>1</v></c></row><row r="2"><c r="B1"><v>2</v></c></row></sheetData>`,
+      `<sheetData><row r="1048576"><c><v>1</v></c></row><row><c><v>2</v></c></row></sheetData>`,
+      `<sheetData><row r="1"><c r="XFD1"><v>1</v></c><c><v>2</v></c></row></sheetData>`,
+    ]) {
+      expect([
+        body,
+        refusal(() => prepareZip(one(worksheet(body)))).code,
+      ]).toEqual([body, "unreadable"]);
+    }
+  });
+
+  it("reads only elements of the spreadsheet namespaces: other namespaces are not cells", () => {
+    const xml = worksheet(
+      `<sheetData><row r="1"><c r="A1"><v>1</v></c><x14:c xmlns:x14="urn:example:other" r="B1"><v>2</v></x14:c><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x"><c r="C1"><v>3</v></c></mc:Choice></mc:AlternateContent></row><other:row xmlns:other="urn:example:other" r="2"><c r="A2"><v>9</v></c></other:row></sheetData>`,
+    );
+    expect(cellsOf(one(xml))).toEqual([[1]]);
+    // Strict OOXML is read like the transitional namespace.
+    const strict = `<?xml version="1.0"?><worksheet xmlns="http://purl.oclc.org/ooxml/spreadsheetml/main"><sheetData><row r="1"><c r="A1"><v>5</v></c></row></sheetData></worksheet>`;
+    expect(cellsOf(one(strict))).toEqual([[5]]);
+    // A part in no namespace at all is no worksheet.
+    expect(
+      refusal(() =>
+        prepareZip(
+          one(
+            `<worksheet><sheetData><row><c><v>1</v></c></row></sheetData></worksheet>`,
+          ),
+        ),
+      ).code,
+    ).toBe("unreadable");
+  });
+
+  it("marks the rows hidden in the workbook (by hand or by a filter)", () => {
+    const xml = worksheet(
+      `<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2" hidden="1"><c r="A2"><v>2</v></c></row><row r="3" hidden="true"><c r="A3"><v>3</v></c></row><row r="4" hidden="0"><c r="A4"><v>4</v></c></row></sheetData>`,
+    );
+    expect(
+      readXlsx(one(xml)).rows.map((r) => [r.r, r.hidden ?? false]),
+    ).toEqual([
+      [0, false],
+      [1, true],
+      [2, true],
+      [3, false],
+    ]);
+  });
+
+  it("counts what it writes: text that escaping would inflate is cut, and more than the budget is refused", () => {
+    const quotes = one(
+      worksheet(
+        `<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>${'"'.repeat(100_000)}</t></is></c></row></sheetData>`,
+      ),
+    );
+    const rebuilt = new TextDecoder().decode(
+      partsOf(prepareZip(quotes).bytes)["xl/worksheets/sheet1.xml"],
+    );
+    expect(rebuilt).not.toContain("&quot;");
+    expect(rebuilt.length).toBeLessThan(30_000);
+    expect(readXlsx(quotes).rows[0]!.cells[0]).toHaveLength(4000);
+    // 450'000 cells of 60 characters each are 27 million characters to write: over the budget.
+    const many = one(
+      worksheet(
+        `<sheetData>${Array.from(
+          { length: 7_000 },
+          (_, i) =>
+            `<row r="${i + 1}">${`<c t="inlineStr"><is><t>${"x".repeat(25)}</t></is></c>`.repeat(64)}</row>`,
+        ).join("")}</sheetData>`,
+      ),
+    );
+    expect(refusal(() => prepareZip(many))).toEqual({
+      code: "too_large",
+      details: { limit: "unzipped" },
+    });
+  });
 
   it("tells dates and percentages by the rewritten number formats", () => {
     const styles = `<styleSheet xmlns="${NS}"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy;@"/></numFmts><fonts/><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="164" applyNumberFormat="1"><alignment/></xf><xf numFmtId="10"/><xf numFmtId="14"/></cellXfs></styleSheet>`;
@@ -532,9 +642,15 @@ describe("the rebuilt worksheet: nothing of the upload's markup reaches SheetJS"
 });
 
 describe("compound files", () => {
-  it("lists the streams of a workbook SheetJS wrote", () => {
-    const { streams } = checkCfb(xlsBytes(sheet));
-    expect(streams.has("Workbook")).toBe(true);
+  it("gives the entries of a workbook SheetJS wrote the paths SheetJS gives them", () => {
+    const bytes = xlsBytes(sheet);
+    expect(checkCfb(bytes).paths).toEqual(
+      (
+        XLSX.CFB.read(bytes, { type: "array" } as never) as {
+          FullPaths: string[];
+        }
+      ).FullPaths,
+    );
   });
 
   it("passes a well-formed file with a large stream in one chain", () => {
@@ -550,9 +666,12 @@ describe("compound files", () => {
         { name: "Workbook", type: 2, start: 2, size: 5000 },
       ],
     });
-    expect(checkCfb(bytes).streams).toEqual(
-      new Set(["Root Entry", "Workbook"]),
-    );
+    expect(checkCfb(bytes).paths).toEqual([
+      "Root Entry/",
+      "Root Entry/Workbook",
+      "/",
+      "/",
+    ]);
   });
 
   it("refuses a stream whose chain starts inside another chain and loops (SheetJS would grow its arrays without end)", () => {
@@ -607,71 +726,105 @@ describe("compound files", () => {
     expect(refusal(() => checkCfb(bytes)).code).toBe("unreadable");
   });
 
-  it("reads the workbook only from a stream named Workbook or Book directly under the root, once, not empty; never another program's file", () => {
+  it("hands SheetJS's workbook reader a compound file of the one stream SheetJS's own lookup picks, nothing else", () => {
+    const streamsOf = (bytes: Uint8Array) =>
+      (
+        XLSX.CFB.read(bytes, { type: "array" } as never) as {
+          FullPaths: string[];
+          FileIndex: { type: number }[];
+        }
+      ).FullPaths.filter((_, i, all) => !all[i]!.endsWith("/"));
+    const file = xlsWithStreams(sheet, {
+      "\u0005SummaryInformation": propertySetClaiming(0xffffffff),
+      "\u0005DocumentSummaryInformation": propertySetClaiming(0xffffffff),
+      "\u0001CompObj": new Uint8Array(64).fill(0xff),
+      PerfectOffice_MAIN: new Uint8Array(64).fill(1),
+      "Sub/NativeContent_MAIN": new Uint8Array(64).fill(1),
+      MN0: new Uint8Array(64).fill(1),
+    });
+    const rebuilt = rebuildXls(file);
+    expect(streamsOf(rebuilt).filter((p) => !p.includes("Sh33tJ5"))).toEqual([
+      "Root Entry/Workbook",
+    ]);
+    expect(readWorkbook(rebuilt, "xls").rows[1]!.cells).toEqual([
+      "2024-03-15",
+      "Brot",
+      4.5,
+    ]);
+    expect(parseFile({ bytes: file }).rows).toHaveLength(2);
+  });
+
+  it("refuses what SheetJS's lookup finds when it is no stream with content, and a file without a workbook stream", () => {
+    const fat: Record<number, number> = { 1: END };
+    for (let i = 2; i < 12; i++) fat[i] = i + 1;
+    fat[12] = END;
     const file = (entries: Parameters<typeof compoundFile>[0]["entries"]) =>
-      compoundFile({
-        count: 11,
-        fat: { 1: END, 2: END },
-        dirStart: 1,
-        entries,
-      });
-    const root = (child: number) => ({
-      name: "Root Entry",
+      compoundFile({ count: 20, fat, dirStart: 1, entries });
+    const root = (name = "Root Entry", child = 1) => ({
+      name,
       type: 5,
       start: END,
       size: 0,
       links: [-1, -1, child] as [number, number, number],
     });
-    const leaf = (name: string, type: number, size: number, right = -1) => ({
+    const stream = (name: string, right = -1, extra = {}) => ({
       name,
-      type,
-      start: type === 2 && size > 0 ? 2 : END,
-      size,
+      type: 2,
+      start: 2,
+      size: 5000,
       links: [-1, right, -1] as [number, number, number],
+      ...extra,
     });
-    // A storage named Workbook, next to a Quattro Pro stream: SheetJS would read the Quattro Pro stream.
+    // A storage named Workbook: SheetJS's lookup finds no workbook stream and would read the Quattro Pro stream instead.
     expect(
       refusal(() =>
-        checkCfb(
+        rebuildXls(
           file([
-            root(1),
-            leaf("Workbook", 1, 0, 2),
-            leaf("PerfectOffice_MAIN", 2, 100),
+            root(),
+            { ...stream("Workbook", 2), type: 1, start: END, size: 0 },
+            stream("PerfectOffice_MAIN"),
           ]),
         ),
       ).code,
     ).toBe("unsupported_type");
-    for (const name of ["NativeContent_MAIN", "MN0", "mn0"]) {
-      expect(
-        refusal(() =>
-          checkCfb(
-            file([root(1), leaf("Workbook", 2, 100, 2), leaf(name, 2, 10)]),
-          ),
-        ).code,
-      ).toBe("unsupported_type");
-    }
-    for (const entries of [
-      // a storage of that name alone
-      [root(1), leaf("Workbook", 1, 0)],
-      // an empty stream
-      [root(1), leaf("Workbook", 2, 0)],
-      // two of them (without regard to case)
-      [root(1), leaf("Workbook", 2, 100, 2), leaf("WORKBOOK", 2, 100)],
-      // a stream inside a storage
-      [
-        root(1),
-        {
-          ...leaf("Sub", 1, 0),
-          links: [-1, -1, 2] as [number, number, number],
-        },
-        leaf("Workbook", 2, 100),
-      ],
-    ]) {
-      expect(refusal(() => checkCfb(file(entries))).code).toBe("unreadable");
-    }
-    expect(checkCfb(file([root(1), leaf("BOOK", 2, 100)])).workbook).toBe(true);
-    expect(checkCfb(file([root(1), leaf("Other", 2, 100)])).workbook).toBe(
-      false,
+    // Odd name lengths: to SheetJS these are `WorkbookX` and `PerfectOffice_MAIN`, so there is no workbook stream.
+    expect(
+      refusal(() =>
+        rebuildXls(
+          file([
+            root(),
+            stream("WorkbookX", 2, { nameLength: 17 }),
+            stream("PerfectOffice_MAIN", -1, { nameLength: 35 }),
+          ]),
+        ),
+      ).code,
+    ).toBe("unsupported_type");
+    // A name with a slash that SheetJS's lookup takes for the root's Workbook, before the real one: it has no content.
+    expect(
+      refusal(() =>
+        rebuildXls(
+          file([
+            root("R", 2),
+            { ...stream("R/Workbook"), start: END, size: 0 },
+            stream("Workbook", 3),
+            stream("x/PerfectOffice_MAIN"),
+          ]),
+        ),
+      ).code,
+    ).toBe("unreadable");
+    expect(
+      refusal(() => rebuildXls(file([root(), stream("Other")]))).code,
+    ).toBe("unsupported_type");
+    expect(
+      refusal(() =>
+        rebuildXls(
+          file([root(), { ...stream("Workbook"), start: END, size: 0 }]),
+        ),
+      ).code,
+    ).toBe("unreadable");
+    // `BOOK` is SheetJS's `/Book`: found, and handed on alone.
+    expect(rebuildXls(file([root(), stream("BOOK")])).length).toBeGreaterThan(
+      0,
     );
   });
 

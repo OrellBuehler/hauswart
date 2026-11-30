@@ -1,9 +1,9 @@
-import { checkCfb } from "./cfb";
 import { prepareZip, sniff } from "./container";
 import { CSV_SHEET, decodeText, parseCsv } from "./csv-text";
 import { CostImportError } from "./errors";
 import type { ParsedFile, ParseJob } from "./grid";
 import { readWorkbook } from "./workbook";
+import { rebuildXls } from "./xls";
 
 export { CSV_SHEET };
 
@@ -22,12 +22,7 @@ export function parseFile(job: ParseJob): ParsedFile {
     return readWorkbook(prepared.bytes, "xlsx", job.sheet, prepared.sheets);
   }
   if (kind === "cfb") {
-    const { streams, workbook } = checkCfb(job.bytes);
-    if (streams.has("EncryptedPackage") || streams.has("EncryptionInfo")) {
-      throw new CostImportError("encrypted");
-    }
-    if (!workbook) throw new CostImportError("unsupported_type");
-    return readWorkbook(job.bytes, "xls", job.sheet);
+    return readWorkbook(rebuildXls(job.bytes), "xls", job.sheet);
   }
   const { rows, delimiter } = parseCsv(decodeText(job.bytes));
   if (job.sheet !== undefined && job.sheet !== CSV_SHEET) {

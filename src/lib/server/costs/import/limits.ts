@@ -30,6 +30,11 @@ export const IMPORT_LIMITS = {
   columns: COST_IMPORT_MAX_COLUMNS,
   /** Characters a text cell keeps: the longest field takes 4000 (notes), so nothing longer is ever handed on. */
   cellChars: 4000,
+  /**
+   * Characters of XML the rebuilt xlsx may hold across its parts (`unzipped` beyond): what is read is capped by its
+   * declared size, and this caps what is written from it (the largest legitimate workbook writes 21 million).
+   */
+  writtenChars: 24 * 1024 * 1024,
   timeoutMs: 5000,
   /** Resident memory of the parser process (Linux), beyond which it is killed: `too_large`, `details.limit` `memory`. */
   parserRssBytes: 512 * 1024 * 1024,
@@ -40,6 +45,9 @@ export const IMPORT_LIMITS = {
    */
   parserDataBytes: 3 * 1024 * 1024 * 1024,
   parserCpuSeconds: 10,
-  /** The parser's answer (JSON) the server reads at most. */
-  outputBytes: 64 * 1024 * 1024,
+  /**
+   * The parser's answer (JSON) the server reads at most (`too_large` `memory` beyond): the largest legitimate workbook
+   * answers 9.8 MB, a sheet of distinct text filling the caps about 20.
+   */
+  outputBytes: 24 * 1024 * 1024,
 } as const;

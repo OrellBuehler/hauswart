@@ -14,15 +14,19 @@ import { createTestUser } from "#lib/testing/auth.ts";
 import { useTestDB } from "#lib/testing/db.ts";
 import { ctxAt } from "#lib/testing/domain.ts";
 import {
+  SHEET_NS,
   csvBytes,
   dateCell,
+  handmadeXlsx,
   dateCell1904,
   formulaCell,
   xlsBytes,
   xlsxBytes,
   type FixtureCell,
 } from "#lib/testing/fixtures/spreadsheets.ts";
-import { costEntries, settlements } from "#lib/server/db.ts";
+import { costBooks, costEntries, settlements } from "#lib/server/db.ts";
+import { msOf } from "#lib/testing/timing.ts";
+import type { Minor } from "#lib/money.ts";
 import { createCostBook, listCostBooks, updateCostBook } from "../books";
 import { CostImportError } from "./errors";
 import { buildImport, importCosts } from "./import";
@@ -233,26 +237,52 @@ describe("importing a spreadsheet: mapping and rows", () => {
       ]);
     });
 
-    it("keeps a real last row titled Total, and lists the total lines it leaves out among the issues", async () => {
+    it("keeps a real last row titled Total with a warning, and lists the total lines it leaves out among the issues", async () => {
       const { run } = await world();
       const result = run(
         csvBytes([
-          ["Datum", "Titel", "Betrag"],
-          ["2026-05-01", "Brot", "4.50"],
-          ["2026-05-03", "Total", "55.00"],
-          ["", "Total", "59.50"],
-          ["2026-05-04", "Summe", ""],
+          ["Datum", "Titel", "Betrag", "Händler"],
+          ["2026-05-01", "Brot", "4.50", ""],
+          ["2026-05-02", "Kaffee", "25.50", ""],
+          // The sum of the rows above, with a date: booked, but said.
+          ["2026-05-03", "Total", "30.00", ""],
+          // A real expense at a payee called Total: no footer, a row (without a date: an error to fix).
+          ["", "Mittagessen", "12.00", "Total"],
+          ["", "Total", "42.00", ""],
+          ["2026-05-04", "Summe", "", ""],
         ]),
       );
-      expect(rowOf(result, 3).entries[0]).toMatchObject({
+      expect(rowOf(result, 4).entries[0]).toMatchObject({
         title: "Total",
-        amountMinor: 5500,
+        amountMinor: 3000,
       });
-      expect(result.counts).toMatchObject({ rows: 2, footer: 2, entries: 2 });
-      expect(result.issues.map((r) => [r.row, r.skipReason])).toEqual([
-        [4, "footer"],
-        [5, "footer"],
+      expect(rowOf(result, 4).warnings).toEqual([
+        expect.objectContaining({ field: "title", code: "looks_like_total" }),
       ]);
+      expect(codes(rowOf(result, 5)).errors).toEqual(["missing_value"]);
+      expect(result.counts).toMatchObject({ rows: 4, footer: 2, entries: 3 });
+      expect(
+        result.issues
+          .filter((r) => r.skipReason === "footer")
+          .map((r) => [r.row, r.summary.title]),
+      ).toEqual([
+        [6, "Total"],
+        [7, "Summe"],
+      ]);
+    });
+
+    it("warns about rows hidden in the workbook, and reads them", async () => {
+      const { run } = await world();
+      const bytes = handmadeXlsx([
+        {
+          name: "Kosten",
+          xml: `<worksheet xmlns="${SHEET_NS}"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Datum</t></is></c><c r="B1" t="inlineStr"><is><t>Titel</t></is></c><c r="C1" t="inlineStr"><is><t>Betrag</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>2026-01-02</t></is></c><c r="B2" t="inlineStr"><is><t>Brot</t></is></c><c r="C2"><v>4.5</v></c></row><row r="3" hidden="1"><c r="A3" t="inlineStr"><is><t>2026-01-03</t></is></c><c r="B3" t="inlineStr"><is><t>Alt</t></is></c><c r="C3"><v>9</v></c></row></sheetData></worksheet>`,
+        },
+      ]);
+      const result = run(bytes);
+      expect(codes(rowOf(result, 2)).warnings).toEqual([]);
+      expect(rowOf(result, 3)).toMatchObject({ action: "entry" });
+      expect(codes(rowOf(result, 3)).warnings).toEqual(["hidden_row"]);
     });
 
     it("pages the rows and keeps the counts of the whole sheet", async () => {
@@ -801,7 +831,11 @@ describe("importing a spreadsheet: mapping and rows", () => {
         splitMode: "equal",
         participantIds: [ben.id],
       });
-      expect(rowOf(result, 9)).toMatchObject({ skipReason: "footer" });
+      // Named by its total word, not by its first cell (the date).
+      expect(rowOf(result, 9)).toMatchObject({
+        skipReason: "footer",
+        summary: { title: "Total balance" },
+      });
       expect(result.counts).toMatchObject({
         rows: 6,
         empty: 1,
@@ -1425,6 +1459,119 @@ describe("importing a spreadsheet: mapping and rows", () => {
         { text: "mike", count: 2, userId: ben.id },
       ]);
     });
+  });
+
+  describe("what grows with the household's data", () => {
+    const sheetOfBooks = (rows: number) =>
+      csvBytes([
+        ["Datum", "Titel", "Betrag", "Buch"],
+        ...Array.from({ length: rows }, (_, i) => [
+          "2026-01-02",
+          `P${i}`,
+          "1",
+          `Unbekannt ${i % 50}`,
+        ]),
+      ]);
+
+    it("looks books up by name and slug in maps: 5000 rows against 3000 books cost what they cost against three", async () => {
+      const { run } = await world();
+      const bytes = sheetOfBooks(5_000);
+      const few = msOf(() => run(bytes));
+      const now = new Date();
+      for (let i = 0; i < 3_000; i += 500) {
+        test.db
+          .insert(costBooks)
+          .values(
+            Array.from({ length: 500 }, (_, j) => ({
+              name: `Buch ${i + j}`,
+              slug: `buch-${i + j}`,
+              createdAt: now,
+              updatedAt: now,
+            })),
+          )
+          .run();
+      }
+      let result: ReturnType<typeof run> | undefined;
+      const many = msOf(() => (result = run(bytes)));
+      expect(result!.counts.invalid).toBe(5_000);
+      expect(result!.unmatched.books).toHaveLength(50);
+      // With a scan of the books per row this was 40 times slower (11.9 s against 0.28 s).
+      expect(many).toBeLessThan(few * 3 + 300);
+      // A book named in the sheet is still found by name, by slug and through the map.
+      const named = run(
+        csvBytes([
+          ["Datum", "Titel", "Betrag", "Buch"],
+          ["2026-01-02", "A", "1", "BUCH 2999"],
+          ["2026-01-02", "B", "1", "buch-17"],
+          ["2026-01-02", "C", "1", "Ferien"],
+        ]),
+        {
+          bookMap: [
+            {
+              text: "ferien",
+              bookId: listCostBooks(ctx(), {}, { limit: 1 }).items[0]!.id,
+            },
+          ],
+        },
+      );
+      expect(named.counts.invalid).toBe(0);
+    }, 120_000);
+
+    it("reads only the entries of the sheet's own days, and only the columns a duplicate needs", async () => {
+      const { anna, book, run } = await world();
+      const bytes = csvBytes([
+        ["Datum", "Titel", "Betrag"],
+        ...Array.from({ length: 1_000 }, (_, i) => [
+          `2026-0${1 + (i % 2) * 4}-0${1 + (i % 9)}`,
+          `P${i}`,
+          "1",
+        ]),
+      ]);
+      const empty = msOf(() => run(bytes));
+      // A large ledger on other days of the sheet's span, with long notes, and one entry the sheet repeats.
+      const now = new Date();
+      const notes = "n".repeat(8_000);
+      for (let i = 0; i < 10_000; i += 1_000) {
+        test.db
+          .insert(costEntries)
+          .values(
+            Array.from({ length: 1_000 }, (_, j) => ({
+              bookId: book("Wohnung").id,
+              date: `2026-03-${String(1 + ((i + j) % 28)).padStart(2, "0")}`,
+              title: `Alt ${i + j}`,
+              amountMinor: 100 as Minor,
+              currency: "CHF",
+              category: "other" as const,
+              notes,
+              splitMode: "none" as const,
+              createdBy: anna.id,
+              createdAt: now,
+              updatedAt: now,
+            })),
+          )
+          .run();
+      }
+      test.db
+        .insert(costEntries)
+        .values({
+          bookId: book("Wohnung").id,
+          date: "2026-01-01",
+          title: "P0",
+          amountMinor: 100 as Minor,
+          currency: "CHF",
+          category: "other",
+          splitMode: "none",
+          createdBy: anna.id,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+      let result: ReturnType<typeof run> | undefined;
+      const large = msOf(() => (result = run(bytes)));
+      expect(result!.counts.duplicates).toBe(1);
+      // Reading every column of every entry in the sheet's span added 110 ms here (and 360 MiB of heap at 90'000 entries).
+      expect(large).toBeLessThan(empty * 1.3 + 50);
+    }, 120_000);
   });
 
   it("goes through the parser process the same way", async () => {

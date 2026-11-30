@@ -126,6 +126,21 @@ AAAAAAAAAACqAwAAeGwvd29ya3NoZWV0cy9zaGVldDEueG1sUEsFBgAAAAAFAAUARQEAALsEAAAAAA==
 XLSX
 import_file "$work/costs.xlsx" |
   jq -e '.file.format == "xlsx" and .sheet == "Kosten" and .counts.entries == 1 and .rows[0].entries[0].amountMinor == 450' >/dev/null
+# a synthetic legacy workbook (gzip, base64): checked, its one Workbook stream moved into a compound file of its own, read
+tr -d '\n' <<'XLS' | base64 -d | gunzip >"$work/costs.xls"
+H4sIAAAAAAACA+1Xz08TQRT+ZrtbtuVHt60okkjMXjQaI7QBuYC14UAwGkJNTMREICo1ohioB2/+vGn0D/Di0ZN60cSYWP8Ao+HoCbzq
+YUlIvCD1m7e7uBAPIIaE2Df53uy+nTczO+/NezOfP6Xnn71qX8A66kcMK7UE4hGZIozwxfHfNVZqtVoortVpR9FPYiWASftZgT3r+H+g
+93SMCO2v93wDYRMJIkk0Ek1EM9FCpPwQgDSRIbLELqKV2F33oR2DEWyNTFgqjCVqgzra16pWmFNKKCPPUsEQujc9fgaGjG8EuWfj8/bp
+LKYxg6uYYD3N+m/HD2kjOnqdRi38M9rs+FE6luvJbWXshM0oELcwMfOxIVFViDNwLPCU8NL8IGeFr8R53NDxpFTO5ytDJWwLFWUO40rP
+gdNCH58UnlKaxl6ZWUZ4VvgLafdOeJ/EM2BspjrQG9hrSRWk3SPhrvAW6B7fiM4XkXShHZ5oPAm2gqVO0LuuYBxT6DC70Ys2KBfJ04Ol
+o2gk38/OyiwuipddXGNxER9xMcviYu6W/j4vgRVYWmfcunx75etpTEz/gF8f64iGuDrJEDLLQHYJ1/GQIUaxfMM5nSw9P9DGvbbgEG3g
+9wE6RB6Nnna+90y9Nu7QeWBX6XqwC+hYdPz0azMN23uIH8zAy5KkfUqubkdnzXZsFkdtIr/ImejntIzuUHf5+eLcqYnh4xdEfkjkh4Xf
+FcntSP/3RH7fvwIYLSIzVgO6aWSDe4EFNUCPr+Am3dkXK198hltBr84Uxa2i7fCwoYoUVbhPxjHJD/tkKRz+jsqhEzn04AjrLuE5NkjL
+ujp6fYvUmqZujNNR0l0QlQvfMax/1hv0f9SzI8ucQszrlNr0Doos4Tl/MLCB5KqeDtf9Rgav5UJUiLR6q1L6J6K2n7SzRDThSTwo2weI
+tXlQujfXXLDMwJbbQr8A/ZMj9QAOAAA=
+XLS
+import_file "$work/costs.xls" |
+  jq -e '.file.format == "xls" and .sheet == "Kosten" and .counts.entries == 1 and .rows[0].entries[0].amountMinor == 450' >/dev/null
 # A hostile workbook (a sheetData closed under another prefix, then a hyperlink over the whole sheet: SheetJS expanded it
 # cell by cell, 500 MB from 1.6 KB) is refused by the parser's own XML reader before SheetJS sees anything.
 tr -d '\n' <<'XLSX' | base64 -d >"$work/hostile.xlsx"

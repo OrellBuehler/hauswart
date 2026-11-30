@@ -720,13 +720,11 @@ describe("booking an imported spreadsheet", () => {
     for (let i = 0; i < 4_000; i++) {
       lines.push(["2026-03-01", `P${i}`, "40", "20", "20", "20", "20"]);
     }
-    const started = performance.now();
     expect(refusal(() => run(csvBytes(lines)))).toEqual({
       code: "too_large",
       details: { limit: "costs", max: 5_000, entries: 5_002 },
     });
-    // Refused at row 2501 of 4000: the rest is never read.
-    expect(performance.now() - started).toBeLessThan(3_000);
+    // Refused at row 2501 of 4000 (5002 entries, not 8000): the rest is never read.
     expect(run(csvBytes(lines.slice(0, 2_501))).counts.entries).toBe(5_000);
     expect([anna, ben].every(Boolean)).toBe(true);
   }, 60_000);

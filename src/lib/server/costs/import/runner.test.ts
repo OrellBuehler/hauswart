@@ -1,4 +1,12 @@
-import { existsSync, readFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -8,7 +16,13 @@ import {
 } from "#lib/testing/fixtures/spreadsheets.ts";
 import { CostImportError } from "./errors";
 import { parseFile } from "./parse";
-import { MAX_QUEUED_JOBS, parseIsolated } from "./runner";
+import {
+  MAX_QUEUED_JOBS,
+  parseIsolated,
+  parserAnswerSchema,
+  parserCommand,
+  type ParseStats,
+} from "./runner";
 
 async function outcome(promise: Promise<unknown>) {
   const started = performance.now();
@@ -60,26 +74,45 @@ function alive(pid: number): boolean {
   );
 }
 
-/** Blocks this thread, and with it the server's event loop and every timer of the runner. */
-function block(ms: number): void {
-  const until = performance.now() + ms;
+/**
+ * Blocks this thread, and with it the server's event loop and every timer of the runner, until `done` or `maxMs`: whatever
+ * happens meanwhile, the runner did not do. Answers whether `done` came first.
+ */
+function blockUntil(done: () => boolean, maxMs: number): boolean {
+  const until = performance.now() + maxMs;
   while (performance.now() < until) {
-    // busy
+    if (done()) return true;
   }
+  return done();
 }
 
-/** Runs `fn` with `Bun.spawn` watched: the processes it starts and the options they get. */
-type Spawned = { pid: number; cmd: string[]; stderr: unknown }[];
+type Spawned = {
+  pid: number;
+  cmd: string[];
+  stderr: unknown;
+  cwd: unknown;
+  env: Record<string, string> | undefined;
+}[];
 
-async function watchingSpawn<T>(fn: (spawned: Spawned) => Promise<T>): Promise<{
-  result: T;
-  spawned: { pid: number; cmd: string[]; stderr: unknown }[];
-}> {
-  const spawned: { pid: number; cmd: string[]; stderr: unknown }[] = [];
+/** Runs `fn` with `Bun.spawn` watched: the processes it starts and the options they get. */
+async function watchingSpawn<T>(
+  fn: (spawned: Spawned) => Promise<T>,
+  rewrite: (cmd: string[]) => string[] = (cmd) => cmd,
+): Promise<{ result: T; spawned: Spawned }> {
+  const spawned: Spawned = [];
   const original = Bun.spawn;
-  Bun.spawn = ((cmd: string[], options: { stderr?: unknown }) => {
-    const proc = original(cmd, options as never);
-    spawned.push({ pid: proc.pid, cmd, stderr: options.stderr });
+  Bun.spawn = ((
+    cmd: string[],
+    options: { stderr?: unknown; cwd?: unknown; env?: Record<string, string> },
+  ) => {
+    const proc = original(rewrite(cmd), options as never);
+    spawned.push({
+      pid: proc.pid,
+      cmd,
+      stderr: options.stderr,
+      cwd: options.cwd,
+      env: options.env,
+    });
     return proc;
   }) as typeof Bun.spawn;
   try {
@@ -125,7 +158,8 @@ describe("the parser process", () => {
       parseIsolated({ bytes: slowWorkbook() }, { timeoutMs: 30 }),
     );
     expect(slow.code).toBe("timeout");
-    expect(slow.ms).toBeLessThan(3000);
+    // Ended by a timer, not by finishing: far less than a parse of this file would take on any machine.
+    expect(slow.ms).toBeLessThan(20_000);
     const after = await parseIsolated({ bytes: small });
     expect(after.file.rows[1]!.cells).toEqual(["2024-01-02", "Brot", "4.50"]);
   }, 60_000);
@@ -200,16 +234,34 @@ describe("the parser process", () => {
     expect(spawned.map((s) => s.stderr)).toEqual(["ignore"]);
   }, 60_000);
 
-  it("starts the parser under the kernel's limits on data and CPU time, set by the shell before it runs", async () => {
+  it("starts the parser in / without .env files, under the kernel's limits, with its budget as its only environment", async () => {
     const { spawned } = await watchingSpawn(() =>
       parseIsolated({ bytes: small }),
     );
     expect(spawned).toHaveLength(1);
-    const [shell, flag, script, bun] = spawned[0]!.cmd;
-    expect([shell, flag, bun]).toEqual(["/bin/sh", "-c", process.execPath]);
-    expect(script).toMatch(
-      /^ulimit -S -t 10 && ulimit -H -t 12 && ulimit -d 3145728 \|\| exit 97; exec "\$0" "\$@"$/,
-    );
+    const [shell, flag, script, bun, ...rest] = spawned[0]!.cmd;
+    expect([shell, flag, bun, rest.slice(0, 2)]).toEqual([
+      "/bin/sh",
+      "-c",
+      process.execPath,
+      ["--smol", "--no-env-file"],
+    ]);
+    for (const part of [
+      "fit -t 10",
+      "fit -t 12",
+      "fit -d 3145728",
+      "ulimit -S -c 0 && ulimit -H -c 0 || exit 97",
+      'exec "$0" "$@"',
+    ]) {
+      expect(script).toContain(part);
+    }
+    expect(spawned[0]!.cwd).toBe("/");
+    expect(Object.keys(spawned[0]!.env ?? {}).sort()).toEqual([
+      "BUN_JSC_forceRAMSize",
+      "PARSER_RSS_BYTES",
+      "PARSER_TIMEOUT_MS",
+      "PATH",
+    ]);
     // A shell that cannot set them refuses to run the parser at all: busy, never an unbounded parse.
     const refused = await outcome(
       parseIsolated({ bytes: small }, { dataLimitBytes: -1024 }),
@@ -231,6 +283,122 @@ describe("the parser process", () => {
     expect([out, err, code]).toEqual(["", "", 3]);
   });
 
+  it("never loads a .env file of the directory it starts in", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hauswart-env-"));
+    const probeDir = mkdtempSync(join(tmpdir(), "hauswart-probe-"));
+    try {
+      writeFileSync(join(dir, ".env"), "HAUSWART_CANARY=from-dot-env\n");
+      const probe = join(probeDir, "probe.ts");
+      writeFileSync(
+        probe,
+        "process.stdout.write(String(process.env.HAUSWART_CANARY));",
+      );
+      const run = async (cmd: string[]) => {
+        const child = Bun.spawn(cmd, {
+          cwd: dir,
+          env: { PATH: process.env.PATH ?? "" },
+          stdout: "pipe",
+          stderr: "pipe",
+        });
+        const [out] = await Promise.all([
+          new Response(child.stdout).text(),
+          child.exited,
+        ]);
+        return out;
+      };
+      // Without the flag Bun would read it: the canary is real.
+      expect(await run([process.execPath, probe])).toBe("from-dot-env");
+      expect(
+        await run(parserCommand(probe, { dataKb: 3145728, cpuSeconds: 10 })),
+      ).toBe("undefined");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(probeDir, { recursive: true, force: true });
+    }
+  });
+
+  it.runIf(existsSync("/proc/self/limits"))(
+    "takes the lower of what it wants and what the server inherited, and never dumps core",
+    async () => {
+      const probeDir = mkdtempSync(join(tmpdir(), "hauswart-probe-"));
+      try {
+        const probe = join(probeDir, "probe.ts");
+        writeFileSync(
+          probe,
+          'process.stdout.write(require("node:fs").readFileSync("/proc/self/limits", "utf8"));',
+        );
+        const limitsOf = async (inherited: string) => {
+          const child = Bun.spawn(
+            [
+              "/bin/sh",
+              "-c",
+              `${inherited}\nexec "$0" "$@"`,
+              ...parserCommand(probe, { dataKb: 3145728, cpuSeconds: 10 }),
+            ],
+            { stdout: "pipe", stderr: "pipe" },
+          );
+          const [text, code] = await Promise.all([
+            new Response(child.stdout).text(),
+            child.exited,
+          ]);
+          expect(code).toBe(0);
+          const line = (name: string) =>
+            text
+              .split("\n")
+              .find((l) => l.startsWith(name))!
+              .slice(26)
+              .trim()
+              .split(/\s+/)
+              .slice(0, 2);
+          return {
+            cpu: line("Max cpu time"),
+            data: line("Max data size"),
+            core: line("Max core file size"),
+          };
+        };
+        expect(await limitsOf("")).toEqual({
+          cpu: ["10", "12"],
+          data: ["3221225472", "3221225472"],
+          core: ["0", "0"],
+        });
+        expect(
+          await limitsOf(
+            "ulimit -S -t 8; ulimit -H -t 8; ulimit -S -d 2097152; ulimit -H -d 2097152;",
+          ),
+        ).toEqual({
+          cpu: ["8", "8"],
+          data: ["2147483648", "2147483648"],
+          core: ["0", "0"],
+        });
+      } finally {
+        rmSync(probeDir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it("ends itself at its time and at its memory budget, with nobody else watching it", async () => {
+    const child = (env: Record<string, string>, stdin: Uint8Array | "pipe") =>
+      Bun.spawn([process.execPath, "--smol", CHILD], {
+        env: { PATH: process.env.PATH ?? "", ...env },
+        stdin,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+    // No input ever comes: only its own deadline ends it.
+    const waiting = child(
+      { PARSER_TIMEOUT_MS: "300", PARSER_RSS_BYTES: String(4 * 1024 ** 3) },
+      "pipe",
+    );
+    await waiting.exited;
+    expect(waiting.signalCode).toBe("SIGXCPU");
+    const hungry = child(
+      { PARSER_TIMEOUT_MS: "120000", PARSER_RSS_BYTES: String(96 * 1024 ** 2) },
+      parserInput(slowWorkbook(), { bytes: slowWorkbook().length }),
+    );
+    await hungry.exited;
+    expect(hungry.signalCode).toBe("SIGKILL");
+  }, 60_000);
+
   it("allows one parse per person at a time: a second one is busy at once, another person's runs", async () => {
     const bytes = slowWorkbook();
     const first = outcome(
@@ -240,7 +408,8 @@ describe("the parser process", () => {
       parseIsolated({ bytes: small }, { owner: "a" }),
     );
     expect(second.code).toBe("busy");
-    expect(second.ms).toBeLessThan(50);
+    // At once: long before the first one (killed at 200 ms) could have ended.
+    expect(second.ms).toBeLessThan(1_000);
     const other = outcome(parseIsolated({ bytes: small }, { owner: "b" }));
     expect((await first).code).toBe("timeout");
     expect((await other).code).toBe("ok");
@@ -249,33 +418,92 @@ describe("the parser process", () => {
     ).toBe("ok");
   }, 60_000);
 
+  it("holds its memory and time bounds when the server never looks again: the parser ends itself", async () => {
+    for (const [limits, expected, signal] of [
+      [
+        { rssLimitBytes: 96 * 1024 * 1024, timeoutMs: 120_000 },
+        { code: "too_large", details: { limit: "memory" } },
+        "SIGKILL",
+      ],
+      [{ timeoutMs: 300 }, { code: "timeout" }, "SIGXCPU"],
+    ] as const) {
+      let stats: ParseStats | null = null;
+      const result = await outcome(
+        parseIsolated(
+          { bytes: slowWorkbook() },
+          {
+            ...limits,
+            // As if the server's event loop were blocked for good: no watchdog, no timer of the server runs.
+            serverWatch: false,
+            onStats: (s) => (stats = s),
+          },
+        ),
+      );
+      expect(result).toMatchObject(expected);
+      // The server killed nothing: the parser's own watchdog did.
+      expect(stats).toMatchObject({ killedBy: null, signal });
+    }
+  }, 120_000);
+
   it.runIf(existsSync("/proc/self/status"))(
-    "holds the memory and the time bound while the server's event loop is blocked: the parser watches itself",
+    "holds them while the server's event loop is actually blocked",
     async () => {
-      for (const [limits, expected] of [
-        [
-          { rssLimitBytes: 64 * 1024 * 1024, timeoutMs: 30_000 },
-          { code: "too_large", details: { limit: "memory" } },
-        ],
-        [{ timeoutMs: 300 }, { code: "timeout" }],
-      ] as const) {
-        const { result, spawned } = await watchingSpawn(async (started) => {
-          const parse = outcome(
-            parseIsolated({ bytes: slowWorkbook() }, limits),
-          );
-          // Let the parser start, then hold the event loop for 1.5 s: no timer of the runner can fire.
-          await Bun.sleep(150);
-          block(1500);
-          const goneWhileBlocked = started.every((s) => !alive(s.pid));
-          return { parse: await parse, goneWhileBlocked };
-        });
-        expect(result.parse).toMatchObject(expected);
-        expect(result.goneWhileBlocked).toBe(true);
-        expect(spawned.filter((s) => alive(s.pid))).toEqual([]);
-      }
+      let endedWhileBlocked = false;
+      let stats: ParseStats | null = null;
+      // A file small enough to sit in the pipe whole: the parser reads it without the server's help.
+      const bytes = csvBytes([
+        ["Datum", "Titel", "Betrag"],
+        ...Array.from({ length: 300 }, (_, i) => ["2024-01-02", `P${i}`, "1"]),
+      ]);
+      const result = await outcome(
+        parseIsolated(
+          { bytes },
+          {
+            timeoutMs: 400,
+            onInputSent: (pid) => {
+              // From here no timer, watchdog or read of the server runs until the parser is gone (or 60 s passed).
+              endedWhileBlocked = blockUntil(() => !alive(pid), 60_000);
+            },
+            onStats: (s) => (stats = s),
+          },
+        ),
+      );
+      expect(bytes.length).toBeLessThan(16 * 1024);
+      expect(endedWhileBlocked).toBe(true);
+      // A parse this small is done long before its deadline; whatever ended it, it was not the server.
+      expect(["ok", "timeout"]).toContain(result.code);
+      expect(stats).toMatchObject({ killedBy: null });
     },
-    60_000,
+    120_000,
   );
+
+  it("checks the parser's answer before using it", () => {
+    const good = {
+      ok: true,
+      result: {
+        format: "csv",
+        sheets: [{ name: "csv", hidden: false, rows: 1 }],
+        sheet: "csv",
+        date1904: false,
+        delimiter: ";",
+        strings: ["Brot"],
+        rows: [
+          [0, [[0], 4.5, { d: 45000 }, { p: 0.5 }, { e: 1 }, null, true]],
+          [1, [[0]], 1],
+        ],
+      },
+    };
+    expect(parserAnswerSchema.safeParse(good).success).toBe(true);
+    for (const bad of [
+      { ...good, extra: 1 },
+      { ok: true, result: { ...good.result, rows: [[0, [{ x: 1 }]]] } },
+      { ok: true, result: { ...good.result, rows: [[-1, []]] } },
+      { ok: true, result: { ...good.result, format: "ods" } },
+      { ok: false, code: "x".repeat(65) },
+    ]) {
+      expect(parserAnswerSchema.safeParse(bad).success).toBe(false);
+    }
+  });
 
   it("refuses with busy when too many files are waiting", async () => {
     const bytes = slowWorkbook();

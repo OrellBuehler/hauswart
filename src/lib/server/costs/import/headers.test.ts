@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { budgetFrom, msOf } from "#lib/testing/timing.ts";
 import { CSV_COLUMNS } from "../csv";
 import type { GridRow } from "./grid";
 import {
@@ -36,12 +37,18 @@ const propose = (
 
 describe("header texts", () => {
   it("compares no text longer than 256 characters, and takes linear time for it", () => {
-    const started = performance.now();
-    expect(normalizeHeader(":".repeat(7999) + "x")).toBe("");
-    expect(normalizeHeader(" ".repeat(300))).toBe("");
-    expect(fieldOfHeader("(".repeat(8000))).toBeNull();
-    expect(fieldOfHeader("Betrag (" + "(".repeat(200))).toBe("amount");
-    expect(performance.now() - started).toBeLessThan(100);
+    // What text of 256 characters costs: the hostile ones, up to 8000, must cost about as much.
+    const budget = budgetFrom(() => {
+      normalizeHeader("ab ".repeat(85));
+      fieldOfHeader("Betrag (" + "x".repeat(200));
+    }, 20);
+    const ms = msOf(() => {
+      expect(normalizeHeader(":".repeat(7999) + "x")).toBe("");
+      expect(normalizeHeader(" ".repeat(300))).toBe("");
+      expect(fieldOfHeader("(".repeat(8000))).toBeNull();
+      expect(fieldOfHeader("Betrag (" + "(".repeat(200))).toBe("amount");
+    });
+    expect(ms).toBeLessThan(budget);
   });
 
   it.each([

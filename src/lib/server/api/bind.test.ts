@@ -1,5 +1,6 @@
 import { error, redirect } from "@sveltejs/kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { msOfAsync } from "#lib/testing/timing.ts";
 import { z } from "zod";
 import { ApiError } from "#lib/api/errors.ts";
 import { defineEndpoint } from "#lib/api/registry.ts";
@@ -777,11 +778,24 @@ describe("bind", () => {
       it("refuses a body of more parts than any request needs, quickly", async () => {
         // About 5.6 MiB: grouping the parts by copying the list each time took 26 s for this.
         const { body, headers } = manyParts(114_366);
-        const started = performance.now();
-        const r = await call(wide$, bearer, { body, headers });
-        expect([r.res.status, codeOf(r)]).toEqual([400, "invalid_request"]);
-        expect(r.body.error.message).toMatch(/at most 32 parts/);
-        expect(performance.now() - started).toBeLessThan(2000);
+        // The same size in 32 parts: the parse every multipart body of that size costs anyway.
+        const big = manyParts(32);
+        const fewer = {
+          body: big.body.replaceAll(
+            "\r\n1\r\n",
+            `\r\n${"1".repeat(Math.floor(body.length / 32))}\r\n`,
+          ),
+          headers: big.headers,
+        };
+        const reference = await msOfAsync(() => call(wide$, bearer, fewer));
+        let r: Awaited<ReturnType<typeof call>> | undefined;
+        const ms = await msOfAsync(async () => {
+          r = await call(wide$, bearer, { body, headers });
+        });
+        expect([r!.res.status, codeOf(r!)]).toEqual([400, "invalid_request"]);
+        expect(r!.body.error.message).toMatch(/at most 32 parts/);
+        // Parsing many small parts costs more than few large ones, but in proportion: the quadratic grouping cost 26 s.
+        expect(ms).toBeLessThan(reference * 20 + 500);
       });
 
       it("keeps repeated part names as a list up to the cap", async () => {
@@ -809,12 +823,20 @@ describe("bind", () => {
         }),
         ({ query }) => ({ count: query.x.length }),
       );
-      const started = performance.now();
-      const r = await call(q, cookie, {
-        url: `http://localhost/api/v1/things?${"x=1&".repeat(60_000)}`,
+      // The same query of 600 keys, a hundredth: linear grouping takes about a hundred times as long, quadratic ten thousand.
+      const reference = await msOfAsync(() =>
+        call(q, cookie, {
+          url: `http://localhost/api/v1/things?${"x=1&".repeat(600)}`,
+        }),
+      );
+      let r: Awaited<ReturnType<typeof call>> | undefined;
+      const ms = await msOfAsync(async () => {
+        r = await call(q, cookie, {
+          url: `http://localhost/api/v1/things?${"x=1&".repeat(60_000)}`,
+        });
       });
-      expect(r.body).toEqual({ count: 60_000 });
-      expect(performance.now() - started).toBeLessThan(2000);
+      expect(r!.body).toEqual({ count: 60_000 });
+      expect(ms).toBeLessThan(reference * 400 + 500);
     });
 
     it("is not affected by a __proto__ query key", async () => {

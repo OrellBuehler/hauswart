@@ -3,6 +3,7 @@ import { CostImportError } from "./errors";
 import { IMPORT_LIMITS } from "./limits";
 import {
   MAIN,
+  WrittenBudget,
   XML_HEAD,
   readRelationships,
   readWorkbookXml,
@@ -169,8 +170,8 @@ const nameKey = (name: string) =>
 export interface PreparedWorkbook {
   /** The rebuilt package for SheetJS; its sheets are named `s1`, `s2`, ... */
   bytes: Uint8Array;
-  /** The worksheets in order, with their names as the workbook gives them. */
-  sheets: { name: string; hidden: boolean }[];
+  /** The worksheets in order, with their names as the workbook gives them and the rows hidden in them (1-based). */
+  sheets: { name: string; hidden: boolean; hiddenRows: number[] }[];
 }
 
 /**
@@ -259,6 +260,7 @@ export function prepareZip(bytes: Uint8Array): PreparedWorkbook {
   };
 
   const enc = new TextEncoder();
+  const budget = new WrittenBudget();
   const files: Record<string, Uint8Array> = Object.create(null) as Record<
     string,
     Uint8Array
@@ -273,7 +275,7 @@ export function prepareZip(bytes: Uint8Array): PreparedWorkbook {
     stylesPart === null ? null : read(stylesPart, IMPORT_LIMITS.smallPartBytes);
   let xfs = 0;
   if (stylesXml !== null) {
-    const styles = rewriteStyles(stylesXml);
+    const styles = rewriteStyles(stylesXml, budget);
     xfs = styles.xfs;
     files["xl/styles.xml"] = enc.encode(styles.xml);
     overrides.push(
@@ -288,7 +290,7 @@ export function prepareZip(bytes: Uint8Array): PreparedWorkbook {
     stringsPart === null ? null : read(stringsPart, IMPORT_LIMITS.partBytes);
   let strings: string[] | null = null;
   if (stringsXml !== null) {
-    const rewritten = rewriteStrings(stringsXml);
+    const rewritten = rewriteStrings(stringsXml, budget);
     strings = rewritten.texts;
     files["xl/sharedStrings.xml"] = enc.encode(rewritten.xml);
     overrides.push(
@@ -300,6 +302,7 @@ export function prepareZip(bytes: Uint8Array): PreparedWorkbook {
   }
 
   const sheetTags: string[] = [];
+  const hiddenRows: number[][] = [];
   let cells = 0;
   sheets.forEach((sheet, i) => {
     const xml = read(sheet.part, IMPORT_LIMITS.partBytes);
@@ -308,8 +311,10 @@ export function prepareZip(bytes: Uint8Array): PreparedWorkbook {
       strings,
       xfs,
       cellsLeft: IMPORT_LIMITS.cells - cells,
+      budget,
     });
     cells += rewritten.cells;
+    hiddenRows.push(rewritten.hiddenRows);
     const n = i + 1;
     files[`xl/worksheets/sheet${n}.xml`] = enc.encode(rewritten.xml);
     overrides.push(
@@ -334,6 +339,10 @@ export function prepareZip(bytes: Uint8Array): PreparedWorkbook {
   );
   return {
     bytes: zipSync(files, { level: 0 }),
-    sheets: sheets.map(({ name, hidden }) => ({ name, hidden })),
+    sheets: sheets.map(({ name, hidden }, i) => ({
+      name,
+      hidden,
+      hiddenRows: hiddenRows[i]!,
+    })),
   };
 }

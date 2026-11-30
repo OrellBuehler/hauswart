@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { budgetFrom } from "#lib/testing/timing.ts";
 import {
   FINE,
   amountOfCell,
@@ -318,6 +319,15 @@ describe("text, booleans and currencies", () => {
   });
 
   it("refuses long text before any pattern looks at it", () => {
+    // What reading short amounts and dates costs: the long text must cost about as much.
+    const budget = budgetFrom(() => {
+      for (let i = 0; i < 3; i++) {
+        readAmountText("1'234.50 CHF", null);
+        readTextDate("15.03.2024", null);
+      }
+      columnDecimalSeparator(["1'234,50"]);
+      columnDateOrder(["15/03/2024"]);
+    }, 50);
     const started = performance.now();
     for (const text of [
       "1" + " ".repeat(7998) + "!",
@@ -334,6 +344,6 @@ describe("text, booleans and currencies", () => {
       columnDecimalSeparator(["1" + "a".repeat(10_000) + "1,5"]),
     ).toBeNull();
     expect(columnDateOrder(["15/" + "1".repeat(10_000)])).toBeNull();
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(performance.now() - started).toBeLessThan(budget);
   });
 });

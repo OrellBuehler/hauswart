@@ -1,5 +1,7 @@
+import * as XLSX from "xlsx";
 import { describe, expect, it } from "vitest";
-import { checkLinks, type DirectoryEntry } from "./cfb";
+import { compoundFile } from "#lib/testing/fixtures/spreadsheets.ts";
+import { checkCfb, checkLinks, type DirectoryEntry } from "./cfb";
 import { CostImportError } from "./errors";
 
 /**
@@ -207,6 +209,72 @@ describe("compound file directories", () => {
     }
     expect(accepts).toBeGreaterThan(50_000);
     expect(refusals).toBeGreaterThan(50_000);
+  });
+
+  it("reads every entry's name as SheetJS does: odd lengths, lengths past the name field, slashes, NULs, emptied entries", () => {
+    const next = random(424242);
+    const END = 0xfffffffe;
+    const ALPHABET = [
+      "W",
+      "o",
+      "r",
+      "k",
+      "b",
+      "/",
+      "R",
+      "\u0000",
+      "\u0001",
+      "ä",
+      "x",
+    ];
+    let compared = 0;
+    for (let run = 0; run < 3_000; run++) {
+      const n = 2 + next(3);
+      const entries = Array.from({ length: n }, (_, i) => {
+        const name = Array.from(
+          { length: next(12) + (i === 0 ? 1 : 0) },
+          () => ALPHABET[next(ALPHABET.length)]!,
+        ).join("");
+        const emptied = i > 0 && next(5) === 0;
+        return {
+          name,
+          // Any length up to past the 128 bytes of an entry, odd ones included.
+          nameLength: next(3) === 0 ? next(140) : (name.length + 1) * 2,
+          type: i === 0 ? 5 : [1, 2, 2][next(3)]!,
+          start: emptied ? -2 : END,
+          size: emptied ? -1 : 0,
+          links: (i === 0
+            ? [-1, -1, n > 1 ? 1 : -1]
+            : [-1, i + 1 < n && next(2) === 0 ? i + 1 : -1, -1]) as [
+            number,
+            number,
+            number,
+          ],
+        };
+      });
+      const bytes = compoundFile({
+        count: 11,
+        fat: { 1: END },
+        dirStart: 1,
+        entries,
+      });
+      let ours: string[];
+      try {
+        ours = checkCfb(bytes).paths;
+      } catch (err) {
+        if (!(err instanceof CostImportError)) throw err;
+        continue;
+      }
+      const theirs = (
+        XLSX.CFB.read(bytes, { type: "array" } as never) as {
+          FullPaths: string[];
+        }
+      ).FullPaths;
+      // SheetJS reads all four slots of the directory sector; the slots past ours are zero-filled entries.
+      expect([run, ours]).toEqual([run, theirs]);
+      compared++;
+    }
+    expect(compared).toBeGreaterThan(1_000);
   });
 
   it("refuses the reported loops and the root's siblings, accepts the layouts writers use", () => {

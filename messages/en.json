@@ -4129,6 +4129,8 @@
   "costs_import_row_unknown_room": "No room of that name: the entry is booked without one.",
   "costs_import_row_unknown_defect": "No defect with that number: the entry is booked without one.",
   "costs_import_row_partial_duplicate": "Some of the entries of this row exist already.",
+  "costs_import_row_looks_like_total": "This row is titled like a total line but has a date and an amount, so it is booked. Leave it out if it adds up the rows above.",
+  "costs_import_row_hidden_row": "This row is hidden in the spreadsheet (by hand or by a filter) and is read all the same.",
   "costs_import_error_empty": "The file is empty.",
   "costs_import_error_too_large_file": "The file is larger than {max}. Split it into smaller files.",
   "costs_import_error_too_large_entries": "The Excel file consists of too many parts to be read safely. Copy the sheet with the expenses into a new file.",
