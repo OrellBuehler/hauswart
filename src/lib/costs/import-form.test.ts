@@ -23,10 +23,10 @@ import {
   memberOfHeader,
   newImportForm,
   personsProblem,
-  rememberUnmatched,
   roleOfHeader,
   setPersonColumn,
-  unmatchedOnScreen,
+  skippedBreakdown,
+  textsToResolve,
   withHeaderRow,
   withMapped,
   withPersonMode,
@@ -86,6 +86,7 @@ function result(over: Partial<CostImportResult> = {}): CostImportResult {
       decimalSeparator: null,
     },
     dates: { order: "dmy", needsOrder: false },
+    amounts: { separator: null, needsSeparator: false },
     defaults: {
       bookId: "b1",
       paidByUserId: null,
@@ -105,40 +106,22 @@ function result(over: Partial<CostImportResult> = {}): CostImportResult {
       invalid: 0,
       duplicates: 0,
       alreadyImported: 0,
+      entryRows: 2,
+      payments: 0,
       skipped: 0,
       entries: 2,
-      payments: 0,
       severalPayers: 0,
       otherCurrency: 0,
       warnings: 0,
     },
     totals: [],
     unmatched: { categories: [], books: [], people: [] },
+    mapped: { categories: [], books: [], people: [] },
     newTags: [],
     booked: null,
     ...over,
   });
 }
-
-const issueRow = (
-  errors: { code: string; value: string | null; field?: string }[],
-) => ({
-  row: 2,
-  action: "skip",
-  skipReason: "invalid",
-  summary: { date: null, title: null, amountMinor: null, currency: null },
-  entries: [],
-  payment: null,
-  duplicate: false,
-  alreadyImported: false,
-  errors: errors.map((e) => ({
-    field: e.field ?? "amount",
-    code: e.code,
-    message: "x",
-    value: e.value,
-  })),
-  warnings: [],
-});
 
 describe("the fields a column can hold", () => {
   it("are the columns of the options, persons aside", () => {
@@ -526,33 +509,27 @@ describe("rows and texts", () => {
     expect(withMapped(map, "Essen", "")).toEqual({});
   });
 
-  it("keeps a text the person mapped on screen after the server matched it", () => {
-    const first = rememberUnmatched(
-      newImportForm(),
-      result({
-        unmatched: {
-          categories: [
-            { text: "Essen", count: 4 },
-            { text: "Kino", count: 1 },
-          ],
-          books: [],
-          people: [],
-        },
-      }),
-    );
-    const mapped = { Essen: "groceries" };
-    const second = rememberUnmatched(first, result());
-    expect(
-      unmatchedOnScreen(
-        second.seen.categories,
-        [{ text: "Kino", count: 1 }],
-        mapped,
-      ),
-    ).toEqual([
-      { text: "Essen", count: 4 },
-      { text: "Kino", count: 1 },
-    ]);
-    expect(unmatchedOnScreen(second.seen.categories, [], {})).toEqual([]);
+  it("lists the open texts and those a map resolved, from the answer alone", () => {
+    const answer = result({
+      unmatched: {
+        categories: [{ text: "Kino", count: 1 }],
+        books: [],
+        people: [{ text: "Pat", count: 2 }],
+      },
+      mapped: {
+        categories: [{ text: "Essen", count: 4, category: "groceries" }],
+        books: [{ text: "Ferien", count: 3, bookId: "b1" }],
+        people: [],
+      },
+    });
+    expect(textsToResolve(answer)).toEqual({
+      categories: [
+        { text: "Kino", count: 1, resolved: false },
+        { text: "Essen", count: 4, resolved: true },
+      ],
+      books: [{ text: "Ferien", count: 3, resolved: true }],
+      people: [{ text: "Pat", count: 2, resolved: false }],
+    });
   });
 });
 
@@ -581,28 +558,28 @@ describe("importQuestions", () => {
     ).toBe(true);
   });
 
-  it("asks for the decimal separator when amounts read both ways", () => {
-    const ambiguous = result({
-      issues: [issueRow([{ code: "invalid_amount", value: "1.234" }])],
-    } as Partial<CostImportResult>);
-    expect(importQuestions(ambiguous, newImportForm()).decimalSeparator).toBe(
-      true,
-    );
-    const share = result({
-      issues: [
-        issueRow([{ code: "invalid_share", value: "2,500", field: "persons" }]),
-      ],
-    } as Partial<CostImportResult>);
-    expect(importQuestions(share, newImportForm()).decimalSeparator).toBe(true);
-    const wrong = result({
-      issues: [issueRow([{ code: "invalid_amount", value: "zwölf" }])],
-    } as Partial<CostImportResult>);
-    expect(importQuestions(wrong, newImportForm()).decimalSeparator).toBe(
+  it("asks for the decimal separator while amounts read both ways, and keeps asking once answered", () => {
+    expect(importQuestions(result(), newImportForm()).decimalSeparator).toBe(
       false,
     );
     expect(
+      importQuestions(
+        result({ amounts: { separator: null, needsSeparator: true } }),
+        newImportForm(),
+      ).decimalSeparator,
+    ).toBe(true);
+    expect(
       importQuestions(result(), { ...newImportForm(), decimalSeparator: "," })
         .decimalSeparator,
+    ).toBe(true);
+    expect(
+      importQuestions(
+        result({
+          mapping: { ...result().mapping, decimalSeparator: "." },
+          amounts: { separator: ".", needsSeparator: false },
+        }),
+        newImportForm(),
+      ).decimalSeparator,
     ).toBe(true);
   });
 });
@@ -658,9 +635,40 @@ describe("files and refusals", () => {
       { row: 1, cells: ["Wann", "Was"] },
       { row: 2, cells: ["2026-01-01", "Brot"] },
     ]);
+    expect(failure.sheets).toBeUndefined();
+    const withSheets = importFailure(
+      refusal("no_header_row", {
+        rows: [],
+        sheets: [
+          { name: "Deckblatt", hidden: false, rows: 3 },
+          { name: "Kosten", hidden: false, rows: 40 },
+        ],
+        sheet: "Deckblatt",
+      }),
+    );
+    expect(withSheets.sheets).toEqual([
+      { name: "Deckblatt", hidden: false, rows: 3 },
+      { name: "Kosten", hidden: false, rows: 40 },
+    ]);
+    expect(withSheets.sheet).toBe("Deckblatt");
     expect(importFailure(refusal("no_header_row", { rows: "x" })).rows).toBe(
       undefined,
     );
+  });
+
+  it("words a request over the body limit, with or without its code", () => {
+    expect(
+      importFailure(
+        new ApiError("invalid_request", "x", {
+          status: 413,
+          details: { code: "too_large", limit: "request" },
+        }),
+      ),
+    ).toMatchObject({
+      code: "too_large",
+      message: importErrorMessages.too_large({ limit: "request" }),
+      fileProblem: true,
+    });
   });
 
   it("takes a body over the limit for a file that is too large", () => {
@@ -703,6 +711,7 @@ describe("after booking", () => {
       counts: {
         ...result().counts,
         entries: 0,
+        entryRows: 0,
         alreadyImported: 2,
         skipped: 2,
       },
@@ -723,5 +732,44 @@ describe("after booking", () => {
         }),
       ),
     ).toEqual({ book: "all" });
+  });
+});
+
+describe("skippedBreakdown", () => {
+  const counts = (over: Partial<CostImportResult["counts"]>) => ({
+    ...result().counts,
+    ...over,
+  });
+
+  it("adds up to the rows left out", () => {
+    const parts = skippedBreakdown(
+      counts({
+        rows: 12,
+        skipped: 9,
+        alreadyImported: 5,
+        invalid: 1,
+        duplicates: 2,
+      }),
+      false,
+    );
+    expect(parts).toEqual({ already: 5, invalid: 1, duplicates: 2, other: 1 });
+    expect(parts.already + parts.invalid + parts.duplicates + parts.other).toBe(
+      9,
+    );
+  });
+
+  it("counts no duplicates as left out while they are booked", () => {
+    expect(
+      skippedBreakdown(counts({ skipped: 1, duplicates: 3, invalid: 1 }), true),
+    ).toEqual({ already: 0, invalid: 1, duplicates: 0, other: 0 });
+  });
+
+  it("never counts a duplicate twice", () => {
+    expect(
+      skippedBreakdown(
+        counts({ skipped: 2, duplicates: 4, invalid: 1 }),
+        false,
+      ),
+    ).toEqual({ already: 0, invalid: 1, duplicates: 1, other: 0 });
   });
 });

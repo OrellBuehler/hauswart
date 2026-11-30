@@ -67,19 +67,22 @@ paths:
   was before is not any more; "Spalte einer Person" starts mode `share` and guesses member and role from the header; the last person's column gone
   means mode `none`); `withPersonMode` keeps what the new mode allows; `personsProblem` stops a mapping the server would refuse before it is sent.
   Another sheet (hidden ones marked) or header row starts the mapping again (`withSheet`, `withHeaderRow`, no `mapping` sent). `no_header_row` lists
-  `details.rows` to pick from, or "Keine Kopfzeile". `importQuestions` asks for the date order while `dates.needsOrder` (or once answered) and for the
-  decimal separator when an `invalid_amount`/`invalid_share` value reads both ways (`readsBothWays`: the server has no code of its own for it). Texts
-  the server could not match get a select each and stay on screen once mapped (`rememberUnmatched`, `unmatchedOnScreen`); `newTags` are listed as
-  created when booking. The default payer "Niemand" says that such entries count in no balance. Preview: counts and totals, the duplicate and payment
-  switches, notes (duplicates, several payers, other currency), the issues (20 at a time) and the rows a page at a time, each with its entries (one per
+  `details.rows` to pick from, or "Keine Kopfzeile", and offers the other sheets from `details.sheets` / `details.sheet`. `importQuestions` asks for the
+  date order while `dates.needsOrder` and for the decimal separator while `amounts.needsSeparator` (both also once answered; the select shows
+  `dates.order` / `amounts.separator` as the current reading). Texts to map come from the answer alone (`textsToResolve`): the open ones from
+  `unmatched`, those a map resolved from `mapped` (so they stay on screen, still editable); what each stands for is the form's map. `newTags` are
+  listed as created when booking. The default payer "Niemand" says that such entries count in no balance. Preview: the data rows split as the answer counts them, adding up to
+  `counts.rows` (with entries - and how many entries -, payments, left out), why rows are left out (`skippedBreakdown`: already imported, with errors,
+  existing already, other reasons), total lines named apart, totals per currency, the duplicate and payment switches, notes (duplicates, several
+  payers, other currency), the issues (20 at a time) and the rows a page at a time, each with its entries (one per
   payer), payment or skip reason, translated errors and warnings, and "Wie vorgeschlagen / Als Ausgabe / Als Zahlung / Auslassen"; `looks_like_payment`
   rows get "Als Zahlung buchen". Booking is a `ConfirmDialog` naming the numbers and the book ("212 Einträge und 4 Zahlungen ins Buch «Haushalt»
   buchen?"), with "die fehlerhaften Zeilen auslassen" (`skipInvalid`) when rows have errors; done shows `booked` and links to `bookedListQuery`.
-  **The same file again**: a row is only "already imported" when read with the same values, so the choices a file was booked with are kept per file
-  SHA-256 (`lib/costs/import-memory.ts`, localStorage, 20 files per person) and applied again to its first answer (a note offers "Neu zuordnen"; choices
-  the server refuses are dropped and the note says so). Every refusal is worded from `details.code` (`importErrorMessages` with the limit, field or
-  count; `too_large` by `details.limit`, each saying what to do (`importTooLargeMessages`; the limits are no API enum yet, so
-  `COST_IMPORT_TOO_LARGE_LIMITS` is checked against the server's throws in the test); numbers come from `cost-import-limits.ts` and the schemas; 413 without a code is the file size; 429 counts down `retryAfterSeconds`; `busy` and network failures offer a retry), the size is checked
+  **The same file again** reads as "already imported" from the answer alone, whatever the options: such rows offer no decision, the warning
+  `imported_differently` says they were booked earlier with other settings and are not booked again, and what they cannot be read for is shown as
+  information ("hindert nichts"), not as an error, and not counted among the rows with errors. Every refusal is worded from `details.code` (`importErrorMessages` with the limit, field or
+  count; `too_large` by `details.limit` (`COST_IMPORT_TOO_LARGE_LIMITS`), each saying what to do (`importTooLargeMessages`, `request` included); numbers
+  come from `cost-import-limits.ts` and the schemas; a 413 without a code (a body limit in front of the app) is still read as the file size; 429 counts down `retryAfterSeconds`; `busy` and network failures offer a retry), the size is checked
   before sending (`fileProblem`), and `import-labels.test.ts` fails when a value of any import enum has no label in either language.
 - **Quick entry, receipts and the review flag in the web app**: `/costs/quick` is for one hand on a phone (no bottom bar, a sticky save bar of its
   own; the costs page's round button leads there, the dashboard's costs card and the home screen shortcuts too; `?book=` names the book, `?mode=receipt`

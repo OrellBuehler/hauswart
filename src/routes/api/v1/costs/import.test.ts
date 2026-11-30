@@ -215,10 +215,14 @@ describe("POST /api/v1/costs/import", () => {
     expect(tooLong.res.status).toBe(400);
   });
 
-  it("refuses a body over the request limit", async () => {
+  it("refuses a body over the request limit with the import's own code", async () => {
     const { send } = await setup();
     const r = await send({}, new Uint8Array(6 * 1024 * 1024).fill(65));
     expect([r.res.status, errorCode(r)]).toEqual([413, "invalid_request"]);
+    expect((r.body as { error: { details: unknown } }).error.details).toEqual({
+      code: "too_large",
+      limit: "request",
+    });
   });
 
   it(`allows ${COST_IMPORTS_PER_MINUTE} imports per person and minute`, async () => {

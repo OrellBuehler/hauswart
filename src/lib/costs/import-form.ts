@@ -22,7 +22,7 @@ import type { CostBook } from "#lib/api/schemas/cost-books.ts";
 import { apiErrorMessage } from "#lib/error-message.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { defaultBook, openBooks, parseBookParam } from "./books";
-import { importErrorMessages, readsBothWays } from "./import-labels";
+import { importErrorMessages } from "./import-labels";
 
 /** The options as the request takes them (JSON text in the `options` part). */
 export type ImportOptionsInput = z.input<typeof costImportOptionsSchema>;
@@ -104,12 +104,6 @@ export type ImportForm = {
   categoryMap: Record<string, CostCategory>;
   bookMap: Record<string, string>;
   personMap: Record<string, string>;
-  /** Every text the server listed as unmatched for this sheet, so a mapped one stays on screen. */
-  seen: {
-    categories: TextCount[];
-    books: TextCount[];
-    people: TextCount[];
-  };
   payments: "settlement" | "skip";
   includeDuplicates: boolean;
   /** Decisions for single rows, by row number. */
@@ -124,7 +118,6 @@ export function newImportForm(bookId?: string): ImportForm {
     categoryMap: {},
     bookMap: {},
     personMap: {},
-    seen: { categories: [], books: [], people: [] },
     payments: "settlement",
     includeDuplicates: false,
     rowOverrides: {},
@@ -460,39 +453,36 @@ export function withMapped<T extends string>(
   return next;
 }
 
-function remember(seen: TextCount[], listed: TextCount[]): TextCount[] {
-  const out = [...seen];
-  for (const item of listed) {
-    const at = out.findIndex((s) => s.text === item.text);
-    if (at === -1) out.push(item);
-    else out[at] = item;
-  }
-  return out;
+/** A text of the sheet to resolve: open (`unmatched`), or resolved by a map of the request (`mapped`). */
+export type TextToResolve = TextCount & { resolved: boolean };
+
+function textsOf(
+  open: readonly TextCount[],
+  mapped: readonly TextCount[],
+): TextToResolve[] {
+  const listed = new Set(open.map((t) => t.text));
+  return [
+    ...open.map(({ text, count }) => ({ text, count, resolved: false })),
+    ...mapped
+      .filter((t) => !listed.has(t.text))
+      .map(({ text, count }) => ({ text, count, resolved: true })),
+  ];
 }
 
-/** The form with the unmatched texts of an answer remembered, so a text the person mapped stays on screen. */
-export function rememberUnmatched(
-  form: ImportForm,
-  result: CostImportResult,
-): ImportForm {
+/**
+ * The texts the person can map, from the answer alone: the open ones first, then those the request's maps resolved (which
+ * the answer no longer lists as unmatched). What each stands for is the form's map, which is what goes out.
+ */
+export function textsToResolve(result: CostImportResult): {
+  categories: TextToResolve[];
+  books: TextToResolve[];
+  people: TextToResolve[];
+} {
   return {
-    ...form,
-    seen: {
-      categories: remember(form.seen.categories, result.unmatched.categories),
-      books: remember(form.seen.books, result.unmatched.books),
-      people: remember(form.seen.people, result.unmatched.people),
-    },
+    categories: textsOf(result.unmatched.categories, result.mapped.categories),
+    books: textsOf(result.unmatched.books, result.mapped.books),
+    people: textsOf(result.unmatched.people, result.mapped.people),
   };
-}
-
-/** The texts to resolve: those the answer still lists, and those the person mapped (which the answer no longer lists). */
-export function unmatchedOnScreen(
-  seen: readonly TextCount[],
-  listed: readonly TextCount[],
-  mapped: Record<string, unknown>,
-): TextCount[] {
-  const open = new Set(listed.map((t) => t.text));
-  return seen.filter((t) => open.has(t.text) || t.text in mapped);
 }
 
 /** What the page asks for besides the columns. */
@@ -515,14 +505,7 @@ export function importQuestions(
     decimalSeparator:
       form.decimalSeparator !== undefined ||
       result.mapping.decimalSeparator !== null ||
-      result.issues.some((row) =>
-        row.errors.some(
-          (issue) =>
-            (issue.code === "invalid_amount" ||
-              issue.code === "invalid_share") &&
-            readsBothWays(issue.value),
-        ),
-      ),
+      result.amounts.needsSeparator,
   };
 }
 
@@ -538,6 +521,9 @@ export function fileProblem(file: Pick<File, "size">): string | undefined {
 const headerRowsSchema = z.array(
   z.object({ row: z.number().int(), cells: z.array(z.string()) }),
 );
+const sheetsSchema = z.array(
+  z.object({ name: z.string(), hidden: z.boolean(), rows: z.number().int() }),
+);
 
 /** A refusal of the import, worded, with what the page can offer next. */
 export type ImportFailure = {
@@ -551,6 +537,9 @@ export type ImportFailure = {
   fileProblem: boolean;
   /** `no_header_row`: the first rows of the sheet, to pick the header from. */
   rows?: { row: number; cells: string[] }[] | undefined;
+  /** `no_header_row`: the sheets of the workbook and the one read, so another sheet can be picked. */
+  sheets?: CostImportResult["sheets"] | undefined;
+  sheet?: string | undefined;
 };
 
 const FILE_CODES: ReadonlySet<CostImportErrorCode> = new Set([
@@ -598,16 +587,18 @@ export function importFailure(err: unknown): ImportFailure {
   const code = importErrorCode(err);
   const details = detailsOf(err);
   if (code) {
-    const rows =
-      code === "no_header_row"
-        ? headerRowsSchema.safeParse(details.rows)
-        : undefined;
+    const header = code === "no_header_row";
+    const rows = header ? headerRowsSchema.safeParse(details.rows) : undefined;
+    const sheets = header ? sheetsSchema.safeParse(details.sheets) : undefined;
     return {
       code,
       message: importErrorMessages[code](details),
       retry: code === "busy",
       fileProblem: FILE_CODES.has(code),
       rows: rows?.success ? rows.data : undefined,
+      sheets: sheets?.success ? sheets.data : undefined,
+      sheet:
+        header && typeof details.sheet === "string" ? details.sheet : undefined,
     };
   }
   if (err.status === 413) {
@@ -637,6 +628,23 @@ export function importFailure(err: unknown): ImportFailure {
     retry: err.status >= 500,
     fileProblem: false,
   };
+}
+
+/**
+ * Why the skipped rows book nothing, adding up to `counts.skipped`: already imported, with errors, existing already (left
+ * out unless `includeDuplicates`), and the rest (left out by the person, payments left out). The answer counts the duplicate
+ * flag, not the reason, so a payment left out that is also a duplicate would be counted twice: the duplicates are capped by
+ * what is left.
+ */
+export function skippedBreakdown(
+  counts: CostImportResult["counts"],
+  includeDuplicates: boolean,
+): { already: number; invalid: number; duplicates: number; other: number } {
+  const already = counts.alreadyImported;
+  const invalid = counts.invalid;
+  const left = Math.max(0, counts.skipped - already - invalid);
+  const duplicates = includeDuplicates ? 0 : Math.min(counts.duplicates, left);
+  return { already, invalid, duplicates, other: left - duplicates };
 }
 
 /** Whether booking would write anything. */

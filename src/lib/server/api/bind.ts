@@ -121,16 +121,23 @@ function checkCsrf(
   }
 }
 
-function payloadTooLarge(): ApiError {
+function payloadTooLarge(endpoint: AnyEndpoint): ApiError {
   return new ApiError("invalid_request", "Request body too large", {
     status: 413,
+    ...(endpoint.tooLargeDetails
+      ? { details: { ...endpoint.tooLargeDetails } }
+      : {}),
   });
 }
 
-/** Reads the body, counting bytes as they arrive: a chunked body cannot outgrow `max`. */
-async function readBytes(request: Request, max: number): Promise<Buffer> {
+/** Reads the body, counting bytes as they arrive: a chunked body cannot outgrow the endpoint's `maxBodyBytes`. */
+async function readBytes(
+  request: Request,
+  endpoint: AnyEndpoint,
+): Promise<Buffer> {
+  const max = endpoint.maxBodyBytes;
   const declared = Number(request.headers.get("content-length") ?? "0");
-  if (declared > max) throw payloadTooLarge();
+  if (declared > max) throw payloadTooLarge(endpoint);
   const reader = request.body?.getReader();
   if (!reader) return Buffer.alloc(0);
   const chunks: Uint8Array[] = [];
@@ -141,19 +148,25 @@ async function readBytes(request: Request, max: number): Promise<Buffer> {
     total += value.byteLength;
     if (total > max) {
       await reader.cancel();
-      throw payloadTooLarge();
+      throw payloadTooLarge(endpoint);
     }
     chunks.push(value);
   }
   return Buffer.concat(chunks);
 }
 
-async function readText(request: Request, max: number): Promise<string> {
-  return new TextDecoder().decode(await readBytes(request, max));
+async function readText(
+  request: Request,
+  endpoint: AnyEndpoint,
+): Promise<string> {
+  return new TextDecoder().decode(await readBytes(request, endpoint));
 }
 
-async function readFormData(request: Request, max: number): Promise<FormData> {
-  const bytes = await readBytes(request, max);
+async function readFormData(
+  request: Request,
+  endpoint: AnyEndpoint,
+): Promise<FormData> {
+  const bytes = await readBytes(request, endpoint);
   try {
     return await new Response(bytes as BodyInit, {
       headers: { "content-type": request.headers.get("content-type") ?? "" },
@@ -200,7 +213,7 @@ async function readBody(
         status: 415,
       });
     }
-    const form = await readFormData(request, endpoint.maxBodyBytes);
+    const form = await readFormData(request, endpoint);
     const entries: [string, unknown][] = [];
     for (const entry of form.entries()) {
       if (entries.length === MAX_MULTIPART_PARTS) {
@@ -218,7 +231,7 @@ async function readBody(
       status: 415,
     });
   }
-  const text = await readText(request, endpoint.maxBodyBytes);
+  const text = await readText(request, endpoint);
   if (text.trim() === "") {
     throw new ApiError("invalid_request", "Request body is required");
   }

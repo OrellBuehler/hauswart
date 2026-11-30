@@ -1,6 +1,7 @@
 <script lang="ts">
   import CircleAlertIcon from "@lucide/svelte/icons/circle-alert";
   import CopyIcon from "@lucide/svelte/icons/copy";
+  import InfoIcon from "@lucide/svelte/icons/info";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import {
     COST_IMPORT_ROW_ACTIONS,
@@ -17,7 +18,7 @@
     importFieldLabels,
     importRowActionLabels,
     importSkipReasonLabels,
-    rowIssueMessage,
+    importRowCodeLabels,
   } from "#lib/costs/import-labels.ts";
   import { categoryLabels, splitModeLabels } from "#lib/costs/labels.ts";
   import { formatDay } from "#lib/format.ts";
@@ -58,9 +59,14 @@
   const bookOf = (id: string | null) =>
     id === null ? m.costbook_all() : (books.get(id) ?? id);
 
-  /** Footers and empty rows are not rows the server takes decisions for. */
+  /**
+   * Footers and empty rows are not rows the server takes decisions for, and a row booked from this file before is skipped
+   * whatever is decided for it.
+   */
   const decidable = $derived(
-    row.skipReason !== "footer" && row.skipReason !== "empty",
+    row.skipReason !== "footer" &&
+      row.skipReason !== "empty" &&
+      !row.alreadyImported,
   );
   const status = $derived(
     row.action === "skip"
@@ -86,15 +92,18 @@
     const value = issue.value ? `«${issue.value}»` : "";
     const where = [field, value].filter(Boolean).join(" ");
     return where
-      ? m.costs_import_issue({ where, message: rowIssueMessage(issue) })
-      : rowIssueMessage(issue);
+      ? m.costs_import_issue({
+          where,
+          message: importRowCodeLabels[issue.code](),
+        })
+      : importRowCodeLabels[issue.code]();
   }
 </script>
 
 <li
   class={cn(
     "flex min-w-0 flex-col gap-3 rounded-lg border p-3",
-    row.errors.length > 0 && "border-destructive/40",
+    row.errors.length > 0 && !row.alreadyImported && "border-destructive/40",
   )}
 >
   <div class="flex flex-wrap items-center justify-between gap-2">
@@ -234,18 +243,40 @@
 
   {#if row.errors.length > 0 || row.warnings.length > 0 || row.duplicate || row.alreadyImported}
     <ul class="flex flex-col gap-1.5 text-xs">
-      {#each row.errors as issue, i (`e${i}`)}
-        <li class="text-destructive flex items-start gap-1.5">
-          <CircleAlertIcon
-            class="mt-0.5 size-3.5 shrink-0"
-            aria-hidden="true"
-          />
-          <span class="min-w-0 wrap-anywhere"
-            ><span class="sr-only">{m.costs_import_error_label()}</span
-            >{issueText(issue)}</span
-          >
+      {#if row.alreadyImported}
+        <li class="text-muted-foreground flex items-start gap-1.5">
+          <CopyIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span class="min-w-0">{m.costs_import_already_flag()}</span>
         </li>
-      {/each}
+        {#if row.errors.length > 0}
+          <!-- Booked before: what this run cannot read stops nothing, so it is information, not something to fix. -->
+          <li class="text-muted-foreground flex items-start gap-1.5">
+            <InfoIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span class="min-w-0">{m.costs_import_already_errors_note()}</span>
+          </li>
+          {#each row.errors as issue, i (`e${i}`)}
+            <li class="text-muted-foreground flex items-start gap-1.5 ps-5">
+              <span class="min-w-0 wrap-anywhere"
+                ><span class="sr-only">{m.costs_import_warning_label()}</span
+                >{issueText(issue)}</span
+              >
+            </li>
+          {/each}
+        {/if}
+      {:else}
+        {#each row.errors as issue, i (`e${i}`)}
+          <li class="text-destructive flex items-start gap-1.5">
+            <CircleAlertIcon
+              class="mt-0.5 size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            <span class="min-w-0 wrap-anywhere"
+              ><span class="sr-only">{m.costs_import_error_label()}</span
+              >{issueText(issue)}</span
+            >
+          </li>
+        {/each}
+      {/if}
       {#each row.warnings as issue, i (`w${i}`)}
         <li class="flex items-start gap-1.5">
           <TriangleAlertIcon
@@ -265,12 +296,6 @@
             aria-hidden="true"
           />
           <span class="min-w-0">{m.costs_import_duplicate_flag()}</span>
-        </li>
-      {/if}
-      {#if row.alreadyImported}
-        <li class="text-muted-foreground flex items-start gap-1.5">
-          <CopyIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-          <span class="min-w-0">{m.costs_import_already_flag()}</span>
         </li>
       {/if}
     </ul>

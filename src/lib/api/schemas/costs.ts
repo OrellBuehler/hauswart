@@ -35,6 +35,7 @@ export const costConflictDetailsSchema = z.looseObject({
 export type CostConflictDetails = z.infer<typeof costConflictDetailsSchema>;
 
 export const COST_TITLE_MAX = 200;
+export const COST_PAYEE_MAX = 200;
 export const COST_NOTES_MAX = 4000;
 export const MAX_COST_MINOR = 1_000_000_000_00;
 export const SHARE_BPS_TOTAL = 10_000;
@@ -211,7 +212,7 @@ export const costFields = {
   roomId: idSchema.nullable(),
   defectId: idSchema.nullable(),
   serviceLogId: idSchema.nullable(),
-  payee: nullableText(200),
+  payee: nullableText(COST_PAYEE_MAX),
   notes: nullableText(COST_NOTES_MAX),
   paidByUserId: idSchema.nullable(),
   splitMode: costSplitModeSchema,

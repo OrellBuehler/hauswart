@@ -49,7 +49,9 @@ application/json` (`multipart/form-data` for multipart endpoints), else 403 `csr
   a strict schema does not know, by name (`flatten` in `bind.ts`). A client that sends a field an older
   server lacks tells it from there, never from the English text in `formErrors`, which stays as it was;
   unknown keys inside a field remain that field's error. The description of `ErrorEnvelope.details` in
-  OpenAPI says the same.
+  OpenAPI says the same. A body over the endpoint's `maxBodyBytes` (declared or streamed) is a 413
+  `invalid_request` without `details`, unless the registry entry names `tooLargeDetails` (only
+  `POST /costs/import`: `{code: "too_large", limit: "request"}`, the import's own refusal shape).
 - **Rate limits**: failed password attempts (login, device-token login and the self-service password
   change share one budget, per user + client address, per address, per user); 300 requests/min per
   bearer token; 30 state-changing requests/min per client address on public endpoints (whatever the

@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { COST_IMPORT_TOO_LARGE_LIMITS } from "#lib/api/enums.ts";
+import {
+  COST_PAYEE_MAX,
+  createCostRequestSchema,
+} from "#lib/api/schemas/costs.ts";
 import {
   costImportOptionsSchema,
   type CostImportResult,
@@ -170,13 +175,15 @@ describe("importing a spreadsheet: mapping and rows", () => {
         invalid: 2,
         duplicates: 0,
         alreadyImported: 0,
-        skipped: 4,
-        entries: 4,
+        entryRows: 4,
         payments: 0,
+        skipped: 2,
+        entries: 4,
         severalPayers: 0,
         otherCurrency: 0,
         warnings: 0,
       });
+      expect(result.preview.total).toBe(6 + 1);
       expect(result.totals).toEqual([
         {
           currency: "CHF",
@@ -212,6 +219,10 @@ describe("importing a spreadsheet: mapping and rows", () => {
         parts: [],
       });
       expect(result.unmatched.categories).toEqual([]);
+      // The map's text as the request gave it, the rows it applied to, and what it stands for.
+      expect(result.mapped.categories).toEqual([
+        { text: "fahrräder", count: 1, category: "transport" },
+      ]);
     });
 
     it("pages the rows and keeps the counts of the whole sheet", async () => {
@@ -946,6 +957,38 @@ describe("importing a spreadsheet: mapping and rows", () => {
       expect(codes(rowOf(result, 4)).errors).toEqual(["missing_value"]);
     });
 
+    it("cuts a long payee to the cap of the cost field", async () => {
+      const { run } = await world();
+      const result = run(
+        xlsx([
+          ["Datum", "Titel", "Betrag", "Händler"],
+          ["2026-02-01", "Brot", 5, "y".repeat(COST_PAYEE_MAX + 1)],
+          ["2026-02-02", "Milch", 5, "z".repeat(COST_PAYEE_MAX)],
+        ]),
+      );
+      expect(rowOf(result, 2).entries[0]!.payee).toHaveLength(COST_PAYEE_MAX);
+      expect(rowOf(result, 2).warnings).toEqual([
+        expect.objectContaining({ field: "payee", code: "payee_truncated" }),
+      ]);
+      expect(rowOf(result, 3).warnings).toEqual([]);
+      expect(
+        createCostRequestSchema.shape.payee.safeParse(
+          "y".repeat(COST_PAYEE_MAX + 1),
+        ).success,
+      ).toBe(false);
+    });
+
+    it("types the limit a file is too large by", () => {
+      // @ts-expect-error -- not one of COST_IMPORT_TOO_LARGE_LIMITS
+      const wrong = new CostImportError("too_large", { limit: "nope" });
+      const right = new CostImportError("too_large", { limit: "request" });
+      expect([wrong.code, right.details]).toEqual([
+        "too_large",
+        { limit: "request" },
+      ]);
+      expect(COST_IMPORT_TOO_LARGE_LIMITS).toContain("costs");
+    });
+
     it("reads amounts with currencies and asks for the decimal separator where the column does not tell", async () => {
       const { run } = await world();
       const result = run(
@@ -968,7 +1011,15 @@ describe("importing a spreadsheet: mapping and rows", () => {
           ["2026-02-02", "B", "1.234"],
         ]),
       );
-      expect(codes(rowOf(unsure, 2)).errors).toEqual(["invalid_amount"]);
+      expect(result.amounts).toEqual({ separator: ",", needsSeparator: false });
+      expect(rowOf(unsure, 2).errors).toEqual([
+        expect.objectContaining({
+          field: "amount",
+          code: "amount_ambiguous",
+          value: "1.234",
+        }),
+      ]);
+      expect(unsure.amounts).toEqual({ separator: null, needsSeparator: true });
       const sure = run(
         csvBytes([
           ["Datum", "Titel", "Betrag"],
@@ -980,6 +1031,51 @@ describe("importing a spreadsheet: mapping and rows", () => {
       );
       expect(rowOf(sure, 2).entries[0]!.amountMinor).toBe(123);
       expect(codes(rowOf(sure, 2)).warnings).toEqual(["amount_rounded"]);
+      expect(sure.amounts).toEqual({ separator: ".", needsSeparator: false });
+      // Anything else that is no amount keeps its own code.
+      const garbled = run(
+        csvBytes([
+          ["Datum", "Titel", "Betrag"],
+          ["2026-02-02", "B", "zwölf"],
+          ["2026-02-03", "C", "50%"],
+        ]),
+      );
+      expect(codes(rowOf(garbled, 2)).errors).toEqual(["invalid_amount"]);
+      expect(codes(rowOf(garbled, 3)).errors).toEqual(["invalid_amount"]);
+      expect(garbled.amounts.needsSeparator).toBe(false);
+    });
+
+    it("says when a person's column reads both ways, with the same code", async () => {
+      const { anna, ben, run } = await world();
+      const bytes = csvBytes([
+        ["Datum", "Titel", "Betrag", "Anna", "Ben"],
+        ["2026-02-02", "Sofa", "2000", "1.000", "1.000"],
+      ]);
+      const persons = {
+        mode: "share",
+        columns: [
+          { column: 3, role: "share", userId: anna.id },
+          { column: 4, role: "share", userId: ben.id },
+        ],
+      };
+      const unsure = run(bytes, { mapping: { persons } });
+      expect(
+        rowOf(unsure, 2).errors.map((e) => [e.field, e.code, e.value]),
+      ).toEqual([
+        ["persons", "amount_ambiguous", "1.000"],
+        ["persons", "amount_ambiguous", "1.000"],
+      ]);
+      expect(unsure.amounts).toEqual({ separator: null, needsSeparator: true });
+      const sure = run(bytes, {
+        mapping: { persons, decimalSeparator: "," },
+      });
+      expect(rowOf(sure, 2).entries[0]!.parts).toEqual(
+        [
+          { userId: anna.id, amountMinor: 100000 },
+          { userId: ben.id, amountMinor: 100000 },
+        ].sort((a, b) => (a.userId < b.userId ? -1 : 1)),
+      );
+      expect(sure.amounts).toEqual({ separator: ",", needsSeparator: false });
     });
   });
 
@@ -1025,6 +1121,8 @@ describe("importing a spreadsheet: mapping and rows", () => {
             { row: 1, cells: ["Wann", "Wofür", "Wieviel"] },
             { row: 2, cells: ["2026-01-02", "Brot", "4.50"] },
           ],
+          sheets: [{ name: "csv", hidden: false, rows: 2 }],
+          sheet: "csv",
         },
       });
       const named = run(bytes, {
@@ -1043,6 +1141,39 @@ describe("importing a spreadsheet: mapping and rows", () => {
       expect(without.headerRow).toBe(0);
       expect(without.columns.map((c) => c.header)).toEqual(["", "", ""]);
       expect(rowOf(without, 1).entries).toHaveLength(1);
+    });
+
+    it("names the sheets with the refusal, so another sheet can be picked", async () => {
+      const { run } = await world();
+      const bytes = xlsxBytes([
+        { name: "Deckblatt", rows: [["Ferien 2026"], ["von Anna und Ben"]] },
+        { name: "Versteckt", hidden: true, rows: [["nichts"]] },
+        {
+          name: "Ausgaben",
+          rows: [
+            ["Datum", "Titel", "Betrag"],
+            ["2026-01-02", "Brot", 4.5],
+          ],
+        },
+      ]);
+      expect(refusal(() => run(bytes))).toEqual({
+        code: "no_header_row",
+        details: {
+          rows: [
+            { row: 1, cells: ["Ferien 2026"] },
+            { row: 2, cells: ["von Anna und Ben"] },
+          ],
+          sheets: [
+            { name: "Deckblatt", hidden: false, rows: 2 },
+            { name: "Versteckt", hidden: true, rows: 1 },
+            { name: "Ausgaben", hidden: false, rows: 2 },
+          ],
+          sheet: "Deckblatt",
+        },
+      });
+      expect(rowOf(run(bytes, { sheet: "Ausgaben" }), 2).entries).toHaveLength(
+        1,
+      );
     });
 
     it("refuses more than 5000 data rows, never cuts them", async () => {
@@ -1159,20 +1290,64 @@ describe("importing a spreadsheet: mapping and rows", () => {
         books: [{ text: "Ferien", count: 2 }],
         people: [{ text: "Mike", count: 2 }],
       });
+      expect(first.mapped).toEqual({ categories: [], books: [], people: [] });
       const mapped = run(bytes, {
         bookMap: [{ text: "ferien", bookId: book("Haushalt").id }],
-        personMap: [{ text: "Mike", userId: ben.id }],
+        personMap: [
+          { text: "Mike", userId: ben.id },
+          { text: "Nirgends", userId: anna.id },
+        ],
+        categoryMap: [{ text: "Nirgends", category: "travel" }],
       });
       expect(rowOf(mapped, 4).entries[0]).toMatchObject({
         bookId: book("Haushalt").id,
         paidByUserId: ben.id,
       });
+      expect(mapped.unmatched).toEqual({
+        categories: [],
+        books: [],
+        people: [],
+      });
+      // What the maps resolved, for the texts the sheet has: names matched by themselves are not in it.
+      expect(mapped.mapped).toEqual({
+        categories: [],
+        books: [{ text: "ferien", count: 2, bookId: book("Haushalt").id }],
+        people: [{ text: "Mike", count: 2, userId: ben.id }],
+      });
       const outside = run(bytes, {
-        personMap: [{ text: "Mike", userId: null }],
+        personMap: [{ text: "MIKE", userId: null }],
       });
       expect(
         rowOf(outside, 4).errors.map((e) => [e.code, e.message]),
       ).toContainEqual(["unknown_person", "Not a member of the household"]);
+      // Mapped to nobody on purpose: resolved, not open.
+      expect(outside.unmatched.people).toEqual([]);
+      expect(outside.mapped.people).toEqual([
+        { text: "MIKE", count: 2, userId: null },
+      ]);
+    });
+
+    it("counts a text once per row, also when payer and recipient name it", async () => {
+      const { ben, run } = await world();
+      const bytes = csvBytes([
+        ["Datum", "Titel", "Betrag", "Von", "An"],
+        ["2026-01-02", "Zahlung", "10", "Mike", "Mike"],
+        ["2026-01-03", "Zahlung", "10", "Lia", "mike"],
+      ]);
+      const open = run(bytes, {
+        mapping: { columns: { payer: 3, recipient: 4 } },
+      });
+      expect(open.unmatched.people).toEqual([
+        { text: "Mike", count: 2 },
+        { text: "Lia", count: 1 },
+      ]);
+      const mapped = run(bytes, {
+        mapping: { columns: { payer: 3, recipient: 4 } },
+        personMap: [{ text: "mike", userId: ben.id }],
+      });
+      expect(mapped.mapped.people).toEqual([
+        { text: "mike", count: 2, userId: ben.id },
+      ]);
     });
   });
 

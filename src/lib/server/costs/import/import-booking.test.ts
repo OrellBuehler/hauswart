@@ -28,7 +28,7 @@ import { costsCsv } from "../csv";
 import { createCostTag, deleteCostTag, listCostTags } from "../tags";
 import { parseCsv } from "./csv-text";
 import { CostImportError } from "./errors";
-import { buildImport } from "./import";
+import { buildImport, importKey } from "./import";
 import { parseFile } from "./parse";
 
 const TODAY = "2026-06-15";
@@ -213,39 +213,42 @@ describe("booking an imported spreadsheet", () => {
     expect(payments()).toHaveLength(1);
   });
 
-  it("refuses a row of the same file booked before with other values, rather than booking a near-duplicate", async () => {
+  const codes = (row: CostImportRow) => ({
+    errors: row.errors.map((e) => e.code),
+    warnings: row.warnings.map((w) => w.code),
+  });
+  const nothingBooked = { entries: 0, payments: 0, tagsCreated: 0 };
+
+  it("takes a row of the same file booked before with other values as imported, says so, and books nothing again", async () => {
     const { run } = await world();
     run(group(), { dryRun: false });
-    const recategorised = run(group(), {
-      categoryMap: [{ text: "Reisen", category: "leisure" }],
+    const options = { categoryMap: [{ text: "Reisen", category: "leisure" }] };
+    const recategorised = run(group(), options);
+    expect(rowOf(recategorised, 2)).toMatchObject({
+      action: "skip",
+      skipReason: "already_imported",
+      alreadyImported: true,
+      errors: [],
     });
-    expect(rowOf(recategorised, 2).errors.map((e) => e.code)).toEqual([
+    expect(codes(rowOf(recategorised, 2)).warnings).toEqual([
       "imported_differently",
     ]);
-    expect(
-      refusal(() =>
-        run(group(), {
-          dryRun: false,
-          categoryMap: [{ text: "Reisen", category: "leisure" }],
-        }),
-      ),
-    ).toMatchObject({
-      code: "invalid_rows",
-      details: {
-        invalid: 1,
-        errors: [{ row: 2, code: "imported_differently" }],
-      },
+    // The rows read as they were booked carry no such warning.
+    expect(codes(rowOf(recategorised, 5)).warnings).toEqual([]);
+    expect(recategorised.counts).toMatchObject({
+      alreadyImported: 4,
+      invalid: 0,
+      entries: 0,
+      payments: 0,
+      skipped: 4,
     });
-    const skipped = run(group(), {
-      dryRun: false,
-      skipInvalid: true,
-      categoryMap: [{ text: "Reisen", category: "leisure" }],
-    });
-    expect(skipped.booked).toEqual({ entries: 0, payments: 0, tagsCreated: 0 });
+    const booked = run(group(), { ...options, dryRun: false });
+    expect(booked.booked).toEqual(nothingBooked);
     expect(entries()).toHaveLength(4);
+    expect(payments()).toHaveLength(1);
   });
 
-  it("refuses a row whose split changed since it was booked from the same file", async () => {
+  it("takes a row whose split changed since it was booked from the same file as imported, with the warning", async () => {
     const { anna, ben, run } = await world();
     const bytes = csvBytes([
       ["Datum", "Titel", "Betrag", "Anna", "Ben"],
@@ -266,11 +269,181 @@ describe("booking an imported spreadsheet", () => {
       run(bytes, { dryRun: false, ...persons(anna.id, ben.id) }).booked
         ?.entries,
     ).toBe(1);
-    expect(run(bytes, persons(anna.id, ben.id)).counts.alreadyImported).toBe(1);
-    const swapped = run(bytes, persons(ben.id, anna.id));
-    expect(rowOf(swapped, 2).errors.map((e) => e.code)).toEqual([
+    const same = run(bytes, persons(anna.id, ben.id));
+    expect(same.counts.alreadyImported).toBe(1);
+    expect(codes(rowOf(same, 2)).warnings).toEqual([]);
+    const swapped = run(bytes, { dryRun: false, ...persons(ben.id, anna.id) });
+    expect(rowOf(swapped, 2)).toMatchObject({
+      alreadyImported: true,
+      skipReason: "already_imported",
+      errors: [],
+    });
+    expect(codes(rowOf(swapped, 2)).warnings).toEqual(["imported_differently"]);
+    expect(swapped.booked).toEqual(nothingBooked);
+    expect(entries()).toHaveLength(1);
+  });
+
+  it("takes a row booked as a payment and read as an entry now as imported", async () => {
+    const { run } = await world();
+    run(group(), { dryRun: false });
+    const asEntry = run(group(), {
+      dryRun: false,
+      rowOverrides: [{ row: 4, action: "entry" }],
+    });
+    expect(rowOf(asEntry, 4)).toMatchObject({
+      action: "skip",
+      skipReason: "already_imported",
+      alreadyImported: true,
+      payment: null,
+    });
+    // What this run would have booked is still shown.
+    expect(rowOf(asEntry, 4).entries).toHaveLength(1);
+    expect(codes(rowOf(asEntry, 4)).warnings).toEqual(["imported_differently"]);
+    expect(asEntry.booked).toEqual(nothingBooked);
+    expect(entries()).toHaveLength(4);
+    expect(payments()).toHaveLength(1);
+  });
+
+  it("takes a row booked as an entry and read as a payment now as imported", async () => {
+    const { run } = await world();
+    run(group(), {
+      dryRun: false,
+      rowOverrides: [{ row: 4, action: "entry" }],
+    });
+    expect(entries()).toHaveLength(5);
+    expect(payments()).toHaveLength(0);
+    const asPayment = run(group(), { dryRun: false });
+    expect(rowOf(asPayment, 4)).toMatchObject({
+      action: "skip",
+      skipReason: "already_imported",
+      alreadyImported: true,
+      entries: [],
+    });
+    expect(rowOf(asPayment, 4).payment).not.toBeNull();
+    expect(codes(rowOf(asPayment, 4)).warnings).toEqual([
       "imported_differently",
     ]);
+    expect(asPayment.booked).toEqual(nothingBooked);
+    expect(payments()).toHaveLength(0);
+    expect(entries()).toHaveLength(5);
+  });
+
+  it("takes a row of several payers read with fewer now as imported, and books no part of it again", async () => {
+    const { anna, ben, run } = await world();
+    const bytes = group();
+    run(bytes, { dryRun: false });
+    // Shares only: nobody paid, so every row is one entry (`e0`) without a payer.
+    const sharesOnly = {
+      mapping: {
+        persons: {
+          mode: "share",
+          columns: [
+            { column: 6, role: "share", userId: anna.id },
+            { column: 8, role: "share", userId: ben.id },
+          ],
+        },
+      },
+    };
+    const fewer = run(bytes, sharesOnly);
+    expect(rowOf(fewer, 3).entries).toHaveLength(1);
+    for (const row of [2, 3, 4, 5]) {
+      expect([row, rowOf(fewer, row).skipReason]).toEqual([
+        row,
+        "already_imported",
+      ]);
+      expect(codes(rowOf(fewer, row)).warnings, `row ${row}`).toContain(
+        "imported_differently",
+      );
+    }
+    // The first part deleted, the second still there: the row is still taken as imported.
+    const sha = createHash("sha256").update(bytes).digest("hex");
+    const first = entries().find(
+      (e) => e.idempotencyKey === importKey(sha, "Ferien", 3, "e0"),
+    )!;
+    deleteCost(ctx(), first.id);
+    const after = run(bytes, { ...sharesOnly, dryRun: false });
+    expect(rowOf(after, 3)).toMatchObject({
+      alreadyImported: true,
+      skipReason: "already_imported",
+    });
+    expect(after.booked).toEqual(nothingBooked);
+    expect(entries().filter((e) => e.title === "Mietauto")).toHaveLength(1);
+  });
+
+  it("several payers: books a part deleted since while the rest is as this run books it, else the row is an error", async () => {
+    const { ben, run } = await world();
+    run(group(), { dryRun: false });
+    const mietauto = () => entries().filter((e) => e.title === "Mietauto");
+    deleteCost(ctx(), mietauto().find((e) => e.paidByUserId === ben.id)!.id);
+
+    const other = { categoryMap: [{ text: "Verkehr", category: "leisure" }] };
+    const differently = run(group(), other);
+    expect(rowOf(differently, 3)).toMatchObject({
+      action: "skip",
+      skipReason: "invalid",
+      alreadyImported: false,
+      entries: [],
+    });
+    expect(codes(rowOf(differently, 3)).errors).toEqual(["imported_partially"]);
+    expect(differently.counts).toMatchObject({
+      invalid: 1,
+      alreadyImported: 3,
+    });
+    expect(
+      refusal(() => run(group(), { ...other, dryRun: false })),
+    ).toMatchObject({
+      code: "invalid_rows",
+      details: { invalid: 1, errors: [{ row: 3, code: "imported_partially" }] },
+    });
+    expect(
+      run(group(), { ...other, dryRun: false, skipInvalid: true }).booked,
+    ).toEqual(nothingBooked);
+    expect(mietauto()).toHaveLength(1);
+
+    const again = run(group(), { dryRun: false });
+    expect(rowOf(again, 3)).toMatchObject({
+      action: "entry",
+      alreadyImported: false,
+    });
+    expect(again.counts).toMatchObject({ entries: 1, entryRows: 1 });
+    expect(again.booked).toEqual({ entries: 1, payments: 0, tagsCreated: 0 });
+    expect(
+      mietauto()
+        .map((e) => e.amountMinor)
+        .sort(),
+    ).toEqual([4000, 6000]);
+    const complete = run(group());
+    expect(rowOf(complete, 3)).toMatchObject({
+      alreadyImported: true,
+      skipReason: "already_imported",
+    });
+    expect(codes(rowOf(complete, 3)).warnings).toEqual(["several_payers"]);
+  });
+
+  it("takes a row booked before that this run cannot read as imported: its errors stop nothing", async () => {
+    const { run } = await world();
+    run(group(), { dryRun: false });
+    const options = { mapping: { columns: { date: null } } };
+    const unreadable = run(group(), options);
+    for (const row of [2, 3, 4, 5]) {
+      expect([row, rowOf(unreadable, row)]).toMatchObject([
+        row,
+        { alreadyImported: true, skipReason: "already_imported" },
+      ]);
+      expect([row, codes(rowOf(unreadable, row)).errors]).toEqual([
+        row,
+        ["missing_value"],
+      ]);
+    }
+    expect(unreadable.counts).toMatchObject({
+      alreadyImported: 4,
+      invalid: 0,
+      valid: 4,
+    });
+    expect(run(group(), { ...options, dryRun: false }).booked).toEqual(
+      nothingBooked,
+    );
+    expect(entries()).toHaveLength(4);
   });
 
   it("books a deleted entry of the file again", async () => {
@@ -338,6 +511,117 @@ describe("booking an imported spreadsheet", () => {
       false,
     ]);
     expect(result.counts).toMatchObject({ duplicates: 1, entries: 2 });
+  });
+
+  /** The counts add up over one base and agree with the rows they count (all of them on one page). */
+  function expectCountsAddUp(result: CostImportResult) {
+    const c = result.counts;
+    expect(c.rows).toBe(c.entryRows + c.payments + c.skipped);
+    expect(c.rows).toBe(c.valid + c.invalid);
+    expect(result.preview.total).toBe(c.rows + c.footer);
+    expect(result.rows).toHaveLength(result.preview.total);
+    const data = result.rows.filter((r) => r.skipReason !== "footer");
+    const where = (keep: (r: CostImportRow) => boolean) =>
+      data.filter(keep).length;
+    expect({
+      rows: data.length,
+      footer: result.rows.length - data.length,
+      entryRows: where((r) => r.action === "entry"),
+      payments: where((r) => r.action === "payment"),
+      skipped: where((r) => r.action === "skip"),
+      invalid: where((r) => r.skipReason === "invalid"),
+      alreadyImported: where((r) => r.alreadyImported),
+      duplicates: where((r) => r.duplicate),
+      warnings: where((r) => r.warnings.length > 0),
+    }).toEqual({
+      rows: c.rows,
+      footer: c.footer,
+      entryRows: c.entryRows,
+      payments: c.payments,
+      skipped: c.skipped,
+      invalid: c.invalid,
+      alreadyImported: c.alreadyImported,
+      duplicates: c.duplicates,
+      warnings: c.warnings,
+    });
+    expect(data.some((r) => r.skipReason === "empty")).toBe(false);
+  }
+
+  it("counts over one base: rows = entry rows + payments + skipped, empty and total lines apart", async () => {
+    const { anna, book, run } = await world();
+    recordCost(
+      ctx(),
+      createCostRequestSchema.parse({
+        bookId: book("Wohnung").id,
+        date: "2026-04-04",
+        title: "Glace",
+        amountMinor: 900,
+        category: "leisure",
+      }),
+      anna.id,
+    );
+    const bytes = xlsxBytes([
+      {
+        name: "Ferien",
+        rows: [
+          [
+            "Datum",
+            "Titel",
+            "Betrag",
+            "Kategorie",
+            "Tags",
+            "Anna bezahlt",
+            "Anna Anteil",
+            "Ben bezahlt",
+            "Ben Anteil",
+          ],
+          ["2026-04-01", "Hotel", 300, "Reisen", null, 300, 150, 0, 150],
+          ["2026-04-02", "Mietauto", 100, "Verkehr", null, 60, 50, 40, 50],
+          ["2026-04-03", "Zahlung", 50, null, null, 0, 50, 50, 0],
+          [],
+          ["2026-04-04", "Glace", 9, "Freizeit", null, 0, 4.5, 9, 4.5],
+          ["morgen", "Kaputt", 5, null, null, 5, 5, 0, 0],
+          ["2026-04-05", "Ausgelassen", 7, null, null, 7, 7, 0, 0],
+          [null, "Total", 471, null, null, null, null, null, null],
+        ] as FixtureCell[][],
+      },
+    ]);
+    const options = {
+      rowOverrides: [{ row: 8, action: "skip" }],
+      preview: { limit: 500 },
+    };
+    const preview = run(bytes, options);
+    expect(preview.counts).toMatchObject({
+      rows: 6,
+      empty: 1,
+      footer: 1,
+      valid: 5,
+      invalid: 1,
+      entryRows: 2,
+      payments: 1,
+      skipped: 3,
+      duplicates: 1,
+      alreadyImported: 0,
+      entries: 3,
+    });
+    expectCountsAddUp(preview);
+
+    const booked = run(bytes, { ...options, dryRun: false, skipInvalid: true });
+    expect(booked.booked).toEqual({ entries: 3, payments: 1, tagsCreated: 0 });
+    expectCountsAddUp(booked);
+
+    const again = run(bytes, options);
+    expect(again.counts).toMatchObject({
+      rows: 6,
+      entryRows: 0,
+      payments: 0,
+      skipped: 6,
+      alreadyImported: 3,
+      duplicates: 1,
+      invalid: 1,
+    });
+    expectCountsAddUp(again);
+    expectCountsAddUp(run(group(), { preview: { limit: 500 } }));
   });
 
   it("is all or nothing: a row that fails while booking leaves nothing behind", async () => {

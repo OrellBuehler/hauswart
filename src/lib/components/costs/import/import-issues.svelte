@@ -29,8 +29,10 @@
   const STEP = 20;
   let shown = $state(STEP);
 
+  /** Rows whose errors stop them; a row booked before only shows what it cannot read. */
   const errors = $derived(
-    result.issues.filter((row) => row.errors.length > 0).length,
+    result.issues.filter((row) => row.errors.length > 0 && !row.alreadyImported)
+      .length,
   );
   const visible = $derived(result.issues.slice(0, shown));
 </script>

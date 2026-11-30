@@ -627,7 +627,36 @@ export const COST_IMPORT_ERROR_CODES = [
 ] as const;
 export type CostImportErrorCode = (typeof COST_IMPORT_ERROR_CODES)[number];
 
-/** What a row of an imported sheet says about itself, in its `errors` (the row cannot be booked) or `warnings`. */
+/**
+ * What `too_large` (413) of `POST /costs/import` names in `details.limit`: `request` (the request body is larger than the file
+ * and the options may be together), `file` (the file is over 5 MiB), `entries` (zip entries), `unzipped` (a part or all parts
+ * of an xlsx read together), `sheets`, `cells`, `strings` (shared strings), `styles` (number or cell formats), `memory` (the
+ * parser process went past its memory budget or its answer was too large) and `costs` (more cost entries to book than one
+ * import takes; with `details.max` and `details.entries`).
+ */
+export const COST_IMPORT_TOO_LARGE_LIMITS = [
+  "request",
+  "file",
+  "entries",
+  "unzipped",
+  "sheets",
+  "cells",
+  "strings",
+  "styles",
+  "memory",
+  "costs",
+] as const;
+export type CostImportTooLargeLimit =
+  (typeof COST_IMPORT_TOO_LARGE_LIMITS)[number];
+
+/**
+ * What a row of an imported sheet says about itself, in its `errors` (the row cannot be booked) or `warnings`.
+ * `amount_ambiguous`: the amount, or a value of a person's column (`field` `persons`), reads both ways (1.234 or 1,234);
+ * `mapping.decimalSeparator` settles it. `imported_partially`: some of the entries this row books were booked from this file
+ * before and others are missing, and the row cannot be completed as it was booked. `imported_differently` (a warning on a row
+ * that is `alreadyImported`): what was booked from this row before differs from what this run would book, or was booked as
+ * the other kind (a payment, an entry).
+ */
 export const COST_IMPORT_ROW_CODES = [
   // errors
   "missing_value",
@@ -637,6 +666,7 @@ export const COST_IMPORT_ROW_CODES = [
   "invalid_amount",
   "zero_amount",
   "amount_out_of_range",
+  "amount_ambiguous",
   "invalid_currency",
   "invalid_value",
   "unknown_book",
@@ -652,8 +682,9 @@ export const COST_IMPORT_ROW_CODES = [
   "too_many_tags",
   "tag_invalid",
   "tag_limit",
-  "imported_differently",
+  "imported_partially",
   // warnings
+  "imported_differently",
   "title_from_payee",
   "title_truncated",
   "payee_truncated",

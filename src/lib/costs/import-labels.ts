@@ -1,16 +1,18 @@
-import type {
-  CostImportColumnKind,
-  CostImportDateOrder,
-  CostImportErrorCode,
-  CostImportField,
-  CostImportFormat,
-  CostImportLayout,
-  CostImportPersonMode,
-  CostImportPersonRole,
-  CostImportRowAction,
-  CostImportRowCode,
-  CostImportShareUnit,
-  CostImportSkipReason,
+import {
+  COST_IMPORT_TOO_LARGE_LIMITS,
+  type CostImportColumnKind,
+  type CostImportDateOrder,
+  type CostImportErrorCode,
+  type CostImportField,
+  type CostImportFormat,
+  type CostImportLayout,
+  type CostImportPersonMode,
+  type CostImportPersonRole,
+  type CostImportRowAction,
+  type CostImportRowCode,
+  type CostImportShareUnit,
+  type CostImportSkipReason,
+  type CostImportTooLargeLimit,
 } from "#lib/api/enums.ts";
 import {
   COST_IMPORT_HEADER_SCAN_ROWS,
@@ -18,21 +20,25 @@ import {
   COST_IMPORT_MAX_ENTRIES,
   COST_IMPORT_MAX_FILE_BYTES,
   COST_IMPORT_MAX_ROWS,
-  type CostImportIssue,
 } from "#lib/api/schemas/cost-import.ts";
 import {
   COST_TAG_NAME_MAX,
   MAX_COST_TAGS,
   MAX_TAGS_PER_COST,
 } from "#lib/api/schemas/cost-tags.ts";
-import { COST_NOTES_MAX, COST_TITLE_MAX } from "#lib/api/schemas/costs.ts";
+import {
+  COST_NOTES_MAX,
+  COST_PAYEE_MAX,
+  COST_TITLE_MAX,
+} from "#lib/api/schemas/costs.ts";
 import { formatBytes } from "#lib/attachments/files.ts";
 import { formatNumber } from "#lib/format.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 /*
  * Every code of the import enums has a label here, kept in step by the `Record` types and by `import-labels.test.ts`,
- * which walks every value of each enum. The server's English `message` of a row is never shown while a code is known.
+ * which walks every value of each enum (`COST_IMPORT_TOO_LARGE_LIMITS` included). The server's English `message` of a row is
+ * never shown.
  */
 
 export const importLayoutLabels: Record<CostImportLayout, () => string> = {
@@ -138,6 +144,7 @@ export const importRowCodeLabels: Record<CostImportRowCode, () => string> = {
   date_ambiguous: () => m.costs_import_row_date_ambiguous(),
   date_out_of_range: () => m.costs_import_row_date_out_of_range(),
   invalid_amount: () => m.costs_import_row_invalid_amount(),
+  amount_ambiguous: () => m.costs_import_row_amount_ambiguous(),
   zero_amount: () => m.costs_import_row_zero_amount(),
   amount_out_of_range: () => m.costs_import_row_amount_out_of_range(),
   invalid_currency: () => m.costs_import_row_invalid_currency(),
@@ -156,11 +163,13 @@ export const importRowCodeLabels: Record<CostImportRowCode, () => string> = {
     m.costs_import_row_too_many_tags({ max: MAX_TAGS_PER_COST }),
   tag_invalid: () => m.costs_import_row_tag_invalid({ max: COST_TAG_NAME_MAX }),
   tag_limit: () => m.costs_import_row_tag_limit({ max: MAX_COST_TAGS }),
+  imported_partially: () => m.costs_import_row_imported_partially(),
   imported_differently: () => m.costs_import_row_imported_differently(),
   title_from_payee: () => m.costs_import_row_title_from_payee(),
   title_truncated: () =>
     m.costs_import_row_title_truncated({ max: COST_TITLE_MAX }),
-  payee_truncated: () => m.costs_import_row_payee_truncated(),
+  payee_truncated: () =>
+    m.costs_import_row_payee_truncated({ max: COST_PAYEE_MAX }),
   notes_truncated: () =>
     m.costs_import_row_notes_truncated({ max: formatNumber(COST_NOTES_MAX) }),
   amount_rounded: () => m.costs_import_row_amount_rounded(),
@@ -175,30 +184,6 @@ export const importRowCodeLabels: Record<CostImportRowCode, () => string> = {
   unknown_defect: () => m.costs_import_row_unknown_defect(),
   partial_duplicate: () => m.costs_import_row_partial_duplicate(),
 };
-
-/**
- * Whether a cell text is an amount that reads both ways: one `.` or `,` before exactly three digits (`1.234`), the rule of
- * `readAmountText` on the server. The server reports it as `invalid_amount` (or `invalid_share` in a person's column) like
- * any other unreadable amount, so the client recognises it from the value.
- */
-export function readsBothWays(value: string | null | undefined): boolean {
-  if (!value) return false;
-  const match = /^(\d{1,3})[.,]\d{3}$/.exec(value.replace(/[^\d.,]/g, ""));
-  return match !== null && match[1] !== "0";
-}
-
-/** The sentence for an error or warning of a row; an amount that reads both ways says how to settle it. */
-export function rowIssueMessage(
-  issue: Pick<CostImportIssue, "code" | "value">,
-): string {
-  if (
-    (issue.code === "invalid_amount" || issue.code === "invalid_share") &&
-    readsBothWays(issue.value)
-  ) {
-    return m.costs_import_row_amount_ambiguous();
-  }
-  return importRowCodeLabels[issue.code]();
-}
 
 type Details = Record<string, unknown>;
 
@@ -226,30 +211,15 @@ export function mappingFieldLabel(path: unknown): string | undefined {
   return undefined;
 }
 
-/**
- * What `too_large` names in `details.limit`. The API has no enum for it yet (the values live in the server's throws and the
- * registry's description), so the list is kept here, and `import-labels.test.ts` reads the server's `too_large` throws and
- * fails on a limit without a wording.
- */
-export const COST_IMPORT_TOO_LARGE_LIMITS = [
-  "file",
-  "entries",
-  "unzipped",
-  "sheets",
-  "cells",
-  "strings",
-  "styles",
-  "memory",
-  "costs",
-] as const;
-export type CostImportTooLargeLimit =
-  (typeof COST_IMPORT_TOO_LARGE_LIMITS)[number];
-
 /** `too_large` by its limit, each saying what to do; the file size when the limit is missing or unknown. */
 export const importTooLargeMessages: Record<
   CostImportTooLargeLimit,
   (details: Details) => string
 > = {
+  request: () =>
+    m.costs_import_error_too_large_request({
+      max: formatBytes(COST_IMPORT_MAX_FILE_BYTES),
+    }),
   file: () =>
     m.costs_import_error_too_large_file({
       max: formatBytes(COST_IMPORT_MAX_FILE_BYTES),
@@ -301,8 +271,14 @@ export const importErrorMessages: Record<
     m.costs_import_error_too_many_columns({
       max: formatNumber(numberIn(details, "limit") ?? COST_IMPORT_MAX_COLUMNS),
     }),
-  no_header_row: () =>
-    m.costs_import_error_no_header_row({ rows: COST_IMPORT_HEADER_SCAN_ROWS }),
+  no_header_row: (details) =>
+    Array.isArray(details.sheets) && details.sheets.length > 1
+      ? m.costs_import_error_no_header_row_sheets({
+          rows: COST_IMPORT_HEADER_SCAN_ROWS,
+        })
+      : m.costs_import_error_no_header_row({
+          rows: COST_IMPORT_HEADER_SCAN_ROWS,
+        }),
   unknown_sheet: () => m.costs_import_error_unknown_sheet(),
   mapping_invalid: (details) => {
     const field = mappingFieldLabel(details.field);

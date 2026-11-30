@@ -1,18 +1,33 @@
-import type { CostImportErrorCode } from "../../../api/enums";
+import type {
+  CostImportErrorCode,
+  CostImportTooLargeLimit,
+} from "../../../api/enums";
 
 /*
  * Imports stay relative here and in every module the parser process loads: it is bundled on its own for the production
  * build (scripts/build-import-parser.ts), outside the SvelteKit module graph.
  */
 
+/** The details of a refusal: `too_large` always names one of `COST_IMPORT_TOO_LARGE_LIMITS`. */
+export type CostImportErrorDetails<C extends CostImportErrorCode> =
+  C extends "too_large"
+    ? { limit: CostImportTooLargeLimit } & Record<string, unknown>
+    : Record<string, unknown>;
+
 /** Why a file or an import request was refused; `bind` turns it into a 400/413/415/503 with `details.code`. */
-export class CostImportError extends Error {
+export class CostImportError<
+  C extends CostImportErrorCode = CostImportErrorCode,
+> extends Error {
+  readonly details: Record<string, unknown>;
+
   constructor(
-    readonly code: CostImportErrorCode,
-    readonly details: Record<string, unknown> = {},
-    message?: string,
+    readonly code: C,
+    ...[details, message]: C extends "too_large"
+      ? [details: CostImportErrorDetails<C>, message?: string]
+      : [details?: Record<string, unknown>, message?: string]
   ) {
     super(message ?? COST_IMPORT_ERROR_MESSAGES[code]);
+    this.details = details ?? {};
     this.name = "CostImportError";
   }
 }

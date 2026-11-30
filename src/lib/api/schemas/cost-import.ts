@@ -290,15 +290,21 @@ const rowSchema = z.object({
     currency: z.string().nullable(),
   }),
   /**
-   * What the row stands for: its entries as booking creates them, one or one per payer when several people paid
-   * (`several_payers`), also for a row that is skipped as a duplicate or as already imported; empty for a payment and for
-   * a row with errors.
+   * What the row stands for as this run reads it: its entries as booking creates them, one or one per payer when several
+   * people paid (`several_payers`), also for a row that is skipped as a duplicate or as already imported; empty for a
+   * payment and for a row with errors. A row of several payers some of whose entries were booked from this file before
+   * lists all of them; booking adds the missing ones only.
    */
   entries: z.array(plannedEntrySchema),
   payment: plannedPaymentSchema.nullable(),
   /** An entry with the same book, date, amount, currency and title (or the same payment) exists already. */
   duplicate: z.boolean(),
-  /** The caller booked this very row of this very file before; it is not booked again. */
+  /**
+   * The caller booked this very row of this very file before, under any of its keys: as entries or as a payment, read with
+   * whatever mapping, defaults or overrides. It is skipped (`already_imported`) and nothing of it is booked again, also when
+   * this run reads it differently (the warning `imported_differently`) or cannot read it (its `errors` say why; they stop
+   * nothing). False for a row of several payers whose missing entries are booked again (see `imported_partially`).
+   */
   alreadyImported: z.boolean(),
   errors: z.array(issueSchema),
   warnings: z.array(issueSchema),
@@ -373,6 +379,15 @@ export const costImportResultSchema = z.object({
     order: z.enum(COST_IMPORT_DATE_ORDERS).nullable(),
     needsOrder: z.boolean(),
   }),
+  /**
+   * How text amounts were read: the decimal separator used (`mapping.decimalSeparator`, else what the amount and person
+   * columns tell; null when nothing told it), and whether a row has an amount that reads both ways (`amount_ambiguous`), so
+   * `mapping.decimalSeparator` is needed.
+   */
+  amounts: z.object({
+    separator: z.enum([".", ","]).nullable(),
+    needsSeparator: z.boolean(),
+  }),
   /** The defaults that were applied (`bookId` is always a book). */
   defaults: z.object({
     bookId: z.string(),
@@ -392,23 +407,33 @@ export const costImportResultSchema = z.object({
     /** How many data rows there are to page through. */
     total: z.number().int(),
   }),
-  /** Always the whole sheet, whatever `rows` shows. */
+  /**
+   * Always the whole sheet, whatever `rows` shows. Every number but `empty`, `footer`, `entries` and `otherCurrency` counts
+   * data rows (`rows`), and they add up: `rows = entryRows + payments + skipped` and `rows = valid + invalid`. Empty rows and
+   * total lines are not data rows (`preview.total = rows + footer`; empty rows are not listed at all).
+   */
   counts: z.object({
     /** Rows below the header that hold a value and are not a total line. */
     rows: z.number().int(),
+    /** Rows without any value between the header and the last row, not listed. */
     empty: z.number().int(),
-    /** Total and balance lines at the end, left out. */
+    /** Total and balance lines at the end, listed with `skipReason` `footer`. */
     footer: z.number().int(),
+    /** `rows - invalid`. */
     valid: z.number().int(),
+    /** Rows skipped for their errors (`skipReason` `invalid`); a row that is `alreadyImported` is not among them. */
     invalid: z.number().int(),
+    /** Rows with the `duplicate` flag, booked (`includeDuplicates`) or not. */
     duplicates: z.number().int(),
     alreadyImported: z.number().int(),
-    /** Rows that book nothing, for whatever reason (empty and total lines included). */
+    /** Rows that book cost entries (`action` `entry`): one entry each, or one per payer. */
+    entryRows: z.number().int(),
+    /** Rows that record a payment between two people (`action` `payment`), one payment each. */
+    payments: z.number().int(),
+    /** Rows that book nothing (`action` `skip`: override, invalid, already imported, payments skipped, duplicate). */
     skipped: z.number().int(),
     /** Cost entries booking creates (or created). */
     entries: z.number().int(),
-    /** Payments between two people booking records (or recorded). */
-    payments: z.number().int(),
     severalPayers: z.number().int(),
     /** Rows booked in a currency other than the household's: balances and totals leave them out. */
     otherCurrency: z.number().int(),
@@ -425,14 +450,43 @@ export const costImportResultSchema = z.object({
       paymentsMinor: z.number().int(),
     }),
   ),
-  /** Texts that matched nothing, with how many rows had them (at most 200 each). */
+  /** Texts that matched nothing and that no map of the request names, with how many rows had them (at most 200 each). */
   unmatched: z.object({
     /** These rows took `defaults.category`; `categoryMap` maps them. */
     categories: z.array(textCount),
     /** Rows with these books are errors (`unknown_book`); `bookMap` maps them. */
     books: z.array(textCount),
-    /** Payers and recipients that are no member (`unknown_person`); `personMap` maps them. */
+    /** Payers and recipients that match no member (`unknown_person`); `personMap` maps them. */
     people: z.array(textCount),
+  }),
+  /**
+   * The entries of `categoryMap`, `bookMap` and `personMap` that resolved texts of the sheet, with how many rows they
+   * resolved and what they stand for; `text` as the request gave it. Entries whose text the sheet does not have are left
+   * out, and so are texts that matched by themselves (a member's name, a book's name, a known category). A person mapped to
+   * null is here (its rows are `unknown_person` errors), not in `unmatched`.
+   */
+  mapped: z.object({
+    categories: z.array(
+      z.object({
+        text: z.string(),
+        count: z.number().int(),
+        category: costCategorySchema,
+      }),
+    ),
+    books: z.array(
+      z.object({
+        text: z.string(),
+        count: z.number().int(),
+        bookId: z.string(),
+      }),
+    ),
+    people: z.array(
+      z.object({
+        text: z.string(),
+        count: z.number().int(),
+        userId: z.string().nullable(),
+      }),
+    ),
   }),
   /** Tags the rows name that do not exist yet: booking creates them. */
   newTags: z.array(textCount),

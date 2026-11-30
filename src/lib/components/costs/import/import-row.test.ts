@@ -137,7 +137,7 @@ describe("ImportRow", () => {
         errors: [
           {
             field: "amount",
-            code: "invalid_amount",
+            code: "amount_ambiguous",
             message: "The amount reads both ways",
             value: "1.234",
           },
@@ -156,6 +156,40 @@ describe("ImportRow", () => {
     expect(body).toContain(m.costs_import_row_invalid_date());
     expect(body).not.toContain("The amount reads both ways");
     expect(body).not.toContain("Not a date");
+  });
+
+  it("shows what a booked row cannot read as information, and offers no decision for it", () => {
+    const body = html({
+      row: row({
+        action: "skip",
+        skipReason: "already_imported",
+        alreadyImported: true,
+        entries: [],
+        errors: [
+          {
+            field: "date",
+            code: "invalid_date",
+            message: "x",
+            value: "morgen",
+          },
+        ],
+        warnings: [
+          {
+            field: null,
+            code: "imported_differently",
+            message: "x",
+            value: null,
+          },
+        ],
+      }),
+    });
+    expect(body).toContain(m.costs_import_skip_already_imported());
+    expect(body).toContain(m.costs_import_already_flag());
+    expect(body).toContain(m.costs_import_already_errors_note());
+    expect(body).toContain(m.costs_import_row_invalid_date());
+    expect(body).toContain(m.costs_import_row_imported_differently());
+    expect(body).not.toContain("text-destructive");
+    expect(body).not.toContain(m.costs_import_action_auto());
   });
 
   it("offers no decision for a total line", () => {

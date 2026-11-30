@@ -334,14 +334,14 @@
           <Field
             id="import-separator"
             label={m.costs_import_separator()}
-            hint={m.costs_import_separator_hint()}
+            hint={result.amounts.needsSeparator
+              ? m.costs_import_separator_hint()
+              : m.costs_import_separator_hint_set()}
           >
             {#snippet children({ describedby, invalid })}
               <OptionSelect
                 id="import-separator"
-                value={form.decimalSeparator ??
-                  result.mapping.decimalSeparator ??
-                  ""}
+                value={form.decimalSeparator ?? result.amounts.separator ?? ""}
                 options={separatorOptions}
                 placeholder={m.costs_import_choose()}
                 {disabled}

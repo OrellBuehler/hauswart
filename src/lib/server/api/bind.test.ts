@@ -641,12 +641,42 @@ describe("bind", () => {
         headers: { ...h, "content-length": "5000" },
       });
       expect(declared.res.status).toBe(413);
+      expect(streamed.body.error).not.toHaveProperty("details");
+      expect(declared.body.error).not.toHaveProperty("details");
       const fits = await call(small, bearer, {
         params: { id: "abc" },
         body: '{"name":"x"}',
         headers: h,
       });
       expect(fits.res.status).toBe(200);
+    });
+
+    it("gives the 413 the details an endpoint names for it, declared or streamed", async () => {
+      const small = bind(
+        defineEndpoint({
+          ...e,
+          id: "p4",
+          auth: "bearer",
+          maxBodyBytes: 64,
+          tooLargeDetails: { code: "too_large", limit: "request" },
+        }),
+        ({ body }) => ({ params: null, query: null, body }),
+      );
+      const bearer: Who = { user: member, token: token([]) };
+      const h = { "content-type": "application/json" };
+      const big = JSON.stringify({ name: "x".repeat(100) });
+      for (const headers of [h, { ...h, "content-length": "5000" }]) {
+        const r = await call(small, bearer, {
+          params: { id: "abc" },
+          body: big,
+          headers,
+        });
+        expect([r.res.status, codeOf(r), r.body.error.details]).toEqual([
+          413,
+          "invalid_request",
+          { code: "too_large", limit: "request" },
+        ]);
+      }
     });
 
     describe("multipart bodies", () => {

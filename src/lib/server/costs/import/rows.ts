@@ -16,6 +16,7 @@ import type {
 import { COST_TAG_NAME_MAX } from "#lib/api/schemas/cost-tags.ts";
 import {
   COST_NOTES_MAX,
+  COST_PAYEE_MAX,
   COST_TITLE_MAX,
   MAX_COST_MINOR,
   createCostRequestSchema,
@@ -93,8 +94,11 @@ export interface RowContext {
   /** Every household member, by user id. */
   people: Person[];
   members: Member[];
+  /** The request's maps, keyed by normalized text (`normalizeHeader`). */
   personMap: ReadonlyMap<string, string | null>;
   categoryMap: ReadonlyMap<string, CostCategory>;
+  bookMap: ReadonlyMap<string, BookInfo>;
+  /** A book by the map, its name or its slug. */
   bookOfText: (text: string) => BookInfo | undefined;
   assetOfText: (text: string) => string | undefined;
   roomOfText: (text: string) => string | undefined;
@@ -130,7 +134,10 @@ export interface RowPlan {
   payment: PlannedPayment | null;
   errors: Issue[];
   warnings: Issue[];
+  /** Texts of the row that matched nothing (payer and recipient once each). */
   unmatched: { category: string | null; book: string | null; people: string[] };
+  /** The keys (normalized texts) of the request's map entries that resolved a text of the row, once each. */
+  mapped: { category: string | null; book: string | null; people: string[] };
   /** The tag names of the row, once each. */
   tags: string[];
 }
@@ -243,7 +250,16 @@ function readPersons(
     const text = textOfCell(cell, ctx.date1904);
     if (value === null) continue;
     if (!value.ok) {
-      errors.push(issue(PERSONS, "invalid_share", "Not an amount", text));
+      errors.push(
+        value.ambiguous
+          ? issue(
+              PERSONS,
+              "amount_ambiguous",
+              "The value reads both ways (1.234 or 1,234); set the decimal separator",
+              text,
+            )
+          : issue(PERSONS, "invalid_share", "Not an amount", text),
+      );
       continue;
     }
     if (value.fine === 0) continue;
@@ -355,6 +371,7 @@ export function interpretRow(
     book: null,
     people: [],
   };
+  const mapped: RowPlan["mapped"] = { category: null, book: null, people: [] };
   const cellOf = (field: ColumnField): Cell => {
     const c = ctx.columns[field];
     return c === null ? null : (cells[c] ?? null);
@@ -388,6 +405,8 @@ export function interpretRow(
   let book = ctx.defaults.book;
   const bookText = textOf("book");
   if (bookText !== null) {
+    const key = normalizeHeader(bookText);
+    if (key !== "" && ctx.bookMap.has(key)) mapped.book = key;
     const hit = ctx.bookOfText(bookText);
     if (!hit) {
       unmatched.book = bookText;
@@ -409,14 +428,14 @@ export function interpretRow(
     errors.push(issue("amount", "missing_value", "The amount is missing"));
   } else if (!amount.ok) {
     errors.push(
-      issue(
-        "amount",
-        "invalid_amount",
-        amount.ambiguous
-          ? "The amount reads both ways (1.234 or 1,234); set the decimal separator"
-          : "Not an amount",
-        amountText,
-      ),
+      amount.ambiguous
+        ? issue(
+            "amount",
+            "amount_ambiguous",
+            "The amount reads both ways (1.234 or 1,234); set the decimal separator",
+            amountText,
+          )
+        : issue("amount", "invalid_amount", "Not an amount", amountText),
     );
   } else if (amount.percent) {
     errors.push(
@@ -481,11 +500,15 @@ export function interpretRow(
 
   // Texts.
   let payee = textOf("payee");
-  if (payee !== null && payee.length > 200) {
+  if (payee !== null && payee.length > COST_PAYEE_MAX) {
     warnings.push(
-      issue("payee", "payee_truncated", "The payee was cut to 200 characters"),
+      issue(
+        "payee",
+        "payee_truncated",
+        `The payee was cut to ${COST_PAYEE_MAX} characters`,
+      ),
     );
-    payee = payee.slice(0, 200).trim();
+    payee = payee.slice(0, COST_PAYEE_MAX).trim();
   }
   let notes = textOf("notes");
   if (notes !== null && notes.length > COST_NOTES_MAX) {
@@ -518,6 +541,8 @@ export function interpretRow(
     categoryText !== null &&
     PAYMENT_CATEGORY_TEXTS.has(normalizeHeader(categoryText));
   if (categoryText !== null && !paymentCategory) {
+    const key = normalizeHeader(categoryText);
+    if (key !== "" && ctx.categoryMap.has(key)) mapped.category = key;
     const hit = categoryOfText(categoryText, ctx.categoryMap);
     if (hit) category = hit;
     else unmatched.category = categoryText;
@@ -525,15 +550,30 @@ export function interpretRow(
 
   // The per-person columns, read before the payer column that they may make a mere label.
   const mode = ctx.persons.mode;
+  const before = errors.length;
   const values = readPersons(cells, ctx, exponent, errors);
+  // A value that could not be read is the row's error; what the others add up to then says nothing more.
+  const valuesUnreadable = errors
+    .slice(before)
+    .some((e) => e.code !== "non_member_value");
 
   // People named by text.
   const personOf = (field: "payer" | "recipient"): string | null => {
     const text = textOf(field);
     if (text === null) return null;
     const userId = memberOfName(text, ctx.members, ctx.personMap);
-    if (userId === undefined || userId === null) {
+    const key = normalizeHeader(text);
+    const byMap = key !== "" && ctx.personMap.has(key);
+    if (byMap && !mapped.people.includes(key)) mapped.people.push(key);
+    if (
+      userId === undefined &&
+      !unmatched.people.some((p) =>
+        key === "" ? p === text : normalizeHeader(p) === key,
+      )
+    ) {
       unmatched.people.push(text);
+    }
+    if (userId === undefined || userId === null) {
       errors.push(
         issue(
           field,
@@ -824,6 +864,7 @@ export function interpretRow(
     isPayment,
     summary,
     unmatched,
+    mapped,
     tags,
   };
 
@@ -884,7 +925,7 @@ export function interpretRow(
   }
 
   // An entry, or one per payer.
-  errors.push(...personErrors);
+  if (!valuesUnreadable) errors.push(...personErrors);
   if (looksLikePayment) {
     warnings.push(
       issue(

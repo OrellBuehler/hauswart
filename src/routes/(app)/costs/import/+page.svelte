@@ -36,7 +36,6 @@
     importQuestions,
     newImportForm,
     personsProblem,
-    rememberUnmatched,
     withHeaderRow,
     withRowAction,
     withSheet,
@@ -44,11 +43,6 @@
     type ImportForm,
     type ImportOptionsInput,
   } from "#lib/costs/import-form.ts";
-  import {
-    forgetImportChoices,
-    loadImportChoices,
-    rememberImportChoices,
-  } from "#lib/costs/import-memory.ts";
   import { LatestOnly } from "#lib/costs/import-queue.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { cn } from "#lib/utils.ts";
@@ -76,8 +70,6 @@
   /** The form the answer on screen was asked for; another one means the answer is stale. */
   let answeredForm = $state.raw<ImportForm | null>(null);
   let failure = $state.raw<ImportFailure | null>(null);
-  /** The sheets of the workbook as last seen, so another sheet can be picked after a sheet without a header row. */
-  let sheets = $state.raw<CostImportResult["sheets"]>([]);
   let pending = $state(false);
   let booked = $state.raw<CostImportResult | null>(null);
   let confirmOpen = $state(false);
@@ -85,14 +77,6 @@
   /** When trying again makes sense after a 429 (ms), and the clock that counts down to it. */
   let retryAt = $state(0);
   let now = $state(Date.now());
-  /** The first answer for a newly chosen file is still to be checked for the choices it was booked with before. */
-  let checkMemory = false;
-  /** The remembered choices went out and have not been answered yet (the file they belong to). */
-  let restoring: string | null = null;
-  /** The choices of a file booked before are in use, or were dropped because they no longer fit. */
-  let memory = $state<{ state: "restored" | "dropped"; sha256: string } | null>(
-    null,
-  );
 
   const queue = new LatestOnly<Request, CostImportResult>(
     ({ file, options }) =>
@@ -103,39 +87,12 @@
       onPending: (value) => (pending = value),
       onOutcome: (outcome) => {
         if (outcome.ok) {
-          // The form may have changed meanwhile without a request (per-person columns that cannot be sent yet).
-          const current = form;
-          form = rememberUnmatched(current, outcome.value);
-          answeredForm =
-            current === outcome.input.form ? form : outcome.input.form;
+          // The answer is for the form it was asked for: a form changed since (and not sent, such as per-person columns the
+          // server would refuse) leaves it stale.
+          answeredForm = outcome.input.form;
           result = outcome.value;
-          sheets = outcome.value.sheets;
           failure = null;
-          restoring = null;
-          if (checkMemory) {
-            checkMemory = false;
-            const sha256 = outcome.value.file.sha256;
-            const remembered = loadImportChoices(data.user.id, sha256);
-            if (remembered) {
-              // Read the rows as they were booked, so what was booked shows as such.
-              memory = { state: "restored", sha256 };
-              restoring = sha256;
-              update(remembered);
-            }
-          }
           return;
-        }
-        if (restoring !== null) {
-          const sha256 = restoring;
-          restoring = null;
-          const code = importFailure(outcome.error).code;
-          if (code === "mapping_invalid" || code === "unknown_sheet") {
-            // The books or people the choices name are gone: start from the proposal again and say so.
-            forgetImportChoices(data.user.id, sha256);
-            memory = { state: "dropped", sha256 };
-            update(newImportForm(form.defaults.bookId));
-            return;
-          }
         }
         const failed = importFailure(outcome.error);
         failure = failed;
@@ -224,7 +181,6 @@
     result = null;
     answeredForm = null;
     failure = null;
-    sheets = [];
     skipInvalid = false;
     const problem = fileProblem(picked);
     if (problem) {
@@ -234,31 +190,16 @@
     }
     fileError = undefined;
     file = picked;
-    checkMemory = true;
-    restoring = null;
-    memory = null;
-    update(newImportForm(form.defaults.bookId));
-  }
-
-  /** Leaves the choices of the last import of this file and starts from the server's proposal. */
-  function startOver() {
-    if (memory) forgetImportChoices(data.user.id, memory.sha256);
-    memory = null;
-    restoring = null;
     update(newImportForm(form.defaults.bookId));
   }
 
   function again() {
     queue.reset();
-    checkMemory = false;
-    restoring = null;
-    memory = null;
     booked = null;
     file = null;
     result = null;
     answeredForm = null;
     failure = null;
-    sheets = [];
     form = newImportForm(form.defaults.bookId);
   }
 
@@ -281,9 +222,12 @@
         ),
       },
     });
-    rememberImportChoices(data.user.id, answer.file.sha256, form);
     booked = answer;
   }
+
+  /** The sheets to pick from: the answer's, or those a refusal for a sheet without a header row names. */
+  const sheets = $derived(result?.sheets ?? failure?.sheets ?? []);
+  const sheetRead = $derived(result?.sheet ?? failure?.sheet);
 
   const fileFailure = $derived(
     failure?.fileProblem ? failure.message : undefined,
@@ -308,28 +252,6 @@
     <ImportDone result={booked} {costsHref} onagain={again} />
   {:else}
     <ImportFile {file} error={fileError ?? fileFailure} onchoose={choose} />
-
-    {#if memory}
-      <Alert.Root>
-        <Alert.Description class="flex flex-col gap-3">
-          <span class="text-pretty">
-            {memory.state === "restored"
-              ? m.costs_import_restored()
-              : m.costs_import_restored_dropped()}
-          </span>
-          {#if memory.state === "restored"}
-            <Button
-              type="button"
-              variant="outline"
-              class="self-start"
-              onclick={startOver}
-            >
-              {m.costs_import_restored_reset()}
-            </Button>
-          {/if}
-        </Alert.Description>
-      </Alert.Root>
-    {/if}
 
     {#if file && !result && pending && !failure}
       <p
@@ -367,7 +289,7 @@
       <ImportOverview
         {result}
         {sheets}
-        sheet={form.sheet}
+        sheet={form.sheet ?? sheetRead}
         headerRow={form.headerRow}
         onsheet={(name) => update(withSheet(form, name))}
         onheader={(row) => update(withHeaderRow(form, row))}

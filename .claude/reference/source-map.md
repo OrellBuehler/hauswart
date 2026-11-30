@@ -131,8 +131,7 @@ src/lib/costs/                   client-safe: recurrence.ts (the rule of a recur
                                  matches.ts (what the form asks the bank for), shares.ts (percent shares: parse, check, preview), custom-split.ts (the custom
                                  split typed in percent or as amounts: switching, rest, spread, view; the apps' CustomSplit.kt rules), import-form.ts (the
                                  import page's form -> `options`, echoed mapping + overrides, column edits, questions, refusals), import-labels.ts (labels of
-                                 every import enum and refusal), import-queue.ts (`LatestOnly`: one request at a time, latest answer only), import-memory.ts
-                                 (choices a file was booked with, per SHA-256); see "Costs in the web app", "Quick entry, receipts and the review flag in the
+                                 every import enum and refusal), import-queue.ts (`LatestOnly`: one request at a time, latest answer only); see "Costs in the web app", "Quick entry, receipts and the review flag in the
                                  web app", "Tags, budgets, recurring costs and bank matching in the web app", "The custom split typed as amounts" and
                                  "Importing a spreadsheet"
 src/lib/components/costs/import/ the import page's parts: file, overview (sheet, header row), header picker, mapping, defaults, unmatched texts, summary,

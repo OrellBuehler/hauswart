@@ -22,7 +22,7 @@
   }: {
     /** The last answer; null while the sheet has none (no header row found). */
     result: CostImportResult | null;
-    /** The sheets of the workbook as last seen. */
+    /** The sheets of the workbook: the answer's, or those a refusal for a sheet without a header row names. */
     sheets: CostImportResult["sheets"];
     /** The sheet asked for, else the one read. */
     sheet: string | undefined;

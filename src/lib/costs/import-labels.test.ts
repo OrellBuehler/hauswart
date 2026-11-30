@@ -1,4 +1,3 @@
-import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   COST_IMPORT_COLUMN_KINDS,
@@ -13,16 +12,18 @@ import {
   COST_IMPORT_ROW_CODES,
   COST_IMPORT_SHARE_UNITS,
   COST_IMPORT_SKIP_REASONS,
+  COST_IMPORT_TOO_LARGE_LIMITS,
 } from "#lib/api/enums.ts";
 import {
   COST_IMPORT_MAX_ENTRIES,
+  COST_IMPORT_MAX_FILE_BYTES,
   COST_IMPORT_MAX_ROWS,
 } from "#lib/api/schemas/cost-import.ts";
+import { formatBytes } from "#lib/attachments/files.ts";
 import { formatNumber } from "#lib/format.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { getLocale, overwriteGetLocale } from "#lib/paraglide/runtime.js";
 import {
-  COST_IMPORT_TOO_LARGE_LIMITS,
   importColumnKindLabels,
   importDateOrderLabels,
   importErrorMessages,
@@ -37,8 +38,6 @@ import {
   importSkipReasonLabels,
   importTooLargeMessages,
   mappingFieldLabel,
-  readsBothWays,
-  rowIssueMessage,
 } from "./import-labels";
 
 const baseGetLocale = getLocale;
@@ -111,26 +110,12 @@ describe("labels of the import", () => {
     });
   }
 
-  it("has a wording for every limit the server's too_large names", () => {
-    // The limits are no enum of the API yet: they are read from the server's throws, so a new one cannot go unworded.
-    const dir = "src/lib/server/costs/import";
-    const thrown = new Set<string>();
-    for (const name of readdirSync(dir)) {
-      if (!name.endsWith(".ts") || name.endsWith(".test.ts")) continue;
-      const source = readFileSync(`${dir}/${name}`, "utf8");
-      for (const hit of source.matchAll(
-        /CostImportError\(\s*"too_large",\s*\{\s*limit:\s*"(\w+)"/g,
-      )) {
-        thrown.add(hit[1] as string);
-      }
-    }
-    expect(thrown.size).toBeGreaterThan(0);
-    expect(
-      [...thrown].filter(
-        (limit) =>
-          !(COST_IMPORT_TOO_LARGE_LIMITS as readonly string[]).includes(limit),
-      ),
-    ).toEqual([]);
+  it("asks for a smaller file when the request is over the body limit", () => {
+    expect(importErrorMessages.too_large({ limit: "request" })).toBe(
+      m.costs_import_error_too_large_request({
+        max: formatBytes(COST_IMPORT_MAX_FILE_BYTES),
+      }),
+    );
   });
 
   it("names the entries an import would book and the most it may", () => {
@@ -202,43 +187,20 @@ describe("labels of the import", () => {
     );
   });
 
+  it("points to the other sheets when no header row was found and there are some", () => {
+    expect(importErrorMessages.no_header_row({ sheets: [{ name: "A" }] })).toBe(
+      m.costs_import_error_no_header_row({ rows: 20 }),
+    );
+    expect(
+      importErrorMessages.no_header_row({
+        sheets: [{ name: "A" }, { name: "B" }],
+      }),
+    ).toBe(m.costs_import_error_no_header_row_sheets({ rows: 20 }));
+  });
+
   it("counts the rows with errors", () => {
     expect(importErrorMessages.invalid_rows({ invalid: 3 })).toBe(
       m.costs_import_error_invalid_rows({ count: 3 }),
-    );
-  });
-});
-
-describe("amounts that read both ways", () => {
-  it.each<[string | null, boolean]>([
-    ["1.234", true],
-    ["1,234", true],
-    ["CHF 12.345", true],
-    ["(1.234)", true],
-    ["123,456 €", true],
-    ["0.123", false],
-    ["1.234,50", false],
-    ["1.23", false],
-    ["1234.567", false],
-    ["1'234", false],
-    ["abc", false],
-    [null, false],
-  ])("%s: %s", (value, both) => {
-    expect(readsBothWays(value)).toBe(both);
-  });
-
-  it("asks for the decimal separator instead of calling the amount wrong", () => {
-    expect(rowIssueMessage({ code: "invalid_amount", value: "1.234" })).toBe(
-      m.costs_import_row_amount_ambiguous(),
-    );
-    expect(rowIssueMessage({ code: "invalid_share", value: "2,500" })).toBe(
-      m.costs_import_row_amount_ambiguous(),
-    );
-    expect(rowIssueMessage({ code: "invalid_amount", value: "zwölf" })).toBe(
-      m.costs_import_row_invalid_amount(),
-    );
-    expect(rowIssueMessage({ code: "several_payers", value: null })).toBe(
-      m.costs_import_row_several_payers(),
     );
   });
 });

@@ -10,17 +10,18 @@
   import { openBooks } from "#lib/costs/books.ts";
   import {
     mappableText,
-    unmatchedOnScreen,
+    textsToResolve,
     withMapped,
     type ImportForm,
-    type TextCount,
+    type TextToResolve,
   } from "#lib/costs/import-form.ts";
   import { categoryLabels } from "#lib/costs/labels.ts";
   import { m } from "#lib/paraglide/messages.js";
 
   /**
    * What the server could not match: category, book and person texts of the sheet, each with a select (`categoryMap`,
-   * `bookMap`, `personMap`), and the tags booking will create. A text stays on screen once mapped, so it can be changed.
+   * `bookMap`, `personMap`), and the tags booking will create. The open texts come from `unmatched`, those a map resolved
+   * from `mapped`, so a mapped text stays on screen and can be changed; what each stands for is the form's map.
    */
   let {
     result,
@@ -38,23 +39,10 @@
     onchange: (next: ImportForm) => void;
   } = $props();
 
-  const categories = $derived(
-    unmatchedOnScreen(
-      form.seen.categories,
-      result.unmatched.categories,
-      form.categoryMap,
-    ),
-  );
-  const bookTexts = $derived(
-    unmatchedOnScreen(form.seen.books, result.unmatched.books, form.bookMap),
-  );
-  const personTexts = $derived(
-    unmatchedOnScreen(
-      form.seen.people,
-      result.unmatched.people,
-      form.personMap,
-    ),
-  );
+  const texts = $derived(textsToResolve(result));
+  const categories = $derived(texts.categories);
+  const bookTexts = $derived(texts.books);
+  const personTexts = $derived(texts.people);
   const any = $derived(
     categories.length + bookTexts.length + personTexts.length > 0 ||
       result.newTags.length > 0,
@@ -84,7 +72,7 @@
   key: string,
   title: string,
   hint: string,
-  items: TextCount[],
+  items: TextToResolve[],
   options: { value: string; label: string }[],
   valueOf: (text: string) => string,
   set: (text: string, value: string) => void,

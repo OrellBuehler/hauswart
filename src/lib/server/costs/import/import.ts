@@ -36,7 +36,7 @@ import {
 import { getHousehold } from "#lib/server/household/household.ts";
 import type { ServiceContext } from "#lib/server/service.ts";
 import { defaultCostBook } from "../books";
-import { findCostsByKeys, sameCostRequest } from "../costs";
+import { findCostsByKeys, sameCostRequest, type CostRecord } from "../costs";
 import { insertCostsInBulk, insertSettlementsInBulk } from "./bulk";
 import { createCostTag } from "../tags";
 import {
@@ -61,7 +61,7 @@ import {
   type Member,
   type PersonsMapping,
 } from "./headers";
-import { interpretRow, type BookInfo, type RowPlan } from "./rows";
+import { interpretRow, type BookInfo, type Issue, type RowPlan } from "./rows";
 import { parseIsolated } from "./runner";
 
 type Ctx = ServiceContext;
@@ -310,6 +310,104 @@ interface Decision {
   alreadyImported: boolean;
 }
 
+type Earlier =
+  /** Booked before: the row is skipped; `warning` when what was booked differs from what this run would book. */
+  | { kind: "imported"; warning: Issue | null }
+  /** Some entries of the row exist as this run books them, the others were deleted since: `insert` completes it. */
+  | { kind: "complete"; insert: RowPlan["entries"] }
+  /** Some entries exist, others do not, and the row cannot be completed as it was booked. */
+  | { kind: "partial" };
+
+const importedDifferently = (message: string): Issue => ({
+  field: null,
+  code: "imported_differently",
+  message,
+  value: null,
+});
+
+/**
+ * What the caller booked from this row of this file before, under any of its keys (`stored`: the entries `e0`, `e1`, ... by
+ * part; `payment`: `p`), against what this run would book. Null when nothing was. Nothing is ever booked twice: a row with
+ * any record under its keys books nothing, except the parts of a row of several payers that were deleted since while
+ * every part still there is as this run books it and nothing else is there.
+ */
+function earlierOf(
+  ctx: Ctx,
+  plan: RowPlan,
+  stored: readonly (CostRecord | undefined)[],
+  payment: typeof settlements.$inferSelect | undefined,
+): Earlier | null {
+  const anyEntry = stored.some((e) => e !== undefined);
+  if (!anyEntry && payment === undefined) return null;
+  if (plan.payment) {
+    if (payment === undefined) {
+      return {
+        kind: "imported",
+        warning: importedDifferently(
+          "This row of this file was booked as a cost entry before; it is not recorded again as a payment",
+        ),
+      };
+    }
+    const r = plan.payment.request;
+    const same =
+      payment.fromUserId === r.fromUserId &&
+      payment.toUserId === r.toUserId &&
+      payment.amountMinor === r.amountMinor &&
+      payment.currency === r.currency &&
+      payment.bookId === (r.bookId ?? null);
+    return {
+      kind: "imported",
+      warning:
+        same && !anyEntry
+          ? null
+          : importedDifferently(
+              "This row of this file was recorded before with other values; it is not recorded again",
+            ),
+    };
+  }
+  const planned = plan.entries;
+  if (planned.length === 0) {
+    // The row cannot be read this time (its errors say why), but something of it was booked: it stays as it is.
+    return { kind: "imported", warning: null };
+  }
+  const within = stored.slice(0, planned.length);
+  const outside =
+    payment !== undefined ||
+    stored.slice(planned.length).some((e) => e !== undefined);
+  const present = within.filter((e) => e !== undefined).length;
+  const allSame = within.every(
+    (e, i) => e === undefined || sameCostRequest(ctx, e, planned[i]!.request),
+  );
+  if (present === 0) {
+    return {
+      kind: "imported",
+      warning: importedDifferently(
+        payment !== undefined
+          ? "This row of this file was recorded as a payment before; it is not booked again as a cost entry"
+          : "This row of this file was booked before as other entries; it is not booked again",
+      ),
+    };
+  }
+  if (present === planned.length) {
+    return {
+      kind: "imported",
+      warning:
+        allSame && !outside
+          ? null
+          : importedDifferently(
+              "This row of this file was booked before with other values; it is not booked again",
+            ),
+    };
+  }
+  if (allSame && !outside) {
+    return {
+      kind: "complete",
+      insert: planned.filter((_, i) => within[i] === undefined),
+    };
+  }
+  return { kind: "partial" };
+}
+
 const entryKey = (e: {
   bookId: string;
   date: string;
@@ -338,9 +436,10 @@ function chunks<T>(list: readonly T[], size = 500): T[][] {
 /**
  * `POST /costs/import`: reads a spreadsheet (xlsx, xls or CSV) in a parser process of its own, proposes a mapping or applies the
  * request's, and answers what would be booked row by row. With `dryRun: false` it books every row that is to be booked in
- * one transaction (entries through `recordCost`, payments through `recordSettlement`, new tags first), all or nothing,
- * and refuses while rows have errors unless `skipInvalid`. Each entry and payment carries an idempotency key made of the
- * file's hash, the sheet and the row, so the same file books nothing twice for the same person.
+ * one transaction (new tags first, then entries and payments through the bulk path of `bulk.ts`), all or nothing, and
+ * refuses while rows have errors unless `skipInvalid`. Each entry and payment carries an idempotency key made of the
+ * file's hash, the sheet and the row, and a row with a record under any of its keys books nothing again (`earlierOf`), so
+ * the same file books nothing twice for the same person, however it is mapped.
  */
 export async function importCosts(
   ctx: Ctx,
@@ -379,7 +478,13 @@ export function buildImport(
   const household = loadHousehold(ctx);
   const rows = parsed.rows;
 
-  // Options that name things in the database.
+  // Options that name things in the database. Each map is keyed by normalized text; the later of two entries with the
+  // same key wins, and `mapTexts` keeps its text as the request gave it for the answer's `mapped`.
+  const mapTexts = {
+    people: new Map<string, string>(),
+    books: new Map<string, string>(),
+    categories: new Map<string, string>(),
+  };
   const personMap = new Map<string, string | null>();
   for (const [i, entry] of (options.personMap ?? []).entries()) {
     if (entry.userId !== null && !household.memberIds.has(entry.userId)) {
@@ -389,16 +494,19 @@ export function buildImport(
       );
     }
     personMap.set(normalizeHeader(entry.text), entry.userId);
+    mapTexts.people.set(normalizeHeader(entry.text), entry.text);
   }
   const bookMap = new Map<string, BookInfo>();
   for (const [i, entry] of (options.bookMap ?? []).entries()) {
     const book = household.books.find((b) => b.id === entry.bookId);
     if (!book) throw invalidMapping(`bookMap.${i}.bookId`, "No such cost book");
     bookMap.set(normalizeHeader(entry.text), book);
+    mapTexts.books.set(normalizeHeader(entry.text), entry.text);
   }
   const categoryMap = new Map<string, CostCategory>();
   for (const entry of options.categoryMap ?? []) {
     categoryMap.set(normalizeHeader(entry.text), entry.category);
+    mapTexts.categories.set(normalizeHeader(entry.text), entry.text);
   }
   const defaults = options.defaults ?? {};
   let defaultBook: BookInfo;
@@ -431,6 +539,8 @@ export function buildImport(
     if (found === null) {
       throw new CostImportError("no_header_row", {
         rows: firstRows(rows, parsed.date1904),
+        sheets: parsed.sheets,
+        sheet: parsed.sheet,
       });
     }
     header = found;
@@ -571,6 +681,7 @@ export function buildImport(
     members: household.members,
     personMap,
     categoryMap,
+    bookMap,
     bookOfText,
     assetOfText,
     roomOfText,
@@ -582,16 +693,26 @@ export function buildImport(
 
   const plans = bodyRows.map((r) => interpretRow(r.cells, r.r + 1, rowCtx));
 
-  // What the caller booked from this file before (by key), and what exists already by content.
-  const keys = plans.flatMap((p) =>
-    p.entries.map((e) => e.request.idempotencyKey as string),
-  );
-  const imported = findCostsByKeys(ctx, userId, keys);
-  const paymentKeys = plans.flatMap((p) =>
-    p.payment ? [p.payment.request.idempotencyKey as string] : [],
+  // What the caller booked from this file before, under every key a row can have whatever this run makes of it: its
+  // entries (`e0`, `e1`, ... one per payer, so at most one per member) and its payment (`p`).
+  const partsPerRow = Math.max(1, household.people.length);
+  const rowKeys = new Map<number, { entries: string[]; payment: string }>();
+  for (const plan of plans) {
+    if (plan.override === "skip") continue;
+    rowKeys.set(plan.row, {
+      entries: Array.from({ length: partsPerRow }, (_, j) =>
+        rowCtx.keyOf(plan.row, `e${j}`),
+      ),
+      payment: rowCtx.keyOf(plan.row, "p"),
+    });
+  }
+  const imported = findCostsByKeys(
+    ctx,
+    userId,
+    [...rowKeys.values()].flatMap((k) => k.entries),
   );
   const importedPayments = new Map<string, typeof settlements.$inferSelect>();
-  for (const part of chunks(paymentKeys)) {
+  for (const part of chunks([...rowKeys.values()].map((k) => k.payment))) {
     for (const row of ctx.db
       .select()
       .from(settlements)
@@ -652,78 +773,52 @@ export function buildImport(
     let duplicate = false;
     // The entries booking inserts: those of the row that the caller did not book from this file before.
     let insert = plan.entries;
-    if (plan.override === "skip") {
-      // decided by the person: neither a duplicate nor anything else
-    } else if (plan.entries.length > 0) {
-      const earlier = plan.entries.map((e) =>
-        imported.get(e.request.idempotencyKey as string),
-      );
-      const differing = plan.entries.some(
-        (e, i) =>
-          earlier[i] !== undefined &&
-          !sameCostRequest(ctx, earlier[i]!, e.request),
-      );
-      if (differing) {
-        plan.errors.push({
+    const keys = rowKeys.get(plan.row);
+    const earlier = keys
+      ? earlierOf(
+          ctx,
+          plan,
+          keys.entries.map((k) => imported.get(k)),
+          importedPayments.get(keys.payment),
+        )
+      : null;
+    if (earlier?.kind === "imported") {
+      alreadyImported = true;
+      insert = [];
+      if (earlier.warning) plan.warnings.push(earlier.warning);
+    } else if (earlier?.kind === "partial") {
+      plan.errors.push({
+        field: null,
+        code: "imported_partially",
+        message:
+          "Part of this row was booked from this file before with other values and part of it is missing; leave the row out, or delete what was booked to book it again",
+        value: null,
+      });
+      plan.entries = [];
+      insert = [];
+    } else if (plan.override !== "skip" && plan.entries.length > 0) {
+      // Nothing of the row was booked from this file, or a part deleted since that completes it as it was booked.
+      if (earlier?.kind === "complete") insert = earlier.insert;
+      const hits = insert.map((e) => take(existing, entryKey(e.display)));
+      duplicate = hits.every(Boolean);
+      if (!duplicate && hits.some(Boolean)) {
+        plan.warnings.push({
           field: null,
-          code: "imported_differently",
-          message:
-            "This row of this file was booked before with other values; delete that entry to book it again",
+          code: "partial_duplicate",
+          message: "Some of the entries of this row exist already",
           value: null,
         });
-        plan.entries = [];
-        insert = [];
-      } else {
-        alreadyImported = earlier.every((e) => e !== undefined);
-        // A split entry deleted since comes back; the others stay as they are.
-        insert = plan.entries.filter((_, i) => earlier[i] === undefined);
-        if (!alreadyImported) {
-          const hits = insert.map((e) => take(existing, entryKey(e.display)));
-          duplicate = hits.every(Boolean);
-          if (!duplicate && hits.some(Boolean)) {
-            plan.warnings.push({
-              field: null,
-              code: "partial_duplicate",
-              message: "Some of the entries of this row exist already",
-              value: null,
-            });
-          }
-        }
       }
-    } else if (plan.payment) {
-      const earlier = importedPayments.get(
-        plan.payment.request.idempotencyKey as string,
-      );
-      const r = plan.payment.request;
-      if (earlier) {
-        const same =
-          earlier.fromUserId === r.fromUserId &&
-          earlier.toUserId === r.toUserId &&
-          earlier.amountMinor === r.amountMinor &&
-          earlier.currency === r.currency &&
-          earlier.bookId === (r.bookId ?? null);
-        if (same) alreadyImported = true;
-        else {
-          plan.errors.push({
-            field: null,
-            code: "imported_differently",
-            message:
-              "This row of this file was recorded before with other values; delete that payment to record it again",
-            value: null,
-          });
-          plan.payment = null;
-        }
-      } else {
-        duplicate = take(existingPayments, paymentKey(plan.payment.display));
-      }
+    } else if (plan.override !== "skip" && plan.payment) {
+      duplicate = take(existingPayments, paymentKey(plan.payment.display));
     }
 
     let skipReason: CostImportSkipReason | null = null;
     if (plan.override === "skip") skipReason = "override";
+    else if (alreadyImported) skipReason = "already_imported";
     else if (plan.errors.length > 0) skipReason = "invalid";
     else if (plan.isPayment && options.payments === "skip")
       skipReason = "payments_skipped";
-    else if (alreadyImported) skipReason = "already_imported";
     else if (duplicate && !options.includeDuplicates) skipReason = "duplicate";
     decisions.push({
       plan,
@@ -855,6 +950,32 @@ export function buildImport(
     if (d.plan.unmatched.book) tally(unmatchedBooks, d.plan.unmatched.book);
     for (const p of d.plan.unmatched.people) tally(unmatchedPeople, p);
   }
+  // The request's map entries that resolved texts of the sheet, with the rows they resolved.
+  const mappedRows = {
+    categories: new Map<string, number>(),
+    books: new Map<string, number>(),
+    people: new Map<string, number>(),
+  };
+  const add = (map: Map<string, number>, key: string) =>
+    map.set(key, (map.get(key) ?? 0) + 1);
+  for (const d of decisions) {
+    if (d.plan.mapped.category)
+      add(mappedRows.categories, d.plan.mapped.category);
+    if (d.plan.mapped.book) add(mappedRows.books, d.plan.mapped.book);
+    for (const key of d.plan.mapped.people) add(mappedRows.people, key);
+  }
+  const mappedList = <T>(
+    rowsByKey: Map<string, number>,
+    texts: Map<string, string>,
+    target: (key: string) => T,
+  ) =>
+    [...rowsByKey]
+      .map(([key, count]) => ({
+        text: texts.get(key) as string,
+        count,
+        ...target(key),
+      }))
+      .sort((a, b) => b.count - a.count || compareIds(a.text, b.text));
 
   // The rows a client sees: the window it asked for, and those that need a look.
   const footerPlans: Decision[] = dataRows
@@ -878,6 +999,7 @@ export function buildImport(
         errors: [],
         warnings: [],
         unmatched: { category: null, book: null, people: [] },
+        mapped: { category: null, book: null, people: [] },
         tags: [],
       },
       insert: [],
@@ -949,6 +1071,12 @@ export function buildImport(
         p.errors.some((e) => e.code === "date_ambiguous"),
       ),
     },
+    amounts: {
+      separator: decimalSeparator,
+      needsSeparator: plans.some((p) =>
+        p.errors.some((e) => e.code === "amount_ambiguous"),
+      ),
+    },
     defaults: {
       bookId: defaultBook.id,
       paidByUserId: defaultPayer,
@@ -968,9 +1096,10 @@ export function buildImport(
       invalid: invalid.length,
       duplicates: decisions.filter((d) => d.duplicate).length,
       alreadyImported: decisions.filter((d) => d.alreadyImported).length,
-      skipped: decisions.length - toBook.length + footers.size + emptyRows,
-      entries,
+      entryRows: toBook.filter((d) => d.action === "entry").length,
       payments,
+      skipped: decisions.length - toBook.length,
+      entries,
       severalPayers: decisions.filter(
         (d) =>
           d.action === "entry" &&
@@ -986,6 +1115,21 @@ export function buildImport(
       categories: countList(unmatchedCategories),
       books: countList(unmatchedBooks),
       people: countList(unmatchedPeople),
+    },
+    mapped: {
+      categories: mappedList(
+        mappedRows.categories,
+        mapTexts.categories,
+        (key) => ({
+          category: categoryMap.get(key) as CostCategory,
+        }),
+      ),
+      books: mappedList(mappedRows.books, mapTexts.books, (key) => ({
+        bookId: (bookMap.get(key) as BookInfo).id,
+      })),
+      people: mappedList(mappedRows.people, mapTexts.people, (key) => ({
+        userId: personMap.get(key) ?? null,
+      })),
     },
     newTags: [...newTags.values()],
     booked,

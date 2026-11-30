@@ -6,6 +6,7 @@
   import * as Card from "#lib/components/ui/card/index.js";
   import {
     allAlreadyImported,
+    skippedBreakdown,
     type ImportForm,
   } from "#lib/costs/import-form.ts";
   import { formatMoney } from "#lib/format-money.ts";
@@ -29,50 +30,69 @@
   } = $props();
 
   const counts = $derived(result.counts);
+  /** The data rows, split the way the answer counts them: they add up to `counts.rows`. */
   const stats = $derived([
     {
       key: "entries",
-      label: m.costs_import_count_entries(),
-      value: counts.entries,
-      tone: "good",
+      label: m.costs_import_count_entry_rows(),
+      value: counts.entryRows,
+      detail:
+        counts.entries !== counts.entryRows
+          ? m.costs_import_n_entries({ count: counts.entries })
+          : undefined,
     },
     {
       key: "payments",
       label: m.costs_import_count_payments(),
       value: counts.payments,
-      tone: "good",
+      detail: undefined,
     },
     {
       key: "skipped",
       label: m.costs_import_count_skipped(),
       value: counts.skipped,
-      tone: "plain",
-    },
-    {
-      key: "duplicates",
-      label: m.costs_import_count_duplicates(),
-      value: counts.duplicates,
-      tone: "warn",
-    },
-    {
-      key: "already",
-      label: m.costs_import_count_already(),
-      value: counts.alreadyImported,
-      tone: "plain",
-    },
-    {
-      key: "invalid",
-      label: m.costs_import_count_invalid(),
-      value: counts.invalid,
-      tone: "bad",
-    },
-    {
-      key: "currency",
-      label: m.costs_import_count_other_currency(),
-      value: counts.otherCurrency,
-      tone: "warn",
+      detail: undefined,
     },
   ]);
+  const skipped = $derived(skippedBreakdown(counts, form.includeDuplicates));
+  const skippedParts = $derived(
+    [
+      skipped.already > 0
+        ? {
+            key: "already",
+            text: m.costs_import_skipped_already({ count: skipped.already }),
+            bad: false,
+          }
+        : null,
+      skipped.invalid > 0
+        ? {
+            key: "invalid",
+            text: m.costs_import_skipped_invalid({ count: skipped.invalid }),
+            bad: true,
+          }
+        : null,
+      skipped.duplicates > 0
+        ? {
+            key: "duplicates",
+            text: m.costs_import_skipped_duplicates({
+              count: skipped.duplicates,
+            }),
+            bad: false,
+          }
+        : null,
+      skipped.other > 0
+        ? {
+            key: "other",
+            text: m.costs_import_skipped_other({ count: skipped.other }),
+            bad: false,
+          }
+        : null,
+    ].filter((part) => part !== null) as {
+      key: string;
+      text: string;
+      bad: boolean;
+    }[],
+  );
   const already = $derived(allAlreadyImported(result));
   const notes = $derived(
     [
@@ -102,7 +122,7 @@
     </Card.Description>
   </Card.Header>
   <Card.Content class="flex flex-col gap-4">
-    <dl class="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+    <dl class="grid grid-cols-1 gap-2 min-[400px]:grid-cols-3">
       {#each stats as stat (stat.key)}
         <div
           class={cn(
@@ -111,18 +131,33 @@
           )}
         >
           <dt class="text-xs text-pretty">{stat.label}</dt>
-          <dd
-            class={cn(
-              "text-lg font-semibold tabular-nums",
-              stat.value > 0 && stat.tone === "bad" && "text-destructive",
-              stat.value > 0 && stat.tone === "warn" && "text-warning",
-            )}
-          >
+          <dd class="text-lg font-semibold tabular-nums">
             {stat.value}
+            {#if stat.detail}
+              <span class="text-muted-foreground text-xs font-normal"
+                >({stat.detail})</span
+              >
+            {/if}
           </dd>
         </div>
       {/each}
     </dl>
+    {#if skippedParts.length > 0}
+      <p class="text-muted-foreground text-sm text-pretty">
+        {m.costs_import_skipped_breakdown()}
+        {#each skippedParts as part, i (part.key)}
+          {#if i > 0}<span aria-hidden="true"> · </span>{/if}<span
+            class={cn("tabular-nums", part.bad && "text-destructive")}
+            >{part.text}</span
+          >
+        {/each}
+      </p>
+    {/if}
+    {#if counts.footer > 0}
+      <p class="text-muted-foreground text-xs text-pretty">
+        {m.costs_import_footer_note({ count: counts.footer })}
+      </p>
+    {/if}
 
     {#if result.totals.length > 0}
       <ul class="flex flex-col gap-1 text-sm">

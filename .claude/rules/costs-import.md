@@ -17,12 +17,15 @@ people's own Excel sheets, and the hauswart CSV export itself. **Stateless**: th
 again to remap or to book. `dryRun` (default true) answers a preview and writes nothing; `dryRun: false` books in one transaction.
 
 - **Refusals** are 400 `invalid_request` with `details.code` from `COST_IMPORT_ERROR_CODES` (`enums.ts`; `CostImportError` in
-  `import/errors.ts`, mapped in `api/errors.ts`): `empty`, `too_large` (413; `details.limit` says which limit: `file` (5 MiB), `entries`
-  (zip entries), `unzipped` (parts read), `sheets`, `cells`, `strings`, `styles`, `memory` (the parser was killed at its memory budget or
-  its answer was too large), `costs` (more than `COST_IMPORT_MAX_ENTRIES` entries to book, with `details.max` and `details.entries`)),
-  `unsupported_type` (415), `encrypted`, `unreadable`, `timeout`, `too_many_rows`, `too_many_columns`, `no_header_row` (`details.rows`: the
-  first 20 rows as text so a client can let the person pick), `unknown_sheet` (`details.sheets`), `mapping_invalid` (`details.field`, the
-  options path), `invalid_rows` (`details.invalid` and the first 20 row errors); `busy` is 503 `internal`. 20 imports per person and
+  `import/errors.ts`, mapped in `api/errors.ts`): `empty`, `too_large` (413; `details.limit` from `COST_IMPORT_TOO_LARGE_LIMITS` says
+  which limit: `request` (the body is over `COST_IMPORT_MAX_REQUEST_BYTES`; raised by `bind` itself from the registry entry's
+  `tooLargeDetails`, so no other endpoint's 413 changes), `file` (5 MiB), `entries` (zip entries), `unzipped` (parts read), `sheets`,
+  `cells`, `strings`, `styles`, `memory` (the parser was killed at its memory budget or its answer was too large), `costs` (more than
+  `COST_IMPORT_MAX_ENTRIES` entries to book, with `details.max` and `details.entries`); `CostImportError` is typed so a `too_large` without
+  one of these limits does not compile), `unsupported_type` (415), `encrypted`, `unreadable`, `timeout`, `too_many_rows`,
+  `too_many_columns`, `no_header_row` (`details.rows`: the first 20 rows as text so a client can let the person pick; `details.sheets` and
+  `details.sheet` as in the answer, so it can offer another sheet), `unknown_sheet` (`details.sheets`), `mapping_invalid`
+  (`details.field`, the options path), `invalid_rows` (`details.invalid` and the first 20 row errors); `busy` is 503 `internal`. 20 imports per person and
   minute (`costImportLimiter`, 429): a mapping screen that previews on every change (debounced) never gets near it.
 - **Never logged**: cell contents, names, file names. The parser logs `costs.import_parse_failed` with the error's name only; the runner
   logs `costs.import_parser_missing|_failed|_garbled|_input_lost` and `costs.import_oom_score_unavailable` without any content.
@@ -105,7 +108,10 @@ again to remap or to book. `dryRun` (default true) answers a preview and writes 
   `1.234,50`, `1,234.50`, a leading minus, `−`, a trailing minus, parentheses, a currency before or after: a symbol or name first (`€`,
   `$`, `£`, `¥`, `Fr.`, `SFr` are EUR, USD, GBP, JPY, CHF), else only a real ISO 4217 code (`Intl.supportedValuesOf("currency")`, so
   "12 Stk" is no amount and `STK` no currency); the currency column takes the same and is `invalid_currency` otherwise; a percent sign. A single `.` or `,` before exactly three digits (`1.234`) reads both ways: the column decides
-  (`columnDecimalSeparator`, from values that read one way only), else `mapping.decimalSeparator`, else the row error `invalid_amount`. More
+  (`columnDecimalSeparator`, from the amount and the person columns' values that read one way only), else `mapping.decimalSeparator`,
+  else the row error **`amount_ambiguous`** (`field` `amount`, or `persons` for a person's column; anything else that is no amount stays
+  `invalid_amount` / `invalid_share`), and the answer's `amounts` (`{separator, needsSeparator}`, beside `dates`) says which separator was
+  used and whether one is needed. More
   decimals than the currency has are rounded half away from zero (warning `amount_rounded`); zero is `zero_amount`; beyond `MAX_COST_MINOR`
   `amount_out_of_range`. Negative amounts are refunds.
 - **Dates**: a serial by integer day math (`serialToDate`: 1900 system from 1899-12-30, serials below 61 refused; 1904 system, from the
@@ -140,7 +146,12 @@ Von, Datum` and `Erstellt am`; **nothing public documents Splid's sheet, this is
   an explicit locale) and a small alias table (Splitwise's categories among them); anything else takes `defaults.category` and is listed in
   `unmatched.categories` with its row count. `Payment`/`Zahlung` as a category marks a payment. **Books** by name (`nameKey`) or slug, `bookMap`
   first; unknown is `unknown_book`, archived `book_archived`. **Payer and recipient** by name; unknown or mapped to null is `unknown_person`.
-  All three lists in `unmatched` (at most 200 texts each).
+  All three lists in `unmatched` (at most 200 texts each, a text counted once per row, payer and recipient together), each holding only
+  texts that matched nothing and that no map names. **`mapped`** echoes the map entries that resolved texts of the sheet (`{text, count,
+category | bookId | userId}`, `text` as the request gave it, the later of two entries with the same normalized text winning, sorted by
+  count): entries whose text the sheet does not have are left out, and so are texts that matched by themselves. A person mapped to null
+  is in `mapped.people` with `userId: null` (its rows stay `unknown_person`), not in `unmatched`, so a client renders the open texts from
+  `unmatched` and the resolved ones from `mapped` without remembering anything.
 
 ## Rows (`rows.ts`)
 
@@ -148,7 +159,7 @@ Von, Datum` and `Erstellt am`; **nothing public documents Splid's sheet, this is
   total word (`Total`, `Total balance`, `Summe`, `Gesamtsaldo`, ...) or with numbers but no date, title or payee are footers (skipped,
   `counts.footer`). More than 5000 data rows is `too_many_rows` (never cut).
 - Fields: currency (column, else the amount's own, else the default), book, amount, date, title (cut to 200 with `title_truncated`; empty
-  takes the payee with `title_from_payee`, else `missing_value`), payee (200), notes (4000), category, payer, recipient, tags (split at `,`/`;`,
+  takes the payee with `title_from_payee`, else `missing_value`), payee (`COST_PAYEE_MAX`, 200, with `payee_truncated`), notes (4000), category, payer, recipient, tags (split at `,`/`;`,
   once each, at most 10 (`too_many_tags`) of at most 40 characters (`tag_invalid`); unknown names are created gray when booking, listed in
   `newTags`, refused with `tag_limit` once 200 tags would be exceeded), and the hauswart CSV's split (`custom` has no shares in the CSV: the
   book's split applies, warning `split_not_reproduced`), counts-as-expense, tax class (reset with `deductible_reset` in a book that is not
@@ -167,6 +178,9 @@ Von, Datum` and `Erstellt am`; **nothing public documents Splid's sheet, this is
 - **paid_and_share**: the shares as above, the payments the same way (`paid_does_not_add_up`; payments a minor unit off per payer are divided
   in proportion and say so with `shares_as_weights`, so 60.00 / 40.01 of 100.00 books 59.99 and 40.01 with that warning). While the paid columns name a payer, the
   payer column is only a label and is not read (Splid writes "Anna, Ben" there); nobody paid and no payer: `payer_undetermined`.
+- A value of a person's column that cannot be read (`invalid_share`, `amount_ambiguous`, mixed signs) is the row's error, and what the
+  other values add up to is not judged then (no `no_share`, `shares_do_not_add_up`, `paid_does_not_add_up` or `payer_undetermined` on
+  top); a value in a non-member's column (`non_member_value`) still is.
 - **net** (Splitwise): each person's balance change; they must cancel out within a minor unit per person. The payer is the payer column's
   person, else the one person whose balance went up; nobody or several is `payer_undetermined`. Shares: payer's = amount - change, others' =
   -change.
@@ -198,16 +212,27 @@ silently); `rowOverrides` `payment` turns it into one. A payment row that does n
 
 - **Keys**: every entry gets `idempotencyKey` `imp1.` + 43 base64url characters of SHA-256(file SHA-256, sheet, row, part) (`importKey`;
   parts `e0`, `e1`, ... per payer, `p` for a payment), so the key depends on the file and the row, never the mapping. Keys are per person
-  (the unique index on the booking person and the key, as for `POST /costs`). Before booking, the caller's entries and payments with the file's keys are read (`findCostsByKeys`): a row whose parts
-  exist with the same values (`sameCostRequest`, which also compares the split the request names) is `alreadyImported` and skipped; one that
-  was booked with other values (a changed mapping, category or split) is the row error **`imported_differently`**, so a re-run with another
-  mapping is refused per row instead of creating near-duplicates; deleting that entry frees the row. A part deleted since is booked again.
-  Another person booking the same file has other keys: their rows are caught as duplicates instead.
+  (the unique index on the booking person and the key, as for `POST /costs`).
+- **Booked before** (`earlierOf` in `import.ts`): the caller's entries and payments under **every key a row can have** are read, whatever
+  this run makes of the row: `e0` ... `e<members - 1>` (one entry per payer, so never more than there are members) and `p`
+  (`findCostsByKeys`; 5000 rows of a household of three are 20'000 keys, read in 0.3-0.7 s). With P the keys this run would book for the row
+  and S those that exist: S empty is a fresh row. **Every key of P exists** (also with more in S, also P a payment): `alreadyImported`,
+  skipped as `already_imported`, nothing booked, and the warning **`imported_differently`** when a stored part differs from the planned one
+  (`sameCostRequest` for entries, which compares the split the request names; people, amount, currency and book for a payment) or S has
+  keys beyond P. **None of P exists but other keys do** (booked as the other kind: a payment now read as an entry or the reverse, or as
+  other parts of several payers): the same, always with the warning. **Some of P exist, others not** (only a row of several payers): when
+  every existing part is the same as planned and S has nothing beyond P, the missing parts are booked (a part deleted since comes back;
+  the row is not `alreadyImported`, `entries` lists all its parts); else the row error **`imported_partially`** (the row cannot be completed as
+  it was booked: leave it out, or delete what is left of it). A row this run cannot read at all (errors) with anything under its keys is
+  `alreadyImported` too, its errors shown but stopping nothing (not `invalid`). So a re-run with another mapping, category, default or
+  override is never refused for rows booked before and never books them again, and a client needs no memory of the options a file was
+  booked with. Deleting what was booked from a row frees it. Another person booking the same file has other keys: their rows are caught as
+  duplicates instead.
 - **Duplicates**: an existing entry with the same book, date, amount, currency and title (NFC, German lower case, single spaces), or a
   payment with the same book, date, people, amount and currency, makes a row `duplicate`, one existing record per row (two identical rows
   and one existing entry: one duplicate). Entries matched by key do not count. Duplicates are skipped unless `includeDuplicates`.
-- **Skipping**, in this order: `override` (`rowOverrides` `skip`), `invalid` (errors), `payments_skipped`, `already_imported`, `duplicate`.
-  With `dryRun: false` booking is refused (`invalid_rows`) while a row is invalid, unless `skipInvalid`.
+- **Skipping**, in this order: `override` (`rowOverrides` `skip`; such a row is not looked up), `already_imported`, `invalid` (errors),
+  `payments_skipped`, `duplicate`. With `dryRun: false` booking is refused (`invalid_rows`) while a row is invalid, unless `skipInvalid`.
 - **Booking** (`book` in `import.ts`, `bulk.ts`): one transaction: new tags (`createCostTag`), then every entry and every payment in sheet
   order through `insertCostsInBulk` / `insertSettlementsInBulk`, which book **exactly what `insertCost` and `createSettlement` book**
   (`bulk.test.ts` books the same requests both ways and compares every row, the shares, the tags and the finance offer it links): the same
@@ -215,14 +240,19 @@ silently); `rowOverrides` `payment` turns it into one. A payment row that does n
   pending finance offers are read once, the rows go in as multi-row inserts, and `linkWaitingOffer` runs only for entries whose payer has a
   pending cost offer. Any failure rolls everything back. The keys were looked up in the same synchronous run, so no request books one of
   them in between (the unique index would still refuse it). At most **15'000 entries** per import (`COST_IMPORT_MAX_ENTRIES`; several
-  payers make one row several entries), else `too_large` with `details.limit` `costs`, in a preview too. Measured: preview and booking of
-  5000 rows 0.8 s, of 15'000 entries (three payers per row) 1.9 s, all on the main thread. Entries keep `source` `manual` (adding an
+  payers make one row several entries), else `too_large` with `details.limit` `costs`, in a preview too. Measured (a household of three):
+  preview and booking of 5000 rows 0.5-0.8 s, of 15'000 entries (three payers per row) 1.2-1.9 s, the same file again 0.3 s and 0.7 s,
+  all on the main thread. Entries keep `source` `manual` (adding an
   enum value would break released apps), get no review flag, and link a waiting finance offer like any `POST /costs`. Other currencies
   are booked as they are (no conversion); `counts.otherCurrency` says how many rows the balances and totals leave out.
 - **The answer** (`costImportResultSchema`): `rows` are the data rows of `preview` (`offset`, `limit` default 100, at most 500; footers are listed
   too, empty rows not), `issues` every row with an error, a warning or the duplicate flag (at most 500, `issuesTruncated`); `counts`, `totals`
-  (per currency, what is booked), `unmatched` and `newTags` always cover the whole sheet. `booked` (entries, payments, tags created) only
-  when booked.
+  (per currency, what is booked), `unmatched`, `mapped` and `newTags` always cover the whole sheet. `booked` (entries, payments, tags created)
+  only when booked. **The counts have one base**, the data rows (`rows`: below the header, with a value, not a total line):
+  `rows = entryRows + payments + skipped` (`entryRows` books entries, one or one per payer; `payments` records one payment each; `skipped`
+  every other reason) and `rows = valid + invalid` (`invalid`: `skipReason` `invalid` only); `empty` and `footer` are counted apart and
+  `preview.total = rows + footer`. `entries` counts entries, not rows. `expectCountsAddUp` in `import-booking.test.ts` checks every identity
+  against the listed rows.
 - **Round trip**: the hauswart CSV export imported into a ledger without its entries (same people, books, devices, rooms, defects) and
   exported again is the same file except the `id` column, as long as the entries are `manual` and equal splits were among everybody (the CSV
   names neither the participants nor a custom split's shares) (`import-booking.test.ts`).
