@@ -242,6 +242,45 @@ describe("vehicle 3D model API", () => {
           (external.body as { error: { details: unknown } }).error.details,
         ).code,
       ).toBe("external_data");
+      const huge = await put(
+        call,
+        car.id,
+        glbBytes({
+          asset: { version: "2.0" },
+          meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+          nodes: [{ name: "Body", mesh: 0 }],
+          accessors: [
+            { componentType: 5126, count: 700_000_000, type: "VEC3" },
+          ],
+        }),
+      );
+      expect([huge.res.status, errorCode(huge)]).toEqual([
+        400,
+        "invalid_request",
+      ]);
+      expect(
+        vehicleModelRefusalDetailsSchema.parse(
+          (huge.body as { error: { details: unknown } }).error.details,
+        ).code,
+      ).toBe("invalid_accessor");
+      const objectBuffers = await put(
+        call,
+        car.id,
+        glbBytes(
+          {
+            ...sampleModelJson(),
+            buffers: {
+              "0": { uri: "https://example.org/a.bin", byteLength: 36 },
+            },
+          },
+          sampleModelBin(),
+        ),
+      );
+      expect(
+        vehicleModelRefusalDetailsSchema.parse(
+          (objectBuffers.body as { error: { details: unknown } }).error.details,
+        ).code,
+      ).toBe("invalid_json");
       expect(await storedFiles()).toEqual([]);
       expect((await call("GET", modelUrl(car.id))).res.status).toBe(404);
     });

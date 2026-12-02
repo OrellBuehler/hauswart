@@ -11,6 +11,7 @@ import {
   type VehicleModelRefusalDetails,
 } from "#lib/api/schemas/vehicle-models.ts";
 import {
+  isShaReferenced,
   sweepStoredFile,
   trackBackground,
 } from "#lib/server/attachments/attachments.ts";
@@ -18,6 +19,7 @@ import { vehicleModels, type DB } from "#lib/server/db.ts";
 import { sanitizeFilename, withExtension } from "#lib/server/files/filename.ts";
 import {
   defaultFilesRoot,
+  deleteIfUnreferenced,
   openFile,
   putCheckedFile,
 } from "#lib/server/files/store.ts";
@@ -107,6 +109,11 @@ const REFUSALS: Record<VehicleModelRefusalCode, string> = {
   external_data:
     "The model must be self-contained: buffers and images belong in the file itself, not in other files or data addresses",
   unsupported_extension: "The model is compressed in a way the app cannot read",
+  sparse_accessor: "Sparse accessors are not supported",
+  invalid_accessor:
+    "The geometry in the file is inconsistent: data reaches past the file or has an impossible size",
+  invalid_image: "An embedded texture is not a readable PNG or JPEG image",
+  image_too_large: "An embedded texture is too large",
 };
 
 /** A refused file as the 400 (413 for a file that is too large) the endpoint answers; `details` say which rule it broke. */
@@ -141,6 +148,36 @@ export async function releaseModelFile(
     console.error(
       JSON.stringify({
         event: "vehicle_models.sweep_failed",
+        name: err instanceof Error ? err.name : "NonError",
+      }),
+    );
+  }
+}
+
+/**
+ * Takes back a file that was written for a request that then failed, unless a row (of this or another vehicle, or
+ * an attachment) uses it. The one-minute grace of the sweep is for files a concurrent request may be about to use;
+ * this one is known to belong to nobody. A failure of the removal is logged by name only (the daily sweep follows).
+ */
+async function discardUnusedFile(
+  ctx: Ctx,
+  sha256: string,
+  root: string,
+): Promise<void> {
+  try {
+    await deleteIfUnreferenced(
+      root,
+      sha256,
+      (sha) => isShaReferenced(ctx.db, sha),
+      {
+        minAgeMs: 0,
+        now: ctx.now,
+      },
+    );
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "vehicle_models.discard_failed",
         name: err instanceof Error ? err.name : "NonError",
       }),
     );
@@ -190,29 +227,37 @@ export async function putVehicleModel(
   );
   const now = new Date(ctx.now);
 
-  const replaced = ctx.db.transaction((tx) => {
-    const before = findRow(tx, assetId);
-    const known = new Set(checked.nodes);
-    const keepMap =
-      before !== undefined &&
-      partNames(before.partMap).every((name) => known.has(name));
-    const values = {
-      sha256: stored.sha256,
-      path: stored.path,
-      size: stored.size,
-      filename,
-      nodes: checked.nodes,
-      partMap: keepMap ? before.partMap : {},
-    };
-    tx.insert(vehicleModels)
-      .values({ assetId, ...values, createdAt: now, updatedAt: now })
-      .onConflictDoUpdate({
-        target: vehicleModels.assetId,
-        set: { ...values, updatedAt: now },
-      })
-      .run();
-    return before?.sha256 ?? null;
-  });
+  let replaced: string | null;
+  try {
+    replaced = ctx.db.transaction((tx) => {
+      // The vehicle may have been deleted or changed its kind while the file was written.
+      assertVehicleForWrite(tx, assetId, "a 3D model");
+      const before = findRow(tx, assetId);
+      const known = new Set(checked.nodes);
+      const keepMap =
+        before !== undefined &&
+        partNames(before.partMap).every((name) => known.has(name));
+      const values = {
+        sha256: stored.sha256,
+        path: stored.path,
+        size: stored.size,
+        filename,
+        nodes: checked.nodes,
+        partMap: keepMap ? before.partMap : {},
+      };
+      tx.insert(vehicleModels)
+        .values({ assetId, ...values, createdAt: now, updatedAt: now })
+        .onConflictDoUpdate({
+          target: vehicleModels.assetId,
+          set: { ...values, updatedAt: now },
+        })
+        .run();
+      return before?.sha256 ?? null;
+    });
+  } catch (err) {
+    await discardUnusedFile(ctx, stored.sha256, root);
+    throw err;
+  }
   if (replaced !== null && replaced !== stored.sha256) {
     await releaseModelFile(ctx, replaced, root);
   }

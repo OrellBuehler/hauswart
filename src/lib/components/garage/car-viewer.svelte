@@ -36,6 +36,8 @@
     touchToggle = true,
     onpick,
     onready,
+    onmanage,
+    suspended = false,
     fallback,
     class: className,
   }: {
@@ -56,6 +58,16 @@
     onpick?: (node: string | null) => void;
     /** The model is shown; `nodes` are its named nodes. */
     onready?: (nodes: string[]) => void;
+    /**
+     * Opens the dialog of the model. Offered next to every problem (the model can be replaced or deleted whatever is
+     * wrong with it), so a model that cannot be shown can still be managed.
+     */
+    onmanage?: () => void;
+    /**
+     * Gives up the WebGL context while something else shows the model (the dialog's own view): a page keeps one
+     * context for the model at a time. The view starts again when this ends.
+     */
+    suspended?: boolean;
     /** Shown in place of the 3D view when it cannot be shown: the car's photo. */
     fallback?: Snippet;
     class?: string;
@@ -64,7 +76,13 @@
   type State =
     | { kind: "loading" }
     | { kind: "ready" }
-    | { kind: "problem"; message: string; retry: boolean };
+    | {
+        kind: "problem";
+        message: string;
+        retry: boolean;
+        /** Trying again will not help (the script chunk failed twice): the page has to be loaded again. */
+        reload?: boolean;
+      };
 
   let view = $state<State>({ kind: "loading" });
   let attempt = $state(0);
@@ -86,12 +104,17 @@
     no_webgl: () => m.garage_model_no_webgl(),
     parse_failed: () => m.garage_model_parse_failed(),
     no_meshes: () => m.garage_model_empty(),
+    too_heavy: () => m.garage_model_too_heavy(),
+    degenerate: () => m.garage_model_degenerate(),
     superseded: () => m.garage_model_load_failed(),
   };
 
   /** three.js is a chunk of its own: it is fetched here, the first time a model is shown. */
   const loadLibrary = () => import("#lib/garage/viewer/index.ts");
   type Library = Awaited<ReturnType<typeof loadLibrary>>;
+
+  // A dynamic import that failed may be remembered as failed by the browser: the second failure is not retried.
+  let libraryFailed = false;
 
   /** Why the model is not shown, in words, and whether trying again can change it. */
   function problemOf(
@@ -111,6 +134,16 @@
       return { kind: "problem", message: apiErrorMessage(err), retry: true };
     }
     console.error(`3D view: ${phase} failed`, err);
+    if (phase === "library") {
+      const again = libraryFailed;
+      libraryFailed = true;
+      return {
+        kind: "problem",
+        message: m.garage_model_load_failed(),
+        retry: !again,
+        reload: again,
+      };
+    }
     return {
       kind: "problem",
       message: navigator.onLine
@@ -136,6 +169,7 @@
     const element = canvas;
     if (!element) return;
     const id = untrack(() => assetId);
+    const request = new AbortController();
     let created: CarViewer | null = null;
     let stopped = false;
     view = { kind: "loading" };
@@ -145,14 +179,19 @@
       let library: Library | null = null;
       try {
         library = await loadLibrary();
+        libraryFailed = false;
+        // a newer effect (another file, another try, the end of this component) came while the chunk loaded
+        if (stopped) return;
         phase = "file";
         const response = await api.call(endpoints.vehicleModelFile, {
           params: { id },
+          signal: request.signal,
         });
+        if (stopped) return;
         const bytes = await response.arrayBuffer();
         if (stopped) return;
         phase = "viewer";
-        created = library.createCarViewer(
+        const next = library.createCarViewer(
           element,
           untrack(() => ({
             theme: readViewerTheme(element),
@@ -160,8 +199,9 @@
             touchMode: free ? "free" : "scroll",
           })),
         );
-        created.onPick((node) => onpick?.(node));
-        created.onContextLost(() => {
+        created = next;
+        next.onPick((node) => onpick?.(node));
+        next.onContextLost(() => {
           if (stopped) return;
           view = {
             kind: "problem",
@@ -169,9 +209,13 @@
             retry: true,
           };
         });
-        const loaded = await created.load(bytes);
+        next.onError((error) => {
+          if (stopped) return;
+          view = problemOf(error, "viewer", library);
+        });
+        const loaded = await next.load(bytes);
         if (stopped) return;
-        viewer = created;
+        viewer = next;
         view = { kind: "ready" };
         onready?.(loaded.nodes);
       } catch (err) {
@@ -185,6 +229,7 @@
 
     return () => {
       stopped = true;
+      request.abort();
       created?.dispose();
       if (viewer === created) viewer = null;
     };
@@ -220,7 +265,7 @@
     return () => document.removeEventListener("pointerdown", away, true);
   });
 
-  const showCanvas = $derived(view.kind !== "problem");
+  const showCanvas = $derived(view.kind !== "problem" && !suspended);
 </script>
 
 <div bind:this={container} class={cn("absolute inset-0", className)}>
@@ -240,7 +285,9 @@
     {/key}
   {/if}
 
-  {#if view.kind === "loading"}
+  {#if suspended}
+    {@render fallback?.()}
+  {:else if view.kind === "loading"}
     <div
       class="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6"
       role="status"
@@ -267,19 +314,29 @@
         />
         <p class="min-w-0 flex-1 wrap-anywhere">{view.message}</p>
       </div>
-      {#if view.retry}
-        <Button
-          variant="outline"
-          size="sm"
-          class="self-end"
-          onclick={() => {
-            attempt += 1;
-            view = { kind: "loading" };
-          }}
-        >
-          {m.common_retry()}
-        </Button>
-      {/if}
+      <div class="flex flex-wrap justify-end gap-2">
+        {#if onmanage}
+          <Button variant="outline" size="sm" onclick={onmanage}>
+            {m.garage_model_manage()}
+          </Button>
+        {/if}
+        {#if view.reload}
+          <Button variant="outline" size="sm" onclick={() => location.reload()}>
+            {m.garage_model_reload_page()}
+          </Button>
+        {:else if view.retry}
+          <Button
+            variant="outline"
+            size="sm"
+            onclick={() => {
+              attempt += 1;
+              view = { kind: "loading" };
+            }}
+          >
+            {m.common_retry()}
+          </Button>
+        {/if}
+      </div>
     </div>
   {:else if coarse && touchToggle}
     <Button

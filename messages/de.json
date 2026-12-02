@@ -4478,5 +4478,18 @@
   "garage_model_refusal_damaged": "Die Datei ist beschädigt oder unvollständig. Lade sie erneut herunter oder exportiere sie neu.",
   "garage_model_refusal_json_too_large": "Die Beschreibung des Modells in der Datei ist zu gross. Verringere die Zahl der Teile oder Materialien und exportiere es erneut.",
   "garage_model_refusal_external_data": "Texturen und Daten müssen in der Datei eingebettet sein, nicht als eigene Dateien. Exportiere das Modell als «glTF binary (.glb)» mit eingebetteten Texturen.",
-  "garage_model_refusal_extension": "Das Modell nutzt die Kompression «{extension}». Exportiere es ohne diese Kompression und lade es erneut hoch."
+  "garage_model_refusal_extension": "Das Modell nutzt die Kompression «{extension}». Exportiere es ohne diese Kompression und lade es erneut hoch.",
+  "garage_model_refusal_sparse": "Das Modell nutzt «sparse accessors», die hier nicht unterstützt werden. Exportiere es ohne sie (zum Beispiel ohne Morph-Targets) und lade es erneut hoch.",
+  "garage_model_refusal_geometry": "Die Geometrie in der Datei ist inkonsistent: Daten verweisen über das Ende der Datei hinaus oder haben eine unmögliche Grösse. Exportiere das Modell neu.",
+  "garage_model_refusal_image": "Eine Textur in der Datei ist kein lesbares PNG- oder JPEG-Bild. Exportiere das Modell mit PNG- oder JPEG-Texturen.",
+  "garage_model_refusal_image_large": "Eine Textur ist grösser als {side} × {side} Pixel, oder alle Texturen zusammen sind grösser als {megapixels} Megapixel. Verkleinere die Texturen und exportiere das Modell erneut.",
+  "garage_model_error_upload_refused": "Der Server oder ein Proxy davor nimmt so grosse Uploads nicht an. Wer hauswart betreibt, muss die Grenze erhöhen: BODY_SIZE_LIMIT oder die Upload-Grenze des Proxys.",
+  "garage_model_too_heavy": "Dieses Modell hat zu viele Dreiecke, um es anzuzeigen. Verringere die Detailstufe und lade es erneut hoch, oder lösche es.",
+  "garage_model_degenerate": "Die Grösse dieses Modells ist unbrauchbar (leer oder keine Zahl). Exportiere es neu oder lösche es.",
+  "garage_model_reload_page": "Seite neu laden",
+  "garage_model_unavailable": "Das 3D-Modell konnte nicht gelesen werden. Du kannst es trotzdem ersetzen oder löschen.",
+  "garage_model_parts_unavailable": "Die Zuordnung der Teile konnte nicht gelesen werden. Lade die Seite neu, um sie zu bearbeiten.",
+  "garage_model_discard_title": "Änderungen verwerfen?",
+  "garage_model_discard_description": "Die Zuordnung der Teile wurde nicht gespeichert. Wenn du das Fenster schliesst, geht sie verloren.",
+  "garage_model_discard_confirm": "Verwerfen"
 }

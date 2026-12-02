@@ -132,15 +132,27 @@ ships with the app**: the household uploads its own, so nothing about a make or 
   `createCarViewer(canvas, { theme, parts?, reducedMotion?, touchMode? }): CarViewer` with `load(bytes: ArrayBuffer): Promise<LoadedModel>`
   (`{ nodes, triangles, outlines }`), `setParts(parts)`, `setActive(part | null)`, `setTheme({ background: string | null, accent: string })`,
   `highlightNode(name | null)`, `onPick(cb): () => void` (the node's file name, `null` on the background), `onContextLost(cb): () => void`,
-  `setTouchMode("scroll" | "free")`, `resize()`, `dispose()`. Failures are `ViewerError` (`code` `no_webgl | parse_failed | no_meshes |
-superseded`, `isViewerError`). The maths and the matching that need no three are pure and table-tested next to it: `explode.ts` (where a
+  `setTouchMode("scroll" | "free")`, `resize()`, `dispose()`. Failures are `ViewerError` (`code` `no_webgl | parse_failed | no_meshes | too_heavy | degenerate |
+superseded`, `isViewerError`): `no_meshes` is a scene with nothing to draw (after the lights and cameras of the file are taken out, what hung
+  below one is kept in place with `attach()` and counted), `too_heavy` more than `MAX_TRIANGLES` (4,000,000) triangles or `MAX_VERTICES`
+  (4,000,000) vertices, instances counted (checked before the bounding box is computed or anything is drawn, because a few thousand nodes
+  that share one mesh can ask for billions), `degenerate` a box that is not finite or turned inside out (`assertUsableSize`, also inside
+  `fitDistance`; a model with no size at all gets `MIN_FIT_DISTANCE` instead of a NaN distance, and `explodeOffset` is zero and
+  `explodeDirection` up for a box or a node that is no number), `parse_failed` anything else, including an update of the shown model that throws
+  (`onError(cb)`: the viewer then stops drawing and puts the model's own materials back; the wrapper words it). `load` leaves nothing of a model
+  that failed in the scene. Right after the load `sanitizeScene` cuts everything a file wrote into `extras` away: `userData` of nodes, meshes,
+  materials and geometries is `{}` but for `name` on the nodes, so `Material.clone` (a JSON round trip of `userData`) cannot throw on a nest of
+  extras. `dispose()` runs every step on its own (`runAll`): one that throws is logged by the name of its error and does not keep the others, the
+  renderer and the release of its context from running; `dispose.ts` tests for a real `Texture` (`instanceof`), never `"isTexture" in`, because
+  `extras` land in `userData`. The maths and the matching that need no three are pure and table-tested next to it: `explode.ts` (where a
   part goes: wheels along the narrower horizontal axis to their side, accessories above the roof, everything else away from the centre,
   a node at the centre up), `model-parts.ts` (`guessParts`: whole-word matching on the node names in English and German, wheels vs
   "steering", `applyGuess` fills only unassigned nodes), `viewer/camera.ts`, `viewer/motion.ts`, `viewer/pick.ts` (tap or drag).
 - **How it draws.** Render on demand (a frame only while something moves or changes; none while the tab is hidden or the canvas is off the
   screen, `IntersectionObserver`), device pixel ratio capped at 2, `RoomEnvironment` through `PMREMGenerator` plus one key light, neutral tone
   mapping, a soft ground shadow. A mesh is matched to its part through the nearest assigned node above it (itself included) by the file's
-  name (`userData.name`; three.js changes `name`), so a node assigned to a part takes its whole subtree along. Ghosts and highlights are
+  name (`userData.name`, which `sanitizeScene` takes from the glTF JSON through `gltf.parser.associations` (object -> `{nodes: index}`) and
+  `parser.json.nodes[index].name`: three.js changes `name` and applies a node's `extras` after the name, so neither is the file's name), so a node assigned to a part takes its whole subtree along. Ghosts and highlights are
   material clones, so the file's own materials stay as they are; the outline (`EdgesGeometry`) is skipped for a mesh over 80,000
   triangles and every outline for a model over 600,000 (`HEAVY_TRIANGLES`). `dispose()` frees geometry, materials, textures, the
   environment and the renderer (`forceContextLoss`, skipped when the device has taken the context already). A lost context is reported
@@ -159,14 +171,20 @@ superseded`, `isViewerError`). The maths and the matching that need no three are
   error mapping are the app's), shows a skeleton with the file size while it loads, keeps the viewer in step with its props through
   effects, reads the theme from the CSS custom properties (`readViewerTheme`: accent from `--brand`, updated when `<html>` changes its
   class or style, so the dark switch applies at once) and shows the `fallback` (the photo) under an alert with a retry button for everything
-  that goes wrong: a failed request (`apiErrorMessage`), no WebGL, a file three.js cannot read, a model without meshes (no retry), a lost
-  context, a chunk that cannot be fetched. A new file (`model.sha256`) starts over, also out of a problem state. The canvas has
+  that goes wrong: a failed request (`apiErrorMessage`), no WebGL, a file three.js cannot read, a model without meshes, too heavy or degenerate
+  (no retry), a lost context, a failed update (`onError`), a chunk that cannot be fetched (a second failure of the import offers "Seite neu
+  laden" instead of another retry: a browser may remember the failed import). With `onmanage` (the stage passes it to people with `write`) every
+  problem also offers "3D-Modell verwalten", so a model the viewer cannot show can still be replaced or deleted. The effect checks that it was not
+  superseded after the chunk and after the download, and cancels the request through an `AbortController` (`api.call(..., { signal })`).
+  `suspended` removes the canvas (the viewer is disposed and its context released) and shows the fallback. A new file (`model.sha256`) starts over, also out of a problem state. The canvas has
   `role="img"` and a label.
 - **The model dialog** (`model-dialog.svelte`, opened from the stage, `write` scope; tabs "Datei" / "Teile zuordnen" once a model exists):
   - **Upload or replace**: `<input type="file" accept=".glb,model/gltf-binary">`; before sending, `precheckModel` (`model-errors.ts`) refuses a
     file over 25 MB or without the `glTF` magic. `PUT /assets/{id}/vehicle/model` with pending state; every refusal of the server is
-    worded from `details.code` (`refusalMessage`: 12 codes onto seven sentences; `unsupported_extension` names the extension and says
-    to export without it, `external_data` says textures and buffers must be embedded; a 413 without `details` counts as too large).
+    worded from `details.code` (`refusalMessage`: 16 codes onto 11 sentences; `unsupported_extension` names the extension and says
+    to export without it, `external_data` says textures and buffers must be embedded, `image_too_large` names the 8192 pixel and 64
+    megapixel caps; a 413 without `details` is not the 25 MB rule (that has a code) but the body limit of the server or a proxy, and is worded
+    like the import's: whoever runs hauswart has to raise it).
     A help section says what a usable file is (glTF binary, uncompressed, embedded, 25 MB) without naming a site or a brand.
   - **After an upload**: a notice says what happened to the assignment: kept (every name is in the new file), reset (the new file has
     other nodes), and `guessParts` runs when nothing is assigned; if it found something the dialog opens the assignment with the guess
@@ -177,10 +195,24 @@ superseded`, `isViewerError`). The maths and the matching that need no three are
     its row into view (the search is cleared and the list widened when it is not shown). Save sends the **whole map** (`PATCH`), pending
     and error state, a 400 on `parts` shown as the server wrote it (`partsSaveError`), and the page refreshes with
     `invalidateAfterOverlay` when the dialog closes after a change.
+  - **Unsaved changes**: every way out but "Zuordnung speichern" (Cancel, Close, Escape, a click outside, the back gesture) goes through
+    `leave()`; with a draft that differs from the saved map (`samePartMap`; the guess after an upload counts, it is unsaved) it opens a
+    `ConfirmDialog` "Änderungen verwerfen?" instead of closing. The back gesture has taken the dialog's history entry by then
+    (`page.state.overlay` is undefined), so the dialog gets a new one first (`closeOnBack` goes false and true again) and the question opens
+    on top of it, and Back closes the question only.
+  - **One WebGL context**: while the dialog shows its own view (`viewing`, bound by the page: open, parts step, a read model) the stage is
+    `suspended` and releases its context; it loads again when the dialog's view goes away. The dialog opens on the file step and loads its
+    view only when the person asks for the parts (or after an upload that guessed something), never on the model that just failed in the
+    stage; if that view fails it shows the same error.
+  - **A model that could not be read** (`loadVehicleModel` answers `{ model, failed }`: a failing `GET .../vehicle/model` other than a 404 or
+    a lost session does not fail the car page): the stage shows the photo, "Das 3D-Modell konnte nicht gelesen werden" with "Erneut
+    versuchen" (`refreshAll`) and the manage button; the dialog gets `summary` (the filename, size and date from the car's details) and
+    offers replace and delete, without the parts step.
   - **Delete** with a confirm dialog (`ConfirmDialog`). Both dialogs give up their history entry while a request runs, so the back
     gesture closes the confirm first, then the dialog.
-- **Tests** (`bun run test`): `explode`, `model-parts`, `model-errors`, `viewer-theme`, `viewer/camera|motion|pick` and `pwa/skip` are pure
-  tables; the loader, the renderer and the Svelte files are not unit-tested (three is not mocked): they are checked in a browser against a
+- **Tests** (`bun run test`): `explode`, `model-parts`, `model-errors`, `viewer-theme`, `viewer/camera|motion|pick|dispose` and `pwa/skip` are pure
+  tables; `viewer/load-model.test.ts` runs the real `GLTFLoader` in node on glb files built in code (no WebGL needed) for names, `extras`,
+  the budget and the lights; the renderer and the Svelte files are not unit-tested (three is not mocked): they are checked in a browser against a
   throwaway model built in code (a car of boxes and cylinders; `lib/testing/fixtures/glb.ts` builds containers), never one that is committed.
 
 ## The list
@@ -195,7 +227,7 @@ superseded`, `isViewerError`). The maths and the matching that need no three are
 ## Not built
 
 - Keyboard orbit of the 3D view (the canvas takes pointer input only; the part menu and the dialog are the keyboard's way to the same parts),
-  a guard against closing the model dialog with unsaved part changes (the "Nicht gespeichert" hint says so), moving the camera to the picked
+  moving the camera to the picked
   part, and a model per part of the car that is not one of the five (`wheels`, `engine`, `energy`, `body`, `accessories`).
 - A page of its own for an accessory, or a count of them on the car's card in the list: an accessory is a device and
   keeps `/assets/<id>`; the Garage only lists it under its car. The inventory lists accessories too (the car's name is
@@ -206,6 +238,7 @@ superseded`, `isViewerError`). The maths and the matching that need no three are
 
 - **Entry and screens** (`mobile/`, `feature/garage`, Android `ui/garage/`, iOS `Features/Garage/`): "Garage" (`nav_garage`) is in the More list's Home group after the inventory. The list (`GarageListStore`: cars with plate, odometer, mounted tires, next task from `vehicleStats`, fetched in parallel so one failure only marks that row; archived switch; "add vehicle") opens the car (`GarageCarStore`: header with name, plate, odometer and "record reading", the part menu with a status line each, then appointments, the car's tasks with "Termine einrichten", open notes, the latest 5 bills, the statistics entry). The status lines come from `GarageStatus.kt` (same rules as `status.ts`, dates in the app's short form).
 - **Parts reuse the existing screens**: Tires = the tire sets screen, Energy = the fuel log (both vehicle screens), Service = odometer history link, service log and notes, Papers = vehicle details card with its edit form, the car's insurance policies (rows open the policy), care hints, contacts, parts, files, document links and comments, Accessories = the accessories screen. Overview is the car screen itself. On iOS the shared `List` sections (appointments, files, document links, comments) are one row away on their own small screens, as on the asset screen.
-- **Vehicles left the inventory** (`INVENTORY_KINDS` without `vehicle`, no "new vehicle" there); **the asset route forwards a vehicle** to the car screen, decided once per platform in the asset detail screen. App links: `/garage`, `/garage/<id>` and `?part=tires|service|energy|papers|accessories` (`AppLink.kt`); `/assets/<id>` of a vehicle forwards.
+- **Vehicles left the inventory** (`INVENTORY_KINDS` without `vehicle`, no "new vehicle" there); **the asset route forwards a vehicle** to the car screen, decided once per platform in the asset detail screen (the detail store of a vehicle skips the tasks and stops reloading: the car screen loads for itself). App links: `/garage`, `/garage/<id>` and `?part=tires|service|energy|papers|accessories` (`AppLink.kt`); `/assets/<id>` of a vehicle forwards, and `/assets/<id>?part=...` carries the part (`AppLink.part`) so the forward opens that part's screen (a device ignores it). A car whose asset stops being a vehicle (`GarageCarState.notVehicle`: car, parts, tasks and bills cleared) hands over to the asset's own page: Android replaces the route, iOS swaps the view. After creating a vehicle the app opens its car screen (Android through the asset route, iOS through the sheet's `onSaved`).
 - **Accessories**: list with the archived switch (rows open the asset), "add accessory" (asset form with the car preselected, returns to the list), "link existing" (searchable picker, shows the car of an asset that belongs to another one, choosing moves it) and "unlink" with undo. The asset form has the "belongs to vehicle" picker for every kind but vehicle (shown when the household has a car or the asset is linked; an older server's assets read as "no car"); the asset detail of an accessory has a row "Zubehör für «car»" that opens the car's accessories. The inventory row subtitle names the car.
-- **Not in the apps**: the 3D view (the car header is its place), "show all bills" (the costs list has no asset filter), the car's photo, a setup dialog after creating a vehicle (the list shows it).
+- **Reads degrade, they do not fail the screen**: the car's asset and vehicle details are required; every other read of the car screen (tasks, appointments, tire sets, fuel log, statistics, policies, open notes, accessories, bills) may fail on its own: its part row says "not available" (`m_garage_part_unavailable`), its list is empty, and `GarageCarState.error` carries code `partial`. A failed reload keeps the data shown and every screen shows `error` above it. Each store keeps its load `Job` and cancels the previous one, so the last started load wins. Accessories are the assets whose `parentAssetId` is the car, picked out on the client as well (a server from before the field ignores the filter and answers every asset, so the list is empty there); a link or a form save whose answer lacks the requested `parentAssetId` is reported (`m_garage_accessories_unsupported`) instead of done. A new accessory's form starts with its car whatever the list of cars says (an archived car is marked, an unknown one named neutrally); an edit sends the link only when it differs from what the form started with.
+- **Not in the apps**: the 3D view (the car header is its place), "show all bills" (the costs list has no asset filter), the car's photo, a setup dialog after creating a vehicle (the car screen has "Termine einrichten").

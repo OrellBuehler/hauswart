@@ -79,7 +79,7 @@ export async function settleBackgroundWork(): Promise<void> {
  * Whether anything still uses a stored file: an attachment row or the 3D model of a vehicle (the only other thing that
  * keeps a file; a new owner of stored files is added here, or the orphan sweep deletes what it holds).
  */
-function isShaReferenced(db: Db["db"], sha256: string): boolean {
+export function isShaReferenced(db: Db["db"], sha256: string): boolean {
   return (
     db
       .select({ id: attachments.id })

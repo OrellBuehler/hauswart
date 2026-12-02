@@ -129,3 +129,65 @@ export function sampleGlb(
 ): Uint8Array {
   return glbBytes(sampleModelJson(names), sampleModelBin());
 }
+
+/** The first bytes of a PNG: signature and an IHDR chunk with the size (no pixel data, a header is all a check reads). */
+export function pngHeader(width: number, height: number): Uint8Array {
+  const out = new Uint8Array(33);
+  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 0);
+  const view = new DataView(out.buffer);
+  view.setUint32(8, 13);
+  out.set([0x49, 0x48, 0x44, 0x52], 12);
+  view.setUint32(16, width);
+  view.setUint32(20, height);
+  out.set([8, 6, 0, 0, 0], 24);
+  return out;
+}
+
+/** The first bytes of a JPEG: SOI, one APP0 segment and a baseline frame header (SOF0) with the size. */
+export function jpegHeader(width: number, height: number): Uint8Array {
+  const out = new Uint8Array(2 + 18 + 19);
+  const view = new DataView(out.buffer);
+  out.set([0xff, 0xd8, 0xff, 0xe0], 0);
+  view.setUint16(4, 16);
+  out.set([0x4a, 0x46, 0x49, 0x46, 0], 6);
+  out.set([0xff, 0xc0], 20);
+  view.setUint16(22, 17);
+  out[24] = 8;
+  view.setUint16(25, height);
+  view.setUint16(27, width);
+  out[29] = 3;
+  return out;
+}
+
+/**
+ * The sample model with one embedded image per entry of `images` (each on a buffer view of its own after the
+ * triangle, four byte aligned), for the check of images and for a model with textures.
+ */
+export function sampleGlbWithImages(
+  images: readonly Uint8Array[],
+  names: readonly (string | undefined)[] = SAMPLE_NODE_NAMES,
+): Uint8Array {
+  const json = sampleModelJson(names);
+  const triangle = sampleModelBin();
+  const views = json.bufferViews as Record<string, unknown>[];
+  const parts: Uint8Array[] = [triangle];
+  let offset = triangle.byteLength;
+  for (const image of images) {
+    const padded = pad(image, 0);
+    views.push({ buffer: 0, byteOffset: offset, byteLength: image.byteLength });
+    parts.push(padded);
+    offset += padded.byteLength;
+  }
+  json.buffers = [{ byteLength: offset }];
+  json.images = images.map((_, i) => ({
+    bufferView: i + 1,
+    mimeType: "image/png",
+  }));
+  const bin = new Uint8Array(offset);
+  let at = 0;
+  for (const part of parts) {
+    bin.set(part, at);
+    at += part.byteLength;
+  }
+  return glbBytes(json, bin);
+}

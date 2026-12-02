@@ -260,6 +260,18 @@ describe("PDF endpoints", () => {
     ).rejects.toMatchObject({ code: "forbidden", status: 403 });
   });
 
+  it("hands a signal to fetch, so a call can be cancelled, and sends none otherwise", async () => {
+    const controller = new AbortController();
+    const { fetch, calls } = fakeFetch(
+      () => new Response(new Uint8Array(2), { status: 200 }),
+    );
+    const client = createApiClient(fetch);
+    await client.call(endpoints.defectsExport, { signal: controller.signal });
+    await client.call(endpoints.defectsExport);
+    expect(calls[0]!.init.signal).toBe(controller.signal);
+    expect(calls[1]!.init.signal).toBeUndefined();
+  });
+
   it("builds the url for a plain download link", () => {
     expect(
       endpointUrl(endpoints.defectsExport, { query: { roomId: "r 1" } }),

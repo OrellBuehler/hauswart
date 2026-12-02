@@ -5,6 +5,8 @@ import type {
 import { isApiError } from "#lib/api/errors.ts";
 import {
   MAX_MODEL_BYTES,
+  MAX_MODEL_IMAGE_PIXELS,
+  MAX_MODEL_IMAGE_SIDE,
   vehicleModelRefusalDetailsSchema,
   type VehicleModelRefusalDetails,
 } from "#lib/api/schemas/vehicle-models.ts";
@@ -41,6 +43,17 @@ export function refusalMessage(
       return m.garage_model_refusal_json_too_large();
     case "external_data":
       return m.garage_model_refusal_external_data();
+    case "sparse_accessor":
+      return m.garage_model_refusal_sparse();
+    case "invalid_accessor":
+      return m.garage_model_refusal_geometry();
+    case "invalid_image":
+      return m.garage_model_refusal_image();
+    case "image_too_large":
+      return m.garage_model_refusal_image_large({
+        side: MAX_MODEL_IMAGE_SIDE,
+        megapixels: MAX_MODEL_IMAGE_PIXELS / (1024 * 1024),
+      });
     case "unsupported_extension":
       return m.garage_model_refusal_extension({
         extension: extension ?? "?",
@@ -49,14 +62,15 @@ export function refusalMessage(
 }
 
 /**
- * What a failed upload says. A refusal of the file is worded by its code; a 413 without one is the request limit,
- * which also means too large; anything else is the generic message of the error.
+ * What a failed upload says. A refusal of the file is worded by its code; a 413 without one is not the 25 MB rule
+ * (that one has a code) but the body limit of the server or of a proxy in front of it; anything else is the generic
+ * message of the error.
  */
 export function modelUploadError(err: unknown): string {
   const refusal = modelRefusal(err);
   if (refusal) return refusalMessage(refusal.code, refusal.extension);
   if (isApiError(err) && err.status === 413) {
-    return m.garage_model_refusal_too_large();
+    return m.garage_model_error_upload_refused();
   }
   return apiErrorMessage(err);
 }

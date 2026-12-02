@@ -13,8 +13,8 @@ export function cutName(name: string): string {
 
 /**
  * The name a node has in the file. three.js sanitizes `name` (spaces become underscores, `.:/[]` are dropped, a
- * second node of the same name gets a suffix) and keeps the original in `userData.name`. null for a node without
- * a name or without text in it.
+ * second node of the same name gets a suffix); `sanitizeScene` (`load-model.ts`) puts the node's name from the glTF
+ * JSON in `userData.name`, the only thing left in `userData`. null for a node without a name or without text in it.
  */
 export function nodeName(object: Object3D): string | null {
   const name: unknown = object.userData?.name;

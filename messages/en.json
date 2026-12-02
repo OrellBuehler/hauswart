@@ -4478,5 +4478,18 @@
   "garage_model_refusal_damaged": "The file is damaged or incomplete. Download it or export it again.",
   "garage_model_refusal_json_too_large": "The description of the model in the file is too large. Reduce the number of parts or materials and export it again.",
   "garage_model_refusal_external_data": "Textures and buffers have to be embedded in the file, not stored as separate files. Export the model as «glTF binary (.glb)» with embedded textures.",
-  "garage_model_refusal_extension": "The model uses the compression «{extension}». Export it without that compression and upload it again."
+  "garage_model_refusal_extension": "The model uses the compression «{extension}». Export it without that compression and upload it again.",
+  "garage_model_refusal_sparse": "The model uses sparse accessors, which are not supported. Export it without them (for example without morph targets) and upload it again.",
+  "garage_model_refusal_geometry": "The geometry in the file is inconsistent: data points past the end of the file or has an impossible size. Export the model again.",
+  "garage_model_refusal_image": "A texture in the file is not a readable PNG or JPEG image. Export the model with PNG or JPEG textures.",
+  "garage_model_refusal_image_large": "A texture is larger than {side} × {side} pixels, or all textures together are larger than {megapixels} megapixels. Make the textures smaller and export the model again.",
+  "garage_model_error_upload_refused": "The server, or a proxy in front of it, does not accept uploads this large. Whoever runs hauswart has to raise the limit: BODY_SIZE_LIMIT, or the proxy's upload limit.",
+  "garage_model_too_heavy": "This model has too many triangles to show. Reduce its level of detail and upload it again, or delete it.",
+  "garage_model_degenerate": "The size of this model is not usable (empty, or not a number). Export it again or delete it.",
+  "garage_model_reload_page": "Reload the page",
+  "garage_model_unavailable": "The 3D model could not be read. You can still replace or delete it.",
+  "garage_model_parts_unavailable": "The assignment of the parts could not be read. Reload the page to edit it.",
+  "garage_model_discard_title": "Discard changes?",
+  "garage_model_discard_description": "The assignment of the parts has not been saved. If you close the window it is lost.",
+  "garage_model_discard_confirm": "Discard"
 }

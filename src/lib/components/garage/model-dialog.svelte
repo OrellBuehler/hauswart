@@ -4,13 +4,16 @@
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
   import UploadIcon from "@lucide/svelte/icons/upload";
+  import { tick } from "svelte";
   import { toast } from "svelte-sonner";
+  import { page } from "$app/state";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import {
     emptyVehicleModelParts,
     type VehicleModel,
     type VehicleModelParts,
+    type VehicleModelSummary,
   } from "#lib/api/schemas/vehicle-models.ts";
   import { formatBytes } from "#lib/attachments/files.ts";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
@@ -45,6 +48,8 @@
     assetId,
     name,
     model,
+    summary = null,
+    viewing = $bindable(false),
     onchanged,
   }: {
     open?: boolean;
@@ -53,6 +58,13 @@
     name: string;
     /** The model the page has, null for none. */
     model: VehicleModel | null;
+    /**
+     * What the car's details say of its model, for a model the page could not read: the file can still be replaced or
+     * deleted, only its parts cannot be assigned until it is read again.
+     */
+    summary?: VehicleModelSummary | null;
+    /** True while the dialog shows its own view of the model, so the page lets go of its own (one WebGL context). */
+    viewing?: boolean;
     /** Something changed on the server: the page reloads what it shows. */
     onchanged: () => void | Promise<void>;
   } = $props();
@@ -67,12 +79,22 @@
   let notice = $state<string | undefined>();
   let changed = $state(false);
   let deleteOpen = $state(false);
+  let discardOpen = $state(false);
+  let rehoming = $state(false);
   let input = $state<HTMLInputElement>();
   let wasOpen = false;
+  /** The file of the model as far as the dialog knows it (`current` once read, else what the details say). */
+  let held = $state.raw<Pick<
+    VehicleModelSummary,
+    "filename" | "size" | "updatedAt"
+  > | null>(null);
 
   const dirty = $derived(
     current !== null && !samePartMap(draft, current.parts),
   );
+  $effect(() => {
+    viewing = open && step === "parts" && current !== null;
+  });
 
   // Every time it opens it starts from what the page has.
   $effect(() => {
@@ -80,6 +102,7 @@
       if (wasOpen) return;
       wasOpen = true;
       current = model;
+      held = model ?? summary;
       draft = sanitizeParts(model?.parts, model?.nodes ?? []);
       step = "file";
       error = undefined;
@@ -121,6 +144,7 @@
         body: { file },
       });
       current = result;
+      held = result;
       changed = true;
       if (assignedCount(result.parts) > 0) {
         draft = sanitizeParts(result.parts, result.nodes);
@@ -169,25 +193,58 @@
   }
 
   async function remove() {
-    if (!current) return;
-    const { filename } = current;
+    if (!held) return;
+    const { filename } = held;
     await api.call(endpoints.vehicleModelDelete, { params: { id: assetId } });
     toast.success(m.garage_model_deleted_toast({ filename }));
     current = null;
+    held = null;
     changed = true;
+    open = false;
+  }
+
+  /**
+   * Every way out of the dialog but "Save" (Cancel, Close, Escape, a click outside, the back gesture) comes here:
+   * with changes to the assignment that are not saved, the person is asked first. The back gesture has already taken
+   * the dialog's history entry when this runs, so the dialog gets a new one before the question opens on top of it.
+   */
+  async function leave() {
+    if (pending) return;
+    if (!dirty) {
+      open = false;
+      return;
+    }
+    if (discardOpen) return;
+    if (page.state.overlay === undefined) {
+      rehoming = true;
+      await tick();
+      rehoming = false;
+      await tick();
+    }
+    discardOpen = true;
+  }
+
+  async function discard() {
+    draft = sanitizeParts(current?.parts, current?.nodes ?? []);
     open = false;
   }
 </script>
 
 <Dialog.Root
-  bind:open={() => open, (value) => (open = pending ? true : value)}
-  closeOnBack={!pending}
+  bind:open={
+    () => open,
+    (value) => {
+      if (value) open = true;
+      else void leave();
+    }
+  }
+  closeOnBack={!pending && !rehoming}
 >
   <Dialog.Content class="flex flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
     <Dialog.Header class="border-b p-4 pe-12 sm:px-6 sm:py-5 sm:pe-12">
       <Dialog.Title>{m.garage_model_dialog_title()}</Dialog.Title>
       <Dialog.Description>
-        {current
+        {held
           ? m.garage_model_dialog_description_has()
           : m.garage_model_dialog_description_none()}
       </Dialog.Description>
@@ -237,7 +294,7 @@
           <h3 id="model-file-title" class="text-sm font-semibold">
             {m.garage_model_file_title()}
           </h3>
-          {#if current}
+          {#if held}
             <div
               class="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border p-3"
             >
@@ -249,18 +306,22 @@
               </span>
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-medium wrap-anywhere">
-                  {current.filename}
+                  {held.filename}
                 </p>
                 <p class="text-muted-foreground text-xs tabular-nums">
-                  {formatBytes(current.size)} · {m.garage_model_updated({
-                    date: formatDateTime(current.updatedAt),
+                  {formatBytes(held.size)} · {m.garage_model_updated({
+                    date: formatDateTime(held.updatedAt),
                   })}
                 </p>
                 <p class="text-muted-foreground text-xs">
-                  {m.garage_model_nodes_assigned({
-                    assigned: assignedCount(current.parts),
-                    total: current.nodes.length,
-                  })}
+                  {#if current}
+                    {m.garage_model_nodes_assigned({
+                      assigned: assignedCount(current.parts),
+                      total: current.nodes.length,
+                    })}
+                  {:else}
+                    {m.garage_model_parts_unavailable()}
+                  {/if}
                 </p>
               </div>
             </div>
@@ -291,7 +352,7 @@
                   class="animate-spin"
                 />{m.garage_model_uploading()}
               {:else}
-                <UploadIcon />{current
+                <UploadIcon />{held
                   ? m.garage_model_replace()
                   : m.garage_model_choose()}
               {/if}
@@ -339,7 +400,7 @@
             variant="outline"
             size="lg"
             disabled={pending !== null}
-            onclick={() => (open = false)}
+            onclick={leave}
           >
             {m.common_cancel()}
           </Button>
@@ -355,7 +416,7 @@
             {/if}
           </Button>
         {:else}
-          {#if current}
+          {#if held}
             <Button
               variant="outline"
               size="lg"
@@ -370,7 +431,7 @@
             variant="outline"
             size="lg"
             disabled={pending !== null}
-            onclick={() => (open = false)}
+            onclick={leave}
           >
             {m.common_close()}
           </Button>
@@ -387,10 +448,20 @@
   bind:open={deleteOpen}
   title={m.garage_model_delete_title()}
   description={m.garage_model_delete_description({
-    filename: current?.filename ?? "",
+    filename: held?.filename ?? "",
   })}
   confirmLabel={m.common_delete()}
   pendingLabel={m.common_deleting()}
   destructive
   onconfirm={remove}
+/>
+
+<ConfirmDialog
+  bind:open={discardOpen}
+  title={m.garage_model_discard_title()}
+  description={m.garage_model_discard_description()}
+  confirmLabel={m.garage_model_discard_confirm()}
+  pendingLabel={m.garage_model_discard_confirm()}
+  destructive
+  onconfirm={discard}
 />

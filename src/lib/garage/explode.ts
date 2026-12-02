@@ -37,10 +37,14 @@ const ROOFLINE_FRACTION = 0.25;
 
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const length = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
+const isFinite3 = (v: Vec3) => v.every((n) => Number.isFinite(n));
 
+/** The unit vector of `v`; up for the zero vector and for one that is not a finite number. */
 function unit(v: Vec3): Vec3 {
   const len = length(v);
-  return len === 0 ? UP : [v[0] / len, v[1] / len, v[2] / len];
+  return len === 0 || !Number.isFinite(len)
+    ? UP
+    : [v[0] / len, v[1] / len, v[2] / len];
 }
 
 /**
@@ -65,6 +69,8 @@ export function largestExtent(size: Vec3): number {
 export function explodeDirection(model: ExplodeModel, node: ExplodeNode): Vec3 {
   const extent = largestExtent(model.size);
   const away = sub(node.centre, model.centre);
+  // a box that is no number or has no extent, or a node that is nowhere: there is no "away", the way is up
+  if (!Number.isFinite(extent) || extent <= 0 || !isFinite3(away)) return UP;
 
   if (node.part === "wheels") {
     const axis = lateralAxis(model.size);
@@ -94,7 +100,10 @@ export function explodeDirection(model: ExplodeModel, node: ExplodeNode): Vec3 {
 
 /** How far a node moves from where it is at rest, in the model's space. */
 export function explodeOffset(model: ExplodeModel, node: ExplodeNode): Vec3 {
-  const reach = largestExtent(model.size) * EXPLODE_FRACTION;
+  const extent = largestExtent(model.size);
+  // nothing moves by a size that is not a finite, positive number
+  const reach =
+    Number.isFinite(extent) && extent > 0 ? extent * EXPLODE_FRACTION : 0;
   const direction = explodeDirection(model, node);
   return [direction[0] * reach, direction[1] * reach, direction[2] * reach];
 }

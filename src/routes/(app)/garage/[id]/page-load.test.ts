@@ -195,16 +195,40 @@ describe("loading a car of the Garage", () => {
     expect(data.vehicle.model).toEqual(model);
   });
 
-  it("takes a model that is gone by then as none, and fails on any other error", async () => {
+  it("takes a model that is gone by then as none, and a failing read as a model that could not be loaded", async () => {
     state.summary = { filename: "car.glb", size: 10, updatedAt: "x" };
     state.model = new ApiError("not_found", "Not found", { status: 404 });
     const first = pageEvent("http://localhost/garage/car-1");
-    const data = (await load(first.event)) as { vehicle: { model: unknown } };
+    const data = (await load(first.event)) as {
+      vehicle: { model: unknown; modelFailed: boolean };
+    };
     expect(data.vehicle.model).toBeNull();
+    expect(data.vehicle.modelFailed).toBe(false);
 
-    state.model = new ApiError("internal", "Boom", { status: 500 });
-    const second = pageEvent("http://localhost/garage/car-1");
-    await expect(load(second.event)).rejects.toMatchObject({ status: 500 });
+    // the page still loads: only the stage says the model is not there, and offers to try again
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    for (const failure of [
+      new ApiError("internal", "Boom", { status: 500 }),
+      new ApiError("rate_limited", "Slow down", { status: 429 }),
+      new TypeError("Failed to fetch"),
+    ]) {
+      state.model = failure;
+      const again = pageEvent("http://localhost/garage/car-1");
+      const result = (await load(again.event)) as {
+        vehicle: { model: unknown; modelFailed: boolean };
+        asset: { id: string };
+      };
+      expect(result.asset.id).toBe("car-1");
+      expect(result.vehicle.model).toBeNull();
+      expect(result.vehicle.modelFailed).toBe(true);
+    }
+  });
+
+  it("still sends a person with an expired session to sign in when the model read is the one that says so", async () => {
+    state.summary = { filename: "car.glb", size: 10, updatedAt: "x" };
+    state.model = new ApiError("unauthenticated", "Sign in", { status: 401 });
+    const { event } = pageEvent("http://localhost/garage/car-1");
+    await expect(load(event)).rejects.toMatchObject({ status: 303 });
   });
 
   it("has no page for an asset of another kind", async () => {
