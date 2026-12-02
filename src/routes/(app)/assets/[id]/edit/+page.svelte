@@ -4,10 +4,18 @@
   import AssetForm from "#lib/components/assets/asset-form.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { garageHref } from "#lib/garage/links.ts";
   import { m } from "#lib/paraglide/messages.js";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
+
+  /** A vehicle's page is in the Garage. */
+  const backHref = $derived(
+    data.asset.kind === "vehicle"
+      ? garageHref(data.asset.id)
+      : resolve(`assets/${data.asset.id}`),
+  );
 </script>
 
 <svelte:head>
@@ -18,7 +26,7 @@
 <div class="flex flex-col gap-6">
   <div class="flex flex-col gap-4">
     <Button
-      href={resolve(`assets/${data.asset.id}`)}
+      href={backHref}
       variant="ghost"
       size="sm"
       class="text-muted-foreground -ms-2 w-fit max-w-full max-md:hidden"

@@ -7,7 +7,7 @@
   import { Separator } from "#lib/components/ui/separator/index.js";
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
   import AppNav from "#lib/components/app/app-nav.svelte";
-  import { backTarget } from "#lib/components/app/back-target.ts";
+  import { backTarget, isNewVehicle } from "#lib/components/app/back-target.ts";
   import BottomNav from "#lib/components/app/bottom-nav.svelte";
   import Logo from "#lib/components/app/logo.svelte";
   import NavProgress from "#lib/components/app/nav-progress.svelte";
@@ -39,8 +39,11 @@
     }),
   );
   const pathname = $derived(page.url.pathname);
-  const headerTitle = $derived(headerTitleFor(pathname));
-  const back = $derived(backTarget(pathname));
+  const search = $derived(page.url.search);
+  const headerTitle = $derived(
+    isNewVehicle(pathname, search) ? m.nav_garage() : headerTitleFor(pathname),
+  );
+  const back = $derived(backTarget(pathname, search));
   const bottomNav = $derived(showsBottomNav(pathname));
   const bottomItems = $derived(
     data.user.role === "admin"

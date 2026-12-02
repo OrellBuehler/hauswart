@@ -1,6 +1,6 @@
 <script lang="ts">
   import ClipboardListIcon from "@lucide/svelte/icons/clipboard-list";
-  import { resolve } from "$app/paths";
+  import { assetNotesHref } from "#lib/garage/links.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { cn } from "#lib/utils.ts";
 
@@ -17,13 +17,10 @@
     class?: string;
   } = $props();
 
-  const href = $derived(
-    `${resolve(`assets/${encodeURIComponent(assetId)}`)}#notes`,
-  );
+  const href = $derived(assetNotesHref(assetId));
 </script>
 
 {#if count > 0}
-  <!-- eslint-disable svelte/no-navigation-without-resolve -- the path is resolved above, only the fragment is appended -->
   <a
     {href}
     class={cn(
@@ -35,5 +32,4 @@
     <ClipboardListIcon class="size-3.5" aria-hidden="true" />
     {m.asset_notes_open_count({ count })}
   </a>
-  <!-- eslint-enable svelte/no-navigation-without-resolve -->
 {/if}

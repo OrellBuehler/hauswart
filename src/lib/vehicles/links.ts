@@ -1,5 +1,5 @@
 import { resolve } from "$app/paths";
-import { assetHref } from "#lib/links.ts";
+import { garageHref } from "#lib/garage/links.ts";
 import { vehicleCostsQuery } from "./cost-card";
 
 export function vehicleCostsHref(assetId: string, year: number): string {
@@ -10,7 +10,7 @@ export function newVehicleCostHref(assetId: string): string {
   return `${resolve("costs/new")}?${new URLSearchParams({ asset: assetId })}`;
 }
 
-/** The fuel log card on a vehicle's page. */
-export function fuelLogHref(assetId: string): string {
-  return `${assetHref(assetId)}#fuel-log`;
+/** The fuel log card on a vehicle's page: the energy panel of the Garage. */
+export function fuelLogHref(assetId: string) {
+  return garageHref(assetId, "energy", "fuel-log");
 }

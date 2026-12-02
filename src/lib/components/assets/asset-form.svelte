@@ -30,6 +30,7 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { bookChoices, defaultBook } from "#lib/costs/books.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
+  import { garageHref, garageListHref } from "#lib/garage/links.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
   import { cn } from "#lib/utils.ts";
@@ -137,12 +138,17 @@
     label: kindLabels[value](),
   }));
 
+  /** A vehicle belongs to the Garage, whether it is new or saved already. */
   const backHref = $derived(
     asset
-      ? resolve(`assets/${asset.id}`)
+      ? asset.kind === "vehicle"
+        ? garageHref(asset.id)
+        : resolve(`assets/${asset.id}`)
       : isPlant
         ? resolve("plants")
-        : resolve("inventory"),
+        : isVehicle
+          ? garageListHref()
+          : resolve("inventory"),
   );
 
   const optionalDate = (value: string) => (value === "" ? null : value);
@@ -266,8 +272,9 @@
       );
       if (isVehicle && !editing) {
         // a new vehicle: its page opens the dialog for its recurring tasks
-        // eslint-disable-next-line svelte/no-navigation-without-resolve -- the path is resolved, only the query is appended
         await goto(vehicleSetupHref(saved.id));
+      } else if (saved.kind === "vehicle") {
+        await goto(garageHref(saved.id));
       } else {
         await goto(resolve(`assets/${saved.id}`));
       }

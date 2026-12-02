@@ -23,10 +23,5 @@ export const kindLabels: Record<AssetKind, () => string> = {
   other: () => m.asset_kind_other(),
 };
 
-/** Kinds that belong in the inventory; plants have their own page. */
-export const INVENTORY_KINDS = [
-  "device",
-  "fixture",
-  "vehicle",
-  "other",
-] as const;
+/** Kinds that belong in the inventory; plants have their own page, vehicles live in the Garage. */
+export const INVENTORY_KINDS = ["device", "fixture", "other"] as const;
