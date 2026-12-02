@@ -27,6 +27,15 @@ const STYLE =
 const sha = (text: string) =>
   `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
 
+/**
+ * What may not appear as text inside an inline script: "</script" (HTML ends the element at an end tag whatever its case)
+ * and "<!--" (it starts a comment that swallows the script). Both occur only inside string, template or regex literals of a
+ * minified bundle, where `<\/` and `<\!` mean what `</` and `<!` do.
+ */
+export function escapeInlineScript(code: string): string {
+  return code.replace(/<\/(script)/gi, "<\\/$1").replaceAll("<!--", "<\\!--");
+}
+
 export async function buildViewerHtml(): Promise<string> {
   const result = await Bun.build({
     entrypoints: [join(here, "page.ts")],
@@ -40,10 +49,7 @@ export async function buildViewerHtml(): Promise<string> {
       `the viewer bundle failed: ${result.logs.map(String).join("\n")}`,
     );
   }
-  // a script element ends at "</script" and "<!--" starts a comment in it: neither may appear as text
-  const script = (await result.outputs[0]!.text())
-    .replaceAll("</script", "<\\/script")
-    .replaceAll("<!--", "<\\!--");
+  const script = escapeInlineScript(await result.outputs[0]!.text());
   const csp = [
     "default-src 'none'",
     `script-src ${sha(script)}`,

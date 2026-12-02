@@ -138,25 +138,39 @@ The car screen shows the web app's 3D viewer (the framework-free core of `src/li
 the **only web view with JavaScript** (`DocWebView` keeps it off); everything below exists to keep that page harmless.
 
 - **The page** is one self-contained HTML file with the script and style inline, minified, no external request:
-  `mobile/viewer/` (`page.ts` the page script, `bridge.ts` the protocol over the viewer core, `template.html`, `build.ts`). **Regenerate
+  `mobile/viewer/` (`page.ts` the page script, `bridge.ts` the protocol over the viewer core, `lockdown.ts`, `template.html`, `build.ts`). **Regenerate
   it with `bun run mobile:viewer`** whenever the core or `mobile/viewer/` changes. It is committed twice, byte for byte, because
   each app ships it as its own resource: `androidApp/src/androidMain/assets/car-viewer.html` and
   `iosApp/Hauswart/Resources/car-viewer.html`. `mobile/viewer/viewer-bundle.test.ts` (in `bun run test`, so in the server CI, which has
   bun; the mobile workflows need no bun) fails when either copy differs from a fresh build or the policy's hashes do not match the file.
-  The output is byte-stable (build twice, any directory) as long as the bun version is the one in `.bun-version`.
+  The output is byte-stable (build twice, any directory) as long as the bun version is the one in `.bun-version`. The staleness test
+  builds with `Bun.build`, so it needs bun's runtime: `bun run test` (`bun --bun vitest`) has it, plain `vitest` under Node does not
+  (`build.test.ts` and `lockdown.test.ts` run under both). `build.ts` escapes `</script` in any case and `<!--` inside the inlined bundle.
 - **The policy** (a meta tag): `default-src 'none'`, the script and the style allowed by sha256 only, `img-src blob:` (embedded
   textures are decoded through blob URLs), `connect-src` only the page's own origin (`https://viewer.hauswart.invalid` on Android,
   the scheme `hauswart-viewer:` on iOS), no `unsafe-inline`, no `unsafe-eval`. The host does not resolve: the app answers every request
-  of the page itself.
+  of the page itself. The policy does not cover WebRTC, beacons, workers, camera and microphone or windows, so the first thing the page
+  script does (`lockdown.ts`, before the viewer exists) is to define `RTCPeerConnection`, `webkitRTCPeerConnection`, `RTCDataChannel`,
+  `WebSocket`, `EventSource`, `Worker`, `SharedWorker`, `open` and `navigator.mediaDevices|sendBeacon|serviceWorker` as undefined,
+  non-writable and non-configurable (defence in depth: the page's only script is hash-pinned; a name that is absent or cannot be redefined is skipped).
 - **How the page and the model get there.** Android: `WebViewClient.shouldInterceptRequest` answers `https://viewer.hauswart.invalid`:
   `/car-viewer.html` from the assets, `/model.glb` from the cache file, 404 with an empty body for anything else (other hosts, other
   methods). iOS: a `WKURLSchemeHandler` for the scheme `hauswart-viewer` (page and model on the same scheme and host, so the fetch is
   same-origin) answers the same two paths. The page `fetch`es `/model.glb?v=<sha256>`; **the device token never enters the web view**
   and the bytes are not passed through `evaluateJavascript`. Every navigation is cancelled (Android `shouldOverrideUrlLoading` returns
-  true, iOS `decidePolicyFor` allows only the first load), no windows, no file or content access, no persistent web storage, no
-  network block needed because nothing is answered. The only door out is one `@JavascriptInterface` method that takes a string
-  (Android, name `hauswartHost`) or one script message handler of the same name (iOS). A dead render process or a missing page
-  reports `onViewerFailed` and the header shows the error state.
+  true, iOS `decidePolicyFor` allows only the first load), no windows, no file or content access, no persistent web storage.
+  **What stops what.** Android: every request of the page goes through `shouldInterceptRequest`, which answers the page and the
+  model for the one origin and a 404 with an empty body for everything else, so no request leaves through the web view's own
+  network stack; the CSP and the lockdown cover what is not a request. iOS: the scheme handler sees **only its own scheme**
+  (`hauswart-viewer`); a request for any other scheme (https, ws, ...) never reaches it, and is stopped by the CSP (`default-src 'none'`,
+  `connect-src` of the two origins) and the navigation delegate, not by the handler. The camera and microphone are denied
+  (`requestMediaCapturePermissionFor`); there is no content rule list and no `blockNetworkLoads` (see "To verify on a device").
+  The only door out is one `@JavascriptInterface` method that takes a string
+  (Android, name `hauswartHost`, `ModelPageDoor`) or one script message handler of the same name (iOS). The door drops, before the main
+  thread sees it: a message over `MODEL_MAX_PAGE_MESSAGE`, one that is no message of the protocol, a second `ready` of a page load,
+  and (Android) a `pick` while the one before is unhandled; the iOS handler also ignores messages that are not from the main frame
+  (it runs on the main thread and handles each at once, so a `pick` cannot queue). A dead render process or a missing page
+  reports `onViewerFailed` and the header shows the error state (not after the view was released).
 - **The bridge** (`feature/garage/ModelBridge.kt`, mirrored by `mobile/viewer/bridge.ts`, tested on both sides). App to page: JSON
   objects with a `type`, each sent as one JavaScript string literal (`window.hauswartReceive("...")`, so a node name can never become
   code): `load {url}`, `setParts {parts}` (the five keys, node names), `setActive {part|null}`, `setTheme {background|null, accent}`
@@ -167,15 +181,25 @@ the **only web view with JavaScript** (`DocWebView` keeps it off); everything be
   (`decodePageMessage`: 4096 characters at most, node names 800, unknown types ignored, unknown error codes read as `parse_failed`).
   Change both sides together.
 - **The store** (`CarModelStore`, one per car screen next to `GarageCarStore`): the screen hands it the car's `model` summary
-  (`setModel`); it reads `vehicleModelGet` and `vehicleModelFile` (404 on either: no model), keeps the file, and holds the part map,
-  the selection and the page's errors. The bytes never enter the state: it carries the cache file's path, the apps serve the page from
+  (`setModel`); it reads `vehicleModelGet` and the file (404 on either: no model), keeps the file, and holds the part map,
+  the selection and the page's errors. **The download is bounded and checked**: a model whose details say more than `MODEL_MAX_BYTES`
+  (25 MiB, the upload cap, `MAX_UPLOAD_BYTES`) is refused before the file is asked for; the file is read with
+  `ApiHttp.binary(..., maxBytes = <size of the details>)` (refused on a larger `Content-Length`, read no further than the limit + 1) and
+  stored only when `bytes.size == size`; a mismatch (the file changed between the two reads, a short body) is the failed state with a
+  retry and nothing is cached. The store calls `app.http.binary` itself for this (as other stores build requests by hand) because the
+  generated `vehicleModelFile` has no limit parameter. The bytes never enter the state: it carries the cache file's path, the apps serve the page from
   that file. `onPageMessage` returns true on `ready`; the apps then send the theme and reduced motion (platform knowledge) followed by
   `startMessages()`, and afterwards only what changed.
 - **The cache** (`ModelCache`, `HauswartApp.modelCache`, folder passed by the platform: Android `cacheDir/car-models`, iOS `Caches/car-models`;
   both private to the app): one file per car, `<car>_<sha256>.glb`, written to a `.part` file and moved into place, reused while the
   server's sha256 and size match, replaced when the car gets another model, deleted when the car has none (`forget`), and cut to 6 files
-  (the oldest in name order go) so it cannot grow without bound (6 x 25 MiB at most). It is not one of the folders `deleteLeftoverFiles`
-  and `CacheFiles.removeLeftovers` wipe (`shared`, `captures`). The system may empty a cache folder; the file is then downloaded again.
+  (6 x 25 MiB at most): the **least recently used** car goes first, never the file just stored. Use is kept in `usage.idx` in the folder
+  (car, a counter that only grows; kotlinx-io has no modification time), written next to itself and moved into place; a missing or
+  damaged index only makes the choice arbitrary (the car just stored still stays). Every call is a suspend function on
+  `Dispatchers.IO`, one at a time (a mutex), so the main thread, where stores run, never waits for a 25 MiB write. `clear()` empties the
+  folder and runs in `HauswartApp.signedOut()`. It is not one of the folders `deleteLeftoverFiles` and `CacheFiles.removeLeftovers` wipe
+  (`shared`, `captures`). The system may empty a cache folder: `setModel` with an unchanged summary and `viewerResumed()` check that the
+  file of a ready model still exists and download it again when not.
 - **Interaction.** The page runs with `touchMode: "scroll"`: a swipe that starts on the car turns it sideways, a vertical swipe is left to
   the screen (Android relies on the web view's nested scrolling into the Compose `verticalScroll`, iOS on `touch-action: pan-y` with the
   web view's own scroll view off inside the SwiftUI `ScrollView`). Because this cannot be tested without a device on iOS, the header has
@@ -183,6 +207,34 @@ the **only web view with JavaScript** (`DocWebView` keeps it off); everything be
   A tap picks a part: `CarModelStore.onPageMessage` maps node -> model part -> menu row, the row is emphasised and scrolled into view.
 - The web view is destroyed when its composable or view leaves the screen, and paused with the activity on Android (iOS suspends it with
   the app). A new load (`attempt`) makes a new web view.
+- **A lost drawing context is recoverable** (phones take it away from a web view in the background). The page reports `contextLost`;
+  the state shows the problem "Die 3D-Ansicht wurde vom System beendet." with a retry button, and `CarModelStore.viewerResumed()`
+  (Android `ON_RESUME` of the lifecycle, iOS `scenePhase == .active`, both in `CarModelView`, also while the problem is shown) or the
+  retry builds the viewer again with a new `attempt`, keeping the file. `no_webgl` is the quiet fallback: no retry, the header as it is
+  without a model. Both apps call `viewerAttached()` when a new web view starts (iOS: when the first load is allowed) and load a failed
+  model again on screen start only when the car's model summary changed (iOS applies it once per screen, like the Android effect).
+  While "Frei drehen" is on, the outer scroll view does not pan (iOS `.scrollDisabled(free)`). Android reads the reduced-motion setting
+  through a `ContentObserver` on `ANIMATOR_DURATION_SCALE` for as long as the view is composed.
+
+### To verify on a device
+
+Nothing below can be tested without a phone (or, for Swift, without a Mac). Check each before a release that ships the 3D view; if one
+breaks the page, the fix is in the native code named here, not in the page.
+
+- Gestures and scrolling, both platforms: a sideways swipe on the car turns it, a vertical swipe scrolls the screen (Android: nested
+  scrolling of the web view into the Compose `verticalScroll`; iOS: `touch-action: pan-y` with the web view's scroll view off), pinch
+  zooms, a tap picks, "Frei drehen" takes every gesture and (iOS) stops the outer scroll view from panning.
+- iOS: `fetch` of `hauswart-viewer://viewer.hauswart.invalid/model.glb` from the page of the same custom scheme under the CSP
+  (`connect-src hauswart-viewer:`), including the byte length that arrives.
+- Both: WebGL works on the custom-scheme page (iOS) and on the fake https origin (Android), and a context lost in the background comes
+  back through the resume or the retry button.
+- Android: `WebSettings.blockNetworkLoads` together with request interception (it may also block the intercepted requests, so it is not
+  set); today the interception answering 404 for everything else is the block.
+- iOS: a `WKContentRuleList` blocking everything but the scheme (not added: an error in the list would silently stop the page loading);
+  today the CSP and the navigation delegate are the block, and the scheme handler never sees other schemes.
+- iOS: the camera and microphone refusal (`requestMediaCapturePermissionFor`) is only compiled by CI; the page has no code that asks.
+- Both: the lockdown (`lockdown.ts`) does not break a real model (textures, a model with many nodes): the page still loads, explodes a part and reports a pick.
+
 - No new dependency: the file access uses kotlinx-io, which Ktor already brings (not declared in the version catalog; it compiles as a
   transitive API of `ktor-client-core`).
 

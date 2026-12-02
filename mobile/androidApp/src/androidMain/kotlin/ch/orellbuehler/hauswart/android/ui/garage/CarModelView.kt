@@ -2,13 +2,13 @@ package ch.orellbuehler.hauswart.android.ui.garage
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.database.ContentObserver
 import android.graphics.Color.TRANSPARENT
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import android.view.View
-import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -31,8 +31,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -70,6 +73,24 @@ import java.io.IOException
 /** True when the person turned animations off in the system settings (the reading `prefers-reduced-motion` would give). */
 private fun Context.animationsOff(): Boolean = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
+/** [animationsOff] as state: it changes when the person changes the setting while the screen is open. */
+@Composable
+private fun rememberAnimationsOff(): Boolean {
+    val context = LocalContext.current
+    var off by remember { mutableStateOf(context.animationsOff()) }
+    DisposableEffect(context) {
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    off = context.animationsOff()
+                }
+            }
+        context.contentResolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+    }
+    return off
+}
+
 /**
  * The 3D view of the car at the top of the car screen: a web view with JavaScript on that shows the web app's viewer from the
  * app's own resources. It is the only web view with JavaScript; see `mobile/CLAUDE.md` ("The 3D view"). A skeleton while the
@@ -82,6 +103,14 @@ fun CarModelView(
     name: String,
     modifier: Modifier = Modifier,
 ) {
+    // a web view that lost its drawing context in the background is built again when the screen is back (also while the
+    // problem is shown, when no web view is in the composition)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(store, lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) store.viewerResumed() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     if (state.phase == MODEL_NONE || state.fallback) return
     Box(
         modifier
@@ -177,7 +206,7 @@ private fun ModelWebView(
         }
     }
     val accent = MaterialTheme.colorScheme.primary.toArgb()
-    val reduced = context.animationsOff()
+    val reduced = rememberAnimationsOff()
     val themeScript = modelThemeScript((accent shr 16) and 0xff, (accent shr 8) and 0xff, accent and 0xff)
     val reducedScript = modelReducedMotionScript(reduced)
     val activeScript = modelScript(modelActiveMessage(state.selected))
@@ -262,10 +291,8 @@ private class ModelViewerHost(
                 }
             }
         web.addJavascriptInterface(
-            ModelPageDoor { message ->
-                main.post {
-                    if (!released && store.onPageMessage(message)) start()
-                }
+            ModelPageDoor(post = { block -> main.post { if (!released) block() } }) { message ->
+                if (store.onPageMessage(message) && !ready) start()
             },
             MODEL_HOST_NAME,
         )
@@ -364,18 +391,5 @@ private class ModelViewerHost(
 
     private companion object {
         const val TAG = "CarModelView"
-    }
-}
-
-/**
- * The only door from the page to the app: one method that takes a string. The web view calls it on a thread of its own, so
- * [onMessage] is expected to hop to the main thread. A public class on purpose: the web view finds the method by reflection.
- */
-class ModelPageDoor(
-    private val onMessage: (String) -> Unit,
-) {
-    @JavascriptInterface
-    fun postMessage(message: String) {
-        onMessage(message)
     }
 }

@@ -5,7 +5,13 @@ import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -15,6 +21,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 private const val SHA_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 private const val SHA_B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -251,18 +258,133 @@ class CarModelStoreTest {
         }
 
     @Test
-    fun noWebglAndALostContextFallBackToTheHeaderWithoutAModel() =
+    fun noWebglFallsBackToTheHeaderWithoutAModel() =
         runTest {
             val store = ready()
             store.onPageMessage("""{"type":"error","code":"no_webgl"}""")
             assertTrue(store.value.fallback)
             assertFalse(store.value.showsViewer)
             assertNull(store.value.problem)
-            store.retry()
-            store.await { it.phase == MODEL_READY && it.viewerError == null }
-            store.onPageMessage("""{"type":"contextLost"}""")
-            assertTrue(store.value.fallback)
+            store.viewerResumed()
+            assertTrue(store.value.fallback, "no WebGL does not change by resuming")
             store.close()
+        }
+
+    @Test
+    fun aLostContextIsAProblemThatARetryOrAResumeRebuildsTheViewer() =
+        runTest {
+            val store = ready()
+            val attempt = store.value.attempt
+            store.onPageMessage("""{"type":"loaded","nodes":4,"triangles":100}""")
+            store.onPageMessage("""{"type":"contextLost"}""")
+            assertFalse(store.value.fallback)
+            assertFalse(store.value.showsViewer)
+            assertNotNull(store.value.problem)
+            assertTrue(store.value.canRetry)
+
+            store.retry()
+            assertEquals(MODEL_READY, store.value.phase)
+            assertNull(store.value.viewerError)
+            assertNull(store.value.problem)
+            assertTrue(store.value.showsViewer)
+            assertFalse(store.value.shown)
+            assertEquals(attempt + 1, store.value.attempt)
+            assertEquals(1, server.requestsTo("GET", "/api/v1/assets/c1/vehicle/model/file").size, "no second download")
+
+            store.onPageMessage("""{"type":"contextLost"}""")
+            store.viewerResumed()
+            assertNull(store.value.viewerError)
+            assertTrue(store.value.showsViewer)
+            assertEquals(attempt + 2, store.value.attempt)
+
+            store.viewerResumed()
+            assertEquals(attempt + 2, store.value.attempt, "a resume with nothing lost changes nothing")
+            store.close()
+        }
+
+    @Test
+    fun aModelOverTheUploadCapIsRefusedBeforeTheDownload() =
+        runTest {
+            server.on("GET", "/api/v1/assets/c1/vehicle/model", modelJson(size = (MODEL_MAX_BYTES + 1).toInt()))
+            server.on("GET", "/api/v1/assets/c1/vehicle/model/file", "GLB0123456")
+            val store = CarModelStore(app, "c1")
+            store.setModel(summary)
+            val failed = store.await { it.phase == MODEL_FAILED }
+            assertNotNull(failed.problem)
+            assertTrue(failed.canRetry)
+            assertTrue(server.requestsTo("GET", "/api/v1/assets/c1/vehicle/model/file").isEmpty())
+            assertNull(failed.path)
+            store.close()
+        }
+
+    @Test
+    fun aDownloadOfAnotherSizeThanTheDetailsSayIsAFailureAndNothingIsCached() =
+        runTest {
+            answer(size = 10, body = "SHORT")
+            val store = CarModelStore(app, "c1")
+            store.setModel(summary)
+            val failed = store.await { it.phase == MODEL_FAILED }
+            assertNotNull(failed.problem)
+            assertTrue(failed.canRetry)
+            assertFalse(failed.showsViewer)
+            assertNull(app.modelCache.find("c1", SHA_A, 5))
+            assertNull(app.modelCache.find("c1", SHA_A, 10))
+            assertTrue(modelFiles().isEmpty())
+
+            answer(size = 10, body = "GLB0123456")
+            store.retry()
+            store.await { it.phase == MODEL_READY }
+            store.close()
+        }
+
+    @Test
+    fun aFileThatGrewBetweenTheTwoReadsIsAFailureAndNothingIsCached() =
+        runTest {
+            answer(size = 10, body = "GLB0123456789")
+            val store = CarModelStore(app, "c1")
+            store.setModel(summary)
+            val failed = store.await { it.phase == MODEL_FAILED }
+            assertNotNull(failed.problem)
+            assertTrue(modelFiles().isEmpty())
+            store.close()
+        }
+
+    @Test
+    fun aCachedFileThatIsGoneIsDownloadedAgainWhenTheSameSummaryComesAgain() =
+        runTest {
+            val store = ready()
+            val path = store.value.path!!
+            SystemFileSystem.delete(Path(path), mustExist = true)
+            store.setModel(summary)
+            store.await { it.phase == MODEL_READY && it.attempt > 1 }
+            assertEquals(2, server.requestsTo("GET", "/api/v1/assets/c1/vehicle/model/file").size)
+            assertTrue(SystemFileSystem.exists(Path(store.value.path!!)))
+            val attempt = store.value.attempt
+            store.setModel(summary)
+            assertEquals(attempt, store.value.attempt, "a file that is there is left alone")
+            SystemFileSystem.delete(Path(store.value.path!!), mustExist = true)
+            store.viewerResumed()
+            store.await { it.phase == MODEL_READY && it.attempt > attempt }
+            assertEquals(3, server.requestsTo("GET", "/api/v1/assets/c1/vehicle/model/file").size)
+            store.close()
+        }
+
+    @Test
+    fun signingOutEmptiesTheModelCache() =
+        runTest {
+            app.modelCache.store("c1", SHA_A, byteArrayOf(1, 2))
+            assertEquals(1, modelFiles().size)
+            app.signedOut()
+            withContext(Dispatchers.Default) {
+                withTimeout(60.seconds) { while (modelFiles().isNotEmpty()) delay(10) }
+            }
+        }
+
+    private fun modelFiles(): List<String> =
+        if (SystemFileSystem.exists(server.modelDirectory)) {
+            SystemFileSystem.list(server.modelDirectory).map { it.name }.filter { it.endsWith(".glb") || it.endsWith(".part") }
+        } else {
+            emptyList()
         }
 
     @Test

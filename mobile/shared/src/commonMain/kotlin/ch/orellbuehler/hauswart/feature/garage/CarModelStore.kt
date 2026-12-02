@@ -2,8 +2,10 @@ package ch.orellbuehler.hauswart.feature.garage
 
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
+import ch.orellbuehler.hauswart.api.ApiHttp
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.feature.files.MAX_UPLOAD_BYTES
 import ch.orellbuehler.hauswart.feature.files.formatBytes
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.Job
@@ -12,6 +14,9 @@ const val MODEL_NONE = "none"
 const val MODEL_LOADING = "loading"
 const val MODEL_READY = "ready"
 const val MODEL_FAILED = "failed"
+
+/** The largest model file the app downloads: what the server takes as an upload (25 MiB). */
+const val MODEL_MAX_BYTES: Long = MAX_UPLOAD_BYTES
 
 /** What the vehicle's details say about its 3D model (`Vehicle.model`); [key] changes whenever the model does. */
 data class CarModelSummary(
@@ -48,10 +53,11 @@ data class CarModelState(
     val attempt: Int = 0,
 ) {
     /**
-     * The device cannot show the model (no WebGL, the context was taken away): the header is what it was without a model.
-     * No retry is offered for `no_webgl`, which does not change; a lost context is tried again by [CarModelStore.retry].
+     * The device cannot draw the model (no WebGL): the header is what it was without a model, with no retry because
+     * that does not change. A lost context is not this: it is a [problem] with a retry, and [CarModelStore.viewerResumed]
+     * builds the viewer again when the screen comes back.
      */
-    val fallback: Boolean get() = viewerError == MODEL_ERROR_NO_WEBGL || viewerError == MODEL_PAGE_CONTEXT_LOST
+    val fallback: Boolean get() = viewerError == MODEL_ERROR_NO_WEBGL
 
     /** The web view is on screen: the file is there and the device can draw it. */
     val showsViewer: Boolean get() = phase == MODEL_READY && path != null && !fallback && problem == null
@@ -72,6 +78,7 @@ private fun problemOf(state: CarModelState): String? =
         MODEL_ERROR_TOO_HEAVY -> tr("garage_model_too_heavy")
         MODEL_ERROR_DEGENERATE -> tr("garage_model_degenerate")
         MODEL_ERROR_LOAD_FAILED -> tr("garage_model_load_failed")
+        MODEL_PAGE_CONTEXT_LOST -> tr("m_garage_model_context_lost")
         else -> if (state.phase == MODEL_FAILED) state.error?.message ?: tr("garage_model_load_failed") else null
     }
 
@@ -94,90 +101,155 @@ class CarModelStore(
      */
     fun setModel(next: CarModelSummary?) {
         if (next == null) {
-            job?.cancel()
             summary = null
-            app.modelCache.forget(id)
+            job?.cancel()
             update { CarModelState(attempt = it.attempt) }
+            job = launch(::fail) { app.modelCache.forget(id) }
             return
         }
-        if (next == summary && current.phase != MODEL_FAILED) return
+        if (next == summary && current.phase != MODEL_FAILED) {
+            if (current.phase == MODEL_READY) checkFile(next)
+            return
+        }
         summary = next
         load(next)
     }
 
-    /** Reads the model again after a failure, also the page's. */
+    /** Reads the model again after a failure, also the page's; after a lost context the viewer is built again, the file is kept. */
     fun retry() {
         val known = summary ?: return
-        load(known)
+        if (current.phase == MODEL_READY && current.viewerError == MODEL_PAGE_CONTEXT_LOST) {
+            rebuildViewer()
+        } else {
+            load(known)
+        }
     }
+
+    /**
+     * The screen is in front again. A web view that lost its drawing context in the background (phones do that) gets a new
+     * attempt, and a file the system emptied meanwhile is downloaded again; anything else stays as it is.
+     */
+    fun viewerResumed() {
+        if (current.phase != MODEL_READY) return
+        if (current.viewerError == MODEL_PAGE_CONTEXT_LOST) {
+            rebuildViewer()
+        } else {
+            summary?.let(::checkFile)
+        }
+    }
+
+    private fun rebuildViewer() {
+        update {
+            it.copy(viewerError = null, shown = false, selected = null, selectedMenuPart = null, attempt = it.attempt + 1)
+        }
+    }
+
+    /** The cached file may be gone (the system empties cache folders): the state said ready, so look, off the main thread. */
+    private fun checkFile(known: CarModelSummary) {
+        val path = current.path ?: return
+        job?.cancel()
+        job =
+            launch(::fail) {
+                if (app.modelCache.exists(path)) return@launch
+                begin(known)
+                fetch(known)
+            }
+    }
+
+    private fun fail(e: UiError) {
+        update { it.copy(phase = MODEL_FAILED, error = e) }
+    }
+
+    private suspend fun forgetModel() {
+        app.modelCache.forget(id)
+        update { CarModelState(attempt = it.attempt) }
+    }
+
+    private fun begin(known: CarModelSummary) {
+        update {
+            CarModelState(phase = MODEL_LOADING, sizeText = formatBytes(known.size), free = it.free, attempt = it.attempt + 1)
+        }
+    }
+
+    private fun failed(code: String) = fail(UiError(tr("garage_model_load_failed"), code))
 
     /** Reads the model's details and file; a 404 on either means the car has no model (any more). */
     private fun load(known: CarModelSummary) {
         job?.cancel()
-        update {
-            CarModelState(phase = MODEL_LOADING, sizeText = formatBytes(known.size), free = it.free, attempt = it.attempt + 1)
-        }
-        job =
-            launch({ e -> update { it.copy(phase = MODEL_FAILED, error = e) } }) {
-                val model =
-                    try {
-                        app.api.vehicles.vehicleModelGet(id)
-                    } catch (e: ApiException) {
-                        if (e.code == "not_found") {
-                            summary = null
-                            app.modelCache.forget(id)
-                            update { CarModelState(attempt = it.attempt) }
-                            return@launch
-                        }
-                        throw e
-                    }
-                val parts =
-                    mapOf(
-                        "wheels" to model.parts.wheels,
-                        "engine" to model.parts.engine,
-                        "energy" to model.parts.energy,
-                        "body" to model.parts.body,
-                        "accessories" to model.parts.accessories,
-                    )
-                var path = app.modelCache.find(id, model.sha256, model.size)
-                if (path == null) {
-                    val bytes =
-                        try {
-                            app.api.vehicles
-                                .vehicleModelFile(id)
-                                .bytes
-                        } catch (e: ApiException) {
-                            if (e.code == "not_found") {
-                                summary = null
-                                app.modelCache.forget(id)
-                                update { CarModelState(attempt = it.attempt) }
-                                return@launch
-                            }
-                            throw e
-                        }
-                    path = app.modelCache.store(id, model.sha256, bytes)
+        begin(known)
+        job = launch(::fail) { fetch(known) }
+    }
+
+    private suspend fun fetch(known: CarModelSummary) {
+        val model =
+            try {
+                app.api.vehicles.vehicleModelGet(id)
+            } catch (e: ApiException) {
+                if (e.code == "not_found") {
+                    summary = null
+                    forgetModel()
+                    return
                 }
-                if (path == null) {
-                    update {
-                        it.copy(phase = MODEL_FAILED, error = UiError(tr("garage_model_load_failed"), "storage"))
-                    }
-                    return@launch
-                }
-                update {
-                    it.copy(
-                        phase = MODEL_READY,
-                        sizeText = formatBytes(model.size),
-                        path = path,
-                        sha256 = model.sha256,
-                        parts = parts,
-                        error = null,
-                        viewerError = null,
-                        shown = false,
-                        selected = null,
-                        selectedMenuPart = null,
-                    )
-                }
+                throw e
             }
+        if (model.size > MODEL_MAX_BYTES) {
+            failed("too_large")
+            return
+        }
+        val parts =
+            mapOf(
+                "wheels" to model.parts.wheels,
+                "engine" to model.parts.engine,
+                "energy" to model.parts.energy,
+                "body" to model.parts.body,
+                "accessories" to model.parts.accessories,
+            )
+        var path = app.modelCache.find(id, model.sha256, model.size)
+        if (path == null) {
+            // the details and the file are two reads: the file must be exactly what the details described
+            val bytes =
+                try {
+                    app.http
+                        .binary("GET", "/api/v1/assets/${ApiHttp.segment(id)}/vehicle/model/file", emptyList(), maxBytes = model.size)
+                        .bytes
+                } catch (e: ApiException) {
+                    when (e.code) {
+                        "not_found" -> {
+                            summary = null
+                            forgetModel()
+                            return
+                        }
+                        ApiException.TOO_LARGE -> {
+                            failed("size_mismatch")
+                            return
+                        }
+                        else -> throw e
+                    }
+                }
+            if (bytes.size.toLong() != model.size) {
+                failed("size_mismatch")
+                return
+            }
+            path = app.modelCache.store(id, model.sha256, bytes)
+        }
+        if (path == null) {
+            failed("storage")
+            return
+        }
+        update {
+            it.copy(
+                phase = MODEL_READY,
+                sizeText = formatBytes(model.size),
+                path = path,
+                sha256 = model.sha256,
+                parts = parts,
+                error = null,
+                viewerError = null,
+                shown = false,
+                selected = null,
+                selectedMenuPart = null,
+            )
+        }
     }
 
     /** A new web view starts: nothing is shown until its page says `loaded`. */

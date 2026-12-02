@@ -13,15 +13,24 @@ struct CarModelView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        if state.phase == CarModelStoreKt.MODEL_NONE || state.fallback {
-            EmptyView()
-        } else {
-            content
-                .frame(maxWidth: .infinity)
-                .aspectRatio(16.0 / 10.0, contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+        Group {
+            if state.phase == CarModelStoreKt.MODEL_NONE || state.fallback {
+                EmptyView()
+            } else {
+                content
+                    .frame(maxWidth: .infinity)
+                    .aspectRatio(16.0 / 10.0, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // a web view that lost its drawing context in the background is built again when the app is back
+            if phase == .active {
+                store.viewerResumed()
+            }
         }
     }
 
@@ -179,6 +188,7 @@ final class CarModelCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, W
     var active = ""
     var touch = ""
     private var ready = false
+    private var readySeen = false
     private var loadStarted = false
     private var sentTheme = ""
     private var sentReduced = ""
@@ -193,7 +203,14 @@ final class CarModelCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, W
     }
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard !released, let text = message.body as? String else { return }
+        // the page is untrusted: only its own top frame, only a string of the protocol, `ready` once per page load
+        guard !released, message.frameInfo.isMainFrame, let text = message.body as? String else { return }
+        guard text.utf16.count <= Int(ModelBridgeKt.MODEL_MAX_PAGE_MESSAGE) else { return }
+        guard let kind = ModelBridgeKt.decodePageMessage(raw: text)?.kind else { return }
+        if kind == ModelBridgeKt.MODEL_PAGE_READY {
+            if readySeen { return }
+            readySeen = true
+        }
         if store.onPageMessage(raw: text) {
             start()
         }
@@ -245,6 +262,9 @@ final class CarModelCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, W
     ) {
         if !loadStarted, navigationAction.request.url == pageURL {
             loadStarted = true
+            if !released {
+                store.viewerAttached()
+            }
             decisionHandler(.allow)
         } else {
             decisionHandler(.cancel)
@@ -252,15 +272,29 @@ final class CarModelCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate, W
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        guard !released else { return }
         store.onViewerFailed()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard !released else { return }
         store.onViewerFailed()
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard !released else { return }
         store.onViewerFailed()
+    }
+
+    /// The page never gets the camera or the microphone.
+    func webView(
+        _ webView: WKWebView,
+        requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+        initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType,
+        decisionHandler: @escaping (WKPermissionDecision) -> Void
+    ) {
+        decisionHandler(.deny)
     }
 
     func webView(

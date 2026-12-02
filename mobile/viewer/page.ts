@@ -1,5 +1,6 @@
 import { createCarViewer } from "../../src/lib/garage/viewer/index.ts";
 import { createBridge, MAX_MODEL_BYTES } from "./bridge.ts";
+import { lockDown } from "./lockdown.ts";
 
 /*
  * The page of the native apps' web view (bundled into one HTML file by `build.ts`). It only wires the browser to
@@ -17,6 +18,8 @@ declare global {
     hauswartReceive?: (raw: unknown) => void;
   }
 }
+
+lockDown(window as unknown as Parameters<typeof lockDown>[0]);
 
 const stage = document.getElementById("stage");
 let canvas: HTMLCanvasElement | null = null;

@@ -11,6 +11,7 @@ struct CarScreen: View {
     @State private var recording = false
     @State private var settingUp = false
     @State private var confirmingDelete = false
+    @State private var modelApplied = false
 
     init(id: String) {
         self.id = id
@@ -81,7 +82,12 @@ struct CarScreen: View {
             .onChange(of: state.left) { _, left in
                 if left { dismiss() }
             }
-            .onAppear { applyModel(state) }
+            .onAppear {
+                // once, like the Android screen: later appears (back from a part's screen) change nothing
+                if !modelApplied {
+                    applyModel(state)
+                }
+            }
             .onChange(of: state.car?.model?.key) { _, _ in applyModel(state) }
             .onDisappear { carModel.store.clearSelection() }
     }
@@ -89,6 +95,7 @@ struct CarScreen: View {
     /// Tells the model's store what the car's details say about the model (it reads the file only when that changed).
     private func applyModel(_ state: GarageCarState) {
         if let car = state.car {
+            modelApplied = true
             carModel.store.setModel(next: car.model)
         }
     }
@@ -128,6 +135,7 @@ struct CarScreen: View {
                     }
                     .padding()
                 }
+                .scrollDisabled(carModel.state.free)
                 .background(Color(.systemGroupedBackground))
                 .refreshable { model.store.refresh() }
                 .onChange(of: carModel.state.selectedMenuPart) { _, part in

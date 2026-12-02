@@ -9,6 +9,7 @@ import io.ktor.client.request.header
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
@@ -16,10 +17,13 @@ import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.TextContent
+import io.ktor.http.contentLength
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.takeFrom
+import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.CancellationException
+import kotlinx.io.readByteArray
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -83,14 +87,26 @@ class ApiHttp(
         send(method, path, query, JSON.encodeToString(bodySerializer, body))
     }
 
+    /**
+     * A download. With [maxBytes] a response that declares more (`Content-Length`) is refused before its body is read, and a
+     * body is read no further than [maxBytes] + 1 bytes: a larger one fails with [ApiException.TOO_LARGE].
+     */
     suspend fun binary(
         method: String,
         path: String,
         query: List<Pair<String, Any?>>,
+        maxBytes: Long? = null,
     ): BinaryBody {
         val response = send(method, path, query, null, LONG_TRANSFER_MS)
         return guarded {
-            BinaryBody(response.readRawBytes(), response.contentType()?.toString())
+            val type = response.contentType()?.toString()
+            if (maxBytes == null) return@guarded BinaryBody(response.readRawBytes(), type)
+            val tooLarge = ApiException(response.status.value, ApiException.TOO_LARGE, "The download is larger than $maxBytes bytes")
+            val declared = response.contentLength()
+            if (declared != null && declared > maxBytes) throw tooLarge
+            val bytes = response.bodyAsChannel().readRemaining(maxBytes + 1).readByteArray()
+            if (bytes.size > maxBytes) throw tooLarge
+            BinaryBody(bytes, type)
         }
     }
 
