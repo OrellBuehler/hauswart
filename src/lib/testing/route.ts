@@ -83,7 +83,9 @@ export async function callRoute(
   const type = res.headers.get("content-type") ?? "";
   let body: unknown = null;
   if (bytes.length > 0) {
-    if (/^(image|application\/(pdf|octet-stream))/i.test(type)) {
+    if (
+      /^(image|model\/gltf-binary|application\/(pdf|octet-stream))/i.test(type)
+    ) {
       body = bytes;
     } else {
       const text = new TextDecoder().decode(bytes);

@@ -217,6 +217,35 @@ export async function putFile(
   };
 }
 
+export interface CheckedFile {
+  sha256: string;
+  /** `ab/<sha256>`, relative to the root. */
+  path: string;
+  size: number;
+}
+
+/**
+ * Stores bytes whose content the caller has checked itself, exactly as they are: no type is sniffed and nothing is
+ * re-encoded. For the one feature that stores a file type attachments do not take (the 3D model of a vehicle, see
+ * `vehicles/model-file.ts`); attachments go through `putFile`, whose allow-list is unchanged, so such a file can never
+ * become one. Identical content is stored once and swept like any stored file (`deleteIfUnreferenced`). Rejects with
+ * `FileError` (`empty`, `too_large`).
+ */
+export async function putCheckedFile(
+  root: string,
+  bytes: Uint8Array,
+  options: { maxBytes?: number } = {},
+): Promise<CheckedFile> {
+  if (bytes.byteLength === 0) throw new FileError("empty");
+  if (bytes.byteLength > (options.maxBytes ?? DEFAULT_MAX_BYTES)) {
+    throw new FileError("too_large");
+  }
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  const path = shardPath(sha256);
+  await ensureWritten(sha256, resolveInside(root, path), bytes);
+  return { sha256, path, size: bytes.byteLength };
+}
+
 /**
  * Returns the stored file, `null` when it does not exist, and throws
  * `FileError('invalid_path')` for anything that is not exactly `ab/<64 hex>` (optionally with

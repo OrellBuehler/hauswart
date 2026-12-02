@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { putVehicleRequestSchema } from "../../src/lib/api/schemas/vehicles";
+import { putVehicleModel } from "../../src/lib/server/vehicles/model";
 import { putVehicle } from "../../src/lib/server/vehicles/vehicles";
+import { sampleGlb } from "../../src/lib/testing/fixtures/glb";
+import { useTestFilesDir } from "../../src/lib/testing/files";
 import { useMcp } from "./test-harness";
 
 describe("vehicle tools", () => {
   const mcp = useMcp();
+  useTestFilesDir();
 
   async function connect(scopes: ("read" | "write")[] = ["read", "write"]) {
     const session = await mcp.connect({ scopes });
@@ -424,6 +428,24 @@ describe("accessories of a vehicle", () => {
     expect(got.accessoriesTruncated).toBeUndefined();
     const reply = await call("get_vehicle", { vehicle: id });
     expect(reply.summary).toContain("1 accessory");
+  });
+
+  it("get_vehicle says whether the vehicle has a 3D model, with its file name and size", async () => {
+    const { ok, vehicle } = await connect();
+    const id = await vehicle("Familienauto", "ZH 000000");
+    expect((await ok("get_vehicle", { vehicle: id })).model3d).toBeUndefined();
+    const bytes = sampleGlb();
+    await putVehicleModel({ db: mcp.db.db, now: Date.now() }, id, {
+      bytes,
+      filename: "Auto.glb",
+    });
+    const got = await ok("get_vehicle", { vehicle: id });
+    expect(got.model3d).toEqual({
+      filename: "Auto.glb",
+      size: bytes.byteLength,
+    });
+    // The car model of the asset is another thing and stays as it was.
+    expect(got.model).toBeUndefined();
   });
 
   it("get_vehicle without accessories says so, and leaves out archived ones", async () => {

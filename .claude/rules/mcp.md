@@ -94,7 +94,8 @@ handler})` returning `{summary, data}`; output is a summary line plus compact JS
   for a vehicle that has one reaches the model as `body.parentAssetId: ...`); the rows of `list_assets`, `get_asset` and
   the writes carry `vehicle` (its name) and `vehicleId` for an accessory only, and `get_vehicle` lists `accessories` (at
   most 100, `accessoriesTruncated`; id, name, kind, manufacturer, model, purchase date, warranty dates; archived ones
-  left out; the summary counts them).
+  left out; the summary counts them). It also says whether the vehicle has a 3D model for the Garage (`model3d`: file name and size, left out when there is none); no tool
+  uploads, changes or reads the file.
   Fuel, tires and numbers: `list_fuel_logs` and `add_fuel_log` (`tools/fuel.ts`; **`costs:write`**, because a fill books a
   cost entry, so it is offered with the cost tools, not with `write`; it takes `book` like `create_cost`), `get_vehicle_stats` (`tools/vehicle-stats.ts`),
   `list_tire_sets`, `add_tire_set`, `mount_tire_set` and `record_tire_tread` (`tools/tires.ts`). A tire set is given by

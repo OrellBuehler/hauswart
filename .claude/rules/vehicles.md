@@ -2,8 +2,9 @@
 paths:
   - "src/lib/server/vehicles/**"
   - "src/lib/vehicles/**"
-  - "src/lib/api/schemas/{vehicles,vehicle-stats,fuel-logs,tire-sets}.ts"
-  - "src/lib/server/api/handlers/{vehicles,fuelLogs,tireSets}.ts"
+  - "src/lib/api/schemas/{vehicles,vehicle-stats,vehicle-models,fuel-logs,tire-sets}.ts"
+  - "src/lib/server/api/handlers/{vehicles,vehicleModels,fuelLogs,tireSets}.ts"
+  - "src/lib/testing/fixtures/glb.ts"
   - "src/routes/api/v1/{fuel-logs,tire-sets,odometer-readings}/**"
   - "src/routes/api/v1/assets/**"
   - "src/lib/server/assets/**"
@@ -26,9 +27,10 @@ paths:
   DTO carries `vehicle: {plate, odometer: {value, date, unit} | null}` for vehicles only. The plate is
   indexed for search (see "Search"); deleting the asset removes the odometer signal as well. A vehicle cannot
   change its kind away (`PATCH /assets/{id}`) while it holds saved details (a row that says something; one saved
-  with nothing in it does not count and goes with the change), odometer readings or tire sets: 400 field error on
-  `kind` naming what is left (`vehicles/kind.ts`, `storedVehicleData`: saved details, odometer readings, tire sets and
-  accessories, e.g. "Remove the vehicle's saved details, tire sets and accessories before changing its kind"). Fuel log
+  with nothing in it does not count and goes with the change), odometer readings, tire sets, a 3D model or accessories: 400 field error on
+  `kind` naming what is left (`vehicles/kind.ts`, `storedVehicleData`: saved details, odometer readings, tire sets, 3D model and
+  accessories, e.g. "Remove the vehicle's saved details, tire sets and accessories before changing its kind"; the word for the model is
+  `3D model`, which the web app's `vehicleKindError` has to know to word it). Fuel log
   entries need no check of their own, each is also an odometer reading.
 - **Accessories** (`assets.parent_asset_id`, migration `0032`, indexed; `assets/assets.ts`): a roof box, a roof carrier kit
   or a child seat is an **ordinary asset linked to the vehicle it belongs to**; it keeps its own page, receipts, warranty,
@@ -49,7 +51,7 @@ paths:
   creates the vehicles first) and the example vehicle's roof box use it; MCP: `create_asset`, `update_asset` and
   `list_assets` take `vehicle`, `get_vehicle` lists the accessories (see "MCP server").
 - **One rule for what only a vehicle has.** Everything under `/assets/{id}` that belongs to vehicles (`/vehicle`,
-  `/vehicle/stats`, `/odometer`, `/fuel-logs`, `/tire-sets`, `/tire-sets/{setId}/mount`) treats an asset of another kind
+  `/vehicle/stats`, `/vehicle/model`, `/vehicle/model/file`, `/odometer`, `/fuel-logs`, `/tire-sets`, `/tire-sets/{setId}/mount`) treats an asset of another kind
   alike: a **read** is a 404 `not_found` (there is nothing of the sort to show, as for a missing asset), a **write** is a
   400 `invalid_request` (well formed, but that asset cannot have it); a missing asset is a 404 for both. It lives in
   `vehicles/kind.ts` (`assertVehicleForRead` / `assertVehicleForWrite`) and every registry description repeats it, so it
@@ -157,6 +159,59 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   in the period), `priceTrend` (last 24 fills), the mounted `tireSet` and `nextTasks` (at most five, from
   `getUpcomingTasks(ctx, {assetId})`, the dashboard's selector). `GET /costs/summary` takes `assetId` too: everything in
   it is then that asset's alone.
+- **3D model** (`vehicle_models`, 1:1 on the asset with `asset_id` as the key, `ON DELETE CASCADE`, migration `0033_vehicle_models`;
+  `vehicles/model.ts`, the pure check `vehicles/model-file.ts`, contract `api/schemas/vehicle-models.ts`, handlers
+  `handlers/vehicleModels.ts`): the household uploads a **binary glTF 2 (`.glb`)** per vehicle, **no model ships with the app**, and says
+  which nodes of it belong to which part; the Garage's viewer (three.js) shows the car and moves the parts apart. The row holds `sha256`,
+  `path` (`ab/<sha256>`), `size`, the cleaned `filename` (ends in `.glb`), `nodes` (JSON: the node names read from the file at upload,
+  so no request opens it) and `part_map` (JSON: part -> node names), plus the usual timestamps. The file is stored once by sha256 in the
+  files directory through `putCheckedFile` (`files/store.ts`, no sniffing, no re-encoding; `sniffMime` and `putFile` are unchanged,
+  so a `.glb` is **never** an attachment: `POST /attachments` answers 415 `unsupported_type`). `attachments.isShaReferenced` also asks
+  `vehicle_models`, so the orphan sweep (`startFileSweeper`) and `deleteIfUnreferenced` keep a file a model uses and release it when
+  none does; replacing or deleting a model, and deleting the vehicle (`deleteAsset`, cascade plus a background release), release the
+  old file the way attachments do (a file younger than a minute stays for the daily sweep); two vehicles with the same file share one
+  stored file. **Endpoints** (all under the vehicle-only rule: a read of another kind is a 404, a write a 400, a missing asset a 404;
+  a vehicle without a model is a 404 for GET, file, PATCH and DELETE): `PUT /assets/{id}/vehicle/model` (`vehicleModelPut`, `write`,
+  multipart with one `file`, `maxBodyBytes` 26 MiB like an upload; stores or replaces, answers 200 with the model, `nodes` included),
+  `GET` (`vehicleModelGet`, `read`: `{filename, size, sha256, nodes, parts, fileUrl, createdAt, updatedAt}`, `parts` always with all five
+  keys), `GET .../model/file` (`vehicleModelFile`, `read`, binary `model/gltf-binary`: `fileResponse` with `MODEL_MIME`, nosniff, the
+  restrictive CSP with `sandbox`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Disposition: attachment` (`fetch()` ignores it;
+  an address opened in a tab saves the file), ETag = `"<sha256>"` with 304, and **`Cache-Control: private, no-cache`, not `immutable`**:
+  the address stays the same when the vehicle gets another model, so the browser asks every time and the ETag makes it a 304),
+  `PATCH` (`vehicleModelPatch`, `write`, `{parts}`: replaces the map; request limit 4 MiB, the 5000 names of 200 characters of 4 bytes there can be) and `DELETE` (`vehicleModelDelete`, `write`, 204).
+  `GET /assets/{id}/vehicle` carries `model: {filename, size, updatedAt} | null` (optional in the schema: a server from before leaves it
+  out; the asset DTO is unchanged). **The file check** (`checkModelFile`, bytes -> `{ok, nodes}` or `{ok: false, code, extension?}`; the
+  upload answers a refusal as 400 `invalid_request` on `file` in the shape of the odometer refusal: `details.code` one of
+  `VEHICLE_MODEL_REFUSAL_CODES`, `details.field` `file`, `details.extension` for `unsupported_extension`, besides the English field
+  error `details.body.fieldErrors.file`, which is no contract; `too_large` is a 413 like an attachment's, a body over the request limit
+  a 413 without `details`; `vehicleModelRefusalDetailsSchema`). It never trusts the file, reads nothing proportional to a number before
+  comparing it with the real length, walks nothing but the keys it names (no mesh, accessor or BIN data) and runs the rules in this
+  order: `too_large` (over 25 MiB, `DEFAULT_MAX_BYTES`), `not_glb` (under 12 bytes or magic is not `glTF`),
+  `unsupported_container_version` (not 2), `length_mismatch` (the declared length is not the file's: cut off or bytes after the end),
+  `chunk_out_of_bounds`, `first_chunk_not_json`, `unexpected_chunk` (anything after the JSON chunk but one BIN chunk: a loader reads
+  the **last** JSON or BIN chunk, so a second one would show something other than what was checked), `json_too_large` (JSON chunk over
+  4 MiB; a JSON text grows about forty times when parsed, so the cap bounds what a hostile file can cost), `invalid_json` (not UTF-8, not
+  JSON, not an object, or `extensionsUsed`/`extensionsRequired` that are no lists: a loader would look for a name in whatever they
+  are), `unsupported_gltf_version` (`asset.version` not `2.x`), `external_data` (any `uri` on a buffer or an image, **`data:` ones
+  included**, or a second buffer: `connect-src 'self'` stops the fetch of a data URI that a loader makes, and everything must live in the
+  BIN chunk), `unsupported_extension` (`KHR_draco_mesh_compression` or `KHR_texture_basisu` listed as used or required,
+  `EXT_meshopt_compression` required or on a buffer view that really carries it; only listed as used with nothing compressed it is fine;
+  `details.extension` names the first of the three in that order). **Why**: the app's CSP forbids WebAssembly and workers made from a
+  blob, which every one of these decoders needs, so such a model could never be shown; refusing it at upload says so at once. The check
+  also returns the **node names**: `nodes[].name` in file order, each once (the first of equal names), none empty or without text, cut to
+  200 characters (`MAX_MODEL_NODE_NAME_LENGTH`, by code point), at most 5000 (the first ones; a model with more has the rest left out of
+  the list, so they cannot be assigned). A viewer's loader changes names (three.js replaces spaces and drops `.:/[]`, and keeps the
+  file's name in `userData.name`), so match by that. **Part map** (`VEHICLE_MODEL_PARTS`: `wheels`, `engine`, `energy`, `body`,
+  `accessories`): `PATCH` replaces it whole (a part left out is empty), a node name is in one part at most and once (400 on `parts`),
+  every name must be one of `nodes` of the stored model, matched exactly (400 on `parts` that says how many are not; per part at most
+  5000 names of 1-200 characters, unknown parts and keys are a 400 on the schema). **Replacing** the file keeps the map when every name
+  in it is a node of the new file (an empty map always is), else the map starts empty; `createdAt` stays, `updatedAt` moves. A refused
+  upload changes nothing (the check runs before anything is stored, and after the vehicle rule). **Not supported on purpose**: Draco,
+  meshopt and Basis Universal compression (WebAssembly, see above), external or `data:` buffers and images, `.gltf` with side files,
+  more than one buffer, glTF 1; a model per household or per kind (it is the vehicle's); an upload through the MCP server (`get_vehicle`
+  says whether there is one: `model3d {filename, size}`, nothing more). The backup covers it: the row is in the database copy and
+  `mirrorFiles` copies every stored file of the files directory, models included. `scripts/docker-smoke.sh` stores a model built in the shell on the
+  image, reads it back byte for byte and checks the refusal of a PNG and of a model sent as an attachment.
 - **Task templates** (`lib/vehicles/templates.ts`, pure, titles are Paraglide messages in the given
   locale): winter and summer tires (yearly calendar, October/April 15th, `earlyDays` 14, preparation
   "Garagentermin buchen" 28 days ahead), service (`counter_delta` on the odometer, 15000 km / 10000 mi,

@@ -30,6 +30,7 @@ import {
   withExif,
 } from "#lib/server/files/test-images.ts";
 import { settleBackgroundWork } from "#lib/server/attachments/attachments.ts";
+import { sampleGlb } from "#lib/testing/fixtures/glb.ts";
 
 interface AttachmentBody {
   id: string;
@@ -195,6 +196,23 @@ describe("attachments API", () => {
         "unsupported_type",
       ],
       ["heic", sampleHeic, "x.heic", "image/heic", 415, "unsupported_heic"],
+      // The 3D model of a vehicle is stored through its own endpoint only (see vehicle models).
+      [
+        "a binary glTF model",
+        sampleGlb,
+        "car.glb",
+        "model/gltf-binary",
+        415,
+        "unsupported_type",
+      ],
+      [
+        "a binary glTF model named like an image",
+        sampleGlb,
+        "car.png",
+        "image/png",
+        415,
+        "unsupported_type",
+      ],
       ["empty", () => Buffer.alloc(0), "x.png", "image/png", 400, "empty"],
       [
         "truncated png",

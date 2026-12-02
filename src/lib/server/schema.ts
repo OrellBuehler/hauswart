@@ -79,6 +79,7 @@ import {
   USER_ROLES,
   VEHICLE_FUEL_TYPES,
   WARRANTY_SOURCES,
+  type VehicleModelPart,
 } from "#lib/api/enums.ts";
 import type { Scope } from "#lib/api/scopes.ts";
 import type { Minor } from "#lib/money.ts";
@@ -290,6 +291,37 @@ export const vehicleDetails = sqliteTable("vehicle_details", {
   }),
   ...timestamps,
 });
+
+/**
+ * The 3D model of a vehicle (at most one, replaced by the next upload): the binary glTF the household uploaded, stored
+ * once by sha256 in the files directory like an attachment's file (and kept alive by this row, see `isShaReferenced`),
+ * the names of its nodes (read from the file when it was uploaded, so a request need not open it) and which nodes
+ * belong to which part (`VEHICLE_MODEL_PARTS`), by node name.
+ */
+export const vehicleModels = sqliteTable(
+  "vehicle_models",
+  {
+    assetId: text("asset_id")
+      .primaryKey()
+      .references(() => assets.id, { onDelete: "cascade" }),
+    sha256: text("sha256").notNull(),
+    /** `ab/<sha256>` relative to the files root. */
+    path: text("path").notNull(),
+    size: integer("size").notNull(),
+    /** The cleaned name of the uploaded file. */
+    filename: text("filename").notNull(),
+    nodes: text("nodes", { mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
+    partMap: text("part_map", { mode: "json" })
+      .$type<Partial<Record<VehicleModelPart, string[]>>>()
+      .notNull()
+      .default(sql`'{}'`),
+    ...timestamps,
+  },
+  (t) => [index("vehicle_models_sha256_idx").on(t.sha256)],
+);
 
 /**
  * Odometer readings of a vehicle, never pruned. The latest one is mirrored as the signal

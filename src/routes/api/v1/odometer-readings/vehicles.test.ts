@@ -64,6 +64,7 @@ describe("vehicles API", () => {
         notes: null,
         costBookId: null,
         odometer: null,
+        model: null,
         updatedAt: null,
       });
 

@@ -54,6 +54,47 @@ class VehiclesApi internal constructor(
         http.json("GET", "/api/v1/assets/${ApiHttp.segment(id)}/vehicle/stats", listOf("year" to year), VehicleStats.serializer())
 
     /**
+     * The 3D model of a vehicle
+     *
+     * The file's name and size, the names of its nodes (in file order, each once, at most 5000, none longer than 200 characters) and the part map: which nodes belong to wheels, engine, energy, body and accessories (every part is there, an empty list for a part with none). `fileUrl` is the file itself. 404 `not_found` when the vehicle has no model. Only a vehicle has this: 404 `not_found` for an asset of another kind, as for a missing asset.
+     */
+    suspend fun vehicleModelGet(
+        id: String,
+    ): VehicleModel =
+        http.json("GET", "/api/v1/assets/${ApiHttp.segment(id)}/vehicle/model", emptyList(), VehicleModel.serializer())
+
+    /**
+     * Assign the nodes of the 3D model to the parts of the vehicle
+     *
+     * Replaces the part map: `parts` has the keys `wheels`, `engine`, `energy`, `body`, `accessories`, each a list of node names; a key left out is empty. A node belongs to one part at most (a name twice, in one part or two, is a 400 on `parts`) and every name must be one of `nodes` of the stored model (400 on `parts`, naming how many are not). 404 `not_found` when the vehicle has no model. Only a vehicle can take this: 400 `invalid_request` for an asset of another kind, 404 `not_found` for a missing asset.
+     */
+    suspend fun vehicleModelPatch(
+        id: String,
+        body: VehicleModelPatchRequest,
+    ): VehicleModel =
+        http.json("PATCH", "/api/v1/assets/${ApiHttp.segment(id)}/vehicle/model", emptyList(), VehicleModelPatchRequest.serializer(), body, VehicleModel.serializer())
+
+    /**
+     * Delete the 3D model of a vehicle
+     *
+     * Removes the model and its part map and, when nothing else uses the stored file, the file (a file stored less than a minute ago is kept until the next cleanup). 404 `not_found` when the vehicle has no model. Only a vehicle can take this: 400 `invalid_request` for an asset of another kind, 404 `not_found` for a missing asset.
+     */
+    suspend fun vehicleModelDelete(
+        id: String,
+    ) =
+        http.empty("DELETE", "/api/v1/assets/${ApiHttp.segment(id)}/vehicle/model", emptyList())
+
+    /**
+     * The 3D model file of a vehicle
+     *
+     * The stored binary glTF as `model/gltf-binary`, sent with `nosniff`, a restrictive CSP, `Cross-Origin-Resource-Policy: same-origin`, `Content-Disposition: attachment` (a browser cannot show it, so an address opened in a tab saves it; `fetch()` reads it all the same) and an ETag (the sha256; `If-None-Match` answers 304). `Cache-Control: private, no-cache`: the file of a vehicle can be replaced, so it is asked about every time (a 304 costs no body). 404 `not_found` when the vehicle has no model. Only a vehicle has this: 404 `not_found` for an asset of another kind, as for a missing asset.
+     */
+    suspend fun vehicleModelFile(
+        id: String,
+    ): BinaryBody =
+        http.binary("GET", "/api/v1/assets/${ApiHttp.segment(id)}/vehicle/model/file", emptyList())
+
+    /**
      * Fuel log (Tankbuch) of a vehicle, newest first
      *
      * Every fill-up or charge with its price per unit and, on a full fill that closes a stretch, the distance since the previous full fill, the consumption per 100 and the cost per distance (full-to-full method: partial fills in between are added up, a fill flagged missedPrevious starts the chain again, litres and kWh are counted apart). Filter by year. Only a vehicle has this: 404 `not_found` for an asset of another kind, as for a missing asset.
@@ -238,6 +279,11 @@ data class VehiclesPutRequest(
         val ODOMETER_UNIT_VALUES: List<String> = listOf("km", "mi")
     }
 }
+
+@Serializable
+data class VehicleModelPatchRequest(
+    val parts: VehicleModelParts,
+)
 
 @Serializable
 data class FuelLogsListResponse(

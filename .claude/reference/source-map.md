@@ -22,7 +22,7 @@ src/lib/server/docs/markdown*.ts markdown -> sanitized html; async variants run 
 src/lib/server/docs/pages.ts     documentation pages: CRUD, rev concurrency, revisions, backlinks, cached renderings
 src/lib/server/docs/render.ts    page rendering for members/guests, link resolution, `{token}` placeholder
 src/lib/server/files/            content-addressed file store, image pipeline, sniffing, serving headers (see `docs-attachments-search-backup.md`); preview.ts: the smaller copy of an
-                                 image an assistant reads (`previewSize`, `previewImage`)
+                                 image an assistant reads (`previewSize`, `previewImage`); `putCheckedFile` (store.ts) stores bytes a feature checked itself: the 3D model of a vehicle
 src/lib/server/attachments/      attachment rows, owner registry, orphan sweeper (see "Documentation" below)
 src/lib/server/search/           GET /search over the FTS5 index (`search_fts`, kept by triggers)
 src/lib/server/backup/           daily VACUUM INTO backup + incremental mirror of the files directory
@@ -96,7 +96,8 @@ src/lib/server/share/            guest links: tokens.ts, guest-links.ts (CRUD, w
 src/lib/server/emergency/        emergency page data (members) and the "Notfall- & Vertretungsblatt" PDF
 src/lib/server/vehicles/         vehicle details (`vehicle_details`), odometer readings and the signal they feed: odometer.ts
                                  (`writeOdometer` sync, `recordOdometer` async), signal.ts (readings -> signal + samples),
-                                 summary.ts (plate + newest reading on assets), events.ts (completions), vehicles.ts, tires.ts, fuel-logs.ts, stats.ts (see "Vehicles")
+                                 summary.ts (plate + newest reading on assets), events.ts (completions), vehicles.ts, tires.ts, fuel-logs.ts, stats.ts (see "Vehicles"),
+                                 model.ts (the 3D model of a vehicle: `vehicle_models`, part map, release of the file), model-file.ts (the pure check of an uploaded .glb)
 src/lib/vehicles/                client-safe: odometer.ts (`odometer:<asset id>` key helpers), plate.ts (plate matching), tires.ts (tread limits,
                                  DOT age, distance per set), fuel.ts (full-to-full consumption), stats.ts (distance per month), templates.ts (task bodies), template-mark.ts (the mark on their tasks, the template ids)
 src/lib/garage/                  client-safe logic of the Garage pages (see "Garage"): parts.ts (the `?part=` values, labels, icons), links.ts (`garageHref`, `newAccessoryHref`, ...),
@@ -147,7 +148,7 @@ src/lib/components/costs/import/ the import page's parts: file, overview (sheet,
 src/lib/attachments/             client-safe upload logic: files.ts, list.svelte.ts, upload.ts (XHR with progress), receipt-file.ts (checks and the HEIC
                                  decision), receipt-convert.ts (the canvas conversion, browser only)
 src/lib/testing/                 useTestDB, createTestUser/Token, createTestEvent, callRoute, fixtures/ (spreadsheets.ts: xlsx, xls and CSV
-                                 built in code for the import tests)
+                                 built in code for the import tests; glb.ts: binary glTF files built in code, `sampleGlb`, `glbBytes`, `glbFromChunks`)
 src/hooks.server.ts              init (secret key, time zone, migrations) + auth gate + Paraglide locale
 src/routes/api/v1/**             one-liner route files: export const GET = bind(endpoints.x, handler)
 src/routes/api/health            liveness probe, no database

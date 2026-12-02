@@ -67,6 +67,68 @@ export const ODOMETER_REFUSAL_CODES = [
 export type OdometerRefusalCode = (typeof ODOMETER_REFUSAL_CODES)[number];
 
 /**
+ * The parts of a vehicle's 3D model the Garage moves apart: a part is the set of nodes of the model the household
+ * assigned to it (`PATCH /assets/{id}/vehicle/model`). A node belongs to one part at most.
+ */
+export const VEHICLE_MODEL_PARTS = [
+  "wheels",
+  "engine",
+  "energy",
+  "body",
+  "accessories",
+] as const;
+export type VehicleModelPart = (typeof VEHICLE_MODEL_PARTS)[number];
+
+/**
+ * Why a 3D model upload (`PUT /assets/{id}/vehicle/model`) was refused, in `error.details.code` (see
+ * `vehicleModelRefusalDetailsSchema`); the English text is no contract. One code per rule of the file check, in the
+ * order the check runs them:
+ * - `too_large`: more than 25 MiB (413, like an attachment)
+ * - `not_glb`: not a binary glTF (`.glb`) file: shorter than its header or the magic is not `glTF`
+ * - `unsupported_container_version`: the GLB container is not version 2
+ * - `length_mismatch`: the length the header declares is not the length of the file (cut off, or bytes after the end)
+ * - `chunk_out_of_bounds`: a chunk header is cut off or a chunk claims more bytes than the file has left
+ * - `first_chunk_not_json`: the first chunk is no JSON chunk (or there is none)
+ * - `unexpected_chunk`: anything after the JSON chunk but one BIN chunk: a second JSON chunk, an unknown chunk, a
+ *   second BIN chunk
+ * - `json_too_large`: the JSON chunk is over 4 MiB
+ * - `invalid_json`: the JSON chunk is no UTF-8 text, no JSON, or not an object
+ * - `unsupported_gltf_version`: `asset.version` is missing or does not start with `2.`
+ * - `external_data`: a buffer or an image names a `uri` (also a `data:` one) or the file has more than one buffer:
+ *   everything must live in the BIN chunk
+ * - `unsupported_extension`: the model needs a decoder the app cannot run (`details.extension`, see
+ *   `VEHICLE_MODEL_EXTENSIONS`)
+ */
+export const VEHICLE_MODEL_REFUSAL_CODES = [
+  "too_large",
+  "not_glb",
+  "unsupported_container_version",
+  "length_mismatch",
+  "chunk_out_of_bounds",
+  "first_chunk_not_json",
+  "unexpected_chunk",
+  "json_too_large",
+  "invalid_json",
+  "unsupported_gltf_version",
+  "external_data",
+  "unsupported_extension",
+] as const;
+export type VehicleModelRefusalCode =
+  (typeof VEHICLE_MODEL_REFUSAL_CODES)[number];
+
+/**
+ * The glTF extensions whose data cannot be read without a decoder that runs WebAssembly (or a worker made from a
+ * blob), which the app's Content-Security-Policy forbids. A model that needs one is refused with
+ * `unsupported_extension` and the name in `details.extension`.
+ */
+export const VEHICLE_MODEL_EXTENSIONS = [
+  "KHR_draco_mesh_compression",
+  "EXT_meshopt_compression",
+  "KHR_texture_basisu",
+] as const;
+export type VehicleModelExtension = (typeof VEHICLE_MODEL_EXTENSIONS)[number];
+
+/**
  * Which kind of 409 a cost endpoint answers, in `error.details.code`: the idempotency key stands for another entry,
  * payment or receipt; the finance suggestion named by `financeSuggestionId` (or being accepted or dismissed) is decided
  * already; the entry is tied to a finance item already; the receipt task is not waiting any more (its `details.status`

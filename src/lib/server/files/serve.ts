@@ -1,11 +1,16 @@
 import { contentDisposition } from "./filename";
 import { isAllowedMime, type AllowedMime } from "./sniff";
 
+/** The type of a vehicle's 3D model (a binary glTF): stored by `putCheckedFile`, never an attachment. */
+export const MODEL_MIME = "model/gltf-binary";
+
 /**
  * Policy for serving stored files.
  *
  * - Only allowlisted mime types are sent with their own type; anything else is served as
- *   `application/octet-stream` and forced to `attachment`.
+ *   `application/octet-stream` and forced to `attachment`. The one exception is a vehicle's 3D model
+ *   (`MODEL_MIME`): it is sent with its own type and forced to `attachment` as well (a browser cannot show it, so an
+ *   address opened in a tab saves the file; `fetch()`, which is how the viewer loads it, ignores the disposition).
  * - Images are inline. PDFs are inline too (reading manuals in the browser, notably on phones,
  *   is the main use). PDF viewers run isolated from the page origin and the response carries
  *   `nosniff`, so the residual risk is low; the CSP `sandbox` directive is deliberately NOT
@@ -51,9 +56,12 @@ export function fileResponse(
   options: FileResponseOptions,
 ): Response {
   const known = isAllowedMime(options.mime);
-  const mime: AllowedMime | "application/octet-stream" = known
-    ? (options.mime as AllowedMime)
-    : "application/octet-stream";
+  const mime: AllowedMime | typeof MODEL_MIME | "application/octet-stream" =
+    known
+      ? (options.mime as AllowedMime)
+      : options.mime === MODEL_MIME
+        ? MODEL_MIME
+        : "application/octet-stream";
   const disposition = known ? options.disposition : "attachment";
   const inline = disposition === "inline";
 

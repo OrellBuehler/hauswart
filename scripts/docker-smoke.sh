@@ -54,6 +54,38 @@ api -X POST "$base/api/v1/attachments" \
 api "$base/api/v1/defects/export.pdf" -o "$work/defects.pdf"
 [ "$(head -c 4 "$work/defects.pdf")" = "%PDF" ] || fail "defect export is not a PDF"
 
+step "vehicle 3D model (a self-contained .glb) is stored, served as bytes and refused when it is not one"
+# A binary glTF of one named node, built in the shell: 12 byte header, one JSON chunk (padded with spaces to a multiple of 4),
+# every number little-endian.
+le32() { printf "$(printf '\\x%02x\\x%02x\\x%02x\\x%02x' $(($1 & 255)) $((($1 >> 8) & 255)) $((($1 >> 16) & 255)) $((($1 >> 24) & 255)))"; }
+model_json='{"asset":{"version":"2.0"},"nodes":[{"name":"Body"}]}'
+while [ $((${#model_json} % 4)) -ne 0 ]; do model_json="$model_json "; done
+{
+  printf 'glTF'
+  le32 2
+  le32 $((12 + 8 + ${#model_json}))
+  le32 ${#model_json}
+  printf 'JSON'
+  printf '%s' "$model_json"
+} >"$work/model.glb"
+car="$(api -X POST "$base/api/v1/assets" -H 'Content-Type: application/json' \
+  -d '{"name":"Smoke car","kind":"vehicle"}' | jq -r '.id')"
+api -X PUT "$base/api/v1/assets/$car/vehicle/model" -F "file=@$work/model.glb;type=model/gltf-binary" |
+  jq -e '.filename == "model.glb" and .nodes == ["Body"] and .parts.wheels == []' >/dev/null
+api "$base/api/v1/assets/$car/vehicle/model/file" -D "$work/model.headers" -o "$work/model.out"
+cmp "$work/model.glb" "$work/model.out" || fail "the model file did not come back as it went in"
+grep -qi '^content-type: model/gltf-binary' "$work/model.headers" || fail "the model file has the wrong content type"
+# A model is no attachment, and a file that is no model is refused with the reason.
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$base/api/v1/attachments" -H "Authorization: Bearer $token" \
+  -F "file=@$work/model.glb;type=model/gltf-binary" -F ownerType=defect -F "ownerId=$defect")" = 415 ] ||
+  fail "a model was taken for an attachment"
+[ "$(curl -sS -o "$work/refused.json" -w '%{http_code}' -X PUT "$base/api/v1/assets/$car/vehicle/model" \
+  -H "Authorization: Bearer $token" -F "file=@$work/pixel.png;type=image/png")" = 400 ] ||
+  fail "a PNG was taken for a model"
+jq -e '.error.details.code == "not_glb" and .error.details.field == "file"' "$work/refused.json" >/dev/null ||
+  fail "the refusal of a PNG carries no reason"
+api -X DELETE "$base/api/v1/assets/$car/vehicle/model" >/dev/null
+
 step "emergency sheet (PDF) and guest link"
 api "$base/api/v1/emergency/export.pdf" -o "$work/emergency.pdf"
 [ "$(head -c 4 "$work/emergency.pdf")" = "%PDF" ] || fail "emergency sheet is not a PDF"

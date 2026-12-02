@@ -116,7 +116,7 @@ its own: every page reads and writes through the existing API. Changing what a c
 
 ## Not built
 
-- The 3D model and the exploded view of the car (`CarStage` keeps the seam; no dependency was added for it).
+- The 3D model and the exploded view of the car in the page: the server half exists (a `.glb` per vehicle and the part map, see "3D model" in `vehicles.md`), the viewer does not (`CarStage` keeps the seam; no dependency was added for it).
 - A page of its own for an accessory, or a count of them on the car's card in the list: an accessory is a device and
   keeps `/assets/<id>`; the Garage only lists it under its car. The inventory lists accessories too (the car's name is
   part of the row's subtitle, there is no filter for them).

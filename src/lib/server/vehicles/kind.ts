@@ -5,6 +5,7 @@ import {
   odometerReadings,
   tireSets,
   vehicleDetails,
+  vehicleModels,
   type DB,
 } from "#lib/server/db.ts";
 import { notFound } from "#lib/server/service.ts";
@@ -14,7 +15,7 @@ type Db = Pick<DB, "select">;
 /**
  * What a vehicle has stored that only makes sense on a vehicle, as words for a message: saved
  * details (a row that says something; one saved with nothing in it, the odometer in km, does not
- * count), odometer readings, tire sets and accessories (assets linked to it, archived ones included:
+ * count), odometer readings, tire sets, a 3D model and accessories (assets linked to it, archived ones included:
  * the link outlives archiving). Fuel log entries are not listed: each one is also an odometer
  * reading that cannot be deleted on its own, so the readings stand for them.
  */
@@ -54,6 +55,12 @@ export function storedVehicleData(db: Db, assetId: string): string[] {
     .where(eq(tireSets.assetId, assetId))
     .get();
   if (sets && sets.n > 0) held.push("tire sets");
+  const model = db
+    .select({ n: count() })
+    .from(vehicleModels)
+    .where(eq(vehicleModels.assetId, assetId))
+    .get();
+  if (model && model.n > 0) held.push("3D model");
   const accessories = db
     .select({ n: count() })
     .from(assets)
