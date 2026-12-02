@@ -42,6 +42,25 @@ describe("vehicleKindError", () => {
     expect(all).toContain("Zubehör");
   });
 
+  it("names the 3D model the vehicle holds too", () => {
+    const only = vehicleKindError(
+      refused("Remove the vehicle's 3D model before changing its kind"),
+    );
+    expect(only).toContain("3D-Modell");
+    expect(only).not.toContain("3D model");
+
+    const all = vehicleKindError(
+      refused(
+        "Remove the vehicle's saved details, tire sets, 3D model and accessories before changing its kind",
+      ),
+    );
+    expect(all).toContain("Fahrzeugangaben");
+    expect(all).toContain("Reifensätze");
+    expect(all).toContain("3D-Modell");
+    expect(all).toContain("Zubehör");
+    expect(all).not.toContain("tire sets");
+  });
+
   it("still answers when the wording is one it does not know", () => {
     const text = vehicleKindError(refused("Something else about the kind"));
     expect(text).toBeTruthy();

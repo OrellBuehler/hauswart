@@ -29,6 +29,16 @@ paths:
   from the cache; navigations to app pages go to the network and get `/offline` only when it fails (`planFetch`). `/api`,
   `/g`, `/login`, `/setup`, `/offline`, `/sw.js`, the manifest, downloads, non-GET requests and every `fetch()` are not
   intercepted at all (`isAppNavigation`). No runtime cache.
+- **One chunk stays out of the precache: the 3D viewer's** (`lib/garage/viewer/`, three.js: 659 kB minified, 166 kB gzip, against
+  330 kB for the next largest chunk), which loads on demand through a dynamic `import()` in `components/garage/car-viewer.svelte`, so a
+  household that never opens a model does not download it with the first install and each release. SvelteKit names every client chunk
+  by its hash (`chunks/<hash>.js`, not configurable), so the path says nothing; `lib/pwa/skip.ts` (`skippedChunks`, pure, tested)
+  reads the client build's manifest (`.svelte-kit/output/client/.vite/manifest.json`), takes the dynamic entries whose source is under
+  `src/lib/garage/viewer/` and the chunks only they load, and `scripts/service-worker-precache-skip.ts` (a Vite plugin in
+  `vite.config.ts`) hands the list to the worker as `virtual:precache-skip` (`src/service-worker/virtual.d.ts`), which passes it to
+  `precacheUrls(immutable, assets, skip)`. A production build **fails** when the manifest has no such chunk (the viewer was renamed or
+  imported statically), so the rule cannot rot unnoticed; `bun dev` has no build files and the list is empty. Offline, the Garage's stage
+  then cannot fetch the chunk, which `car-viewer.svelte` words ("needs a connection", `navigator.onLine`) over the car's photo.
 - **Serving.** adapter-bun answers `build/client` files from its own routes before the hook and without
   `Cache-Control`, so `bun run build` copies SvelteKit's `service-worker.js` (one file, checked) to `build/server/sw.js`
   (`scripts/copy-service-worker.ts`) and `src/routes/sw.js` serves it as `/sw.js` (the address installed apps already

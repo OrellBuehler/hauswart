@@ -3,8 +3,8 @@
  * worker's events). It does this and nothing else:
  *
  * - **Precache** the built static client files only: the hashed `_app/immutable` scripts, styles and
- *   fonts, the icons and the favicon, plus the offline page. No other HTML, no JSON. Precached files
- *   are answered from the cache.
+ *   fonts (but not the chunk of the 3D viewer, see `skip.ts`), the icons and the favicon, plus the
+ *   offline page. No other HTML, no JSON. Precached files are answered from the cache.
  * - **Navigations** to app pages go to the network and are never cached; if the network is down the
  *   precached offline page stands in. It is the only HTML in the cache and holds no user data.
  * - **Everything else** (`/api`, `/g`, files, attachments, the `fetch()` calls of the app) is not
@@ -37,14 +37,19 @@ export function isAppNavigation(
   );
 }
 
-/** The addresses to precache, from the build's file lists (paths relative to `/`). */
+/**
+ * The addresses to precache, from the build's file lists (paths relative to `/`). `skip` names built files that stay
+ * out (`lib/pwa/skip.ts`): they load on demand, so offline the page that needs one does without it.
+ */
 export function precacheUrls(
   immutable: ReadonlyArray<{ path: string }>,
   assets: ReadonlyArray<{ path: string }>,
+  skip: readonly string[] = [],
 ): string[] {
   const built = immutable
     .map(({ path }) => path)
-    .filter((path) => /^_app\/immutable\/.+\.(?:js|css|woff2)$/.test(path));
+    .filter((path) => /^_app\/immutable\/.+\.(?:js|css|woff2)$/.test(path))
+    .filter((path) => !skip.includes(path));
   const statics = assets
     .map(({ path }) => path)
     .filter(

@@ -238,10 +238,15 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   the asset is linked already. A new asset always sends `parentAssetId`, an edit only when it changed (`null` for a vehicle; a save of something else never writes a link somebody changed meanwhile), so **turning a linked asset into a
   vehicle clears the link in the same request** (a hint says so) instead of meeting the 400 on `kind`. A refusal on
   `parentAssetId` is a field error under the picker (a fixed sentence: the English text is no contract), a refusal on `kind`
-  names what the vehicle still holds through `vehicleKindError`, which knows "accessories" as well. The device page
+  names what the vehicle still holds through `vehicleKindError`, which knows "accessories" and "3D model" as well (`HELD`, `lib/vehicles/kind-error.ts`: the English words
+  the server puts in its message, each onto a Paraglide message; a word it does not know stays as the server wrote it). The device page
   (`/assets/<id>`) shows "Zubehör für «car»" next to the room in its header, a link to `garageHref(parentAssetId,
 "accessories")`; the facts card does not list the room and so not the car either. The inventory and the room page show the
   car's name in a row's subtitle after the room (`AssetRow`); the inventory has no filter for it.
+- **The 3D model in the web app**: the Garage's stage shows it and moves the parts of the car out when a row of the part menu is
+  hovered, a dialog uploads, assigns and deletes it; see "3D viewer" in `garage.md` (the viewer core `lib/garage/viewer/`, the part map
+  between the menu and the five model parts, the wording of every refusal, why the CSP did not change and why the service worker does not
+  precache the chunk). The page reads the model with `loadVehicleModel` only when `GET /assets/{id}/vehicle` says `model` is not null.
 - **Odometer readings in forms**: `VehicleReading` (`lib/vehicles/odometer-state.svelte.ts`) loads a vehicle's unit and newest
   reading for a dialog and `OdometerReadingField` prefills it; an unchanged or empty field sends no reading. A task that counts on the
   odometer asks for it when completed: `CompleteButton` asks `odometerAssetOf(task)` (the dashboard's `odometerAssetId`, else the

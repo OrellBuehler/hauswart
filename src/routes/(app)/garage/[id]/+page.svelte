@@ -31,6 +31,7 @@
   import AccessoriesPanel from "#lib/components/garage/accessories-panel.svelte";
   import CarStage from "#lib/components/garage/car-stage.svelte";
   import LatestBillsCard from "#lib/components/garage/latest-bills-card.svelte";
+  import ModelDialog from "#lib/components/garage/model-dialog.svelte";
   import PartMenu from "#lib/components/garage/part-menu.svelte";
   import HintCallout from "#lib/components/hints/hint-callout.svelte";
   import AssetInsuranceCard from "#lib/components/insurance/asset-insurance-card.svelte";
@@ -54,6 +55,12 @@
     garageListHref,
     NOTES_ANCHOR,
   } from "#lib/garage/links.ts";
+  import {
+    menuPartHasNodes,
+    menuPartOf,
+    modelPartFor,
+    partOfNode,
+  } from "#lib/garage/model-parts.ts";
   import { parsePart, partLabel, type GaragePart } from "#lib/garage/parts.ts";
   import {
     accessoriesStatus,
@@ -84,6 +91,7 @@
   let setupOpen = $state(false);
   let deleteOpen = $state(false);
   let archiving = $state(false);
+  let modelOpen = $state(false);
 
   const asset = $derived(data.asset);
   const vehicle = $derived(data.vehicle);
@@ -96,6 +104,28 @@
 
   /** The part in the address; the page below the hero shows its panel. */
   const part = $derived(parsePart(page.url.searchParams.get("part")));
+
+  /**
+   * The part of the 3D model that moves out of the car: the row under the pointer or with focus, else the part in
+   * the address. A row whose part has no nodes in the model changes nothing, so the car stays as the address has it.
+   */
+  const model = $derived(data.vehicle.model);
+  const modelPart = $derived.by(() => {
+    if (!model) return null;
+    const menu =
+      hovered && menuPartHasNodes(model.parts, hovered) ? hovered : part;
+    return menuPartHasNodes(model.parts, menu) ? modelPartFor(menu) : null;
+  });
+
+  /** A click on the model chooses the part its node belongs to, as the menu does. */
+  function pickPart(node: string | null) {
+    if (!model || node === null) return;
+    const picked = partOfNode(model.parts, node);
+    if (!picked) return;
+    const target = menuPartOf(picked);
+    if (target === part) return;
+    void goto(garageHref(asset.id, target), { reset: false });
+  }
 
   const statuses = $derived.by((): Record<GaragePart, PartStatus> => {
     const sets = vehicle.tireSets.filter((set) => set.retiredAt === null);
@@ -351,7 +381,16 @@
   <div
     class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] lg:gap-6 print:hidden"
   >
-    <CarStage {asset} active={part} {hovered} />
+    <CarStage
+      {asset}
+      active={part}
+      {hovered}
+      {model}
+      {modelPart}
+      {canWrite}
+      onpick={pickPart}
+      onmanage={() => (modelOpen = true)}
+    />
     <PartMenu
       assetId={asset.id}
       active={part}
@@ -534,6 +573,14 @@
   today={data.today}
   latest={odometer}
   onsaved={invalidateAfterOverlay}
+/>
+
+<ModelDialog
+  bind:open={modelOpen}
+  assetId={asset.id}
+  name={asset.name}
+  {model}
+  onchanged={invalidateAfterOverlay}
 />
 
 <VehicleSetupDialog

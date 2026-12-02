@@ -1,6 +1,8 @@
 import type { ApiClient } from "#lib/api/client.ts";
+import { isApiError } from "#lib/api/errors.ts";
 import { fetchAll } from "#lib/api/fetch-all.ts";
 import { endpoints } from "#lib/api/registry.ts";
+import type { Vehicle } from "#lib/api/schemas/vehicles.ts";
 import { loadCostBooks } from "#lib/costs/load.ts";
 import { loadDirectory } from "#lib/tasks/load.ts";
 
@@ -8,9 +10,27 @@ import { loadDirectory } from "#lib/tasks/load.ts";
 export const LATEST_BILLS = 5;
 
 /**
+ * The 3D model of a vehicle, read only when its details say there is one (`Vehicle.model`; a server from before the
+ * models leaves it out). A model that is gone by the time it is asked for counts as none.
+ */
+export async function loadVehicleModel(
+  api: ApiClient,
+  id: string,
+  summary: Vehicle["model"],
+) {
+  if (!summary) return null;
+  try {
+    return await api.call(endpoints.vehicleModelGet, { params: { id } });
+  } catch (err) {
+    if (isApiError(err) && err.code === "not_found") return null;
+    throw err;
+  }
+}
+
+/**
  * What only a vehicle has: its details, readings, tire sets, fuel log and statistics (all time and for the
- * year of `today`), the household's people and the cost books. A request for an asset of another kind is a
- * 404 on every one of them.
+ * year of `today`), the 3D model when it has one, the household's people and the cost books. A request for an
+ * asset of another kind is a 404 on every one of them.
  */
 export async function loadVehicleExtras(
   api: ApiClient,
@@ -19,8 +39,10 @@ export async function loadVehicleExtras(
   redirectTo: string,
 ) {
   const year = Number(today.slice(0, 4));
+  const detailsRead = api.call(endpoints.vehiclesGet, { params: { id } });
   const [
     details,
+    model,
     readings,
     tireSets,
     fuelLogs,
@@ -29,7 +51,8 @@ export async function loadVehicleExtras(
     people,
     books,
   ] = await Promise.all([
-    api.call(endpoints.vehiclesGet, { params: { id } }),
+    detailsRead,
+    detailsRead.then((read) => loadVehicleModel(api, id, read.model)),
     api.call(endpoints.odometerList, {
       params: { id },
       query: { limit: 20 },
@@ -51,6 +74,7 @@ export async function loadVehicleExtras(
   ]);
   return {
     details,
+    model,
     readings,
     tireSets,
     fuelLogs,

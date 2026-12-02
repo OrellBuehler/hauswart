@@ -1,6 +1,7 @@
 import { version } from "$app/env";
 import { assets, immutable } from "$app/manifest";
 import { self } from "$app/service-worker";
+import skip from "virtual:precache-skip";
 import {
   cacheName,
   OFFLINE_PATH,
@@ -11,7 +12,7 @@ import {
 } from "#lib/pwa/worker.ts";
 
 const CACHE = cacheName(version);
-const PRECACHE = precacheUrls(immutable, assets);
+const PRECACHE = precacheUrls(immutable, assets, skip);
 const precached = new Set(PRECACHE);
 
 self.addEventListener("install", (event) => {

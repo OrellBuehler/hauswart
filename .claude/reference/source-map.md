@@ -102,11 +102,17 @@ src/lib/vehicles/                client-safe: odometer.ts (`odometer:<asset id>`
                                  DOT age, distance per set), fuel.ts (full-to-full consumption), stats.ts (distance per month), templates.ts (task bodies), template-mark.ts (the mark on their tasks, the template ids)
 src/lib/garage/                  client-safe logic of the Garage pages (see "Garage"): parts.ts (the `?part=` values, labels, icons), links.ts (`garageHref`, `newAccessoryHref`, ...),
                                  status.ts (the status line of each part, pure), accessories.ts (what the panel lists, what the link dialog offers, the form's vehicle choices),
-                                 load.ts (`loadVehicleExtras`, `loadAssetExtras`, `loadLatestBills`, `loadAccessories`, `loadVehicles`)
-src/lib/components/garage/       car-card, car-stage (placeholder for a later viewer), part-menu, latest-bills-card, accessories-panel (the car's accessories), link-accessory-dialog
+                                 load.ts (`loadVehicleExtras` (the model's DTO included), `loadAssetExtras`, `loadLatestBills`, `loadAccessories`, `loadVehicles`),
+                                 the 3D model, pure and table-tested without three: explode.ts (where a part moves to), model-parts.ts (menu part <-> model part, `guessParts`, the draft's helpers),
+                                 model-errors.ts (every refusal worded), model-labels.ts, viewer-theme.ts (accent from `--brand`)
+src/lib/garage/viewer/           the framework-free 3D viewer core (see "3D viewer" in the Garage rules): `createCarViewer(canvas, options)` in car-viewer.ts and what it is built from
+                                 (load-model.ts, visuals.ts, dispose.ts, names.ts, camera.ts, motion.ts, pick.ts, types.ts, index.ts); the only code that imports three
+src/lib/components/garage/       car-card, car-stage (the viewer or the photo), car-viewer (loads the core with a dynamic import), model-dialog (upload, assign, delete), model-parts-editor,
+                                 part-menu, latest-bills-card, accessories-panel (the car's accessories), link-accessory-dialog
 src/lib/server/pdf/render.ts     shared pdfmake wrapper (A4, Roboto from node_modules, no network or file access)
 src/lib/pwa/                     client-safe PWA parts: colors.ts (theme colours, tested against app.css), manifest.ts, worker.ts
-                                 (the service worker's whole behaviour; see "Installable app"); the worker itself is src/service-worker/index.ts
+                                 (the service worker's whole behaviour; see "Installable app"), skip.ts (the chunk of the 3D viewer, which the worker does not precache);
+                                 the worker itself is src/service-worker/index.ts, `virtual:precache-skip` comes from scripts/service-worker-precache-skip.ts
 src/lib/server/pwa/service-worker.ts  serves the built worker (build/server/sw.js) with Cache-Control: no-cache and an ETag
 src/lib/server/public-origin.ts  `ORIGIN` for the production entry (scripts/start.ts -> build/start.js): the adapter has no such setting
 kit.config.ts                    SvelteKit options (csrf, paths, csp, serviceWorker); vite.config.ts spreads them into the plugin
