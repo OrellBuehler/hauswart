@@ -13,11 +13,12 @@ internal fun vehicleJson(
     fuelType: String? = "petrol",
     costBookId: String? = null,
     vin: String? = null,
+    model: String? = null,
 ): String =
     """{"assetId":"a1","plate":${plate.json()},"vin":${vin.json()},"registrationNumber":null,"firstRegistration":${firstRegistration.json()},
         "fuelType":${fuelType.json()},"tireSizeSummer":"205/55 R16","tireSizeWinter":"195/65 R15","location":null,"odometerUnit":"$unit","notes":null,
         "costBookId":${costBookId.json()},
-        "odometer":${if (odometer == null) "null" else """{"value":$odometer,"date":"$odometerDate","unit":"$unit"}"""},"updatedAt":null}"""
+        "odometer":${if (odometer == null) "null" else """{"value":$odometer,"date":"$odometerDate","unit":"$unit"}"""},"updatedAt":null${if (model == null) "" else ""","model":$model"""}}"""
 
 internal fun readingJson(
     id: String,

@@ -35,6 +35,7 @@ bun run build && bun run start
 bun run db:generate      # after editing src/lib/server/schema.ts
 bun run openapi          # regenerate docs/openapi.json from the registry (a test fails if stale)
 bun run mobile:api       # regenerate the mobile apps' Kotlin client from docs/openapi.json (a test fails if stale)
+bun run mobile:viewer    # rebuild the 3D view page of the mobile apps (mobile/viewer + src/lib/garage/viewer -> one HTML file in both apps; a test fails if stale)
 bun run i18n             # recompile Paraglide messages (also runs on install and in check)
 bun run leak-guard --all # scan the whole tree for private terms
 bun scripts/seed.ts --file seed/example.de.json --token hw_… [--url http://localhost:3000] [--update]

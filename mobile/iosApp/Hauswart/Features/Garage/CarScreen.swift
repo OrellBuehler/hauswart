@@ -5,6 +5,7 @@ import SwiftUI
 struct CarScreen: View {
     private let id: String
     @StateObject private var model: Observed<GarageCarStore, GarageCarState>
+    @StateObject private var carModel: Observed<CarModelStore, CarModelState>
     @Environment(\.dismiss) private var dismiss
     @State private var editing: CarEditRequest?
     @State private var recording = false
@@ -14,6 +15,7 @@ struct CarScreen: View {
     init(id: String) {
         self.id = id
         _model = StateObject(wrappedValue: Observed(GarageCarStore(app: AppEnv.app, id: id)))
+        _carModel = StateObject(wrappedValue: Observed(CarModelStore(app: AppEnv.app, id: id)))
     }
 
     var body: some View {
@@ -79,44 +81,61 @@ struct CarScreen: View {
             .onChange(of: state.left) { _, left in
                 if left { dismiss() }
             }
+            .onAppear { applyModel(state) }
+            .onChange(of: state.car?.model?.key) { _, _ in applyModel(state) }
+            .onDisappear { carModel.store.clearSelection() }
+    }
+
+    /// Tells the model's store what the car's details say about the model (it reads the file only when that changed).
+    private func applyModel(_ state: GarageCarState) {
+        if let car = state.car {
+            carModel.store.setModel(next: car.model)
+        }
     }
 
     @ViewBuilder
     private func content(_ state: GarageCarState) -> some View {
         if let car = state.car {
-            ScrollView {
-                VStack(spacing: 16) {
-                    if state.notice != nil && !state.left {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: 16) {
+                        if state.notice != nil && !state.left {
+                            CardSection(title: "") {
+                                NoticeBanner(notice: state.notice, dismiss: { model.store.dismissNotice() })
+                            }
+                        }
+                        if state.actionError != nil {
+                            CardSection(title: "") {
+                                ErrorBanner(error: state.actionError)
+                            }
+                        }
+                        if state.error != nil {
+                            CardSection(title: "") {
+                                ErrorBanner(error: state.error)
+                            }
+                        }
+                        headerCard(car)
+                        partMenu(state, car: car)
+                        appointments()
+                        tasks(state)
+                        AssetNotesSection(assetId: id)
+                        bills(state)
                         CardSection(title: "") {
-                            NoticeBanner(notice: state.notice, dismiss: { model.store.dismissNotice() })
+                            LinkRow(route: Route.vehicleStats(id)) {
+                                Label(tr("m_vehicle_link_stats"), systemImage: "chart.bar")
+                            }
                         }
                     }
-                    if state.actionError != nil {
-                        CardSection(title: "") {
-                            ErrorBanner(error: state.actionError)
-                        }
-                    }
-                    if state.error != nil {
-                        CardSection(title: "") {
-                            ErrorBanner(error: state.error)
-                        }
-                    }
-                    headerCard(car)
-                    partMenu(state, car: car)
-                    appointments()
-                    tasks(state)
-                    AssetNotesSection(assetId: id)
-                    bills(state)
-                    CardSection(title: "") {
-                        LinkRow(route: Route.vehicleStats(id)) {
-                            Label(tr("m_vehicle_link_stats"), systemImage: "chart.bar")
-                        }
+                    .padding()
+                }
+                .background(Color(.systemGroupedBackground))
+                .refreshable { model.store.refresh() }
+                .onChange(of: carModel.state.selectedMenuPart) { _, part in
+                    if let part {
+                        withAnimation { proxy.scrollTo(part) }
                     }
                 }
-                .padding()
             }
-            .background(Color(.systemGroupedBackground))
-            .refreshable { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {
@@ -124,9 +143,10 @@ struct CarScreen: View {
         }
     }
 
-    /// The top of the car screen: name, plate, odometer and the way to record a reading. The place where a 3D view of the car will go.
+    /// The top of the car screen: the 3D view when the car has a model, then name, plate, odometer and the way to record a reading.
     private func headerCard(_ car: CarHeader) -> some View {
         CardSection(title: "") {
+            CarModelView(store: carModel.store, state: carModel.state, name: car.name)
             HStack(spacing: 8) {
                 Text(car.name)
                     .font(.title2.weight(.semibold))
@@ -169,14 +189,19 @@ struct CarScreen: View {
     }
 
     private func partMenu(_ state: GarageCarState, car: CarHeader) -> some View {
-        CardSection(title: "") {
+        let selected = carModel.state.selectedMenuPart
+        return CardSection(title: "") {
             ForEach(state.parts, id: \.part) { row in
                 if let route = partRoute(row.part, id: id) {
                     LinkRow(route: route) {
                         PartRowContent(row: row, battery: GaragePartsKt.hasBattery(fuelType: car.fuelType))
                     }
+                    .id(row.part)
+                    .background(selected == row.part ? Color.accentColor.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
                 } else {
                     PartRowContent(row: row, battery: false)
+                        .id(row.part)
+                        .background(selected == row.part ? Color.accentColor.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
                 }
                 Divider()
             }

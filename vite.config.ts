@@ -34,7 +34,11 @@ export default defineConfig(({ command }) => ({
     },
   },
   test: {
-    include: ["src/**/*.test.ts", "mcp/**/*.test.ts"],
+    include: [
+      "src/**/*.test.ts",
+      "mcp/**/*.test.ts",
+      "mobile/viewer/**/*.test.ts",
+    ],
     environment: "node",
     globalSetup: ["./scripts/vitest-global-setup.ts"],
     setupFiles: ["./scripts/vitest-setup.ts"],

@@ -107,6 +107,9 @@ src/lib/garage/                  client-safe logic of the Garage pages (see "Gar
                                  model-errors.ts (every refusal worded), model-labels.ts, viewer-theme.ts (accent from `--brand`)
 src/lib/garage/viewer/           the framework-free 3D viewer core (see "3D viewer" in the Garage rules): `createCarViewer(canvas, options)` in car-viewer.ts and what it is built from
                                  (load-model.ts, visuals.ts, dispose.ts, names.ts, camera.ts, motion.ts, pick.ts, types.ts, index.ts); the only code that imports three
+mobile/viewer/                   the 3D view of the mobile apps' web view: page.ts (the page script), bridge.ts (the message protocol over the viewer core, no three, tested), template.html,
+                                 build.ts (`buildViewerHtml`: one self-contained HTML file); `bun run mobile:viewer` (mobile/scripts/build-viewer.ts) writes it to the Android assets and the iOS bundle;
+                                 viewer-bundle.test.ts fails when either copy is stale (see "The 3D view" in mobile/CLAUDE.md)
 src/lib/components/garage/       car-card, car-stage (the viewer or the photo), car-viewer (loads the core with a dynamic import), model-dialog (upload, assign, delete), model-parts-editor,
                                  part-menu, latest-bills-card, accessories-panel (the car's accessories), link-accessory-dialog
 src/lib/server/pdf/render.ts     shared pdfmake wrapper (A4, Roboto from node_modules, no network or file access)

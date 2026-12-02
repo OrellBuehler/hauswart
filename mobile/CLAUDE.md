@@ -15,6 +15,7 @@ source ~/.sdkman/bin/sdkman-init.sh && export ANDROID_HOME=~/android-sdk && cd m
 ./gradlew androidApp:lintDebug
 ./gradlew shared:compileCommonMainKotlinMetadata                    # common code against the common stdlib: catches JVM-only API (toSortedSet, String.format, java.*) that the iOS build would reject
 bun run mobile:api                                                # from the repo root, after docs/openapi.json changed
+bun run mobile:viewer                                             # from the repo root, after src/lib/garage/viewer/ or mobile/viewer/ changed
 ```
 
 CI: `mobile-android.yml`, `mobile-ios.yml`; releases: `mobile-release.yml` and `RELEASING.md`; store
@@ -103,7 +104,7 @@ planned on the device from the server's data; there is no push service).
 - Garage (`feature/garage`, Android `ui/garage/`, iOS `Features/Garage/`): vehicles are not in the inventory; the asset route forwards a
   vehicle to the car screen (Android navigates and pops, iOS swaps the view inside `AssetDetailScreen`). The car screen is the
   overview plus a part menu; tires and fuel log are the vehicle screens, service, papers and accessories are screens of the garage.
-  The 3D view is not in the apps yet; the car header is where it goes.
+  The 3D view of the car is in the header (see "The 3D view" below).
 - Sections other screens embed: comments, attachments, document links, appointments (Android
   `ui/sections/`, iOS `Features/Comments|Attachments|DocumentLinks|Sections`; usage notes at the top
   of each file). Links between screens go through `AppLink` (`feature/applink`).
@@ -130,6 +131,60 @@ planned on the device from the server's data; there is no push service).
   (`startScreenshotSession`) and opens the address of the web app it is given, through `routeForUrl`.
   A screen the stores should show is a line in `scripts/screenshots/screens.txt` and, when it needs an
   entry, a link in the repository's `scripts/demo.ts`. Release builds ignore all of it.
+
+## The 3D view
+
+The car screen shows the web app's 3D viewer (the framework-free core of `src/lib/garage/viewer/`, three.js) in a web view. It is
+the **only web view with JavaScript** (`DocWebView` keeps it off); everything below exists to keep that page harmless.
+
+- **The page** is one self-contained HTML file with the script and style inline, minified, no external request:
+  `mobile/viewer/` (`page.ts` the page script, `bridge.ts` the protocol over the viewer core, `template.html`, `build.ts`). **Regenerate
+  it with `bun run mobile:viewer`** whenever the core or `mobile/viewer/` changes. It is committed twice, byte for byte, because
+  each app ships it as its own resource: `androidApp/src/androidMain/assets/car-viewer.html` and
+  `iosApp/Hauswart/Resources/car-viewer.html`. `mobile/viewer/viewer-bundle.test.ts` (in `bun run test`, so in the server CI, which has
+  bun; the mobile workflows need no bun) fails when either copy differs from a fresh build or the policy's hashes do not match the file.
+  The output is byte-stable (build twice, any directory) as long as the bun version is the one in `.bun-version`.
+- **The policy** (a meta tag): `default-src 'none'`, the script and the style allowed by sha256 only, `img-src blob:` (embedded
+  textures are decoded through blob URLs), `connect-src` only the page's own origin (`https://viewer.hauswart.invalid` on Android,
+  the scheme `hauswart-viewer:` on iOS), no `unsafe-inline`, no `unsafe-eval`. The host does not resolve: the app answers every request
+  of the page itself.
+- **How the page and the model get there.** Android: `WebViewClient.shouldInterceptRequest` answers `https://viewer.hauswart.invalid`:
+  `/car-viewer.html` from the assets, `/model.glb` from the cache file, 404 with an empty body for anything else (other hosts, other
+  methods). iOS: a `WKURLSchemeHandler` for the scheme `hauswart-viewer` (page and model on the same scheme and host, so the fetch is
+  same-origin) answers the same two paths. The page `fetch`es `/model.glb?v=<sha256>`; **the device token never enters the web view**
+  and the bytes are not passed through `evaluateJavascript`. Every navigation is cancelled (Android `shouldOverrideUrlLoading` returns
+  true, iOS `decidePolicyFor` allows only the first load), no windows, no file or content access, no persistent web storage, no
+  network block needed because nothing is answered. The only door out is one `@JavascriptInterface` method that takes a string
+  (Android, name `hauswartHost`) or one script message handler of the same name (iOS). A dead render process or a missing page
+  reports `onViewerFailed` and the header shows the error state.
+- **The bridge** (`feature/garage/ModelBridge.kt`, mirrored by `mobile/viewer/bridge.ts`, tested on both sides). App to page: JSON
+  objects with a `type`, each sent as one JavaScript string literal (`window.hauswartReceive("...")`, so a node name can never become
+  code): `load {url}`, `setParts {parts}` (the five keys, node names), `setActive {part|null}`, `setTheme {background|null, accent}`
+  (`#rrggbb`), `setReducedMotion {reduced}`, `setTouchMode {mode: "scroll"|"free"}`. Page to app: `ready`, `loaded {nodes, triangles}`
+  (counts), `pick {node|null}`, `error {code}` (`no_webgl`, `parse_failed`, `no_meshes`, `too_heavy`, `degenerate`, `load_failed`),
+  `contextLost`. The page validates everything it receives (unknown types ignored, names capped at 200 code points and 5000 names,
+  colours as `#rrggbb`, the model address a path of its own origin); the app decodes everything the page says strictly
+  (`decodePageMessage`: 4096 characters at most, node names 800, unknown types ignored, unknown error codes read as `parse_failed`).
+  Change both sides together.
+- **The store** (`CarModelStore`, one per car screen next to `GarageCarStore`): the screen hands it the car's `model` summary
+  (`setModel`); it reads `vehicleModelGet` and `vehicleModelFile` (404 on either: no model), keeps the file, and holds the part map,
+  the selection and the page's errors. The bytes never enter the state: it carries the cache file's path, the apps serve the page from
+  that file. `onPageMessage` returns true on `ready`; the apps then send the theme and reduced motion (platform knowledge) followed by
+  `startMessages()`, and afterwards only what changed.
+- **The cache** (`ModelCache`, `HauswartApp.modelCache`, folder passed by the platform: Android `cacheDir/car-models`, iOS `Caches/car-models`;
+  both private to the app): one file per car, `<car>_<sha256>.glb`, written to a `.part` file and moved into place, reused while the
+  server's sha256 and size match, replaced when the car gets another model, deleted when the car has none (`forget`), and cut to 6 files
+  (the oldest in name order go) so it cannot grow without bound (6 x 25 MiB at most). It is not one of the folders `deleteLeftoverFiles`
+  and `CacheFiles.removeLeftovers` wipe (`shared`, `captures`). The system may empty a cache folder; the file is then downloaded again.
+- **Interaction.** The page runs with `touchMode: "scroll"`: a swipe that starts on the car turns it sideways, a vertical swipe is left to
+  the screen (Android relies on the web view's nested scrolling into the Compose `verticalScroll`, iOS on `touch-action: pan-y` with the
+  web view's own scroll view off inside the SwiftUI `ScrollView`). Because this cannot be tested without a device on iOS, the header has
+  a "Frei drehen" / "Fertig" button (`setFree`) that switches to `"free"`, where the model takes every gesture; leaving the screen ends it.
+  A tap picks a part: `CarModelStore.onPageMessage` maps node -> model part -> menu row, the row is emphasised and scrolled into view.
+- The web view is destroyed when its composable or view leaves the screen, and paused with the activity on Android (iOS suspends it with
+  the app). A new load (`attempt`) makes a new web view.
+- No new dependency: the file access uses kotlinx-io, which Ktor already brings (not declared in the version catalog; it compiles as a
+  transitive API of `ktor-client-core`).
 
 ## Android
 

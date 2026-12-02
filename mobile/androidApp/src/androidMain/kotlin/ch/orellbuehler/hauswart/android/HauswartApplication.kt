@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 
 class HauswartApplication : Application() {
@@ -31,6 +32,7 @@ class HauswartApplication : Application() {
                     platform = "android",
                     language = Locale.getDefault().language,
                 ),
+            modelDirectory = File(cacheDir, "car-models").path,
         )
     }
 
