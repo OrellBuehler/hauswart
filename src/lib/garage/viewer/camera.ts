@@ -5,6 +5,24 @@
  */
 
 import type { Vec3 } from "../explode";
+import { ViewerError } from "./types";
+
+/** The distance of a model with no size at all (a point): any distance shows it, this one is finite and positive. */
+export const MIN_FIT_DISTANCE = 1;
+
+/**
+ * The size of a model's box as a usable number triple: finite and not negative. A box with a NaN or an infinity in
+ * it (a position the file left out of range, a transform that overflows) or one turned inside out (min above max,
+ * the box of nothing) has no distance to stand at, and would make every number after it NaN.
+ */
+export function assertUsableSize(size: Vec3): void {
+  if (size.length !== 3 || size.some((v) => !Number.isFinite(v) || v < 0)) {
+    throw new ViewerError(
+      "degenerate",
+      "The size of the model is not a usable box",
+    );
+  }
+}
 
 /** Degrees from the long axis of the car towards its side, and above the ground. */
 export const VIEW_AZIMUTH_DEG = 38;
@@ -36,6 +54,17 @@ export function fitDistance(options: {
   grow?: number;
 }): number {
   const { direction, fovDeg, aspect } = options;
+  assertUsableSize(options.size);
+  if (
+    direction.some((v) => !Number.isFinite(v)) ||
+    !Number.isFinite(fovDeg) ||
+    fovDeg <= 0 ||
+    fovDeg >= 180 ||
+    !Number.isFinite(aspect) ||
+    !Number.isFinite(options.grow ?? 0)
+  ) {
+    throw new ViewerError("degenerate", "The view is not usable");
+  }
   const half = options.size.map((extent) => (extent + (options.grow ?? 0)) / 2);
   const tanV = Math.tan(rad(fovDeg) / 2);
   const tanH = tanV * Math.max(aspect, 0.01);
@@ -67,7 +96,11 @@ export function fitDistance(options: {
       }
     }
   }
-  return distance;
+  if (!Number.isFinite(distance)) {
+    throw new ViewerError("degenerate", "The model is too large to fit");
+  }
+  // a model with no size at all still gets a distance
+  return distance > 0 ? distance : MIN_FIT_DISTANCE;
 }
 
 /** How near and how far the person may zoom, from the distance that fits the model. */

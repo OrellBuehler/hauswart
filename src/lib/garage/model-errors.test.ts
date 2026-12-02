@@ -121,12 +121,28 @@ describe("modelUploadError", () => {
     );
   });
 
-  it("takes a 413 without details, the request limit, as too large as well", () => {
+  it("words a 413 without details as the limit of the server or a proxy, not as the 25 MB rule", () => {
     overwriteGetLocale(() => "en");
     const limit = new ApiError("invalid_request", "Request body too large", {
       status: 413,
     });
-    expect(modelUploadError(limit)).toBe(refusalMessage("too_large"));
+    const text = modelUploadError(limit);
+    expect(text).not.toBe(refusalMessage("too_large"));
+    expect(text).toMatch(/proxy/);
+    expect(text).not.toMatch(/25 MB/);
+  });
+
+  it("words the geometry and image refusals, the size caps named", () => {
+    overwriteGetLocale(() => "en");
+    expect(refusalMessage("image_too_large")).toMatch(/8192/);
+    expect(refusalMessage("image_too_large")).toMatch(/64 megapixels/);
+    for (const code of [
+      "sparse_accessor",
+      "invalid_accessor",
+      "invalid_image",
+    ] as const) {
+      expect(modelUploadError(refused(code))).toBe(refusalMessage(code));
+    }
   });
 
   it("words anything else as usual", () => {

@@ -3,6 +3,7 @@ export {
   HEAVY_TRIANGLES,
   MAX_PIXEL_RATIO,
 } from "./car-viewer";
+export { MAX_TRIANGLES, MAX_VERTICES } from "./load-model";
 export {
   NO_PARTS,
   VIEWER_PARTS,

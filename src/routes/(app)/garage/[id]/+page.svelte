@@ -92,6 +92,7 @@
   let deleteOpen = $state(false);
   let archiving = $state(false);
   let modelOpen = $state(false);
+  let modelViewing = $state(false);
 
   const asset = $derived(data.asset);
   const vehicle = $derived(data.vehicle);
@@ -387,9 +388,12 @@
       {hovered}
       {model}
       {modelPart}
+      modelUnavailable={vehicle.modelFailed}
+      suspended={modelViewing}
       {canWrite}
       onpick={pickPart}
       onmanage={() => (modelOpen = true)}
+      onretry={() => void refreshAll()}
     />
     <PartMenu
       assetId={asset.id}
@@ -580,6 +584,8 @@
   assetId={asset.id}
   name={asset.name}
   {model}
+  summary={details.model ?? null}
+  bind:viewing={modelViewing}
   onchanged={invalidateAfterOverlay}
 />
 

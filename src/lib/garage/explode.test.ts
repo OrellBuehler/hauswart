@@ -189,3 +189,58 @@ describe("explodeOffset", () => {
     ).toEqual([0, 0, 0]);
   });
 });
+
+describe("a box or a node that is no number", () => {
+  const finite = (v: Vec3) => v.every((n) => Number.isFinite(n));
+  const sizes: [string, Vec3][] = [
+    ["NaN", [NaN, 1, 1]],
+    ["Infinity", [Infinity, 1, 1]],
+    ["-Infinity (the box of nothing)", [-Infinity, -Infinity, -Infinity]],
+    ["no size", [0, 0, 0]],
+    ["a box turned inside out", [-2, -1, -3]],
+  ];
+
+  it.each(sizes)(
+    "moves nothing, and nothing to NaN, for a model of size %s",
+    (_name, size) => {
+      for (const part of [
+        "wheels",
+        "engine",
+        "energy",
+        "body",
+        "accessories",
+      ] as const) {
+        const model: ExplodeModel = { centre: [0, 0, 0], size };
+        const node: ExplodeNode = { part, centre: [0.5, 0.2, 1] };
+        const offset = explodeOffset(model, node);
+        expect(finite(offset), `${part} ${_name}`).toBe(true);
+        expect(offset).toEqual([0, 0, 0]);
+        expect(finite(explodeDirection(model, node))).toBe(true);
+      }
+    },
+  );
+
+  it.each<[string, Vec3, Vec3]>([
+    ["a node centre that is NaN", [NaN, 0, 0], [0, 0, 0]],
+    ["a node centre at Infinity", [0, Infinity, 0], [0, 0, 0]],
+    ["a model centre that is NaN", [0, 0, 0], [NaN, 0, 0]],
+  ])(
+    "takes %s straight up, with finite offsets",
+    (_name, nodeCentre, centre) => {
+      const model: ExplodeModel = { centre, size: [1.8, 1.4, 4.4] };
+      for (const part of ["wheels", "engine", "accessories", "body"] as const) {
+        const node: ExplodeNode = { part, centre: nodeCentre };
+        expect(explodeDirection(model, node)).toEqual([0, 1, 0]);
+        expect(finite(explodeOffset(model, node))).toBe(true);
+      }
+    },
+  );
+
+  it("does not move a model whose roofline is NaN to NaN", () => {
+    const offset = explodeOffset(
+      { ...car, roofY: NaN },
+      { part: "accessories", centre: [0, 2, 0] },
+    );
+    expect(offset.every((n) => Number.isFinite(n))).toBe(true);
+  });
+});

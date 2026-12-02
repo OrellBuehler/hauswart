@@ -14,7 +14,7 @@ export const VIEWER_PARTS = [
 ] as const;
 export type ViewerPart = (typeof VIEWER_PARTS)[number];
 
-/** The names of the nodes of each part, as written in the file (`userData.name` of the node in three.js). */
+/** The names of the nodes of each part, as written in the file (the `name` of the node in the glTF JSON). */
 export type ViewerParts = Readonly<Record<ViewerPart, readonly string[]>>;
 
 /** The part map of a model nobody has assigned anything in. */
@@ -50,6 +50,10 @@ export type ViewerErrorCode =
   | "parse_failed"
   /** The model has nothing to draw. */
   | "no_meshes"
+  /** The model has more triangles or vertices than the viewer draws (`MAX_TRIANGLES`, `MAX_VERTICES`). */
+  | "too_heavy"
+  /** The model's size is no usable box: not finite, or turned inside out. */
+  | "degenerate"
   /** Another `load` or `dispose` came first; nothing to tell the person. */
   | "superseded";
 
@@ -86,8 +90,9 @@ export interface LoadedModel {
 
 export interface CarViewer {
   /**
-   * Shows a binary glTF. Rejects with a `ViewerError` (`no_webgl`, `parse_failed`, `no_meshes`, or `superseded` when
-   * a later `load` or `dispose` came first). A model already shown is replaced.
+   * Shows a binary glTF. Rejects with a `ViewerError` (`no_webgl`, `parse_failed`, `no_meshes`, `too_heavy`,
+   * `degenerate`, or `superseded` when a later `load` or `dispose` came first). A model already shown is replaced;
+   * a model that fails leaves nothing of itself in the scene.
    */
   load(bytes: ArrayBuffer): Promise<LoadedModel>;
   /** Which nodes belong to which part; the parts move out and the rest dims by `setActive`. */
@@ -104,6 +109,11 @@ export interface CarViewer {
   onPick(callback: (node: string | null) => void): () => void;
   /** Called when the browser takes the WebGL context away; the viewer is dead then, make a new one. */
   onContextLost(callback: () => void): () => void;
+  /**
+   * Called when an update of the shown model (parts, highlight, theme, a frame) fails: the viewer stops drawing and
+   * shows the model's own materials, make a new one. The error is a `ViewerError` (`parse_failed`).
+   */
+  onError(callback: (error: ViewerError) => void): () => void;
   setTouchMode(mode: TouchMode): void;
   /** Takes the size of the canvas as it is now (also done when the canvas resizes). */
   resize(): void;

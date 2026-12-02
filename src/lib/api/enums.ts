@@ -98,6 +98,12 @@ export type VehicleModelPart = (typeof VEHICLE_MODEL_PARTS)[number];
  *   everything must live in the BIN chunk
  * - `unsupported_extension`: the model needs a decoder the app cannot run (`details.extension`, see
  *   `VEHICLE_MODEL_EXTENSIONS`)
+ * - `sparse_accessor`: an accessor is sparse (refused outright: a loader allocates what it declares)
+ * - `invalid_accessor`: a buffer view is not on buffer 0 or does not fit in the BIN chunk (also: there is none), or an
+ *   accessor has no buffer view, an unknown type, a count that is no whole number, bounds that are no finite numbers,
+ *   or elements that do not fit in their buffer view
+ * - `invalid_image`: an embedded image is not on a buffer view, is no PNG or JPEG (WebP is refused), or its header cannot be read
+ * - `image_too_large`: an embedded image is over 8192 pixels a side, or all of them together over 64 Mi pixels
  */
 export const VEHICLE_MODEL_REFUSAL_CODES = [
   "too_large",
@@ -112,6 +118,10 @@ export const VEHICLE_MODEL_REFUSAL_CODES = [
   "unsupported_gltf_version",
   "external_data",
   "unsupported_extension",
+  "sparse_accessor",
+  "invalid_accessor",
+  "invalid_image",
+  "image_too_large",
 ] as const;
 export type VehicleModelRefusalCode =
   (typeof VEHICLE_MODEL_REFUSAL_CODES)[number];

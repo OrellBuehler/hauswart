@@ -2,6 +2,7 @@ import type { ApiClient } from "#lib/api/client.ts";
 import { isApiError } from "#lib/api/errors.ts";
 import { fetchAll } from "#lib/api/fetch-all.ts";
 import { endpoints } from "#lib/api/registry.ts";
+import type { VehicleModel } from "#lib/api/schemas/vehicle-models.ts";
 import type { Vehicle } from "#lib/api/schemas/vehicles.ts";
 import { loadCostBooks } from "#lib/costs/load.ts";
 import { loadDirectory } from "#lib/tasks/load.ts";
@@ -11,19 +12,29 @@ export const LATEST_BILLS = 5;
 
 /**
  * The 3D model of a vehicle, read only when its details say there is one (`Vehicle.model`; a server from before the
- * models leaves it out). A model that is gone by the time it is asked for counts as none.
+ * models leaves it out). A model that is gone by the time it is asked for counts as none. Any other failure of this
+ * one read does not fail the page: the model is `null` and `failed` is true, so the stage can say the model could not
+ * be loaded, offer to try again and keep the dialog (replace, delete) reachable. A lost session still fails: the page
+ * sends the person to sign in.
  */
 export async function loadVehicleModel(
   api: ApiClient,
   id: string,
   summary: Vehicle["model"],
-) {
-  if (!summary) return null;
+): Promise<{ model: VehicleModel | null; failed: boolean }> {
+  if (!summary) return { model: null, failed: false };
   try {
-    return await api.call(endpoints.vehicleModelGet, { params: { id } });
+    return {
+      model: await api.call(endpoints.vehicleModelGet, { params: { id } }),
+      failed: false,
+    };
   } catch (err) {
-    if (isApiError(err) && err.code === "not_found") return null;
-    throw err;
+    if (isApiError(err)) {
+      if (err.code === "not_found") return { model: null, failed: false };
+      if (err.code === "unauthenticated") throw err;
+    }
+    console.error("3D model: the read failed", err);
+    return { model: null, failed: true };
   }
 }
 
@@ -42,7 +53,7 @@ export async function loadVehicleExtras(
   const detailsRead = api.call(endpoints.vehiclesGet, { params: { id } });
   const [
     details,
-    model,
+    modelRead,
     readings,
     tireSets,
     fuelLogs,
@@ -74,7 +85,8 @@ export async function loadVehicleExtras(
   ]);
   return {
     details,
-    model,
+    model: modelRead.model,
+    modelFailed: modelRead.failed,
     readings,
     tireSets,
     fuelLogs,

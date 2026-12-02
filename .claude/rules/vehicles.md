@@ -185,30 +185,50 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   `VEHICLE_MODEL_REFUSAL_CODES`, `details.field` `file`, `details.extension` for `unsupported_extension`, besides the English field
   error `details.body.fieldErrors.file`, which is no contract; `too_large` is a 413 like an attachment's, a body over the request limit
   a 413 without `details`; `vehicleModelRefusalDetailsSchema`). It never trusts the file, reads nothing proportional to a number before
-  comparing it with the real length, walks nothing but the keys it names (no mesh, accessor or BIN data) and runs the rules in this
-  order: `too_large` (over 25 MiB, `DEFAULT_MAX_BYTES`), `not_glb` (under 12 bytes or magic is not `glTF`),
-  `unsupported_container_version` (not 2), `length_mismatch` (the declared length is not the file's: cut off or bytes after the end),
-  `chunk_out_of_bounds`, `first_chunk_not_json`, `unexpected_chunk` (anything after the JSON chunk but one BIN chunk: a loader reads
+  comparing it with the real length, walks nothing but the lists it names (no mesh, no material; of the BIN chunk only the headers of
+  embedded images) and runs the rules in this order: `too_large` (over 25 MiB, `DEFAULT_MAX_BYTES`), `not_glb` (under 12 bytes or magic is
+  not `glTF`), `unsupported_container_version` (not 2), `length_mismatch` (the declared length is not the file's: cut off or bytes after the
+  end), `chunk_out_of_bounds`, `first_chunk_not_json`, `unexpected_chunk` (anything after the JSON chunk but one BIN chunk: a loader reads
   the **last** JSON or BIN chunk, so a second one would show something other than what was checked), `json_too_large` (JSON chunk over
   4 MiB; a JSON text grows about forty times when parsed, so the cap bounds what a hostile file can cost), `invalid_json` (not UTF-8, not
-  JSON, not an object, or `extensionsUsed`/`extensionsRequired` that are no lists: a loader would look for a name in whatever they
-  are), `unsupported_gltf_version` (`asset.version` not `2.x`), `external_data` (any `uri` on a buffer or an image, **`data:` ones
-  included**, or a second buffer: `connect-src 'self'` stops the fetch of a data URI that a loader makes, and everything must live in the
-  BIN chunk), `unsupported_extension` (`KHR_draco_mesh_compression` or `KHR_texture_basisu` listed as used or required,
-  `EXT_meshopt_compression` required or on a buffer view that really carries it; only listed as used with nothing compressed it is fine;
-  `details.extension` names the first of the three in that order). **Why**: the app's CSP forbids WebAssembly and workers made from a
+  JSON, or not an object), `unsupported_gltf_version` (`asset.version` not `2.x`; **so a file with no usable `asset` is this, not
+  `invalid_json`, and the version is read before the lists below**), then `invalid_json` again for the shape of the lists (Zod,
+  `structureSchema`: `buffers`, `bufferViews`, `images`, `accessors` and `nodes` must be arrays of objects or absent; `textures`,
+  `meshes`, `materials`, `extensionsUsed` and `extensionsRequired` arrays or absent. three's loader indexes `json.buffers[i]`, which an
+  object with numeric keys answers like a list, so anything else would hide a `uri` or a second buffer from the checks below), then
+  `external_data` (any `uri` on a buffer or an image, **`data:` ones included**, or a second buffer: `connect-src 'self'` stops the fetch
+  of a data URI that a loader makes, and everything must live in the BIN chunk), `unsupported_extension` (`KHR_draco_mesh_compression` or
+  `KHR_texture_basisu` listed as used or required, `EXT_meshopt_compression` required or on a buffer view that really carries it; only
+  listed as used with nothing compressed it is fine; `details.extension` names the first of the three in that order), and then the rules
+  that bound what a loader allocates (a 4 MiB JSON can ask for gigabytes with `count: 700000000` and no buffer view, which the loader
+  allocates without any bound): **`sparse_accessor`** (any accessor with `sparse`: refused outright), **`invalid_accessor`** (every
+  buffer view must be `buffer: 0` with `byteOffset + byteLength` inside the BIN chunk's real length, so buffer views without a BIN chunk
+  are refused; every accessor must have an integer `bufferView` that exists, a known `componentType` (5120-5123, 5125, 5126) and `type`
+  (SCALAR, VEC2-4, MAT2-4), an integer `count`, and `byteOffset + (count - 1) * stride + element` (`count * element` without a
+  `byteStride`; a stride below the element size is refused) inside its view's `byteLength`; `min` and `max`, when present, are lists of
+  at most 16 finite numbers; every number is a safe non-negative integer and the arithmetic is BigInt, so nothing overflows or goes
+  through NaN; the matrix padding of glTF is not counted: the check is a lower bound, not an interpreter), **`invalid_image`** (every
+  image must be on a buffer view and be a **PNG or a JPEG** whose size can be read from the header: the PNG `IHDR`, or the JPEG
+  SOF marker within 512 segments, nothing is decoded; any other format, WebP included, a cut header or a size of 0 is refused) and
+  **`image_too_large`** (over `MAX_MODEL_IMAGE_SIDE` = 8192 pixels on a side, or `MAX_MODEL_IMAGE_PIXELS` = 64 Mi (67,108,864) pixels
+  summed over all images). **Why**: the app's CSP forbids WebAssembly and workers made from a
   blob, which every one of these decoders needs, so such a model could never be shown; refusing it at upload says so at once. The check
-  also returns the **node names**: `nodes[].name` in file order, each once (the first of equal names), none empty or without text, cut to
+  also returns the **node names**: `nodes[].name` in file order, each once (the first of equal names), none empty **after trimming**
+  (a name of only whitespace is skipped: the viewer drops it, so it could never be matched) or without text, cut to
   200 characters (`MAX_MODEL_NODE_NAME_LENGTH`, by code point), at most 5000 (the first ones; a model with more has the rest left out of
-  the list, so they cannot be assigned). A viewer's loader changes names (three.js replaces spaces and drops `.:/[]`, and keeps the
-  file's name in `userData.name`), so match by that. **Part map** (`VEHICLE_MODEL_PARTS`: `wheels`, `engine`, `energy`, `body`,
+  the list, so they cannot be assigned). A viewer's loader changes names (three.js replaces spaces and drops `.:/[]`, and applies a node's
+  `extras` after its name, so `extras: {"name": ...}` would replace it in `userData.name`), so the viewer takes the name from the glTF
+  JSON through the loader's `associations` (see "3D viewer" in `garage.md`). **Part map** (`VEHICLE_MODEL_PARTS`: `wheels`, `engine`, `energy`, `body`,
   `accessories`): `PATCH` replaces it whole (a part left out is empty), a node name is in one part at most and once (400 on `parts`),
   every name must be one of `nodes` of the stored model, matched exactly (400 on `parts` that says how many are not; per part at most
   5000 names of 1-200 characters, unknown parts and keys are a 400 on the schema). **Replacing** the file keeps the map when every name
   in it is a node of the new file (an empty map always is), else the map starts empty; `createdAt` stays, `updatedAt` moves. A refused
-  upload changes nothing (the check runs before anything is stored, and after the vehicle rule). **Not supported on purpose**: Draco,
+  upload changes nothing (the check runs before anything is stored, and after the vehicle rule); the vehicle is checked again **inside
+  the transaction** that writes the row (deleted meanwhile: 404, no longer a vehicle: 400), and a file written for a request that then
+  fails (either of those, or a database error) is taken back at once (`discardUnusedFile`, without the one-minute grace of the sweep)
+  unless another row or attachment uses the same bytes. **Not supported on purpose**: Draco,
   meshopt and Basis Universal compression (WebAssembly, see above), external or `data:` buffers and images, `.gltf` with side files,
-  more than one buffer, glTF 1; a model per household or per kind (it is the vehicle's); an upload through the MCP server (`get_vehicle`
+  more than one buffer, sparse accessors, accessors without a buffer view, images other than PNG and JPEG, glTF 1; a model per household or per kind (it is the vehicle's); an upload through the MCP server (`get_vehicle`
   says whether there is one: `model3d {filename, size}`, nothing more). The backup covers it: the row is in the database copy and
   `mirrorFiles` copies every stored file of the files directory, models included. `scripts/docker-smoke.sh` stores a model built in the shell on the
   image, reads it back byte for byte and checks the refusal of a PNG and of a model sent as an attachment.

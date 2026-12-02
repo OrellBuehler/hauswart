@@ -1,20 +1,54 @@
-import type { BufferGeometry, Material, Mesh, Object3D, Texture } from "three";
+import {
+  Texture,
+  type BufferGeometry,
+  type Material,
+  type Mesh,
+  type Object3D,
+} from "three";
 
-const isTexture = (value: unknown): value is Texture =>
-  typeof value === "object" && value !== null && "isTexture" in value;
-
-/** Frees a material and the textures it holds (not for a clone, whose textures belong to the original). */
-export function disposeMaterial(material: Material, textures = true): void {
-  if (textures) {
-    for (const value of Object.values(material)) {
-      if (isTexture(value)) value.dispose();
+/**
+ * Runs every step, whatever the others do, logs what failed (the kind of error only, never its text: it may quote
+ * the file) and gives it back. Freeing a viewer is made of steps that must not skip each other: one that throws may
+ * not keep the renderer from giving up its context.
+ */
+export function runAll(steps: readonly (() => void)[]): unknown[] {
+  const failures: unknown[] = [];
+  for (const step of steps) {
+    try {
+      step();
+    } catch (cause) {
+      failures.push(cause);
+      console.error(
+        JSON.stringify({
+          event: "viewer.dispose_failed",
+          name: cause instanceof Error ? cause.name : "NonError",
+        }),
+      );
     }
   }
-  material.dispose();
+  return failures;
 }
 
-/** Frees the geometries, materials and textures of everything below `root`. */
-export function disposeObject(root: Object3D): void {
+/** Frees a material and the textures it holds (not for a clone, whose textures belong to the original). */
+export function disposeMaterial(
+  material: Material,
+  textures = true,
+): unknown[] {
+  const steps: (() => void)[] = [];
+  if (textures) {
+    // own properties only, and only real textures: `userData` holds what a file's `extras` say, whatever that is
+    for (const [key, value] of Object.entries(material)) {
+      if (key !== "userData" && value instanceof Texture) {
+        steps.push(() => value.dispose());
+      }
+    }
+  }
+  steps.push(() => material.dispose());
+  return runAll(steps);
+}
+
+/** Frees the geometries, materials and textures of everything below `root`; gives back what failed. */
+export function disposeObject(root: Object3D): unknown[] {
   const geometries = new Set<BufferGeometry>();
   const materials = new Set<Material>();
   root.traverse((object) => {
@@ -25,6 +59,8 @@ export function disposeObject(root: Object3D): void {
       material.forEach((item) => materials.add(item));
     else if (material) materials.add(material);
   });
-  geometries.forEach((geometry) => geometry.dispose());
-  materials.forEach((material) => disposeMaterial(material));
+  return [
+    ...runAll([...geometries].map((geometry) => () => geometry.dispose())),
+    ...[...materials].flatMap((material) => disposeMaterial(material)),
+  ];
 }

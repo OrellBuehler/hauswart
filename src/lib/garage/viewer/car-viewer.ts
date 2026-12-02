@@ -24,13 +24,19 @@ import type { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { explodeOffset, type Vec3 } from "../explode";
-import { fitDistance, threeQuarterDirection, zoomLimits } from "./camera";
-import { disposeObject } from "./dispose";
+import {
+  assertUsableSize,
+  fitDistance,
+  threeQuarterDirection,
+  zoomLimits,
+} from "./camera";
+import { disposeObject, runAll } from "./dispose";
 import {
   createLoader,
   inspectScene,
   parseModel,
   triangleCount,
+  type ModelContents,
 } from "./load-model";
 import { eased, TRANSITION_MS, transitionProgress } from "./motion";
 import { nodeName } from "./names";
@@ -147,11 +153,13 @@ class Viewer implements CarViewer {
 
   private readonly pickCallbacks = new Set<(node: string | null) => void>();
   private readonly lostCallbacks = new Set<() => void>();
+  private readonly errorCallbacks = new Set<(error: ViewerError) => void>();
 
   private frame = 0;
   private inView = true;
   private visible = true;
   private lost = false;
+  private failed = false;
   private disposed = false;
   private loadToken = 0;
   private transition: { start: number; duration: number } | null = null;
@@ -250,15 +258,37 @@ class Viewer implements CarViewer {
       disposeObject(gltf.scene);
       throw new ViewerError("superseded", "A later load came first");
     }
-    const contents = inspectScene(gltf.scene);
-    this.clearModel();
-
     const root = gltf.scene;
+    try {
+      const contents = inspectScene(root);
+      this.clearModel();
+      this.failed = false;
+      return this.show(root, contents);
+    } catch (cause) {
+      // nothing of a model that failed stays in the scene or on the GPU
+      this.clearModel();
+      this.scene.remove(root);
+      disposeObject(root);
+      if (cause instanceof ViewerError) throw cause;
+      throw new ViewerError(
+        "parse_failed",
+        cause instanceof Error ? cause.message : "The model cannot be shown",
+        cause,
+      );
+    }
+  }
+
+  /** Puts a model that passed `inspectScene` on the stage; throws, and leaves `clearModel` to the caller, when it cannot. */
+  private show(root: Group, contents: ModelContents): LoadedModel {
     this.scene.add(root);
     root.updateMatrixWorld(true);
     const box = new Box3().setFromObject(root);
     const centre = box.getCenter(new Vector3());
     const size = box.getSize(new Vector3());
+    assertUsableSize(toVec3(size));
+    if (![centre.x, centre.y, centre.z].every(Number.isFinite)) {
+      throw new ViewerError("degenerate", "The model has no usable position");
+    }
 
     const light = new DirectionalLight(0xffffff, 1.1);
     this.scene.add(light, light.target);
@@ -310,35 +340,43 @@ class Viewer implements CarViewer {
   setParts(parts: ViewerParts): void {
     this.parts = parts;
     this.assigned = this.assignedNames();
-    this.rebuildParts();
-    this.requestRender();
+    this.guarded(() => {
+      this.rebuildParts();
+      this.requestRender();
+    });
   }
 
   setActive(part: ViewerPart | null): void {
     if (part === this.active) return;
     this.active = part;
-    this.applyGoals(true);
-    this.requestRender();
+    this.guarded(() => {
+      this.applyGoals(true);
+      this.requestRender();
+    });
   }
 
   setTheme(theme: ViewerTheme): void {
     this.theme = theme;
     this.accent.set(theme.accent);
-    this.applyClearColor();
-    const model = this.model;
-    if (model) {
-      for (const entry of model.entries) {
-        showVisual(entry.visual, entry.dim, entry.emph, this.style(model));
+    this.guarded(() => {
+      this.applyClearColor();
+      const model = this.model;
+      if (model) {
+        for (const entry of model.entries) {
+          showVisual(entry.visual, entry.dim, entry.emph, this.style(model));
+        }
       }
-    }
-    this.requestRender();
+      this.requestRender();
+    });
   }
 
   highlightNode(name: string | null): void {
     if (name === this.highlight) return;
     this.highlight = name;
-    this.applyGoals(true);
-    this.requestRender();
+    this.guarded(() => {
+      this.applyGoals(true);
+      this.requestRender();
+    });
   }
 
   onPick(callback: (node: string | null) => void): () => void {
@@ -349,6 +387,11 @@ class Viewer implements CarViewer {
   onContextLost(callback: () => void): () => void {
     this.lostCallbacks.add(callback);
     return () => this.lostCallbacks.delete(callback);
+  }
+
+  onError(callback: (error: ViewerError) => void): () => void {
+    this.errorCallbacks.add(callback);
+    return () => this.errorCallbacks.delete(callback);
   }
 
   setTouchMode(mode: TouchMode): void {
@@ -396,18 +439,27 @@ class Viewer implements CarViewer {
     this.intersectionObserver?.disconnect();
     this.pickCallbacks.clear();
     this.lostCallbacks.clear();
-    this.clearModel();
-    this.controls?.dispose();
-    this.environment?.dispose();
+    this.errorCallbacks.clear();
+    const { controls, environment, renderer } = this;
+    let lost = false;
+    this.controls = null;
     this.environment = null;
-    this.scene.environment = null;
-    if (this.renderer) {
-      const lost = this.renderer.getContext().isContextLost();
-      this.renderer.dispose();
-      // a context the device took away has nothing left to give up (three would warn that the extension is missing)
-      if (!lost) this.renderer.forceContextLoss();
-    }
     this.renderer = null;
+    this.scene.environment = null;
+    // every step runs, whatever an earlier one did: a failure may not keep the context from being given up
+    runAll([
+      () => {
+        lost = renderer?.getContext().isContextLost() ?? false;
+      },
+      () => this.clearModel(),
+      () => controls?.dispose(),
+      () => environment?.dispose(),
+      () => renderer?.dispose(),
+      () => {
+        // a context the device took away has nothing left to give up (three would warn that the extension is missing)
+        if (renderer && !lost) renderer.forceContextLoss();
+      },
+    ]);
   }
 
   // ---- renderer and scene -----------------------------------------------------------------------------------
@@ -522,17 +574,66 @@ class Viewer implements CarViewer {
     if (!model) return;
     this.model = null;
     this.transition = null;
-    this.scene.remove(model.root, model.light, model.light.target);
-    if (model.shadow) {
-      this.scene.remove(model.shadow);
-      const material = model.shadow.material as MeshBasicMaterial;
-      material.map?.dispose();
-      material.dispose();
-      model.shadow.geometry.dispose();
+    runAll([
+      () => this.scene.remove(model.root, model.light, model.light.target),
+      () => {
+        if (!model.shadow) return;
+        this.scene.remove(model.shadow);
+        const material = model.shadow.material as MeshBasicMaterial;
+        runAll([
+          () => material.map?.dispose(),
+          () => material.dispose(),
+          () => model.shadow?.geometry.dispose(),
+        ]);
+      },
+      () => model.light.dispose(),
+      ...model.entries.map((entry) => () => disposeVisual(entry.visual)),
+      () => disposeObject(model.root),
+    ]);
+  }
+
+  /**
+   * Runs an update of the shown model. A failure (a material that cannot be cloned, a node that cannot move) is
+   * reported through `onError` once and stops the drawing: the model is put back as the file had it, and half an
+   * update is never what stays on the screen.
+   */
+  private guarded(update: () => void): void {
+    if (this.failed || this.disposed) return;
+    try {
+      update();
+    } catch (cause) {
+      this.fail(cause);
     }
-    model.light.dispose();
-    for (const entry of model.entries) disposeVisual(entry.visual);
-    disposeObject(model.root);
+  }
+
+  private fail(cause: unknown): void {
+    if (this.failed) return;
+    this.failed = true;
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.transition = null;
+    const model = this.model;
+    if (model) {
+      runAll([
+        ...model.movers.map(
+          (mover) => () => mover.node.position.copy(mover.rest),
+        ),
+        ...model.entries.map((entry) => () => {
+          entry.visual.mesh.material = entry.visual.original;
+        }),
+      ]);
+    }
+    const error =
+      cause instanceof ViewerError
+        ? cause
+        : new ViewerError(
+            "parse_failed",
+            cause instanceof Error
+              ? cause.message
+              : "The model cannot be shown",
+            cause,
+          );
+    for (const callback of [...this.errorCallbacks]) callback(error);
   }
 
   // ---- parts ------------------------------------------------------------------------------------------------
@@ -708,6 +809,7 @@ class Viewer implements CarViewer {
       this.frame !== 0 ||
       this.disposed ||
       this.lost ||
+      this.failed ||
       !this.visible ||
       !this.renderer
     ) {
@@ -722,19 +824,26 @@ class Viewer implements CarViewer {
     if (!renderer || !model || this.disposed || this.lost || !this.visible) {
       return;
     }
-    const moved = this.controls?.update() ?? false;
+    if (this.failed) return;
+    let moved: boolean;
     let running = false;
-    if (this.transition) {
-      const progress = transitionProgress(
-        performance.now() - this.transition.start,
-        this.transition.duration,
-      );
-      this.step(model, progress);
-      running = progress < 1;
-      if (!running) this.transition = null;
-    }
-    if (this.width > 0 && this.height > 0) {
-      renderer.render(this.scene, this.camera);
+    try {
+      moved = this.controls?.update() ?? false;
+      if (this.transition) {
+        const progress = transitionProgress(
+          performance.now() - this.transition.start,
+          this.transition.duration,
+        );
+        this.step(model, progress);
+        running = progress < 1;
+        if (!running) this.transition = null;
+      }
+      if (this.width > 0 && this.height > 0) {
+        renderer.render(this.scene, this.camera);
+      }
+    } catch (cause) {
+      this.fail(cause);
+      return;
     }
     if (moved || running) this.requestRender();
   }

@@ -5,6 +5,8 @@ import type {
 } from "#lib/api/enums.ts";
 import {
   MAX_MODEL_BYTES,
+  MAX_MODEL_IMAGE_PIXELS,
+  MAX_MODEL_IMAGE_SIDE,
   MAX_MODEL_JSON_BYTES,
   MAX_MODEL_NODE_NAME_LENGTH,
   MAX_MODEL_NODES,
@@ -16,8 +18,11 @@ import {
   binChunk,
   glbBytes,
   glbFromChunks,
+  jpegHeader,
   jsonChunk,
+  pngHeader,
   sampleGlb,
+  sampleGlbWithImages,
   sampleModelBin,
   sampleModelJson,
   SAMPLE_NODE_NAMES,
@@ -302,7 +307,7 @@ describe("checkModelFile", () => {
       expect(
         checkModelFile(
           glbFromChunks([
-            jsonChunk(sampleModelJson()),
+            jsonChunk({ asset: { version: "2.0" }, nodes: [] }),
             { type: GLB_CHUNK_BIN, data: new Uint8Array(0) },
           ]),
         ),
@@ -476,13 +481,31 @@ describe("checkModelFile", () => {
       expect(checkModelFile(withJson(edit))).toEqual(refused("external_data"));
     });
 
+    it("never lets a list that is no array hide a uri or a second buffer from the check", () => {
+      const car = { byteLength: 36, uri: "https://example.org/a.bin" };
+      const edits: [string, (json: Record<string, unknown>) => void][] = [
+        ["buffers as an object", (json) => (json.buffers = { "0": car })],
+        [
+          "two buffers as an object",
+          (json) => (json.buffers = { "0": { byteLength: 36 }, "1": car }),
+        ],
+        [
+          "a data image as an object",
+          (json) =>
+            (json.images = { "0": { uri: "data:image/png;base64,AAAA" } }),
+        ],
+        ["buffers as a text", (json) => (json.buffers = "0")],
+      ];
+      for (const [name, edit] of edits) {
+        expect(checkModelFile(withJson(edit)), name).toEqual(
+          refused("invalid_json"),
+        );
+      }
+    });
+
     it("takes an image that lives in a buffer view and a buffer without a uri", () => {
       expect(
-        checkModelFile(
-          withJson((json) => {
-            json.images = [{ bufferView: 0, mimeType: "image/png" }];
-          }),
-        ),
+        checkModelFile(sampleGlbWithImages([pngHeader(64, 64)])),
       ).toMatchObject({ ok: true });
     });
 
@@ -496,6 +519,390 @@ describe("checkModelFile", () => {
           }),
         ),
       ).toEqual({ ok: true, nodes: ["Body"] });
+    });
+  });
+
+  describe("lists a loader indexes by number", () => {
+    const LISTS = [
+      "buffers",
+      "bufferViews",
+      "images",
+      "textures",
+      "nodes",
+      "meshes",
+      "accessors",
+      "materials",
+      "extensionsUsed",
+      "extensionsRequired",
+    ];
+    const notLists: [string, unknown][] = [
+      ["an object with numeric keys", { "0": { byteLength: 36 } }],
+      ["an empty object", {}],
+      ["a text", "x"],
+      ["a number", 3],
+      ["null", null],
+      ["true", true],
+    ];
+
+    it.each(
+      LISTS.flatMap((list) => notLists.map(([what, v]) => [list, what, v])),
+    )("refuses %s as %s", (list, _what, value) => {
+      const bytes = withJson((json) => {
+        json[list as string] = value;
+      });
+      expect(checkModelFile(bytes)).toEqual(refused("invalid_json"));
+    });
+
+    it.each(["buffers", "bufferViews", "images", "accessors", "nodes"])(
+      "refuses %s that holds anything but objects",
+      (list) => {
+        for (const entries of [[1], ["x"], [null], [[]], [true]]) {
+          const bytes = withJson((json) => {
+            json[list] = entries;
+          });
+          expect(
+            checkModelFile(bytes),
+            `${list} ${JSON.stringify(entries)}`,
+          ).toEqual(refused("invalid_json"));
+        }
+      },
+    );
+
+    it("takes the lists absent, and textures, meshes, materials of anything inside", () => {
+      const json = sampleModelJson();
+      json.textures = [1, "x", null];
+      json.materials = [{ extras: { isTexture: 1 } }];
+      expect(checkModelFile(glbBytes(json, sampleModelBin()))).toMatchObject({
+        ok: true,
+      });
+    });
+
+    it("reads the version before the lists", () => {
+      const json = sampleModelJson();
+      json.asset = { version: "1.0" };
+      json.buffers = {};
+      expect(checkModelFile(glbBytes(json, sampleModelBin()))).toEqual(
+        refused("unsupported_gltf_version"),
+      );
+    });
+  });
+
+  describe("what a loader would allocate", () => {
+    const accessor = (over: Record<string, unknown> = {}) => ({
+      bufferView: 0,
+      componentType: 5126,
+      count: 3,
+      type: "VEC3",
+      ...over,
+    });
+    const view = (over: Record<string, unknown> = {}) => ({
+      buffer: 0,
+      byteOffset: 0,
+      byteLength: 36,
+      ...over,
+    });
+    const model = (
+      accessors: unknown[],
+      views: unknown[] = [view()],
+      bin: Uint8Array | null = sampleModelBin(),
+    ) => {
+      const json = sampleModelJson();
+      json.accessors = accessors;
+      json.bufferViews = views;
+      return glbBytes(json, bin ?? undefined);
+    };
+
+    it("takes the sample's accessors, an accessor on the very end of its view and one of count 0", () => {
+      expect(checkModelFile(sampleGlb())).toMatchObject({ ok: true });
+      expect(
+        checkModelFile(model([accessor(), accessor({ count: 0 })])),
+      ).toMatchObject({ ok: true });
+      expect(
+        checkModelFile(model([accessor({ byteOffset: 12, count: 2 })])),
+      ).toMatchObject({ ok: true });
+    });
+
+    it("takes a strided view whose last element ends exactly at its end", () => {
+      // 3 elements of 12 bytes at stride 16: 2 * 16 + 12 = 44
+      const bin = new Uint8Array(44);
+      expect(
+        checkModelFile(
+          model([accessor()], [view({ byteLength: 44, byteStride: 16 })], bin),
+        ),
+      ).toMatchObject({ ok: true });
+      expect(
+        checkModelFile(
+          model([accessor()], [view({ byteLength: 43, byteStride: 16 })], bin),
+        ),
+      ).toEqual(refused("invalid_accessor"));
+    });
+
+    it("refuses the accessor that makes a loader allocate gigabytes out of a few bytes of JSON", () => {
+      const json = {
+        asset: { version: "2.0" },
+        scenes: [{ nodes: [0] }],
+        nodes: [{ name: "Body", mesh: 0 }],
+        meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+        accessors: [{ componentType: 5126, count: 700_000_000, type: "VEC3" }],
+      };
+      expect(checkModelFile(glbBytes(json))).toEqual(
+        refused("invalid_accessor"),
+      );
+    });
+
+    it("refuses sparse accessors, with or without a buffer view", () => {
+      const sparse = {
+        count: 2,
+        indices: { bufferView: 0, componentType: 5123 },
+        values: { bufferView: 0 },
+      };
+      for (const over of [{ sparse }, { sparse, bufferView: undefined }]) {
+        expect(checkModelFile(model([accessor(over)]))).toEqual(
+          refused("sparse_accessor"),
+        );
+      }
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ["no buffer view", { bufferView: undefined }],
+      ["a buffer view that does not exist", { bufferView: 1 }],
+      ["a negative buffer view", { bufferView: -1 }],
+      ["a buffer view that is a text", { bufferView: "0" }],
+      ["a buffer view of 0.5", { bufferView: 0.5 }],
+      ["an unknown component type", { componentType: 5127 }],
+      ["a component type that is a text", { componentType: "5126" }],
+      ["a component type of __proto__", { componentType: "__proto__" }],
+      ["an unknown type", { type: "VEC5" }],
+      ["a type of constructor", { type: "constructor" }],
+      ["a type that is a number", { type: 3 }],
+      ["no count", { count: undefined }],
+      ["a count that is a text", { count: "3" }],
+      ["a negative count", { count: -1 }],
+      ["a count with a fraction", { count: 1.5 }],
+      ["a count above the safe integers", { count: 2 ** 53 }],
+      ["a count of null", { count: null }],
+      ["a count that does not fit the view", { count: 4 }],
+      ["a count that overflows when multiplied", { count: 2 ** 53 - 1 }],
+      ["an offset that is negative", { byteOffset: -4 }],
+      ["an offset that is a text", { byteOffset: "4" }],
+      ["an offset past the end of the view", { byteOffset: 36, count: 1 }],
+      ["an offset and a count that do not fit together", { byteOffset: 4 }],
+      ["an offset above the safe integers", { byteOffset: 2 ** 53 }],
+      ["min that is no list", { min: 0 }],
+      ["max that is no list", { max: "1" }],
+      ["min with a text in it", { min: [0, "0", 0] }],
+      ["max with null in it (NaN once it is read)", { max: [1, null, 0] }],
+      ["max with 17 entries", { max: Array.from({ length: 17 }, () => 0) }],
+    ])("refuses an accessor with %s", (_name, over) => {
+      const accessors = [accessor(over)];
+      // JSON has no undefined: a key left out
+      expect(checkModelFile(model(accessors))).toEqual(
+        refused("invalid_accessor"),
+      );
+    });
+
+    it("refuses numbers written out of range (JSON.parse makes them Infinity)", () => {
+      const text = JSON.stringify(sampleModelJson());
+      for (const [from, to] of [
+        ['"count":3', '"count":1e999'],
+        ['"min":[0,0,0]', '"min":[-1e999,0,0]'],
+        ['"max":[1,1,0]', '"max":[1,1e999,0]'],
+      ] as const) {
+        expect(text).toContain(from);
+        expect(
+          checkModelFile(glbBytes(text.replace(from, to), sampleModelBin())),
+          to,
+        ).toEqual(refused("invalid_accessor"));
+      }
+    });
+
+    it("takes finite bounds, however large", () => {
+      expect(
+        checkModelFile(
+          model([accessor({ min: [-1e30, 0, 0], max: [1e30, 1, 1] })]),
+        ),
+      ).toMatchObject({ ok: true });
+    });
+
+    it("does the arithmetic of strides without overflow", () => {
+      const huge = accessor({ count: 2 ** 52 });
+      expect(
+        checkModelFile(model([huge], [view({ byteStride: 2 ** 52 })])),
+      ).toEqual(refused("invalid_accessor"));
+      expect(
+        checkModelFile(model([accessor()], [view({ byteStride: 4 })])),
+      ).toEqual(refused("invalid_accessor"));
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+      ["a buffer other than 0", { buffer: 1 }],
+      ["no buffer", { buffer: undefined }],
+      ["a buffer that is a text", { buffer: "0" }],
+      ["no length", { byteLength: undefined }],
+      ["a negative length", { byteLength: -1 }],
+      ["a length with a fraction", { byteLength: 3.5 }],
+      ["a length past the end of the BIN chunk", { byteLength: 40 }],
+      ["a length above the safe integers", { byteLength: 2 ** 53 }],
+      ["an offset past the end of the BIN chunk", { byteOffset: 8 }],
+      ["a negative offset", { byteOffset: -4 }],
+      ["an offset that is a text", { byteOffset: "0" }],
+      ["a stride that is negative", { byteStride: -12 }],
+      ["a stride that is a text", { byteStride: "12" }],
+    ])("refuses a buffer view with %s", (_name, over) => {
+      const views = [view(over)];
+      expect(checkModelFile(model([], views))).toEqual(
+        refused("invalid_accessor"),
+      );
+    });
+
+    it("refuses buffer views and accessors without a BIN chunk, and takes none without one", () => {
+      expect(checkModelFile(model([accessor()], [view()], null))).toEqual(
+        refused("invalid_accessor"),
+      );
+      expect(checkModelFile(model([], [view()], null))).toEqual(
+        refused("invalid_accessor"),
+      );
+      expect(checkModelFile(model([], [], null))).toMatchObject({
+        ok: true,
+      });
+    });
+
+    it("measures the view against the BIN chunk's real length, not the buffer's claim", () => {
+      const json = sampleModelJson();
+      json.buffers = [{ byteLength: 1_000_000 }];
+      json.bufferViews = [view({ byteLength: 1_000_000 })];
+      expect(checkModelFile(glbBytes(json, sampleModelBin()))).toEqual(
+        refused("invalid_accessor"),
+      );
+    });
+
+    it("runs after the rules about uris and decoders", () => {
+      const json = sampleModelJson();
+      json.accessors = [accessor({ count: -1 })];
+      json.buffers = [{ byteLength: 36, uri: "x.bin" }];
+      expect(checkModelFile(glbBytes(json, sampleModelBin()))).toEqual(
+        refused("external_data"),
+      );
+      json.buffers = [{ byteLength: 36 }];
+      json.extensionsUsed = ["KHR_draco_mesh_compression"];
+      expect(checkModelFile(glbBytes(json, sampleModelBin()))).toEqual(
+        refused("unsupported_extension", "KHR_draco_mesh_compression"),
+      );
+    });
+  });
+
+  describe("embedded images", () => {
+    const side = MAX_MODEL_IMAGE_SIDE;
+
+    it("takes PNG and JPEG images up to the cap, at their exact sizes", () => {
+      expect(
+        checkModelFile(
+          sampleGlbWithImages([pngHeader(side, side), jpegHeader(1, 1)]),
+        ),
+      ).toMatchObject({ ok: false, code: "image_too_large" });
+      expect(
+        checkModelFile(sampleGlbWithImages([pngHeader(side, side)])),
+      ).toMatchObject({ ok: true });
+      expect(
+        checkModelFile(sampleGlbWithImages([jpegHeader(side, 1)])),
+      ).toMatchObject({ ok: true });
+      expect(
+        checkModelFile(sampleGlbWithImages([jpegHeader(1, side)])),
+      ).toMatchObject({ ok: true });
+    });
+
+    it("keeps the total, not only one image, under the cap", () => {
+      expect(MAX_MODEL_IMAGE_PIXELS).toBe(side * side);
+      const half = pngHeader(side, side / 2);
+      expect(checkModelFile(sampleGlbWithImages([half, half]))).toMatchObject({
+        ok: true,
+      });
+      expect(
+        checkModelFile(sampleGlbWithImages([half, half, pngHeader(1, 1)])),
+      ).toEqual(refused("image_too_large"));
+    });
+
+    it.each<[string, Uint8Array]>([
+      ["a PNG one pixel too wide", pngHeader(side + 1, 1)],
+      ["a PNG one pixel too high", pngHeader(1, side + 1)],
+      [
+        "a PNG of four billion pixels a side",
+        pngHeader(0xffffffff, 0xffffffff),
+      ],
+      ["a JPEG one pixel too wide", jpegHeader(side + 1, 1)],
+      ["a JPEG of 65535 pixels a side", jpegHeader(65535, 65535)],
+    ])("refuses %s", (_name, image) => {
+      expect(checkModelFile(sampleGlbWithImages([image]))).toEqual(
+        refused("image_too_large"),
+      );
+    });
+
+    it.each<[string, Uint8Array]>([
+      [
+        "bytes that are no image",
+        new TextEncoder().encode("not an image!!!!!!"),
+      ],
+      ["an empty image", new Uint8Array(0)],
+      ["a PNG cut off in its header", pngHeader(8, 8).slice(0, 20)],
+      ["a PNG of no width", pngHeader(0, 8)],
+      ["a PNG of no height", pngHeader(8, 0)],
+      [
+        "a PNG whose first chunk is not IHDR",
+        (() => {
+          const png = pngHeader(8, 8);
+          png[12] = 0x58;
+          return png;
+        })(),
+      ],
+      [
+        "a JPEG that is only its start",
+        new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+      ],
+      ["a JPEG of no width", jpegHeader(0, 8)],
+      [
+        "a JPEG without a frame header",
+        (() => {
+          const jpeg = jpegHeader(8, 8);
+          jpeg[21] = 0xe1;
+          return jpeg;
+        })(),
+      ],
+      ["a JPEG cut off in its frame header", jpegHeader(8, 8).slice(0, 26)],
+      [
+        "a WebP image (only PNG and JPEG are taken)",
+        new Uint8Array([
+          0x52, 0x49, 0x46, 0x46, 0x1a, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0x56,
+          0x50, 0x38, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ]),
+      ],
+    ])("refuses %s", (_name, image) => {
+      expect(checkModelFile(sampleGlbWithImages([image]))).toEqual(
+        refused("invalid_image"),
+      );
+    });
+
+    it("refuses an image that is on no buffer view", () => {
+      for (const image of [{}, { bufferView: 7 }, { bufferView: -1 }]) {
+        expect(
+          checkModelFile(
+            withJson((json) => {
+              json.images = [image];
+            }),
+          ),
+        ).toEqual(refused("invalid_image"));
+      }
+    });
+
+    it("does not walk further than a few hundred segments of a JPEG that never gets to a frame", () => {
+      const segments = 5000;
+      const jpeg = new Uint8Array(2 + segments * 4);
+      jpeg.set([0xff, 0xd8], 0);
+      for (let i = 0; i < segments; i++) {
+        jpeg.set([0xff, 0xe1, 0, 2], 2 + i * 4);
+      }
+      expect(checkModelFile(sampleGlbWithImages([jpeg]))).toEqual(
+        refused("invalid_image"),
+      );
     });
   });
 
@@ -696,22 +1103,21 @@ describe("checkModelFile", () => {
       expect(names(list)).toEqual({ ok: true, nodes: ["Last"] });
     });
 
-    it("has no nodes to list for a model without any, or where nodes is no list, or holds no objects", () => {
-      for (const nodes of [undefined, null, "Body", { name: "Body" }, 5]) {
-        const json = sampleModelJson();
-        if (nodes === undefined) delete json.nodes;
-        else json.nodes = nodes;
-        expect(
-          checkModelFile(glbBytes(json, sampleModelBin())),
-          String(nodes),
-        ).toEqual({ ok: true, nodes: [] });
-      }
-      expect(names([])).toEqual({ ok: true, nodes: [] });
+    it("has no nodes to list for a model without any", () => {
       const json = sampleModelJson();
-      json.nodes = [1, "x", null, [], { name: "Body" }];
+      delete json.nodes;
+      json.scenes = [];
       expect(checkModelFile(glbBytes(json, sampleModelBin()))).toEqual({
         ok: true,
-        nodes: ["Body"],
+        nodes: [],
+      });
+      expect(names([])).toEqual({ ok: true, nodes: [] });
+    });
+
+    it("skips names that are only whitespace (the viewer drops them, so they could never be matched)", () => {
+      expect(names([" ", "\t\n", "\u00a0", "Body", " Wheel "])).toEqual({
+        ok: true,
+        nodes: ["Body", " Wheel "],
       });
     });
 

@@ -18,6 +18,10 @@ export const MAX_MODEL_REQUEST_BYTES = MAX_UPLOAD_REQUEST_BYTES;
  * forty times when parsed).
  */
 export const MAX_MODEL_JSON_BYTES = 4 * 1024 * 1024;
+/** The longest side of an embedded texture, in pixels; larger ones are refused (`image_too_large`). */
+export const MAX_MODEL_IMAGE_SIDE = 8192;
+/** The most pixels all embedded textures of a model may have together (64 Mi, one image of 8192 x 8192). */
+export const MAX_MODEL_IMAGE_PIXELS = 64 * 1024 * 1024;
 /** The most node names a model answers with (the first ones in file order) and a part map may name. */
 export const MAX_MODEL_NODES = 5000;
 /** Longer node names are cut to this many characters, in the list of nodes and in the part map alike. */

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Vec3 } from "../explode";
-import { fitDistance, threeQuarterDirection, zoomLimits } from "./camera";
+import {
+  assertUsableSize,
+  fitDistance,
+  MIN_FIT_DISTANCE,
+  threeQuarterDirection,
+  zoomLimits,
+} from "./camera";
+import { isViewerError } from "./types";
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
 
@@ -124,5 +131,76 @@ describe("zoomLimits", () => {
     expect(min).toBeLessThan(10);
     expect(max).toBeGreaterThan(10);
     expect(min).toBeGreaterThan(0);
+  });
+});
+
+describe("a size that is no usable box", () => {
+  const view = {
+    direction: threeQuarterDirection([2, 1, 4]),
+    fovDeg: 35,
+    aspect: 1.5,
+  };
+  const thrown = (run: () => unknown) => {
+    try {
+      run();
+    } catch (err) {
+      return isViewerError(err) ? err.code : "other";
+    }
+    return null;
+  };
+
+  it.each<[string, Vec3]>([
+    ["NaN", [NaN, 1, 1]],
+    ["NaN in the middle", [1, NaN, 1]],
+    ["Infinity", [1, 1, Infinity]],
+    ["-Infinity (the box of nothing)", [-Infinity, -Infinity, -Infinity]],
+    ["a box turned inside out", [-1, 1, 1]],
+    ["a box turned inside out by a hair", [1, 1, -1e-9]],
+  ])("is a degenerate model for %s", (_name, size) => {
+    expect(thrown(() => fitDistance({ ...view, size }))).toBe("degenerate");
+    expect(thrown(() => assertUsableSize(size))).toBe("degenerate");
+  });
+
+  it("is a degenerate model for a view that is not a number", () => {
+    const size: Vec3 = [2, 1, 4];
+    for (const bad of [
+      { direction: [NaN, 0, 1] as Vec3 },
+      { fovDeg: NaN },
+      { fovDeg: 0 },
+      { fovDeg: 180 },
+      { aspect: Infinity },
+      { grow: NaN },
+    ]) {
+      expect(thrown(() => fitDistance({ ...view, size, ...bad }))).toBe(
+        "degenerate",
+      );
+    }
+  });
+
+  it("is a degenerate model for a size so large that the distance overflows", () => {
+    expect(
+      thrown(() => fitDistance({ ...view, size: [1e308, 1e308, 1e308] })),
+    ).toBe("degenerate");
+  });
+
+  it("gives a model of no size a finite, positive distance, and a tiny one its own", () => {
+    for (const size of [
+      [0, 0, 0],
+      [0, 0, 0],
+    ] as Vec3[]) {
+      const distance = fitDistance({ ...view, size });
+      expect(distance).toBe(MIN_FIT_DISTANCE);
+    }
+    const flat = fitDistance({ ...view, size: [2, 0, 4] });
+    expect(flat).toBeGreaterThan(0);
+    expect(Number.isFinite(flat)).toBe(true);
+    const tiny = fitDistance({ ...view, size: [0.001, 0.001, 0.001] });
+    expect(tiny).toBeGreaterThan(0);
+    expect(tiny).toBeLessThan(MIN_FIT_DISTANCE);
+  });
+
+  it("keeps the zoom limits finite for the distance of nothing", () => {
+    const { min, max } = zoomLimits(MIN_FIT_DISTANCE);
+    expect(Number.isFinite(min) && Number.isFinite(max) && min > 0).toBe(true);
   });
 });

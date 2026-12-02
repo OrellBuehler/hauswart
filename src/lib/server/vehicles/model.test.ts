@@ -2,7 +2,7 @@ import { mkdtemp, readdir, rm, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "#lib/api/errors.ts";
 import { VEHICLE_MODEL_PARTS } from "#lib/api/enums.ts";
 import {
@@ -41,6 +41,25 @@ import {
   setVehicleModelParts,
 } from "./model";
 import { getVehicle } from "./vehicles";
+
+// A hook between the write of the file and the transaction that follows it, to stand in for what a concurrent request does.
+const afterPut = vi.hoisted(() => ({ run: null as null | (() => void) }));
+vi.mock("#lib/server/files/store.ts", async (importOriginal) => {
+  const original =
+    await importOriginal<typeof import("#lib/server/files/store.ts")>();
+  return {
+    ...original,
+    putCheckedFile: async (
+      ...args: Parameters<typeof original.putCheckedFile>
+    ) => {
+      const result = await original.putCheckedFile(...args);
+      const run = afterPut.run;
+      afterPut.run = null;
+      run?.();
+      return result;
+    },
+  };
+});
 
 const parts = (body: Record<string, string[]>) =>
   patchVehicleModelRequestSchema.parse({ parts: body }).parts;
@@ -183,6 +202,55 @@ describe("a vehicle's 3D model", () => {
       await failure(() => upload(car.id, plainPng()));
       expect(getVehicleModel(ctx(), car.id)).toEqual(model);
       expect(await stored()).toHaveLength(1);
+    });
+
+    describe("when the world changes while the file is written", () => {
+      it("is a 404 and takes the file back when the vehicle was deleted meanwhile", async () => {
+        const car = makeVehicle(test);
+        afterPut.run = () => deleteAsset(ctx(), car.id);
+        const err = await failure(() => upload(car.id));
+        expect([err.status, err.code]).toEqual([404, "not_found"]);
+        expect(test.db.select().from(vehicleModels).all()).toEqual([]);
+        expect(await stored()).toEqual([]);
+      });
+
+      it("is a 400 and takes the file back when the asset stopped being a vehicle meanwhile", async () => {
+        const car = makeVehicle(test);
+        afterPut.run = () => {
+          updateAsset(ctx(), car.id, { kind: "device" } as Parameters<
+            typeof updateAsset
+          >[2]);
+        };
+        const err = await failure(() => upload(car.id));
+        expect([err.status, err.code]).toEqual([400, "invalid_request"]);
+        expect(test.db.select().from(vehicleModels).all()).toEqual([]);
+        expect(await stored()).toEqual([]);
+      });
+
+      it("takes the file back when the database write fails, and keeps the earlier model", async () => {
+        const car = makeVehicle(test);
+        const first = await upload(car.id);
+        const other = sampleGlb(["Other"]);
+        afterPut.run = () => {
+          test.db.$client.exec(
+            "CREATE TRIGGER fail_model BEFORE UPDATE ON vehicle_models BEGIN SELECT RAISE(ABORT, 'boom'); END",
+          );
+        };
+        await expect(upload(car.id, other)).rejects.toThrow();
+        test.db.$client.exec("DROP TRIGGER fail_model");
+        expect(getVehicleModel(ctx(), car.id)).toEqual(first);
+        expect(await stored()).toHaveLength(1);
+      });
+
+      it("keeps a file that another vehicle's model uses", async () => {
+        const one = makeVehicle(test);
+        const two = makeVehicle(test);
+        await upload(one.id);
+        afterPut.run = () => deleteAsset(ctx(), two.id);
+        await failure(() => upload(two.id));
+        expect(await stored()).toHaveLength(1);
+        expect(getVehicleModel(ctx(), one.id).filename).toBe("Auto.glb");
+      });
     });
 
     it("is for vehicles: another kind is a 400 and a missing asset a 404, before the file is looked at", async () => {
