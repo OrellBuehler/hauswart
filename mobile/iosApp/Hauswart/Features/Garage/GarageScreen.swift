@@ -5,6 +5,7 @@ import SwiftUI
 struct GarageScreen: View {
     @StateObject private var model = Observed(GarageListStore(app: AppEnv.app))
     @State private var creating: AssetCreation?
+    @State private var openedCarId: String?
 
     var body: some View {
         let state = model.state
@@ -21,7 +22,16 @@ struct GarageScreen: View {
                 }
             }
             .sheet(item: $creating) { creation in
-                AssetEditScreen(id: nil, kind: creation.kind, roomId: creation.roomId, parentId: creation.parentId)
+                AssetEditScreen(
+                    id: nil,
+                    kind: creation.kind,
+                    roomId: creation.roomId,
+                    parentId: creation.parentId,
+                    onSaved: { savedId in openedCarId = savedId }
+                )
+            }
+            .navigationDestination(item: $openedCarId) { carId in
+                CarScreen(id: carId)
             }
     }
 
@@ -44,6 +54,11 @@ struct GarageScreen: View {
             }
         } else {
             List {
+                if state.error != nil {
+                    Section {
+                        ErrorBanner(error: state.error)
+                    }
+                }
                 if state.hasArchived {
                     Section {
                         Toggle(tr("garage_show_archived"), isOn: archivedBinding)

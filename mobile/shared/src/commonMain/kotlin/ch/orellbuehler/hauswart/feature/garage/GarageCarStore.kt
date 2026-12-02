@@ -1,9 +1,16 @@
 package ch.orellbuehler.hauswart.feature.garage
 
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.api.generated.Appointment
 import ch.orellbuehler.hauswart.api.generated.Asset
 import ch.orellbuehler.hauswart.api.generated.AssetsUpdateRequest
 import ch.orellbuehler.hauswart.api.generated.CostEntry
+import ch.orellbuehler.hauswart.api.generated.FuelLog
+import ch.orellbuehler.hauswart.api.generated.InsurancePolicy
+import ch.orellbuehler.hauswart.api.generated.Task
+import ch.orellbuehler.hauswart.api.generated.TireSet
+import ch.orellbuehler.hauswart.api.generated.Vehicle
+import ch.orellbuehler.hauswart.api.generated.VehicleStats
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
@@ -19,6 +26,8 @@ import ch.orellbuehler.hauswart.feature.inventory.taskLine
 import ch.orellbuehler.hauswart.feature.vehicles.findExistingVehicleTask
 import ch.orellbuehler.hauswart.feature.vehicles.odometerText
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -59,7 +68,10 @@ data class CarHeader(
 
 data class GarageCarState(
     val loading: Boolean = true,
-    /** The car could not be read; a car that is none (another kind of asset, a missing one) is `not_found`. */
+    /**
+     * The car could not be read; a car that is none (another kind of asset, a missing one) is `not_found`. With a [car] it
+     * is a reload that failed (the data shown is the last one) or, with code `partial`, one that read only part of it.
+     */
     val error: UiError? = null,
     val car: CarHeader? = null,
     val parts: List<GaragePartRow> = emptyList(),
@@ -70,6 +82,8 @@ data class GarageCarState(
     val notice: InventoryNotice? = null,
     /** The car was archived or deleted: the screen closes, like the web page goes back to the Garage. */
     val left: Boolean = false,
+    /** The asset is no vehicle (any more): [car] is cleared and the screen opens the asset's own page instead. */
+    val notVehicle: Boolean = false,
 )
 
 /** One car: the header, the part menu with its status lines, and what the overview shows (tasks and latest bills). */
@@ -77,6 +91,8 @@ class GarageCarStore(
     private val app: HauswartApp,
     private val id: String,
 ) : Store<GarageCarState>(GarageCarState()) {
+    private var job: Job? = null
+
     init {
         onChange(app, "assets", "vehicles", "tasks", "costs", "appointments", "insurance") { if (!current.left) load() }
         load()
@@ -130,129 +146,214 @@ class GarageCarStore(
     }
 
     private fun load() {
+        job?.cancel()
         update { it.copy(loading = it.car == null, error = null) }
-        launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            app.household.get()
-            val today = app.household.today()
-            val zone = app.household.timezone
-            val api = app.api
-            val data =
-                coroutineScope {
-                    val asset = async { api.assets.assetsGet(id) }
-                    val details = async { api.vehicles.vehiclesGet(id) }
-                    val tasks = async { fetchTasks(app, assetId = id) }
-                    val appointments =
-                        async {
-                            fetchAll { cursor ->
-                                val page = api.appointments.appointmentsList(cursor = cursor, limit = 200, assetId = id, status = "planned")
-                                page.items to page.nextCursor
+        job =
+            launch({ e -> update { it.copy(loading = false, error = e) } }) {
+                app.household.get()
+                val today = app.household.today()
+                val zone = app.household.timezone
+                val api = app.api
+                val data =
+                    coroutineScope {
+                        val asset = async { api.assets.assetsGet(id) }
+                        val details = async { attempt { api.vehicles.vehiclesGet(id) } }
+                        val tasks = async { optional { fetchTasks(app, assetId = id) } }
+                        val appointments =
+                            async {
+                                optional {
+                                    fetchAll { cursor ->
+                                        val page =
+                                            api.appointments.appointmentsList(
+                                                cursor = cursor,
+                                                limit = 200,
+                                                assetId = id,
+                                                status = "planned",
+                                            )
+                                        page.items to page.nextCursor
+                                    }
+                                }
                             }
-                        }
-                    val sets =
-                        async {
-                            fetchAll { cursor ->
-                                val page = api.vehicles.tireSetsList(id, cursor = cursor, limit = 200)
-                                page.items to page.nextCursor
+                        val sets =
+                            async {
+                                optional {
+                                    fetchAll { cursor ->
+                                        val page = api.vehicles.tireSetsList(id, cursor = cursor, limit = 200)
+                                        page.items to page.nextCursor
+                                    }
+                                }
                             }
-                        }
-                    val fills = async { api.vehicles.fuelLogsList(id, limit = 20).items }
-                    val stats = async { api.vehicles.vehicleStats(id) }
-                    val policies =
-                        async {
-                            fetchAll { cursor ->
-                                val page = api.insurance.assetInsurancePoliciesList(id, cursor = cursor, limit = 200)
-                                page.items to page.nextCursor
+                        val fills = async { optional { api.vehicles.fuelLogsList(id, limit = 20).items } }
+                        val stats = async { optional { api.vehicles.vehicleStats(id) } }
+                        val policies =
+                            async {
+                                optional {
+                                    fetchAll { cursor ->
+                                        val page = api.insurance.assetInsurancePoliciesList(id, cursor = cursor, limit = 200)
+                                        page.items to page.nextCursor
+                                    }
+                                }
                             }
-                        }
-                    val notes =
-                        async {
-                            fetchAll { cursor ->
-                                val page = api.assetNotes.assetNotesList(id, cursor = cursor, limit = 200, status = "open")
-                                page.items to page.nextCursor
+                        val notes =
+                            async {
+                                optional {
+                                    fetchAll { cursor ->
+                                        val page = api.assetNotes.assetNotesList(id, cursor = cursor, limit = 200, status = "open")
+                                        page.items to page.nextCursor
+                                    }
+                                }
                             }
-                        }
-                    val accessories = async { fetchAssets(app, parentAssetId = id, includeArchived = true) }
-                    val bills = async { api.costs.costsList(limit = GARAGE_LATEST_BILLS.toLong(), assetId = id).items }
-                    CarData(
-                        asset.await(),
-                        details.await(),
-                        tasks.await(),
-                        appointments.await(),
-                        sets.await(),
-                        fills.await(),
-                        stats.await(),
-                        policies.await(),
-                        notes.await().size,
-                        accessories.await(),
-                        bills.await(),
+                        val accessories = async { optional { fetchAssets(app, parentAssetId = id, includeArchived = true) } }
+                        val bills = async { optional { api.costs.costsList(limit = GARAGE_LATEST_BILLS.toLong(), assetId = id).items } }
+                        CarData(
+                            asset.await(),
+                            details.await(),
+                            tasks.await(),
+                            appointments.await(),
+                            sets.await(),
+                            fills.await(),
+                            stats.await(),
+                            policies.await(),
+                            notes.await()?.size,
+                            accessories.await(),
+                            bills.await(),
+                        )
+                    }
+                if (data.asset.kind != "vehicle") {
+                    update {
+                        it.copy(
+                            loading = false,
+                            error = UiError(tr("m_error_not_found"), "not_found"),
+                            car = null,
+                            parts = emptyList(),
+                            tasks = emptyList(),
+                            bills = emptyList(),
+                            notVehicle = true,
+                        )
+                    }
+                    return@launch
+                }
+                val details = data.details.getOrThrow()
+                val unit = details.odometerUnit
+                val reading = details.odometer
+                val mounted = data.sets?.firstOrNull { it.mounted }
+                val fuelType = details.fuelType
+                val parts =
+                    listOf(
+                        "overview" to
+                            if (data.tasks == null || data.appointments == null) {
+                                unavailableStatus()
+                            } else {
+                                overviewStatus(
+                                    data.tasks,
+                                    data.appointments.map { AppointmentStart(it.allDay, it.startsAt, it.startDate) },
+                                    today,
+                                    zone,
+                                )
+                            },
+                        "tires" to
+                            if (data.sets == null) {
+                                unavailableStatus()
+                            } else {
+                                tiresStatus(
+                                    mounted?.let { MountedTire(it.season, it.treadDepthMm, it.treadWarning) },
+                                    data.sets.count { it.retiredAt == null },
+                                )
+                            },
+                        "service" to
+                            if (data.tasks == null || data.openNotes == null) {
+                                unavailableStatus()
+                            } else {
+                                serviceStatus(findExistingVehicleTask("service", data.tasks, id), data.openNotes, unit, today)
+                            },
+                        "energy" to
+                            if (data.fills == null || data.stats == null) {
+                                unavailableStatus()
+                            } else {
+                                energyStatus(fuelType, data.fills.map { FillDay(it.date, it.unit) }, data.stats.consumption, unit, today)
+                            },
+                        "papers" to
+                            if (data.policies == null) {
+                                unavailableStatus()
+                            } else {
+                                papersStatus(data.policies.map { PolicyDeadline(it.archivedAt != null, it.cancellationDeadline) }, today)
+                            },
+                        "accessories" to
+                            if (data.accessories == null) unavailableStatus() else accessoriesStatus(data.accessories, today),
+                    ).map { (part, line) -> GaragePartRow(part, garagePartLabel(part, fuelType), line.text, line.tone) }
+                update {
+                    it.copy(
+                        loading = false,
+                        error = if (data.incomplete) UiError(tr("m_garage_incomplete"), "partial") else null,
+                        notVehicle = false,
+                        car =
+                            CarHeader(
+                                id = data.asset.id,
+                                name = data.asset.name,
+                                plate = details.plate?.takeIf { p -> p.isNotBlank() },
+                                archived = data.asset.archivedAt != null,
+                                unit = unit,
+                                odometer = reading?.let { r -> odometerText(r.value, r.unit) },
+                                odometerDate = reading?.let { r -> tr("vehicle_odometer_as_of", "date" to Dates.format(r.date)) },
+                                fuelType = fuelType,
+                            ),
+                        parts = parts,
+                        tasks = sortTasks(data.tasks.orEmpty()).map(::taskLine),
+                        bills = data.bills.orEmpty().map(::billRow),
                     )
                 }
-            if (data.asset.kind != "vehicle") {
-                update { it.copy(loading = false, error = UiError(tr("m_error_not_found"), "not_found")) }
-                return@launch
             }
-            val unit = data.details.odometerUnit
-            val reading = data.details.odometer
-            val mounted = data.sets.firstOrNull { it.mounted }
-            val fuelType = data.details.fuelType
-            val parts =
-                listOf(
-                    "overview" to
-                        overviewStatus(
-                            data.tasks,
-                            data.appointments.map { AppointmentStart(it.allDay, it.startsAt, it.startDate) },
-                            today,
-                            zone,
-                        ),
-                    "tires" to
-                        tiresStatus(
-                            mounted?.let { MountedTire(it.season, it.treadDepthMm, it.treadWarning) },
-                            data.sets.count {
-                                it.retiredAt ==
-                                    null
-                            },
-                        ),
-                    "service" to serviceStatus(findExistingVehicleTask("service", data.tasks, id), data.openNotes, unit, today),
-                    "energy" to energyStatus(fuelType, data.fills.map { FillDay(it.date, it.unit) }, data.stats.consumption, unit, today),
-                    "papers" to papersStatus(data.policies.map { PolicyDeadline(it.archivedAt != null, it.cancellationDeadline) }, today),
-                    "accessories" to accessoriesStatus(data.accessories, today),
-                ).map { (part, line) -> GaragePartRow(part, garagePartLabel(part, fuelType), line.text, line.tone) }
-            update {
-                it.copy(
-                    loading = false,
-                    car =
-                        CarHeader(
-                            id = data.asset.id,
-                            name = data.asset.name,
-                            plate = data.details.plate?.takeIf { p -> p.isNotBlank() },
-                            archived = data.asset.archivedAt != null,
-                            unit = unit,
-                            odometer = reading?.let { r -> odometerText(r.value, r.unit) },
-                            odometerDate = reading?.let { r -> tr("vehicle_odometer_as_of", "date" to Dates.format(r.date)) },
-                            fuelType = fuelType,
-                        ),
-                    parts = parts,
-                    tasks = sortTasks(data.tasks).map(::taskLine),
-                    bills = data.bills.map(::billRow),
-                )
-            }
-        }
     }
 }
 
+/** What a part of the screen needs beyond the asset and its vehicle details: null when it could not be read. */
+private suspend fun <T> optional(block: suspend () -> T): T? =
+    try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
+private suspend fun <T> attempt(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
+/**
+ * Everything one load read. The asset is required, so are the vehicle details of an asset that is a vehicle (an asset that
+ * is none has no details to read); everything else is null when its request failed.
+ */
 private class CarData(
     val asset: Asset,
-    val details: ch.orellbuehler.hauswart.api.generated.Vehicle,
-    val tasks: List<ch.orellbuehler.hauswart.api.generated.Task>,
-    val appointments: List<ch.orellbuehler.hauswart.api.generated.Appointment>,
-    val sets: List<ch.orellbuehler.hauswart.api.generated.TireSet>,
-    val fills: List<ch.orellbuehler.hauswart.api.generated.FuelLog>,
-    val stats: ch.orellbuehler.hauswart.api.generated.VehicleStats,
-    val policies: List<ch.orellbuehler.hauswart.api.generated.InsurancePolicy>,
-    val openNotes: Int,
-    val accessories: List<Asset>,
-    val bills: List<CostEntry>,
-)
+    val details: Result<Vehicle>,
+    val tasks: List<Task>?,
+    val appointments: List<Appointment>?,
+    val sets: List<TireSet>?,
+    val fills: List<FuelLog>?,
+    val stats: VehicleStats?,
+    val policies: List<InsurancePolicy>?,
+    val openNotes: Int?,
+    val accessories: List<Asset>?,
+    val bills: List<CostEntry>?,
+) {
+    val incomplete: Boolean
+        get() =
+            tasks == null ||
+                appointments == null ||
+                sets == null ||
+                fills == null ||
+                stats == null ||
+                policies == null ||
+                openNotes == null ||
+                accessories == null ||
+                bills == null
+}
 
 private fun billRow(entry: CostEntry): CarBill =
     CarBill(

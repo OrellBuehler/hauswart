@@ -30,6 +30,8 @@ enum Route: Hashable {
     case task(String)
     case appointment(String)
     case asset(String)
+    /// An asset with the part of its car that `/assets/<id>?part=` names; any other asset ignores the part.
+    case assetPart(String, String)
     case room(String)
     case doc(String)
     case defect(String)
@@ -112,7 +114,8 @@ func destination(for route: Route) -> AnyView {
 
     // Inventory, rooms, plants, warranties
     case .inventory: return AnyView(InventoryScreen())
-    case let .asset(id): return AnyView(AssetDetailScreen(id: id))
+    case let .asset(id): return AnyView(AssetDetailScreen(id: id, part: nil))
+    case let .assetPart(id, part): return AnyView(AssetDetailScreen(id: id, part: part))
     case .garage: return AnyView(GarageScreen())
     case let .car(id): return AnyView(CarScreen(id: id))
     case let .carService(id): return AnyView(CarServiceScreen(id: id))

@@ -174,6 +174,23 @@ class GarageStatusTest {
     ) = serviceStatus(task, notes, unit, today)
 
     @Test
+    fun theDistanceToTheServiceRoundsHalfUpLikeTheWeb() =
+        inBoth {
+            fun inDistance(
+                current: Double,
+                target: Double,
+            ) = service(task("S", "ok", progress = current to target)).text
+
+            // Math.round: .5 goes up, so 0.5 is 1 km and 2.5 is 3 km (half to even would give 0, 2 and 4)
+            assertEquals(tr("garage_status_in_distance", "distance" to odometerText(1.0, "km")), inDistance(14999.5, 15000.0))
+            assertEquals(tr("garage_status_in_distance", "distance" to odometerText(2.0, "km")), inDistance(98.5, 100.0))
+            assertEquals(tr("garage_status_in_distance", "distance" to odometerText(3.0, "km")), inDistance(97.5, 100.0))
+            assertEquals(tr("garage_status_in_distance", "distance" to odometerText(5.0, "km")), inDistance(95.5, 100.0))
+            assertEquals(tr("garage_status_service_set_up"), inDistance(15000.0, 15000.4))
+            assertEquals(tr("garage_status_service_set_up"), inDistance(15000.5, 15000.0))
+        }
+
+    @Test
     fun serviceLine() =
         inBoth {
             assertEquals(PartStatus(tr("garage_status_service_none")), service(null))

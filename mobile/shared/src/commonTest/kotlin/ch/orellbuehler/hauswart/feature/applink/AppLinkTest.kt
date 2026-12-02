@@ -46,6 +46,12 @@ class AppLinkTest {
                 "/garage/c1?part=wheels" to AppLink(LINK_CAR, "c1"),
                 "/garage/c1?part=" to AppLink(LINK_CAR, "c1"),
                 "/garage/c%201?part=tires" to AppLink(LINK_CAR_TIRES, "c 1"),
+                "/assets/a1?part=tires" to AppLink(LINK_ASSET, "a1", "tires"),
+                "/assets/a1?tab=files&part=papers#top" to AppLink(LINK_ASSET, "a1", "papers"),
+                "/assets/a1?part=accessories" to AppLink(LINK_ASSET, "a1", "accessories"),
+                "/assets/a1?part=wheels" to AppLink(LINK_ASSET, "a1"),
+                "/assets/a1?part=" to AppLink(LINK_ASSET, "a1"),
+                "/assets/a1?part=overview" to AppLink(LINK_ASSET, "a1"),
                 "/settings/integrations" to AppLink(LINK_SETTINGS, null),
             )
         cases.forEach { (url, link) ->

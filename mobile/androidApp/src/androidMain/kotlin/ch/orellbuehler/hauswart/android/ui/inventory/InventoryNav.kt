@@ -10,6 +10,13 @@ import ch.orellbuehler.hauswart.android.ui.nav.Routes
 private const val ASSET_EDIT = "assets/{id}/edit"
 
 private val idArgument = listOf(navArgument("id") { type = NavType.StringType })
+private val assetArguments =
+    idArgument +
+        navArgument("part") {
+            type = NavType.StringType
+            nullable = true
+            defaultValue = null
+        }
 private val newAssetArguments =
     listOf(
         navArgument("kind") {
@@ -44,8 +51,8 @@ fun NavGraphBuilder.inventoryGraph(nav: NavController) {
             entry.arguments?.getString("parentId"),
         )
     }
-    composable(Routes.ASSET_ROUTE, arguments = idArgument) { entry ->
-        AssetDetailScreen(nav, requireNotNull(entry.arguments?.getString("id")))
+    composable(Routes.ASSET_ROUTE, arguments = assetArguments) { entry ->
+        AssetDetailScreen(nav, requireNotNull(entry.arguments?.getString("id")), entry.arguments?.getString("part"))
     }
     composable(ASSET_EDIT, arguments = idArgument) { entry ->
         AssetEditScreen(nav, requireNotNull(entry.arguments?.getString("id")), null, null, null)

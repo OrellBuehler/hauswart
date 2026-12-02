@@ -1,7 +1,7 @@
 import shared
 import SwiftUI
 
-/// Creates an asset (`id` nil, starting as `kind` in `roomId` and belonging to the car `parentId`) or edits one. Presented as a sheet.
+/// Creates an asset (`id` nil, starting as `kind` in `roomId` and belonging to the car `parentId`) or edits one. Presented as a sheet; `onSaved` gets the id of the saved asset.
 struct AssetEditScreen: View {
     @StateObject private var model: Observed<AssetEditStore, AssetEditState>
     @Environment(\.dismiss) private var dismiss
@@ -30,9 +30,11 @@ struct AssetEditScreen: View {
     @State private var summerEveryDays = "3"
 
     private let parentId: String?
+    private let onSaved: ((String) -> Void)?
 
-    init(id: String?, kind: String, roomId: String?, parentId: String?) {
+    init(id: String?, kind: String, roomId: String?, parentId: String?, onSaved: ((String) -> Void)? = nil) {
         self.parentId = parentId
+        self.onSaved = onSaved
         _model = StateObject(wrappedValue: Observed(AssetEditStore(app: AppEnv.app, id: id, kind: kind, roomId: roomId, parentId: parentId)))
     }
 
@@ -56,7 +58,10 @@ struct AssetEditScreen: View {
             fill(initial)
         }
         .onChange(of: state.savedId) { _, savedId in
-            if savedId != nil { dismiss() }
+            if let savedId {
+                onSaved?(savedId)
+                dismiss()
+            }
         }
     }
 

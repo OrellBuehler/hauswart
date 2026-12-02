@@ -39,7 +39,10 @@ internal fun appointmentJson(id: String): String =
         "contactName":null,"status":"planned","commentCount":0,"createdByUserId":null,
         "createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}"""
 
-/** What a car of the Garage needs from the server, every list as the server would answer it for car `c1`. */
+/**
+ * What a car of the Garage needs from the server, every list as the server would answer it for car `c1`. With
+ * [olderServer] the assets list ignores `parentAssetId` and answers every asset ([unrelated] ones included).
+ */
 internal fun TestApp.carServer(
     car: String = carJson(),
     tasks: List<String> = emptyList(),
@@ -50,6 +53,8 @@ internal fun TestApp.carServer(
     notes: List<String> = emptyList(),
     appointments: List<String> = emptyList(),
     bills: List<String> = emptyList(),
+    unrelated: List<String> = emptyList(),
+    olderServer: Boolean = false,
 ) {
     household()
     on("GET", "/api/v1/assets/c1", car)
@@ -61,7 +66,9 @@ internal fun TestApp.carServer(
     on("GET", "/api/v1/assets/c1/vehicle/stats", statsJson())
     on("GET", "/api/v1/assets/c1/insurance-policies", page(*policies.toTypedArray()))
     on("GET", "/api/v1/assets/c1/notes", page(*notes.toTypedArray()))
-    on("GET", "/api/v1/assets", page(*accessories.toTypedArray()))
+    // the list of assets: without the filter every asset, with it (a server that has it) only the car's accessories
+    on("GET", "/api/v1/assets", page(car, *accessories.toTypedArray(), *unrelated.toTypedArray()))
+    if (!olderServer) onQuery("GET", "/api/v1/assets", "parentAssetId=c1", page(*accessories.toTypedArray()))
     on("GET", "/api/v1/costs", page(*bills.toTypedArray()))
 }
 

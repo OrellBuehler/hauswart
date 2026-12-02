@@ -18,6 +18,15 @@ struct CarScreen: View {
 
     var body: some View {
         let state = model.state
+        if state.notVehicle {
+            AssetDetailScreen(id: id, part: nil)
+        } else {
+            screen(state)
+        }
+    }
+
+    @ViewBuilder
+    private func screen(_ state: GarageCarState) -> some View {
         content(state)
             .navigationTitle(state.car?.name ?? tr("nav_garage"))
             .navigationBarTitleDisplayMode(.inline)
@@ -85,6 +94,11 @@ struct CarScreen: View {
                     if state.actionError != nil {
                         CardSection(title: "") {
                             ErrorBanner(error: state.actionError)
+                        }
+                    }
+                    if state.error != nil {
+                        CardSection(title: "") {
+                            ErrorBanner(error: state.error)
                         }
                     }
                     headerCard(car)

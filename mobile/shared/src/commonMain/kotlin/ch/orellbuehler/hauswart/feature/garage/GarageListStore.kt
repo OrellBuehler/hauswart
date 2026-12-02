@@ -9,6 +9,7 @@ import ch.orellbuehler.hauswart.feature.inventory.fetchAssets
 import ch.orellbuehler.hauswart.feature.vehicles.odometerText
 import ch.orellbuehler.hauswart.feature.vehicles.tireSeasonLabel
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -52,6 +53,7 @@ class GarageListStore(
     private val app: HauswartApp,
 ) : Store<GarageListState>(GarageListState()) {
     private var all: List<CarRow> = emptyList()
+    private var job: Job? = null
 
     init {
         onChange(app, "assets", "vehicles", "tasks") { load() }
@@ -68,37 +70,40 @@ class GarageListStore(
     }
 
     private fun load() {
+        job?.cancel()
         update { it.copy(loading = all.isEmpty(), error = null) }
-        launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            val cars = fetchAssets(app, kind = "vehicle", includeArchived = true).sortedBy { it.name.lowercase() }
-            val withStats =
+        job = launch({ e -> update { it.copy(loading = false, error = e) } }) { read() }
+    }
+
+    private suspend fun read() {
+        val cars = fetchAssets(app, kind = "vehicle", includeArchived = true).sortedBy { it.name.lowercase() }
+        val withStats =
+            cars
+                .filter { it.archivedAt == null }
+                .take(GARAGE_MAX_STATS)
+                .map { it.id }
+                .toSet()
+        all =
+            coroutineScope {
                 cars
-                    .filter { it.archivedAt == null }
-                    .take(GARAGE_MAX_STATS)
-                    .map { it.id }
-                    .toSet()
-            all =
-                coroutineScope {
-                    cars
-                        .map { car ->
-                            async {
-                                if (car.id !in withStats) {
-                                    carRow(car, null, failed = false)
-                                } else {
-                                    try {
-                                        carRow(car, app.api.vehicles.vehicleStats(car.id), failed = false)
-                                    } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        carRow(car, null, failed = true)
-                                    }
+                    .map { car ->
+                        async {
+                            if (car.id !in withStats) {
+                                carRow(car, null, failed = false)
+                            } else {
+                                try {
+                                    carRow(car, app.api.vehicles.vehicleStats(car.id), failed = false)
+                                } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    carRow(car, null, failed = true)
                                 }
                             }
-                        }.map { it.await() }
-                }
-            show()
-            update { it.copy(loading = false) }
-        }
+                        }
+                    }.map { it.await() }
+            }
+        show()
+        update { it.copy(loading = false) }
     }
 
     private fun show() {

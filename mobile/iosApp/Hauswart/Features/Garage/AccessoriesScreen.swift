@@ -43,6 +43,11 @@ struct AccessoriesScreen: View {
                         NoticeBanner(notice: state.notice, undo: { model.store.undo() }, dismiss: { model.store.dismissNotice() })
                     }
                 }
+                if state.error != nil {
+                    Section {
+                        ErrorBanner(error: state.error)
+                    }
+                }
                 if state.actionError != nil {
                     Section {
                         ErrorBanner(error: state.actionError)

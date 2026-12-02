@@ -41,6 +41,9 @@ private fun status(
     tone: String = TONE_MUTED,
 ) = PartStatus(parts.joinToString(SEPARATOR), tone)
 
+/** The line of a part whose data could not be read: nothing is claimed about it. */
+fun unavailableStatus(): PartStatus = PartStatus(tr("m_garage_part_unavailable"))
+
 private fun day(
     date: String,
     today: String,
@@ -151,7 +154,8 @@ fun serviceStatus(
     if (state.status == "due") return status(listOf(tr("due_due")) + notes, TONE_DUE)
     val parts = mutableListOf<String>()
     if (state.status == "open") parts += tr("due_open")
-    val remaining = state.progress?.let { kotlin.math.round(it.target - it.current).toLong() } ?: 0L
+    // Math.round of the web: halves go up (kotlin.math.round goes to the even one)
+    val remaining = state.progress?.let { kotlin.math.floor(it.target - it.current + 0.5).toLong() } ?: 0L
     if (remaining > 0) parts += tr("garage_status_in_distance", "distance" to odometerText(remaining.toDouble(), unit))
     taskDay(state, today)?.let { parts += it }
     if (parts.isEmpty()) parts += tr("garage_status_service_set_up")

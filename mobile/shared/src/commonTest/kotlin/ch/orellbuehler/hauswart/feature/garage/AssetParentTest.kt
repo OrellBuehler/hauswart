@@ -220,6 +220,125 @@ class AssetParentTest {
         }
 
     @Test
+    fun aNewAccessoryOfAnArchivedCarStillStartsWithItAndIsLinkedOnSave() =
+        runTest {
+            cars(carJson("c1", "Testwagen", archived = true), carJson("c2", "Zweitwagen"))
+            server.on(
+                "POST",
+                "/api/v1/assets",
+                assetJson("n1", "Dachbox", parentId = "c1", parentName = "Testwagen"),
+                HttpStatusCode.Created,
+            )
+            val store = AssetEditStore(app, null, parentId = "c1")
+            val state = store.await { it.initial != null }
+            val form = assertNotNull(state.initial)
+            assertEquals("c1", form.parentAssetId)
+            assertEquals(listOf("", "c1", "c2"), state.parentOptions.map { it.value })
+            assertEquals(
+                tr("asset_parent_archived_option", "name" to "Testwagen"),
+                state.parentOptions.single { it.value == "c1" }.label,
+            )
+            store.save(form.copy(name = "Dachbox"))
+            val saved = store.await { it.savedId != null }
+            assertEquals(
+                "c1",
+                server
+                    .requestsTo("POST", "/api/v1/assets")
+                    .single()
+                    .json["parentAssetId"]
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+            assertTrue(saved.returnToVehicle)
+            store.close()
+        }
+
+    @Test
+    fun aNewAccessoryStartsWithItsCarWhenTheListOfCarsFailed() =
+        runTest {
+            server.onError("GET", "/api/v1/assets", HttpStatusCode.InternalServerError, "internal_error")
+            server.on("GET", "/api/v1/assets/c1", carJson("c1", "Testwagen"))
+            server.on(
+                "POST",
+                "/api/v1/assets",
+                assetJson("n1", "Dachbox", parentId = "c1", parentName = "Testwagen"),
+                HttpStatusCode.Created,
+            )
+            val store = AssetEditStore(app, null, parentId = "c1")
+            val state = store.await { it.initial != null }
+            assertEquals("c1", state.initial?.parentAssetId)
+            assertEquals(listOf("", "c1"), state.parentOptions.map { it.value })
+            assertEquals("Testwagen", state.parentOptions.last().label)
+            assertTrue(state.canChooseParent)
+            store.save(assertNotNull(state.initial).copy(name = "Dachbox"))
+            assertTrue(store.await { it.savedId != null }.returnToVehicle)
+            assertEquals(
+                "c1",
+                server
+                    .requestsTo("POST", "/api/v1/assets")
+                    .single()
+                    .json["parentAssetId"]
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+            store.close()
+        }
+
+    @Test
+    fun anArchivedCarFetchedByItselfIsMarkedAndAnUnknownOneGetsANeutralName() =
+        runTest {
+            server.onError("GET", "/api/v1/assets", HttpStatusCode.InternalServerError, "internal_error")
+            server.on("GET", "/api/v1/assets/c1", carJson("c1", "Testwagen", archived = true))
+            val archived = AssetEditStore(app, null, parentId = "c1")
+            assertEquals(
+                tr("asset_parent_archived_option", "name" to "Testwagen"),
+                archived
+                    .await { it.initial != null }
+                    .parentOptions
+                    .last()
+                    .label,
+            )
+            archived.close()
+
+            server.onError("GET", "/api/v1/assets/c1", HttpStatusCode.InternalServerError, "internal_error")
+            val unknown = AssetEditStore(app, null, parentId = "c1")
+            val state = unknown.await { it.initial != null }
+            assertEquals("c1", state.initial?.parentAssetId)
+            assertEquals(tr("asset_kind_vehicle"), state.parentOptions.last().label)
+            unknown.close()
+        }
+
+    @Test
+    fun aNewAccessorySavedOnAnOlderServerIsReportedAsNotLinked() =
+        runTest {
+            cars(carJson("c1", "Testwagen"))
+            server.on("POST", "/api/v1/assets", assetJson("n1", "Dachbox"), HttpStatusCode.Created)
+            val store = AssetEditStore(app, null, parentId = "c1")
+            store.save(assertNotNull(store.await { it.initial != null }.initial).copy(name = "Dachbox"))
+            val state = store.await { !it.saving && it.error != null }
+            assertEquals(tr("m_garage_accessories_unsupported"), state.error?.message)
+            assertNull(state.savedId)
+            assertTrue(!state.returnToVehicle)
+            store.close()
+        }
+
+    @Test
+    fun anUntouchedFormDoesNotRevertTheLinkChangedElsewhereMeanwhile() =
+        runTest {
+            cars(carJson("c1", "Testwagen"), carJson("c2", "Zweitwagen"))
+            server.on("GET", "/api/v1/assets/a1", linkedAsset())
+            server.on("PATCH", "/api/v1/assets/a1", assetJson("a1", "Dachbox gross", parentId = "c2", parentName = "Zweitwagen"))
+            val store = AssetEditStore(app, "a1")
+            val form = assertNotNull(store.await { it.initial != null }.initial)
+            // somebody moves the accessory to the other car while the form is open
+            server.on("GET", "/api/v1/assets/a1", assetJson("a1", "Dachbox", parentId = "c2", parentName = "Zweitwagen"))
+            store.save(form.copy(name = "Dachbox gross"))
+            store.await { it.savedId != null }
+            assertTrue("parentAssetId" !in server.requestsTo("PATCH", "/api/v1/assets/a1").single().json)
+            store.close()
+        }
+
+    @Test
     fun aRefusedLinkAndARefusedKindAreWordedByTheApp() =
         runTest {
             cars(carJson("c1", "Testwagen"))

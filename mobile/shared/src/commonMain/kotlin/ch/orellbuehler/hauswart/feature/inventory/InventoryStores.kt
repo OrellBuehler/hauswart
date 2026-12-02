@@ -14,25 +14,32 @@ import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
+/**
+ * Every asset the filters name. A server from before `parentAssetId` ignores that filter and answers every asset, so
+ * the accessories of a car are picked out here again: an accessory is an asset whose `parentAssetId` is the car.
+ */
 internal suspend fun fetchAssets(
     app: HauswartApp,
     roomId: String? = null,
     kind: String? = null,
     includeArchived: Boolean? = null,
     parentAssetId: String? = null,
-): List<Asset> =
-    fetchAll { cursor ->
-        val page =
-            app.api.assets.assetsList(
-                cursor = cursor,
-                limit = 200,
-                kind = kind,
-                roomId = roomId,
-                parentAssetId = parentAssetId,
-                includeArchived = includeArchived,
-            )
-        page.items to page.nextCursor
-    }
+): List<Asset> {
+    val assets =
+        fetchAll { cursor ->
+            val page =
+                app.api.assets.assetsList(
+                    cursor = cursor,
+                    limit = 200,
+                    kind = kind,
+                    roomId = roomId,
+                    parentAssetId = parentAssetId,
+                    includeArchived = includeArchived,
+                )
+            page.items to page.nextCursor
+        }
+    return if (parentAssetId == null) assets else assets.filter { it.parentAssetId == parentAssetId }
+}
 
 internal suspend fun fetchRooms(app: HauswartApp): List<Room> =
     fetchAll { cursor ->

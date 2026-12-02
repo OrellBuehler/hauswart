@@ -46,6 +46,7 @@ import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
+import ch.orellbuehler.hauswart.android.ui.garage.partRoute
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.inventory.AssetDetailStore
@@ -55,6 +56,7 @@ import ch.orellbuehler.hauswart.i18n.tr
 fun AssetDetailScreen(
     nav: NavController,
     id: String,
+    part: String? = null,
 ) {
     val store = rememberStore(key = id) { AssetDetailStore(it, id) }
     val state = store.collect()
@@ -66,7 +68,7 @@ fun AssetDetailScreen(
     val isVehicle = asset?.isVehicle == true
     LaunchedEffect(isVehicle) {
         if (isVehicle) {
-            nav.navigate(Routes.car(id)) { popUpTo(Routes.ASSET_ROUTE) { inclusive = true } }
+            nav.navigate(partRoute(part, id)) { popUpTo(Routes.ASSET_ROUTE) { inclusive = true } }
         }
     }
     LaunchedEffect(state.deleted) { if (state.deleted) nav.popBackStack() }

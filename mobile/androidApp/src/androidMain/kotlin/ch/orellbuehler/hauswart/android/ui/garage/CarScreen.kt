@@ -54,6 +54,7 @@ import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
+import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
@@ -95,6 +96,9 @@ fun CarScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     LaunchedEffect(state.left) { if (state.left) nav.popBackStack() }
+    LaunchedEffect(state.notVehicle) {
+        if (state.notVehicle) nav.navigate(Routes.asset(id)) { popUpTo(Routes.CAR_ROUTE) { inclusive = true } }
+    }
     NoticeEffect(state.notice.takeUnless { state.left }, snackbar, store::dismissNotice)
     ErrorEffect(state.actionError, snackbar, store::dismissActionError)
     AppScaffold(
@@ -137,6 +141,7 @@ fun CarScreen(
                         Modifier.verticalScroll(rememberScrollState()).padding(ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        error?.let { InlineError(it.message) }
                         CarHeaderCard(car, onRecord = { recording = true })
                         SectionCard {
                             state.parts.forEach { row ->
@@ -192,7 +197,7 @@ fun CarScreen(
 }
 
 internal fun partRoute(
-    part: String,
+    part: String?,
     id: String,
 ): String =
     when (part) {

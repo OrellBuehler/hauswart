@@ -3,19 +3,25 @@ import SwiftUI
 
 struct AssetDetailScreen: View {
     private let id: String
+    private let part: String?
     @StateObject private var model: Observed<AssetDetailStore, AssetDetailState>
     @Environment(\.dismiss) private var dismiss
     @State private var editing: AssetEditRequest?
     @State private var confirmingDelete = false
 
-    init(id: String) {
+    init(id: String, part: String?) {
         self.id = id
+        self.part = part
         _model = StateObject(wrappedValue: Observed(AssetDetailStore(app: AppEnv.app, id: id)))
     }
 
     var body: some View {
         if model.state.asset?.isVehicle == true {
-            CarScreen(id: id)
+            if let partName = part, let route = partRoute(partName, id: id) {
+                destination(for: route)
+            } else {
+                CarScreen(id: id)
+            }
         } else {
             detail(model.state)
         }

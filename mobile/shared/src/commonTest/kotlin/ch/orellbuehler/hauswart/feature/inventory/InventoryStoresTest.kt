@@ -5,7 +5,10 @@ import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
@@ -347,6 +350,21 @@ class InventoryStoresTest {
 
             store.delete()
             assertTrue(store.await { it.deleted }.deleted)
+            store.close()
+        }
+
+    @Test
+    fun theDetailOfAVehicleDoesNotReloadWhileTheCarScreenShowsIt() =
+        runTest {
+            server.on("GET", "/api/v1/assets/c1", assetJson("c1", "Testwagen", kind = "vehicle", plate = "ZH 123456"))
+            server.on("GET", "/api/v1/tasks", page())
+            val store = AssetDetailStore(app, "c1")
+            assertTrue(store.await { it.asset != null }.asset!!.isVehicle)
+            val before = server.requestsTo("GET", "/api/v1/assets/c1").size
+            app.changed("assets")
+            app.changed("tasks")
+            withContext(Dispatchers.Default) { delay(400) }
+            assertEquals(before, server.requestsTo("GET", "/api/v1/assets/c1").size)
             store.close()
         }
 

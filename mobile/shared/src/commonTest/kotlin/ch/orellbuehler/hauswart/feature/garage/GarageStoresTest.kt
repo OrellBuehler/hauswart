@@ -14,7 +14,10 @@ import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.AfterTest
@@ -241,6 +244,7 @@ class GarageStoresTest {
             val state = store.await { !it.loading }
             assertEquals("not_found", state.error?.code)
             assertNull(state.car)
+            assertTrue(state.notVehicle && state.parts.isEmpty())
             store.close()
         }
 
@@ -257,15 +261,191 @@ class GarageStoresTest {
         }
 
     @Test
-    fun aFailingReadFailsTheScreenAndRetryLoadsIt() =
+    fun aFailingRequiredReadFailsTheScreenAndRetryLoadsIt() =
         runTest {
             server.carServer()
-            server.onError("GET", "/api/v1/assets/c1/insurance-policies", HttpStatusCode.InternalServerError, "internal_error")
+            server.onError("GET", "/api/v1/assets/c1/vehicle", HttpStatusCode.InternalServerError, "internal_error")
             val store = GarageCarStore(app, "c1")
             assertEquals(tr("m_error_server"), store.await { !it.loading }.error?.message)
-            server.on("GET", "/api/v1/assets/c1/insurance-policies", page())
+            server.on("GET", "/api/v1/assets/c1/vehicle", vehicleJson())
             store.refresh()
             assertNotNull(store.await { it.car != null }.car)
+            store.close()
+        }
+
+    @Test
+    fun anOptionalReadFailingOnlyDegradesItsOwnPart() =
+        runTest {
+            server.carServer(sets = listOf(mountedWinterSet()), accessories = listOf(assetJson("x1", "Dachbox", parentId = "c1")))
+            server.onError("GET", "/api/v1/assets/c1/insurance-policies", HttpStatusCode.InternalServerError, "internal_error")
+            server.onError("GET", "/api/v1/assets/c1/vehicle/stats", HttpStatusCode.InternalServerError, "internal_error")
+            server.onError("GET", "/api/v1/costs", HttpStatusCode.InternalServerError, "internal_error")
+            server.onError("GET", "/api/v1/appointments", HttpStatusCode.InternalServerError, "internal_error")
+            val store = GarageCarStore(app, "c1")
+            val state = store.await { !it.loading }
+            val car = assertNotNull(state.car)
+            assertEquals("Testwagen", car.name)
+            assertEquals("partial", state.error?.code)
+            assertEquals(tr("m_garage_incomplete"), state.error?.message)
+            val line = state.parts.associate { it.part to it.status }
+            val unavailable = tr("m_garage_part_unavailable")
+            assertEquals(unavailable, line["overview"])
+            assertEquals(unavailable, line["energy"])
+            assertEquals(unavailable, line["papers"])
+            assertEquals(tr("garage_status_tires_tread", "season" to tr("tire_season_winter"), "depth" to "6.5"), line["tires"])
+            assertEquals(tr("garage_accessories_count", "count" to 1), line["accessories"])
+            assertTrue(state.bills.isEmpty())
+            assertEquals(6, state.parts.size)
+
+            server.on("GET", "/api/v1/assets/c1/insurance-policies", page())
+            server.on("GET", "/api/v1/assets/c1/vehicle/stats", statsJson())
+            server.on("GET", "/api/v1/costs", page())
+            server.on("GET", "/api/v1/appointments", page())
+            store.refresh()
+            assertNull(store.await { it.error == null && !it.loading }.error)
+            store.close()
+        }
+
+    @Test
+    fun theTasksFailingLeavesTheCarWithNeutralLines() =
+        runTest {
+            server.carServer()
+            server.onError("GET", "/api/v1/tasks", HttpStatusCode.InternalServerError, "internal_error")
+            server.onError("GET", "/api/v1/assets/c1/notes", HttpStatusCode.InternalServerError, "internal_error")
+            val store = GarageCarStore(app, "c1")
+            val state = store.await { !it.loading }
+            assertNotNull(state.car)
+            val line = state.parts.associate { it.part to it.status }
+            assertEquals(tr("m_garage_part_unavailable"), line["overview"])
+            assertEquals(tr("m_garage_part_unavailable"), line["service"])
+            assertTrue(state.tasks.isEmpty())
+            store.close()
+        }
+
+    @Test
+    fun aFailedReloadKeepsWhatIsShownAndSaysSo() =
+        runTest {
+            server.carServer(accessories = listOf(assetJson("x1", "Dachbox", parentId = "c1", parentName = "Testwagen")))
+            val car = GarageCarStore(app, "c1")
+            assertNotNull(car.await { it.car != null }.car)
+            val accessories = AccessoriesStore(app, "c1")
+            accessories.await { it.rows.isNotEmpty() }
+            val policies = AssetPoliciesStore(app, "c1")
+            policies.await { !it.loading }
+            server.on("GET", "/api/v1/assets", page(carJson("c1", "Testwagen")))
+            val list = GarageListStore(app)
+            list.await { it.cars.isNotEmpty() }
+
+            server.onError("GET", "/api/v1/assets/c1", HttpStatusCode.InternalServerError, "internal_error")
+            server.onError("GET", "/api/v1/assets", HttpStatusCode.InternalServerError, "internal_error")
+            server.onError("GET", "/api/v1/assets/c1/insurance-policies", HttpStatusCode.InternalServerError, "internal_error")
+            car.refresh()
+            accessories.refresh()
+            policies.refresh()
+            list.refresh()
+            assertEquals("Testwagen", car.await { it.error != null && !it.loading }.car?.name)
+            assertEquals(1, accessories.await { it.error != null && !it.loading }.rows.size)
+            assertEquals(tr("m_error_server"), policies.await { it.error != null && !it.loading }.error?.message)
+            assertEquals(1, list.await { it.error != null && !it.loading }.cars.size)
+            car.close()
+            accessories.close()
+            policies.close()
+            list.close()
+        }
+
+    @Test
+    fun aSlowerEarlierLoadOfTheCarCannotOverwriteALaterOne() =
+        runTest {
+            server.carServer(car = carJson(name = "Alt"))
+            server.latencyMillis = 500
+            val store = GarageCarStore(app, "c1")
+            server.awaitRequest("GET", "/api/v1/costs")
+            server.carServer(car = carJson(name = "Neu"))
+            server.latencyMillis = 0
+            store.refresh()
+            store.await { it.car?.name == "Neu" }
+            withContext(Dispatchers.Default) { delay(1200) }
+            assertEquals("Neu", store.value.car?.name)
+            store.close()
+        }
+
+    @Test
+    fun aSlowerEarlierLoadOfTheAccessoriesCannotOverwriteALaterOne() =
+        runTest {
+            accessoriesServer(assetJson("x1", "Dachbox", parentId = "c1", parentName = "Testwagen"))
+            server.latencyMillis = 500
+            val store = AccessoriesStore(app, "c1")
+            server.awaitRequest("GET", "/api/v1/assets")
+            accessoriesServer(
+                assetJson("x1", "Dachbox", parentId = "c1", parentName = "Testwagen"),
+                assetJson("x2", "Kindersitz", parentId = "c1", parentName = "Testwagen"),
+            )
+            server.latencyMillis = 0
+            store.refresh()
+            store.await { it.rows.size == 2 }
+            withContext(Dispatchers.Default) { delay(1200) }
+            assertEquals(2, store.value.rows.size)
+            store.close()
+        }
+
+    @Test
+    fun aSlowerEarlierLoadOfTheListAndOfThePoliciesCannotOverwriteALaterOne() =
+        runTest {
+            server.household()
+            server.on("GET", "/api/v1/assets", page(carJson("c1", "Alt")))
+            server.on("GET", "/api/v1/assets/c1/vehicle/stats", statsJson())
+            server.on("GET", "/api/v1/assets/c1/insurance-policies", page(policyJson("p1")))
+            server.latencyMillis = 500
+            val list = GarageListStore(app)
+            val policies = AssetPoliciesStore(app, "c1")
+            server.awaitRequest("GET", "/api/v1/assets")
+            server.awaitRequest("GET", "/api/v1/assets/c1/insurance-policies")
+            server.on("GET", "/api/v1/assets", page(carJson("c1", "Neu")))
+            server.on("GET", "/api/v1/assets/c1/insurance-policies", page(policyJson("p1"), policyJson("p2")))
+            server.latencyMillis = 0
+            list.refresh()
+            policies.refresh()
+            list.await { it.cars.singleOrNull()?.name == "Neu" }
+            policies.await { it.rows.size == 2 }
+            withContext(Dispatchers.Default) { delay(1500) }
+            assertEquals(
+                "Neu",
+                list.value.cars
+                    .single()
+                    .name,
+            )
+            assertEquals(2, policies.value.rows.size)
+            list.close()
+            policies.close()
+        }
+
+    @Test
+    fun anAssetThatStopsBeingAVehicleLeavesNoCarBehind() =
+        runTest {
+            server.carServer(
+                tasks = listOf(serviceTaskJson("due")),
+                bills = listOf(aBill()),
+                accessories = listOf(assetJson("x1", "Dachbox", parentId = "c1")),
+            )
+            val store = GarageCarStore(app, "c1")
+            assertTrue(store.await { it.car != null }.parts.isNotEmpty())
+            server.on("GET", "/api/v1/assets/c1", assetJson("c1", "Backofen"))
+            store.refresh()
+            val state = store.await { it.car == null && !it.loading }
+            assertTrue(state.notVehicle)
+            assertTrue(state.parts.isEmpty() && state.tasks.isEmpty() && state.bills.isEmpty())
+            store.close()
+        }
+
+    @Test
+    fun aVehicleReadRefusedBecauseTheAssetIsNoVehicleCountsAsNoVehicle() =
+        runTest {
+            server.carServer(car = assetJson("c1", "Backofen"))
+            server.onError("GET", "/api/v1/assets/c1/vehicle", HttpStatusCode.NotFound, "not_found")
+            val store = GarageCarStore(app, "c1")
+            val state = store.await { !it.loading }
+            assertTrue(state.notVehicle)
+            assertNull(state.car)
             store.close()
         }
 
@@ -383,9 +563,43 @@ class GarageStoresTest {
             assertTrue("parentAsset" !in older)
             accessoriesServer(older)
             val store = AccessoriesStore(app, "c1")
-            val state = store.await { !it.loading && it.rows.isNotEmpty() }
-            assertEquals(listOf("Dachbox"), state.rows.map { it.name })
+            val state = store.await { !it.loading }
+            assertTrue(state.rows.isEmpty())
+            assertEquals(0, state.total)
             store.close()
+        }
+
+    @Test
+    fun aServerThatIgnoresTheFilterStillShowsOnlyTheAccessoriesOfTheCar() =
+        runTest {
+            val older = assetJson("x1", "Dachbox").replace(Regex("\"parentAsset(Id|Name)\":null,"), "")
+            server.carServer(
+                accessories = listOf(assetJson("x2", "Kindersitz", parentId = "c1", parentName = "Testwagen")),
+                unrelated = listOf(older, assetJson("y1", "Fahrradtraeger", parentId = "c9", parentName = "Zweitwagen")),
+                olderServer = true,
+            )
+            val accessories = AccessoriesStore(app, "c1")
+            assertEquals(listOf("Kindersitz"), accessories.await { !it.loading }.rows.map { it.name })
+            assertEquals(1, accessories.value.total)
+            val car = GarageCarStore(app, "c1")
+            val state = car.await { !it.loading }
+            assertEquals(tr("garage_accessories_count", "count" to 1), state.parts.first { it.part == "accessories" }.status)
+            accessories.close()
+            car.close()
+
+            val noneAtAll = TestApp().also { it.signIn() }
+            noneAtAll.carServer(unrelated = listOf(older), olderServer = true)
+            val bare = GarageCarStore(noneAtAll.app, "c1")
+            assertEquals(
+                tr("garage_status_accessories"),
+                bare
+                    .await { !it.loading }
+                    .parts
+                    .first { it.part == "accessories" }
+                    .status,
+            )
+            bare.close()
+            noneAtAll.close()
         }
 
     @Test
@@ -415,6 +629,7 @@ class GarageStoresTest {
             assertEquals(JsonNull, server.requestsTo("PATCH", "/api/v1/assets/x1").single().json["parentAssetId"])
 
             server.on("GET", "/api/v1/assets", page(assetJson("x1", "Dachbox", parentId = "c1", parentName = "Testwagen")))
+            server.on("PATCH", "/api/v1/assets/x1", assetJson("x1", "Dachbox", parentId = "c1", parentName = "Testwagen"))
             store.undo()
             store.await { it.notice?.message == tr("toast_undone") }
             val relink = server.requestsTo("PATCH", "/api/v1/assets/x1").last().json
@@ -481,6 +696,26 @@ class GarageStoresTest {
                     ?.content,
             )
             assertEquals(tr("garage_accessory_linked_toast", "name" to "Kindersitz", "vehicle" to "Testwagen"), linked.notice?.message)
+            store.close()
+        }
+
+    @Test
+    fun aLinkThatAnOlderServerIgnoredIsNotReportedAsDone() =
+        runTest {
+            accessoriesServer()
+            val store = AccessoriesStore(app, "c1")
+            store.await { !it.loading }
+            server.on("GET", "/api/v1/assets", page(assetJson("x5", "Backofen")))
+            store.openLinker()
+            store.await { it.candidates.isNotEmpty() }
+            // the server saved nothing of the link: the answer carries no parent
+            server.on("PATCH", "/api/v1/assets/x5", assetJson("x5", "Backofen"))
+            store.link("x5")
+            val state = store.await { it.linkError != null }
+            assertEquals(tr("m_garage_accessories_unsupported"), state.linkError?.message)
+            assertNull(state.linkedId)
+            assertNull(state.notice)
+            assertTrue(!state.linking)
             store.close()
         }
 

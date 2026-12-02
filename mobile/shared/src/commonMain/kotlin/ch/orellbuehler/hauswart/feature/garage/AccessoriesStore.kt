@@ -12,6 +12,7 @@ import ch.orellbuehler.hauswart.feature.inventory.WarrantyInfo
 import ch.orellbuehler.hauswart.feature.inventory.fetchAssets
 import ch.orellbuehler.hauswart.feature.inventory.warrantyInfoOf
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -71,6 +72,7 @@ class AccessoriesStore(
     private var all: List<Asset> = emptyList()
     private var today = ""
     private var lastUnlinked: String? = null
+    private var job: Job? = null
 
     init {
         onChange(app, "assets", "vehicles") { load() }
@@ -114,7 +116,11 @@ class AccessoriesStore(
         lastUnlinked = null
         update { it.copy(notice = null, busyId = id, actionError = null) }
         launch({ e -> update { it.copy(busyId = null, actionError = e) } }) {
-            app.api.assets.assetsUpdate(id, AssetsUpdateRequest(parentAssetId = Patch.of(carId)))
+            val saved = app.api.assets.assetsUpdate(id, AssetsUpdateRequest(parentAssetId = Patch.of(carId)))
+            if (saved.parentAssetId != carId) {
+                update { it.copy(busyId = null, actionError = UiError(tr("m_garage_accessories_unsupported"), "unsupported")) }
+                return@launch
+            }
             update { it.copy(busyId = null, notice = InventoryNotice(tr("toast_undone"))) }
             app.changed("assets")
         }
@@ -164,7 +170,11 @@ class AccessoriesStore(
             val shown = if (fieldError != null) e.copy(message = tr("asset_error_parent")) else e
             update { it.copy(linking = false, linkError = shown) }
         }) {
-            app.api.assets.assetsUpdate(id, AssetsUpdateRequest(parentAssetId = Patch.of(carId)))
+            val saved = app.api.assets.assetsUpdate(id, AssetsUpdateRequest(parentAssetId = Patch.of(carId)))
+            if (saved.parentAssetId != carId) {
+                update { it.copy(linking = false, linkError = UiError(tr("m_garage_accessories_unsupported"), "unsupported")) }
+                return@launch
+            }
             update {
                 it.copy(
                     linking = false,
@@ -185,25 +195,38 @@ class AccessoriesStore(
     }
 
     private fun load() {
+        job?.cancel()
         update { it.copy(loading = all.isEmpty() && it.carName.isEmpty(), error = null) }
-        launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            app.household.get()
-            today = app.household.today()
-            val (car, accessories) =
-                coroutineScope {
-                    val c = async { app.api.assets.assetsGet(carId) }
-                    val a = async { fetchAssets(app, parentAssetId = carId, includeArchived = true) }
-                    c.await() to a.await()
-                }
-            if (car.kind != "vehicle") {
-                update { it.copy(loading = false, error = UiError(tr("m_error_not_found"), "not_found")) }
-                return@launch
+        job = launch({ e -> update { it.copy(loading = false, error = e) } }) { read() }
+    }
+
+    private suspend fun read() {
+        app.household.get()
+        today = app.household.today()
+        val (car, accessories) =
+            coroutineScope {
+                val c = async { app.api.assets.assetsGet(carId) }
+                val a = async { fetchAssets(app, parentAssetId = carId, includeArchived = true) }
+                c.await() to a.await()
             }
-            all = accessories
-            update { it.copy(carName = car.name) }
-            show()
-            update { it.copy(loading = false) }
+        if (car.kind != "vehicle") {
+            all = emptyList()
+            update {
+                it.copy(
+                    loading = false,
+                    error = UiError(tr("m_error_not_found"), "not_found"),
+                    carName = "",
+                    rows = emptyList(),
+                    total = 0,
+                    hasArchived = false,
+                )
+            }
+            return
         }
+        all = accessories
+        update { it.copy(carName = car.name) }
+        show()
+        update { it.copy(loading = false) }
     }
 
     private fun show() {

@@ -34,7 +34,7 @@ object Routes {
     const val TASK_ROUTE = "tasks/{id}"
     const val TASK_NEW_ROUTE = "tasks/new?assetId={assetId}"
     const val APPOINTMENT_ROUTE = "appointments/{id}"
-    const val ASSET_ROUTE = "assets/{id}"
+    const val ASSET_ROUTE = "assets/{id}?part={part}"
     const val ASSET_NEW_ROUTE = "assets/new?kind={kind}&roomId={roomId}&parentId={parentId}"
     const val CAR_ROUTE = "garage/{id}"
     const val CAR_SERVICE_ROUTE = "garage/{id}/service"
@@ -99,7 +99,11 @@ object Routes {
 
     fun appointment(id: String) = "appointments/${arg(id)}"
 
-    fun asset(id: String) = "assets/${arg(id)}"
+    /** An asset; for a vehicle [part] (tires, service, energy, papers, accessories) is the part of its car that opens, any other asset ignores it. */
+    fun asset(
+        id: String,
+        part: String? = null,
+    ) = "assets/${arg(id)}" + if (part == null) "" else "?part=${arg(part)}"
 
     /** The form for a new asset; [kind] is device, plant, vehicle, fixture or other, [parentId] the car a new accessory belongs to. */
     fun assetNew(

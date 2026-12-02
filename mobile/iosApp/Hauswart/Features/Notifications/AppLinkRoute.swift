@@ -14,7 +14,9 @@ extension Route {
         case "appointments": return .appointments
         case "appointment": return .appointment(id)
         case "inventory": return .inventory
-        case "asset": return .asset(id)
+        case "asset":
+            if let part = link.part { return .assetPart(id, part) }
+            return .asset(id)
         case "garage": return .garage
         case "car": return .car(id)
         case "car_tires": return .vehicleTires(id)

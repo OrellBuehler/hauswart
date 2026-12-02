@@ -3,11 +3,14 @@ package ch.orellbuehler.hauswart.feature.applink
 /**
  * Where a link of the server points, as both apps understand it: a [kind] (one of the `LINK_*`
  * constants) and, for a single entry, its [id] (the slug for a documentation page). The apps turn
- * it into their own route; a list or section has no id.
+ * it into their own route; a list or section has no id. [part] is the part of a car (`tires`, `service`, `energy`,
+ * `papers`, `accessories`) that `/assets/<id>?part=...` asks for: an asset that is a vehicle opens that part, any
+ * other asset ignores it.
  */
 data class AppLink(
     val kind: String,
     val id: String?,
+    val part: String? = null,
 )
 
 const val LINK_HOME = "home"
@@ -89,7 +92,7 @@ private val entries =
 /**
  * The [AppLink] a path of the web app (`/tasks/<id>`, `/defects/<id>`, `/assets/<id>`, `/parts/<id>`,
  * `/appointments/<id>`, `/costs/<id>`, `/docs/<slug>`, `/garage/<id>?part=tires`, ...) stands for: the `url` of a notification or
- * a search hit. A query string or fragment is ignored (but for the `part` of a garage link), a path the app does not know, another origin
+ * a search hit. A query string or fragment is ignored (but for the `part` of a garage or asset link), a path the app does not know, another origin
  * and anything that is not a path give null.
  */
 fun routeForUrl(url: String?): AppLink? {
@@ -104,14 +107,25 @@ fun routeForUrl(url: String?): AppLink? {
     if (first == "costs" && second in costSections) return AppLink(LINK_COSTS, null)
     if (first == "inventory") return AppLink(LINK_INVENTORY, null)
     val kind = entries[first] ?: return null
-    if (kind == LINK_CAR) return AppLink(carKind(text.substringBefore('#').substringAfter('?', "")), second)
+    val query = text.substringBefore('#').substringAfter('?', "")
+    if (kind == LINK_CAR) return AppLink(carKind(partOf(query)), second)
+    if (kind == LINK_ASSET) return AppLink(kind, second, partOf(query))
     return AppLink(kind, second)
 }
 
+private val carParts = setOf("tires", "service", "energy", "papers", "accessories")
+
+/** The part a query string names (`part=tires`); null for none or one the app does not know. */
+private fun partOf(query: String): String? =
+    query
+        .split('&')
+        .firstOrNull { it.startsWith("part=") }
+        ?.removePrefix("part=")
+        ?.takeIf { it in carParts }
+
 /** The link kind of `/garage/<id>?part=tires`: the part's own kind, or the car for a missing or unknown part. */
-private fun carKind(query: String): String {
-    val part = query.split('&').firstOrNull { it.startsWith("part=") }?.removePrefix("part=")
-    return when (part) {
+private fun carKind(part: String?): String =
+    when (part) {
         "tires" -> LINK_CAR_TIRES
         "service" -> LINK_CAR_SERVICE
         "energy" -> LINK_CAR_ENERGY
@@ -119,7 +133,6 @@ private fun carKind(query: String): String {
         "accessories" -> LINK_CAR_ACCESSORIES
         else -> LINK_CAR
     }
-}
 
 private fun decodePathSegment(segment: String): String? {
     if ('%' !in segment) return segment

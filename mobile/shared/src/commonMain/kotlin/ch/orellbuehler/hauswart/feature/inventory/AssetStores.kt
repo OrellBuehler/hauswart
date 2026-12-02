@@ -309,7 +309,8 @@ class AssetDetailStore(
     private val id: String,
 ) : Store<AssetDetailState>(AssetDetailState()) {
     init {
-        onChange(app, "assets", "tasks") { if (!current.deleted) load() }
+        // a vehicle is shown by the car screen, which loads for itself: this store stays as it is
+        onChange(app, "assets", "tasks") { if (!current.deleted && current.asset?.isVehicle != true) load() }
         load()
     }
 
@@ -362,7 +363,13 @@ class AssetDetailStore(
                 coroutineScope {
                     val a = async { app.api.assets.assetsGet(id) }
                     val t = async { fetchTasks(app, assetId = id) }
-                    a.await() to t.await()
+                    val loaded = a.await()
+                    if (loaded.kind == "vehicle") {
+                        t.cancel()
+                        loaded to emptyList()
+                    } else {
+                        loaded to t.await()
+                    }
                 }
             update { it.copy(loading = false, asset = assetView(asset, today), tasks = sortTasks(tasks).map(::taskLine)) }
         }
@@ -476,7 +483,16 @@ class AssetEditStore(
             update { it.copy(saving = false, error = if (fields.isEmpty()) taken else null, fieldErrors = fields) }
         }) {
             val existing = id?.let { app.api.assets.assetsGet(it) } ?: created
-            val saved = if (existing != null) updateAsset(existing, form) else createAsset(form)
+            // what the link was when the form started; an asset this form created itself has the link it was created with
+            val startedWith =
+                if (existing != null &&
+                    id == null
+                ) {
+                    existing.parentAssetId.orEmpty()
+                } else {
+                    current.initial?.parentAssetId.orEmpty()
+                }
+            val saved = if (existing != null) updateAsset(existing, form, startedWith) else createAsset(form)
             created = saved
             if (planned && every != null) {
                 try {
@@ -495,6 +511,13 @@ class AssetEditStore(
                 app.changed("tasks")
             }
             app.changed("assets")
+            val wantedParent = if (form.kind == "vehicle") "" else form.parentAssetId
+            val linkSent = wantedParent.isNotEmpty() && (existing == null || wantedParent != startedWith)
+            if (linkSent && saved.parentAssetId != wantedParent) {
+                // a server from before accessories ignores the field: the asset is saved, the link is not
+                update { it.copy(saving = false, error = UiError(tr("m_garage_accessories_unsupported"), "unsupported")) }
+                return@launch
+            }
             update {
                 it.copy(
                     saving = false,
@@ -540,18 +563,23 @@ class AssetEditStore(
             ),
         )
 
-    /** Sent only when the link changes; a vehicle has none, so turning a linked asset into one clears it in the same request. */
+    /**
+     * Sent only when the link differs from [startedWith], the link the form was opened with (not what the server holds now:
+     * an untouched form must not revert a change made elsewhere meanwhile); a vehicle has none, so turning a linked asset
+     * into one clears it in the same request.
+     */
     private fun parentPatch(
-        existing: Asset,
+        startedWith: String,
         form: AssetForm,
     ): Patch<String> {
         val wanted = if (form.kind == "vehicle") null else form.parentAssetId.ifEmpty { null }
-        return if (wanted == existing.parentAssetId) Patch.Keep else Patch.of(wanted)
+        return if (wanted == startedWith.ifEmpty { null }) Patch.Keep else Patch.of(wanted)
     }
 
     private suspend fun updateAsset(
         existing: Asset,
         form: AssetForm,
+        startedWith: String,
     ): Asset =
         app.api.assets.assetsUpdate(
             existing.id,
@@ -559,7 +587,7 @@ class AssetEditStore(
                 kind = form.kind,
                 name = form.name.trim(),
                 roomId = Patch.of(form.roomId.ifEmpty { null }),
-                parentAssetId = parentPatch(existing, form),
+                parentAssetId = parentPatch(startedWith, form),
                 category = Patch.of(form.category.clean()),
                 manufacturer = Patch.of(form.manufacturer.clean()),
                 model = Patch.of(form.model.clean()),
@@ -612,8 +640,17 @@ class AssetEditStore(
                     Triple(r.await(), a.await(), v.await())
                 }
             app.household.get()
-            val choices = vehicleChoices(cars ?: emptyList(), asset?.parentAssetId, asset?.parentAssetName, exceptId = id)
-            val startParent = if (asset == null) choices.firstOrNull { it.first == parentId }?.first else asset.parentAssetId
+            // a new accessory starts with its car whatever the list says: an archived car or a list that failed still counts
+            val startParent = if (asset == null) parentId else asset.parentAssetId
+            val startName =
+                if (asset != null) {
+                    asset.parentAssetName
+                } else if (parentId != null && cars?.any { it.id == parentId } != true) {
+                    loadCarName(parentId)
+                } else {
+                    null
+                }
+            val choices = vehicleChoices(cars ?: emptyList(), startParent, startName, exceptId = id)
             val form =
                 if (asset == null) {
                     AssetForm(
@@ -648,7 +685,7 @@ class AssetEditStore(
                     initial = form,
                     roomOptions = listOf(InventoryChoice("", tr("asset_no_room"))) + rooms.map { r -> InventoryChoice(r.id, r.name) },
                     parentOptions =
-                        if (cars == null && asset?.parentAssetId == null) {
+                        if (cars == null && startParent == null) {
                             emptyList()
                         } else {
                             listOf(InventoryChoice("", tr("asset_parent_none"))) + choices.map { c -> InventoryChoice(c.first, c.second) }
@@ -659,6 +696,17 @@ class AssetEditStore(
             }
         }
     }
+
+    /** The name of the car a new accessory starts with, marked when archived; null when it cannot be read (the picker names it neutrally). */
+    private suspend fun loadCarName(carId: String): String? =
+        try {
+            val car = app.api.assets.assetsGet(carId)
+            if (car.archivedAt == null) car.name else tr("asset_parent_archived_option", "name" to car.name)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
 
     /** Every car, archived ones too, for the picker; null when they cannot be read (the form still works without the picker). */
     private suspend fun loadCars(): List<Asset>? =

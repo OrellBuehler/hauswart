@@ -49,7 +49,7 @@ fun routeOf(link: AppLink): String? {
         LINK_APPOINTMENTS -> Routes.APPOINTMENTS
         LINK_APPOINTMENT -> Routes.appointment(id)
         LINK_INVENTORY -> Routes.INVENTORY
-        LINK_ASSET -> Routes.asset(id)
+        LINK_ASSET -> Routes.asset(id, link.part)
         LINK_GARAGE -> Routes.GARAGE
         LINK_CAR -> Routes.car(id)
         LINK_CAR_TIRES -> Routes.carTires(id)

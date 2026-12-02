@@ -88,6 +88,9 @@ fun AccessoriesScreen(
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                        error?.let {
+                            item { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding, vertical = 8.dp)) }
+                        }
                         item {
                             Column(
                                 Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 8.dp),
