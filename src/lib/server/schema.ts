@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnySQLiteColumn,
   check,
   index,
   integer,
@@ -220,6 +221,15 @@ export const assets = sqliteTable(
     roomId: text("room_id").references(() => rooms.id, {
       onDelete: "set null",
     }),
+    /**
+     * The vehicle this asset belongs to (a roof box, a child seat): an ordinary asset that is linked to
+     * a vehicle. The service checks that the parent is a vehicle and that a vehicle has none; deleting
+     * the vehicle leaves the asset standing, unlinked.
+     */
+    parentAssetId: text("parent_asset_id").references(
+      (): AnySQLiteColumn => assets.id,
+      { onDelete: "set null" },
+    ),
     category: text("category"),
     manufacturer: text("manufacturer"),
     model: text("model"),
@@ -250,6 +260,7 @@ export const assets = sqliteTable(
   (t) => [
     index("assets_room_id_idx").on(t.roomId),
     index("assets_kind_idx").on(t.kind),
+    index("assets_parent_asset_id_idx").on(t.parentAssetId),
     uniqueIndex("assets_external_idx").on(t.externalSource, t.externalRef),
   ],
 );

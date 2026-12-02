@@ -148,3 +148,304 @@ describe("assets", () => {
     expect(codeOf(() => deleteAsset(ctx(), a.id))).toBe("not_found");
   });
 });
+
+describe("accessories of a vehicle", () => {
+  const test = useTestDB();
+  const ctx = () => ctxAt(test.db);
+  const asset = (input: Record<string, unknown>) =>
+    createAsset(ctx(), createAssetRequestSchema.parse(input));
+  const car = (name = "Familienauto") => asset({ kind: "vehicle", name });
+  const fieldErrors = (fn: () => unknown, field: string) => {
+    try {
+      fn();
+    } catch (err) {
+      const details = (err as ApiError).details as {
+        body?: { fieldErrors?: Record<string, string[]> };
+      };
+      expect((err as ApiError).code).toBe("invalid_request");
+      expect((err as ApiError).status).toBe(400);
+      return details.body?.fieldErrors?.[field] ?? [];
+    }
+    throw new Error("expected the call to fail");
+  };
+  const names = (filter: Parameters<typeof listAssets>[1]) =>
+    listAssets(ctx(), filter, { limit: 50 }).items.map((a) => a.name);
+
+  it("links an asset to a vehicle when it is created and names the vehicle", () => {
+    const vehicle = car();
+    const box = asset({
+      name: "Dachbox",
+      manufacturer: "Beispiel",
+      parentAssetId: vehicle.id,
+    });
+    expect(box).toMatchObject({
+      kind: "device",
+      parentAssetId: vehicle.id,
+      parentAssetName: "Familienauto",
+    });
+    expect(getAsset(ctx(), box.id)).toMatchObject({
+      parentAssetId: vehicle.id,
+      parentAssetName: "Familienauto",
+    });
+    expect(
+      listAssets(ctx(), { q: "dachbox" }, { limit: 50 }).items[0],
+    ).toMatchObject({
+      parentAssetId: vehicle.id,
+      parentAssetName: "Familienauto",
+    });
+    expect(getAssetByQr(ctx(), box.qrSlug).parentAssetName).toBe(
+      "Familienauto",
+    );
+  });
+
+  it("has no parent unless one is given, and a vehicle never has one", () => {
+    const vehicle = car();
+    const plain = asset({ name: "Backofen" });
+    expect(plain).toMatchObject({ parentAssetId: null, parentAssetName: null });
+    expect(getAsset(ctx(), vehicle.id)).toMatchObject({
+      parentAssetId: null,
+      parentAssetName: null,
+    });
+    expect(
+      asset({ name: "Kindersitz", parentAssetId: null }).parentAssetId,
+    ).toBe(null);
+  });
+
+  it("follows the vehicle's name when it is renamed", () => {
+    const vehicle = car();
+    const box = asset({ name: "Dachbox", parentAssetId: vehicle.id });
+    updateAsset(ctx(), vehicle.id, { name: "Zweitwagen" });
+    expect(getAsset(ctx(), box.id).parentAssetName).toBe("Zweitwagen");
+  });
+
+  it("any kind but a vehicle may belong to one", () => {
+    const vehicle = car();
+    for (const kind of ["device", "fixture", "other", "plant"] as const) {
+      expect(
+        asset({ name: `Teil ${kind}`, kind, parentAssetId: vehicle.id }),
+      ).toMatchObject({ kind, parentAssetId: vehicle.id });
+    }
+  });
+
+  it("links, moves and unlinks an existing asset with an update", () => {
+    const first = car("Erstwagen");
+    const second = car("Zweitwagen");
+    const seat = asset({ name: "Kindersitz" });
+    expect(
+      updateAsset(ctx(), seat.id, { parentAssetId: first.id }),
+    ).toMatchObject({
+      parentAssetId: first.id,
+      parentAssetName: "Erstwagen",
+    });
+    expect(
+      updateAsset(ctx(), seat.id, { parentAssetId: second.id }),
+    ).toMatchObject({
+      parentAssetId: second.id,
+      parentAssetName: "Zweitwagen",
+    });
+    expect(updateAsset(ctx(), seat.id, { name: "Kindersitz 2" })).toMatchObject(
+      {
+        parentAssetId: second.id,
+      },
+    );
+    expect(updateAsset(ctx(), seat.id, { parentAssetId: null })).toMatchObject({
+      parentAssetId: null,
+      parentAssetName: null,
+    });
+  });
+
+  it("refuses a parent that does not exist, on parentAssetId", () => {
+    const seat = asset({ name: "Kindersitz" });
+    expect(
+      fieldErrors(
+        () => asset({ name: "Dachbox", parentAssetId: "nope" }),
+        "parentAssetId",
+      ),
+    ).toEqual(["Parent asset does not exist"]);
+    expect(
+      fieldErrors(
+        () => updateAsset(ctx(), seat.id, { parentAssetId: "nope" }),
+        "parentAssetId",
+      ),
+    ).toEqual(["Parent asset does not exist"]);
+    expect(getAsset(ctx(), seat.id).parentAssetId).toBeNull();
+    expect(names({})).toEqual(["Kindersitz"]);
+  });
+
+  it("refuses a parent that is no vehicle, on parentAssetId", () => {
+    const oven = asset({ name: "Backofen" });
+    const plant = asset({ name: "Monstera", kind: "plant" });
+    const seat = asset({ name: "Kindersitz" });
+    for (const parent of [oven, plant]) {
+      expect(
+        fieldErrors(
+          () => asset({ name: "Dachbox", parentAssetId: parent.id }),
+          "parentAssetId",
+        ),
+      ).toEqual(["The parent must be a vehicle"]);
+      expect(
+        fieldErrors(
+          () => updateAsset(ctx(), seat.id, { parentAssetId: parent.id }),
+          "parentAssetId",
+        ),
+      ).toEqual(["The parent must be a vehicle"]);
+    }
+    expect(names({})).toEqual(["Backofen", "Kindersitz", "Monstera"]);
+  });
+
+  it("refuses a parent for a vehicle, on parentAssetId", () => {
+    const first = car("Erstwagen");
+    const second = car("Zweitwagen");
+    expect(
+      fieldErrors(
+        () =>
+          asset({ kind: "vehicle", name: "Anhänger", parentAssetId: first.id }),
+        "parentAssetId",
+      ),
+    ).toEqual(["A vehicle cannot have a parent"]);
+    expect(
+      fieldErrors(
+        () => updateAsset(ctx(), second.id, { parentAssetId: first.id }),
+        "parentAssetId",
+      ),
+    ).toEqual(["A vehicle cannot have a parent"]);
+    // The rule about the vehicle comes before the one about the parent.
+    const oven = asset({ name: "Backofen" });
+    expect(
+      fieldErrors(
+        () => updateAsset(ctx(), second.id, { parentAssetId: oven.id }),
+        "parentAssetId",
+      ),
+    ).toEqual(["A vehicle cannot have a parent"]);
+    expect(getAsset(ctx(), second.id).parentAssetId).toBeNull();
+  });
+
+  it("refuses an asset as its own parent, on parentAssetId", () => {
+    const vehicle = car();
+    const seat = asset({ name: "Kindersitz", parentAssetId: vehicle.id });
+    for (const own of [vehicle, seat]) {
+      expect(
+        fieldErrors(
+          () => updateAsset(ctx(), own.id, { parentAssetId: own.id }),
+          "parentAssetId",
+        ),
+      ).toEqual(["An asset cannot be its own parent"]);
+    }
+    expect(getAsset(ctx(), seat.id).parentAssetId).toBe(vehicle.id);
+  });
+
+  it("does not let a linked asset become a vehicle, unless the same request unlinks it", () => {
+    const vehicle = car();
+    const seat = asset({ name: "Kindersitz", parentAssetId: vehicle.id });
+    expect(
+      fieldErrors(
+        () => updateAsset(ctx(), seat.id, { kind: "vehicle" }),
+        "kind",
+      ),
+    ).toEqual(["Unlink the asset from its vehicle before making it a vehicle"]);
+    expect(
+      fieldErrors(
+        () =>
+          updateAsset(ctx(), seat.id, {
+            kind: "vehicle",
+            parentAssetId: vehicle.id,
+          }),
+        "parentAssetId",
+      ),
+    ).toEqual(["A vehicle cannot have a parent"]);
+    expect(getAsset(ctx(), seat.id)).toMatchObject({
+      kind: "device",
+      parentAssetId: vehicle.id,
+    });
+    expect(
+      updateAsset(ctx(), seat.id, { kind: "vehicle", parentAssetId: null }),
+    ).toMatchObject({ kind: "vehicle", parentAssetId: null });
+  });
+
+  it("repeating the current kind and parent changes nothing and is no error", () => {
+    const vehicle = car();
+    const seat = asset({ name: "Kindersitz", parentAssetId: vehicle.id });
+    expect(
+      updateAsset(ctx(), seat.id, {
+        kind: "device",
+        parentAssetId: vehicle.id,
+      }),
+    ).toMatchObject({ kind: "device", parentAssetId: vehicle.id });
+    expect(
+      updateAsset(ctx(), vehicle.id, { kind: "vehicle", parentAssetId: null }),
+    ).toMatchObject({ kind: "vehicle", parentAssetId: null });
+  });
+
+  it("allows an archived vehicle as the parent, and keeps the link when the vehicle is archived", () => {
+    const vehicle = car();
+    const seat = asset({ name: "Kindersitz", parentAssetId: vehicle.id });
+    updateAsset(ctx(), vehicle.id, { archived: true });
+    expect(getAsset(ctx(), seat.id)).toMatchObject({
+      parentAssetId: vehicle.id,
+      parentAssetName: "Familienauto",
+    });
+    expect(
+      asset({ name: "Dachbox", parentAssetId: vehicle.id }).parentAssetId,
+    ).toBe(vehicle.id);
+    const other = asset({ name: "Fahrradträger" });
+    expect(
+      updateAsset(ctx(), other.id, { parentAssetId: vehicle.id }).parentAssetId,
+    ).toBe(vehicle.id);
+  });
+
+  it("filters the list by the vehicle an asset belongs to", () => {
+    const first = car("Erstwagen");
+    const second = car("Zweitwagen");
+    asset({ name: "Dachbox", parentAssetId: first.id });
+    asset({ name: "Kindersitz", parentAssetId: first.id });
+    asset({ name: "Fahrradträger", parentAssetId: second.id });
+    asset({ name: "Backofen" });
+    const old = asset({ name: "Alte Matten", parentAssetId: first.id });
+    updateAsset(ctx(), old.id, { archived: true });
+
+    expect(names({ parentAssetId: first.id })).toEqual([
+      "Dachbox",
+      "Kindersitz",
+    ]);
+    expect(names({ parentAssetId: second.id })).toEqual(["Fahrradträger"]);
+    expect(names({ parentAssetId: first.id, includeArchived: true })).toEqual([
+      "Alte Matten",
+      "Dachbox",
+      "Kindersitz",
+    ]);
+    expect(names({ parentAssetId: first.id, q: "kinder" })).toEqual([
+      "Kindersitz",
+    ]);
+    expect(names({ parentAssetId: first.id, kind: "vehicle" })).toEqual([]);
+    expect(names({ parentAssetId: "nope" })).toEqual([]);
+    expect(names({})).toEqual([
+      "Backofen",
+      "Dachbox",
+      "Erstwagen",
+      "Fahrradträger",
+      "Kindersitz",
+      "Zweitwagen",
+    ]);
+  });
+
+  it("deleting the vehicle leaves its accessories standing, unlinked", () => {
+    const vehicle = car();
+    const other = car("Zweitwagen");
+    const box = asset({ name: "Dachbox", parentAssetId: vehicle.id });
+    const seat = asset({ name: "Kindersitz", parentAssetId: other.id });
+    deleteAsset(ctx(), vehicle.id);
+    expect(getAsset(ctx(), box.id)).toMatchObject({
+      name: "Dachbox",
+      parentAssetId: null,
+      parentAssetName: null,
+    });
+    expect(getAsset(ctx(), seat.id)).toMatchObject({
+      parentAssetId: other.id,
+      parentAssetName: "Zweitwagen",
+    });
+    expect(names({ parentAssetId: vehicle.id })).toEqual([]);
+    // Deleting an accessory takes nothing with it but itself.
+    deleteAsset(ctx(), seat.id);
+    expect(getAsset(ctx(), other.id).name).toBe("Zweitwagen");
+  });
+});

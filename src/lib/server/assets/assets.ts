@@ -9,6 +9,7 @@ import {
   sql,
   type SQL,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/sqlite-core";
 import type { AssetKind } from "#lib/api/enums.ts";
 import {
   QR_SLUG_LENGTH,
@@ -52,6 +53,8 @@ type Now = Pick<ServiceContext, "db" | "now">;
 export type AssetRow = typeof assets.$inferSelect;
 export interface AssetRecord extends AssetRow {
   roomName: string | null;
+  /** The name of the vehicle this asset belongs to (`parentAssetId`). */
+  parentAssetName: string | null;
   commentCount: number;
   /** Vehicles only: the plate and the newest odometer reading. */
   vehicle?: VehicleSummary;
@@ -65,24 +68,36 @@ export function generateQrSlug(): string {
   return Array.from(bytes, (b) => BASE32[b & 31]).join("");
 }
 
+/** The same table once more, for the vehicle an asset belongs to. */
+const parentAsset = alias(assets, "parent_asset");
+
 const selectAsset = (db: Db["db"]) =>
   db
     .select({
       asset: assets,
       roomName: rooms.name,
+      parentAssetName: parentAsset.name,
       commentCount: commentCountSql("asset", assets.id),
     })
     .from(assets)
-    .leftJoin(rooms, eq(assets.roomId, rooms.id));
+    .leftJoin(rooms, eq(assets.roomId, rooms.id))
+    .leftJoin(parentAsset, eq(assets.parentAssetId, parentAsset.id));
 
 type Joined = {
   asset: AssetRow;
   roomName: string | null;
+  parentAssetName: string | null;
   commentCount: number;
 };
-const toRecord = ({ asset, roomName, commentCount }: Joined): AssetRecord => ({
+const toRecord = ({
+  asset,
+  roomName,
+  parentAssetName,
+  commentCount,
+}: Joined): AssetRecord => ({
   ...asset,
   roomName,
+  parentAssetName,
   commentCount: Number(commentCount),
 });
 
@@ -104,6 +119,8 @@ function escapeLike(value: string): string {
 export interface AssetFilter {
   kind?: AssetKind;
   roomId?: string;
+  /** The vehicle the assets belong to. */
+  parentAssetId?: string;
   q?: string;
   includeArchived?: boolean;
 }
@@ -117,6 +134,9 @@ export function listAssets(
   if (!filter.includeArchived) where.push(isNull(assets.archivedAt));
   if (filter.kind) where.push(eq(assets.kind, filter.kind));
   if (filter.roomId) where.push(eq(assets.roomId, filter.roomId));
+  if (filter.parentAssetId) {
+    where.push(eq(assets.parentAssetId, filter.parentAssetId));
+  }
   if (filter.q) {
     const pattern = `%${escapeLike(filter.q.toLowerCase())}%`;
     const plated = vehiclesWithPlateLike(ctx.db, filter.q);
@@ -174,6 +194,47 @@ function assertRoom(ctx: Db, roomId: string | null | undefined) {
   if (!room) throw invalidField("roomId", "Room does not exist");
 }
 
+/**
+ * The vehicle an asset belongs to: it has to exist and be a vehicle, an asset cannot be its own
+ * parent and a vehicle has none. `own` is the asset being changed (none while it is created) and
+ * `kind` the kind it will have. A request that does not name the parent but turns an asset that
+ * has one into a vehicle fails on `kind`: that is the field it asks to change.
+ */
+function assertParent(
+  ctx: Db,
+  own: { id: string; parentAssetId: string | null } | undefined,
+  kind: AssetKind,
+  parentAssetId: string | null | undefined,
+) {
+  if (parentAssetId === undefined) {
+    if (kind === "vehicle" && own?.parentAssetId) {
+      throw invalidField(
+        "kind",
+        "Unlink the asset from its vehicle before making it a vehicle",
+      );
+    }
+    return;
+  }
+  if (parentAssetId === null) return;
+  if (parentAssetId === own?.id) {
+    throw invalidField("parentAssetId", "An asset cannot be its own parent");
+  }
+  if (kind === "vehicle") {
+    throw invalidField("parentAssetId", "A vehicle cannot have a parent");
+  }
+  const parent = ctx.db
+    .select({ kind: assets.kind })
+    .from(assets)
+    .where(eq(assets.id, parentAssetId))
+    .get();
+  if (!parent) {
+    throw invalidField("parentAssetId", "Parent asset does not exist");
+  }
+  if (parent.kind !== "vehicle") {
+    throw invalidField("parentAssetId", "The parent must be a vehicle");
+  }
+}
+
 const EXTERNAL_TAKEN = "An asset with this external reference already exists";
 
 function assertExternalPair(
@@ -193,6 +254,7 @@ const slugTaken = (ctx: Db, slug: string) =>
 
 export function createAsset(ctx: Db, input: CreateAssetRequest): AssetRecord {
   assertRoom(ctx, input.roomId);
+  assertParent(ctx, undefined, input.kind, input.parentAssetId);
   assertExternalPair(input.externalSource, input.externalRef);
   if (input.photoAttachmentId) {
     throw invalidField(
@@ -216,6 +278,7 @@ export function createAsset(ctx: Db, input: CreateAssetRequest): AssetRecord {
           slug,
           qrSlug: generateQrSlug(),
           roomId: input.roomId ?? null,
+          parentAssetId: input.parentAssetId ?? null,
           category: input.category ?? null,
           manufacturer: input.manufacturer ?? null,
           model: input.model ?? null,
@@ -274,6 +337,7 @@ export function updateAsset(
     }
   }
   if (patch.roomId !== undefined) assertRoom(ctx, patch.roomId);
+  assertParent(ctx, current, patch.kind ?? current.kind, patch.parentAssetId);
   assertExternalPair(
     patch.externalSource !== undefined
       ? patch.externalSource
@@ -327,7 +391,8 @@ export function updateAsset(
 }
 
 /**
- * Tasks that referenced the asset stay and lose the link. Its service log, hints, notes, tire sets,
+ * Tasks that referenced the asset stay and lose the link, and so do the accessories of a vehicle (assets
+ * with it as their parent: they stay, unlinked). Its service log, hints, notes, tire sets,
  * comments and attachments go with it, including the attachments of the service log entries, hints,
  * notes and tire sets (their rows are removed by cascade, the attachments have no foreign key to follow).
  */

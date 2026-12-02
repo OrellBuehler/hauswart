@@ -33,7 +33,7 @@ src/lib/server/pagination.ts     opaque cursors: paginateArray (offset) and page
 src/lib/server/household/        the singleton household row: name, time zone (follows HAUSWART_TZ), settings
 src/lib/server/rooms/            rooms CRUD, slugs; areas.ts takes the areas of a connected system over as rooms (see "Signals,
                                  integrations and delivery")
-src/lib/server/assets/           assets (devices, plants, fixtures), slugs, QR slugs, archive
+src/lib/server/assets/           assets (devices, plants, fixtures), slugs, QR slugs, archive, the vehicle an accessory belongs to
 src/lib/server/tasks/            tasks CRUD, previewTrigger, evaluator (task_state cache), signals (provider seam),
                                  completions (complete/skip/undo/snooze), preparations, dashboard, stats, scheduler
 src/lib/server/notifications/    in-app notifications, generateNotifications, channel registry, deliveries (preferences, quiet hours,

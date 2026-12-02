@@ -453,6 +453,106 @@ describe("seed import", () => {
       );
     });
   });
+
+  describe("accessories", () => {
+    const bySlug = (slug: string) =>
+      test.db
+        .select()
+        .from(assets)
+        .all()
+        .find((a) => a.slug === slug)!;
+
+    it("links the roof box of the example to the example vehicle", async () => {
+      const { api } = await client();
+      await importSeed(api, example());
+      const box = bySlug("dachbox");
+      expect(box).toMatchObject({
+        kind: "other",
+        name: "Dachbox",
+        manufacturer: "Beispiel",
+        parentAssetId: bySlug("familienauto").id,
+      });
+      expect(bySlug("familienauto").parentAssetId).toBeNull();
+    });
+
+    it("does not need the vehicle to come first in the file", async () => {
+      const { api } = await client();
+      const json = exampleJson();
+      json.assets = [...(json.assets ?? [])].reverse();
+      await importSeed(api, seedSchema.parse(json));
+      expect(bySlug("dachbox").parentAssetId).toBe(bySlug("familienauto").id);
+    });
+
+    it("leaves a link a person changed alone unless asked to update, and a file without a link never unlinks", async () => {
+      const { api } = await client();
+      await importSeed(api, example());
+      const second = await api.call(endpoints.assetsCreate, {
+        body: { kind: "vehicle", name: "Zweitwagen" },
+      });
+      await api.call(endpoints.assetsUpdate, {
+        params: { id: bySlug("dachbox").id },
+        body: { parentAssetId: second.id },
+      });
+      const again = await importSeed(api, example());
+      expect(again.assets).toEqual({
+        created: 0,
+        updated: 0,
+        unchanged: example().assets.length,
+      });
+      expect(bySlug("dachbox").parentAssetId).toBe(second.id);
+
+      const updated = await importSeed(api, example(), { update: true });
+      expect(updated.assets.updated).toBe(1);
+      expect(bySlug("dachbox").parentAssetId).toBe(bySlug("familienauto").id);
+
+      const json = exampleJson();
+      json.assets = (json.assets ?? []).map((a) => ({
+        ...a,
+        parentAsset: undefined,
+      }));
+      await importSeed(api, seedSchema.parse(json), { update: true });
+      expect(bySlug("dachbox").parentAssetId).toBe(bySlug("familienauto").id);
+    });
+
+    it("rejects a parent that is no vehicle of the file, and a vehicle with a parent", () => {
+      const problems = (
+        edit: (assets: NonNullable<SeedInput["assets"]>) => void,
+      ) => {
+        const json = exampleJson();
+        edit(json.assets ?? []);
+        const result = seedSchema.safeParse(json);
+        return result.success
+          ? []
+          : result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`);
+      };
+      const box = (assets: NonNullable<SeedInput["assets"]>) =>
+        assets.find((a) => a.key === "dachbox")!;
+      expect(
+        problems((assets) => (box(assets).parentAsset = "nirgends")),
+      ).toEqual([
+        expect.stringMatching(
+          /^assets\.\d+\.parentAsset: Unknown vehicle "nirgends"/,
+        ),
+      ]);
+      expect(
+        problems((assets) => (box(assets).parentAsset = "backofen")),
+      ).toEqual([
+        expect.stringMatching(
+          /^assets\.\d+\.parentAsset: Unknown vehicle "backofen"/,
+        ),
+      ]);
+      expect(
+        problems((assets) => {
+          assets.find((a) => a.key === "familienauto")!.parentAsset =
+            "familienauto";
+        }),
+      ).toEqual([
+        expect.stringMatching(
+          /^assets\.\d+\.parentAsset: A vehicle cannot belong to another asset/,
+        ),
+      ]);
+    });
+  });
 });
 
 describe("seedSchema", () => {

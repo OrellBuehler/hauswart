@@ -48,9 +48,11 @@ its own: every page reads and writes through the existing API. Changing what a c
   recurring tasks with "Termine einrichten", open notes, the latest bills, the year's costs); Tires = `TireSetsCard`;
   Service = `OdometerHistoryCard`, `AssetServiceLogCard`, `AssetNotesCard`; Energy = `FuelLogCard` (anchor `#fuel-log`);
   Papers = `VehicleCard`, the device facts, policies, documentation pages, files (with the photo behaviour), Paperless
-  links, care hints, contacts, spare parts, comments and the QR card; Accessories = `AccessoriesPanel`, an empty state
-  only: nothing is stored for accessories yet. The label of Energy depends on the fuel type (`hasBattery`: electric only
-  is "Batterie", every other one, hybrids included, "Tank"). Only the active panel is mounted, so no card exists twice.
+  links, care hints, contacts, spare parts, comments and the QR card; Accessories = `AccessoriesPanel`, still an empty
+  state: the server stores accessories now (assets linked to the car by `parentAssetId`, `GET /assets?parentAssetId=<id>`,
+  see "Vehicles") but the panel does not read them yet. The label of Energy depends on the fuel type (`hasBattery`:
+  electric only is "Batterie", every other one, hybrids included, "Tank"). Only the active panel is mounted, so no card
+  exists twice.
   The QR card stays printable, everything else is `print:hidden`.
 - **Hero**: above the panel, two columns from `lg`: `CarStage` and `PartMenu`. **`CarStage` is a placeholder**: the car's
   photo or a neutral icon, with `data-active` and `data-hovered` on the element, so a later viewer (an exploded 3D view
@@ -89,5 +91,5 @@ its own: every page reads and writes through the existing API. Changing what a c
 ## Not built
 
 - The 3D model and the exploded view of the car (`CarStage` keeps the seam; no dependency was added for it).
-- Accessories (roof box, carrier ...) as data: the panel is an empty state.
+- The Accessories panel showing the accessories: they exist as data (`parentAssetId`), the panel is still an empty state.
 - A page of its own for the car's documents: they are the cards of the Papers panel, the Paperless links included.

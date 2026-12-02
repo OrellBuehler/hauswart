@@ -36,6 +36,8 @@ export const seedAssetSchema = z.strictObject({
   name: assetShape.name,
   /** Key of a room in this file. */
   room: keySchema.optional(),
+  /** Key of the vehicle in this file this asset belongs to (a roof box, a child seat). */
+  parentAsset: keySchema.optional(),
   category: assetShape.category,
   manufacturer: assetShape.manufacturer,
   model: assetShape.model,
@@ -133,9 +135,23 @@ export const seedSchema = z
     );
     const rooms = new Set(seed.rooms.map((r) => r.key));
     const assets = new Set(seed.assets.map((a) => a.key));
+    const vehicles = new Set(
+      seed.assets.filter((a) => a.kind === "vehicle").map((a) => a.key),
+    );
     seed.assets.forEach((a, i) => {
       if (a.room && !rooms.has(a.room)) {
         issue(["assets", i, "room"], `Unknown room "${a.room}"`);
+      }
+      if (a.parentAsset && a.kind === "vehicle") {
+        issue(
+          ["assets", i, "parentAsset"],
+          "A vehicle cannot belong to another asset",
+        );
+      } else if (a.parentAsset && !vehicles.has(a.parentAsset)) {
+        issue(
+          ["assets", i, "parentAsset"],
+          `Unknown vehicle "${a.parentAsset}"`,
+        );
       }
       if (a.vehicle && a.kind !== "vehicle") {
         issue(

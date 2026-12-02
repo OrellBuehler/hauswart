@@ -33,7 +33,7 @@ class TaskEditStoreTest {
             "GET",
             "/api/v1/assets",
             page(
-                """{"id":"a1","kind":"vehicle","name":"Car","slug":"car","qrSlug":"q","roomId":"r1","roomName":"Kitchen","category":null,"manufacturer":null,"model":null,
+                """{"id":"a1","kind":"vehicle","name":"Car","slug":"car","qrSlug":"q","roomId":"r1","roomName":"Kitchen","parentAssetId":null,"parentAssetName":null,"category":null,"manufacturer":null,"model":null,
                     "serialNumber":null,"purchaseDate":null,"installedDate":null,"warrantyUntil":null,"warrantyExtendedUntil":null,"warrantySource":"manual",
                     "showOnEmergency":false,"notes":null,"species":null,"light":null,"waterNotes":null,"photoAttachmentId":null,"photoUrl":null,
                     "externalSource":null,"externalRef":null,"archivedAt":null,"commentCount":0,

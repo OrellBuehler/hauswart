@@ -6,8 +6,10 @@ paths:
   - "src/lib/server/api/handlers/{vehicles,fuelLogs,tireSets}.ts"
   - "src/routes/api/v1/{fuel-logs,tire-sets,odometer-readings}/**"
   - "src/routes/api/v1/assets/**"
+  - "src/lib/server/assets/**"
+  - "src/lib/api/schemas/assets.ts"
   - "src/lib/components/vehicles/**"
-  - "mcp/src/tools/{vehicles,vehicle-stats,fuel,tires}.ts"
+  - "mcp/src/tools/{vehicles,vehicle-stats,fuel,tires,assets}.ts"
 ---
 
 # Vehicles
@@ -25,8 +27,27 @@ paths:
   indexed for search (see "Search"); deleting the asset removes the odometer signal as well. A vehicle cannot
   change its kind away (`PATCH /assets/{id}`) while it holds saved details (a row that says something; one saved
   with nothing in it does not count and goes with the change), odometer readings or tire sets: 400 field error on
-  `kind` naming what is left (`vehicles/kind.ts`, `storedVehicleData`). Fuel log entries need no check of their own,
-  each is also an odometer reading.
+  `kind` naming what is left (`vehicles/kind.ts`, `storedVehicleData`: saved details, odometer readings, tire sets and
+  accessories, e.g. "Remove the vehicle's saved details, tire sets and accessories before changing its kind"). Fuel log
+  entries need no check of their own, each is also an odometer reading.
+- **Accessories** (`assets.parent_asset_id`, migration `0032`, indexed; `assets/assets.ts`): a roof box, a roof carrier kit
+  or a child seat is an **ordinary asset linked to the vehicle it belongs to**; it keeps its own page, receipts, warranty,
+  document links and costs, the link only says which car. The column references `assets` with `ON DELETE SET NULL`
+  (drizzle-kit writes the foreign key of an added column without its action, so the migration spells it out; adding a
+  column with a foreign key rebuilds nothing, the triggers on `assets` stay). The asset DTO carries `parentAssetId` and
+  `parentAssetName` (the vehicle's current name; both null for every vehicle and every unlinked asset);
+  `POST /assets` and `PATCH /assets/{id}` take `parentAssetId` (a vehicle's id; `null` unlinks; left out = unchanged),
+  `GET /assets?parentAssetId=<id>` lists one vehicle's accessories (archived ones with `includeArchived`). Rules, each a
+  400 `invalid_request` field error on `parentAssetId` (`assertParent`, checked in this order): "An asset cannot be its own
+  parent", "A vehicle cannot have a parent" (the kind the asset has after the request), "Parent asset does not exist",
+  "The parent must be a vehicle". A PATCH that makes a linked asset a vehicle without naming `parentAssetId` fails on
+  `kind` ("Unlink the asset from its vehicle before making it a vehicle"); sending `kind: "vehicle"` with
+  `parentAssetId: null` is fine. Every kind but `vehicle` may be an accessory, plants included (nothing in the code keeps
+  them out). An archived vehicle is a valid parent and keeps its accessories; an archived accessory keeps its link and
+  still blocks its vehicle's kind change. **Deleting the vehicle** leaves its accessories as plain assets (`SET NULL`),
+  `DELETE /assets/{id}` is a 204 as before. The seed file's `parentAsset` (key of a vehicle in the same file; the importer
+  creates the vehicles first) and the example vehicle's roof box use it; MCP: `create_asset`, `update_asset` and
+  `list_assets` take `vehicle`, `get_vehicle` lists the accessories (see "MCP server").
 - **One rule for what only a vehicle has.** Everything under `/assets/{id}` that belongs to vehicles (`/vehicle`,
   `/vehicle/stats`, `/odometer`, `/fuel-logs`, `/tire-sets`, `/tire-sets/{setId}/mount`) treats an asset of another kind
   alike: a **read** is a 404 `not_found` (there is nothing of the sort to show, as for a missing asset), a **write** is a

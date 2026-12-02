@@ -95,6 +95,17 @@
         "location": "Tiefgarage, Platz 0",
         "odometerUnit": "km"
       }
+    },
+    {
+      "key": "dachbox",
+      "kind": "other",
+      "name": "Dachbox",
+      "parentAsset": "familienauto",
+      "category": "Fahrzeugzubehör",
+      "manufacturer": "Beispiel",
+      "model": "Dachbox 400",
+      "purchaseDate": "2023-05-20",
+      "warrantyUntil": "2028-05-20"
     }
   ],
   "tasks": [

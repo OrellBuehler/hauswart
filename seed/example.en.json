@@ -113,6 +113,17 @@
         "location": "Underground car park, space 0",
         "odometerUnit": "km"
       }
+    },
+    {
+      "key": "roof-box",
+      "kind": "other",
+      "name": "Roof box",
+      "parentAsset": "family-car",
+      "category": "Vehicle accessory",
+      "manufacturer": "Beispiel",
+      "model": "Roof box 400",
+      "purchaseDate": "2023-05-20",
+      "warrantyUntil": "2028-05-20"
     }
   ],
   "tasks": [

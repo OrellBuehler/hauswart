@@ -1059,6 +1059,109 @@ describe("migrations", () => {
     expect(rows(db, "pragma foreign_key_check")).toEqual([]);
   });
 
+  it("link an asset to the vehicle it belongs to without rebuilding the assets table: rows, search triggers and indexes stay, deleting the vehicle unlinks", () => {
+    const db = databaseAt("0031_cost_share_amounts");
+    db.$client.exec(`
+      insert into assets (id, kind, name, slug, qr_slug, room_id) values ('a1', 'device', 'Dachbox', 'dachbox', 'eeeeeeeeee', null);
+      insert into assets (id, kind, name, slug, qr_slug) values ('v1', 'vehicle', 'Auto', 'auto', 'ffffffffff');
+      insert into vehicle_details (asset_id, plate) values ('v1', 'ZH 000000');
+      insert into comments (id, entity_type, entity_id, body_md) values ('c1', 'asset', 'a1', 'Notiz');
+    `);
+    const triggersOfAssets = () =>
+      rows(
+        db,
+        "select name, sql from sqlite_master where type = 'trigger' and tbl_name = 'assets' order by name",
+      );
+    const before = triggersOfAssets();
+    expect(before.map((t) => t.name)).toEqual([
+      "comments_cleanup_asset",
+      "document_links_cleanup_asset",
+      "search_assets_ad",
+      "search_assets_ai",
+      "search_assets_au",
+    ]);
+    const find = (q: string) =>
+      rows(
+        db,
+        "select ref from search_fts where search_fts match ? and kind = 'asset' order by ref",
+        q,
+      ).map((r) => r.ref);
+
+    migrateDatabase(db);
+
+    // Nothing was rebuilt: the same triggers (the cleanup of comments and document links, the search index of 0006 and 0016) are there, word for word, and the rows are as they were.
+    expect(triggersOfAssets()).toEqual(before);
+    expect(
+      rows(db, "select name from sqlite_master where name like '__new_%'"),
+    ).toEqual([]);
+    expect(
+      rows(db, "select id, name, parent_asset_id from assets order by id"),
+    ).toEqual([
+      { id: "a1", name: "Dachbox", parent_asset_id: null },
+      { id: "v1", name: "Auto", parent_asset_id: null },
+    ]);
+    expect(rows(db, "select id from comments where entity_id = 'a1'")).toEqual([
+      { id: "c1" },
+    ]);
+    expect(
+      rows(
+        db,
+        "select name from sqlite_master where type = 'index' and tbl_name = 'assets' order by name",
+      ).map((r) => r.name),
+    ).toEqual(
+      expect.arrayContaining([
+        "assets_external_idx",
+        "assets_kind_idx",
+        "assets_parent_asset_id_idx",
+        "assets_room_id_idx",
+      ]),
+    );
+    expect(find('"dachbox"*')).toEqual(["a1"]);
+    expect(find('"zh000000"*')).toEqual(["v1"]);
+
+    // The search triggers still work after the column was added, and linking an asset leaves the index alone.
+    db.$client.exec("update assets set parent_asset_id = 'v1' where id = 'a1'");
+    expect(find('"dachbox"*')).toEqual(["a1"]);
+    db.$client.exec("update assets set name = 'Skibox' where id = 'a1'");
+    expect(find('"dachbox"*')).toEqual([]);
+    expect(find('"skibox"*')).toEqual(["a1"]);
+    db.$client.exec(
+      "insert into assets (id, kind, name, slug, qr_slug, parent_asset_id) values ('a2', 'device', 'Kindersitz', 'kindersitz', 'gggggggggg', 'v1')",
+    );
+    expect(find('"kindersitz"*')).toEqual(["a2"]);
+
+    // The link is a foreign key to an asset; deleting the vehicle lets its accessories go instead of failing or taking them along.
+    expect(() =>
+      db.$client.exec(
+        "update assets set parent_asset_id = 'missing' where id = 'a1'",
+      ),
+    ).toThrow(/FOREIGN KEY/);
+    expect(() =>
+      db.$client.exec(
+        "insert into assets (id, kind, name, slug, qr_slug, parent_asset_id) values ('a3', 'device', 'x', 'x', 'hhhhhhhhhh', 'missing')",
+      ),
+    ).toThrow(/FOREIGN KEY/);
+    expect(
+      rows(
+        db,
+        "select id from assets where parent_asset_id = 'v1' order by id",
+      ),
+    ).toEqual([{ id: "a1" }, { id: "a2" }]);
+    db.$client.exec("delete from assets where id = 'v1'");
+    expect(
+      rows(db, "select id, parent_asset_id from assets order by id"),
+    ).toEqual([
+      { id: "a1", parent_asset_id: null },
+      { id: "a2", parent_asset_id: null },
+    ]);
+    expect(find('"zh000000"*')).toEqual([]);
+    expect(find('"skibox"*')).toEqual(["a1"]);
+    db.$client.exec("delete from assets where id = 'a1'");
+    expect(rows(db, "select id from comments")).toEqual([]);
+    expect(find('"skibox"*')).toEqual([]);
+    expect(rows(db, "pragma foreign_key_check")).toEqual([]);
+  });
+
   it("keep book names and slugs unique, whatever the case", () => {
     const db = databaseAt("0025_calendar_target_remote_name");
     migrateDatabase(db);

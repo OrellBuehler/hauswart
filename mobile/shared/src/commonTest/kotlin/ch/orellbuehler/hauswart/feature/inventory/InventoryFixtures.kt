@@ -26,7 +26,7 @@ internal fun assetJson(
     species: String? = null,
 ): String =
     """{"id":"$id","kind":"$kind","name":"$name","slug":"$id","qrSlug":"qr$id","roomId":${roomId.json()},"roomName":${roomName.json()},
-        "category":null,"manufacturer":${manufacturer.json()},"model":null,"serialNumber":null,"purchaseDate":null,"installedDate":null,
+        "parentAssetId":null,"parentAssetName":null,"category":null,"manufacturer":${manufacturer.json()},"model":null,"serialNumber":null,"purchaseDate":null,"installedDate":null,
         "warrantyUntil":${warrantyUntil.json()},"warrantyExtendedUntil":${extended.json()},"warrantySource":"manual","showOnEmergency":false,
         "notes":null,"species":${species.json()},"light":null,"waterNotes":null,"photoAttachmentId":null,"photoUrl":null,
         "externalSource":null,"externalRef":null,"archivedAt":${if (archived) "\"2026-02-01T00:00:00.000Z\"" else "null"},"commentCount":0,
