@@ -21,12 +21,20 @@ export const vehicleRef = z
 export const vehicleLabel = (v: Asset) =>
   v.vehicle?.plate ? `${v.name}, ${v.vehicle.plate}` : v.name;
 
-async function allVehicles(ctx: ToolContext): Promise<Asset[]> {
+async function allVehicles(
+  ctx: ToolContext,
+  includeArchived = false,
+): Promise<Asset[]> {
   const vehicles: Asset[] = [];
   let cursor: string | undefined;
   do {
     const page = await ctx.api.call(endpoints.assetsList, {
-      query: { kind: "vehicle", cursor, limit: 200 },
+      query: {
+        kind: "vehicle",
+        cursor,
+        limit: 200,
+        ...(includeArchived ? { includeArchived: "true" as const } : {}),
+      },
     });
     vehicles.push(...page.items);
     cursor = page.nextCursor ?? undefined;
@@ -54,24 +62,33 @@ export async function resolveVehicle(
       if (!isApiError(err) || err.code !== "not_found") throw err;
     }
   }
-  const vehicles = await allVehicles(ctx);
+  const active = await allVehicles(ctx);
   const wanted = search.text.toLowerCase();
   const plate = plateKey(search.text);
   const platesOf = (v: Asset) =>
     v.vehicle?.plate ? plateKey(v.vehicle.plate) : "";
-  const exact = vehicles.filter(
-    (v) =>
-      v.name.trim().toLowerCase() === wanted ||
-      (plate !== "" && platesOf(v) === plate),
-  );
-  const hits =
-    exact.length > 0
+  const matching = (vehicles: Asset[]) => {
+    const exact = vehicles.filter(
+      (v) =>
+        v.name.trim().toLowerCase() === wanted ||
+        (plate !== "" && platesOf(v) === plate),
+    );
+    return exact.length > 0
       ? exact
       : vehicles.filter(
           (v) =>
             v.name.toLowerCase().includes(wanted) ||
             (plate !== "" && platesOf(v).includes(plate)),
         );
+  };
+  let vehicles = active;
+  let hits = matching(vehicles);
+  // An archived vehicle keeps its accessories and its history: it is found by name once no active one answers.
+  if (hits.length === 0) {
+    vehicles = await allVehicles(ctx, true);
+    hits = matching(vehicles);
+    if (hits.length === 0) vehicles = active;
+  }
   if (hits.length === 1) return hits[0];
   if (hits.length > 1) {
     throw new ToolError(

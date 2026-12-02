@@ -29,9 +29,12 @@ export const assetSchema = z
     qrSlug: z.string(),
     roomId: z.string().nullable(),
     roomName: z.string().nullable(),
-    /** The vehicle this asset belongs to (a roof box, a child seat); null for everything else and for every vehicle. */
-    parentAssetId: z.string().nullable(),
-    parentAssetName: z.string().nullable(),
+    /**
+     * The vehicle this asset belongs to (a roof box, a child seat); null for everything else and for every vehicle.
+     * Servers from before these fields leave them out; read that as null.
+     */
+    parentAssetId: z.string().nullable().optional(),
+    parentAssetName: z.string().nullable().optional(),
     category: z.string().nullable(),
     manufacturer: z.string().nullable(),
     model: z.string().nullable(),

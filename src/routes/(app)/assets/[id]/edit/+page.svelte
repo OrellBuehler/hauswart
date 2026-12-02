@@ -44,6 +44,7 @@
       books={data.books}
       asset={data.asset}
       vehicle={data.vehicle}
+      cars={data.cars}
       today={data.today}
     />
   {/key}

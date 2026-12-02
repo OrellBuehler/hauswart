@@ -1,5 +1,6 @@
 import type { OdometerUnit, VehicleFuelType } from "#lib/api/enums.ts";
 import type { Appointment } from "#lib/api/schemas/appointments.ts";
+import type { Asset } from "#lib/api/schemas/assets.ts";
 import type { FuelLog } from "#lib/api/schemas/fuel-logs.ts";
 import type { InsurancePolicy } from "#lib/api/schemas/insurance.ts";
 import type { Task } from "#lib/api/schemas/tasks.ts";
@@ -7,6 +8,7 @@ import type { TireSet } from "#lib/api/schemas/tire-sets.ts";
 import type { VehicleStats } from "#lib/api/schemas/vehicle-stats.ts";
 import { formatStart } from "#lib/appointments/format.ts";
 import { sortTasks } from "#lib/assets/tasks.ts";
+import { warrantyStatus } from "#lib/assets/warranty.ts";
 import { diffDays } from "#lib/dates.ts";
 import { formatDateShort, formatDay, formatNumber } from "#lib/format.ts";
 import { m } from "#lib/paraglide/messages.js";
@@ -265,9 +267,37 @@ export function papersStatus(input: {
   );
 }
 
-/** Accessories: not listed yet; the line says what will live there. */
-export function accessoriesStatus(): PartStatus {
-  return status([m.garage_status_accessories()]);
+/**
+ * Accessories: how many belong to the car (the archived ones do not count) and, when one's warranty runs out
+ * within `WARRANTY_EXPIRING_DAYS`, the nearest of those, with a warning. A plant has no warranty.
+ */
+export function accessoriesStatus(input: {
+  accessories: readonly Pick<
+    Asset,
+    "name" | "kind" | "archivedAt" | "warrantyUntil" | "warrantyExtendedUntil"
+  >[];
+  today: string;
+}): PartStatus {
+  const active = input.accessories.filter((asset) => asset.archivedAt === null);
+  if (active.length === 0) return status([m.garage_status_accessories()]);
+  const parts = [m.garage_accessories_count({ count: active.length })];
+  const expiring = active
+    .filter((asset) => asset.kind !== "plant")
+    .flatMap((asset) => {
+      const warranty = warrantyStatus(asset, input.today);
+      return warranty.status === "expiring" && warranty.until !== null
+        ? [{ title: asset.name, until: warranty.until }]
+        : [];
+    })
+    .sort((a, b) => a.until.localeCompare(b.until))[0];
+  if (expiring === undefined) return status(parts);
+  parts.push(
+    m.garage_status_accessories_warranty({
+      title: expiring.title,
+      date: day(expiring.until, input.today),
+    }),
+  );
+  return status(parts, "warning");
 }
 
 /** The next task of a vehicle (a row of the statistics' `nextTasks`) as the car's card in the list words it. */

@@ -35,6 +35,7 @@
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { docsFilterHref, newDocHref } from "#lib/docs/links.ts";
+  import { garageHref } from "#lib/garage/links.ts";
   import { m } from "#lib/paraglide/messages.js";
   import type { PageProps } from "./$types";
 
@@ -126,6 +127,15 @@
                 class="hover:text-foreground min-w-0 wrap-anywhere underline-offset-4 hover:underline"
               >
                 {asset.roomName}
+              </a>
+            {/if}
+            {#if asset.parentAssetId && asset.parentAssetName}
+              <span aria-hidden="true">·</span>
+              <a
+                href={garageHref(asset.parentAssetId, "accessories")}
+                class="hover:text-foreground min-w-0 wrap-anywhere underline-offset-4 hover:underline"
+              >
+                {m.asset_accessory_of({ name: asset.parentAssetName })}
               </a>
             {/if}
             {#if asset.archivedAt}

@@ -121,3 +121,29 @@ export async function loadLatestBills(api: ApiClient, assetId: string) {
   });
   return items;
 }
+
+/**
+ * The assets linked to a vehicle (its accessories), the archived ones too: an archived accessory keeps its link and the
+ * panel can still unlink it.
+ */
+export async function loadAccessories(api: ApiClient, vehicleId: string) {
+  return fetchAll((cursor) =>
+    api.call(endpoints.assetsList, {
+      query: {
+        cursor,
+        limit: 200,
+        parentAssetId: vehicleId,
+        includeArchived: "true",
+      },
+    }),
+  );
+}
+
+/** Every vehicle of the household, archived ones included, for the asset form's "belongs to vehicle" picker. */
+export async function loadVehicles(api: ApiClient) {
+  return fetchAll((cursor) =>
+    api.call(endpoints.assetsList, {
+      query: { cursor, limit: 200, kind: "vehicle", includeArchived: "true" },
+    }),
+  );
+}

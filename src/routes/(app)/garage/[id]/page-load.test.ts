@@ -6,6 +6,7 @@ type Call = { id: string; query: Query };
 
 const state = vi.hoisted(() => ({
   kind: "vehicle",
+  accessories: [] as { id: string; name: string; parentAssetId: string }[],
   calls: [] as { id: string; query: Record<string, unknown> }[],
   failWith: null as unknown,
 }));
@@ -24,6 +25,8 @@ vi.mock("#lib/api/client.ts", () => ({
         case "costsList":
         case "assetServiceLogList":
           return { items: [], nextCursor: null };
+        case "assetsList":
+          return { items: state.accessories, nextCursor: null };
         case "vehiclesGet":
         case "vehicleStats":
           return {};
@@ -88,6 +91,7 @@ const calls = (id: string): Call[] => state.calls.filter((c) => c.id === id);
 describe("loading a car of the Garage", () => {
   beforeEach(() => {
     state.kind = "vehicle";
+    state.accessories = [];
     state.calls = [];
     state.failWith = null;
   });
@@ -120,6 +124,31 @@ describe("loading a car of the Garage", () => {
     expect(calls("costsList")).toEqual([
       { id: "costsList", query: { assetId: "car-1", limit: 5 } },
     ]);
+  });
+
+  it("lists the accessories of the car, the archived ones too, and hands them to the page", async () => {
+    state.accessories = [
+      { id: "box-1", name: "Dachbox", parentAssetId: "car-1" },
+    ];
+    const { event } = pageEvent("http://localhost/garage/car-1");
+    const data = (await load(event)) as Record<string, unknown>;
+    expect(calls("assetsList")).toEqual([
+      {
+        id: "assetsList",
+        query: {
+          limit: 200,
+          parentAssetId: "car-1",
+          includeArchived: "true",
+        },
+      },
+    ]);
+    expect(data.accessories).toEqual(state.accessories);
+  });
+
+  it("answers with no accessories for a car that has none", async () => {
+    const { event } = pageEvent("http://localhost/garage/car-1");
+    const data = (await load(event)) as Record<string, unknown>;
+    expect(data.accessories).toEqual([]);
   });
 
   it("reads the statistics of all time and of the year", async () => {

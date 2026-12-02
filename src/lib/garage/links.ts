@@ -25,6 +25,14 @@ export function garageHref(assetId: string, part?: GaragePart, hash?: string) {
   return resolve(`${path}${query}${hash ? `#${hash}` : ""}`);
 }
 
+/**
+ * The form for a new device that belongs to a vehicle (a roof box, a child seat): `/assets/new?vehicle=<id>`. The form
+ * picks the vehicle as the device's vehicle and, once it is saved, returns to the accessories of that car.
+ */
+export function newAccessoryHref(vehicleId: string) {
+  return resolve(`assets/new?${new URLSearchParams({ vehicle: vehicleId })}`);
+}
+
 /** The costs of a vehicle, every year. */
 export function garageCostsHref(assetId: string) {
   return resolve(`costs?${new URLSearchParams({ asset: assetId })}`);

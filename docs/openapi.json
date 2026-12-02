@@ -44599,8 +44599,6 @@
           "qrSlug",
           "roomId",
           "roomName",
-          "parentAssetId",
-          "parentAssetName",
           "category",
           "manufacturer",
           "model",

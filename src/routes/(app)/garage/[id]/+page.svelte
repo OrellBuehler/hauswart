@@ -121,7 +121,10 @@
         today: data.today,
       }),
       papers: papersStatus({ policies: data.insurance, today: data.today }),
-      accessories: accessoriesStatus(),
+      accessories: accessoriesStatus({
+        accessories: data.accessories,
+        today: data.today,
+      }),
     };
   });
 
@@ -514,7 +517,12 @@
         </div>
       </div>
     {:else}
-      <AccessoriesPanel />
+      <AccessoriesPanel
+        vehicle={asset}
+        accessories={data.accessories}
+        today={data.today}
+        {canWrite}
+      />
     {/if}
   </section>
 </div>

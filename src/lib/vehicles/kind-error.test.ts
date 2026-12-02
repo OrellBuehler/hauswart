@@ -25,6 +25,23 @@ describe("vehicleKindError", () => {
     expect(three).toContain("Reifensätze");
   });
 
+  it("names the accessories linked to the vehicle too", () => {
+    const only = vehicleKindError(
+      refused("Remove the vehicle's accessories before changing its kind"),
+    );
+    expect(only).toContain("Zubehör");
+    expect(only).not.toContain("accessories");
+
+    const all = vehicleKindError(
+      refused(
+        "Remove the vehicle's saved details, tire sets and accessories before changing its kind",
+      ),
+    );
+    expect(all).toContain("Fahrzeugangaben");
+    expect(all).toContain("Reifensätze");
+    expect(all).toContain("Zubehör");
+  });
+
   it("still answers when the wording is one it does not know", () => {
     const text = vehicleKindError(refused("Something else about the kind"));
     expect(text).toBeTruthy();

@@ -99,9 +99,10 @@ src/lib/server/vehicles/         vehicle details (`vehicle_details`), odometer r
                                  summary.ts (plate + newest reading on assets), events.ts (completions), vehicles.ts, tires.ts, fuel-logs.ts, stats.ts (see "Vehicles")
 src/lib/vehicles/                client-safe: odometer.ts (`odometer:<asset id>` key helpers), plate.ts (plate matching), tires.ts (tread limits,
                                  DOT age, distance per set), fuel.ts (full-to-full consumption), stats.ts (distance per month), templates.ts (task bodies), template-mark.ts (the mark on their tasks, the template ids)
-src/lib/garage/                  client-safe logic of the Garage pages (see "Garage"): parts.ts (the `?part=` values, labels, icons), links.ts (`garageHref`, ...),
-                                 status.ts (the status line of each part, pure), load.ts (`loadVehicleExtras`, `loadAssetExtras`, `loadLatestBills`)
-src/lib/components/garage/       car-card, car-stage (placeholder for a later viewer), part-menu, latest-bills-card, accessories-panel
+src/lib/garage/                  client-safe logic of the Garage pages (see "Garage"): parts.ts (the `?part=` values, labels, icons), links.ts (`garageHref`, `newAccessoryHref`, ...),
+                                 status.ts (the status line of each part, pure), accessories.ts (what the panel lists, what the link dialog offers, the form's vehicle choices),
+                                 load.ts (`loadVehicleExtras`, `loadAssetExtras`, `loadLatestBills`, `loadAccessories`, `loadVehicles`)
+src/lib/components/garage/       car-card, car-stage (placeholder for a later viewer), part-menu, latest-bills-card, accessories-panel (the car's accessories), link-accessory-dialog
 src/lib/server/pdf/render.ts     shared pdfmake wrapper (A4, Roboto from node_modules, no network or file access)
 src/lib/pwa/                     client-safe PWA parts: colors.ts (theme colours, tested against app.css), manifest.ts, worker.ts
                                  (the service worker's whole behaviour; see "Installable app"); the worker itself is src/service-worker/index.ts

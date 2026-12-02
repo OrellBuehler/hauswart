@@ -35,7 +35,7 @@ paths:
   document links and costs, the link only says which car. The column references `assets` with `ON DELETE SET NULL`
   (drizzle-kit writes the foreign key of an added column without its action, so the migration spells it out; adding a
   column with a foreign key rebuilds nothing, the triggers on `assets` stay). The asset DTO carries `parentAssetId` and
-  `parentAssetName` (the vehicle's current name; both null for every vehicle and every unlinked asset);
+  `parentAssetName` (the vehicle's current name; both null for every vehicle and every unlinked asset; optional in the schema, since a server from before them leaves them out and the apps read that as null);
   `POST /assets` and `PATCH /assets/{id}` take `parentAssetId` (a vehicle's id; `null` unlinks; left out = unchanged),
   `GET /assets?parentAssetId=<id>` lists one vehicle's accessories (archived ones with `includeArchived`). Rules, each a
   400 `invalid_request` field error on `parentAssetId` (`assertParent`, checked in this order): "An asset cannot be its own
@@ -176,6 +176,17 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   price trends as `Sparkline`, a small SVG without a chart library) and `VehicleCostsCard` (Overview; `/assets/{id}/vehicle/stats` per year,
   links to `/costs?asset=`). The odometer reading and its "record" dialog (`OdometerDialog`) are in the page header too. The asset form takes the vehicle details
   (`PUT /assets/{id}/vehicle` after the asset; vehicles have no room picker) and returns to the Garage.
+- **Accessories in the web app**: the Garage lists a car's accessories in its Accessories panel (see "Garage"). The asset form
+  (`AssetForm`) has a **"Gehört zu Fahrzeug"** picker (`FieldSelect` with "Kein Fahrzeug" for `parentAssetId: null`) for every
+  kind except `vehicle`; it is shown only when the household has a vehicle to choose (`vehicleChoices`, `lib/garage/accessories.ts`:
+  the vehicles that are not archived, the car the asset belongs to even when archived and marked so, never the asset itself) or
+  the asset is linked already. A new asset always sends `parentAssetId`, an edit only when it changed (`null` for a vehicle; a save of something else never writes a link somebody changed meanwhile), so **turning a linked asset into a
+  vehicle clears the link in the same request** (a hint says so) instead of meeting the 400 on `kind`. A refusal on
+  `parentAssetId` is a field error under the picker (a fixed sentence: the English text is no contract), a refusal on `kind`
+  names what the vehicle still holds through `vehicleKindError`, which knows "accessories" as well. The device page
+  (`/assets/<id>`) shows "Zubehör für «car»" next to the room in its header, a link to `garageHref(parentAssetId,
+"accessories")`; the facts card does not list the room and so not the car either. The inventory and the room page show the
+  car's name in a row's subtitle after the room (`AssetRow`); the inventory has no filter for it.
 - **Odometer readings in forms**: `VehicleReading` (`lib/vehicles/odometer-state.svelte.ts`) loads a vehicle's unit and newest
   reading for a dialog and `OdometerReadingField` prefills it; an unchanged or empty field sends no reading. A task that counts on the
   odometer asks for it when completed: `CompleteButton` asks `odometerAssetOf(task)` (the dashboard's `odometerAssetId`, else the
