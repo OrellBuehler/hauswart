@@ -17,6 +17,13 @@ const val LINK_APPOINTMENTS = "appointments"
 const val LINK_APPOINTMENT = "appointment"
 const val LINK_INVENTORY = "inventory"
 const val LINK_ASSET = "asset"
+const val LINK_GARAGE = "garage"
+const val LINK_CAR = "car"
+const val LINK_CAR_TIRES = "car_tires"
+const val LINK_CAR_SERVICE = "car_service"
+const val LINK_CAR_ENERGY = "car_energy"
+const val LINK_CAR_PAPERS = "car_papers"
+const val LINK_CAR_ACCESSORIES = "car_accessories"
 const val LINK_ROOMS = "rooms"
 const val LINK_ROOM = "room"
 const val LINK_PLANTS = "plants"
@@ -47,6 +54,7 @@ private val sections =
         "tasks" to LINK_TASKS,
         "appointments" to LINK_APPOINTMENTS,
         "inventory" to LINK_INVENTORY,
+        "garage" to LINK_GARAGE,
         "rooms" to LINK_ROOMS,
         "plants" to LINK_PLANTS,
         "docs" to LINK_DOCS,
@@ -68,6 +76,7 @@ private val entries =
         "tasks" to LINK_TASK,
         "appointments" to LINK_APPOINTMENT,
         "assets" to LINK_ASSET,
+        "garage" to LINK_CAR,
         "rooms" to LINK_ROOM,
         "docs" to LINK_DOC,
         "defects" to LINK_DEFECT,
@@ -79,8 +88,8 @@ private val entries =
 
 /**
  * The [AppLink] a path of the web app (`/tasks/<id>`, `/defects/<id>`, `/assets/<id>`, `/parts/<id>`,
- * `/appointments/<id>`, `/costs/<id>`, `/docs/<slug>`, ...) stands for: the `url` of a notification or
- * a search hit. A query string or fragment is ignored, a path the app does not know, another origin
+ * `/appointments/<id>`, `/costs/<id>`, `/docs/<slug>`, `/garage/<id>?part=tires`, ...) stands for: the `url` of a notification or
+ * a search hit. A query string or fragment is ignored (but for the `part` of a garage link), a path the app does not know, another origin
  * and anything that is not a path give null.
  */
 fun routeForUrl(url: String?): AppLink? {
@@ -95,7 +104,21 @@ fun routeForUrl(url: String?): AppLink? {
     if (first == "costs" && second in costSections) return AppLink(LINK_COSTS, null)
     if (first == "inventory") return AppLink(LINK_INVENTORY, null)
     val kind = entries[first] ?: return null
+    if (kind == LINK_CAR) return AppLink(carKind(text.substringBefore('#').substringAfter('?', "")), second)
     return AppLink(kind, second)
+}
+
+/** The link kind of `/garage/<id>?part=tires`: the part's own kind, or the car for a missing or unknown part. */
+private fun carKind(query: String): String {
+    val part = query.split('&').firstOrNull { it.startsWith("part=") }?.removePrefix("part=")
+    return when (part) {
+        "tires" -> LINK_CAR_TIRES
+        "service" -> LINK_CAR_SERVICE
+        "energy" -> LINK_CAR_ENERGY
+        "papers" -> LINK_CAR_PAPERS
+        "accessories" -> LINK_CAR_ACCESSORIES
+        else -> LINK_CAR
+    }
 }
 
 private fun decodePathSegment(segment: String): String? {

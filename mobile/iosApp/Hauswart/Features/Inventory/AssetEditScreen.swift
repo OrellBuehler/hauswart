@@ -1,7 +1,7 @@
 import shared
 import SwiftUI
 
-/// Creates an asset (`id` nil, starting as `kind` in `roomId`) or edits one. Presented as a sheet.
+/// Creates an asset (`id` nil, starting as `kind` in `roomId` and belonging to the car `parentId`) or edits one. Presented as a sheet.
 struct AssetEditScreen: View {
     @StateObject private var model: Observed<AssetEditStore, AssetEditState>
     @Environment(\.dismiss) private var dismiss
@@ -10,6 +10,7 @@ struct AssetEditScreen: View {
     @State private var kind = "device"
     @State private var name = ""
     @State private var roomId = ""
+    @State private var parentAssetId = ""
     @State private var category = ""
     @State private var manufacturer = ""
     @State private var assetModel = ""
@@ -28,14 +29,17 @@ struct AssetEditScreen: View {
     @State private var seasonal = false
     @State private var summerEveryDays = "3"
 
-    init(id: String?, kind: String, roomId: String?) {
-        _model = StateObject(wrappedValue: Observed(AssetEditStore(app: AppEnv.app, id: id, kind: kind, roomId: roomId)))
+    private let parentId: String?
+
+    init(id: String?, kind: String, roomId: String?, parentId: String?) {
+        self.parentId = parentId
+        _model = StateObject(wrappedValue: Observed(AssetEditStore(app: AppEnv.app, id: id, kind: kind, roomId: roomId, parentId: parentId)))
     }
 
     var body: some View {
         let state = model.state
         SheetForm(
-            title: state.isNew ? tr("inventory_create") : tr("common_edit"),
+            title: title(state),
             saving: state.saving || !loaded,
             onSave: { model.store.save(form: form) }
         ) {
@@ -64,7 +68,13 @@ struct AssetEditScreen: View {
         Section {
             TextEntry(label: tr("asset_name"), text: $name, error: errors["name"], capitalization: .words)
             ChoiceEntry(label: tr("asset_kind"), selection: $kind, options: choices(state.kindOptions))
+            FieldError(text: errors["kind"])
             ChoiceEntry(label: tr("asset_room"), selection: $roomId, options: choices(state.roomOptions))
+            if state.isNew, parentId != nil, let carName = state.parentName {
+                Text(tr("garage_accessories_create_description", ["vehicle": carName]))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             if !isPlant {
                 TextEntry(label: tr("asset_category"), text: $category, error: errors["category"])
             }
@@ -114,6 +124,27 @@ struct AssetEditScreen: View {
                 DateEntry(label: tr("asset_warranty_extended"), value: $warrantyExtendedUntil, error: errors["warrantyExtendedUntil"])
             }
         }
+        if !isVehicle && state.canChooseParent {
+            Section {
+                ChoiceEntry(label: tr("asset_parent"), selection: $parentAssetId, options: choices(state.parentOptions))
+                FieldError(text: errors["parentAssetId"])
+            } footer: {
+                Text(tr("asset_parent_hint"))
+            }
+        } else if !isVehicle && state.parentUnavailable {
+            Section {
+                Text(tr("m_asset_parent_unavailable"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        if isVehicle, !state.isNew, let linkedName = state.parentName {
+            Section {
+                Text(tr("asset_parent_cleared_hint", ["name": linkedName]))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
         Section(tr("asset_form_more")) {
             if !isVehicle || !notes.isEmpty {
                 TextEntry(label: tr("asset_notes"), text: $notes, error: errors["notes"], multiline: true)
@@ -137,6 +168,7 @@ struct AssetEditScreen: View {
             kind: kind,
             name: name,
             roomId: roomId,
+            parentAssetId: parentAssetId,
             category: category,
             manufacturer: manufacturer,
             model: assetModel,
@@ -162,6 +194,7 @@ struct AssetEditScreen: View {
         kind = initial.kind
         name = initial.name
         roomId = initial.roomId
+        parentAssetId = initial.parentAssetId
         category = initial.category
         manufacturer = initial.manufacturer
         assetModel = initial.model
@@ -180,5 +213,11 @@ struct AssetEditScreen: View {
         seasonal = initial.seasonal
         summerEveryDays = initial.summerEveryDays
         loaded = true
+    }
+
+    private func title(_ state: AssetEditState) -> String {
+        if !state.isNew { return tr("common_edit") }
+        if parentId != nil { return tr("garage_accessories_add") }
+        return tr("inventory_create")
     }
 }

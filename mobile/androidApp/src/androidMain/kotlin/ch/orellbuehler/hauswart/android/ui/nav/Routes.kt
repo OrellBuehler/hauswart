@@ -16,6 +16,7 @@ object Routes {
 
     const val APPOINTMENTS = "appointments"
     const val INVENTORY = "inventory"
+    const val GARAGE = "garage"
     const val ROOMS = "rooms"
     const val PLANTS = "plants"
     const val DOCS = "docs"
@@ -34,7 +35,11 @@ object Routes {
     const val TASK_NEW_ROUTE = "tasks/new?assetId={assetId}"
     const val APPOINTMENT_ROUTE = "appointments/{id}"
     const val ASSET_ROUTE = "assets/{id}"
-    const val ASSET_NEW_ROUTE = "assets/new?kind={kind}&roomId={roomId}"
+    const val ASSET_NEW_ROUTE = "assets/new?kind={kind}&roomId={roomId}&parentId={parentId}"
+    const val CAR_ROUTE = "garage/{id}"
+    const val CAR_SERVICE_ROUTE = "garage/{id}/service"
+    const val CAR_PAPERS_ROUTE = "garage/{id}/papers"
+    const val CAR_ACCESSORIES_ROUTE = "garage/{id}/accessories"
     const val ROOM_ROUTE = "rooms/{id}"
     const val DOC_ROUTE = "docs/{slug}"
     const val DEFECT_ROUTE = "defects/{id}"
@@ -96,14 +101,35 @@ object Routes {
 
     fun asset(id: String) = "assets/${arg(id)}"
 
-    /** The form for a new asset; [kind] is device, plant, vehicle, fixture or other. */
+    /** The form for a new asset; [kind] is device, plant, vehicle, fixture or other, [parentId] the car a new accessory belongs to. */
     fun assetNew(
         kind: String? = null,
         roomId: String? = null,
+        parentId: String? = null,
     ): String {
-        val query = listOfNotNull(kind?.let { "kind=${arg(it)}" }, roomId?.let { "roomId=${arg(it)}" }).joinToString("&")
+        val query =
+            listOfNotNull(
+                kind?.let { "kind=${arg(it)}" },
+                roomId?.let { "roomId=${arg(it)}" },
+                parentId?.let { "parentId=${arg(it)}" },
+            ).joinToString("&")
         return "assets/new" + if (query.isEmpty()) "" else "?$query"
     }
+
+    /** One car of the garage: its overview. */
+    fun car(id: String) = "garage/${arg(id)}"
+
+    fun carService(id: String) = "garage/${arg(id)}/service"
+
+    fun carPapers(id: String) = "garage/${arg(id)}/papers"
+
+    fun carAccessories(id: String) = "garage/${arg(id)}/accessories"
+
+    /** The tire sets of a car (a screen of the vehicle feature). */
+    fun carTires(id: String) = "vehicles/${arg(id)}/tires"
+
+    /** The fuel log of a car (a screen of the vehicle feature). */
+    fun carEnergy(id: String) = "vehicles/${arg(id)}/fuel"
 
     fun room(id: String) = "rooms/${arg(id)}"
 

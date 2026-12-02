@@ -48,7 +48,7 @@ class MoreStoreTest {
             val store = MoreStore(app)
             val state = store.await { it.documentSystem }
             assertTrue("documents" in ids(state))
-            assertEquals(listOf("inventory", "rooms", "plants", "docs", "documents"), state.groups[1].items.map { it.id })
+            assertEquals(listOf("inventory", "garage", "rooms", "plants", "docs", "documents"), state.groups[1].items.map { it.id })
             store.close()
         }
 

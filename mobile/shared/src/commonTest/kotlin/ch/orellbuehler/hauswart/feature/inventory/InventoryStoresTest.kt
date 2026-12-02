@@ -41,18 +41,21 @@ class InventoryStoresTest {
                 assetJson("a1", "Waschmaschine", roomId = "r1", roomName = "Bad", warrantyUntil = "2099-01-01"),
                 assetJson("a2", "Alter Toaster", archived = true),
                 assetJson("a3", "Ficus", kind = "plant"),
+                assetJson("a4", "Testwagen", kind = "vehicle", plate = "ZH 123456"),
             ),
         )
         server.on("GET", "/api/v1/rooms", page(roomJson("r1", "Bad", 0), roomJson("r2", "Küche", 1)))
     }
 
     @Test
-    fun inventoryLeavesOutPlantsAndHidesArchivedUntilAsked() =
+    fun inventoryLeavesOutPlantsAndVehiclesAndHidesArchivedUntilAsked() =
         runTest {
             assetsAndRooms()
             val store = InventoryStore(app)
             val state = store.await { !it.loading && it.rows.isNotEmpty() }
             assertEquals(listOf("Waschmaschine"), state.rows.map { it.name })
+            // vehicles live in the Garage: neither a row nor a kind to filter by
+            assertEquals(listOf("", "device", "fixture", "other"), state.kindOptions.map { it.value })
             assertEquals(2, state.assetCount)
             assertEquals(1, state.total)
             assertTrue(state.hasArchived)

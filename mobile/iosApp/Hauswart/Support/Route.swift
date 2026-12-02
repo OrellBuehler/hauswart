@@ -11,6 +11,7 @@ enum Route: Hashable {
     // Sections of "More"
     case appointments
     case inventory
+    case garage
     case rooms
     case plants
     case docs
@@ -36,6 +37,12 @@ enum Route: Hashable {
     case contact(String)
     case cost(String)
     case insurancePolicy(String)
+
+    // Garage: one car (the id is the asset id) and its screens; tires and fuel log are the vehicle screens
+    case car(String)
+    case carService(String)
+    case carPapers(String)
+    case carAccessories(String)
 
     // Tasks: a new task, optionally for an asset
     case taskNew(String?)
@@ -106,6 +113,11 @@ func destination(for route: Route) -> AnyView {
     // Inventory, rooms, plants, warranties
     case .inventory: return AnyView(InventoryScreen())
     case let .asset(id): return AnyView(AssetDetailScreen(id: id))
+    case .garage: return AnyView(GarageScreen())
+    case let .car(id): return AnyView(CarScreen(id: id))
+    case let .carService(id): return AnyView(CarServiceScreen(id: id))
+    case let .carPapers(id): return AnyView(CarPapersScreen(id: id))
+    case let .carAccessories(id): return AnyView(AccessoriesScreen(carId: id))
     case .rooms: return AnyView(RoomsScreen())
     case let .room(id): return AnyView(RoomDetailScreen(id: id))
     case .plants: return AnyView(PlantsScreen())

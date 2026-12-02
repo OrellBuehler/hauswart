@@ -16,6 +16,8 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.garage.vehicleChoices
+import ch.orellbuehler.hauswart.feature.garage.vehicleKindError
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -226,6 +228,9 @@ data class AssetView(
     val plate: String?,
     val roomId: String?,
     val roomName: String?,
+    /** The vehicle an accessory belongs to; null for everything else and for a server from before the link. */
+    val parentId: String?,
+    val parentName: String?,
     val archived: Boolean,
     /** Null for plants. */
     val warranty: WarrantyInfo?,
@@ -255,6 +260,8 @@ fun assetView(
         plate = asset.vehicle?.plate?.takeIf { it.isNotBlank() },
         roomId = asset.roomId,
         roomName = asset.roomName,
+        parentId = asset.parentAssetId,
+        parentName = asset.parentAssetName,
         archived = asset.archivedAt != null,
         warranty = if (asset.kind == "plant") null else warrantyInfoOf(asset, today),
         warrantyFromDocument = asset.warrantySource == "document" && (asset.warrantyUntil != null || asset.warrantyExtendedUntil != null),
@@ -367,6 +374,8 @@ data class AssetForm(
     val kind: String = "device",
     val name: String = "",
     val roomId: String = "",
+    /** The vehicle the asset belongs to; empty for none. Ignored for a vehicle. */
+    val parentAssetId: String = "",
     val category: String = "",
     val manufacturer: String = "",
     val model: String = "",
@@ -395,20 +404,32 @@ data class AssetEditState(
     val kindOptions: List<InventoryChoice> = ASSET_KINDS.map { InventoryChoice(it, assetKindLabel(it)) },
     /** The first choice (empty value) is "no room". */
     val roomOptions: List<InventoryChoice> = emptyList(),
+    /** "None" (empty value) and the cars the asset may belong to; only the "none" choice means the household has no car. */
+    val parentOptions: List<InventoryChoice> = emptyList(),
+    /** The list of cars could not be read: the picker is not offered. */
+    val parentUnavailable: Boolean = false,
+    /** The car the asset belongs to when the form was opened (edit) or started with (new); for the hint under the picker. */
+    val parentName: String? = null,
     val saving: Boolean = false,
     val error: UiError? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
     val savedId: String? = null,
-)
+    /** A new accessory was saved and still belongs to the car the form started with: the screen goes back to the car. */
+    val returnToVehicle: Boolean = false,
+) {
+    /** The household has a car, or the asset is linked to one: the picker is worth showing (not for a vehicle). */
+    val canChooseParent: Boolean get() = parentOptions.size > 1
+}
 
 private const val MAX_INTERVAL_DAYS = 3650L
 
-/** Creates an asset ([id] null, with [kind] and [roomId] as the start) or edits one. */
+/** Creates an asset ([id] null, with [kind], [roomId] and [parentId], the car it belongs to, as the start) or edits one. */
 class AssetEditStore(
     private val app: HauswartApp,
     private val id: String?,
     private val kind: String = "device",
     private val roomId: String? = null,
+    private val parentId: String? = null,
 ) : Store<AssetEditState>(
         AssetEditState(
             isNew = id == null,
@@ -451,10 +472,11 @@ class AssetEditStore(
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
         launch({ e ->
             val taken = if (e.code == "conflict") e.copy(message = tr("asset_error_name_taken")) else e
-            update { it.copy(saving = false, error = if (e.fields.isEmpty()) taken else null, fieldErrors = e.fields) }
+            val fields = e.fields.mapValues { (field, message) -> fieldMessage(field, message) }
+            update { it.copy(saving = false, error = if (fields.isEmpty()) taken else null, fieldErrors = fields) }
         }) {
             val existing = id?.let { app.api.assets.assetsGet(it) } ?: created
-            val saved = if (existing != null) updateAsset(existing.id, form) else createAsset(form)
+            val saved = if (existing != null) updateAsset(existing, form) else createAsset(form)
             created = saved
             if (planned && every != null) {
                 try {
@@ -473,9 +495,25 @@ class AssetEditStore(
                 app.changed("tasks")
             }
             app.changed("assets")
-            update { it.copy(saving = false, savedId = saved.id) }
+            update {
+                it.copy(
+                    saving = false,
+                    savedId = saved.id,
+                    returnToVehicle = id == null && parentId != null && saved.parentAssetId == parentId,
+                )
+            }
         }
     }
+
+    private fun fieldMessage(
+        field: String,
+        message: String,
+    ): String =
+        when (field) {
+            "parentAssetId" -> tr("asset_error_parent")
+            "kind" -> vehicleKindError(message)
+            else -> message
+        }
 
     private fun validInterval(value: Long?): Boolean = value != null && value in 1..MAX_INTERVAL_DAYS
 
@@ -485,6 +523,7 @@ class AssetEditStore(
                 kind = form.kind,
                 name = form.name.trim(),
                 roomId = form.roomId.ifEmpty { null },
+                parentAssetId = if (form.kind == "vehicle") null else form.parentAssetId.ifEmpty { null },
                 category = form.category.clean(),
                 manufacturer = form.manufacturer.clean(),
                 model = form.model.clean(),
@@ -501,16 +540,26 @@ class AssetEditStore(
             ),
         )
 
+    /** Sent only when the link changes; a vehicle has none, so turning a linked asset into one clears it in the same request. */
+    private fun parentPatch(
+        existing: Asset,
+        form: AssetForm,
+    ): Patch<String> {
+        val wanted = if (form.kind == "vehicle") null else form.parentAssetId.ifEmpty { null }
+        return if (wanted == existing.parentAssetId) Patch.Keep else Patch.of(wanted)
+    }
+
     private suspend fun updateAsset(
-        assetId: String,
+        existing: Asset,
         form: AssetForm,
     ): Asset =
         app.api.assets.assetsUpdate(
-            assetId,
+            existing.id,
             AssetsUpdateRequest(
                 kind = form.kind,
                 name = form.name.trim(),
                 roomId = Patch.of(form.roomId.ifEmpty { null }),
+                parentAssetId = parentPatch(existing, form),
                 category = Patch.of(form.category.clean()),
                 manufacturer = Patch.of(form.manufacturer.clean()),
                 model = Patch.of(form.model.clean()),
@@ -555,16 +604,23 @@ class AssetEditStore(
     private fun load() {
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
-            val (rooms, asset) =
+            val (rooms, asset, cars) =
                 coroutineScope {
                     val r = async { fetchRooms(app) }
                     val a = async { id?.let { app.api.assets.assetsGet(it) } }
-                    r.await() to a.await()
+                    val v = async { loadCars() }
+                    Triple(r.await(), a.await(), v.await())
                 }
             app.household.get()
+            val choices = vehicleChoices(cars ?: emptyList(), asset?.parentAssetId, asset?.parentAssetName, exceptId = id)
+            val startParent = if (asset == null) choices.firstOrNull { it.first == parentId }?.first else asset.parentAssetId
             val form =
                 if (asset == null) {
-                    AssetForm(kind = if (kind in ASSET_KINDS) kind else "device", roomId = rooms.firstOrNull { it.id == roomId }?.id ?: "")
+                    AssetForm(
+                        kind = if (kind in ASSET_KINDS) kind else "device",
+                        roomId = rooms.firstOrNull { it.id == roomId }?.id ?: "",
+                        parentAssetId = startParent ?: "",
+                    )
                 } else {
                     AssetForm(
                         kind = asset.kind,
@@ -583,6 +639,7 @@ class AssetEditStore(
                         species = asset.species ?: "",
                         light = asset.light ?: "",
                         waterNotes = asset.waterNotes ?: "",
+                        parentAssetId = asset.parentAssetId ?: "",
                     )
                 }
             update {
@@ -590,10 +647,28 @@ class AssetEditStore(
                     loading = false,
                     initial = form,
                     roomOptions = listOf(InventoryChoice("", tr("asset_no_room"))) + rooms.map { r -> InventoryChoice(r.id, r.name) },
+                    parentOptions =
+                        if (cars == null && asset?.parentAssetId == null) {
+                            emptyList()
+                        } else {
+                            listOf(InventoryChoice("", tr("asset_parent_none"))) + choices.map { c -> InventoryChoice(c.first, c.second) }
+                        },
+                    parentUnavailable = cars == null,
+                    parentName = choices.firstOrNull { c -> c.first == startParent }?.second,
                 )
             }
         }
     }
+
+    /** Every car, archived ones too, for the picker; null when they cannot be read (the form still works without the picker). */
+    private suspend fun loadCars(): List<Asset>? =
+        try {
+            fetchAssets(app, kind = "vehicle", includeArchived = true)
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
 }
 
 private fun String.clean(): String? = trim().ifEmpty { null }

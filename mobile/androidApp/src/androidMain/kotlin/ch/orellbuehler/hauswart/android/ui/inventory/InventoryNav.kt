@@ -22,6 +22,11 @@ private val newAssetArguments =
             nullable = true
             defaultValue = null
         },
+        navArgument("parentId") {
+            type = NavType.StringType
+            nullable = true
+            defaultValue = null
+        },
     )
 
 /** Inventory, plants, rooms, warranties and the asset screens. */
@@ -31,13 +36,19 @@ fun NavGraphBuilder.inventoryGraph(nav: NavController) {
     composable(Routes.ROOMS) { RoomsScreen(nav) }
     composable(Routes.WARRANTIES) { WarrantiesScreen(nav) }
     composable(Routes.ASSET_NEW_ROUTE, arguments = newAssetArguments) { entry ->
-        AssetEditScreen(nav, null, entry.arguments?.getString("kind"), entry.arguments?.getString("roomId"))
+        AssetEditScreen(
+            nav,
+            null,
+            entry.arguments?.getString("kind"),
+            entry.arguments?.getString("roomId"),
+            entry.arguments?.getString("parentId"),
+        )
     }
     composable(Routes.ASSET_ROUTE, arguments = idArgument) { entry ->
         AssetDetailScreen(nav, requireNotNull(entry.arguments?.getString("id")))
     }
     composable(ASSET_EDIT, arguments = idArgument) { entry ->
-        AssetEditScreen(nav, requireNotNull(entry.arguments?.getString("id")), null, null)
+        AssetEditScreen(nav, requireNotNull(entry.arguments?.getString("id")), null, null, null)
     }
     composable(Routes.ROOM_ROUTE, arguments = idArgument) { entry ->
         RoomDetailScreen(nav, requireNotNull(entry.arguments?.getString("id")))
