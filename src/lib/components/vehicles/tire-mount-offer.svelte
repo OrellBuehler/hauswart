@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { resolve } from "$app/paths";
   import { toast } from "svelte-sonner";
   import { refreshAll } from "$app/navigation";
   import { api } from "#lib/api/browser.ts";
@@ -14,6 +13,7 @@
   import { gotoFromOverlay } from "#lib/overlays/use-overlay-history.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { formatDay } from "#lib/format.ts";
+  import { garageHref } from "#lib/garage/links.ts";
   import {
     refusedMessage,
     refusedReading,
@@ -103,7 +103,7 @@
   async function submit(): Promise<string | void> {
     if (!offer) return;
     if (!selected) {
-      await gotoFromOverlay(resolve(`assets/${offer.assetId}`));
+      await gotoFromOverlay(garageHref(offer.assetId, "tires"));
       return;
     }
     const built = buildMount({

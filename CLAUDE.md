@@ -119,6 +119,7 @@ it means the file about that subject.
 - `docs-attachments-search-backup.md`: documentation pages and renderings, attachments and the file store, binary and multipart endpoints, the FTS5 search index, backup
 - `parts-defects-comments.md`: domain events, stock movements, the defect status machine, the comments registry
 - `vehicles.md`: vehicle details, the vehicle-only rule, odometer readings and their signal, tire sets, fuel log, statistics, task templates, and the vehicle UI
+- `garage.md`: the Garage pages (`/garage`, `/garage/<id>`): parts in the address, the part menu and its status lines, the stage, the forward from `/assets/<id>`, vehicles leaving the inventory
 - `insurance-asset-notes.md`: insurance policies and the cancellation reminder, asset notes (to a defect, resolved through the service log), and their UI
 - `appointments.md`: appointments (timed and all-day), completing with a task's occurrence, `nextAppointment`, the iCal part, and their UI
 - `sharing.md`: share tokens, iCal feeds, the emergency page and PDF, guest links and the public `/g` pages

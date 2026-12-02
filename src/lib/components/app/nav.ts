@@ -3,6 +3,7 @@ import BellRingIcon from "@lucide/svelte/icons/bell-ring";
 import BoxesIcon from "@lucide/svelte/icons/boxes";
 import BookOpenIcon from "@lucide/svelte/icons/book-open";
 import CalendarClockIcon from "@lucide/svelte/icons/calendar-clock";
+import CarIcon from "@lucide/svelte/icons/car";
 import ContactIcon from "@lucide/svelte/icons/contact";
 import CoinsIcon from "@lucide/svelte/icons/coins";
 import DoorOpenIcon from "@lucide/svelte/icons/door-open";
@@ -23,6 +24,7 @@ export type NavHref =
   | "/tasks"
   | "/appointments"
   | "/inventory"
+  | "/garage"
   | "/rooms"
   | "/plants"
   | "/docs"
@@ -82,6 +84,11 @@ export const navGroups: NavGroup[] = [
         label: () => m.nav_inventory(),
         comingSoon: () => m.coming_soon_inventory(),
         icon: BoxesIcon,
+      },
+      {
+        href: "/garage",
+        label: () => m.nav_garage(),
+        icon: CarIcon,
       },
       {
         href: "/rooms",

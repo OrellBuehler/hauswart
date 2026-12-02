@@ -85,7 +85,8 @@ paths:
 
 - **Insurance and asset notes in the web app**: `/insurance` (list with a yearly total, detail, form; the form shows the
   cancellation deadline live from `lib/insurance/policy.ts`, request mapping in `lib/insurance/form.ts`) sits in the finance group
-  of the sidebar, so behind "More" on phones. Asset notes live in the card with the anchor `#notes` (`components/asset-notes/`);
+  of the sidebar, so behind "More" on phones. Asset notes live in the card with the anchor `#notes` (`components/asset-notes/`; on a vehicle's Garage page it is in the
+  Overview and the Service part, `OpenNotesBadge` links to `assetNotesHref`: `/assets/<id>?part=service&at=notes#notes`, which a vehicle forwards);
   `NoteChoices` is the picker for the completion and service log dialogs and `OpenNotesBadge` the count on task rows and the task
   page. After `bun run check` or `bun run i18n` restart a running `bun dev`: regenerated route nodes and message modules leave the
   dev client with a stale manifest.

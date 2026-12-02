@@ -147,13 +147,14 @@ createdBy?, force?})` is what other features call when they learn the odometer o
 
 ## In the web app
 
-- **Vehicles in the web app**: `assets/[id]` for kind `vehicle` shows `components/vehicles/` first: `VehicleCard` (plate chip,
-  odometer with the "record" dialog, details), `OdometerHistoryCard` (delete is offered for every reading; a reading that belongs to
+- **Vehicles in the web app** live in the Garage (`/garage`, `/garage/<id>`, see "Garage"); `/assets/<id>` of a vehicle forwards there
+  and vehicles are not listed in the inventory. The page of a car is the cards of `components/vehicles/` under a part menu:
+  `VehicleCard` (odometer with its own "record" dialog, details, cost book; Papers), `OdometerHistoryCard` (Service; delete is offered for every reading; a reading that belongs to
   a completion, service log entry, fuel log entry or tire change is a 409 whose `details.source` is worded by `readingOwner`),
-  `TireSetsCard` (sets with tread and age warnings, mount, measure, retire), `FuelLogCard` (anchor `#fuel-log`; consumption and
-  price trends as `Sparkline`, a small SVG without a chart library) and `VehicleCostsCard` (`/assets/{id}/vehicle/stats` per year,
-  links to `/costs?asset=`). The asset form takes the vehicle details (`PUT /assets/{id}/vehicle` after the asset; vehicles have no
-  room picker).
+  `TireSetsCard` (Tires; sets with tread and age warnings, mount, measure, retire), `FuelLogCard` (Energy, anchor `#fuel-log`; consumption and
+  price trends as `Sparkline`, a small SVG without a chart library) and `VehicleCostsCard` (Overview; `/assets/{id}/vehicle/stats` per year,
+  links to `/costs?asset=`). The odometer reading and its "record" dialog (`OdometerDialog`) are in the page header too. The asset form takes the vehicle details
+  (`PUT /assets/{id}/vehicle` after the asset; vehicles have no room picker) and returns to the Garage.
 - **Odometer readings in forms**: `VehicleReading` (`lib/vehicles/odometer-state.svelte.ts`) loads a vehicle's unit and newest
   reading for a dialog and `OdometerReadingField` prefills it; an unchanged or empty field sends no reading. A task that counts on the
   odometer asks for it when completed: `CompleteButton` asks `odometerAssetOf(task)` (the dashboard's `odometerAssetId`, else the
@@ -180,8 +181,8 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   that is gone by now gets the same mark again. `findExistingTask` finds what a vehicle has already by the mark, and only
   a task without a readable mark by likeness (title in either language, odometer counter, an inspection on a date), so nothing is
   offered twice. A mark is readable (`templateOfMark`) when it names one of `VEHICLE_TEMPLATE_IDS` (defined in `template-mark.ts`,
-  re-exported by `templates.ts`); one that names another template counts as unreadable here and in the tire change offer. A new vehicle opens that dialog once through `?termine=1`.
+  re-exported by `templates.ts`); one that names another template counts as unreadable here and in the tire change offer. A new vehicle opens that dialog once through `?termine=1` (on its Garage page).
 - **Costs of a vehicle**: `/costs?asset=` passes the device on to the summary (`costsSummaryQuery`; no other filter narrows its
   totals) and says so above it. A cost entry with `fuelLogId` has its amount, currency, date and device locked in the form (never sent by
-  `buildUpdateBody`) with a link to `#fuel-log`, and the detail page offers that link instead of delete; a 409 with
+  `buildUpdateBody`) with a link to the fuel log (`fuelLogHref`: the Energy part of the Garage, `#fuel-log`), and the detail page offers that link instead of delete; a 409 with
   `details.fuelLogId` that still arrives is worded (`fuelLogOfConflict`).
