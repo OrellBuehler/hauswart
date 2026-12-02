@@ -169,10 +169,9 @@ async function discardUnusedFile(
       root,
       sha256,
       (sha) => isShaReferenced(ctx.db, sha),
-      {
-        minAgeMs: 0,
-        now: ctx.now,
-      },
+      // No age at all: the file was written after `ctx.now` was taken, so an age measured from it is negative
+      // and "at least 0 ms old" would keep the file.
+      { minAgeMs: Number.NEGATIVE_INFINITY },
     );
   } catch (err) {
     console.error(
