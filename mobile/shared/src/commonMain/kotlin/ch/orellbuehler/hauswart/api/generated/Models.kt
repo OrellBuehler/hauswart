@@ -1218,6 +1218,7 @@ data class Vehicle(
     val notes: String?,
     val costBookId: String?,
     val odometer: OdometerSummary?,
+    val model: VehicleModelSummary? = null,
     /** date-time */
     val updatedAt: String?,
 ) {
@@ -1226,6 +1227,14 @@ data class Vehicle(
         val ODOMETER_UNIT_VALUES: List<String> = listOf("km", "mi")
     }
 }
+
+@Serializable
+data class VehicleModelSummary(
+    val filename: String,
+    val size: Long,
+    /** date-time */
+    val updatedAt: String,
+)
 
 @Serializable
 data class VehicleStatsDistanceByMonthItem(
@@ -1342,6 +1351,29 @@ data class TireSet(
         val ODOMETER_UNIT_VALUES: List<String> = listOf("km", "mi")
     }
 }
+
+@Serializable
+data class VehicleModel(
+    val filename: String,
+    val size: Long,
+    val sha256: String,
+    val nodes: List<String>,
+    val parts: VehicleModelParts,
+    val fileUrl: String,
+    /** date-time */
+    val createdAt: String,
+    /** date-time */
+    val updatedAt: String,
+)
+
+@Serializable
+data class VehicleModelParts(
+    val wheels: List<String>,
+    val engine: List<String>,
+    val energy: List<String>,
+    val body: List<String>,
+    val accessories: List<String>,
+)
 
 @Serializable
 data class FuelLog(

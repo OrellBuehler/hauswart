@@ -8,6 +8,7 @@ import { vehicleDetails, type DB } from "#lib/server/db.ts";
 import type { ServiceContext } from "#lib/server/service.ts";
 import { assertVehicleForRead, assertVehicleForWrite } from "./kind";
 import { syncOdometerSignal } from "./signal";
+import { vehicleModelSummary } from "./model";
 import { odometerSummary } from "./summary";
 
 type Ctx = Pick<ServiceContext, "db" | "now">;
@@ -19,6 +20,8 @@ export interface VehicleRecord extends Omit<
   "createdAt" | "updatedAt"
 > {
   odometer: OdometerSummary | null;
+  /** The 3D model of the vehicle (see `vehicles/model.ts`); null when it has none. */
+  model: { filename: string; size: number; updatedAt: Date } | null;
   /** Null while the details were never saved. */
   updatedAt: Date | null;
 }
@@ -43,6 +46,7 @@ function toRecord(
     notes: row?.notes ?? null,
     costBookId: row?.costBookId ?? null,
     odometer: odometerSummary(ctx.db, assetId, unit),
+    model: vehicleModelSummary(ctx.db, assetId),
     updatedAt: row?.updatedAt ?? null,
   };
 }

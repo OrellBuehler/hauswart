@@ -10,12 +10,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -47,11 +45,6 @@ fun InventoryScreen(nav: NavController) {
     AppScaffold(
         title = tr("nav_inventory"),
         onBack = { nav.popBackStack() },
-        actions = {
-            IconButton(onClick = { nav.navigate(Routes.assetNew("vehicle")) }) {
-                Icon(Icons.Outlined.DirectionsCar, contentDescription = tr("vehicle_create"))
-            }
-        },
         floatingActionButton = {
             FloatingActionButton(onClick = { nav.navigate(Routes.assetNew("device")) }) {
                 Icon(Icons.Outlined.Add, contentDescription = tr("inventory_create"))

@@ -64,6 +64,8 @@ import type {
   tireSetSchema,
 } from "#lib/api/schemas/tire-sets.ts";
 import type { fuelLogSchema } from "#lib/api/schemas/fuel-logs.ts";
+import type { vehicleModelSchema } from "#lib/api/schemas/vehicle-models.ts";
+import type { VehicleModelRecord } from "#lib/server/vehicles/model.ts";
 import type { FuelLogRecord } from "#lib/server/vehicles/fuel-logs.ts";
 import type { OdometerRow } from "#lib/server/vehicles/odometer.ts";
 import type {
@@ -212,7 +214,29 @@ export function wireVehicle(v: VehicleRecord): z.input<typeof vehicleSchema> {
     notes: v.notes,
     costBookId: v.costBookId,
     odometer: v.odometer,
+    model: v.model
+      ? {
+          filename: v.model.filename,
+          size: v.model.size,
+          updatedAt: toIso(v.model.updatedAt),
+        }
+      : null,
     updatedAt: iso(v.updatedAt),
+  };
+}
+
+export function wireVehicleModel(
+  m: VehicleModelRecord,
+): z.input<typeof vehicleModelSchema> {
+  return {
+    filename: m.filename,
+    size: m.size,
+    sha256: m.sha256,
+    nodes: m.nodes,
+    parts: m.parts,
+    fileUrl: `/api/v1/assets/${m.assetId}/vehicle/model/file`,
+    createdAt: toIso(m.createdAt),
+    updatedAt: toIso(m.updatedAt),
   };
 }
 

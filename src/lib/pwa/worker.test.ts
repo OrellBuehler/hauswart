@@ -91,6 +91,21 @@ describe("what the service worker precaches", () => {
     ]);
   });
 
+  it("leaves out the files it is told to skip, and only those", () => {
+    const urls = precacheUrls(immutable, assets, [
+      "_app/immutable/assets/app.def.css",
+      "_app/immutable/entry/missing.js",
+    ]);
+    expect(urls).toEqual([
+      "/_app/immutable/entry/start.abc.js",
+      "/_app/immutable/assets/roboto.123.woff2",
+      "/favicon.svg",
+      "/icons/icon-192.png",
+      "/icons/apple-touch-icon.png",
+      OFFLINE_PATH,
+    ]);
+  });
+
   it("holds no HTML but the offline page, which holds no user data", () => {
     const urls = precacheUrls(immutable, assets);
     expect(urls.filter((u) => !/\.(?:js|css|woff2|png|svg)$/.test(u))).toEqual([

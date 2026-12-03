@@ -37,6 +37,10 @@ import {
 } from "#lib/server/service.ts";
 import { slugify, uniqueSlug } from "#lib/server/slug.ts";
 import { storedVehicleData } from "#lib/server/vehicles/kind.ts";
+import {
+  modelFileOf,
+  releaseModelFileInBackground,
+} from "#lib/server/vehicles/model.ts";
 import { forgetOdometerSignal } from "#lib/server/vehicles/signal.ts";
 import {
   vehicleSummaries,
@@ -394,7 +398,8 @@ export function updateAsset(
  * Tasks that referenced the asset stay and lose the link, and so do the accessories of a vehicle (assets
  * with it as their parent: they stay, unlinked). Its service log, hints, notes, tire sets,
  * comments and attachments go with it, including the attachments of the service log entries, hints,
- * notes and tire sets (their rows are removed by cascade, the attachments have no foreign key to follow).
+ * notes and tire sets (their rows are removed by cascade, the attachments have no foreign key to follow). So does
+ * the 3D model of a vehicle: its row goes by cascade and the stored file is released (swept once nothing else uses it).
  */
 export function deleteAsset(ctx: Now, id: string): void {
   const entryIds = ctx.db
@@ -421,12 +426,14 @@ export function deleteAsset(ctx: Now, id: string): void {
     .where(eq(tireSets.assetId, id))
     .all()
     .map((row) => row.id);
+  const modelFile = modelFileOf(ctx.db, id);
   const result = ctx.db
     .delete(assets)
     .where(eq(assets.id, id))
     .returning({ id: assets.id })
     .all();
   if (result.length === 0) throw notFound("Asset");
+  if (modelFile) releaseModelFileInBackground(ctx, modelFile);
   // The readings went with the asset; the signal the tasks read from them has no foreign key to follow.
   forgetOdometerSignal(ctx, id);
   removeOwnedAttachments(ctx, "asset", id);

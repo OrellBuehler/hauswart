@@ -5,7 +5,10 @@ import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
@@ -41,18 +44,21 @@ class InventoryStoresTest {
                 assetJson("a1", "Waschmaschine", roomId = "r1", roomName = "Bad", warrantyUntil = "2099-01-01"),
                 assetJson("a2", "Alter Toaster", archived = true),
                 assetJson("a3", "Ficus", kind = "plant"),
+                assetJson("a4", "Testwagen", kind = "vehicle", plate = "ZH 123456"),
             ),
         )
         server.on("GET", "/api/v1/rooms", page(roomJson("r1", "Bad", 0), roomJson("r2", "Küche", 1)))
     }
 
     @Test
-    fun inventoryLeavesOutPlantsAndHidesArchivedUntilAsked() =
+    fun inventoryLeavesOutPlantsAndVehiclesAndHidesArchivedUntilAsked() =
         runTest {
             assetsAndRooms()
             val store = InventoryStore(app)
             val state = store.await { !it.loading && it.rows.isNotEmpty() }
             assertEquals(listOf("Waschmaschine"), state.rows.map { it.name })
+            // vehicles live in the Garage: neither a row nor a kind to filter by
+            assertEquals(listOf("", "device", "fixture", "other"), state.kindOptions.map { it.value })
             assertEquals(2, state.assetCount)
             assertEquals(1, state.total)
             assertTrue(state.hasArchived)
@@ -344,6 +350,21 @@ class InventoryStoresTest {
 
             store.delete()
             assertTrue(store.await { it.deleted }.deleted)
+            store.close()
+        }
+
+    @Test
+    fun theDetailOfAVehicleDoesNotReloadWhileTheCarScreenShowsIt() =
+        runTest {
+            server.on("GET", "/api/v1/assets/c1", assetJson("c1", "Testwagen", kind = "vehicle", plate = "ZH 123456"))
+            server.on("GET", "/api/v1/tasks", page())
+            val store = AssetDetailStore(app, "c1")
+            assertTrue(store.await { it.asset != null }.asset!!.isVehicle)
+            val before = server.requestsTo("GET", "/api/v1/assets/c1").size
+            app.changed("assets")
+            app.changed("tasks")
+            withContext(Dispatchers.Default) { delay(400) }
+            assertEquals(before, server.requestsTo("GET", "/api/v1/assets/c1").size)
             store.close()
         }
 

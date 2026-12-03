@@ -129,7 +129,7 @@ struct ReminderLinkSheet: View {
 
     @ViewBuilder
     private var content: some View {
-        if let route = Route.from(link: AppLink(kind: link.kind, id: link.linkId)) {
+        if let route = Route.from(link: AppLink(kind: link.kind, id: link.linkId, part: nil)) {
             destination(for: route)
         } else {
             Color.clear.onAppear { dismiss() }

@@ -14,16 +14,32 @@ import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
+/**
+ * Every asset the filters name. A server from before `parentAssetId` ignores that filter and answers every asset, so
+ * the accessories of a car are picked out here again: an accessory is an asset whose `parentAssetId` is the car.
+ */
 internal suspend fun fetchAssets(
     app: HauswartApp,
     roomId: String? = null,
     kind: String? = null,
     includeArchived: Boolean? = null,
-): List<Asset> =
-    fetchAll { cursor ->
-        val page = app.api.assets.assetsList(cursor = cursor, limit = 200, kind = kind, roomId = roomId, includeArchived = includeArchived)
-        page.items to page.nextCursor
-    }
+    parentAssetId: String? = null,
+): List<Asset> {
+    val assets =
+        fetchAll { cursor ->
+            val page =
+                app.api.assets.assetsList(
+                    cursor = cursor,
+                    limit = 200,
+                    kind = kind,
+                    roomId = roomId,
+                    parentAssetId = parentAssetId,
+                    includeArchived = includeArchived,
+                )
+            page.items to page.nextCursor
+        }
+    return if (parentAssetId == null) assets else assets.filter { it.parentAssetId == parentAssetId }
+}
 
 internal suspend fun fetchRooms(app: HauswartApp): List<Room> =
     fetchAll { cursor ->
@@ -49,7 +65,7 @@ data class InventoryState(
     val kindOptions: List<InventoryChoice> = emptyList(),
     val warrantyOptions: List<InventoryChoice> = emptyList(),
     val rows: List<AssetRow> = emptyList(),
-    /** Every asset that is not a plant, archived ones included: zero means the inventory is empty. */
+    /** Every asset that is neither a plant nor a vehicle (those have their own screens), archived ones included: zero means the inventory is empty. */
     val assetCount: Int = 0,
     /** Assets that are not archived. */
     val total: Int = 0,
@@ -113,7 +129,7 @@ class InventoryStore(
                     val r = async { fetchRooms(app) }
                     a.await() to r.await()
                 }
-            all = assets.filter { it.kind != "plant" }
+            all = assets.filter { it.kind != "plant" && it.kind != "vehicle" }
             update {
                 it.copy(
                     roomOptions =

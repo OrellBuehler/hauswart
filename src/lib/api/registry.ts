@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { API_PREFIX, MCP_PATH } from "./constants";
-import type { CostImportErrorCode, CostImportTooLargeLimit } from "./enums";
+import {
+  VEHICLE_MODEL_EXTENSIONS,
+  VEHICLE_MODEL_PARTS,
+  VEHICLE_MODEL_REFUSAL_CODES,
+  type CostImportErrorCode,
+  type CostImportTooLargeLimit,
+} from "./enums";
 import type { ErrorCode } from "./errors";
 import type { Scope } from "./scopes";
 import {
@@ -208,6 +214,13 @@ import {
   recordOdometerRequestSchema,
   vehicleSchema,
 } from "./schemas/vehicles";
+import {
+  MAX_MODEL_REQUEST_BYTES,
+  VEHICLE_MODEL_CONTENT_TYPE,
+  patchVehicleModelRequestSchema,
+  putVehicleModelRequestSchema,
+  vehicleModelSchema,
+} from "./schemas/vehicle-models";
 import {
   addDefectEventRequestSchema,
   changeDefectStatusRequestSchema,
@@ -1839,6 +1852,85 @@ export const endpoints = {
     params: idParamsSchema,
     body: putVehicleRequestSchema,
     response: vehicleSchema,
+    errors: ["not_found"],
+  }),
+
+  vehicleModelPut: defineEndpoint({
+    id: "vehicleModelPut",
+    method: "PUT",
+    path: "/api/v1/assets/{id}/vehicle/model",
+    summary: "Store or replace the 3D model of a vehicle",
+    description: `multipart/form-data with one \`file\`: a binary glTF 2 (\`.glb\`) of at most 25 MiB, which the Garage shows. The file is checked and refused with a 400 \`invalid_request\` on \`file\` whose \`details\` carry \`code\` (${VEHICLE_MODEL_REFUSAL_CODES.map((code) => `\`${code}\``).join(", ")}), \`field\` (\`file\`) and, for \`unsupported_extension\`, \`extension\` (${VEHICLE_MODEL_EXTENSIONS.map((name) => `\`${name}\``).join(", ")}) besides the English field error; \`too_large\` (more than 25 MiB) is a 413, as is a body over the request limit (that one without \`details\`). The model must be self-contained (buffers and images live in the file: no \`uri\`, \`data:\` ones included) and needs no decoder, because the app's content security policy forbids WebAssembly: Draco, Basis Universal and meshopt compression are refused. A new file keeps the part map when every node name in it is a node of the new file, else the map starts empty; the file it replaces is released. Answers the model, \`nodes\` included. ${VEHICLE_ONLY_WRITE}`,
+    tags: ["vehicles", "assets"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    body: putVehicleModelRequestSchema,
+    bodyType: "multipart",
+    maxBodyBytes: MAX_MODEL_REQUEST_BYTES,
+    response: vehicleModelSchema,
+    errors: ["not_found"],
+  }),
+
+  vehicleModelGet: defineEndpoint({
+    id: "vehicleModelGet",
+    method: "GET",
+    path: "/api/v1/assets/{id}/vehicle/model",
+    summary: "The 3D model of a vehicle",
+    description: `The file's name and size, the names of its nodes (in file order, each once, at most 5000, none longer than 200 characters) and the part map: which nodes belong to wheels, engine, energy, body and accessories (every part is there, an empty list for a part with none). \`fileUrl\` is the file itself. 404 \`not_found\` when the vehicle has no model. ${VEHICLE_ONLY_READ}`,
+    tags: ["vehicles", "assets"],
+    auth: "both",
+    scopes: ["read"],
+    params: idParamsSchema,
+    response: vehicleModelSchema,
+    errors: ["not_found"],
+  }),
+
+  vehicleModelFile: defineEndpoint({
+    id: "vehicleModelFile",
+    method: "GET",
+    path: "/api/v1/assets/{id}/vehicle/model/file",
+    summary: "The 3D model file of a vehicle",
+    description: `The stored binary glTF as \`model/gltf-binary\`, sent with \`nosniff\`, a restrictive CSP, \`Cross-Origin-Resource-Policy: same-origin\`, \`Content-Disposition: attachment\` (a browser cannot show it, so an address opened in a tab saves it; \`fetch()\` reads it all the same) and an ETag (the sha256; \`If-None-Match\` answers 304). \`Cache-Control: private, no-cache\`: the file of a vehicle can be replaced, so it is asked about every time (a 304 costs no body). 404 \`not_found\` when the vehicle has no model. ${VEHICLE_ONLY_READ}`,
+    tags: ["vehicles", "assets"],
+    auth: "both",
+    scopes: ["read"],
+    params: idParamsSchema,
+    response: binaryResponseSchema,
+    responseType: "binary",
+    contentTypes: [VEHICLE_MODEL_CONTENT_TYPE],
+    errors: ["not_found"],
+  }),
+
+  vehicleModelPatch: defineEndpoint({
+    id: "vehicleModelPatch",
+    method: "PATCH",
+    path: "/api/v1/assets/{id}/vehicle/model",
+    summary: "Assign the nodes of the 3D model to the parts of the vehicle",
+    description: `Replaces the part map: \`parts\` has the keys ${VEHICLE_MODEL_PARTS.map((part) => `\`${part}\``).join(", ")}, each a list of node names; a key left out is empty. A node belongs to one part at most (a name twice, in one part or two, is a 400 on \`parts\`) and every name must be one of \`nodes\` of the stored model (400 on \`parts\`, naming how many are not). 404 \`not_found\` when the vehicle has no model. ${VEHICLE_ONLY_WRITE}`,
+    tags: ["vehicles", "assets"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    body: patchVehicleModelRequestSchema,
+    // Up to 5000 names of up to 200 characters, each as long as UTF-8 makes a character (4 bytes at most).
+    maxBodyBytes: 4 * 1024 * 1024,
+    response: vehicleModelSchema,
+    errors: ["not_found"],
+  }),
+
+  vehicleModelDelete: defineEndpoint({
+    id: "vehicleModelDelete",
+    method: "DELETE",
+    path: "/api/v1/assets/{id}/vehicle/model",
+    summary: "Delete the 3D model of a vehicle",
+    description: `Removes the model and its part map and, when nothing else uses the stored file, the file (a file stored less than a minute ago is kept until the next cleanup). 404 \`not_found\` when the vehicle has no model. ${VEHICLE_ONLY_WRITE}`,
+    tags: ["vehicles", "assets"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    response: emptySchema,
+    status: 204,
     errors: ["not_found"],
   }),
 

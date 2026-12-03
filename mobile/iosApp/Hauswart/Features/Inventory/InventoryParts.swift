@@ -48,11 +48,12 @@ func roomSymbol(_ icon: String?) -> String {
     }
 }
 
-/// What a "new asset" sheet starts with.
+/// What a "new asset" sheet starts with; `parentId` is the car a new accessory belongs to.
 struct AssetCreation: Identifiable {
     let id = UUID()
     let kind: String
     let roomId: String?
+    var parentId: String? = nil
 }
 
 func choices(_ options: [InventoryChoice]) -> [Choice] {

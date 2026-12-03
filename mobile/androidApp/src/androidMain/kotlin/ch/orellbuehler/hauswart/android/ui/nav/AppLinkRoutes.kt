@@ -6,6 +6,12 @@ import ch.orellbuehler.hauswart.feature.applink.AppLink
 import ch.orellbuehler.hauswart.feature.applink.LINK_APPOINTMENT
 import ch.orellbuehler.hauswart.feature.applink.LINK_APPOINTMENTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_ASSET
+import ch.orellbuehler.hauswart.feature.applink.LINK_CAR
+import ch.orellbuehler.hauswart.feature.applink.LINK_CAR_ACCESSORIES
+import ch.orellbuehler.hauswart.feature.applink.LINK_CAR_ENERGY
+import ch.orellbuehler.hauswart.feature.applink.LINK_CAR_PAPERS
+import ch.orellbuehler.hauswart.feature.applink.LINK_CAR_SERVICE
+import ch.orellbuehler.hauswart.feature.applink.LINK_CAR_TIRES
 import ch.orellbuehler.hauswart.feature.applink.LINK_CONTACT
 import ch.orellbuehler.hauswart.feature.applink.LINK_CONTACTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_COST
@@ -16,6 +22,7 @@ import ch.orellbuehler.hauswart.feature.applink.LINK_DOC
 import ch.orellbuehler.hauswart.feature.applink.LINK_DOCS
 import ch.orellbuehler.hauswart.feature.applink.LINK_DOCUMENTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_EMERGENCY
+import ch.orellbuehler.hauswart.feature.applink.LINK_GARAGE
 import ch.orellbuehler.hauswart.feature.applink.LINK_HOME
 import ch.orellbuehler.hauswart.feature.applink.LINK_INSURANCE
 import ch.orellbuehler.hauswart.feature.applink.LINK_INVENTORY
@@ -42,7 +49,14 @@ fun routeOf(link: AppLink): String? {
         LINK_APPOINTMENTS -> Routes.APPOINTMENTS
         LINK_APPOINTMENT -> Routes.appointment(id)
         LINK_INVENTORY -> Routes.INVENTORY
-        LINK_ASSET -> Routes.asset(id)
+        LINK_ASSET -> Routes.asset(id, link.part)
+        LINK_GARAGE -> Routes.GARAGE
+        LINK_CAR -> Routes.car(id)
+        LINK_CAR_TIRES -> Routes.carTires(id)
+        LINK_CAR_SERVICE -> Routes.carService(id)
+        LINK_CAR_ENERGY -> Routes.carEnergy(id)
+        LINK_CAR_PAPERS -> Routes.carPapers(id)
+        LINK_CAR_ACCESSORIES -> Routes.carAccessories(id)
         LINK_ROOMS -> Routes.ROOMS
         LINK_ROOM -> Routes.room(id)
         LINK_PLANTS -> Routes.PLANTS

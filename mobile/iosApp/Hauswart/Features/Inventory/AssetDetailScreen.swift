@@ -3,18 +3,32 @@ import SwiftUI
 
 struct AssetDetailScreen: View {
     private let id: String
+    private let part: String?
     @StateObject private var model: Observed<AssetDetailStore, AssetDetailState>
     @Environment(\.dismiss) private var dismiss
     @State private var editing: AssetEditRequest?
     @State private var confirmingDelete = false
 
-    init(id: String) {
+    init(id: String, part: String?) {
         self.id = id
+        self.part = part
         _model = StateObject(wrappedValue: Observed(AssetDetailStore(app: AppEnv.app, id: id)))
     }
 
     var body: some View {
-        let state = model.state
+        if model.state.asset?.isVehicle == true {
+            if let partName = part, let route = partRoute(partName, id: id) {
+                destination(for: route)
+            } else {
+                CarScreen(id: id)
+            }
+        } else {
+            detail(model.state)
+        }
+    }
+
+    @ViewBuilder
+    private func detail(_ state: AssetDetailState) -> some View {
         content(state)
             .navigationTitle(state.asset?.name ?? tr("nav_inventory"))
             .navigationBarTitleDisplayMode(.inline)
@@ -49,7 +63,7 @@ struct AssetDetailScreen: View {
                 }
             }
             .sheet(item: $editing) { _ in
-                AssetEditScreen(id: id, kind: "device", roomId: nil)
+                AssetEditScreen(id: id, kind: "device", roomId: nil, parentId: nil)
             }
             .confirmDelete(
                 tr("asset_delete_title"),
@@ -79,7 +93,7 @@ struct AssetDetailScreen: View {
                         }
                     }
                     header(asset)
-                    AssetVehicleSection(assetId: id)
+                    accessoryOf(asset)
                     facts(asset)
                     tasks(state)
                     AssetNotesSection(assetId: id)
@@ -112,6 +126,17 @@ struct AssetDetailScreen: View {
             }
             if asset.archived {
                 Badge(text: tr("asset_archived"))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func accessoryOf(_ asset: AssetView) -> some View {
+        if let parentId = asset.parentId, let parentName = asset.parentName {
+            CardSection(title: "") {
+                LinkRow(route: Route.carAccessories(parentId)) {
+                    Label(tr("asset_accessory_of", ["name": parentName]), systemImage: "car")
+                }
             }
         }
     }

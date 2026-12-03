@@ -44,6 +44,7 @@ describe("vehicle details", () => {
       notes: null,
       costBookId: null,
       odometer: null,
+      model: null,
       updatedAt: null,
     });
     expect(test.db.select().from(vehicleDetails).all()).toEqual([]);

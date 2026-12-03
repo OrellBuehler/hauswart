@@ -5,10 +5,12 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitest/config";
 import { kitOptions } from "./kit.config.ts";
 import { paraglideOptions } from "./paraglide.config.ts";
+import { precacheSkip } from "./scripts/service-worker-precache-skip.ts";
 
 export default defineConfig(({ command }) => ({
   plugins: [
     tailwindcss(),
+    precacheSkip(),
     sveltekit({ adapter: adapter({ precompress: true }), ...kitOptions }),
     ...(command === "serve" && !process.env.VITEST
       ? [

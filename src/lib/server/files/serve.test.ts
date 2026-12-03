@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultDisposition, fileResponse } from "./serve";
+import { defaultDisposition, fileResponse, MODEL_MIME } from "./serve";
 
 const body = () => new Blob([new Uint8Array([1, 2, 3, 4, 5])]);
 
@@ -125,6 +125,31 @@ describe("fileResponse", () => {
       );
       expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     }
+  });
+
+  it("serves a vehicle's 3D model with its own type, as an attachment, sandboxed", () => {
+    for (const disposition of ["inline", "attachment"] as const) {
+      const response = fileResponse(body(), {
+        mime: MODEL_MIME,
+        filename: "Auto.glb",
+        disposition,
+      });
+      expect(response.headers.get("Content-Type"), disposition).toBe(
+        "model/gltf-binary",
+      );
+      expect(response.headers.get("Content-Disposition"), disposition).toBe(
+        "attachment; filename=\"Auto.glb\"; filename*=UTF-8''Auto.glb",
+      );
+      expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(response.headers.get("Cross-Origin-Resource-Policy")).toBe(
+        "same-origin",
+      );
+      const csp = response.headers.get("Content-Security-Policy")!;
+      expect(csp).toContain("default-src 'none'");
+      expect(csp).toContain("sandbox");
+      expect(csp).not.toContain("frame-ancestors");
+    }
+    expect(defaultDisposition(MODEL_MIME)).toBe("attachment");
   });
 
   it("keeps hostile filenames out of the headers", () => {

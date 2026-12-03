@@ -137,7 +137,7 @@ export const getVehicle = defineTool({
   name: "get_vehicle",
   title: "Get a vehicle",
   description:
-    "A vehicle (an asset of kind vehicle) with its details - plate, VIN, registration number, first registration, fuel, tire sizes, where it is kept - the latest odometer reading and its date, its open tasks with their due state (service, tire change, inspection, ...) and its accessories (roof box, child seat, ...: ordinary assets linked to it, with manufacturer, model, purchase date and warranty; read one in full with get_asset). The vehicle is given by id, name or plate.",
+    "A vehicle (an asset of kind vehicle) with its details - plate, VIN, registration number, first registration, fuel, tire sizes, where it is kept - the latest odometer reading and its date, its open tasks with their due state (service, tire change, inspection, ...), its accessories (roof box, child seat, ...: ordinary assets linked to it, with manufacturer, model, purchase date and warranty; read one in full with get_asset) and, when the household uploaded one for the Garage, its 3D model (model3d: file name and size; the file itself is not offered). The vehicle is given by id, name or plate.",
   mode: "read",
   input: { vehicle: vehicleRef },
   async handler({ vehicle: ref }, ctx) {
@@ -171,6 +171,9 @@ export const getVehicle = defineTool({
         notes: details.notes,
         odometerUnit: details.odometerUnit,
         odometer: details.odometer,
+        model3d: details.model
+          ? { filename: details.model.filename, size: details.model.size }
+          : null,
         archived: asset.archivedAt ? true : null,
         tasks: tasks.items.map((t) => taskRow(t, users)),
         tasksTruncated: tasks.nextCursor ? true : null,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sampleGlb } from "#lib/testing/fixtures/glb.ts";
 import { FileError } from "./errors";
 import { extFor, isAllowedMime, sniffMime } from "./sniff";
 import { plainJpeg, plainPng, plainWebp } from "./test-images";
@@ -52,6 +53,11 @@ describe("sniffMime", () => {
 
   it("rejects empty input", () => {
     expect(code(new Uint8Array())).toBe("empty");
+  });
+
+  it("rejects a binary glTF model: it is stored through the vehicle model path only, never as an upload", () => {
+    expect(code(sampleGlb())).toBe("unsupported_type");
+    expect(code(text("glTF"))).toBe("unsupported_type");
   });
 
   it("rejects gif", () => {

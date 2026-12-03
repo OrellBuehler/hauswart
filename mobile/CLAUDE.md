@@ -87,7 +87,7 @@ iosApp/Hauswart/
 ## What exists
 
 Every area of the web app has its screens: home, tasks (with the trigger editor), appointments,
-inventory (devices, plants, rooms, warranties), vehicles, defects, parts, contacts, costs (entries,
+inventory (devices, plants, rooms, warranties), the garage (cars with their parts and accessories) and vehicles, defects, parts, contacts, costs (entries,
 quick entry, balances, budgets, recurring costs, inbox, receipts, books, tags), docs, documents,
 emergency, insurance, notifications, search, settings and local reminders (`feature/reminders`,
 planned on the device from the server's data; there is no push service).
@@ -100,6 +100,10 @@ planned on the device from the server's data; there is no push service).
   nothing, so it never deletes; signing out leaves the entries (a session also ends when the device
   token runs out). Notes are not written: iOS wants a special entitlement for that field. Android would
   need its own writer (an account with a sync adapter) for the same plan.
+- Garage (`feature/garage`, Android `ui/garage/`, iOS `Features/Garage/`): vehicles are not in the inventory; the asset route forwards a
+  vehicle to the car screen (Android navigates and pops, iOS swaps the view inside `AssetDetailScreen`). The car screen is the
+  overview plus a part menu; tires and fuel log are the vehicle screens, service, papers and accessories are screens of the garage.
+  The 3D view is not in the apps yet; the car header is where it goes.
 - Sections other screens embed: comments, attachments, document links, appointments (Android
   `ui/sections/`, iOS `Features/Comments|Attachments|DocumentLinks|Sections`; usage notes at the top
   of each file). Links between screens go through `AppLink` (`feature/applink`).

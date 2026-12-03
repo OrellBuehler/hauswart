@@ -38,7 +38,12 @@ paths:
 - **Attachments** (`attachments`): one row per upload, generic owner `ownerType` + `ownerId` without
   foreign keys (`asset|room|page|task|defect|service_log|part|asset_hint|contact|cost|insurance_policy|asset_note|tire_set|appointment|ai_task`), files stored
   once by sha256 in `HAUSWART_FILES_DIR` (`files/store.ts`: images re-encoded, metadata stripped,
-  thumbnail; PDFs as uploaded; HEIC/SVG/HTML/GIF refused). Owner existence is checked through the
+  thumbnail; PDFs as uploaded; HEIC/SVG/HTML/GIF refused, and a binary glTF too: `sniffMime` and `putFile` take images and PDFs only).
+  **Stored files have two kinds of owner**: attachment rows and `vehicle_models` (the 3D model of a vehicle, stored through
+  `putCheckedFile`, which writes bytes the feature checked itself: no sniffing, no re-encoding; see "3D model" in `vehicles.md`).
+  `isShaReferenced` in `attachments/attachments.ts` is the one place that asks whether a file is still used (the orphan sweep,
+  `sweepStoredFile`, `deleteAttachment`, a vehicle's model all go through it): **a new owner of stored files is added there**, or the
+  daily sweep deletes what it holds. Owner existence is checked through the
   registry in `attachments/owners.ts`: asset, room, page and task are built in; defect, service_log,
   part, asset_hint, contact, cost, insurance_policy, asset_note, tire_set, appointment and ai_task are registered by `registerDomainAttachmentOwners()`
   (`attachments/domain-owners.ts`, called from `registerDomainEventHandlers()`, so from `init()` and
@@ -58,7 +63,10 @@ paths:
   the handler set none). OpenAPI documents `string/binary` per content type. `createApiClient().call`
   returns the raw `Response` (for downloads with a token); use `endpointUrl(endpoint, {params, query})`
   for `<img src>` and plain download links. Stored files are served with `files/serve.ts` (nosniff,
-  CSP, ETag = sha256, `private, immutable`); the PDF export is `application/pdf`, `no-store`. pdfmake
+  CSP, ETag = sha256, `private, immutable`); the PDF export is `application/pdf`, `no-store`. The 3D model file
+  (`GET /assets/{id}/vehicle/model/file`, `model/gltf-binary`) is the one stored file outside the allow-list `fileResponse` sends with its
+  own type (`MODEL_MIME`), always as an attachment and sandboxed, and `private, no-cache` instead of `immutable` because its address
+  stays when the file is replaced. `callRoute` returns `model/gltf-binary` bodies as bytes like images and PDFs. pdfmake
   is external to the bundle (`vite.config.ts`) and read from `node_modules` at runtime.
 - **Multipart bodies** are passed to `api.call` as a plain object (files as `File`, the rest
   strings); the client builds the `FormData`. In route tests use `callRoute(..., { form })`.
@@ -76,4 +84,5 @@ paths:
 - **Backup** (`backup/`): on by default (`HAUSWART_BACKUP_DIR` default `./data/backups`, set it empty
   to turn off; `HAUSWART_BACKUP_KEEP` default 14). Hourly check: a `VACUUM INTO` copy
   (`hauswart-backup-<UTC>.db`) when the newest is a day old, then `mirrorFiles` copies the stored
-  files missing in `<dir>/files` (never overwrites, never deletes).
+  files missing in `<dir>/files` (never overwrites, never deletes). Every file of the files directory is copied, whatever owns it, so the 3D models are covered
+  (their rows are in the `VACUUM INTO` copy).

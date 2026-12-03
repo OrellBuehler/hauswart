@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { and, asc, eq, inArray, like } from "drizzle-orm";
 import type { AttachmentOwnerType } from "#lib/api/enums.ts";
 import type { UpdateAttachmentRequest } from "#lib/api/schemas/attachments.ts";
-import { assets, attachments } from "#lib/server/db.ts";
+import { assets, attachments, vehicleModels } from "#lib/server/db.ts";
 import {
   defaultFilesRoot,
   deleteIfUnreferenced,
@@ -75,12 +75,22 @@ export async function settleBackgroundWork(): Promise<void> {
   while (pending.size > 0) await Promise.all([...pending]);
 }
 
-function isShaReferenced(db: Db["db"], sha256: string): boolean {
+/**
+ * Whether anything still uses a stored file: an attachment row or the 3D model of a vehicle (the only other thing that
+ * keeps a file; a new owner of stored files is added here, or the orphan sweep deletes what it holds).
+ */
+export function isShaReferenced(db: Db["db"], sha256: string): boolean {
   return (
     db
       .select({ id: attachments.id })
       .from(attachments)
       .where(eq(attachments.sha256, sha256))
+      .limit(1)
+      .get() !== undefined ||
+    db
+      .select({ assetId: vehicleModels.assetId })
+      .from(vehicleModels)
+      .where(eq(vehicleModels.sha256, sha256))
       .limit(1)
       .get() !== undefined
   );
@@ -352,7 +362,7 @@ const TEMP_FILE = /\.tmp$/;
 const STALE_TEMP_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Housekeeping for the files directory: deletes stored files no attachment row references (left
+ * Housekeeping for the files directory: deletes stored files no attachment row or vehicle model references (left
  * behind by a failed upload, a deletion within the first minute of a file's life, or a crash)
  * and temp files of interrupted writes older than a day. Returns what it removed.
  */
