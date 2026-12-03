@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun --bun vite dev",
-    "build": "bun scripts/i18n-compile.ts && bun --bun vite build && bun scripts/build-markdown-worker.ts && bun scripts/copy-service-worker.ts && bun scripts/build-start.ts",
+    "build": "bun scripts/i18n-compile.ts && bun --bun vite build && bun scripts/build-markdown-worker.ts && bun scripts/build-pdf-child.ts && bun scripts/copy-service-worker.ts && bun scripts/build-start.ts",
     "preview": "bun --bun vite preview",
     "start": "NODE_ENV=production bun ./build/start.js",
     "i18n": "bun scripts/i18n-compile.ts",

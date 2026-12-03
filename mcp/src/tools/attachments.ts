@@ -99,7 +99,7 @@ export const getAttachment = defineTool({
         }
         if (details.code === "unreadable") {
           return {
-            summary: `"${file.filename}" cannot be opened (it may be encrypted or damaged), so it cannot be read here.`,
+            summary: `"${file.filename}" cannot be opened (it may be encrypted, damaged or too complex to read), so it cannot be read here.`,
             data: { ...base, delivered: "none" },
           };
         }

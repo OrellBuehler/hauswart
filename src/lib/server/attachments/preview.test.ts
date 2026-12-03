@@ -5,12 +5,14 @@ import { describe, expect, it, vi } from "vitest";
 import { ATTACHMENT_PDF_READ_MAX_BYTES } from "#lib/api/schemas/attachments.ts";
 import { createAssetRequestSchema } from "#lib/api/schemas/assets.ts";
 import { createAsset } from "#lib/server/assets/assets.ts";
+import { PdfBusyError } from "#lib/server/files/pdf-pages.ts";
 import {
   damagedPdf,
   encryptedPdf,
   makePdf,
   PAGE_HEIGHT,
   pageWidth,
+  repeatedChildPdf,
 } from "#lib/server/files/test-pdfs.ts";
 import { plainJpeg, plainPng } from "#lib/server/files/test-images.ts";
 import { useTestDB } from "#lib/testing/db.ts";
@@ -18,7 +20,7 @@ import { ctxAt } from "#lib/testing/domain.ts";
 import { useTestFilesDir } from "#lib/testing/files.ts";
 import { failure, fieldErrors } from "#lib/testing/vehicles.ts";
 import { createAttachment } from "./attachments";
-import { attachmentPreview } from "./preview";
+import { attachmentPreview, previewOfPdf } from "./preview";
 
 describe("the preview of an attachment", () => {
   const test = useTestDB();
@@ -223,6 +225,67 @@ describe("the preview of an attachment", () => {
           );
         },
       );
+    });
+  });
+
+  describe("a PDF that is built to stall a reader", () => {
+    it("is unreadable when pages are asked for and sent whole, without a count, when small", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      // 10 ** 12 pages to a reader that walks the page tree, in a file of a few hundred bytes.
+      const bytes = await repeatedChildPdf(10, 12);
+      const row = await store(bytes, "falle.pdf");
+      const started = performance.now();
+      const err = await failure(() =>
+        attachmentPreview(ctx(), row.id, { pages: "1" }),
+      );
+      expect(err.code).toBe("invalid_request");
+      expect(details(err).code).toBe("unreadable");
+      const whole = await attachmentPreview(ctx(), row.id, {});
+      expect(whole.pageCount).toBeNull();
+      expect(Buffer.from(whole.bytes).equals(Buffer.from(bytes))).toBe(true);
+      expect(performance.now() - started).toBeLessThan(5000);
+    });
+
+    it("that is over 4 MiB is unreadable, not too large", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const bytes = new Uint8Array(ATTACHMENT_PDF_READ_MAX_BYTES + 10);
+      bytes.set(await repeatedChildPdf(10, 12));
+      const row = await store(bytes, "grosse-falle.pdf");
+      const err = await failure(() => attachmentPreview(ctx(), row.id, {}));
+      expect(details(err).code).toBe("unreadable");
+    });
+  });
+
+  describe("when the PDF process has no place for another job", () => {
+    const busy = async (): Promise<never> => {
+      throw new PdfBusyError();
+    };
+
+    it("a small PDF is still sent whole, without a page count", async () => {
+      const bytes = await makePdf(3);
+      const row = await store(bytes, "voll.pdf");
+      const out = await previewOfPdf(row, bytes, undefined, busy);
+      expect(out).toMatchObject({
+        mime: "application/pdf",
+        pageCount: null,
+        etag: `"${row.sha256}"`,
+      });
+      expect(Buffer.from(out.bytes).equals(Buffer.from(bytes))).toBe(true);
+    });
+
+    it.each([
+      ["a request for pages", "1", false],
+      ["a PDF over 4 MiB", undefined, true],
+    ])("%s is a 503 that says to try again", async (_name, pages, large) => {
+      const small = await makePdf(3);
+      const row = await store(small, "voll.pdf");
+      const bytes = large
+        ? new Uint8Array(ATTACHMENT_PDF_READ_MAX_BYTES + 10)
+        : small;
+      const err = await failure(() => previewOfPdf(row, bytes, pages, busy));
+      expect(err.code).toBe("internal");
+      expect(err.status).toBe(503);
+      expect(details(err)).toEqual({ code: "unavailable" });
     });
   });
 

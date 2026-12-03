@@ -1,5 +1,5 @@
 import { PDFDocument } from "pdf-lib";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApiClient, endpointUrl } from "#lib/api/client.ts";
 import { endpoints } from "#lib/api/registry.ts";
 import {
@@ -20,9 +20,11 @@ import { useTestDB } from "#lib/testing/db.ts";
 import { useTestFilesDir } from "#lib/testing/files.ts";
 import { plainJpeg, plainPng } from "#lib/server/files/test-images.ts";
 import {
+  deflateBombPdf,
   encryptedPdf,
   makePdf,
   pageWidth,
+  repeatedChildPdf,
 } from "#lib/server/files/test-pdfs.ts";
 
 interface ErrorBody {
@@ -275,6 +277,49 @@ describe("GET /attachments/{id}/preview", () => {
       const whole = await call("GET", `/api/v1/attachments/${row.id}/preview`);
       expect(whole.res.status).toBe(200);
       expect(whole.res.headers.get(PAGE_COUNT_HEADER)).toBeNull();
+    });
+
+    it("a PDF built to stall a reader is a 400 unreadable within seconds, and the next request is served", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const { call, asset } = await setup();
+      const owner = { ownerType: "asset", ownerId: asset.id };
+      const trap = await upload(
+        call,
+        owner,
+        await repeatedChildPdf(10, 12),
+        "falle.pdf",
+        "application/pdf",
+      );
+      // 640 MB inflated from under a megabyte: more than the 768 MiB a read may hold, so the process that reads it is stopped.
+      const bomb = await upload(
+        call,
+        owner,
+        await deflateBombPdf(640 * 1024 * 1024),
+        "bombe.pdf",
+        "application/pdf",
+      );
+      const fine = await upload(
+        call,
+        owner,
+        await makePdf(5),
+        "ok.pdf",
+        "application/pdf",
+      );
+      const started = performance.now();
+      const [first, second, third] = await Promise.all([
+        call("GET", `/api/v1/attachments/${trap.id}/preview?pages=1`),
+        call("GET", `/api/v1/attachments/${bomb.id}/preview?pages=1`),
+        call("GET", `/api/v1/attachments/${fine.id}/preview?pages=2-3`),
+      ]);
+      for (const refused of [first, second]) {
+        expect(refused.res.status).toBe(400);
+        expect((refused.body as ErrorBody).error.details?.code).toBe(
+          "unreadable",
+        );
+      }
+      expect(third.res.status).toBe(200);
+      expect(await widths(third.body)).toEqual([2, 3].map(pageWidth));
+      expect(performance.now() - started).toBeLessThan(15_000);
     });
 
     it("an attachment that does not exist is a 404", async () => {

@@ -22,7 +22,7 @@ src/lib/server/docs/markdown*.ts markdown -> sanitized html; async variants run 
 src/lib/server/docs/pages.ts     documentation pages: CRUD, rev concurrency, revisions, backlinks, cached renderings
 src/lib/server/docs/render.ts    page rendering for members/guests, link resolution, `{token}` placeholder
 src/lib/server/files/            content-addressed file store, image pipeline, sniffing, serving headers (see `docs-attachments-search-backup.md`); preview.ts: the smaller copy of an
-                                 image an assistant reads (`previewSize`, `previewImage`); pdf-pages.ts: page count and page ranges of a PDF (pdf-lib)
+                                 image an assistant reads (`previewSize`, `previewImage`); pdf-pages.ts: `readPdf`, the page count and page ranges of a PDF, read in a process of its own (pdf.child.ts over pdf-core.ts, the only code that uses pdf-lib)
 src/lib/server/attachments/      attachment rows, owner registry, orphan sweeper (see `docs-attachments-search-backup.md`); from-url.ts (download a file from a public address and attach it),
                                  preview.ts (an attachment as an assistant reads it: scaled image, PDF whole or a range of pages); see `task-steps.md`
 src/lib/server/search/           GET /search over the FTS5 index (`search_fts`, kept by triggers)
@@ -43,6 +43,7 @@ src/lib/server/notifications/    in-app notifications, generateNotifications, ch
 src/lib/server/signals/          readings the adapters store (`signals`, `signal_samples`, `external_dates`), watch list,
                                  ingest (auto-complete, hint reactions, re-evaluation), worker for the time-driven parts
 src/lib/server/connections/      generic connections to outside systems (encrypted token, health), adapter registry
+src/lib/server/process/          `createIsolatedRunner`: runs one job (a PDF) in a process of its own under kernel limits, a memory watchdog and a time limit; isolated-child.ts is the child side, protocol.ts the framing
 src/lib/server/net/host-policy.ts  which addresses the server may connect to (link-local, metadata, loopback), DNS check; `resolvePublicUrl` is the strict mode (public addresses only, resolves once and returns the checked addresses)
 src/lib/server/net/public-fetch.ts  `fetchPublicFile`: downloads a file under the strict mode (connects to the checked address, hand-followed redirects, one timeout, size cap)
 src/lib/hosts.ts                 host allow-list entries: normalisation + exact matching (client-safe)

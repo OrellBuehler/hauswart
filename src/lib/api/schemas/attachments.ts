@@ -144,7 +144,7 @@ export const PAGE_COUNT_HEADER = "X-Page-Count";
 /**
  * Why `GET /attachments/{id}/preview` refused, as `details.code` of the 400: `too_large` (a PDF over 4 MiB asked for without
  * `pages`; `details.pageCount` is the number of its pages), `unreadable` (the PDF cannot be opened, say because it is
- * encrypted or damaged), `out_of_range` (a page beyond the end; `details.pageCount`) and `not_a_pdf` (`pages` for a file that
+ * encrypted, damaged or too heavy to read), `out_of_range` (a page beyond the end; `details.pageCount`) and `not_a_pdf` (`pages` for a file that
  * has none).
  */
 export const PREVIEW_ERROR_CODES = [

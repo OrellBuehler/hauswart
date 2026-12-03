@@ -6,7 +6,11 @@ import {
 } from "#lib/api/schemas/attachments.ts";
 import { ApiError } from "#lib/api/errors.ts";
 import { withExtension } from "#lib/server/files/filename.ts";
-import { openPdf, PdfUnreadableError } from "#lib/server/files/pdf-pages.ts";
+import {
+  PdfBusyError,
+  PdfUnreadableError,
+  readPdf,
+} from "#lib/server/files/pdf-pages.ts";
 import { previewImage } from "#lib/server/files/preview.ts";
 import { defaultFilesRoot } from "#lib/server/files/store.ts";
 import {
@@ -71,16 +75,26 @@ export async function previewOfImage(
 const refusal = (code: string, message: string, extra: object = {}) =>
   new ApiError("invalid_request", message, { details: { code, ...extra } });
 
+/** Nobody has the time to read another PDF: the queue of the PDF process is full, or it cannot be started. */
+const busy = () =>
+  new ApiError("internal", "Too many PDFs are being read, try again", {
+    status: 503,
+    details: { code: "unavailable" },
+  });
+
 /**
  * A PDF for an assistant: with `pages` a PDF of just those pages; without, the file as stored when it is at most
  * `ATTACHMENT_PDF_READ_MAX_BYTES`, else a 400 `too_large` that says how many pages it has so that a range can be asked for. A PDF
  * that cannot be opened is a 400 `unreadable` for a page request (and for a large one, which cannot be read in parts either);
- * a small one is still sent whole, without a page count.
+ * a small one is still sent whole, without a page count. The PDF is read in a process of its own (`readPdf`), so one that is
+ * built to take all the time or memory there is ends as an unreadable one, within seconds and at a bounded cost; when that
+ * process has no place for another job a small PDF is still sent whole and anything else is a 503.
  */
 export async function previewOfPdf(
   file: AttachmentRecord,
   bytes: Uint8Array,
   pages: string | undefined,
+  read: typeof readPdf = readPdf,
 ): Promise<AttachmentPreview> {
   if (
     pages === undefined &&
@@ -88,10 +102,16 @@ export async function previewOfPdf(
   ) {
     let pageCount: number | null = null;
     try {
-      pageCount = (await openPdf(bytes)).pageCount;
+      pageCount = (await read(bytes)).pageCount;
     } catch (err) {
-      // A small PDF that cannot be opened is still sent whole (its reader may manage), without a page count.
-      if (!(err instanceof PdfUnreadableError)) throw err;
+      // A small PDF that cannot be opened, or that nobody has the time to open now, is still sent whole (its reader may
+      // manage), without a page count.
+      if (
+        !(err instanceof PdfUnreadableError) &&
+        !(err instanceof PdfBusyError)
+      ) {
+        throw err;
+      }
     }
     return {
       bytes,
@@ -102,14 +122,16 @@ export async function previewOfPdf(
       pageCount,
     };
   }
+  const range = pages === undefined ? null : parsePageRange(pages);
   let pdf;
   try {
-    pdf = await openPdf(bytes);
+    pdf = await read(bytes, range ?? undefined);
   } catch (err) {
+    if (err instanceof PdfBusyError) throw busy();
     if (!(err instanceof PdfUnreadableError)) throw err;
     throw refusal(
       "unreadable",
-      "The PDF cannot be opened (it may be encrypted or damaged), so no pages can be taken from it.",
+      "The PDF cannot be opened (it may be encrypted, damaged or too complex to read), so no pages can be taken from it.",
     );
   }
   if (pages === undefined) {
@@ -119,7 +141,6 @@ export async function previewOfPdf(
       { pageCount: pdf.pageCount },
     );
   }
-  const range = parsePageRange(pages);
   if (!range) {
     throw invalidFieldWith(
       "pages",
@@ -136,11 +157,8 @@ export async function previewOfPdf(
       "query",
     );
   }
-  let extracted: Uint8Array;
-  try {
-    extracted = await pdf.extract(range.first, range.last);
-  } catch (err) {
-    if (!(err instanceof PdfUnreadableError)) throw err;
+  // The process cuts the pages out whenever the range lies within the PDF, which it does here.
+  if (!pdf.pages) {
     throw refusal(
       "unreadable",
       "The pages cannot be copied out of this PDF; it may be damaged.",
@@ -152,7 +170,7 @@ export async function previewOfPdf(
       ? `${range.first}`
       : `${range.first}-${range.last}`;
   return {
-    bytes: extracted,
+    bytes: pdf.pages,
     mime: "application/pdf",
     filename: `${stem}-pages-${label}.pdf`,
     etag: `"${file.sha256}-pages-${label}"`,

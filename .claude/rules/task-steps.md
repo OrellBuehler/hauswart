@@ -4,8 +4,13 @@ paths:
   - "src/lib/server/tasks/step-counts.ts"
   - "src/lib/server/attachments/from-url.ts"
   - "src/lib/server/attachments/preview.ts"
-  - "src/lib/server/files/pdf-pages.ts"
+  - "src/lib/server/files/pdf-*.ts"
+  - "src/lib/server/files/pdf.child.ts"
+  - "src/lib/server/files/test-pdfs.ts"
+  - "src/lib/server/process/**"
   - "src/lib/server/net/**"
+  - "scripts/build-pdf-child.ts"
+  - "scripts/docker-smoke.sh"
   - "src/lib/api/schemas/{task-steps,attachments}.ts"
   - "src/routes/api/v1/{tasks,attachments}/**"
   - "src/lib/components/task-steps/**"
@@ -114,17 +119,55 @@ assistant to read an attached file (a manual, a page at a time).
   them). A PDF without `pages` is sent as stored when it is at most 4 MiB (`ATTACHMENT_PDF_READ_MAX_BYTES`), whatever its page count. A
   larger one is a 400 with `details.code: "too_large"` and `details.pageCount`, so the caller can ask for a range.
 - **`pages`** (`"3"` or `"3-8"`, counted from 1, at most 20 pages, `parsePageRange`; a malformed value or a longer range is a 400 on `pages`
-  from the query schema) returns a PDF of just those pages, cut out with `pdf-lib` (`files/pdf-pages.ts`: `openPdf`, `extract`; pure
-  JavaScript, works under Bun; the copy keeps what a page inherits from its page tree, such as the size). A range past the end is a 400
-  on `pages` with `details.code: "out_of_range"` and `details.pageCount`; `pages` for an image is a 400 on `pages` (`not_a_pdf`). A PDF
-  pdf-lib cannot open (encrypted, damaged, no pages: it reads a file that is no PDF as one without pages, so a count below 1 counts as
-  unreadable) is a 400 `details.code: "unreadable"` for a page request and for a PDF over 4 MiB (no range would help); a small one is still sent
-  whole, without a page count. There is no rendering: a page is never turned into an image.
+  from the query schema) returns a PDF of just those pages, cut out with `pdf-lib` **in a process of its own** (`files/pdf-pages.ts`
+  `readPdf`, see "The PDF process"; pure JavaScript, works under Bun; the copy keeps what a page inherits from its page tree, such as the
+  size). A range past the end is a 400 on `pages` with `details.code: "out_of_range"` and `details.pageCount`; `pages` for an image is a 400
+  on `pages` (`not_a_pdf`). A PDF that cannot be read (encrypted, damaged, no pages: pdf-lib reads a file that is no PDF as one without
+  pages, so a count below 1 counts as unreadable; a page tree that is not a tree; one that takes more time or memory than the process may
+  use) is a 400 `details.code: "unreadable"` for a page request and for a PDF over 4 MiB (no range would help); a small one is still sent
+  whole, without a page count. A server that has no place for another read (see below) answers a page request or a large PDF with a 503
+  (`internal`, `details.code: "unavailable"`, as the markdown renderer does) and sends a small PDF whole without a count. There is no
+  rendering: a page is never turned into an image.
 - **Header `X-Page-Count`** (`PAGE_COUNT_HEADER`, documented in OpenAPI through the new `responseHeaders` of a registry entry): the number
   of pages of the whole stored PDF, also when only some pages are sent; left out for images and for a PDF that cannot be opened.
 - **Caching** as the receipt preview: `ETag` from the sha256 (`-preview` for a scaled image, `-pages-3-8` for a range, normalised so `3-3`
   is `3`), `Cache-Control: private, no-cache`, 304 on a matching `If-None-Match`. The filename of a range is `<name>-pages-3-8.pdf`.
-- **CPU and memory**: a PDF is parsed in the request (pdf-lib yields between batches of objects). The stored file is at most 25 MiB.
+- **The PDF process** (`readPdf(bytes, range?)` in `files/pdf-pages.ts` gives `{pageCount, pages}` in one go; the child is `files/pdf.child.ts`
+  over `files/pdf-core.ts`; the runner is `process/isolated.ts` with `process/isolated-child.ts` and the framing `process/protocol.ts`).
+  pdf-lib has no bounds of its own: a page tree that lists the same child many times kept the event loop of the server blocked for 11 s
+  and took 1.2 GB from a 7.5 KB file, and a deflate bomb in an object stream took 1.8 GB from 408 KB. So **no PDF is opened in the server**:
+  nothing but `pdf-core.ts` imports pdf-lib and nothing but `pdf.child.ts` imports that (`files/pdf-boundary.test.ts` fails otherwise).
+  Every read is a fresh process (`process.execPath --smol --no-env-file`, working directory `/`, an environment of `PATH` and its budget
+  only), the job on stdin (a frame: two lengths, a JSON header `{first, last}` or `{}`, the file) and the answer on stdout (a frame:
+  `{ok, pageCount, pages}` and the extracted pages, or `{ok: false, code, failure?}` with `failure` the kind of what went wrong), checked
+  with Zod before the server uses it; the child silences `console`. The same measures as the spreadsheet parser of the cost import
+  (`costs-import-parser.md`), in the shared runner: **three bounds, the hard ones needing nothing of the server**: the
+  kernel's (a shell sets CPU time 10 s, data segment 3 GiB and no core dumps with `ulimit`, each lowered to what the server inherited, and
+  `exec`s Bun; a shell that cannot is exit 97, `busy`, logged `pdf.limits_failed`, and no read happens without them), the child's own
+  watchdog thread (768 MiB of `VmRSS + VmSwap`, 8 s, from `/proc/self/status`) and the server's (the same every 25 ms from
+  `/proc/<pid>/status`, and a timer; `SIGKILL`). How it ended decides the outcome: our kill for time, `SIGXCPU` `timeout`; for memory,
+  `SIGKILL` from anyone, a crash signal, more than 40 MiB of output `memory`; any other exit or an answer that is no frame `failed`
+  (logged `pdf.child_failed`, `pdf.child_crashed`, `pdf.child_garbled`); all three are an **unreadable PDF** for the caller.
+  A script that is missing, a full queue (2 reads at once, 8 waiting, the rest at once) or a shell without limits is `busy`
+  (`PdfBusyError`; logged `pdf.child_missing` once). `oom_score_adj` of the child is raised to 1000 so the kernel kills it first.
+  **The guard**: before pdf-lib counts or copies anything the child walks the page tree itself, with an explicit stack and a set of
+  the nodes seen (`assertPlainPageTree`): a node listed twice (a repeated child, a cycle, a page listed twice) or more than 100 000
+  nodes is `PdfParseError`, so the first kind of attack ends in milliseconds instead of at the limits; the limits are what holds for
+  everything else (`pdf-hostile.test.ts`: the repeated child 10 ** 9 deep, a cycle, a deflate bomb of 300 MB against a limit of 256 MiB and
+  one of 640 MB against the real limit are refused in under a few seconds with the event loop and the memory of the server untouched; a bomb
+  just under the limit is read, which is as it should be: what a read may take is bounded, not what a file claims). The child parses at `ParseSpeeds.Fastest`
+  (no event loop to share). **What the log says**: `files.pdf_unreadable` `{reason: invalid|timeout|memory|failed, error?}` with `error`
+  a kind token (`Encrypted`, `ParseFailure`, `RepeatedPageTreeNode`, a class name, `kindOf`), never a message, a name or a byte of the
+  file. **Measured** (this machine, Bun 1.4.2): a process starts and answers in 25-60 ms; PDFs of 1 MB with 5000 pages, 5 MB with 600
+  pages of text and 25 MB of padding open in 20-300 ms at 100-180 MB; pdf-lib's worst case, 220 000 small objects (a 38 MB file, over the
+  cap; 4 MB with object streams), takes 3-6 s and 1.2-1.4 GB and is refused. **Residual risks**: a member can keep the two places busy
+  (the file is read at every request; a hostile one costs up to 8 s of a place, within the token limit of 300 requests a minute), so other
+  previews are `busy` meanwhile; there is no per-person limit and no cache of what was refused.
+- **Bundle**: `bun run build` also writes `build/server/pdf.child.js` (`scripts/build-pdf-child.ts`, pdf-lib included; the runner looks for
+  `./pdf.child.ts`, `../pdf.child.js` and `./pdf.child.js` next to its chunk), which the image carries with the rest of `build/`.
+  `pdf-pages.test.ts` bundles the child in a temporary directory and reads PDFs through it; `scripts/docker-smoke.sh` uploads a PDF,
+  reads it whole and one page of it through the image (which proves the bundle and the `ulimit`s of busybox ash), and a page tree that
+  lists the same child 5 ** 11 times, which must be a 400 `unreadable` at once.
 
 ## MCP tools
 
@@ -152,8 +195,10 @@ assistant to read an attached file (a manual, a page at a time).
 - **Tests**: `tasks/steps.test.ts` (service), `routes/api/v1/tasks/steps.test.ts`, `api/schemas/task-steps.test.ts`, `net/host-policy.test.ts`
   (the table of address classes, URL decisions), `net/public-fetch.test.ts` (a fake web server: redirects, size, time, blocked hops, the pinned connection on stubbed and on real sockets
   including TLS, the outcome that does not tell what a name resolves to, the log lines),
-  `attachments/from-url.test.ts`, `routes/api/v1/attachments/from-url.test.ts`, `attachments/preview.test.ts`, `files/pdf-pages.test.ts`,
+  `attachments/from-url.test.ts`, `routes/api/v1/attachments/from-url.test.ts`, `attachments/preview.test.ts`, `files/pdf-pages.test.ts`, `files/pdf-core.test.ts` (the page tree guard, in process), `files/pdf-hostile.test.ts`,
+  `files/pdf-boundary.test.ts`, `process/isolated.test.ts` (the runner against children that spin, hog memory, crash, chatter),
   `routes/api/v1/attachments/preview.test.ts`, `mcp/src/task-steps-tools.test.ts` and one through the HTTP endpoint in
   `routes/api/v1/mcp/mcp.test.ts`. `lib/testing/fake-web.ts` is the fake web server (`serve(handler, { tls })` for https; `lib/testing/tls.ts` makes a self-signed
   certificate with `openssl` at test time, the tests that need it skip without it), `files/test-pdfs.ts` builds PDFs of a given page
-  count (page n is `200 + n` points wide), padded to any size, encrypted or damaged.
+  count (page n is `200 + n` points wide), padded to any size, encrypted or damaged, with a two-level page tree, and hostile
+  (a repeated child, a cycle, a deflate bomb of a given size).

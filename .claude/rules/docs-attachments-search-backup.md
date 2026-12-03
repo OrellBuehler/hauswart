@@ -60,7 +60,7 @@ paths:
   for `<img src>` and plain download links. Stored files are served with `files/serve.ts` (nosniff,
   CSP, ETag = sha256, `private, immutable`); the PDF export is `application/pdf`, `no-store`. pdfmake
   is external to the bundle (`vite.config.ts`) and read from `node_modules` at runtime.
-- **From an address, and the assistant's preview**: `POST /attachments/from-url` downloads a file from a public web address and stores it like an upload; `GET /attachments/{id}/preview` sends an image scaled for a model or a PDF whole or a range of its pages (`X-Page-Count`). Both are described in `task-steps.md` (the strict host policy, the limits, the error codes).
+- **From an address, and the assistant's preview**: `POST /attachments/from-url` downloads a file from a public web address and stores it like an upload; `GET /attachments/{id}/preview` sends an image scaled for a model or a PDF whole or a range of its pages (`X-Page-Count`). Both are described in `task-steps.md` (the strict host policy and the pinned connection, the limits, the error codes); a PDF is only ever opened in a process of its own with a time and memory limit (`files/pdf-pages.ts`, `process/`), never in the server.
 - **Multipart bodies** are passed to `api.call` as a plain object (files as `File`, the rest
   strings); the client builds the `FormData`. In route tests use `callRoute(..., { form })`.
 - **Search** (`search_fts`, FTS5, created in custom migration `0006_search_index`): triggers on pages,
