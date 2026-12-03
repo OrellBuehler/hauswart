@@ -23,10 +23,9 @@ describe("the car viewer page of the mobile apps", () => {
     expect(fresh.includes("unsafe-inline")).toBe(false);
     expect(fresh.includes("unsafe-eval")).toBe(false);
     expect(fresh.match(/<script/g)).toHaveLength(1);
-    const markup = fresh.replace(
-      /<script>[\s\S]*<\/script>/,
-      "<script></script>",
-    );
+    const markup =
+      fresh.slice(0, fresh.indexOf("<script>")) +
+      fresh.slice(fresh.lastIndexOf("</script>") + "</script>".length);
     expect(markup).not.toMatch(/<(link|img|iframe)\b/);
     expect(markup).not.toMatch(/\bsrc=|\bhref=/);
   });
@@ -34,7 +33,10 @@ describe("the car viewer page of the mobile apps", () => {
   it("allows exactly the script and the style that are in it", () => {
     const hash = (text: string) =>
       `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
-    const script = /<script>([\s\S]*)<\/script>/.exec(fresh)?.[1] ?? "";
+    const script = fresh.slice(
+      fresh.indexOf("<script>") + "<script>".length,
+      fresh.lastIndexOf("</script>"),
+    );
     const style = /<style>([\s\S]*?)<\/style>/.exec(fresh)?.[1] ?? "";
     expect(script.length).toBeGreaterThan(1000);
     expect(fresh.includes(`script-src ${hash(script)};`)).toBe(true);
