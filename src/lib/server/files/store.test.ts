@@ -21,8 +21,10 @@ import {
   isValidStorePath,
   openFile,
   pathFor,
+  putCheckedFile,
   putFile,
 } from "./store";
+import { sampleGlb } from "#lib/testing/fixtures/glb.ts";
 import {
   jpegMarkers,
   plainJpeg,
@@ -374,6 +376,65 @@ describe("putFile: atomicity", () => {
   it("uses restrictive permissions", async () => {
     const result = await putFile(root, pdf, { filename: "a.pdf" });
     expect((await stat(join(root, result.path))).mode & 0o077).toBe(0);
+  });
+});
+
+describe("putCheckedFile", () => {
+  it("stores the bytes as they are, by their sha256, and answers where and how big", async () => {
+    const bytes = sampleGlb();
+    const stored = await putCheckedFile(root, bytes);
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    expect(stored).toEqual({
+      sha256,
+      path: `${sha256.slice(0, 2)}/${sha256}`,
+      size: bytes.byteLength,
+    });
+    expect(new Uint8Array(await readFile(join(root, stored.path)))).toEqual(
+      bytes,
+    );
+    expect(await listAll(root)).toEqual([join(root, stored.path)]);
+  });
+
+  it("stores identical content once and refreshes its modification time", async () => {
+    const first = await putCheckedFile(root, sampleGlb());
+    const old = new Date(Date.now() - 3600_000);
+    await utimes(join(root, first.path), old, old);
+    const again = await putCheckedFile(root, sampleGlb());
+    expect(again).toEqual(first);
+    expect(await listAll(root)).toHaveLength(1);
+    expect(
+      Date.now() - (await stat(join(root, first.path))).mtimeMs,
+    ).toBeLessThan(60_000);
+  });
+
+  it("is swept like any stored file once nothing refers to it", async () => {
+    const stored = await putCheckedFile(root, sampleGlb());
+    const old = new Date(Date.now() - 3600_000);
+    await utimes(join(root, stored.path), old, old);
+    expect(await deleteIfUnreferenced(root, stored.sha256, () => true)).toBe(
+      false,
+    );
+    expect(await deleteIfUnreferenced(root, stored.sha256, () => false)).toBe(
+      true,
+    );
+    expect(await listAll(root)).toEqual([]);
+  });
+
+  it("refuses nothing but an empty file and one over the limit, and leaves nothing behind", async () => {
+    expect(await codeOf(putCheckedFile(root, new Uint8Array()))).toBe("empty");
+    expect(
+      await codeOf(
+        putCheckedFile(root, Buffer.alloc(1025, 1), { maxBytes: 1024 }),
+      ),
+    ).toBe("too_large");
+    expect(await listAll(root)).toEqual([]);
+  });
+
+  it("is no way around the allow-list of putFile: a model is still no upload", async () => {
+    expect(
+      await codeOf(putFile(root, sampleGlb(), { filename: "car.glb" })),
+    ).toBe("unsupported_type");
+    expect(await listAll(root)).toEqual([]);
   });
 });
 

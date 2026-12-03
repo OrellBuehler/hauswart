@@ -20,6 +20,8 @@ internal fun costEntry(
     paidByName: String? = "Anna",
     splitMode: String = "equal",
     shares: String = EQUAL_SHARES,
+    /** Left out when null, as an older server does. */
+    customSplitBy: String? = null,
     payee: String? = null,
     notes: String? = null,
     reviewNeeded: Boolean = false,
@@ -37,7 +39,9 @@ internal fun costEntry(
         "amountMinor":$amountMinor,"currency":"$currency","category":"$category","assetId":${assetId.json()},"assetName":${assetName.json()},
         "roomId":null,"roomName":null,"defectId":null,"defectNumber":null,"defectTitle":null,"serviceLogId":null,"serviceLogTitle":null,
         "payee":${payee.json()},"notes":${notes.json()},"paidByUserId":${paidBy.json()},"paidByName":${paidByName.json()},
-        "splitMode":"$splitMode","shares":$shares,"tags":$tags,"countsAsExpense":$countsAsExpense,"deductible":"$deductible",
+        "splitMode":"$splitMode",${customSplitBy?.let {
+        "\"customSplitBy\":\"$it\","
+    } ?: ""}"shares":$shares,"tags":$tags,"countsAsExpense":$countsAsExpense,"deductible":"$deductible",
         "source":"$source","providerUrl":null,"fuelLogId":${fuelLogId.json()},"reviewNeeded":$reviewNeeded,"reviewedAt":null,
         "reviewedByUserId":null,"receiptTaskId":null,"financeLinked":false,"recurrenceId":null,"commentCount":0,"createdBy":"u1",
         "createdAt":"2026-11-12T10:00:00.000Z","updatedAt":"2026-11-12T10:00:00.000Z"}"""

@@ -65,6 +65,16 @@ class TestApp(
     @Volatile
     private var replies = emptyMap<String, Pair<HttpStatusCode, String>>()
 
+    private class QueryReply(
+        val method: String,
+        val path: String,
+        val part: String,
+        val reply: Pair<HttpStatusCode, String>,
+    )
+
+    @Volatile
+    private var queryReplies = emptyList<QueryReply>()
+
     init {
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
@@ -80,18 +90,21 @@ class TestApp(
                         dispatcher = Dispatchers.Default.limitedParallelism(1)
                         addHandler { request ->
                             check(!offline) { "connection refused" }
-                            if (latencyMillis > 0) delay(latencyMillis)
                             val path = request.url.encodedPath
+                            val query = request.url.encodedQuery
                             recorded = recorded +
                                 Recorded(
                                     request.method.value,
                                     path,
-                                    request.url.encodedQuery,
+                                    query,
                                     request.body.toByteArray().decodeToString(),
                                 )
+                            // the server decides when the request arrives; the latency is the way back
                             val (status, body) =
-                                replies["${request.method.value} $path"]
+                                queryReplies.lastOrNull { it.method == request.method.value && it.path == path && it.part in query }?.reply
+                                    ?: replies["${request.method.value} $path"]
                                     ?: (HttpStatusCode.NotFound to """{"error":{"code":"not_found","message":"Not found"}}""")
+                            if (latencyMillis > 0) delay(latencyMillis)
                             respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
                         }
                     },
@@ -106,6 +119,17 @@ class TestApp(
         status: HttpStatusCode = HttpStatusCode.OK,
     ) {
         replies = replies + ("$method $path" to (status to body))
+    }
+
+    /** Like [on], but only for a request whose query string contains [queryPart] (`parentAssetId=c1`); it wins over [on]. */
+    fun onQuery(
+        method: String,
+        path: String,
+        queryPart: String,
+        body: String,
+        status: HttpStatusCode = HttpStatusCode.OK,
+    ) {
+        queryReplies = queryReplies + QueryReply(method, path, queryPart, status to body)
     }
 
     fun onError(

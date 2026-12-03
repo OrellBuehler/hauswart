@@ -41,8 +41,9 @@ fun AssetEditScreen(
     id: String?,
     kind: String?,
     roomId: String?,
+    parentId: String?,
 ) {
-    val store = rememberStore(key = id ?: "new-$kind-$roomId") { AssetEditStore(it, id, kind ?: "device", roomId) }
+    val store = rememberStore(key = id ?: "new-$kind-$roomId-$parentId") { AssetEditStore(it, id, kind ?: "device", roomId, parentId) }
     val state = store.collect()
     val initial = state.initial
     val loadError = state.loadError
@@ -52,7 +53,9 @@ fun AssetEditScreen(
     LaunchedEffect(state.savedId) {
         val saved = state.savedId
         if (saved != null) {
-            if (state.isNew) {
+            if (state.returnToVehicle) {
+                nav.popBackStack()
+            } else if (state.isNew) {
                 nav.navigate(Routes.asset(saved)) {
                     popUpTo(Routes.ASSET_NEW_ROUTE) { inclusive = true }
                 }
@@ -64,7 +67,14 @@ fun AssetEditScreen(
 
     val current = form
     AppScaffold(
-        title = tr(if (state.isNew) "inventory_create" else "common_edit"),
+        title =
+            tr(
+                when {
+                    !state.isNew -> "common_edit"
+                    parentId != null -> "garage_accessories_add"
+                    else -> "inventory_create"
+                },
+            ),
         onBack = { nav.popBackStack() },
         bottomBar = { if (current != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
     ) { padding ->
@@ -87,6 +97,13 @@ fun AssetEditScreen(
                         form =
                             current.copy(kind = it)
                     }, error = errors["kind"])
+                    if (state.isNew && parentId != null && state.parentName != null) {
+                        Text(
+                            tr("garage_accessories_create_description", "vehicle" to state.parentName!!),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     ChoiceField(tr("asset_room"), current.roomId, state.roomOptions.map { it.value to it.label }, {
                         form =
                             current.copy(roomId = it)
@@ -200,6 +217,35 @@ fun AssetEditScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                    if (!isVehicle && state.canChooseParent) {
+                        ChoiceField(
+                            tr("asset_parent"),
+                            current.parentAssetId,
+                            state.parentOptions.map { it.value to it.label },
+                            { form = current.copy(parentAssetId = it) },
+                            error = errors["parentAssetId"],
+                        )
+                        Text(
+                            tr("asset_parent_hint"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (!isVehicle && state.parentUnavailable) {
+                        Text(
+                            tr("m_asset_parent_unavailable"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (isVehicle) {
+                        state.parentName?.takeIf { !state.isNew }?.let {
+                            Text(
+                                tr("asset_parent_cleared_hint", "name" to it),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     Text(tr("asset_form_more"), style = MaterialTheme.typography.titleSmall)
                     if (!isVehicle || current.notes.isNotEmpty()) {

@@ -67,6 +67,78 @@ export const ODOMETER_REFUSAL_CODES = [
 export type OdometerRefusalCode = (typeof ODOMETER_REFUSAL_CODES)[number];
 
 /**
+ * The parts of a vehicle's 3D model the Garage moves apart: a part is the set of nodes of the model the household
+ * assigned to it (`PATCH /assets/{id}/vehicle/model`). A node belongs to one part at most.
+ */
+export const VEHICLE_MODEL_PARTS = [
+  "wheels",
+  "engine",
+  "energy",
+  "body",
+  "accessories",
+] as const;
+export type VehicleModelPart = (typeof VEHICLE_MODEL_PARTS)[number];
+
+/**
+ * Why a 3D model upload (`PUT /assets/{id}/vehicle/model`) was refused, in `error.details.code` (see
+ * `vehicleModelRefusalDetailsSchema`); the English text is no contract. One code per rule of the file check, in the
+ * order the check runs them:
+ * - `too_large`: more than 25 MiB (413, like an attachment)
+ * - `not_glb`: not a binary glTF (`.glb`) file: shorter than its header or the magic is not `glTF`
+ * - `unsupported_container_version`: the GLB container is not version 2
+ * - `length_mismatch`: the length the header declares is not the length of the file (cut off, or bytes after the end)
+ * - `chunk_out_of_bounds`: a chunk header is cut off or a chunk claims more bytes than the file has left
+ * - `first_chunk_not_json`: the first chunk is no JSON chunk (or there is none)
+ * - `unexpected_chunk`: anything after the JSON chunk but one BIN chunk: a second JSON chunk, an unknown chunk, a
+ *   second BIN chunk
+ * - `json_too_large`: the JSON chunk is over 4 MiB
+ * - `invalid_json`: the JSON chunk is no UTF-8 text, no JSON, or not an object
+ * - `unsupported_gltf_version`: `asset.version` is missing or does not start with `2.`
+ * - `external_data`: a buffer or an image names a `uri` (also a `data:` one) or the file has more than one buffer:
+ *   everything must live in the BIN chunk
+ * - `unsupported_extension`: the model needs a decoder the app cannot run (`details.extension`, see
+ *   `VEHICLE_MODEL_EXTENSIONS`)
+ * - `sparse_accessor`: an accessor is sparse (refused outright: a loader allocates what it declares)
+ * - `invalid_accessor`: a buffer view is not on buffer 0 or does not fit in the BIN chunk (also: there is none), or an
+ *   accessor has no buffer view, an unknown type, a count that is no whole number, bounds that are no finite numbers,
+ *   or elements that do not fit in their buffer view
+ * - `invalid_image`: an embedded image is not on a buffer view, is no PNG or JPEG (WebP is refused), or its header cannot be read
+ * - `image_too_large`: an embedded image is over 8192 pixels a side, or all of them together over 64 Mi pixels
+ */
+export const VEHICLE_MODEL_REFUSAL_CODES = [
+  "too_large",
+  "not_glb",
+  "unsupported_container_version",
+  "length_mismatch",
+  "chunk_out_of_bounds",
+  "first_chunk_not_json",
+  "unexpected_chunk",
+  "json_too_large",
+  "invalid_json",
+  "unsupported_gltf_version",
+  "external_data",
+  "unsupported_extension",
+  "sparse_accessor",
+  "invalid_accessor",
+  "invalid_image",
+  "image_too_large",
+] as const;
+export type VehicleModelRefusalCode =
+  (typeof VEHICLE_MODEL_REFUSAL_CODES)[number];
+
+/**
+ * The glTF extensions whose data cannot be read without a decoder that runs WebAssembly (or a worker made from a
+ * blob), which the app's Content-Security-Policy forbids. A model that needs one is refused with
+ * `unsupported_extension` and the name in `details.extension`.
+ */
+export const VEHICLE_MODEL_EXTENSIONS = [
+  "KHR_draco_mesh_compression",
+  "EXT_meshopt_compression",
+  "KHR_texture_basisu",
+] as const;
+export type VehicleModelExtension = (typeof VEHICLE_MODEL_EXTENSIONS)[number];
+
+/**
  * Which kind of 409 a cost endpoint answers, in `error.details.code`: the idempotency key stands for another entry,
  * payment or receipt; the finance suggestion named by `financeSuggestionId` (or being accepted or dismissed) is decided
  * already; the entry is tied to a finance item already; the receipt task is not waiting any more (its `details.status`
@@ -551,6 +623,13 @@ export type CostSplitMode = (typeof COST_SPLIT_MODES)[number];
 export const COST_BOOK_SPLIT_MODES = ["ownership", "equal", "none"] as const;
 export type CostBookSplitMode = (typeof COST_BOOK_SPLIT_MODES)[number];
 
+/**
+ * How the shares of a `custom` split were entered: in percent (`shares`, basis points) or as each person's exact amount
+ * (`shareAmounts`, minor units).
+ */
+export const COST_CUSTOM_SPLIT_BY = ["percent", "amount"] as const;
+export type CostCustomSplitBy = (typeof COST_CUSTOM_SPLIT_BY)[number];
+
 /** Swiss tax distinction: value-preserving (maintenance) costs are deductible, value-increasing (investment) ones are not. */
 export const COST_DEDUCTIBLE = [
   "unknown",
@@ -598,6 +677,195 @@ export type CostRecurrenceFrequency =
 /** Why the last attempt to book a recurring cost failed; null while it works. */
 export const COST_RECURRENCE_ERRORS = ["book_archived", "failed"] as const;
 export type CostRecurrenceError = (typeof COST_RECURRENCE_ERRORS)[number];
+
+/**
+ * Why `POST /costs/import` refused a file or a request, in `error.details.code` of a 400 `invalid_request` (413 for
+ * `too_large`, 415 for `unsupported_type`, 503 `internal` for `busy`). `invalid_rows`: booking was asked for while rows have
+ * errors and `skipInvalid` is off; `mapping_invalid` carries `details.field`, the path in the options that is wrong.
+ */
+export const COST_IMPORT_ERROR_CODES = [
+  "empty",
+  "too_large",
+  "unsupported_type",
+  "encrypted",
+  "unreadable",
+  "timeout",
+  "busy",
+  "too_many_rows",
+  "too_many_columns",
+  "no_header_row",
+  "unknown_sheet",
+  "mapping_invalid",
+  "invalid_rows",
+] as const;
+export type CostImportErrorCode = (typeof COST_IMPORT_ERROR_CODES)[number];
+
+/**
+ * What `too_large` (413) of `POST /costs/import` names in `details.limit`: `request` (the request body is larger than the file
+ * and the options may be together), `file` (the file is over 5 MiB), `entries` (zip entries), `unzipped` (a part or all parts
+ * of an xlsx read together), `sheets`, `cells`, `strings` (shared strings), `styles` (number or cell formats), `memory` (the
+ * parser process went past its memory budget or its answer was too large) and `costs` (more cost entries to book than one
+ * import takes in this household; with `details.max` and `details.entries`).
+ */
+export const COST_IMPORT_TOO_LARGE_LIMITS = [
+  "request",
+  "file",
+  "entries",
+  "unzipped",
+  "sheets",
+  "cells",
+  "strings",
+  "styles",
+  "memory",
+  "costs",
+] as const;
+export type CostImportTooLargeLimit =
+  (typeof COST_IMPORT_TOO_LARGE_LIMITS)[number];
+
+/**
+ * What a row of an imported sheet says about itself, in its `errors` (the row cannot be booked) or `warnings`.
+ * `amount_ambiguous`: the amount, or a value of a person's column (`field` `persons`), reads both ways (1.234 or 1,234);
+ * `mapping.decimalSeparator` settles it. `imported_partially`: some of the entries this row books were booked from this file
+ * before and others are missing, and the row cannot be completed as it was booked. `imported_differently` (a warning on a row
+ * that is `alreadyImported`): what was booked from this row before differs from what this run would book, or was booked as
+ * the other kind (a payment, an entry). `looks_like_total`: the row's title is a total word (`Total`, `Summe`, ...) but it has
+ * a date and an amount, so it is read as a row; leave it out if it sums up the rows above. `hidden_row`: the row is hidden
+ * in the workbook (by hand or by a filter) and read like any other (xlsx only; a legacy workbook does not say).
+ */
+export const COST_IMPORT_ROW_CODES = [
+  // errors
+  "missing_value",
+  "invalid_date",
+  "date_ambiguous",
+  "date_out_of_range",
+  "invalid_amount",
+  "zero_amount",
+  "amount_out_of_range",
+  "amount_ambiguous",
+  "invalid_currency",
+  "invalid_value",
+  "unknown_book",
+  "book_archived",
+  "unknown_person",
+  "non_member_value",
+  "invalid_share",
+  "no_share",
+  "shares_do_not_add_up",
+  "paid_does_not_add_up",
+  "payer_undetermined",
+  "payment_parties",
+  "too_many_tags",
+  "tag_invalid",
+  "tag_limit",
+  "imported_partially",
+  // warnings
+  "imported_differently",
+  "title_from_payee",
+  "title_truncated",
+  "payee_truncated",
+  "notes_truncated",
+  "amount_rounded",
+  "shares_as_weights",
+  "several_payers",
+  "looks_like_payment",
+  "payer_missing",
+  "split_not_reproduced",
+  "deductible_reset",
+  "unknown_asset",
+  "unknown_room",
+  "unknown_defect",
+  "partial_duplicate",
+  "looks_like_total",
+  "hidden_row",
+] as const;
+export type CostImportRowCode = (typeof COST_IMPORT_ROW_CODES)[number];
+
+/** The field of a row an error or warning is about. */
+export const COST_IMPORT_FIELDS = [
+  "date",
+  "title",
+  "amount",
+  "currency",
+  "category",
+  "payee",
+  "notes",
+  "payer",
+  "recipient",
+  "book",
+  "tags",
+  "kind",
+  "split",
+  "countsAsExpense",
+  "deductible",
+  "asset",
+  "room",
+  "defect",
+  "persons",
+] as const;
+export type CostImportField = (typeof COST_IMPORT_FIELDS)[number];
+
+/** What booking would do with a row: book cost entries, record a payment between two people, or nothing. */
+export const COST_IMPORT_ROW_ACTIONS = ["entry", "payment", "skip"] as const;
+export type CostImportRowAction = (typeof COST_IMPORT_ROW_ACTIONS)[number];
+
+/** Why a row books nothing. */
+export const COST_IMPORT_SKIP_REASONS = [
+  "empty",
+  "footer",
+  "override",
+  "invalid",
+  "duplicate",
+  "already_imported",
+  "payments_skipped",
+] as const;
+export type CostImportSkipReason = (typeof COST_IMPORT_SKIP_REASONS)[number];
+
+/** The shape a sheet was recognised as; `generic` when its headers matched none of the known exports. */
+export const COST_IMPORT_LAYOUTS = [
+  "hauswart_csv",
+  "splid",
+  "splitwise",
+  "tricount",
+  "generic",
+] as const;
+export type CostImportLayout = (typeof COST_IMPORT_LAYOUTS)[number];
+
+export const COST_IMPORT_FORMATS = ["xlsx", "xls", "csv"] as const;
+export type CostImportFormat = (typeof COST_IMPORT_FORMATS)[number];
+
+/**
+ * How the columns that belong to people are read: `none` (no such columns: the default split, or the split column),
+ * `share` (one column per person: that person's share), `paid_and_share` (two per person: what they paid and their share)
+ * or `net` (one per person: the change of their balance, paid minus share).
+ */
+export const COST_IMPORT_PERSON_MODES = [
+  "none",
+  "share",
+  "paid_and_share",
+  "net",
+] as const;
+export type CostImportPersonMode = (typeof COST_IMPORT_PERSON_MODES)[number];
+
+/** What a share column holds: an amount of money, a percentage, or a weight (2 bears twice what 1 bears). */
+export const COST_IMPORT_SHARE_UNITS = ["amount", "percent", "weight"] as const;
+export type CostImportShareUnit = (typeof COST_IMPORT_SHARE_UNITS)[number];
+
+export const COST_IMPORT_PERSON_ROLES = ["share", "paid", "net"] as const;
+export type CostImportPersonRole = (typeof COST_IMPORT_PERSON_ROLES)[number];
+
+/** What a column mostly holds, judged from its cells. */
+export const COST_IMPORT_COLUMN_KINDS = [
+  "empty",
+  "date",
+  "number",
+  "text",
+  "mixed",
+] as const;
+export type CostImportColumnKind = (typeof COST_IMPORT_COLUMN_KINDS)[number];
+
+/** Which part of a text date is the day: `dmy` 15.03.2024, `mdy` 03/15/2024, `ymd` 2024-03-15. */
+export const COST_IMPORT_DATE_ORDERS = ["dmy", "mdy", "ymd"] as const;
+export type CostImportDateOrder = (typeof COST_IMPORT_DATE_ORDERS)[number];
 
 /** `tasks.externalSource` of the tasks that follow a bill in a finance system. */
 export const FINANCE_BILL_TASK_SOURCE = "finance_bill";

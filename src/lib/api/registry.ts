@@ -1,5 +1,12 @@
 import { z } from "zod";
 import { API_PREFIX, MCP_PATH } from "./constants";
+import {
+  VEHICLE_MODEL_EXTENSIONS,
+  VEHICLE_MODEL_PARTS,
+  VEHICLE_MODEL_REFUSAL_CODES,
+  type CostImportErrorCode,
+  type CostImportTooLargeLimit,
+} from "./enums";
 import type { ErrorCode } from "./errors";
 import type { Scope } from "./scopes";
 import {
@@ -216,6 +223,13 @@ import {
   vehicleSchema,
 } from "./schemas/vehicles";
 import {
+  MAX_MODEL_REQUEST_BYTES,
+  VEHICLE_MODEL_CONTENT_TYPE,
+  patchVehicleModelRequestSchema,
+  putVehicleModelRequestSchema,
+  vehicleModelSchema,
+} from "./schemas/vehicle-models";
+import {
   addDefectEventRequestSchema,
   changeDefectStatusRequestSchema,
   createDefectRequestSchema,
@@ -315,6 +329,11 @@ import {
   recentCategoriesSchema,
   updateCostRequestSchema,
 } from "./schemas/costs";
+import {
+  COST_IMPORT_MAX_REQUEST_BYTES,
+  costImportRequestSchema,
+  costImportResultSchema,
+} from "./schemas/cost-import";
 import {
   costBookSchema,
   createCostBookRequestSchema,
@@ -469,6 +488,8 @@ export interface EndpointDef<
   /** The endpoint starts a cookie session; CSRF-checked even though the caller is anonymous. */
   setsSession?: boolean;
   maxBodyBytes?: number;
+  /** `error.details` of the 413 when the request body is larger than `maxBodyBytes`; none when left out. */
+  tooLargeDetails?: Readonly<Record<string, unknown>>;
 }
 
 export interface Endpoint<
@@ -499,6 +520,7 @@ export interface Endpoint<
   readonly errors: readonly ErrorCode[];
   readonly setsSession: boolean;
   readonly maxBodyBytes: number;
+  readonly tooLargeDetails?: Readonly<Record<string, unknown>>;
 }
 
 export type AnyEndpoint = Endpoint;
@@ -558,6 +580,7 @@ export function defineEndpoint<
     errors: def.errors ?? [],
     setsSession: def.setsSession ?? false,
     maxBodyBytes: def.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES,
+    ...(def.tooLargeDetails ? { tooLargeDetails: def.tooLargeDetails } : {}),
   };
 }
 
@@ -724,7 +747,7 @@ export const endpoints = {
     path: "/api/v1/auth/token",
     summary: "Exchange a username and password for a device token",
     description:
-      "Issues a `mobile` bearer token (scopes read, write, docs:write, costs:write; valid for 90 days). The token is shown once. Failed attempts share the login rate limit.",
+      "Issues a `mobile` bearer token (scopes read, write, docs:write, costs:write; valid for 90 days, and for 90 days again whenever it is used; `GET /auth/me` says when it ends). The token is shown once. Failed attempts share the login rate limit.",
     tags: ["auth"],
     auth: "public",
     scopes: [],
@@ -919,7 +942,7 @@ export const endpoints = {
     path: "/api/v1/assets",
     summary: "List assets (devices, plants, fixtures)",
     description:
-      "Filter by kind, room or a search text (name, manufacturer, model, category, species and, for a vehicle, its plate: case, spaces, dots and dashes do not matter, so `zh 000.000` finds `ZH 000000`). Archived assets are left out unless includeArchived=true.",
+      "Filter by kind, room, the vehicle an asset belongs to (`parentAssetId`: its accessories) or a search text (name, manufacturer, model, category, species and, for a vehicle, its plate: case, spaces, dots and dashes do not matter, so `zh 000.000` finds `ZH 000000`). Archived assets are left out unless includeArchived=true.",
     tags: ["assets"],
     auth: "both",
     scopes: ["read"],
@@ -933,7 +956,7 @@ export const endpoints = {
     path: "/api/v1/assets",
     summary: "Create an asset",
     description:
-      "Gets a random qrSlug for QR deep links. The slug is derived from the name unless given.",
+      "Gets a random qrSlug for QR deep links. The slug is derived from the name unless given. `parentAssetId` links the asset to the vehicle it belongs to (a roof box, a child seat): the vehicle must exist and be of kind `vehicle`, and a vehicle itself has no parent; otherwise 400 with a field error on `parentAssetId`.",
     tags: ["assets"],
     auth: "both",
     scopes: ["write"],
@@ -975,7 +998,7 @@ export const endpoints = {
     path: "/api/v1/assets/{id}",
     summary: "Update or archive an asset",
     description:
-      "Set archived to true to archive, false to restore. A vehicle that holds saved details, odometer readings or tire sets cannot change its kind: 400 with a field error on `kind` until they are removed (details saved with nothing in them do not count).",
+      "Set archived to true to archive, false to restore. A vehicle that holds saved details, odometer readings, tire sets or accessories cannot change its kind: 400 with a field error on `kind` until they are removed or unlinked (details saved with nothing in them do not count). `parentAssetId` links the asset to the vehicle it belongs to, or unlinks it with null: the vehicle must exist and be of kind `vehicle`, an asset is not its own parent and a vehicle has none (also not by making a linked asset a vehicle without unlinking it, which is a field error on `kind`); otherwise 400 with a field error on `parentAssetId`. An archived vehicle is a valid parent.",
     tags: ["assets"],
     auth: "both",
     scopes: ["write"],
@@ -991,7 +1014,7 @@ export const endpoints = {
     path: "/api/v1/assets/{id}",
     summary: "Delete an asset",
     description:
-      "Tasks of the asset stay and lose the link. Archive instead to keep it.",
+      "Tasks of the asset stay and lose the link; so do the accessories of a vehicle, which stay as ordinary assets. Archive instead to keep it.",
     tags: ["assets"],
     auth: "both",
     scopes: ["write"],
@@ -1869,6 +1892,85 @@ export const endpoints = {
     errors: ["not_found"],
   }),
 
+  vehicleModelPut: defineEndpoint({
+    id: "vehicleModelPut",
+    method: "PUT",
+    path: "/api/v1/assets/{id}/vehicle/model",
+    summary: "Store or replace the 3D model of a vehicle",
+    description: `multipart/form-data with one \`file\`: a binary glTF 2 (\`.glb\`) of at most 25 MiB, which the Garage shows. The file is checked and refused with a 400 \`invalid_request\` on \`file\` whose \`details\` carry \`code\` (${VEHICLE_MODEL_REFUSAL_CODES.map((code) => `\`${code}\``).join(", ")}), \`field\` (\`file\`) and, for \`unsupported_extension\`, \`extension\` (${VEHICLE_MODEL_EXTENSIONS.map((name) => `\`${name}\``).join(", ")}) besides the English field error; \`too_large\` (more than 25 MiB) is a 413, as is a body over the request limit (that one without \`details\`). The model must be self-contained (buffers and images live in the file: no \`uri\`, \`data:\` ones included) and needs no decoder, because the app's content security policy forbids WebAssembly: Draco, Basis Universal and meshopt compression are refused. A new file keeps the part map when every node name in it is a node of the new file, else the map starts empty; the file it replaces is released. Answers the model, \`nodes\` included. ${VEHICLE_ONLY_WRITE}`,
+    tags: ["vehicles", "assets"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    body: putVehicleModelRequestSchema,
+    bodyType: "multipart",
+    maxBodyBytes: MAX_MODEL_REQUEST_BYTES,
+    response: vehicleModelSchema,
+    errors: ["not_found"],
+  }),
+
+  vehicleModelGet: defineEndpoint({
+    id: "vehicleModelGet",
+    method: "GET",
+    path: "/api/v1/assets/{id}/vehicle/model",
+    summary: "The 3D model of a vehicle",
+    description: `The file's name and size, the names of its nodes (in file order, each once, at most 5000, none longer than 200 characters) and the part map: which nodes belong to wheels, engine, energy, body and accessories (every part is there, an empty list for a part with none). \`fileUrl\` is the file itself. 404 \`not_found\` when the vehicle has no model. ${VEHICLE_ONLY_READ}`,
+    tags: ["vehicles", "assets"],
+    auth: "both",
+    scopes: ["read"],
+    params: idParamsSchema,
+    response: vehicleModelSchema,
+    errors: ["not_found"],
+  }),
+
+  vehicleModelFile: defineEndpoint({
+    id: "vehicleModelFile",
+    method: "GET",
+    path: "/api/v1/assets/{id}/vehicle/model/file",
+    summary: "The 3D model file of a vehicle",
+    description: `The stored binary glTF as \`model/gltf-binary\`, sent with \`nosniff\`, a restrictive CSP, \`Cross-Origin-Resource-Policy: same-origin\`, \`Content-Disposition: attachment\` (a browser cannot show it, so an address opened in a tab saves it; \`fetch()\` reads it all the same) and an ETag (the sha256; \`If-None-Match\` answers 304). \`Cache-Control: private, no-cache\`: the file of a vehicle can be replaced, so it is asked about every time (a 304 costs no body). 404 \`not_found\` when the vehicle has no model. ${VEHICLE_ONLY_READ}`,
+    tags: ["vehicles", "assets"],
+    auth: "both",
+    scopes: ["read"],
+    params: idParamsSchema,
+    response: binaryResponseSchema,
+    responseType: "binary",
+    contentTypes: [VEHICLE_MODEL_CONTENT_TYPE],
+    errors: ["not_found"],
+  }),
+
+  vehicleModelPatch: defineEndpoint({
+    id: "vehicleModelPatch",
+    method: "PATCH",
+    path: "/api/v1/assets/{id}/vehicle/model",
+    summary: "Assign the nodes of the 3D model to the parts of the vehicle",
+    description: `Replaces the part map: \`parts\` has the keys ${VEHICLE_MODEL_PARTS.map((part) => `\`${part}\``).join(", ")}, each a list of node names; a key left out is empty. A node belongs to one part at most (a name twice, in one part or two, is a 400 on \`parts\`) and every name must be one of \`nodes\` of the stored model (400 on \`parts\`, naming how many are not). 404 \`not_found\` when the vehicle has no model. ${VEHICLE_ONLY_WRITE}`,
+    tags: ["vehicles", "assets"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    body: patchVehicleModelRequestSchema,
+    // Up to 5000 names of up to 200 characters, each as long as UTF-8 makes a character (4 bytes at most).
+    maxBodyBytes: 4 * 1024 * 1024,
+    response: vehicleModelSchema,
+    errors: ["not_found"],
+  }),
+
+  vehicleModelDelete: defineEndpoint({
+    id: "vehicleModelDelete",
+    method: "DELETE",
+    path: "/api/v1/assets/{id}/vehicle/model",
+    summary: "Delete the 3D model of a vehicle",
+    description: `Removes the model and its part map and, when nothing else uses the stored file, the file (a file stored less than a minute ago is kept until the next cleanup). 404 \`not_found\` when the vehicle has no model. ${VEHICLE_ONLY_WRITE}`,
+    tags: ["vehicles", "assets"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["not_found"],
+  }),
+
   fuelLogsList: defineEndpoint({
     id: "fuelLogsList",
     method: "GET",
@@ -2119,7 +2221,7 @@ export const endpoints = {
     path: "/api/v1/costs",
     summary: "Book a cost",
     description:
-      "`bookId` defaults to the default book (`isDefault` in `GET /cost-books`; an archived book is a 400 on `bookId`), `currency` to the household's, `date` to today. `splitMode` defaults to the book's default split: `ownership` divides by the people's current ownership shares, `equal` equally among everybody or, with `participantIds`, among those household members only (each listed once), `custom` by `shares` (basis points, sum 10000), `none` does not split; `participantIds` with any other split and `shares` with any other than `custom` are a 400. The shares are frozen with the entry; the parts add up to the amount exactly (largest remainder, ties to the earlier user id). `countsAsExpense` defaults to false for a mortgage repayment (equity), else true. `deductible` other than `unknown` needs a tax relevant book (400 on `deductible` otherwise). `tagIds` label the entry with tags (`/cost-tags`; 400 on `tagIds` for one that does not exist). A finance provider's transaction is booked by accepting its suggestion; `financeSuggestionId` instead ties an entry you book by hand to one of your own pending cost suggestions from the finance app (`GET /finance/matches` finds them): in the same transaction the suggestion is accepted and the entry remembers the transaction, so it is never booked twice and its back-link is written (404 for a suggestion that is not yours, 400 on the field when it is not a cost or its amount or currency differs from the entry's, 409 when it is decided already). Without `financeSuggestionId`, when exactly one of the payer's pending cost suggestions looks like the new entry (same amount and currency, at most 3 days apart, similar text) it becomes a `link` suggestion to this entry in the same transaction (a recurring booking does the same); nothing is accepted by itself, and several fitting suggestions change nothing. `receiptTaskId` books the entry for a task of the receipt queue (`/ai-tasks`): in the same transaction the entry is flagged `reviewNeeded` and recorded on the task (`bookedSoFar` of `GET /ai-tasks/{id}`, `receiptTaskId` on the entry), so an interrupted client or another one sees what is booked already; an unknown task is a 400 on the field, a task that is done or dismissed a 409 `conflict` (`details.status`). A repeated `idempotencyKey` (8 to 128 characters; unique per person who books, whatever credential they use) returns the first entry with status 200 and books nothing; the same key for a different entry (amount, currency, category, title or receipt task, or book, date or payer when the retry names them) is a 409 `conflict`; once the entry is deleted its key is free again. Send one per attempt to save, and keep it for a retry that got no answer. A 409 `conflict` carries `details.code` so a client does not have to guess: `idempotency_key_reused` (the key stands for another entry), `suggestion_decided` (the suggestion named by `financeSuggestionId` was accepted or dismissed already, or its transaction is booked) or `receipt_task_closed` (the receipt task is not waiting any more; `details.status`). A refused request books nothing and spends no key.",
+      "`bookId` defaults to the default book (`isDefault` in `GET /cost-books`; an archived book is a 400 on `bookId`), `currency` to the household's, `date` to today. `splitMode` defaults to the book's default split: `ownership` divides by the people's current ownership shares, `equal` equally among everybody or, with `participantIds`, among those household members only (each listed once), `custom` by exactly one of `shares` (percent as basis points, sum 10000) or `shareAmounts` (each person's exact part: household members, each once, positive minor units adding up to the absolute amount, also for a refund; a person who bears nothing is left out), `none` does not split; `participantIds` with any other split, and `shares` or `shareAmounts` with any other than `custom`, are a 400 on the field, both together a 400 on `shareAmounts`, `custom` with neither a 400 on `shares`. The shares are frozen with the entry; the parts (`shares[].amountMinor`) add up to the amount exactly (the amounts entered, else largest remainder, ties to the earlier user id), and `customSplitBy` says how a custom split was entered (`percent` or `amount`). `countsAsExpense` defaults to false for a mortgage repayment (equity), else true. `deductible` other than `unknown` needs a tax relevant book (400 on `deductible` otherwise). `tagIds` label the entry with tags (`/cost-tags`; 400 on `tagIds` for one that does not exist). A finance provider's transaction is booked by accepting its suggestion; `financeSuggestionId` instead ties an entry you book by hand to one of your own pending cost suggestions from the finance app (`GET /finance/matches` finds them): in the same transaction the suggestion is accepted and the entry remembers the transaction, so it is never booked twice and its back-link is written (404 for a suggestion that is not yours, 400 on the field when it is not a cost or its amount or currency differs from the entry's, 409 when it is decided already). Without `financeSuggestionId`, when exactly one of the payer's pending cost suggestions looks like the new entry (same amount and currency, at most 3 days apart, similar text) it becomes a `link` suggestion to this entry in the same transaction (a recurring booking does the same); nothing is accepted by itself, and several fitting suggestions change nothing. `receiptTaskId` books the entry for a task of the receipt queue (`/ai-tasks`): in the same transaction the entry is flagged `reviewNeeded` and recorded on the task (`bookedSoFar` of `GET /ai-tasks/{id}`, `receiptTaskId` on the entry), so an interrupted client or another one sees what is booked already; an unknown task is a 400 on the field, a task that is done or dismissed a 409 `conflict` (`details.status`). A repeated `idempotencyKey` (8 to 128 characters; unique per person who books, whatever credential they use) returns the first entry with status 200 and books nothing; the same key for a different entry (amount, currency, category, title or receipt task; book, date or payer when the retry names them; the split as far as the retry names it: the mode, the same basis points per person for `shares` on an entry split in percent, the same amounts per person for `shareAmounts` on one split as amounts, the same people for `participantIds`) is a 409 `conflict`; once the entry is deleted its key is free again. Send one per attempt to save, and keep it for a retry that got no answer. A 409 `conflict` carries `details.code` so a client does not have to guess: `idempotency_key_reused` (the key stands for another entry), `suggestion_decided` (the suggestion named by `financeSuggestionId` was accepted or dismissed already, or its transaction is booked) or `receipt_task_closed` (the receipt task is not waiting any more; `details.status`). A refused request books nothing and spends no key.",
     tags: ["costs"],
     auth: "both",
     scopes: ["costs:write"],
@@ -2173,6 +2275,30 @@ export const endpoints = {
     response: moveCostsToBookResultSchema,
   }),
 
+  costsImport: defineEndpoint({
+    id: "costsImport",
+    method: "POST",
+    path: "/api/v1/costs/import",
+    summary: "Import cost entries from a spreadsheet",
+    description:
+      "multipart/form-data with `file` (an Excel workbook, .xlsx or legacy .xls, or a CSV file; at most 5 MiB; judged by its bytes, never its name) and optionally `options`, JSON text (`CostImportOptions`). Stateless: nothing is stored, the client sends the same file again to book. With `dryRun` (the default) nothing is written and the answer is a preview: the workbook's `sheets` and the one read (`sheet`, by name; else the first visible one with values), the recognised `layout` (`hauswart_csv` = the CSV export of `GET /costs/export.csv`, `splid`, `splitwise`, `tricount`, `generic`), the `headerRow` (found in the first 20 rows, or `options.headerRow`, the row number as the spreadsheet shows it; 0 = none), the `columns` (index, letter, header, three sample values, kind), the `mapping` used (the proposal, with every part the request gives taking its place: send it back changed to remap), the `defaults` applied, the data rows of `options.preview` (`offset`, `limit` up to 500, 100 by default) and every row with an error, a warning or the duplicate flag in `issues` (at most 500), each with what it would book (`entries` as `POST /costs` would get them, one per payer when several paid; or a `payment` between two people as `POST /settlements` would get it) and `errors`/`warnings` (`field`, `code`, an English `message`, the cell text in `value`), plus `counts` (data rows: `rows = entryRows + payments + skipped = valid + invalid`; empty rows and total lines apart) and `totals` per currency over the whole sheet, how text dates and amounts were read (`dates`, `amounts`: whether `mapping.dateOrder` or `mapping.decimalSeparator` is needed), the texts that matched nothing (`unmatched`: categories, books, people; `categoryMap`, `bookMap`, `personMap` map them), the map entries that resolved texts of the sheet (`mapped`, with their row counts and what they stand for) and the tags booking would create (`newTags`). Per-person columns (`mapping.persons`): `share` (one column per person: amount, percent or weight), `paid_and_share` (what each paid and their share), `net` (each person's balance change); a column of somebody who is not a member must be empty or zero. Parts that add up to the amount to the minor unit are booked as they are, parts off by at most one minor unit per person or with more decimals than the currency are divided by largest remainder (`shares_as_weights`); parts equal to the equal split are booked as `equal` (with `participantIds` when not everybody shares), others as `custom` with `shareAmounts`. Several payers book one entry per payer (`several_payers`). Payments between two people (a type column saying so, the category `Payment`/`Zahlung`, or a payment word as the title of a row where one person paid what one other bears) are recorded as payments, or left out with `payments: skip`; a row that only looks like one is booked as an entry with the warning `looks_like_payment` (`rowOverrides` decides single rows). With `dryRun: false` the rows to book are booked in one transaction, all or nothing; while rows have errors that is refused with 400 `invalid_request` `details.code` `invalid_rows` unless `skipInvalid`. Rows that look like an entry that exists (same book, date, amount, currency and title; for a payment the same people too) are `duplicate` and left out unless `includeDuplicates`. Every entry and payment gets an idempotency key made of the file's SHA-256, the sheet and the row: a row of the same file booked before by the same person under any of its keys (as entries or as a payment, with whatever mapping) is `alreadyImported` and books nothing again, with the warning `imported_differently` when this run would book it otherwise; only a row of several payers some of whose entries were deleted since books the missing ones, while the rest is as this run books it (else the row error `imported_partially`). Entries are booked with `source` `manual`. Refusals are 400 `invalid_request` with `details.code` (`COST_IMPORT_ERROR_CODES`): `empty`, `too_large` (413; `details.limit` (`COST_IMPORT_TOO_LARGE_LIMITS`) `request` (the request body is over its limit), `file`, `entries` (zip entries), `unzipped`, `sheets`, `cells`, `strings`, `styles`, `memory` (the parser process went past its memory budget) or `costs` (more entries to book than the household's cap, 15000 up to six members and 100000 / members beyond; `details.max`, `details.entries`)), `unsupported_type` (415: HTML, XML, PDF, xlsb, ods, ... are not read), `encrypted`, `unreadable`, `timeout` (reading took more than 5 s), `too_many_rows` (more than 5000 data rows; never cut), `too_many_columns` (a value beyond column 64), `no_header_row` (`details.rows`: the first 20 rows as text, to pick one); these three carry `details.sheets` and `details.sheet` as in the answer, to pick another sheet; `unknown_sheet` (`details.sheets`), `mapping_invalid` (`details.field`), `invalid_rows`; `busy` is a 503 `internal` (also for a second import of the same person while the first is read). Each file is read in a parser process of its own under the kernel's limits, killed after 5 s or at its memory budget. At most 20 imports per person and minute (429). When booked, `booked` names the entries, payments and tags written and the `years` they fall in; `counts.skippedBy` counts the skipped data rows by reason; total lines left out are listed in `issues` too. Rows hidden in the workbook and dated rows titled with a total word are read, with the warnings `hidden_row` and `looks_like_total`.",
+    tags: ["costs"],
+    auth: "both",
+    scopes: ["costs:write"],
+    body: costImportRequestSchema,
+    bodyType: "multipart",
+    maxBodyBytes: COST_IMPORT_MAX_REQUEST_BYTES,
+    tooLargeDetails: {
+      code: "too_large",
+      limit: "request",
+    } satisfies {
+      code: CostImportErrorCode;
+      limit: CostImportTooLargeLimit;
+    },
+    response: costImportResultSchema,
+    errors: ["rate_limited"],
+  }),
+
   costsExport: defineEndpoint({
     id: "costsExport",
     method: "GET",
@@ -2209,7 +2335,7 @@ export const endpoints = {
     path: "/api/v1/costs/{id}",
     summary: "Change a cost entry",
     description:
-      "Setting `splitMode` to `ownership` or `equal` splits again by the people's current shares (`equal` among everybody); `shares` need `custom`; `participantIds` need an `equal` split (the entry's, or the one set in the same request) and split again among those members. Changing only the amount keeps the frozen shares. `tagIds` replaces the entry's tags (an empty list removes them all). `financeSuggestionId` ties the entry to one of your own pending cost suggestions from the finance app as when booking (checked against the amount and currency the entry has after the change; 409 for an entry that is tied to a finance item already, unless it is that very suggestion, which changes nothing). `bookId` moves the entry to another book that is not archived (an entry may stay in an archived book); moving it to a book that is not tax relevant resets its `deductible` to `unknown` unless the request sets it, and `deductible` other than `unknown` (and other than the entry's own) is a 400 there. An entry booked from a finance provider keeps its source; its back-link in the provider is refreshed. An entry a fuel log entry booked (`fuelLogId` is set) keeps its amount, currency, date and device as that entry has them: asking for other values is a 409 `conflict` with `details.fuelLogId` (the first three change with `PATCH /fuel-logs/{id}`, the device is the vehicle and stays); sending the current values is fine, and category, title, notes, payee, payer, split, deductibility, room, defect and service log entry stay editable here. A 409 about the finance link carries `details.code`: `entry_tied` (the entry is tied to a finance item already) or `suggestion_decided` (the suggestion named by `financeSuggestionId` is decided already); the fuel log lock has `details.fuelLogId` instead.",
+      "Setting `splitMode` to `ownership` or `equal` splits again by the people's current shares (`equal` among everybody); `shares` (basis points) and `shareAmounts` (each person's exact part, positive minor units adding up to the absolute amount the entry has after the change, also for a refund) need `custom` (the entry's, or the one set in the same request), never both (400 on `shareAmounts`), and `custom` set on an entry with another split needs one of them (400 on `shares`); `participantIds` need an `equal` split (the entry's, or the one set in the same request) and split again among those members. `shareAmounts` replace the split; `shares`, `participantIds` or another mode replace it and leave no exact amounts (`customSplitBy` reads `percent` then), even `shares` that repeat the `shareBps` the entry answers with. Changing only the amount keeps the frozen shares: an entry split as amounts whose amount changes in size without new `shareAmounts` drops its exact amounts and keeps the proportions (its basis points), so it stays `custom` and reads `customSplitBy: percent`; the same amount again, or with the other sign, keeps them, and so does a change of `currency` alone (the amounts are minor units like `amountMinor`; a currency change with another `amountMinor` drops them). `tagIds` replaces the entry's tags (an empty list removes them all). `financeSuggestionId` ties the entry to one of your own pending cost suggestions from the finance app as when booking (checked against the amount and currency the entry has after the change; 409 for an entry that is tied to a finance item already, unless it is that very suggestion, which changes nothing). `bookId` moves the entry to another book that is not archived (an entry may stay in an archived book); moving it to a book that is not tax relevant resets its `deductible` to `unknown` unless the request sets it, and `deductible` other than `unknown` (and other than the entry's own) is a 400 there. An entry booked from a finance provider keeps its source; its back-link in the provider is refreshed. An entry a fuel log entry booked (`fuelLogId` is set) keeps its amount, currency, date and device as that entry has them: asking for other values is a 409 `conflict` with `details.fuelLogId` (the first three change with `PATCH /fuel-logs/{id}`, the device is the vehicle and stays); sending the current values is fine, and category, title, notes, payee, payer, split, deductibility, room, defect and service log entry stay editable here. A 409 about the finance link carries `details.code`: `entry_tied` (the entry is tied to a finance item already) or `suggestion_decided` (the suggestion named by `financeSuggestionId` is decided already); the fuel log lock has `details.fuelLogId` instead.",
     tags: ["costs"],
     auth: "both",
     scopes: ["costs:write"],

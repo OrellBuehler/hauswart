@@ -12,8 +12,8 @@ import ch.orellbuehler.hauswart.feature.dashboard.TONE_OK
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OVERDUE
 import ch.orellbuehler.hauswart.i18n.tr
 
-/** Kinds that belong in the inventory; plants have their own screen. */
-val INVENTORY_KINDS: List<String> = listOf("device", "fixture", "vehicle", "other")
+/** Kinds that belong in the inventory; plants have their own screen and vehicles live in the Garage. */
+val INVENTORY_KINDS: List<String> = listOf("device", "fixture", "other")
 
 val ASSET_KINDS: List<String> = AssetsCreateRequest.KIND_VALUES
 
@@ -142,6 +142,7 @@ fun assetRow(
         subtitle =
             listOfNotNull(
                 if (showRoom) asset.roomName else null,
+                asset.parentAssetName,
                 asset.vehicle?.plate,
                 asset.manufacturer,
                 asset.model,
@@ -207,7 +208,7 @@ fun filterAssets(
 fun shownDate(state: TaskState): String? =
     if (state.dueKind == "estimated" && state.estimate != null) state.estimate.date else state.dueDate ?: state.estimate?.date
 
-private fun shownDateIsEstimate(state: TaskState): Boolean =
+internal fun shownDateIsEstimate(state: TaskState): Boolean =
     shownDate(state) != null && (state.dueKind == "estimated" || state.dueDate == null)
 
 /** Tasks the household has to act on: overdue, due or open. */

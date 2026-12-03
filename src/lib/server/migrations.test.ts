@@ -423,18 +423,19 @@ describe("migrations", () => {
       })),
     );
 
-    // The frozen shares, the fuel log links, the comments and the document links are all still there.
+    // The frozen shares, the fuel log links, the comments and the document links are all still there; the exact
+    // amounts 0031 added are unset, so the shares split by their basis points as before.
     expect(
       rows(
         db,
-        "select entry_id, user_id, share_bps from cost_entry_shares order by entry_id, user_id",
+        "select entry_id, user_id, share_bps, share_minor from cost_entry_shares order by entry_id, user_id",
       ),
     ).toEqual([
-      { entry_id: "k1", user_id: "u1", share_bps: 7000 },
-      { entry_id: "k1", user_id: "u2", share_bps: 3000 },
-      { entry_id: "k2", user_id: "u1", share_bps: 3333 },
-      { entry_id: "k2", user_id: "u2", share_bps: 3334 },
-      { entry_id: "k2", user_id: "u3", share_bps: 3333 },
+      { entry_id: "k1", user_id: "u1", share_bps: 7000, share_minor: null },
+      { entry_id: "k1", user_id: "u2", share_bps: 3000, share_minor: null },
+      { entry_id: "k2", user_id: "u1", share_bps: 3333, share_minor: null },
+      { entry_id: "k2", user_id: "u2", share_bps: 3334, share_minor: null },
+      { entry_id: "k2", user_id: "u3", share_bps: 3333, share_minor: null },
     ]);
     expect(
       rows(db, "select id, cost_entry_id from fuel_logs order by id"),
@@ -1055,6 +1056,209 @@ describe("migrations", () => {
     pay("s6", null, "key-aaaaaaaa");
     pay("s7", null, "key-aaaaaaaa");
     expect(() => pay("s8", "u1", "key-aaaaaaaa")).toThrow(/UNIQUE/);
+    expect(rows(db, "pragma foreign_key_check")).toEqual([]);
+  });
+
+  it("link an asset to the vehicle it belongs to without rebuilding the assets table: rows, search triggers and indexes stay, deleting the vehicle unlinks", () => {
+    const db = databaseAt("0031_cost_share_amounts");
+    db.$client.exec(`
+      insert into assets (id, kind, name, slug, qr_slug, room_id) values ('a1', 'device', 'Dachbox', 'dachbox', 'eeeeeeeeee', null);
+      insert into assets (id, kind, name, slug, qr_slug) values ('v1', 'vehicle', 'Auto', 'auto', 'ffffffffff');
+      insert into vehicle_details (asset_id, plate) values ('v1', 'ZH 000000');
+      insert into comments (id, entity_type, entity_id, body_md) values ('c1', 'asset', 'a1', 'Notiz');
+    `);
+    const triggersOfAssets = () =>
+      rows(
+        db,
+        "select name, sql from sqlite_master where type = 'trigger' and tbl_name = 'assets' order by name",
+      );
+    const before = triggersOfAssets();
+    expect(before.map((t) => t.name)).toEqual([
+      "comments_cleanup_asset",
+      "document_links_cleanup_asset",
+      "search_assets_ad",
+      "search_assets_ai",
+      "search_assets_au",
+    ]);
+    const find = (q: string) =>
+      rows(
+        db,
+        "select ref from search_fts where search_fts match ? and kind = 'asset' order by ref",
+        q,
+      ).map((r) => r.ref);
+
+    migrateDatabase(db);
+
+    // Nothing was rebuilt: the same triggers (the cleanup of comments and document links, the search index of 0006 and 0016) are there, word for word, and the rows are as they were.
+    expect(triggersOfAssets()).toEqual(before);
+    expect(
+      rows(db, "select name from sqlite_master where name like '__new_%'"),
+    ).toEqual([]);
+    expect(
+      rows(db, "select id, name, parent_asset_id from assets order by id"),
+    ).toEqual([
+      { id: "a1", name: "Dachbox", parent_asset_id: null },
+      { id: "v1", name: "Auto", parent_asset_id: null },
+    ]);
+    expect(rows(db, "select id from comments where entity_id = 'a1'")).toEqual([
+      { id: "c1" },
+    ]);
+    expect(
+      rows(
+        db,
+        "select name from sqlite_master where type = 'index' and tbl_name = 'assets' order by name",
+      ).map((r) => r.name),
+    ).toEqual(
+      expect.arrayContaining([
+        "assets_external_idx",
+        "assets_kind_idx",
+        "assets_parent_asset_id_idx",
+        "assets_room_id_idx",
+      ]),
+    );
+    expect(find('"dachbox"*')).toEqual(["a1"]);
+    expect(find('"zh000000"*')).toEqual(["v1"]);
+
+    // The search triggers still work after the column was added, and linking an asset leaves the index alone.
+    db.$client.exec("update assets set parent_asset_id = 'v1' where id = 'a1'");
+    expect(find('"dachbox"*')).toEqual(["a1"]);
+    db.$client.exec("update assets set name = 'Skibox' where id = 'a1'");
+    expect(find('"dachbox"*')).toEqual([]);
+    expect(find('"skibox"*')).toEqual(["a1"]);
+    db.$client.exec(
+      "insert into assets (id, kind, name, slug, qr_slug, parent_asset_id) values ('a2', 'device', 'Kindersitz', 'kindersitz', 'gggggggggg', 'v1')",
+    );
+    expect(find('"kindersitz"*')).toEqual(["a2"]);
+
+    // The link is a foreign key to an asset; deleting the vehicle lets its accessories go instead of failing or taking them along.
+    expect(() =>
+      db.$client.exec(
+        "update assets set parent_asset_id = 'missing' where id = 'a1'",
+      ),
+    ).toThrow(/FOREIGN KEY/);
+    expect(() =>
+      db.$client.exec(
+        "insert into assets (id, kind, name, slug, qr_slug, parent_asset_id) values ('a3', 'device', 'x', 'x', 'hhhhhhhhhh', 'missing')",
+      ),
+    ).toThrow(/FOREIGN KEY/);
+    expect(
+      rows(
+        db,
+        "select id from assets where parent_asset_id = 'v1' order by id",
+      ),
+    ).toEqual([{ id: "a1" }, { id: "a2" }]);
+    db.$client.exec("delete from assets where id = 'v1'");
+    expect(
+      rows(db, "select id, parent_asset_id from assets order by id"),
+    ).toEqual([
+      { id: "a1", parent_asset_id: null },
+      { id: "a2", parent_asset_id: null },
+    ]);
+    expect(find('"zh000000"*')).toEqual([]);
+    expect(find('"skibox"*')).toEqual(["a1"]);
+    db.$client.exec("delete from assets where id = 'a1'");
+    expect(rows(db, "select id from comments")).toEqual([]);
+    expect(find('"skibox"*')).toEqual([]);
+    expect(rows(db, "pragma foreign_key_check")).toEqual([]);
+  });
+
+  it("add the 3D model of a vehicle: one per vehicle, empty lists by default, gone with the vehicle, and nothing else is rebuilt", () => {
+    const db = databaseAt("0032_asset_parent");
+    db.$client.exec(`
+      insert into assets (id, kind, name, slug, qr_slug) values ('v1', 'vehicle', 'Auto', 'auto', 'iiiiiiiiii');
+      insert into assets (id, kind, name, slug, qr_slug) values ('v2', 'vehicle', 'Zweitwagen', 'zweitwagen', 'jjjjjjjjjj');
+      insert into vehicle_details (asset_id, plate) values ('v1', 'ZH 000000');
+    `);
+    const triggersOfAssets = () =>
+      rows(
+        db,
+        "select name, sql from sqlite_master where type = 'trigger' and tbl_name = 'assets' order by name",
+      );
+    const before = triggersOfAssets();
+    expect(
+      rows(db, "select name from sqlite_master where name = 'vehicle_models'"),
+    ).toEqual([]);
+
+    migrateDatabase(db);
+
+    expect(triggersOfAssets()).toEqual(before);
+    expect(
+      rows(db, "select name from sqlite_master where name like '__new_%'"),
+    ).toEqual([]);
+    expect(rows(db, "select id, name from assets order by id")).toEqual([
+      { id: "v1", name: "Auto" },
+      { id: "v2", name: "Zweitwagen" },
+    ]);
+    expect(rows(db, "select asset_id, plate from vehicle_details")).toEqual([
+      { asset_id: "v1", plate: "ZH 000000" },
+    ]);
+    expect(
+      rows(
+        db,
+        "select name, type, \"notnull\", pk from pragma_table_info('vehicle_models') order by cid",
+      ),
+    ).toEqual([
+      { name: "asset_id", type: "TEXT", notnull: 1, pk: 1 },
+      { name: "sha256", type: "TEXT", notnull: 1, pk: 0 },
+      { name: "path", type: "TEXT", notnull: 1, pk: 0 },
+      { name: "size", type: "INTEGER", notnull: 1, pk: 0 },
+      { name: "filename", type: "TEXT", notnull: 1, pk: 0 },
+      { name: "nodes", type: "TEXT", notnull: 1, pk: 0 },
+      { name: "part_map", type: "TEXT", notnull: 1, pk: 0 },
+      { name: "created_at", type: "INTEGER", notnull: 1, pk: 0 },
+      { name: "updated_at", type: "INTEGER", notnull: 1, pk: 0 },
+    ]);
+    expect(
+      rows(
+        db,
+        "select name from sqlite_master where type = 'index' and tbl_name = 'vehicle_models' and name not like 'sqlite_%'",
+      ),
+    ).toEqual([{ name: "vehicle_models_sha256_idx" }]);
+
+    // The node list and the part map start empty, the times are the database's.
+    const sha = "a".repeat(64);
+    db.$client.exec(
+      `insert into vehicle_models (asset_id, sha256, path, size, filename) values ('v1', '${sha}', 'aa/${sha}', 1234, 'Auto.glb')`,
+    );
+    expect(
+      rows(
+        db,
+        "select nodes, part_map, created_at > 0 as dated, updated_at > 0 as touched from vehicle_models",
+      ),
+    ).toEqual([{ nodes: "[]", part_map: "{}", dated: 1, touched: 1 }]);
+
+    // One model per vehicle; it needs a vehicle row that exists; the same file can serve two vehicles.
+    expect(() =>
+      db.$client.exec(
+        `insert into vehicle_models (asset_id, sha256, path, size, filename) values ('v1', '${sha}', 'aa/${sha}', 1, 'x.glb')`,
+      ),
+    ).toThrow(/UNIQUE|PRIMARY KEY/);
+    expect(() =>
+      db.$client.exec(
+        `insert into vehicle_models (asset_id, sha256, path, size, filename) values ('missing', '${sha}', 'aa/${sha}', 1, 'x.glb')`,
+      ),
+    ).toThrow(/FOREIGN KEY/);
+    expect(() =>
+      db.$client.exec(
+        "insert into vehicle_models (asset_id, sha256, path, size) values ('v2', 'b', 'b', 1)",
+      ),
+    ).toThrow(/NOT NULL/);
+    db.$client.exec(
+      `insert into vehicle_models (asset_id, sha256, path, size, filename) values ('v2', '${sha}', 'aa/${sha}', 1234, 'Auto.glb')`,
+    );
+    expect(
+      rows(
+        db,
+        "select asset_id from vehicle_models where sha256 = ? order by asset_id",
+        sha,
+      ),
+    ).toEqual([{ asset_id: "v1" }, { asset_id: "v2" }]);
+
+    // Deleting a vehicle takes its model, and only its model.
+    db.$client.exec("delete from assets where id = 'v1'");
+    expect(rows(db, "select asset_id from vehicle_models")).toEqual([
+      { asset_id: "v2" },
+    ]);
     expect(rows(db, "pragma foreign_key_check")).toEqual([]);
   });
 

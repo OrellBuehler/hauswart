@@ -26,11 +26,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
+import ch.orellbuehler.hauswart.android.ui.components.MoneyField
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
+import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.components.toneColor
 import ch.orellbuehler.hauswart.feature.costs.BookOption
 import ch.orellbuehler.hauswart.feature.costs.CostBadge
@@ -38,6 +41,7 @@ import ch.orellbuehler.hauswart.feature.costs.CostOption
 import ch.orellbuehler.hauswart.feature.costs.CostRowView
 import ch.orellbuehler.hauswart.feature.costs.MatchesView
 import ch.orellbuehler.hauswart.feature.costs.TagView
+import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitView
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OK
 import ch.orellbuehler.hauswart.i18n.tr
 
@@ -135,6 +139,54 @@ fun MultiChips(
             )
         }
         extra?.invoke()
+    }
+}
+
+@Composable
+fun CustomSplitEditor(
+    split: CustomSplitView,
+    error: String?,
+    onSplitBy: (String) -> Unit,
+    onValue: (String, String) -> Unit,
+    onSpread: () -> Unit,
+    onRest: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(tr("cost_shares_by"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SingleChips(split.options, split.splitBy, onSplitBy)
+        split.warning?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        split.fields.forEach { field ->
+            if (split.byAmount) {
+                MoneyField(
+                    label = field.label,
+                    value = field.value,
+                    onChange = { onValue(field.userId, it) },
+                    currency = split.currency,
+                )
+            } else {
+                TextField(
+                    label = field.label,
+                    value = field.value,
+                    onChange = { onValue(field.userId, it) },
+                    keyboardType = KeyboardType.Decimal,
+                )
+            }
+            field.restLabel?.let { label ->
+                TextButton(onClick = { onRest(field.userId) }) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        if (split.canSpread) {
+            TextButton(onClick = onSpread) { Text(split.spreadLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
+        split.status?.let {
+            val scheme = MaterialTheme.colorScheme
+            Text(it, style = MaterialTheme.typography.bodySmall, color = if (split.ok) scheme.onSurfaceVariant else scheme.error)
+        }
+        split.note?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        error?.let { InlineError(it) }
     }
 }
 

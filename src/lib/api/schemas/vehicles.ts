@@ -13,6 +13,7 @@ import {
   paginated,
   paginationQuerySchema,
 } from "./common";
+import { vehicleModelSummarySchema } from "./vehicle-models";
 
 export const odometerUnitSchema = z.enum(ODOMETER_UNITS);
 export const vehicleFuelTypeSchema = z.enum(VEHICLE_FUEL_TYPES);
@@ -84,6 +85,11 @@ export const vehicleSchema = z
     costBookId: z.string().nullable(),
     /** The newest odometer reading; null before the first. */
     odometer: odometerSummarySchema.nullable(),
+    /**
+     * The 3D model of the vehicle (`GET /assets/{id}/vehicle/model` has the rest); null when it has none. Servers from
+     * before the models leave this out; read that as null.
+     */
+    model: vehicleModelSummarySchema.nullable().optional(),
     /** Null while the details were never saved (the other fields then hold the defaults). */
     updatedAt: isoTimestampSchema.nullable(),
   })

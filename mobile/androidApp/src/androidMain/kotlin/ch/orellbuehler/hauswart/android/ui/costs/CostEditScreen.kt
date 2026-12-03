@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
@@ -172,24 +170,15 @@ fun CostEditScreen(
                             }
                             errors["participantIds"]?.let { InlineError(it) }
                         }
-                        if (view.showShares) {
-                            state.people.forEach { person ->
-                                TextField(
-                                    label = tr("cost_shares_person", "name" to person.name),
-                                    value = current.shares[person.id].orEmpty(),
-                                    onChange = { form = store.withShare(current, person.id, it) },
-                                    keyboardType = KeyboardType.Decimal,
-                                )
-                            }
-                            TextButton(
-                                onClick = { form = store.equalizeShares(current) },
-                            ) { Text(tr("cost_shares_equalize"), maxLines = 1) }
-                            view.sharesStatus?.let {
-                                val scheme = MaterialTheme.colorScheme
-                                val color = if (view.sharesOk) scheme.onSurfaceVariant else scheme.error
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = color)
-                            }
-                            errors["shares"]?.let { InlineError(it) }
+                        view.customSplit?.let { split ->
+                            CustomSplitEditor(
+                                split = split,
+                                error = state.splitError,
+                                onSplitBy = { form = store.withSplitBy(current, it) },
+                                onValue = { userId, text -> form = store.withShare(current, userId, text) },
+                                onSpread = { form = store.equalizeShares(current) },
+                                onRest = { form = store.takeRest(current, it) },
+                            )
                         }
                         view.preview.forEach { line ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

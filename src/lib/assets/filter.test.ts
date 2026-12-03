@@ -12,6 +12,8 @@ function asset(over: Partial<Asset> & { name: string }): Asset {
     qrSlug: "aaaaaaaaaa",
     roomId: null,
     roomName: null,
+    parentAssetId: null,
+    parentAssetName: null,
     category: null,
     manufacturer: null,
     model: null,

@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { createCostRequestSchema } from "../../src/lib/api/schemas/costs";
+import { createCost } from "../../src/lib/server/costs/costs";
+import { ctxAt } from "../../src/lib/testing/domain";
 import { ToolError } from "./errors";
 import { createVehicle, useMcp } from "./test-harness";
 import { rate, toMinor } from "./tools/costs";
@@ -37,6 +40,32 @@ describe("cost tools", () => {
       "617.25 CHF",
     ]);
     expect(anna.id).toBeTruthy();
+  });
+
+  it("lists the exact parts of a split entered as amounts", async () => {
+    const { ok, anna, ben } = await mcp.connect({ scopes: ["read"] });
+    createCost(
+      ctxAt(mcp.db.db),
+      createCostRequestSchema.parse({
+        title: "Holiday flat",
+        amountMinor: 100000,
+        category: "travel",
+        paidByUserId: anna.id,
+        splitMode: "custom",
+        shareAmounts: [
+          { userId: anna.id, amountMinor: 33333 },
+          { userId: ben.id, amountMinor: 66667 },
+        ],
+      }),
+      anna.id,
+    );
+    const [row] = (await ok("list_costs", {})).costs;
+    expect(row.split).toBe("custom");
+    // The basis points alone would make it 333.30 and 666.70.
+    expect([...row.shares].sort()).toEqual([
+      "Anna: 333.33 CHF",
+      "Ben: 666.67 CHF",
+    ]);
   });
 
   it("books a refund, an unshared cost and a payment by somebody else", async () => {

@@ -5,7 +5,7 @@ const SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const FIRST_RUN_DELAY_MS = 5 * 60 * 1000;
 
 /**
- * Deletes stored files no attachment references (see `sweepOrphanFiles`) five minutes after
+ * Deletes stored files no attachment and no vehicle model references (see `sweepOrphanFiles`) five minutes after
  * startup and then daily. Returns a stop function.
  */
 export function startFileSweeper(

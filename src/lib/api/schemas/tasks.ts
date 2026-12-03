@@ -144,7 +144,7 @@ export const taskSchema = z
     /** Open notes on the task's asset ("brakes squeak"), to mention at this appointment; 0 without an asset. See `/assets/{id}/notes`. */
     openNoteCount: z.number().int(),
     /** How many steps say how to do the task (see `PUT /tasks/{id}/steps`); 0 when it has none. The steps themselves come with `GET /tasks/{id}`. */
-    stepCount: z.number().int(),
+    stepCount: z.number().int().optional(),
     /** The earliest planned appointment of this task (see `/appointments`); null when there is none. */
     nextAppointment: nextAppointmentSchema.nullable(),
     createdAt: isoTimestampSchema,
@@ -203,9 +203,9 @@ export const taskDetailSchema = taskSchema
     preparations: z.array(preparationSchema),
     recentCompletions: z.array(completionSchema),
     /** The steps in order, each with its pictures (see `PUT /tasks/{id}/steps`). */
-    steps: z.array(taskStepSchema),
+    steps: z.array(taskStepSchema).optional(),
     /** Where the steps come from; null when no source is given (or the file it named is gone and nothing else was said). */
-    stepsSource: stepsSourceSchema.nullable(),
+    stepsSource: stepsSourceSchema.nullable().optional(),
   })
   .meta({ id: "TaskDetail" });
 export type TaskDetail = z.infer<typeof taskDetailSchema>;

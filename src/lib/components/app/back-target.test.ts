@@ -28,8 +28,22 @@ describe("the back arrow in the header", () => {
     ["/insurance/4/edit", "/insurance/4"],
     ["/insurance/new", "/insurance"],
     ["/appointments/4", "/appointments"],
+    ["/garage/4", "/garage"],
   ])("leads from %s to its parent %s", (from, to) => {
     expect(backTarget(from)).toBe(to);
+  });
+
+  it("sends the form of a new accessory to its car's accessories", () => {
+    expect(backTarget("/assets/new", "?vehicle=car%201")).toBe(
+      "/garage/car%201?part=accessories",
+    );
+    expect(backTarget("/assets/abc", "?vehicle=car-1")).toBe("/inventory");
+  });
+
+  it("sends the form of a new vehicle to the Garage", () => {
+    expect(backTarget("/assets/new", "?kind=vehicle")).toBe("/garage");
+    expect(backTarget("/assets/new", "?kind=device")).toBe("/inventory");
+    expect(backTarget("/assets/abc", "?kind=vehicle")).toBe("/inventory");
   });
 
   it.each([
@@ -46,6 +60,7 @@ describe("the back arrow in the header", () => {
     "/",
     "/tasks",
     "/inventory",
+    "/garage",
     "/docs",
     "/search",
     "/notifications",
@@ -100,6 +115,7 @@ describe("the back arrow in the header", () => {
       "/parts/3",
       "/contacts/3",
       "/appointments/4",
+      "/garage/4",
     ]) {
       expect(exists(path), `${path} is a page`).toBe(true);
       expect(exists(backTarget(path)!), `${path} -> ${backTarget(path)}`).toBe(

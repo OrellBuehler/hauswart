@@ -45,7 +45,7 @@ class HauswartApi internal constructor(
     val warranties: WarrantiesApi = WarrantiesApi(http)
 }
 
-/** Left out (multipart): attachmentsUpload, aiTasksCreate. */
+/** Left out (multipart): vehicleModelPut, costsImport, attachmentsUpload, aiTasksCreate. */
 internal val generatedSerializersModule: SerializersModule =
     SerializersModule {
         polymorphicDefaultDeserializer(DefectTimelineItem::class) { DefectTimelineItem.Unknown.serializer() }

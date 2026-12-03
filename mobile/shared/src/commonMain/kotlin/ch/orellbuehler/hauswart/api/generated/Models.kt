@@ -151,6 +151,8 @@ data class Asset(
     val qrSlug: String,
     val roomId: String?,
     val roomName: String?,
+    val parentAssetId: String? = null,
+    val parentAssetName: String? = null,
     val category: String?,
     val manufacturer: String?,
     val model: String?,
@@ -245,7 +247,7 @@ data class Task(
     val createdBy: String?,
     val commentCount: Long,
     val openNoteCount: Long,
-    val stepCount: Long,
+    val stepCount: Long? = null,
     val nextAppointment: NextAppointment?,
     /** date-time */
     val createdAt: String,
@@ -585,7 +587,7 @@ data class TaskDetail(
     val createdBy: String?,
     val commentCount: Long,
     val openNoteCount: Long,
-    val stepCount: Long,
+    val stepCount: Long? = null,
     val nextAppointment: NextAppointment?,
     /** date-time */
     val createdAt: String,
@@ -594,8 +596,8 @@ data class TaskDetail(
     val state: TaskState?,
     val preparations: List<Preparation>,
     val recentCompletions: List<Completion>,
-    val steps: List<TaskStep>,
-    val stepsSource: StepsSource?,
+    val steps: List<TaskStep>? = null,
+    val stepsSource: StepsSource? = null,
 ) {
     companion object {
         val CATEGORY_VALUES: List<String> = listOf("cleaning", "maintenance", "filter", "plant", "waste", "inspection", "payment", "order", "warranty", "defect", "other")
@@ -842,7 +844,7 @@ data class DashboardTask(
     val estimate: DashboardTaskEstimate?,
     val progress: TaskStateProgress?,
     val openNoteCount: Long,
-    val stepCount: Long,
+    val stepCount: Long? = null,
     val odometerAssetId: String?,
     val nextAppointment: NextAppointment?,
 ) {
@@ -1280,6 +1282,7 @@ data class Vehicle(
     val notes: String?,
     val costBookId: String?,
     val odometer: OdometerSummary?,
+    val model: VehicleModelSummary? = null,
     /** date-time */
     val updatedAt: String?,
 ) {
@@ -1288,6 +1291,14 @@ data class Vehicle(
         val ODOMETER_UNIT_VALUES: List<String> = listOf("km", "mi")
     }
 }
+
+@Serializable
+data class VehicleModelSummary(
+    val filename: String,
+    val size: Long,
+    /** date-time */
+    val updatedAt: String,
+)
 
 @Serializable
 data class VehicleStatsDistanceByMonthItem(
@@ -1404,6 +1415,29 @@ data class TireSet(
         val ODOMETER_UNIT_VALUES: List<String> = listOf("km", "mi")
     }
 }
+
+@Serializable
+data class VehicleModel(
+    val filename: String,
+    val size: Long,
+    val sha256: String,
+    val nodes: List<String>,
+    val parts: VehicleModelParts,
+    val fileUrl: String,
+    /** date-time */
+    val createdAt: String,
+    /** date-time */
+    val updatedAt: String,
+)
+
+@Serializable
+data class VehicleModelParts(
+    val wheels: List<String>,
+    val engine: List<String>,
+    val energy: List<String>,
+    val body: List<String>,
+    val accessories: List<String>,
+)
 
 @Serializable
 data class FuelLog(
@@ -1551,6 +1585,8 @@ data class CostEntry(
     val paidByName: String?,
     /** ownership | equal | custom | none */
     val splitMode: String,
+    /** percent | amount */
+    val customSplitBy: String? = null,
     val shares: List<CostShare>,
     val tags: List<CostTagRef>,
     val countsAsExpense: Boolean,
@@ -1577,6 +1613,7 @@ data class CostEntry(
     companion object {
         val CATEGORY_VALUES: List<String> = listOf("repair", "utilities", "renewal_fund", "purchase", "mortgage_interest", "mortgage_principal", "insurance", "renovation", "maintenance", "fuel", "taxes_fees", "groceries", "household", "dining", "leisure", "travel", "health", "gifts", "transport", "subscriptions", "other")
         val SPLIT_MODE_VALUES: List<String> = listOf("ownership", "equal", "custom", "none")
+        val CUSTOM_SPLIT_BY_VALUES: List<String> = listOf("percent", "amount")
         val DEDUCTIBLE_VALUES: List<String> = listOf("unknown", "maintenance", "investment", "no")
         val SOURCE_VALUES: List<String> = listOf("manual", "finance_transaction", "finance_bill", "recurring")
     }

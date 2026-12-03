@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnySQLiteColumn,
   check,
   index,
   integer,
@@ -78,6 +79,7 @@ import {
   USER_ROLES,
   VEHICLE_FUEL_TYPES,
   WARRANTY_SOURCES,
+  type VehicleModelPart,
 } from "#lib/api/enums.ts";
 import type { Scope } from "#lib/api/scopes.ts";
 import type { Minor } from "#lib/money.ts";
@@ -220,6 +222,15 @@ export const assets = sqliteTable(
     roomId: text("room_id").references(() => rooms.id, {
       onDelete: "set null",
     }),
+    /**
+     * The vehicle this asset belongs to (a roof box, a child seat): an ordinary asset that is linked to
+     * a vehicle. The service checks that the parent is a vehicle and that a vehicle has none; deleting
+     * the vehicle leaves the asset standing, unlinked.
+     */
+    parentAssetId: text("parent_asset_id").references(
+      (): AnySQLiteColumn => assets.id,
+      { onDelete: "set null" },
+    ),
     category: text("category"),
     manufacturer: text("manufacturer"),
     model: text("model"),
@@ -250,6 +261,7 @@ export const assets = sqliteTable(
   (t) => [
     index("assets_room_id_idx").on(t.roomId),
     index("assets_kind_idx").on(t.kind),
+    index("assets_parent_asset_id_idx").on(t.parentAssetId),
     uniqueIndex("assets_external_idx").on(t.externalSource, t.externalRef),
   ],
 );
@@ -279,6 +291,37 @@ export const vehicleDetails = sqliteTable("vehicle_details", {
   }),
   ...timestamps,
 });
+
+/**
+ * The 3D model of a vehicle (at most one, replaced by the next upload): the binary glTF the household uploaded, stored
+ * once by sha256 in the files directory like an attachment's file (and kept alive by this row, see `isShaReferenced`),
+ * the names of its nodes (read from the file when it was uploaded, so a request need not open it) and which nodes
+ * belong to which part (`VEHICLE_MODEL_PARTS`), by node name.
+ */
+export const vehicleModels = sqliteTable(
+  "vehicle_models",
+  {
+    assetId: text("asset_id")
+      .primaryKey()
+      .references(() => assets.id, { onDelete: "cascade" }),
+    sha256: text("sha256").notNull(),
+    /** `ab/<sha256>` relative to the files root. */
+    path: text("path").notNull(),
+    size: integer("size").notNull(),
+    /** The cleaned name of the uploaded file. */
+    filename: text("filename").notNull(),
+    nodes: text("nodes", { mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
+    partMap: text("part_map", { mode: "json" })
+      .$type<Partial<Record<VehicleModelPart, string[]>>>()
+      .notNull()
+      .default(sql`'{}'`),
+    ...timestamps,
+  },
+  (t) => [index("vehicle_models_sha256_idx").on(t.sha256)],
+);
 
 /**
  * Odometer readings of a vehicle, never pruned. The latest one is mirrored as the signal
@@ -2018,7 +2061,12 @@ export const costRecurrences = sqliteTable(
   ],
 );
 
-/** Each person's share of an entry in basis points (sum 10000), frozen when the entry is split, so later ownership changes never rewrite history. */
+/**
+ * Each person's share of an entry in basis points (sum 10000), frozen when the entry is split, so later ownership changes
+ * never rewrite history. A custom split entered as amounts also keeps each person's exact part in `share_minor` (a
+ * magnitude in minor units of the entry's currency, the rows adding up to the absolute amount); it is null for every other
+ * split and is cleared when the amount changes.
+ */
 export const costEntryShares = sqliteTable(
   "cost_entry_shares",
   {
@@ -2029,6 +2077,7 @@ export const costEntryShares = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     shareBps: integer("share_bps").notNull(),
+    shareMinor: integer("share_minor").$type<Minor>(),
   },
   (t) => [
     primaryKey({ columns: [t.entryId, t.userId] }),

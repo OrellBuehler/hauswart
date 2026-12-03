@@ -23,18 +23,13 @@ struct InventoryScreen: View {
                         } label: {
                             Label(tr("inventory_create"), systemImage: "cpu")
                         }
-                        Button {
-                            creating = AssetCreation(kind: "vehicle", roomId: nil)
-                        } label: {
-                            Label(tr("vehicle_create"), systemImage: "car")
-                        }
                     } label: {
                         Label(tr("inventory_create"), systemImage: "plus")
                     }
                 }
             }
             .sheet(item: $creating) { creation in
-                AssetEditScreen(id: nil, kind: creation.kind, roomId: creation.roomId)
+                AssetEditScreen(id: nil, kind: creation.kind, roomId: creation.roomId, parentId: creation.parentId)
             }
     }
 

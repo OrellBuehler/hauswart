@@ -24,13 +24,17 @@ internal fun assetJson(
     plate: String? = null,
     manufacturer: String? = null,
     species: String? = null,
+    parentId: String? = null,
+    parentName: String? = null,
+    odometer: Double? = null,
+    purchaseDate: String? = null,
 ): String =
     """{"id":"$id","kind":"$kind","name":"$name","slug":"$id","qrSlug":"qr$id","roomId":${roomId.json()},"roomName":${roomName.json()},
-        "category":null,"manufacturer":${manufacturer.json()},"model":null,"serialNumber":null,"purchaseDate":null,"installedDate":null,
+        "parentAssetId":${parentId.json()},"parentAssetName":${parentName.json()},"category":null,"manufacturer":${manufacturer.json()},"model":null,"serialNumber":null,"purchaseDate":${purchaseDate.json()},"installedDate":null,
         "warrantyUntil":${warrantyUntil.json()},"warrantyExtendedUntil":${extended.json()},"warrantySource":"manual","showOnEmergency":false,
         "notes":null,"species":${species.json()},"light":null,"waterNotes":null,"photoAttachmentId":null,"photoUrl":null,
         "externalSource":null,"externalRef":null,"archivedAt":${if (archived) "\"2026-02-01T00:00:00.000Z\"" else "null"},"commentCount":0,
-        "vehicle":${if (plate == null) "null" else """{"plate":"$plate","odometer":null}"""},
+        "vehicle":${if (plate == null) "null" else """{"plate":"$plate","odometer":${if (odometer == null) "null" else """{"value":$odometer,"date":"2026-10-01","unit":"km"}"""}}"""},
         "createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}"""
 
 internal fun roomJson(

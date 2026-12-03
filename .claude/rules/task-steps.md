@@ -27,7 +27,7 @@ assistant to read an attached file (a manual, a page at a time).
 
 ## Steps of a task
 
-- **The table** (`task_steps`, migration `0031`; `tasks/steps.ts`, `tasks/step-counts.ts`): `taskId` (cascade), `position` (0-based; not
+- **The table** (`task_steps`, migration `0034`; `tasks/steps.ts`, `tasks/step-counts.ts`): `taskId` (cascade), `position` (0-based; not
   unique, a reorder rewrites rows one at a time), `title` (one line, at most 200 characters, no line break), `body` (plain text, at most
   2000, default empty), the usual timestamps; index on `(task_id, position)`. Domain data shared by the household, no per-user scoping.
   `tasks.steps_source` (JSON `{label, url, attachmentId, page}`, all nullable) says where the steps come from. The attachment inside it has
@@ -42,7 +42,8 @@ assistant to read an attached file (a manual, a page at a time).
 - **Read**: `GET /tasks/{id}` carries `steps` (`{id, position, title, body, images: Attachment[]}`) and `stepsSource`
   (`{label, url, attachmentId, page, attachment: {id, filename, mime, url} | null} | null`). Every task DTO carries `stepCount` (a
   correlated subquery, like `openNoteCount`): list rows, the detail, the answers of complete/skip/snooze, the dashboard's tasks (and so the
-  `nextTasks` of the vehicle statistics). `GET /tasks?hasSteps=true|false` filters on it.
+  `nextTasks` of the vehicle statistics). `stepCount`, and `steps` and `stepsSource` on the detail, are always sent but optional in
+  the schema, so a mobile app can still read an older server. `GET /tasks?hasSteps=true|false` filters on it.
 - **Write**: `PUT /tasks/{id}/steps` (scope `write`) `{steps: [{id?, title, body?}], source?}` replaces the list in one transaction (at most 30
   steps). A step with the id of one of this task's steps keeps its id, pictures and `createdAt` and takes the new title, body and place
   (a step that did not change is not written, so its `updatedAt` stays); a step without an id is new; a step the list leaves out is

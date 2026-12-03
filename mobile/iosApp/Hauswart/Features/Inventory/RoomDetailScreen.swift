@@ -43,7 +43,7 @@ struct RoomDetailScreen: View {
                 RoomEditScreen(id: id)
             }
             .sheet(item: $creating) { creation in
-                AssetEditScreen(id: nil, kind: creation.kind, roomId: creation.roomId)
+                AssetEditScreen(id: nil, kind: creation.kind, roomId: creation.roomId, parentId: creation.parentId)
             }
             .confirmDelete(
                 tr("rooms_delete_title"),

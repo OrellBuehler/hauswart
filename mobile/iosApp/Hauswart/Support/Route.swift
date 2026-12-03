@@ -11,6 +11,7 @@ enum Route: Hashable {
     // Sections of "More"
     case appointments
     case inventory
+    case garage
     case rooms
     case plants
     case docs
@@ -29,6 +30,8 @@ enum Route: Hashable {
     case task(String)
     case appointment(String)
     case asset(String)
+    /// An asset with the part of its car that `/assets/<id>?part=` names; any other asset ignores the part.
+    case assetPart(String, String)
     case room(String)
     case doc(String)
     case defect(String)
@@ -36,6 +39,12 @@ enum Route: Hashable {
     case contact(String)
     case cost(String)
     case insurancePolicy(String)
+
+    // Garage: one car (the id is the asset id) and its screens; tires and fuel log are the vehicle screens
+    case car(String)
+    case carService(String)
+    case carPapers(String)
+    case carAccessories(String)
 
     // Tasks: a new task, optionally for an asset
     case taskNew(String?)
@@ -105,7 +114,13 @@ func destination(for route: Route) -> AnyView {
 
     // Inventory, rooms, plants, warranties
     case .inventory: return AnyView(InventoryScreen())
-    case let .asset(id): return AnyView(AssetDetailScreen(id: id))
+    case let .asset(id): return AnyView(AssetDetailScreen(id: id, part: nil))
+    case let .assetPart(id, part): return AnyView(AssetDetailScreen(id: id, part: part))
+    case .garage: return AnyView(GarageScreen())
+    case let .car(id): return AnyView(CarScreen(id: id))
+    case let .carService(id): return AnyView(CarServiceScreen(id: id))
+    case let .carPapers(id): return AnyView(CarPapersScreen(id: id))
+    case let .carAccessories(id): return AnyView(AccessoriesScreen(carId: id))
     case .rooms: return AnyView(RoomsScreen())
     case let .room(id): return AnyView(RoomDetailScreen(id: id))
     case .plants: return AnyView(PlantsScreen())
@@ -157,12 +172,23 @@ func destination(for route: Route) -> AnyView {
     }
 }
 
-/// A navigation stack whose pushed screens are `Route`s.
+/// A navigation stack whose pushed screens are `Route`s. `initial` are screens that are already
+/// pushed when the stack appears.
 struct RouteStack<Root: View>: View {
-    @ViewBuilder let root: () -> Root
+    private let root: () -> Root
+    @State private var path: NavigationPath
+
+    init(initial: [Route] = [], @ViewBuilder root: @escaping () -> Root) {
+        self.root = root
+        var path = NavigationPath()
+        for route in initial {
+            path.append(route)
+        }
+        _path = State(initialValue: path)
+    }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             root()
                 .navigationDestination(for: Route.self) { route in
                     destination(for: route)

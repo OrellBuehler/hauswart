@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Unarchive
@@ -37,11 +39,14 @@ import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
+import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
+import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
+import ch.orellbuehler.hauswart.android.ui.garage.partRoute
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.inventory.AssetDetailStore
@@ -51,6 +56,7 @@ import ch.orellbuehler.hauswart.i18n.tr
 fun AssetDetailScreen(
     nav: NavController,
     id: String,
+    part: String? = null,
 ) {
     val store = rememberStore(key = id) { AssetDetailStore(it, id) }
     val state = store.collect()
@@ -59,6 +65,12 @@ fun AssetDetailScreen(
     val snackbar = remember { SnackbarHostState() }
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val isVehicle = asset?.isVehicle == true
+    LaunchedEffect(isVehicle) {
+        if (isVehicle) {
+            nav.navigate(partRoute(part, id)) { popUpTo(Routes.ASSET_ROUTE) { inclusive = true } }
+        }
+    }
     LaunchedEffect(state.deleted) { if (state.deleted) nav.popBackStack() }
     NoticeEffect(state.notice.takeUnless { state.deleted }, snackbar, store::dismissNotice)
     ErrorEffect(state.actionError, snackbar, store::dismissActionError)
@@ -67,7 +79,7 @@ fun AssetDetailScreen(
         onBack = { nav.popBackStack() },
         snackbarHostState = snackbar,
         actions = {
-            if (asset != null) {
+            if (asset != null && !isVehicle) {
                 IconButton(onClick = { nav.openAssetEdit(id) }) { Icon(Icons.Outlined.Edit, contentDescription = tr("common_edit")) }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = tr("asset_actions")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -99,7 +111,7 @@ fun AssetDetailScreen(
         },
     ) { padding ->
         when {
-            asset != null ->
+            asset != null && !isVehicle ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     Column(
                         Modifier.verticalScroll(rememberScrollState()).padding(ScreenPadding),
@@ -124,7 +136,16 @@ fun AssetDetailScreen(
                                 }
                             }
                         }
-                        AssetVehicleSection(id)
+                        if (asset.parentId != null && asset.parentName != null) {
+                            SectionCard {
+                                ListRow(
+                                    title = tr("asset_accessory_of", "name" to asset.parentName!!),
+                                    leading = { RowIcon(Icons.Outlined.DirectionsCar) },
+                                    trailing = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null) },
+                                    onClick = { nav.navigate(Routes.carAccessories(asset.parentId!!)) },
+                                )
+                            }
+                        }
                         SectionCard(title = tr("asset_facts_title")) {
                             asset.warranty?.let { w ->
                                 Column(
@@ -160,7 +181,7 @@ fun AssetDetailScreen(
                         AssetExtras(id)
                     }
                 }
-            error != null -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
+            error != null && asset == null -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
             else -> LoadingBox(Modifier.padding(padding))
         }
     }

@@ -44,6 +44,7 @@ describe("vehicle details", () => {
       notes: null,
       costBookId: null,
       odometer: null,
+      model: null,
       updatedAt: null,
     });
     expect(test.db.select().from(vehicleDetails).all()).toEqual([]);
@@ -410,6 +411,68 @@ describe("the kind of a vehicle", () => {
     const [message] = fieldErrors(err, "kind");
     expect(message).toMatch(/details/);
     expect(message).toMatch(/odometer readings/);
+  });
+
+  const accessory = (parentAssetId: string, name = "Dachbox") =>
+    createAsset(ctx(), createAssetRequestSchema.parse({ name, parentAssetId }));
+
+  it("cannot change while accessories are linked to the vehicle, archived ones included", async () => {
+    const car = makeVehicle(test, "Auto");
+    const box = accessory(car.id);
+    const err = await failure(() =>
+      updateAsset(ctx(), car.id, { kind: "device" }),
+    );
+    expect(err.code).toBe("invalid_request");
+    expect(err.status).toBe(400);
+    expect(fieldErrors(err, "kind")).toEqual([
+      "Remove the vehicle's accessories before changing its kind",
+    ]);
+    expect(kindOf(car.id)).toBe("vehicle");
+
+    updateAsset(ctx(), box.id, { archived: true });
+    expect(
+      fieldErrors(
+        await failure(() => updateAsset(ctx(), car.id, { kind: "other" })),
+        "kind",
+      ),
+    ).toEqual([expect.stringMatching(/accessories/)]);
+    expect(kindOf(car.id)).toBe("vehicle");
+  });
+
+  it("names the accessories along with everything else that stands in the way", async () => {
+    const car = makeVehicle(test, "Auto");
+    save(car.id, { plate: "ZH 000000" });
+    createTireSet(
+      ctx(),
+      car.id,
+      createTireSetRequestSchema.parse({ season: "winter" }),
+    );
+    accessory(car.id);
+    const err = await failure(() =>
+      updateAsset(ctx(), car.id, { kind: "device" }),
+    );
+    expect(fieldErrors(err, "kind")).toEqual([
+      "Remove the vehicle's saved details, tire sets and accessories before changing its kind",
+    ]);
+  });
+
+  it("changes once the accessories are unlinked or deleted, and only the vehicle's own count", async () => {
+    const car = makeVehicle(test, "Auto");
+    const other = makeVehicle(test, "Zweitwagen");
+    const box = accessory(car.id);
+    const seat = accessory(car.id, "Kindersitz");
+    accessory(other.id, "Fahrradträger");
+    updateAsset(ctx(), box.id, { parentAssetId: null });
+    expect(
+      (await failure(() => updateAsset(ctx(), car.id, { kind: "device" })))
+        .code,
+    ).toBe("invalid_request");
+    deleteAsset(ctx(), seat.id);
+    expect(updateAsset(ctx(), car.id, { kind: "device" }).kind).toBe("device");
+    expect(
+      (await failure(() => updateAsset(ctx(), other.id, { kind: "device" })))
+        .code,
+    ).toBe("invalid_request");
   });
 
   it("changes once the readings are deleted and the details cleared", async () => {

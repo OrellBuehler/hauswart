@@ -54,6 +54,37 @@ describe("insurance", () => {
   });
 });
 
+describe("garage", () => {
+  it("sits in the home group right after the inventory, behind More on phones", () => {
+    const home = navGroups.find((group) =>
+      group.items.some((item) => item.href === "/inventory"),
+    );
+    const hrefs = home?.items.map((item) => item.href) ?? [];
+    expect(hrefs.indexOf("/garage")).toBe(hrefs.indexOf("/inventory") + 1);
+    expect(mobileTabs.map((item) => item.href)).not.toContain("/garage");
+    expect(isMoreActive("/garage")).toBe(true);
+    expect(isMoreActive("/garage/4")).toBe(true);
+  });
+
+  it("is named for the Garage in the sidebar and the header", () => {
+    expect(findNavItem("/garage")?.label()).toBe(m.nav_garage());
+    expect(m.nav_garage()).toBe("Garage");
+  });
+
+  it("owns the page of a car and names it in the header, and the inventory does not claim it", () => {
+    expect(findNavItem("/garage/4")?.href).toBe("/garage");
+    expect(headerTitleFor("/garage")).toBe(m.nav_garage());
+    expect(headerTitleFor("/garage/4")).toBe(m.nav_garage());
+    const inventory = findNavItem("/inventory");
+    expect(inventory && isNavActive(inventory, "/garage/4")).toBe(false);
+  });
+
+  it("keeps the bottom bar on its pages", () => {
+    expect(showsBottomNav("/garage")).toBe(true);
+    expect(showsBottomNav("/garage/4")).toBe(true);
+  });
+});
+
 describe("appointments", () => {
   it("sit in the overview next to the tasks, behind More on phones", () => {
     const overview = navGroups.find((group) =>
@@ -116,6 +147,8 @@ describe("bottom bar on phones", () => {
       "/costs",
       "/insurance",
       "/insurance/4",
+      "/garage",
+      "/garage/4",
       "/rooms/5",
       "/documents",
       "/defects/3",

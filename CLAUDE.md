@@ -38,6 +38,7 @@ bun run mobile:api       # regenerate the mobile apps' Kotlin client from docs/o
 bun run i18n             # recompile Paraglide messages (also runs on install and in check)
 bun run leak-guard --all # scan the whole tree for private terms
 bun scripts/seed.ts --file seed/example.de.json --token hw_… [--url http://localhost:3000] [--update]
+bun scripts/demo.ts --url http://localhost:3000 [--locale de|en]  # fill an empty server with an invented household (seed/example.<locale>.json and more)
 bun scripts/generate-pwa-icons.ts  # re-render static/icons from static/logo.svg (commit the PNGs)
 bun mobile/scripts/generate-app-icon.ts  # re-render the iOS app icon from static/logo.svg (commit the PNG)
 bun run mcp              # stdio MCP server from source, for development (HAUSWART_URL, HAUSWART_TOKEN); the app serves MCP at /api/v1/mcp
@@ -108,6 +109,8 @@ it means the file about that subject.
 - `signals-integrations.md`: signal ingest, watch list, auto-complete, hint reactions, delivery and the "done" tap, connections, the SSRF host policy, the Home Assistant adapter, areas as rooms
 - `costs.md`: cost entries, split math, cost books, currency, summary, settlements and balances, CSV, the finance inbox, the provider seam, back-links, bill tasks
 - `costs-tags-budgets-recurring.md`: cost tags, budgets and their status, recurring costs and their booking
+- `costs-import.md`: the spreadsheet import (`POST /costs/import`): cells, layouts and mapping, per-person columns, payments, duplicates and idempotency, booking
+- `costs-import-parser.md`: reading an uploaded spreadsheet: the parser process and its limits, the rebuilt xlsx and xls, the caps, the vendored SheetJS, residual risks
 - `finance-matching.md`: matching bank transactions with entries made by hand (`link` suggestions, `GET /finance/matches`)
 - `kept.md`: the Kept adapter: connection settings, sync, books, back-links
 - `costs-ui.md`: the costs pages: books in the address, balances, moving entries, quick entry, receipts page, review flag, tags, budgets, recurring costs, bank matching
@@ -117,6 +120,7 @@ it means the file about that subject.
 - `task-steps.md`: the steps that say how to do a task (`PUT /tasks/{id}/steps`, their pictures, the source), attaching a file from a web address (`POST /attachments/from-url`, the strict host policy), reading an attachment as an assistant does (`GET /attachments/{id}/preview`, PDF pages), and the MCP tools for them
 - `parts-defects-comments.md`: domain events, stock movements, the defect status machine, the comments registry
 - `vehicles.md`: vehicle details, the vehicle-only rule, odometer readings and their signal, tire sets, fuel log, statistics, task templates, and the vehicle UI
+- `garage.md`: the Garage pages (`/garage`, `/garage/<id>`): parts in the address, the part menu and its status lines, the stage, the forward from `/assets/<id>`, vehicles leaving the inventory
 - `insurance-asset-notes.md`: insurance policies and the cancellation reminder, asset notes (to a defect, resolved through the service log), and their UI
 - `appointments.md`: appointments (timed and all-day), completing with a task's occurrence, `nextAppointment`, the iCal part, and their UI
 - `sharing.md`: share tokens, iCal feeds, the emergency page and PDF, guest links and the public `/g` pages
@@ -219,7 +223,8 @@ of the repository has to know:
   optional fields, never a removed or renamed field, a narrowed type or a new required request field.
 - They render `messages/{de,en}.json` (notifications arrive as a message key plus params). Removing
   or renaming a key the apps use fails their `MessageKeysUsedTest`.
-- CI: `mobile-android.yml` and `mobile-ios.yml` (the only place Swift is compiled). Releases are
+- CI: `mobile-android.yml` and `mobile-ios.yml` (the only place Swift is compiled). `mobile-screenshots.yml`
+  takes the store screenshots from the demo household of `scripts/demo.ts`; a changed seed or demo runs it. Releases are
   separate from the server's: tag `mobile-v<version>`, see `mobile/RELEASING.md`.
 
 ## Releasing

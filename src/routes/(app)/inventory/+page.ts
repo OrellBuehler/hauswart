@@ -26,7 +26,10 @@ export const load: PageLoad = async ({ fetch, url }) => {
     url.pathname,
   );
   return {
-    assets: assets.filter((asset) => asset.kind !== "plant"),
+    // plants have their own page, vehicles live in the Garage
+    assets: assets.filter(
+      (asset) => asset.kind !== "plant" && asset.kind !== "vehicle",
+    ),
     rooms: rooms.sort(
       (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
     ),

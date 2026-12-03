@@ -23,6 +23,8 @@ describe("assets API", () => {
       slug: "waschmaschine",
       roomId: null,
       roomName: null,
+      parentAssetId: null,
+      parentAssetName: null,
       showOnEmergency: false,
       archivedAt: null,
     });
@@ -202,5 +204,268 @@ describe("assets API", () => {
       json: { name: "B", slug: "gleich" },
     });
     expect([r.res.status, errorCode(r)]).toEqual([409, "conflict"]);
+  });
+});
+
+describe("assets API: accessories of a vehicle", () => {
+  useTestDB();
+  async function member() {
+    const user = await createTestUser();
+    return createCaller({ session: loginTestUser(user).token });
+  }
+  type Call = Awaited<ReturnType<typeof member>>;
+  type Asset = {
+    id: string;
+    name: string;
+    kind: string;
+    parentAssetId: string | null;
+    parentAssetName: string | null;
+  };
+  const make = async (call: Call, json: Record<string, unknown>) =>
+    (await call("POST", "/api/v1/assets", { json })).body as Asset;
+  const fieldErrors = (r: { body: unknown }, field: string) =>
+    (
+      r.body as {
+        error: {
+          details?: { body?: { fieldErrors?: Record<string, string[]> } };
+        };
+      }
+    ).error.details?.body?.fieldErrors?.[field];
+
+  it("creates an accessory of a vehicle and reads the link back everywhere an asset is read", async () => {
+    const call = await member();
+    const car = await make(call, { kind: "vehicle", name: "Familienauto" });
+    const r = await call("POST", "/api/v1/assets", {
+      json: {
+        name: "Dachbox",
+        manufacturer: "Beispiel",
+        parentAssetId: car.id,
+      },
+    });
+    expect(r.res.status).toBe(201);
+    expect(r.body).toMatchObject({
+      kind: "device",
+      parentAssetId: car.id,
+      parentAssetName: "Familienauto",
+    });
+    const box = r.body as Asset & { qrSlug: string };
+    expect((await call("GET", `/api/v1/assets/${box.id}`)).body).toEqual(box);
+    expect(
+      (await call("GET", `/api/v1/assets/by-qr/${box.qrSlug}`)).body,
+    ).toEqual(box);
+    expect((await call("GET", `/api/v1/assets/${car.id}`)).body).toMatchObject({
+      parentAssetId: null,
+      parentAssetName: null,
+    });
+  });
+
+  it("links, moves and unlinks with PATCH, and null clears", async () => {
+    const call = await member();
+    const first = await make(call, { kind: "vehicle", name: "Erstwagen" });
+    const second = await make(call, { kind: "vehicle", name: "Zweitwagen" });
+    const seat = await make(call, { name: "Kindersitz" });
+    const patch = async (json: Record<string, unknown>) =>
+      call("PATCH", `/api/v1/assets/${seat.id}`, { json });
+    expect((await patch({ parentAssetId: first.id })).body).toMatchObject({
+      parentAssetId: first.id,
+      parentAssetName: "Erstwagen",
+    });
+    expect((await patch({ parentAssetId: second.id })).body).toMatchObject({
+      parentAssetId: second.id,
+      parentAssetName: "Zweitwagen",
+    });
+    expect((await patch({ name: "Kindersitz 2" })).body).toMatchObject({
+      parentAssetId: second.id,
+    });
+    expect((await patch({ parentAssetId: null })).body).toMatchObject({
+      parentAssetId: null,
+      parentAssetName: null,
+    });
+  });
+
+  it("answers 400 with a field error on parentAssetId for each rule", async () => {
+    const call = await member();
+    const car = await make(call, { kind: "vehicle", name: "Familienauto" });
+    const other = await make(call, { kind: "vehicle", name: "Zweitwagen" });
+    const oven = await make(call, { name: "Backofen" });
+    const seat = await make(call, {
+      name: "Kindersitz",
+      parentAssetId: car.id,
+    });
+    const cases: [string, string, Record<string, unknown>, string][] = [
+      [
+        "POST",
+        "/api/v1/assets",
+        { name: "x", parentAssetId: "nope" },
+        "Parent asset does not exist",
+      ],
+      [
+        "POST",
+        "/api/v1/assets",
+        { name: "x", parentAssetId: oven.id },
+        "The parent must be a vehicle",
+      ],
+      [
+        "POST",
+        "/api/v1/assets",
+        { name: "x", kind: "vehicle", parentAssetId: car.id },
+        "A vehicle cannot have a parent",
+      ],
+      [
+        "PATCH",
+        `/api/v1/assets/${seat.id}`,
+        { parentAssetId: "nope" },
+        "Parent asset does not exist",
+      ],
+      [
+        "PATCH",
+        `/api/v1/assets/${seat.id}`,
+        { parentAssetId: oven.id },
+        "The parent must be a vehicle",
+      ],
+      [
+        "PATCH",
+        `/api/v1/assets/${other.id}`,
+        { parentAssetId: car.id },
+        "A vehicle cannot have a parent",
+      ],
+      [
+        "PATCH",
+        `/api/v1/assets/${seat.id}`,
+        { parentAssetId: seat.id },
+        "An asset cannot be its own parent",
+      ],
+      [
+        "PATCH",
+        `/api/v1/assets/${car.id}`,
+        { parentAssetId: car.id },
+        "An asset cannot be its own parent",
+      ],
+    ];
+    for (const [method, path, json, message] of cases) {
+      const r = await call(method as "POST" | "PATCH", path, { json });
+      expect([r.res.status, errorCode(r)], message).toEqual([
+        400,
+        "invalid_request",
+      ]);
+      expect(fieldErrors(r, "parentAssetId"), message).toEqual([message]);
+    }
+    expect((await call("GET", `/api/v1/assets/${seat.id}`)).body).toMatchObject(
+      {
+        parentAssetId: car.id,
+      },
+    );
+    expect(
+      ((await call("GET", "/api/v1/assets")).body as { items: unknown[] })
+        .items,
+    ).toHaveLength(4);
+  });
+
+  it("refuses an id that is not a string and unknown query values like any other field", async () => {
+    const call = await member();
+    for (const parentAssetId of [1, "", {}, true]) {
+      const r = await call("POST", "/api/v1/assets", {
+        json: { name: "x", parentAssetId },
+      });
+      expect([r.res.status, errorCode(r)]).toEqual([400, "invalid_request"]);
+    }
+    const empty = await call("GET", "/api/v1/assets?parentAssetId=");
+    expect(empty.res.status).toBe(400);
+  });
+
+  it("refuses to make a linked asset a vehicle, and a vehicle with accessories anything else", async () => {
+    const call = await member();
+    const car = await make(call, { kind: "vehicle", name: "Familienauto" });
+    const box = await make(call, { name: "Dachbox", parentAssetId: car.id });
+    const toVehicle = await call("PATCH", `/api/v1/assets/${box.id}`, {
+      json: { kind: "vehicle" },
+    });
+    expect([toVehicle.res.status, errorCode(toVehicle)]).toEqual([
+      400,
+      "invalid_request",
+    ]);
+    expect(fieldErrors(toVehicle, "kind")).toEqual([
+      "Unlink the asset from its vehicle before making it a vehicle",
+    ]);
+    const leave = await call("PATCH", `/api/v1/assets/${car.id}`, {
+      json: { kind: "other" },
+    });
+    expect([leave.res.status, errorCode(leave)]).toEqual([
+      400,
+      "invalid_request",
+    ]);
+    expect(fieldErrors(leave, "kind")).toEqual([
+      "Remove the vehicle's accessories before changing its kind",
+    ]);
+    await call("PATCH", `/api/v1/assets/${box.id}`, {
+      json: { parentAssetId: null },
+    });
+    expect(
+      (
+        await call("PATCH", `/api/v1/assets/${car.id}`, {
+          json: { kind: "other" },
+        })
+      ).res.status,
+    ).toBe(200);
+  });
+
+  it("lists the accessories of one vehicle with the filter, archived ones on request", async () => {
+    const call = await member();
+    const first = await make(call, { kind: "vehicle", name: "Erstwagen" });
+    const second = await make(call, { kind: "vehicle", name: "Zweitwagen" });
+    await make(call, { name: "Dachbox", parentAssetId: first.id });
+    const old = await make(call, {
+      name: "Alte Matten",
+      parentAssetId: first.id,
+    });
+    await make(call, { name: "Fahrradträger", parentAssetId: second.id });
+    await make(call, { name: "Backofen" });
+    await call("PATCH", `/api/v1/assets/${old.id}`, {
+      json: { archived: true },
+    });
+    const names = async (query: string) =>
+      (
+        (await call("GET", `/api/v1/assets${query}`)).body as {
+          items: Asset[];
+        }
+      ).items.map((a) => a.name);
+    expect(await names(`?parentAssetId=${first.id}`)).toEqual(["Dachbox"]);
+    expect(
+      await names(`?parentAssetId=${first.id}&includeArchived=true`),
+    ).toEqual(["Alte Matten", "Dachbox"]);
+    expect(await names(`?parentAssetId=${second.id}`)).toEqual([
+      "Fahrradträger",
+    ]);
+    expect(await names("?parentAssetId=nope")).toEqual([]);
+    expect(await names("?kind=vehicle")).toEqual(["Erstwagen", "Zweitwagen"]);
+  });
+
+  it("deleting the vehicle leaves the accessory as an ordinary asset", async () => {
+    const call = await member();
+    const car = await make(call, { kind: "vehicle", name: "Familienauto" });
+    const box = await make(call, { name: "Dachbox", parentAssetId: car.id });
+    expect((await call("DELETE", `/api/v1/assets/${car.id}`)).res.status).toBe(
+      204,
+    );
+    expect((await call("GET", `/api/v1/assets/${box.id}`)).body).toMatchObject({
+      name: "Dachbox",
+      parentAssetId: null,
+      parentAssetName: null,
+    });
+  });
+
+  it("an archived vehicle can still be the parent", async () => {
+    const call = await member();
+    const car = await make(call, { kind: "vehicle", name: "Altwagen" });
+    await call("PATCH", `/api/v1/assets/${car.id}`, {
+      json: { archived: true },
+    });
+    const r = await call("POST", "/api/v1/assets", {
+      json: { name: "Dachbox", parentAssetId: car.id },
+    });
+    expect([r.res.status, (r.body as Asset).parentAssetName]).toEqual([
+      201,
+      "Altwagen",
+    ]);
   });
 });

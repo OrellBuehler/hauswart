@@ -30,8 +30,8 @@
     categoryIcons,
     categoryLabels,
     deductibleLabels,
+    entrySplitLabel,
     sourceLabels,
-    splitModeLabels,
   } from "#lib/costs/labels.ts";
   import { formatDateTime, formatDay, formatPercent } from "#lib/format.ts";
   import { formatMoney } from "#lib/format-money.ts";
@@ -161,13 +161,11 @@
             <span class="min-w-0">
               {m.cost_fuel_owned_delete_hint()}
               {#if cost.assetId}
-                <!-- eslint-disable svelte/no-navigation-without-resolve -- the path is resolved in fuelLogHref, only the fragment is appended -->
                 <a
                   href={fuelLogHref(cost.assetId)}
                   class="text-foreground focus-visible:ring-ring/50 rounded font-medium underline underline-offset-4 outline-none focus-visible:ring-[3px]"
                   >{m.cost_fuel_owned_link()}</a
                 >
-                <!-- eslint-enable svelte/no-navigation-without-resolve -->
               {/if}
             </span>
           </p>
@@ -223,12 +221,10 @@
           <div class="min-w-0">
             <dt class="text-muted-foreground text-xs">{m.cost_book()}</dt>
             <dd class="mt-0.5 wrap-anywhere">
-              <!-- eslint-disable svelte/no-navigation-without-resolve -- the address is resolved here, only the query is appended -->
               <a
                 href={resolve(`costs?book=${encodeURIComponent(cost.bookId)}`)}
                 class={linkClass}>{cost.bookName}</a
               >
-              <!-- eslint-enable svelte/no-navigation-without-resolve -->
             </dd>
           </div>
           <div class="min-w-0">
@@ -312,7 +308,6 @@
             <dd class="mt-0.5 wrap-anywhere">
               {sourceLabels[cost.source]()}
               {#if cost.recurrenceId}
-                <!-- eslint-disable svelte/no-navigation-without-resolve -- the address is resolved here, only the id is appended -->
                 <a
                   href={resolve(
                     `costs/recurring/${encodeURIComponent(cost.recurrenceId)}`,
@@ -320,7 +315,6 @@
                   class={cn("ms-1 block text-xs", linkClass)}
                   >{m.cost_recurrence_open()}</a
                 >
-                <!-- eslint-enable svelte/no-navigation-without-resolve -->
               {/if}
             </dd>
           </div>
@@ -383,7 +377,7 @@
         <Card.Header>
           <Card.Title class="text-base">{m.cost_shares_title()}</Card.Title>
           <Card.Description>
-            {splitModeLabels[cost.splitMode]()}
+            {entrySplitLabel(cost)}
           </Card.Description>
         </Card.Header>
         <Card.Content>

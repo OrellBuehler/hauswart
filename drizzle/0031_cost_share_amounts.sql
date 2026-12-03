@@ -1,0 +1,1 @@
+ALTER TABLE `cost_entry_shares` ADD `share_minor` integer;

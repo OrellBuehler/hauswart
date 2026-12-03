@@ -130,6 +130,16 @@ export function toDecimalString(value: Minor, decimals = 2): string {
 }
 
 /**
+ * The order people are taken in wherever money is divided between them: their ids compared by UTF-16 code unit, which
+ * for the ids hauswart makes is code point order and what Kotlin's `String.compareTo` does too. Never `localeCompare`:
+ * a collation follows the host's locale (Danish reads "aa" as "å", after "z"), and the order decides who gets a
+ * remainder, so the parts of a stored entry would change with the machine that reads them.
+ */
+export function compareIds(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
  * Divides `amount` in proportion to `weights` so that the parts add up to the
  * amount exactly (largest remainder). Works on the absolute value and puts the
  * sign back, so a refund splits exactly like the expense it reverses. The

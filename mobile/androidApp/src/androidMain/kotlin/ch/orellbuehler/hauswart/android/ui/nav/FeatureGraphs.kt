@@ -21,6 +21,7 @@ import ch.orellbuehler.hauswart.android.ui.defects.defectsGraph
 import ch.orellbuehler.hauswart.android.ui.docs.docsGraph
 import ch.orellbuehler.hauswart.android.ui.documents.documentsGraph
 import ch.orellbuehler.hauswart.android.ui.emergency.EmergencyScreen
+import ch.orellbuehler.hauswart.android.ui.garage.garageGraph
 import ch.orellbuehler.hauswart.android.ui.inbox.inboxGraph
 import ch.orellbuehler.hauswart.android.ui.insurance.insuranceGraph
 import ch.orellbuehler.hauswart.android.ui.inventory.inventoryGraph
@@ -49,6 +50,9 @@ fun NavGraphBuilder.featureGraphs(nav: NavController) {
 
     // Inventory, rooms, plants, warranties
     inventoryGraph(nav)
+
+    // Garage: the cars and their parts
+    garageGraph(nav)
 
     // Documentation
     docsGraph(nav)

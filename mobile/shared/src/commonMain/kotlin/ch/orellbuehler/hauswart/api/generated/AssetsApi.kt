@@ -24,7 +24,7 @@ class AssetsApi internal constructor(
     /**
      * List assets (devices, plants, fixtures)
      *
-     * Filter by kind, room or a search text (name, manufacturer, model, category, species and, for a vehicle, its plate: case, spaces, dots and dashes do not matter, so `zh 000.000` finds `ZH 000000`). Archived assets are left out unless includeArchived=true.
+     * Filter by kind, room, the vehicle an asset belongs to (`parentAssetId`: its accessories) or a search text (name, manufacturer, model, category, species and, for a vehicle, its plate: case, spaces, dots and dashes do not matter, so `zh 000.000` finds `ZH 000000`). Archived assets are left out unless includeArchived=true.
      *
      * @param kind device | plant | fixture | vehicle | other
      */
@@ -33,15 +33,16 @@ class AssetsApi internal constructor(
         limit: Long? = null,
         kind: String? = null,
         roomId: String? = null,
+        parentAssetId: String? = null,
         q: String? = null,
         includeArchived: Boolean? = null,
     ): AssetsListResponse =
-        http.json("GET", "/api/v1/assets", listOf("cursor" to cursor, "limit" to limit, "kind" to kind, "roomId" to roomId, "q" to q, "includeArchived" to includeArchived), AssetsListResponse.serializer())
+        http.json("GET", "/api/v1/assets", listOf("cursor" to cursor, "limit" to limit, "kind" to kind, "roomId" to roomId, "parentAssetId" to parentAssetId, "q" to q, "includeArchived" to includeArchived), AssetsListResponse.serializer())
 
     /**
      * Create an asset
      *
-     * Gets a random qrSlug for QR deep links. The slug is derived from the name unless given.
+     * Gets a random qrSlug for QR deep links. The slug is derived from the name unless given. `parentAssetId` links the asset to the vehicle it belongs to (a roof box, a child seat): the vehicle must exist and be of kind `vehicle`, and a vehicle itself has no parent; otherwise 400 with a field error on `parentAssetId`.
      */
     suspend fun assetsCreate(
         body: AssetsCreateRequest,
@@ -67,7 +68,7 @@ class AssetsApi internal constructor(
     /**
      * Update or archive an asset
      *
-     * Set archived to true to archive, false to restore. A vehicle that holds saved details, odometer readings or tire sets cannot change its kind: 400 with a field error on `kind` until they are removed (details saved with nothing in them do not count).
+     * Set archived to true to archive, false to restore. A vehicle that holds saved details, odometer readings, tire sets or accessories cannot change its kind: 400 with a field error on `kind` until they are removed or unlinked (details saved with nothing in them do not count). `parentAssetId` links the asset to the vehicle it belongs to, or unlinks it with null: the vehicle must exist and be of kind `vehicle`, an asset is not its own parent and a vehicle has none (also not by making a linked asset a vehicle without unlinking it, which is a field error on `kind`); otherwise 400 with a field error on `parentAssetId`. An archived vehicle is a valid parent.
      */
     suspend fun assetsUpdate(
         id: String,
@@ -78,7 +79,7 @@ class AssetsApi internal constructor(
     /**
      * Delete an asset
      *
-     * Tasks of the asset stay and lose the link. Archive instead to keep it.
+     * Tasks of the asset stay and lose the link; so do the accessories of a vehicle, which stay as ordinary assets. Archive instead to keep it.
      */
     suspend fun assetsDelete(
         id: String,
@@ -99,6 +100,7 @@ data class AssetsCreateRequest(
     val name: String,
     val slug: String? = null,
     val roomId: String? = null,
+    val parentAssetId: String? = null,
     val category: String? = null,
     val manufacturer: String? = null,
     val model: String? = null,
@@ -132,6 +134,7 @@ data class AssetsUpdateRequest(
     val name: String? = null,
     val slug: String? = null,
     val roomId: Patch<String> = Patch.Keep,
+    val parentAssetId: Patch<String> = Patch.Keep,
     val category: Patch<String> = Patch.Keep,
     val manufacturer: Patch<String> = Patch.Keep,
     val model: Patch<String> = Patch.Keep,

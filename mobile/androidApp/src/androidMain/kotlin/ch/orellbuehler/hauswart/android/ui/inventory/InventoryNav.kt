@@ -10,6 +10,13 @@ import ch.orellbuehler.hauswart.android.ui.nav.Routes
 private const val ASSET_EDIT = "assets/{id}/edit"
 
 private val idArgument = listOf(navArgument("id") { type = NavType.StringType })
+private val assetArguments =
+    idArgument +
+        navArgument("part") {
+            type = NavType.StringType
+            nullable = true
+            defaultValue = null
+        }
 private val newAssetArguments =
     listOf(
         navArgument("kind") {
@@ -18,6 +25,11 @@ private val newAssetArguments =
             defaultValue = null
         },
         navArgument("roomId") {
+            type = NavType.StringType
+            nullable = true
+            defaultValue = null
+        },
+        navArgument("parentId") {
             type = NavType.StringType
             nullable = true
             defaultValue = null
@@ -31,13 +43,19 @@ fun NavGraphBuilder.inventoryGraph(nav: NavController) {
     composable(Routes.ROOMS) { RoomsScreen(nav) }
     composable(Routes.WARRANTIES) { WarrantiesScreen(nav) }
     composable(Routes.ASSET_NEW_ROUTE, arguments = newAssetArguments) { entry ->
-        AssetEditScreen(nav, null, entry.arguments?.getString("kind"), entry.arguments?.getString("roomId"))
+        AssetEditScreen(
+            nav,
+            null,
+            entry.arguments?.getString("kind"),
+            entry.arguments?.getString("roomId"),
+            entry.arguments?.getString("parentId"),
+        )
     }
-    composable(Routes.ASSET_ROUTE, arguments = idArgument) { entry ->
-        AssetDetailScreen(nav, requireNotNull(entry.arguments?.getString("id")))
+    composable(Routes.ASSET_ROUTE, arguments = assetArguments) { entry ->
+        AssetDetailScreen(nav, requireNotNull(entry.arguments?.getString("id")), entry.arguments?.getString("part"))
     }
     composable(ASSET_EDIT, arguments = idArgument) { entry ->
-        AssetEditScreen(nav, requireNotNull(entry.arguments?.getString("id")), null, null)
+        AssetEditScreen(nav, requireNotNull(entry.arguments?.getString("id")), null, null, null)
     }
     composable(Routes.ROOM_ROUTE, arguments = idArgument) { entry ->
         RoomDetailScreen(nav, requireNotNull(entry.arguments?.getString("id")))

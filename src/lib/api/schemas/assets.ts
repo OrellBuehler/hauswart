@@ -29,6 +29,12 @@ export const assetSchema = z
     qrSlug: z.string(),
     roomId: z.string().nullable(),
     roomName: z.string().nullable(),
+    /**
+     * The vehicle this asset belongs to (a roof box, a child seat); null for everything else and for every vehicle.
+     * Servers from before these fields leave them out; read that as null.
+     */
+    parentAssetId: z.string().nullable().optional(),
+    parentAssetName: z.string().nullable().optional(),
     category: z.string().nullable(),
     manufacturer: z.string().nullable(),
     model: z.string().nullable(),
@@ -63,6 +69,8 @@ export type Asset = z.infer<typeof assetSchema>;
 export const listAssetsQuerySchema = paginationQuerySchema.extend({
   kind: assetKindSchema.optional(),
   roomId: idSchema.optional(),
+  /** Only the assets that belong to this vehicle (its accessories). */
+  parentAssetId: idSchema.optional(),
   q: z.string().trim().min(1).max(100).optional(),
   includeArchived: queryBooleanSchema.optional(),
 });
@@ -75,6 +83,8 @@ const assetFields = {
   name: z.string().trim().min(1).max(120),
   slug: slugSchema,
   roomId: idSchema.nullable(),
+  /** A vehicle's id: the asset belongs to that vehicle. Null leaves it unlinked. */
+  parentAssetId: idSchema.nullable(),
   category: nullableText(64),
   manufacturer: nullableText(120),
   model: nullableText(120),
@@ -99,6 +109,7 @@ export const createAssetRequestSchema = z.strictObject({
   name: assetFields.name,
   slug: assetFields.slug.optional(),
   roomId: assetFields.roomId.optional(),
+  parentAssetId: assetFields.parentAssetId.optional(),
   category: assetFields.category.optional(),
   manufacturer: assetFields.manufacturer.optional(),
   model: assetFields.model.optional(),
@@ -124,6 +135,7 @@ export const updateAssetRequestSchema = atLeastOne(
     name: assetFields.name.optional(),
     slug: assetFields.slug.optional(),
     roomId: assetFields.roomId.optional(),
+    parentAssetId: assetFields.parentAssetId.optional(),
     category: assetFields.category.optional(),
     manufacturer: assetFields.manufacturer.optional(),
     model: assetFields.model.optional(),

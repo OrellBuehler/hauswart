@@ -17,7 +17,8 @@ source ~/.sdkman/bin/sdkman-init.sh && export ANDROID_HOME=~/android-sdk && cd m
 bun run mobile:api                                                # from the repo root, after docs/openapi.json changed
 ```
 
-CI: `mobile-android.yml`, `mobile-ios.yml`; releases: `mobile-release.yml` and `RELEASING.md`.
+CI: `mobile-android.yml`, `mobile-ios.yml`; releases: `mobile-release.yml` and `RELEASING.md`; store
+screenshots: `mobile-screenshots.yml` and `scripts/screenshots/` (see `RELEASING.md`).
 
 ## Layout
 
@@ -86,7 +87,7 @@ iosApp/Hauswart/
 ## What exists
 
 Every area of the web app has its screens: home, tasks (with the trigger editor), appointments,
-inventory (devices, plants, rooms, warranties), vehicles, defects, parts, contacts, costs (entries,
+inventory (devices, plants, rooms, warranties), the garage (cars with their parts and accessories) and vehicles, defects, parts, contacts, costs (entries,
 quick entry, balances, budgets, recurring costs, inbox, receipts, books, tags), docs, documents,
 emergency, insurance, notifications, search, settings and local reminders (`feature/reminders`,
 planned on the device from the server's data; there is no push service).
@@ -99,6 +100,10 @@ planned on the device from the server's data; there is no push service).
   nothing, so it never deletes; signing out leaves the entries (a session also ends when the device
   token runs out). Notes are not written: iOS wants a special entitlement for that field. Android would
   need its own writer (an account with a sync adapter) for the same plan.
+- Garage (`feature/garage`, Android `ui/garage/`, iOS `Features/Garage/`): vehicles are not in the inventory; the asset route forwards a
+  vehicle to the car screen (Android navigates and pops, iOS swaps the view inside `AssetDetailScreen`). The car screen is the
+  overview plus a part menu; tires and fuel log are the vehicle screens, service, papers and accessories are screens of the garage.
+  The 3D view is not in the apps yet; the car header is where it goes.
 - Sections other screens embed: comments, attachments, document links, appointments (Android
   `ui/sections/`, iOS `Features/Comments|Attachments|DocumentLinks|Sections`; usage notes at the top
   of each file). Links between screens go through `AppLink` (`feature/applink`).
@@ -120,6 +125,11 @@ planned on the device from the server's data; there is no push service).
 - Android: `tr()` reads the language as UI state (`LocaleTracker`, hooked into `I18n.onRead`), so a language change
   draws the screens again and `rememberStore` makes their stores again; the navigation stays. On sign-out
   `StoreRegistry.closeAll()` closes every store.
+- Store screenshots: a debug build that is started with `screenshot_*` launch arguments (iOS,
+  `Support/ScreenshotRun.swift`) or intent extras (Android, `MainActivity`) signs in by itself
+  (`startScreenshotSession`) and opens the address of the web app it is given, through `routeForUrl`.
+  A screen the stores should show is a line in `scripts/screenshots/screens.txt` and, when it needs an
+  entry, a link in the repository's `scripts/demo.ts`. Release builds ignore all of it.
 
 ## Android
 

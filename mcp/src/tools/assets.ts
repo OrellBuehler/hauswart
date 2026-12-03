@@ -5,6 +5,7 @@ import type { Asset } from "../../../src/lib/api/schemas/assets";
 import { ToolError } from "../errors";
 import { assetRow, moreHint, plural, taskRow } from "../format";
 import { defineTool } from "../tool";
+import { resolveVehicle, vehicleRef } from "./vehicles";
 
 const date = z.iso.date();
 const assetRef = z
@@ -18,6 +19,9 @@ const fields = {
     .enum(ASSET_KINDS)
     .describe("device, plant, fixture, vehicle or other"),
   room: z.string().min(1).max(100).describe("Room id, slug or name"),
+  vehicle: vehicleRef.describe(
+    "The vehicle the asset belongs to, as an accessory (a roof box, a child seat): its id, name or plate. Not for vehicles themselves",
+  ),
   category: z.string().max(64).describe("Free text, e.g. a type of appliance"),
   manufacturer: z.string().max(120),
   model: z.string().max(120),
@@ -87,11 +91,12 @@ export const listAssets = defineTool({
   name: "list_assets",
   title: "List assets",
   description:
-    "Devices, plants, fixtures, vehicles and other things in the household. Filter by kind, room (id, slug or name) and q (text in name, model, manufacturer). Archived assets are hidden unless includeArchived.",
+    "Devices, plants, fixtures, vehicles and other things in the household. Filter by kind, room (id, slug or name), vehicle (the accessories of that vehicle: id, name or plate) and q (text in name, model, manufacturer). An accessory's row names its vehicle. Archived assets are hidden unless includeArchived.",
   mode: "read",
   input: {
     kind: fields.kind.optional(),
     room: fields.room.optional(),
+    vehicle: fields.vehicle.optional(),
     q: z.string().trim().min(1).max(100).optional(),
     includeArchived: z.boolean().default(false),
     limit: z.number().int().min(1).max(100).default(50),
@@ -99,10 +104,14 @@ export const listAssets = defineTool({
   },
   async handler(args, ctx) {
     const room = args.room ? await ctx.resolveRoom(args.room) : undefined;
+    const vehicle = args.vehicle
+      ? await resolveVehicle(ctx, args.vehicle)
+      : undefined;
     const page = await ctx.api.call(endpoints.assetsList, {
       query: {
         kind: args.kind,
         roomId: room?.id,
+        parentAssetId: vehicle?.id,
         q: args.q,
         includeArchived: args.includeArchived ? "true" : undefined,
         cursor: args.cursor,
@@ -146,12 +155,13 @@ export const createAsset = defineTool({
   name: "create_asset",
   title: "Create an asset",
   description:
-    "Adds a device, plant, fixture, vehicle or other thing. Only name is required; kind defaults to device. A vehicle's plate and registration data are entered in the app; record its odometer with record_odometer. Dates are YYYY-MM-DD. Add tasks for it with create_task (asset = its name or id).",
+    "Adds a device, plant, fixture, vehicle or other thing. Only name is required; kind defaults to device. A vehicle's plate and registration data are entered in the app; record its odometer with record_odometer. A roof box, child seat or other accessory of a vehicle is an ordinary asset that names its vehicle (vehicle = id, name or plate); a vehicle itself belongs to nothing. Dates are YYYY-MM-DD. Add tasks for it with create_task (asset = its name or id).",
   mode: "create",
   input: {
     name: z.string().trim().min(1).max(120),
     kind: fields.kind.optional(),
     room: fields.room.optional(),
+    vehicle: fields.vehicle.optional(),
     category: fields.category.optional(),
     manufacturer: fields.manufacturer.optional(),
     model: fields.model.optional(),
@@ -166,13 +176,16 @@ export const createAsset = defineTool({
     waterNotes: fields.waterNotes.optional(),
     showOnEmergency: fields.showOnEmergency.optional(),
   },
-  async handler({ room: roomRef, ...rest }, ctx) {
+  async handler({ room: roomRef, vehicle: vehicleText, ...rest }, ctx) {
     const room = roomRef ? await ctx.resolveRoom(roomRef) : undefined;
+    const vehicle = vehicleText
+      ? await resolveVehicle(ctx, vehicleText)
+      : undefined;
     const asset = await ctx.api.call(endpoints.assetsCreate, {
-      body: { ...rest, roomId: room?.id },
+      body: { ...rest, roomId: room?.id, parentAssetId: vehicle?.id },
     });
     return {
-      summary: `Created ${asset.kind} "${asset.name}"${asset.roomName ? ` in ${asset.roomName}` : ""}.`,
+      summary: `Created ${asset.kind} "${asset.name}"${asset.roomName ? ` in ${asset.roomName}` : ""}${asset.parentAssetName ? ` for ${asset.parentAssetName}` : ""}.`,
       data: detail(asset),
     };
   },
@@ -182,7 +195,7 @@ export const updateAsset = defineTool({
   name: "update_asset",
   title: "Update an asset",
   description:
-    "Changes fields of an asset; only the fields you pass change, and null clears one (room, category, manufacturer, model, serialNumber, dates, notes, plant fields). archived: true archives the asset (hides it, keeps its history), false restores it.",
+    "Changes fields of an asset; only the fields you pass change, and null clears one (room, vehicle, category, manufacturer, model, serialNumber, dates, notes, plant fields). vehicle (id, name or plate) says which vehicle an accessory belongs to, null unlinks it; a vehicle itself cannot belong to one. archived: true archives the asset (hides it, keeps its history), false restores it.",
   mode: "update",
   input: {
     asset: assetRef,
@@ -190,6 +203,7 @@ export const updateAsset = defineTool({
     kind: fields.kind.optional(),
     ...clearable(
       "room",
+      "vehicle",
       "category",
       "manufacturer",
       "model",
@@ -206,10 +220,20 @@ export const updateAsset = defineTool({
     showOnEmergency: fields.showOnEmergency.optional(),
     archived: z.boolean().optional(),
   },
-  async handler({ asset: ref, room: roomRef, ...rest }, ctx) {
+  async handler(
+    { asset: ref, room: roomRef, vehicle: vehicleText, ...rest },
+    ctx,
+  ) {
     const current = await ctx.resolveAsset(ref);
     const room = roomRef ? await ctx.resolveRoom(roomRef) : undefined;
-    const body = { ...rest, roomId: roomRef === null ? null : room?.id };
+    const vehicle = vehicleText
+      ? await resolveVehicle(ctx, vehicleText)
+      : undefined;
+    const body = {
+      ...rest,
+      roomId: roomRef === null ? null : room?.id,
+      parentAssetId: vehicleText === null ? null : vehicle?.id,
+    };
     const changed = Object.entries(body).filter(([, v]) => v !== undefined);
     if (changed.length === 0) {
       throw new ToolError(

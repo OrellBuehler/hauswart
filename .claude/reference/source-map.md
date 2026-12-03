@@ -22,7 +22,8 @@ src/lib/server/docs/markdown*.ts markdown -> sanitized html; async variants run 
 src/lib/server/docs/pages.ts     documentation pages: CRUD, rev concurrency, revisions, backlinks, cached renderings
 src/lib/server/docs/render.ts    page rendering for members/guests, link resolution, `{token}` placeholder
 src/lib/server/files/            content-addressed file store, image pipeline, sniffing, serving headers (see `docs-attachments-search-backup.md`); preview.ts: the smaller copy of an
-                                 image an assistant reads (`previewSize`, `previewImage`); pdf-pages.ts: `readPdf`, the page count and page ranges of a PDF, read in a process of its own (pdf.child.ts over pdf-core.ts, the only code that uses pdf-lib)
+                                 image an assistant reads (`previewSize`, `previewImage`); pdf-pages.ts: `readPdf`, the page count and page ranges of a PDF, read in a process of its own (pdf.child.ts over pdf-core.ts, the only code that uses pdf-lib);
+                                 `putCheckedFile` (store.ts) stores bytes a feature checked itself: the 3D model of a vehicle
 src/lib/server/attachments/      attachment rows, owner registry, orphan sweeper (see `docs-attachments-search-backup.md`); from-url.ts (download a file from a public address and attach it),
                                  preview.ts (an attachment as an assistant reads it: scaled image, PDF whole or a range of pages); see `task-steps.md`
 src/lib/server/search/           GET /search over the FTS5 index (`search_fts`, kept by triggers)
@@ -34,7 +35,7 @@ src/lib/server/pagination.ts     opaque cursors: paginateArray (offset) and page
 src/lib/server/household/        the singleton household row: name, time zone (follows HAUSWART_TZ), settings
 src/lib/server/rooms/            rooms CRUD, slugs; areas.ts takes the areas of a connected system over as rooms (see "Signals,
                                  integrations and delivery")
-src/lib/server/assets/           assets (devices, plants, fixtures), slugs, QR slugs, archive
+src/lib/server/assets/           assets (devices, plants, fixtures), slugs, QR slugs, archive, the vehicle an accessory belongs to
 src/lib/server/tasks/            tasks CRUD, previewTrigger, evaluator (task_state cache), signals (provider seam),
                                  completions (complete/skip/undo/snooze), preparations, dashboard, stats, scheduler;
                                  steps.ts (the steps of a task and their source, replace-all), step-counts.ts (`stepCountSql`); see `task-steps.md`
@@ -59,10 +60,18 @@ src/lib/server/insurance/        insurance policies: policies.ts (CRUD, filters,
                                  reminder task); see "Insurance policies and asset notes"
 src/lib/server/asset-notes/      asset notes: notes.ts (CRUD, to a defect), resolve.ts (service log resolution), events.ts (undo
                                  reopens), counts.ts (openNoteCount)
-src/lib/server/costs/            cost entries: split.ts (frozen shares), costs.ts (CRUD, list), move.ts (bulk move to a book), books.ts (cost books), summary.ts (year totals,
+src/lib/server/costs/            cost entries: split.ts (frozen shares, exact amounts, `amountsFor` = a person's part), costs.ts (CRUD, list), move.ts (bulk move to a book), books.ts (cost books), summary.ts (year totals,
                                  settlement), ledger.ts (paid/share/payments per person, shared by summary and balances), balances.ts (running
                                  balances), settlements.ts (recorded payments), csv.ts, totals.ts (cost sums on defects and service log entries),
-                                 tags.ts, budgets.ts, recurrences.ts + recurrence-scheduler.ts (recurring costs; see "Tags, budgets and recurring costs")
+                                 tags.ts, budgets.ts, recurrences.ts + recurrence-scheduler.ts (recurring costs; see "Tags, budgets and recurring costs");
+                                 import/ (the spreadsheet import, see "Importing cost entries from a spreadsheet"): container.ts (the zip, the
+                                 rebuilt package) + ooxml.ts (each part read and written anew) + xml.ts (the strict linear XML reader) and cfb.ts
+                                 (checks before SheetJS, its path builder replicated) + xls.ts (the one stream SheetJS reads, in a compound file of its own),
+                                 workbook.ts, csv-text.ts, parse.ts, parser.child.ts + quiet.ts
+                                 + runner.ts (the parser process: kernel limits, its own watchdog thread, the server's watchdog), cells.ts, headers.ts
+                                 (layouts, proposal), categories.ts, persons.ts (split math), rows.ts, import.ts (the service), bulk.ts (booking many
+                                 entries exactly as insertCost does)
+vendor/                          vendored dependencies with their provenance (SheetJS; see vendor/README.md)
 src/lib/server/ai-tasks/         the receipt queue: ai-tasks.ts (upload, list, count, complete, dismiss, claim, delete), booking.ts (booking for a task and the lease: a leaf
                                  module the cost service imports), preview.ts (the task's file sized for an assistant);
                                  see "Receipt queue"
@@ -92,16 +101,28 @@ src/lib/server/share/            guest links: tokens.ts, guest-links.ts (CRUD, w
 src/lib/server/emergency/        emergency page data (members) and the "Notfall- & Vertretungsblatt" PDF
 src/lib/server/vehicles/         vehicle details (`vehicle_details`), odometer readings and the signal they feed: odometer.ts
                                  (`writeOdometer` sync, `recordOdometer` async), signal.ts (readings -> signal + samples),
-                                 summary.ts (plate + newest reading on assets), events.ts (completions), vehicles.ts, tires.ts, fuel-logs.ts, stats.ts (see "Vehicles")
+                                 summary.ts (plate + newest reading on assets), events.ts (completions), vehicles.ts, tires.ts, fuel-logs.ts, stats.ts (see "Vehicles"),
+                                 model.ts (the 3D model of a vehicle: `vehicle_models`, part map, release of the file), model-file.ts (the pure check of an uploaded .glb)
 src/lib/vehicles/                client-safe: odometer.ts (`odometer:<asset id>` key helpers), plate.ts (plate matching), tires.ts (tread limits,
                                  DOT age, distance per set), fuel.ts (full-to-full consumption), stats.ts (distance per month), templates.ts (task bodies), template-mark.ts (the mark on their tasks, the template ids)
+src/lib/garage/                  client-safe logic of the Garage pages (see "Garage"): parts.ts (the `?part=` values, labels, icons), links.ts (`garageHref`, `newAccessoryHref`, ...),
+                                 status.ts (the status line of each part, pure), accessories.ts (what the panel lists, what the link dialog offers, the form's vehicle choices),
+                                 load.ts (`loadVehicleExtras` (the model's DTO included), `loadAssetExtras`, `loadLatestBills`, `loadAccessories`, `loadVehicles`),
+                                 the 3D model, pure and table-tested without three: explode.ts (where a part moves to), model-parts.ts (menu part <-> model part, `guessParts`, the draft's helpers),
+                                 model-errors.ts (every refusal worded), model-labels.ts, viewer-theme.ts (accent from `--brand`)
+src/lib/garage/viewer/           the framework-free 3D viewer core (see "3D viewer" in the Garage rules): `createCarViewer(canvas, options)` in car-viewer.ts and what it is built from
+                                 (load-model.ts, visuals.ts, dispose.ts, names.ts, camera.ts, motion.ts, pick.ts, types.ts, index.ts); the only code that imports three
+src/lib/components/garage/       car-card, car-stage (the viewer or the photo), car-viewer (loads the core with a dynamic import), model-dialog (upload, assign, delete), model-parts-editor,
+                                 part-menu, latest-bills-card, accessories-panel (the car's accessories), link-accessory-dialog
 src/lib/server/pdf/render.ts     shared pdfmake wrapper (A4, Roboto from node_modules, no network or file access)
 src/lib/pwa/                     client-safe PWA parts: colors.ts (theme colours, tested against app.css), manifest.ts, worker.ts
-                                 (the service worker's whole behaviour; see "Installable app"); the worker itself is src/service-worker/index.ts
+                                 (the service worker's whole behaviour; see "Installable app"), skip.ts (the chunk of the 3D viewer, which the worker does not precache);
+                                 the worker itself is src/service-worker/index.ts, `virtual:precache-skip` comes from scripts/service-worker-precache-skip.ts
 src/lib/server/pwa/service-worker.ts  serves the built worker (build/server/sw.js) with Cache-Control: no-cache and an ETag
 src/lib/server/public-origin.ts  `ORIGIN` for the production entry (scripts/start.ts -> build/start.js): the adapter has no such setting
 kit.config.ts                    SvelteKit options (csrf, paths, csp, serviceWorker); vite.config.ts spreads them into the plugin
-src/lib/server/seed/import.ts    seed importer (through the REST API); CLI in scripts/seed.ts, data in seed/
+src/lib/server/seed/import.ts    seed importer (through the REST API); CLI in scripts/seed.ts, data in seed/;
+                                 scripts/demo.ts fills an empty server with a whole invented household
 mcp/src/                         MCP server (client-safe imports only): index.ts stdio entry, server.ts (buildHauswartServer =
                                  scope-based registration; createHauswartServer adds the whoami handshake), tool.ts (defineTool),
                                  context.ts (client + name resolvers), tools/ (registry in tools/index.ts, one file per domain);
@@ -126,10 +147,19 @@ src/lib/costs/                   client-safe: recurrence.ts (the rule of a recur
                                  request bodies), balances.ts (wording), settlements.ts (drafts, bodies, filters), load.ts, quick.ts (category ranking,
                                  chips -> split, quick draft -> bodies), receipts.ts (queue page helpers), tags.ts (colours, choosing, names), budgets.ts
                                  (view, display, form), recurrences.ts (rule wording, preview, drafts, bodies), recurrence-controls.svelte.ts (pause, resume, book now),
-                                 matches.ts (what the form asks the bank for); see "Costs in the web app", "Quick entry, receipts and the review flag in the web app" and "Tags, budgets, recurring costs and bank matching in the web app"
+                                 matches.ts (what the form asks the bank for), shares.ts (percent shares: parse, check, preview), custom-split.ts (the custom
+                                 split typed in percent or as amounts: switching, rest, spread, view; the apps' CustomSplit.kt rules), import-form.ts (the
+                                 import page's form -> `options`, echoed mapping + overrides, column edits, questions, refusals), import-labels.ts (labels of
+                                 every import enum and refusal), import-queue.ts (`LatestOnly`: one request at a time, latest answer only, the budget wait),
+                                 import-page.ts (the import page's decisions: stale, why booking is off, which refusals clear, sheets offered, issue counts, done wording with the years); see "Costs in the web app", "Quick entry, receipts and the review flag in the
+                                 web app", "Tags, budgets, recurring costs and bank matching in the web app", "The custom split typed as amounts" and
+                                 "Importing a spreadsheet"
+src/lib/components/costs/import/ the import page's parts: file, overview (sheet, header row), header picker, mapping, defaults, unmatched texts, summary,
+                                 issues, rows (one `ImportRow` each), done; the page is src/routes/(app)/costs/import
 src/lib/attachments/             client-safe upload logic: files.ts, list.svelte.ts, upload.ts (XHR with progress), receipt-file.ts (checks and the HEIC
                                  decision), receipt-convert.ts (the canvas conversion, browser only)
-src/lib/testing/                 useTestDB, createTestUser/Token, createTestEvent, callRoute, fake-web.ts (a web server on 127.0.0.1 for tests that fetch an address), fixtures/
+src/lib/testing/                 useTestDB, createTestUser/Token, createTestEvent, callRoute, fake-web.ts (a web server on 127.0.0.1 for tests that fetch an address), fixtures/ (spreadsheets.ts: xlsx, xls and CSV
+                                 built in code for the import tests; glb.ts: binary glTF files built in code, `sampleGlb`, `glbBytes`, `glbFromChunks`)
 src/hooks.server.ts              init (secret key, time zone, migrations) + auth gate + Paraglide locale
 src/routes/api/v1/**             one-liner route files: export const GET = bind(endpoints.x, handler)
 src/routes/api/health            liveness probe, no database

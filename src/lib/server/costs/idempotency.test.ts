@@ -116,6 +116,139 @@ describe("booking a cost twice", () => {
     expect(rows().map((r) => r.id)).toEqual([first.cost.id]);
   });
 
+  describe("a retry that names the split", () => {
+    const conflictCode = (fn: () => unknown) => {
+      try {
+        fn();
+      } catch (err) {
+        return (err as { details?: { code?: string } }).details?.code;
+      }
+      return undefined;
+    };
+
+    it("compares the mode it names", async () => {
+      const { anna } = await setup();
+      const first = record(
+        { idempotencyKey: KEY, splitMode: "equal" },
+        anna.id,
+      );
+      expect(
+        record({ idempotencyKey: KEY, splitMode: "equal" }, anna.id),
+      ).toEqual({
+        cost: first.cost,
+        replayed: true,
+      });
+      expect(
+        conflictCode(() =>
+          record({ idempotencyKey: KEY, splitMode: "none" }, anna.id),
+        ),
+      ).toBe("idempotency_key_reused");
+      // Naming no split accepts whatever the first request got.
+      expect(record({ idempotencyKey: KEY }, anna.id).replayed).toBe(true);
+    });
+
+    it("compares percent shares per person, and refuses them for an entry split as amounts", async () => {
+      const { anna, ben } = await setup();
+      const shares = (a: number) => [
+        { userId: anna.id, shareBps: a },
+        { userId: ben.id, shareBps: 10_000 - a },
+      ];
+      record(
+        { idempotencyKey: KEY, splitMode: "custom", shares: shares(6000) },
+        anna.id,
+      );
+      expect(
+        record(
+          {
+            idempotencyKey: KEY,
+            splitMode: "custom",
+            shares: shares(6000).reverse(),
+          },
+          anna.id,
+        ).replayed,
+      ).toBe(true);
+      expect(
+        conflictCode(() =>
+          record(
+            { idempotencyKey: KEY, splitMode: "custom", shares: shares(5000) },
+            anna.id,
+          ),
+        ),
+      ).toBe("idempotency_key_reused");
+      expect(
+        conflictCode(() =>
+          record(
+            {
+              idempotencyKey: KEY,
+              splitMode: "custom",
+              shareAmounts: [
+                { userId: anna.id, amountMinor: 1_404 },
+                { userId: ben.id, amountMinor: 936 },
+              ],
+            },
+            anna.id,
+          ),
+        ),
+      ).toBe("idempotency_key_reused");
+      expect(rows()).toHaveLength(1);
+    });
+
+    it("compares exact amounts per person, also for a refund", async () => {
+      const { anna, ben } = await setup();
+      const amounts = (a: number) => [
+        { userId: anna.id, amountMinor: a },
+        { userId: ben.id, amountMinor: 2_340 - a },
+      ];
+      const refund = {
+        idempotencyKey: KEY,
+        amountMinor: -2_340,
+        splitMode: "custom",
+      };
+      record({ ...refund, shareAmounts: amounts(1_000) }, anna.id);
+      expect(
+        record({ ...refund, shareAmounts: amounts(1_000) }, anna.id).replayed,
+      ).toBe(true);
+      expect(
+        conflictCode(() =>
+          record({ ...refund, shareAmounts: amounts(1_001) }, anna.id),
+        ),
+      ).toBe("idempotency_key_reused");
+      expect(
+        conflictCode(() =>
+          record(
+            {
+              ...refund,
+              shareAmounts: [{ userId: anna.id, amountMinor: 2_340 }],
+            },
+            anna.id,
+          ),
+        ),
+      ).toBe("idempotency_key_reused");
+    });
+
+    it("compares who shares an equal split", async () => {
+      const { anna, ben } = await setup();
+      const chris = await createTestUser({ displayName: "Chris" });
+      const equal = (ids: string[]) => ({
+        idempotencyKey: KEY,
+        splitMode: "equal",
+        participantIds: ids,
+      });
+      record(equal([anna.id, ben.id]), anna.id);
+      expect(record(equal([ben.id, anna.id]), anna.id).replayed).toBe(true);
+      expect(conflictCode(() => record(equal([anna.id]), anna.id))).toBe(
+        "idempotency_key_reused",
+      );
+      expect(
+        conflictCode(() => record(equal([anna.id, ben.id, chris.id]), anna.id)),
+      ).toBe("idempotency_key_reused");
+      // An equal split among everybody, named without participants, is the mode alone.
+      expect(
+        record({ idempotencyKey: KEY, splitMode: "equal" }, anna.id).replayed,
+      ).toBe(true);
+    });
+  });
+
   it("takes a retry that leaves out what the first request left to the defaults, and does not count notes, payee or device", async () => {
     const { anna } = await setup();
     const asset = createAsset(

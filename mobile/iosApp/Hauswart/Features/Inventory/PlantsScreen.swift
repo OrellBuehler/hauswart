@@ -20,7 +20,7 @@ struct PlantsScreen: View {
                 }
             }
             .sheet(item: $creating) { creation in
-                AssetEditScreen(id: nil, kind: creation.kind, roomId: creation.roomId)
+                AssetEditScreen(id: nil, kind: creation.kind, roomId: creation.roomId, parentId: creation.parentId)
             }
     }
 

@@ -214,3 +214,69 @@ struct BankMatchesSection: View {
         }
     }
 }
+
+/// Place it inside a `Section`: every part is a row of its own.
+struct CustomSplitEditor: View {
+    let split: CustomSplitView
+    let error: String?
+    let onSplitBy: (String) -> Void
+    let onValue: (String, String) -> Void
+    let onSpread: () -> Void
+    let onRest: (String) -> Void
+
+    var body: some View {
+        Group {
+            Picker(tr("cost_shares_by"), selection: splitByBinding) {
+                ForEach(split.options, id: \.value) { option in
+                    Text(option.label).tag(option.value)
+                }
+            }
+            .pickerStyle(.segmented)
+            if let warning = split.warning {
+                Text(warning)
+                    .font(.footnote)
+                    .foregroundStyle(Color.red)
+            }
+            ForEach(split.fields, id: \.userId) { field in
+                if split.byAmount {
+                    MoneyEntry(label: field.label, text: valueBinding(field), currency: split.currency)
+                } else {
+                    TextEntry(label: field.label, text: valueBinding(field), keyboard: .decimalPad)
+                }
+                if let rest = field.restLabel {
+                    Button(rest) { onRest(field.userId) }
+                        .buttonStyle(.borderless)
+                }
+            }
+            if split.canSpread {
+                Button(split.spreadLabel) { onSpread() }
+                    .buttonStyle(.borderless)
+            }
+            if let status = split.status {
+                Text(status)
+                    .font(.footnote)
+                    .foregroundStyle(split.ok ? Color.secondary : Color.red)
+            }
+            if let note = split.note {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            FieldError(text: error)
+        }
+    }
+
+    private var splitByBinding: Binding<String> {
+        Binding(
+            get: { split.splitBy },
+            set: { onSplitBy($0) }
+        )
+    }
+
+    private func valueBinding(_ field: SplitFieldView) -> Binding<String> {
+        Binding(
+            get: { field.value },
+            set: { onValue(field.userId, $0) }
+        )
+    }
+}

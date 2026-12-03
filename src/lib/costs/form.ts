@@ -1,6 +1,7 @@
 import {
   COST_CATEGORY_COUNTS_AS_EXPENSE,
   type CostCategory,
+  type CostCustomSplitBy,
   type CostDeductible,
   type CostSplitMode,
 } from "#lib/api/enums.ts";
@@ -19,18 +20,41 @@ import { isValidDate } from "#lib/dates.ts";
 import { formatMoney, readMoney } from "#lib/format-money.ts";
 import {
   allocate,
+  compareIds,
   currencyExponent,
   minor,
-  parseSharePercent,
-  shareToInput,
   toDecimalString,
 } from "#lib/money.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { issuesToErrors } from "#lib/tasks/field-errors.ts";
 import { defaultBook, openBooks } from "./books";
+import {
+  amountInputsOf,
+  checkedAmountsOf,
+  customSplitError,
+  type CustomSplitInputs,
+  type ShareAmountItem,
+  type SplitContext,
+} from "./custom-split";
+import {
+  equalShares,
+  sharePreview,
+  sharesToInputs,
+  validateShares,
+  type CostShareItem,
+} from "./shares";
 import { sameTagIds, tagIdsOf } from "./tags";
 
-export type CostShareItem = { userId: string; shareBps: number };
+export {
+  equalShares,
+  parseShares,
+  sharePreview,
+  sharesToInputs,
+  validateShares,
+  type CheckedShares,
+  type CostShareItem,
+  type ParsedShares,
+} from "./shares";
 
 /** What the form edits. Text fields stay text until they are checked on submit. */
 export type CostDraft = {
@@ -57,6 +81,12 @@ export type CostDraft = {
   participants: string[];
   /** Percent as typed, per user id. Blank or 0 means the person bears nothing. */
   shares: Record<string, string>;
+  /** Whether a custom split is typed in percent (`shares`) or as each person's amount (`shareAmounts`). */
+  customSplitBy: CostCustomSplitBy;
+  /** Amounts as typed (magnitudes, also for a refund), per user id. Blank or 0 means the person bears nothing. */
+  shareAmounts: Record<string, string>;
+  /** The way of the custom split the person typed into last ("" for none): those texts stay, the other way follows. */
+  sharesTypedIn: CostCustomSplitBy | "";
   countsAsExpense: boolean;
   /** The switch was set by hand (or the stored value differs from the category's default). */
   countsTouched: boolean;
@@ -85,33 +115,6 @@ export type NewDraftDefaults = {
   serviceLogId?: string | undefined;
   tagIds?: readonly string[] | undefined;
 };
-
-/** Percent texts that split 100% over the people as evenly as possible (the remainder goes to the first ones). */
-export function equalShares(
-  userIds: readonly string[],
-): Record<string, string> {
-  if (userIds.length === 0) return {};
-  const parts = allocate(
-    minor(SHARE_BPS_TOTAL),
-    userIds.map(() => 1),
-  );
-  return Object.fromEntries(
-    userIds.map((id, i) => [id, shareToInput(parts[i] as number)]),
-  );
-}
-
-export function sharesToInputs(
-  shares: readonly CostShareItem[],
-  userIds: readonly string[],
-): Record<string, string> {
-  const byUser = new Map(shares.map((s) => [s.userId, s.shareBps]));
-  return Object.fromEntries(
-    userIds.map((id) => {
-      const bps = byUser.get(id);
-      return [id, bps === undefined ? "" : shareToInput(bps)];
-    }),
-  );
-}
 
 /**
  * The split after a book was picked. A new entry takes the book's default split unless the person already chose a
@@ -164,6 +167,9 @@ export function newDraft(defaults: NewDraftDefaults): CostDraft {
     splitTouched: false,
     participants: [...defaults.userIds],
     shares: equalShares(defaults.userIds),
+    customSplitBy: "percent",
+    shareAmounts: {},
+    sharesTypedIn: "",
     countsAsExpense: COST_CATEGORY_COUNTS_AS_EXPENSE.other,
     countsTouched: false,
     deductible: "unknown",
@@ -184,10 +190,28 @@ export function entryParticipants(
   return userIds.filter((id) => sharing.has(id));
 }
 
+/** Whether the entry's custom split was entered as amounts (the server says so while its stored amounts are the parts). */
+export function splitByAmount(
+  entry: Pick<CostEntry, "splitMode" | "customSplitBy">,
+): boolean {
+  return entry.splitMode === "custom" && entry.customSplitBy === "amount";
+}
+
+/** The stored parts of an entry as positive magnitudes (what `shareAmounts` takes). */
+export function storedAmounts(
+  entry: Pick<CostEntry, "shares">,
+): ShareAmountItem[] {
+  return entry.shares.map((share) => ({
+    userId: share.userId,
+    amountMinor: Math.abs(share.amountMinor),
+  }));
+}
+
 export function draftFromEntry(
   entry: CostEntry,
   userIds: readonly string[],
 ): CostDraft {
+  const byAmount = splitByAmount(entry);
   return {
     bookId: entry.bookId,
     title: entry.title,
@@ -213,6 +237,12 @@ export function draftFromEntry(
       entry.shares.length > 0
         ? sharesToInputs(entry.shares, userIds)
         : equalShares(userIds),
+    customSplitBy: byAmount ? "amount" : "percent",
+    shareAmounts: byAmount
+      ? amountInputsOf(storedAmounts(entry), userIds, entry.currency)
+      : {},
+    sharesTypedIn:
+      entry.splitMode !== "custom" ? "" : byAmount ? "amount" : "percent",
     countsAsExpense: entry.countsAsExpense,
     countsTouched:
       entry.countsAsExpense !== COST_CATEGORY_COUNTS_AS_EXPENSE[entry.category],
@@ -220,62 +250,6 @@ export function draftFromEntry(
     tagIds: tagIdsOf(entry.tags),
     financeSuggestionId: "",
   };
-}
-
-const ZERO = /^(?:0+(?:[.,]0*)?|[.,]0+)\s*%?$/;
-
-export type ParsedShares = {
-  items: CostShareItem[];
-  totalBps: number;
-  /** People whose text is not a percentage. */
-  invalid: string[];
-};
-
-/** Reads the percent texts of the given people, in that order. Blank and 0 mean "bears nothing". */
-export function parseShares(
-  inputs: Record<string, string>,
-  userIds: readonly string[],
-): ParsedShares {
-  const items: CostShareItem[] = [];
-  const invalid: string[] = [];
-  for (const userId of userIds) {
-    const text = (inputs[userId] ?? "").trim();
-    if (text === "" || ZERO.test(text)) continue;
-    try {
-      items.push({ userId, shareBps: parseSharePercent(text) });
-    } catch (err) {
-      if (!(err instanceof SyntaxError || err instanceof RangeError)) throw err;
-      invalid.push(userId);
-    }
-  }
-  return {
-    items,
-    totalBps: items.reduce((sum, s) => sum + s.shareBps, 0),
-    invalid,
-  };
-}
-
-export type CheckedShares = { items: CostShareItem[]; error?: string };
-
-/** Custom shares must be percentages that add up to exactly 100%. */
-export function validateShares(
-  inputs: Record<string, string>,
-  userIds: readonly string[],
-): CheckedShares {
-  const parsed = parseShares(inputs, userIds);
-  if (parsed.invalid.length > 0) {
-    return { items: parsed.items, error: m.cost_shares_invalid() };
-  }
-  if (parsed.items.length === 0) {
-    return { items: parsed.items, error: m.cost_shares_empty() };
-  }
-  if (parsed.totalBps !== SHARE_BPS_TOTAL) {
-    return {
-      items: parsed.items,
-      error: m.cost_shares_sum({ total: shareToInput(parsed.totalBps) }),
-    };
-  }
-  return { items: parsed.items };
 }
 
 export type ParsedAmount =
@@ -310,20 +284,6 @@ export function parseDraftAmount(
   return { ok: true, amountMinor: refund ? -Math.abs(value) : value };
 }
 
-/** Each person's part of an amount, the way the server divides it (by user id, largest remainder). */
-export function sharePreview(
-  amountMinor: number,
-  items: readonly CostShareItem[],
-): Map<string, number> {
-  const sorted = [...items].sort((a, b) => a.userId.localeCompare(b.userId));
-  if (sorted.length === 0) return new Map();
-  const parts = allocate(
-    minor(amountMinor),
-    sorted.map((s) => s.shareBps),
-  );
-  return new Map(sorted.map((s, i) => [s.userId, parts[i] as number]));
-}
-
 /**
  * Each ticked person's part of an equal split, the way the server books it: the 10000 basis points are divided first
  * (largest remainder, the people in id order, so the first by id takes a leftover basis point), then the amount by those
@@ -334,7 +294,7 @@ export function equalPreview(
   amountMinor: number,
   participantIds: readonly string[],
 ): Map<string, number> {
-  const ids = [...participantIds].sort((a, b) => a.localeCompare(b));
+  const ids = [...participantIds].sort(compareIds);
   if (ids.length === 0) return new Map();
   const bps = allocate(
     minor(SHARE_BPS_TOTAL),
@@ -349,9 +309,43 @@ export function equalPreview(
 type Checked = {
   errors: Record<string, string>;
   amountMinor: number | undefined;
+  /** The custom split in percent, checked (empty for any other split and for a split by amount). */
   shares: CostShareItem[];
+  /** The custom split as amounts, checked (empty unless the split is custom and typed as amounts). */
+  amounts: ShareAmountItem[];
   participants: string[];
 };
+
+/** The custom split of the draft as the split rules take it. */
+export function customSplitOf(draft: CostDraft): CustomSplitInputs {
+  return {
+    splitBy: draft.customSplitBy,
+    percents: draft.shares,
+    amounts: draft.shareAmounts,
+    typedIn: draft.sharesTypedIn,
+  };
+}
+
+/** The draft with the custom split the editor changed. */
+export function withCustomSplit(
+  draft: CostDraft,
+  split: CustomSplitInputs,
+): CostDraft {
+  return {
+    ...draft,
+    customSplitBy: split.splitBy,
+    shares: split.percents,
+    shareAmounts: split.amounts,
+    sharesTypedIn: split.typedIn,
+  };
+}
+
+/** Whether the draft's split is custom and typed as amounts. */
+export function draftByAmount(
+  draft: Pick<CostDraft, "splitMode" | "customSplitBy">,
+): boolean {
+  return draft.splitMode === "custom" && draft.customSplitBy === "amount";
+}
 
 function check(draft: CostDraft, userIds: readonly string[]): Checked {
   const errors: Record<string, string> = {};
@@ -365,10 +359,19 @@ function check(draft: CostDraft, userIds: readonly string[]): Checked {
   else if (!isValidDate(draft.date)) errors.date = m.field_invalid_date();
 
   let shares: CostShareItem[] = [];
+  let amounts: ShareAmountItem[] = [];
   if (draft.splitMode === "custom") {
-    const checked = validateShares(draft.shares, userIds);
-    shares = checked.items;
-    if (checked.error) errors.shares = checked.error;
+    const ctx: SplitContext = {
+      amountMinor: amount.ok ? amount.amountMinor : undefined,
+      userIds,
+      currency: draft.currency,
+    };
+    const split = customSplitOf(draft);
+    // Typed parts are checked against the amount as it stands now, so a changed amount needs parts that add up to it.
+    const problem = customSplitError(split, ctx);
+    if (problem) errors[problem.field] = problem.message;
+    if (draftByAmount(draft)) amounts = checkedAmountsOf(split, ctx).items;
+    else shares = validateShares(draft.shares, userIds).items;
   }
   const participants = chosenParticipants(draft, userIds);
   if (draft.splitMode === "equal" && participants.length === 0) {
@@ -378,6 +381,7 @@ function check(draft: CostDraft, userIds: readonly string[]): Checked {
     errors,
     amountMinor: amount.ok ? amount.amountMinor : undefined,
     shares,
+    amounts,
     participants,
   };
 }
@@ -440,7 +444,10 @@ export function buildCreateBody(
   userIds: readonly string[],
   books: readonly CostBook[] = [],
 ): BuiltBody<CreateCostRequest> {
-  const { errors, amountMinor, shares, participants } = check(draft, userIds);
+  const { errors, amountMinor, shares, amounts, participants } = check(
+    draft,
+    userIds,
+  );
   if (amountMinor === undefined || Object.keys(errors).length > 0) {
     return { body: undefined, errors };
   }
@@ -463,7 +470,12 @@ export function buildCreateBody(
     notes: nullable(draft.notes),
     paidByUserId: draft.paidByUserId || null,
     splitMode: draft.splitMode,
-    ...(draft.splitMode === "custom" ? { shares } : {}),
+    // A custom split goes as one of the two, never both: the server refuses that.
+    ...(draft.splitMode === "custom"
+      ? draftByAmount(draft)
+        ? { shareAmounts: amounts }
+        : { shares }
+      : {}),
     ...(narrowed ? { participantIds: narrowed } : {}),
     countsAsExpense: draft.countsAsExpense,
     // A book that is not tax relevant refuses a tax class, whatever the form held before the book was changed.
@@ -539,12 +551,76 @@ export function splitPatch(input: {
   return {};
 }
 
+function sameAmounts(
+  items: readonly ShareAmountItem[],
+  stored: readonly ShareAmountItem[],
+): boolean {
+  if (items.length !== stored.length) return false;
+  const byUser = new Map(stored.map((s) => [s.userId, s.amountMinor]));
+  return items.every((item) => byUser.get(item.userId) === item.amountMinor);
+}
+
+/**
+ * The part of a PATCH that changes an entry's split into the draft's (`splitPatch`, with a custom split typed in either
+ * way). Exact parts (`shareAmounts`) go when the split becomes one by amount, when the parts differ from the stored ones,
+ * and whenever the size of the amount changed while in amount mode: without new parts the server would drop the exact
+ * ones and split the new amount by the frozen percentages. Percentages (`shares`) go when the entry was stored by amount
+ * and the form is in percent, or the basis points differ. A sign flip of the same size sends nothing about the split.
+ */
+export function entrySplitPatch(input: {
+  draft: Pick<CostDraft, "splitMode" | "customSplitBy">;
+  shares: readonly CostShareItem[];
+  amounts: readonly ShareAmountItem[];
+  participants: readonly string[];
+  userIds: readonly string[];
+  /** The signed amount the entry will have. */
+  amountMinor: number;
+  entry: Pick<
+    CostEntry,
+    "splitMode" | "customSplitBy" | "shares" | "amountMinor"
+  >;
+}): {
+  splitMode?: CostSplitMode;
+  shares?: CostShareItem[];
+  shareAmounts?: ShareAmountItem[];
+  participantIds?: string[];
+} {
+  const { draft, shares, amounts, participants, userIds, entry } = input;
+  const byAmount = draftByAmount(draft);
+  if (draft.splitMode !== entry.splitMode) {
+    if (byAmount) {
+      return { splitMode: "custom", shareAmounts: [...amounts] };
+    }
+  } else if (draft.splitMode === "custom") {
+    const storedByAmount = splitByAmount(entry);
+    if (byAmount) {
+      const changed =
+        !storedByAmount ||
+        Math.abs(input.amountMinor) !== Math.abs(entry.amountMinor) ||
+        !sameAmounts(amounts, storedAmounts(entry));
+      return changed ? { shareAmounts: [...amounts] } : {};
+    }
+    if (storedByAmount) return { shares: [...shares] };
+  }
+  return splitPatch({
+    splitMode: draft.splitMode,
+    shares,
+    participants,
+    userIds,
+    current: {
+      splitMode: entry.splitMode,
+      shares: entry.shares,
+      participants: entryParticipants(entry, userIds),
+    },
+  });
+}
+
 /**
  * The request that changes `entry` into the draft, with only what differs.
  * An empty body means nothing changed; the date, amount, currency and device of an entry a fuel log
  * entry booked (`fuelLogId`) are never sent. Sending the split again would divide
  * the amount by today's ownership shares, so it goes only when the person
- * changed the mode or the custom shares.
+ * changed the mode or the custom shares (`entrySplitPatch`).
  */
 export function buildUpdateBody(
   draft: CostDraft,
@@ -552,7 +628,10 @@ export function buildUpdateBody(
   userIds: readonly string[],
   books: readonly CostBook[] = [],
 ): BuiltBody<UpdateCostRequest> {
-  const { errors, amountMinor, shares, participants } = check(draft, userIds);
+  const { errors, amountMinor, shares, amounts, participants } = check(
+    draft,
+    userIds,
+  );
   if (amountMinor === undefined || Object.keys(errors).length > 0) {
     return { body: undefined, errors };
   }
@@ -593,16 +672,15 @@ export function buildUpdateBody(
   }
   Object.assign(
     patch,
-    splitPatch({
-      splitMode: draft.splitMode,
+    entrySplitPatch({
+      draft,
       shares,
+      amounts,
       participants,
       userIds,
-      current: {
-        splitMode: entry.splitMode,
-        shares: entry.shares,
-        participants: entryParticipants(entry, userIds),
-      },
+      // A fuel log entry keeps its amount, so its parts are measured against the stored one.
+      amountMinor: owned ? entry.amountMinor : amountMinor,
+      entry,
     }),
   );
   // The server moves the flag along with a category change unless it is sent,

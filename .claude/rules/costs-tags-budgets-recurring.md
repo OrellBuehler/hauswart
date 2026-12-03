@@ -49,3 +49,6 @@ All three are household data (no per-person scoping), reads need `read`, writes 
   again only when the request touches it, so one in an archived book can still be paused; any change clears `lastError`. `run-now` books exactly the next due occurrence
   and answers `entry: null` when nothing is due or it is paused or over; a failure is recorded and thrown. Deleting keeps the entries (`recurrenceId` becomes null); a book
   with recurring costs cannot be deleted (409 `details.recurrenceCount`).
+  **Not built**: a template split as amounts (`shareAmounts`, see "Split math"). The template takes `shares` in basis points only (`shareAmounts` is an unknown
+  field there, a 400), and its entries are booked with those basis points, never with exact amounts, so they read `customSplitBy: percent`. An entry a recurring cost
+  booked may still be given `shareAmounts` with `PATCH /costs/{id}`; that changes the entry, not the template.

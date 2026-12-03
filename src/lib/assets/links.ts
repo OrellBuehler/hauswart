@@ -28,9 +28,9 @@ export function newAssetHref(
   return `${resolve("assets/new")}?${query}`;
 }
 
-/** A vehicle's page with the dialog for its recurring tasks open (a vehicle that was just created). */
-export function vehicleSetupHref(assetId: string): string {
-  return `${resolve(`assets/${encodeURIComponent(assetId)}`)}?termine=1`;
+/** A vehicle's Garage page with the dialog for its recurring tasks open (a vehicle that was just created). */
+export function vehicleSetupHref(assetId: string) {
+  return resolve(`garage/${encodeURIComponent(assetId)}?termine=1`);
 }
 
 /** The deep link a printed QR code carries. */

@@ -12,6 +12,9 @@ paths:
 
 # Costs and finance providers
 
+Importing entries from a spreadsheet (`POST /costs/import`, `costs/import/`) has its own file: see "Importing cost entries from a spreadsheet"
+(`costs-import.md`).
+
 - **Cost entries** (`cost_entries`, domain data shared by the household): `bookId` (see "Cost books"), `date`, `title`,
   `amountMinor` (positive = expense, negative = refund, never 0) + `currency`, `category`
   (`repair|utilities|renewal_fund|purchase|mortgage_interest|mortgage_principal|insurance|renovation|maintenance|fuel|taxes_fees|groceries|household|dining|leisure|travel|health|gifts|transport|subscriptions|other`;
@@ -29,8 +32,8 @@ paths:
   reviewing an entry nobody has to review changes nothing (the first reviewer stays). It changes no total, split or balance.
   `POST /costs` takes an optional `idempotencyKey` (8 to 128 characters, migration `0029`, unique per person who books whatever credential they
   use, exactly like `POST /settlements`): a retry returns the first entry with 200 instead of 201, the same key for another entry (amount,
-  currency, category or title; book, date or payer when the retry names them; notes, payee and device do not count) is a 409, and the key is
-  free again once the entry is deleted (`recordCost`; `createCost` stays the plain booking, also used by the finance inbox and the fuel log).
+  currency, category or title; book, date or payer when the retry names them; the split as far as the retry names it, see "Split as amounts";
+  notes, payee and device do not count) is a 409, and the key is free again once the entry is deleted (`recordCost`; `createCost` stays the plain booking, also used by the finance inbox and the fuel log).
   **The 409s say which they are** (`error.details.code`, `COST_CONFLICT_CODES` in `enums.ts`, built by `costConflict` in `costs/conflicts.ts`):
   `idempotency_key_reused` (also on `POST /settlements` and `POST /ai-tasks`), `suggestion_decided` (the suggestion named by `financeSuggestionId` is
   accepted or dismissed already, or its transaction is booked; also on accepting and dismissing a suggestion), `entry_tied` (`PATCH` of an entry that
@@ -49,12 +52,49 @@ paths:
   falls back to equal), `equal` weighs everybody the same - or only the `participantIds` (create and PATCH;
   household members, each once, 1 to 20; refused for any other mode with a 400 on `participantIds`; a
   PATCH with `participantIds` and no `splitMode` needs the entry to be `equal` already), `custom` takes
-  explicit shares (sum 10000), `none` is not shared. There is no stored participant list: the frozen shares are
+  exactly one of `shares` (percent, sum 10000) or `shareAmounts`, `none` is not shared. There is no stored participant list: the frozen shares are
   the participants (a person who joins later bears nothing of an old entry). A person's part of an amount is the
   largest-remainder split of its absolute value (parts add up to the amount exactly; a refund splits exactly like
-  the expense it reverses); ties go to the earlier user id. An omitted `splitMode` on create is the book's
+  the expense it reverses); ties go to the earlier user id. **User ids are ordered by code unit** (`compareIds` in `money.ts`)
+  wherever money is divided or settled, never with `localeCompare`: a collation follows the host's locale (Danish puts "aa"
+  after "z") and the order decides who gets a remainder, so stored entries would read differently on another machine
+  (`split-guard.test.ts` fails on `localeCompare` of ids anywhere in `costs/`, the import included). An omitted `splitMode` on create is the book's
   default split. PATCH with `splitMode` ownership/equal splits again by today's shares (`equal`: everybody);
   changing only the amount keeps the frozen shares.
+  **Split as amounts** ("of 1000.00 Anna bears 333.33, Ben 666.67", which basis points cannot hold; migration `0031`):
+  `shareAmounts: [{userId, amountMinor}]` on `POST /costs` and `PATCH /costs/{id}`, only with `custom` (the entry's mode or the one set in
+  the same request; else a 400 on `shareAmounts`), never together with `shares` (400 on `shareAmounts`); household members, each once,
+  1 to 20, each a positive integer magnitude (also for a refund; a person who bears nothing is left out) adding up to exactly the absolute
+  amount the entry has after the change (400 on `shareAmounts`). `custom` without either is a 400 on `shares`. They are stored in
+  `cost_entry_shares.share_minor` (null for every other split) and `share_bps` is still written, derived from the amounts
+  (`sharesFromAmounts`) so old clients and everything that reads basis points keep working. **The derivation** (the mobile app mirrors
+  it in `CustomSplit.kt`, the rows of `DERIVATIONS` in `split.test.ts` are the shared table): people in id order; nobody reserved at
+  first; each round splits 10000 minus one per reserved person among the others by their amounts (largest remainder, the earlier id
+  first on a tie); if somebody got 0 they are reserved too and the round repeats, else the reserved get exactly 1. So the rows add up to
+  10000, **a part too small for a basis point** (1 cent of 1'000'000) still gets 1, a larger amount never gets fewer points than a
+  smaller one (taking the point from the largest share did: [500001, 499998, 1] gave [4999, 5000, 1], now [5000, 4999, 1]), and where
+  nobody would get 0 it is the plain largest-remainder split. Every row keeps at least 1 bps, as `shares` input and `sharesFor` always
+  guaranteed, so a client that sends back the shares it read is **accepted** - but that is a `shares` request like any other: it replaces
+  the exact amounts with those percentages (`customSplitBy` reads `percent` and the parts follow the basis points). **Reading**:
+  `amountsFor` (`costs/split.ts`) is the one place that decides a part: the stored amount with the entry's sign while every row has a
+  positive one and they add up to the absolute amount, else the basis point split. Its read type (`Share`) has `shareMinor` required, so a
+  query that selects only the basis points does not compile, and `split-guard.test.ts` fails on any `.from(costEntryShares)` whose select
+  does not take `shareColumns` and on raw SQL against the table. The entry DTO (`shares[].amountMinor`, which every
+  split mode has carried all along, signed like the entry) and `bookEntry` (summary, its settlement, balances, dashboard) read it;
+  every reader of the table selects `shareColumns` so none drops the amounts. `customSplitBy` on the entry (`percent|amount`, null for other
+  splits; optional in the schema so a mobile app can still read an older server) says how a custom split was entered, by the same rule.
+  **Changes**: `shareAmounts` replace the split; `shares`, `participantIds` or another mode replace it and leave no amounts. A change of the
+  amount's size without new `shareAmounts` (any caller: `PATCH`, the fuel log keeping its entry in step) clears `share_minor` and keeps the
+  frozen bps, so the entry stays `custom`, reads `percent` and splits the new amount in proportion; never a 400, so an app that edits only
+  the amount keeps working. The same amount again or the same amount with the other sign keeps them; going back to the old amount does not
+  bring them back. **A change of currency alone keeps them too**: the amounts are minor units of the entry's currency like `amountMinor`
+  itself, so while that number stays they still add up and say exactly what they said (the person corrected the currency, not the split);
+  a currency change that comes with another minor amount (a conversion) changes the size and drops them like any other. Moving between books (`PATCH bookId`, `move-to-book`) keeps them. A `POST /costs` retry (`idempotencyKey`, `sameCostRequest`)
+  compares the split it names: `splitMode` the mode, `shares` a split entered in percent with the same basis points per person, `shareAmounts`
+  one entered as amounts with the same amount per person, `participantIds` the same people bearing the entry; a difference is the 409
+  `idempotency_key_reused`, a retry that names no split gets the first entry (200) as before. The CSV has no per-person column, so
+  it is unchanged; the MCP `create_cost` offers no custom split at all (its `list_costs` rows show the exact parts); the finance inbox's
+  accept and the fuel log take `shares` only.
 - **Cost books** (`cost_books`, migration `0026`; `costs/books.ts`; `/cost-books`, reads `read`, writes `costs:write`): the
   ledgers entries are booked into. `name` (60, unique without regard to case, umlauts included: `nameKey`), `slug`, `icon` (a key the client maps),
   `defaultSplitMode` (`ownership|equal|none`), `taxRelevant`, `archivedAt`, `sortOrder`. The migration creates Wohnung

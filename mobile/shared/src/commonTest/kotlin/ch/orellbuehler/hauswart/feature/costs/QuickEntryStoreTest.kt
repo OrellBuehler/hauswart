@@ -1,12 +1,14 @@
 package ch.orellbuehler.hauswart.feature.costs
 
 import ch.orellbuehler.hauswart.core.Dates
+import ch.orellbuehler.hauswart.feature.costsplit.settle
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlin.test.AfterTest
@@ -288,5 +290,182 @@ class QuickEntryStoreTest {
             assertEquals(tr("m_error_server"), state.loadError?.message)
             assertNull(state.initial)
             store.close()
+        }
+
+    @Test
+    fun splittingDifferentlyStartsFromWhatTheChipsSay() =
+        runTest {
+            val (store, form) = open("b2")
+            assertNull(store.view(form, false).customSplit)
+            val custom = store.withCustomSplit(form, true)
+            assertTrue(custom.splitCustom)
+            assertEquals(mapOf("u1" to "60", "u2" to "40"), custom.shares)
+            assertEquals(tr("cost_shares_total_ok"), store.view(custom, false).customSplit?.status)
+
+            val (some, someForm) = open()
+            assertEquals(mapOf("u1" to "100", "u2" to ""), some.withCustomSplit(some.toggleParticipant(someForm, "u2"), true).shares)
+            some.close()
+            store.close()
+        }
+
+    @Test
+    fun aCustomSplitInPercentSendsTheShares() =
+        runTest {
+            val (store, form) = open("b2")
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            val custom = store.withShare(store.withShare(store.withCustomSplit(form, true), "u1", "75"), "u2", "25")
+            store.save(custom.copy(amount = "8", category = "gifts"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("POST", "/api/v1/costs").single().json
+            assertEquals("custom", body.getValue("splitMode").jsonPrimitive.content)
+            assertEquals(
+                listOf(7500L, 2500L),
+                body.getValue("shares").jsonArray.map {
+                    it.jsonObject
+                        .getValue("shareBps")
+                        .jsonPrimitive.longOrNull
+                },
+            )
+            assertNull(body["shareAmounts"])
+            assertNull(body["participantIds"])
+            store.close()
+        }
+
+    @Test
+    fun aCustomSplitByAmountSendsTheParts() =
+        runTest {
+            val (store, form) = open()
+            val typed = form.copy(amount = "12", category = "dining")
+            val byAmount = store.withSplitBy(store.withCustomSplit(typed, true), "amount")
+            assertEquals(mapOf("u1" to "6.00", "u2" to "6.00"), byAmount.shareAmounts)
+            val partial = store.withShare(store.withShare(byAmount, "u1", "4"), "u2", "")
+            store.save(partial)
+            assertEquals(
+                tr("cost_share_amounts_sum", "total" to "CHF 4.00", "amount" to "CHF 12.00"),
+                store.await { it.fieldErrors.isNotEmpty() }.splitError,
+            )
+            assertTrue(server.requestsTo("POST", "/api/v1/costs").isEmpty())
+
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            val filled = store.takeRest(partial, "u2")
+            assertEquals("8.00", filled.shareAmounts["u2"])
+            store.save(filled)
+            store.await { it.savedId != null }
+            val body = server.requestsTo("POST", "/api/v1/costs").single().json
+            assertEquals("custom", body.getValue("splitMode").jsonPrimitive.content)
+            assertNull(body["shares"])
+            assertEquals(
+                listOf("u1" to 400L, "u2" to 800L),
+                body.getValue("shareAmounts").jsonArray.map {
+                    it.jsonObject
+                        .getValue("userId")
+                        .jsonPrimitive.content to
+                        it.jsonObject
+                            .getValue("amountMinor")
+                            .jsonPrimitive.longOrNull
+                },
+            )
+            store.close()
+        }
+
+    @Test
+    fun turningItOffGoesBackToTheChipsAndKeepsWhatWasTyped() =
+        runTest {
+            val (store, form) = open()
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            val custom = store.withShare(store.withCustomSplit(form, true), "u1", "80")
+            val off = store.withCustomSplit(custom, false)
+            assertNull(store.view(off, false).customSplit)
+            assertEquals("80", store.withCustomSplit(off, true).shares["u1"])
+            store.save(off.copy(amount = "5", category = "gifts"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("POST", "/api/v1/costs").single().json
+            assertNull(body["splitMode"])
+            assertNull(body["shares"])
+            store.close()
+        }
+
+    @Test
+    fun aServerThatDoesNotKnowAmountsSaysSoInTheQuickEntry() =
+        runTest {
+            val (store, form) = open()
+            server.onError(
+                "POST",
+                "/api/v1/costs",
+                HttpStatusCode.BadRequest,
+                "invalid_request",
+                details = """{"body":{"formErrors":["Unrecognized key: \"shareAmounts\""],"fieldErrors":{}}}""",
+            )
+            val byAmount = store.withSplitBy(store.withCustomSplit(form.copy(amount = "10", category = "gifts"), true), "amount")
+            store.save(byAmount)
+            val state = store.await { !it.saving && it.error != null }
+            assertEquals(tr("form_check_fields"), state.error?.message)
+            assertNull(state.splitError)
+            assertEquals(tr("cost_share_amounts_unsupported"), store.view(byAmount, false).customSplit?.warning)
+            store.save(byAmount)
+            settle()
+            assertEquals(1, server.requestsTo("POST", "/api/v1/costs").size)
+            store.close()
+        }
+
+    @Test
+    fun aPrefillFollowsTheChipsUntilThePersonTypes() =
+        runTest {
+            val (store, form) = open()
+            val on = store.withCustomSplit(form, true)
+            assertEquals(mapOf("u1" to "50", "u2" to "50"), on.shares)
+            val again = store.withCustomSplit(store.toggleParticipant(store.withCustomSplit(on, false), "u2"), true)
+            assertEquals(mapOf("u1" to "100", "u2" to ""), again.shares)
+            val byAmount = store.withSplitBy(again.copy(amount = "12"), "amount")
+            assertEquals(mapOf("u1" to "12.00", "u2" to ""), byAmount.shareAmounts)
+            val reticked = store.withCustomSplit(store.toggleParticipant(store.withCustomSplit(byAmount, false), "u2"), true)
+            assertEquals(
+                listOf("6.00", "6.00"),
+                store
+                    .view(reticked, false)
+                    .customSplit
+                    ?.fields
+                    ?.map { it.value },
+            )
+
+            val typed = store.withShare(on, "u1", "80")
+            assertEquals("80", store.withCustomSplit(store.toggleParticipant(store.withCustomSplit(typed, false), "u2"), true).shares["u1"])
+            store.close()
+        }
+
+    @Test
+    fun aCustomSplitNeverSendsTheTickedPeople() =
+        runTest {
+            val (store, form) = open()
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            val custom = store.withCustomSplit(store.toggleParticipant(form.copy(amount = "10", category = "gifts"), "u2"), true)
+            store.save(custom)
+            store.await { it.savedId != null }
+            val percent = server.requestsTo("POST", "/api/v1/costs").single().json
+            assertEquals("custom", percent.getValue("splitMode").jsonPrimitive.content)
+            assertNull(percent["participantIds"])
+            assertEquals(
+                listOf(10000L),
+                percent.getValue("shares").jsonArray.map {
+                    it.jsonObject
+                        .getValue("shareBps")
+                        .jsonPrimitive.longOrNull
+                },
+            )
+            store.close()
+
+            val (second, secondForm) = open()
+            val byAmount =
+                second.withSplitBy(
+                    second.withCustomSplit(second.toggleParticipant(secondForm.copy(amount = "10", category = "gifts"), "u2"), true),
+                    "amount",
+                )
+            second.save(byAmount)
+            second.await { it.savedId != null }
+            val amount = server.requestsTo("POST", "/api/v1/costs").last().json
+            assertNull(amount["participantIds"])
+            assertNull(amount["shares"])
+            assertEquals(1, amount.getValue("shareAmounts").jsonArray.size)
+            second.close()
         }
 }

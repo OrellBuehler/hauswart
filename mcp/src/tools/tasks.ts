@@ -125,8 +125,9 @@ export const getTask = defineTool({
       t.assetId ? attachmentRows(ctx, "asset", t.assetId) : [],
     ]);
     const source = t.stepsSource;
+    const steps = t.steps ?? [];
     return {
-      summary: `${t.title}: ${whenNext(t)}.${t.steps.length ? ` ${plural(t.steps.length, "step")}.` : ""}`,
+      summary: `${t.title}: ${whenNext(t)}.${steps.length ? ` ${plural(steps.length, "step")}.` : ""}`,
       data: {
         ...taskRow(t, users),
         description: t.descriptionMd,
@@ -142,7 +143,7 @@ export const getTask = defineTool({
           state: p.state,
           leadDays: p.leadDays,
         })),
-        steps: t.steps.map((step, index) => ({
+        steps: steps.map((step, index) => ({
           n: index + 1,
           id: step.id,
           title: step.title,

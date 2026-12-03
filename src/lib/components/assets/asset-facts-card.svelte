@@ -1,0 +1,97 @@
+<script lang="ts">
+  import FileCheckIcon from "@lucide/svelte/icons/file-check";
+  import type { Asset } from "#lib/api/schemas/assets.ts";
+  import { warrantyStatus } from "#lib/assets/warranty.ts";
+  import * as Card from "#lib/components/ui/card/index.js";
+  import { formatDay } from "#lib/format.ts";
+  import { m } from "#lib/paraglide/messages.js";
+  import WarrantyBadge from "./warranty-badge.svelte";
+
+  let {
+    asset,
+    today,
+  }: {
+    asset: Asset;
+    /** The household's today, for the state of the warranty. */
+    today: string;
+  } = $props();
+
+  const isPlant = $derived(asset.kind === "plant");
+  const warranty = $derived(warrantyStatus(asset, today));
+
+  const facts = $derived(
+    (
+      [
+        [m.asset_category(), asset.category],
+        [m.asset_manufacturer(), asset.manufacturer],
+        [m.asset_model(), asset.model],
+        [m.asset_serial(), asset.serialNumber],
+        [m.asset_species(), asset.species],
+        [m.asset_light(), asset.light],
+        [m.asset_water_notes(), asset.waterNotes],
+        [
+          m.asset_purchase_date(),
+          asset.purchaseDate ? formatDay(asset.purchaseDate) : null,
+        ],
+        [
+          m.asset_installed_date(),
+          asset.installedDate ? formatDay(asset.installedDate) : null,
+        ],
+      ] as const
+    ).flatMap(([label, value]) => (value ? [[label, value] as const] : [])),
+  );
+</script>
+
+<Card.Root>
+  <Card.Header>
+    <Card.Title>{m.asset_facts_title()}</Card.Title>
+  </Card.Header>
+  <Card.Content class="flex flex-col gap-5">
+    <dl
+      class="grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm sm:gap-x-6"
+    >
+      {#if !isPlant}
+        <dt class="text-muted-foreground">{m.asset_warranty()}</dt>
+        <dd class="flex flex-col items-start gap-1">
+          <WarrantyBadge info={warranty} />
+          {#if asset.warrantySource === "document" && (asset.warrantyUntil || asset.warrantyExtendedUntil)}
+            <span
+              class="text-muted-foreground flex items-center gap-1.5 text-xs"
+            >
+              <FileCheckIcon class="size-3.5" aria-hidden="true" />
+              {m.asset_warranty_from_document()}
+            </span>
+          {/if}
+          {#if asset.warrantyUntil && asset.warrantyExtendedUntil}
+            <span class="text-muted-foreground text-xs">
+              {m.asset_warranty_detail({
+                until: formatDay(asset.warrantyUntil),
+                extended: formatDay(asset.warrantyExtendedUntil),
+              })}
+            </span>
+          {/if}
+        </dd>
+      {/if}
+      {#each facts as [label, value] (label)}
+        <dt class="text-muted-foreground">{label}</dt>
+        <dd class="font-medium wrap-anywhere whitespace-pre-line">
+          {value}
+        </dd>
+      {/each}
+      <dt class="text-muted-foreground">{m.asset_emergency_short()}</dt>
+      <dd class="font-medium">
+        {asset.showOnEmergency ? m.common_yes() : m.common_no()}
+      </dd>
+    </dl>
+    {#if asset.notes}
+      <div class="border-t pt-4">
+        <h3 class="text-muted-foreground mb-1.5 text-sm">
+          {m.asset_notes()}
+        </h3>
+        <p class="text-sm wrap-anywhere whitespace-pre-line">
+          {asset.notes}
+        </p>
+      </div>
+    {/if}
+  </Card.Content>
+</Card.Root>

@@ -2,12 +2,15 @@
 paths:
   - "src/lib/server/vehicles/**"
   - "src/lib/vehicles/**"
-  - "src/lib/api/schemas/{vehicles,vehicle-stats,fuel-logs,tire-sets}.ts"
-  - "src/lib/server/api/handlers/{vehicles,fuelLogs,tireSets}.ts"
+  - "src/lib/api/schemas/{vehicles,vehicle-stats,vehicle-models,fuel-logs,tire-sets}.ts"
+  - "src/lib/server/api/handlers/{vehicles,vehicleModels,fuelLogs,tireSets}.ts"
+  - "src/lib/testing/fixtures/glb.ts"
   - "src/routes/api/v1/{fuel-logs,tire-sets,odometer-readings}/**"
   - "src/routes/api/v1/assets/**"
+  - "src/lib/server/assets/**"
+  - "src/lib/api/schemas/assets.ts"
   - "src/lib/components/vehicles/**"
-  - "mcp/src/tools/{vehicles,vehicle-stats,fuel,tires}.ts"
+  - "mcp/src/tools/{vehicles,vehicle-stats,fuel,tires,assets}.ts"
 ---
 
 # Vehicles
@@ -24,11 +27,31 @@ paths:
   DTO carries `vehicle: {plate, odometer: {value, date, unit} | null}` for vehicles only. The plate is
   indexed for search (see "Search"); deleting the asset removes the odometer signal as well. A vehicle cannot
   change its kind away (`PATCH /assets/{id}`) while it holds saved details (a row that says something; one saved
-  with nothing in it does not count and goes with the change), odometer readings or tire sets: 400 field error on
-  `kind` naming what is left (`vehicles/kind.ts`, `storedVehicleData`). Fuel log entries need no check of their own,
-  each is also an odometer reading.
+  with nothing in it does not count and goes with the change), odometer readings, tire sets, a 3D model or accessories: 400 field error on
+  `kind` naming what is left (`vehicles/kind.ts`, `storedVehicleData`: saved details, odometer readings, tire sets, 3D model and
+  accessories, e.g. "Remove the vehicle's saved details, tire sets and accessories before changing its kind"; the word for the model is
+  `3D model`, which the web app's `vehicleKindError` has to know to word it). Fuel log
+  entries need no check of their own, each is also an odometer reading.
+- **Accessories** (`assets.parent_asset_id`, migration `0032`, indexed; `assets/assets.ts`): a roof box, a roof carrier kit
+  or a child seat is an **ordinary asset linked to the vehicle it belongs to**; it keeps its own page, receipts, warranty,
+  document links and costs, the link only says which car. The column references `assets` with `ON DELETE SET NULL`
+  (drizzle-kit writes the foreign key of an added column without its action, so the migration spells it out; adding a
+  column with a foreign key rebuilds nothing, the triggers on `assets` stay). The asset DTO carries `parentAssetId` and
+  `parentAssetName` (the vehicle's current name; both null for every vehicle and every unlinked asset; optional in the schema, since a server from before them leaves them out and the apps read that as null);
+  `POST /assets` and `PATCH /assets/{id}` take `parentAssetId` (a vehicle's id; `null` unlinks; left out = unchanged),
+  `GET /assets?parentAssetId=<id>` lists one vehicle's accessories (archived ones with `includeArchived`). Rules, each a
+  400 `invalid_request` field error on `parentAssetId` (`assertParent`, checked in this order): "An asset cannot be its own
+  parent", "A vehicle cannot have a parent" (the kind the asset has after the request), "Parent asset does not exist",
+  "The parent must be a vehicle". A PATCH that makes a linked asset a vehicle without naming `parentAssetId` fails on
+  `kind` ("Unlink the asset from its vehicle before making it a vehicle"); sending `kind: "vehicle"` with
+  `parentAssetId: null` is fine. Every kind but `vehicle` may be an accessory, plants included (nothing in the code keeps
+  them out). An archived vehicle is a valid parent and keeps its accessories; an archived accessory keeps its link and
+  still blocks its vehicle's kind change. **Deleting the vehicle** leaves its accessories as plain assets (`SET NULL`),
+  `DELETE /assets/{id}` is a 204 as before. The seed file's `parentAsset` (key of a vehicle in the same file; the importer
+  creates the vehicles first) and the example vehicle's roof box use it; MCP: `create_asset`, `update_asset` and
+  `list_assets` take `vehicle`, `get_vehicle` lists the accessories (see "MCP server").
 - **One rule for what only a vehicle has.** Everything under `/assets/{id}` that belongs to vehicles (`/vehicle`,
-  `/vehicle/stats`, `/odometer`, `/fuel-logs`, `/tire-sets`, `/tire-sets/{setId}/mount`) treats an asset of another kind
+  `/vehicle/stats`, `/vehicle/model`, `/vehicle/model/file`, `/odometer`, `/fuel-logs`, `/tire-sets`, `/tire-sets/{setId}/mount`) treats an asset of another kind
   alike: a **read** is a 404 `not_found` (there is nothing of the sort to show, as for a missing asset), a **write** is a
   400 `invalid_request` (well formed, but that asset cannot have it); a missing asset is a 404 for both. It lives in
   `vehicles/kind.ts` (`assertVehicleForRead` / `assertVehicleForWrite`) and every registry description repeats it, so it
@@ -136,6 +159,79 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   in the period), `priceTrend` (last 24 fills), the mounted `tireSet` and `nextTasks` (at most five, from
   `getUpcomingTasks(ctx, {assetId})`, the dashboard's selector). `GET /costs/summary` takes `assetId` too: everything in
   it is then that asset's alone.
+- **3D model** (`vehicle_models`, 1:1 on the asset with `asset_id` as the key, `ON DELETE CASCADE`, migration `0033_vehicle_models`;
+  `vehicles/model.ts`, the pure check `vehicles/model-file.ts`, contract `api/schemas/vehicle-models.ts`, handlers
+  `handlers/vehicleModels.ts`): the household uploads a **binary glTF 2 (`.glb`)** per vehicle, **no model ships with the app**, and says
+  which nodes of it belong to which part; the Garage's viewer (three.js) shows the car and moves the parts apart. The row holds `sha256`,
+  `path` (`ab/<sha256>`), `size`, the cleaned `filename` (ends in `.glb`), `nodes` (JSON: the node names read from the file at upload,
+  so no request opens it) and `part_map` (JSON: part -> node names), plus the usual timestamps. The file is stored once by sha256 in the
+  files directory through `putCheckedFile` (`files/store.ts`, no sniffing, no re-encoding; `sniffMime` and `putFile` are unchanged,
+  so a `.glb` is **never** an attachment: `POST /attachments` answers 415 `unsupported_type`). `attachments.isShaReferenced` also asks
+  `vehicle_models`, so the orphan sweep (`startFileSweeper`) and `deleteIfUnreferenced` keep a file a model uses and release it when
+  none does; replacing or deleting a model, and deleting the vehicle (`deleteAsset`, cascade plus a background release), release the
+  old file the way attachments do (a file younger than a minute stays for the daily sweep); two vehicles with the same file share one
+  stored file. **Endpoints** (all under the vehicle-only rule: a read of another kind is a 404, a write a 400, a missing asset a 404;
+  a vehicle without a model is a 404 for GET, file, PATCH and DELETE): `PUT /assets/{id}/vehicle/model` (`vehicleModelPut`, `write`,
+  multipart with one `file`, `maxBodyBytes` 26 MiB like an upload; stores or replaces, answers 200 with the model, `nodes` included),
+  `GET` (`vehicleModelGet`, `read`: `{filename, size, sha256, nodes, parts, fileUrl, createdAt, updatedAt}`, `parts` always with all five
+  keys), `GET .../model/file` (`vehicleModelFile`, `read`, binary `model/gltf-binary`: `fileResponse` with `MODEL_MIME`, nosniff, the
+  restrictive CSP with `sandbox`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Disposition: attachment` (`fetch()` ignores it;
+  an address opened in a tab saves the file), ETag = `"<sha256>"` with 304, and **`Cache-Control: private, no-cache`, not `immutable`**:
+  the address stays the same when the vehicle gets another model, so the browser asks every time and the ETag makes it a 304),
+  `PATCH` (`vehicleModelPatch`, `write`, `{parts}`: replaces the map; request limit 4 MiB, the 5000 names of 200 characters of 4 bytes there can be) and `DELETE` (`vehicleModelDelete`, `write`, 204).
+  `GET /assets/{id}/vehicle` carries `model: {filename, size, updatedAt} | null` (optional in the schema: a server from before leaves it
+  out; the asset DTO is unchanged). **The file check** (`checkModelFile`, bytes -> `{ok, nodes}` or `{ok: false, code, extension?}`; the
+  upload answers a refusal as 400 `invalid_request` on `file` in the shape of the odometer refusal: `details.code` one of
+  `VEHICLE_MODEL_REFUSAL_CODES`, `details.field` `file`, `details.extension` for `unsupported_extension`, besides the English field
+  error `details.body.fieldErrors.file`, which is no contract; `too_large` is a 413 like an attachment's, a body over the request limit
+  a 413 without `details`; `vehicleModelRefusalDetailsSchema`). It never trusts the file, reads nothing proportional to a number before
+  comparing it with the real length, walks nothing but the lists it names (no mesh, no material; of the BIN chunk only the headers of
+  embedded images) and runs the rules in this order: `too_large` (over 25 MiB, `DEFAULT_MAX_BYTES`), `not_glb` (under 12 bytes or magic is
+  not `glTF`), `unsupported_container_version` (not 2), `length_mismatch` (the declared length is not the file's: cut off or bytes after the
+  end), `chunk_out_of_bounds`, `first_chunk_not_json`, `unexpected_chunk` (anything after the JSON chunk but one BIN chunk: a loader reads
+  the **last** JSON or BIN chunk, so a second one would show something other than what was checked), `json_too_large` (JSON chunk over
+  4 MiB; a JSON text grows about forty times when parsed, so the cap bounds what a hostile file can cost), `invalid_json` (not UTF-8, not
+  JSON, or not an object), `unsupported_gltf_version` (`asset.version` not `2.x`; **so a file with no usable `asset` is this, not
+  `invalid_json`, and the version is read before the lists below**), then `invalid_json` again for the shape of the lists (Zod,
+  `structureSchema`: `buffers`, `bufferViews`, `images`, `accessors` and `nodes` must be arrays of objects or absent; `textures`,
+  `meshes`, `materials`, `extensionsUsed` and `extensionsRequired` arrays or absent. three's loader indexes `json.buffers[i]`, which an
+  object with numeric keys answers like a list, so anything else would hide a `uri` or a second buffer from the checks below), then
+  `external_data` (any `uri` on a buffer or an image, **`data:` ones included**, or a second buffer: `connect-src 'self'` stops the fetch
+  of a data URI that a loader makes, and everything must live in the BIN chunk), `unsupported_extension` (`KHR_draco_mesh_compression` or
+  `KHR_texture_basisu` listed as used or required, `EXT_meshopt_compression` required or on a buffer view that really carries it; only
+  listed as used with nothing compressed it is fine; `details.extension` names the first of the three in that order), and then the rules
+  that bound what a loader allocates (a 4 MiB JSON can ask for gigabytes with `count: 700000000` and no buffer view, which the loader
+  allocates without any bound): **`sparse_accessor`** (any accessor with `sparse`: refused outright), **`invalid_accessor`** (every
+  buffer view must be `buffer: 0` with `byteOffset + byteLength` inside the BIN chunk's real length, so buffer views without a BIN chunk
+  are refused; every accessor must have an integer `bufferView` that exists, a known `componentType` (5120-5123, 5125, 5126) and `type`
+  (SCALAR, VEC2-4, MAT2-4), an integer `count`, and `byteOffset + (count - 1) * stride + element` (`count * element` without a
+  `byteStride`; a stride below the element size is refused) inside its view's `byteLength`; `min` and `max`, when present, are lists of
+  at most 16 finite numbers; every number is a safe non-negative integer and the arithmetic is BigInt, so nothing overflows or goes
+  through NaN; the matrix padding of glTF is not counted: the check is a lower bound, not an interpreter), **`invalid_image`** (every
+  image must be on a buffer view and be a **PNG or a JPEG** whose size can be read from the header: the PNG `IHDR`, or the JPEG
+  SOF marker within 512 segments, nothing is decoded; any other format, WebP included, a cut header or a size of 0 is refused) and
+  **`image_too_large`** (over `MAX_MODEL_IMAGE_SIDE` = 8192 pixels on a side, or `MAX_MODEL_IMAGE_PIXELS` = 64 Mi (67,108,864) pixels
+  summed over all images). **Why**: the app's CSP forbids WebAssembly and workers made from a
+  blob, which every one of these decoders needs, so such a model could never be shown; refusing it at upload says so at once. The check
+  also returns the **node names**: `nodes[].name` in file order, each once (the first of equal names), none empty **after trimming**
+  (a name of only whitespace is skipped: the viewer drops it, so it could never be matched) or without text, cut to
+  200 characters (`MAX_MODEL_NODE_NAME_LENGTH`, by code point), at most 5000 (the first ones; a model with more has the rest left out of
+  the list, so they cannot be assigned). A viewer's loader changes names (three.js replaces spaces and drops `.:/[]`, and applies a node's
+  `extras` after its name, so `extras: {"name": ...}` would replace it in `userData.name`), so the viewer takes the name from the glTF
+  JSON through the loader's `associations` (see "3D viewer" in `garage.md`). **Part map** (`VEHICLE_MODEL_PARTS`: `wheels`, `engine`, `energy`, `body`,
+  `accessories`): `PATCH` replaces it whole (a part left out is empty), a node name is in one part at most and once (400 on `parts`),
+  every name must be one of `nodes` of the stored model, matched exactly (400 on `parts` that says how many are not; per part at most
+  5000 names of 1-200 characters, unknown parts and keys are a 400 on the schema). **Replacing** the file keeps the map when every name
+  in it is a node of the new file (an empty map always is), else the map starts empty; `createdAt` stays, `updatedAt` moves. A refused
+  upload changes nothing (the check runs before anything is stored, and after the vehicle rule); the vehicle is checked again **inside
+  the transaction** that writes the row (deleted meanwhile: 404, no longer a vehicle: 400), and a file written for a request that then
+  fails (either of those, or a database error) is taken back at once (`discardUnusedFile`, without the one-minute grace of the sweep)
+  unless another row or attachment uses the same bytes. **Not supported on purpose**: Draco,
+  meshopt and Basis Universal compression (WebAssembly, see above), external or `data:` buffers and images, `.gltf` with side files,
+  more than one buffer, sparse accessors, accessors without a buffer view, images other than PNG and JPEG, glTF 1; a model per household or per kind (it is the vehicle's); an upload through the MCP server (`get_vehicle`
+  says whether there is one: `model3d {filename, size}`, nothing more). The backup covers it: the row is in the database copy and
+  `mirrorFiles` copies every stored file of the files directory, models included. `scripts/docker-smoke.sh` stores a model built in the shell on the
+  image, reads it back byte for byte and checks the refusal of a PNG and of a model sent as an attachment.
 - **Task templates** (`lib/vehicles/templates.ts`, pure, titles are Paraglide messages in the given
   locale): winter and summer tires (yearly calendar, October/April 15th, `earlyDays` 14, preparation
   "Garagentermin buchen" 28 days ahead), service (`counter_delta` on the odometer, 15000 km / 10000 mi,
@@ -147,13 +243,30 @@ createdBy?, force?})` is what other features call when they learn the odometer o
 
 ## In the web app
 
-- **Vehicles in the web app**: `assets/[id]` for kind `vehicle` shows `components/vehicles/` first: `VehicleCard` (plate chip,
-  odometer with the "record" dialog, details), `OdometerHistoryCard` (delete is offered for every reading; a reading that belongs to
+- **Vehicles in the web app** live in the Garage (`/garage`, `/garage/<id>`, see "Garage"); `/assets/<id>` of a vehicle forwards there
+  and vehicles are not listed in the inventory. The page of a car is the cards of `components/vehicles/` under a part menu:
+  `VehicleCard` (odometer with its own "record" dialog, details, cost book; Papers), `OdometerHistoryCard` (Service; delete is offered for every reading; a reading that belongs to
   a completion, service log entry, fuel log entry or tire change is a 409 whose `details.source` is worded by `readingOwner`),
-  `TireSetsCard` (sets with tread and age warnings, mount, measure, retire), `FuelLogCard` (anchor `#fuel-log`; consumption and
-  price trends as `Sparkline`, a small SVG without a chart library) and `VehicleCostsCard` (`/assets/{id}/vehicle/stats` per year,
-  links to `/costs?asset=`). The asset form takes the vehicle details (`PUT /assets/{id}/vehicle` after the asset; vehicles have no
-  room picker).
+  `TireSetsCard` (Tires; sets with tread and age warnings, mount, measure, retire), `FuelLogCard` (Energy, anchor `#fuel-log`; consumption and
+  price trends as `Sparkline`, a small SVG without a chart library) and `VehicleCostsCard` (Overview; `/assets/{id}/vehicle/stats` per year,
+  links to `/costs?asset=`). The odometer reading and its "record" dialog (`OdometerDialog`) are in the page header too. The asset form takes the vehicle details
+  (`PUT /assets/{id}/vehicle` after the asset; vehicles have no room picker) and returns to the Garage.
+- **Accessories in the web app**: the Garage lists a car's accessories in its Accessories panel (see "Garage"). The asset form
+  (`AssetForm`) has a **"Gehört zu Fahrzeug"** picker (`FieldSelect` with "Kein Fahrzeug" for `parentAssetId: null`) for every
+  kind except `vehicle`; it is shown only when the household has a vehicle to choose (`vehicleChoices`, `lib/garage/accessories.ts`:
+  the vehicles that are not archived, the car the asset belongs to even when archived and marked so, never the asset itself) or
+  the asset is linked already. A new asset always sends `parentAssetId`, an edit only when it changed (`null` for a vehicle; a save of something else never writes a link somebody changed meanwhile), so **turning a linked asset into a
+  vehicle clears the link in the same request** (a hint says so) instead of meeting the 400 on `kind`. A refusal on
+  `parentAssetId` is a field error under the picker (a fixed sentence: the English text is no contract), a refusal on `kind`
+  names what the vehicle still holds through `vehicleKindError`, which knows "accessories" and "3D model" as well (`HELD`, `lib/vehicles/kind-error.ts`: the English words
+  the server puts in its message, each onto a Paraglide message; a word it does not know stays as the server wrote it). The device page
+  (`/assets/<id>`) shows "Zubehör für «car»" next to the room in its header, a link to `garageHref(parentAssetId,
+"accessories")`; the facts card does not list the room and so not the car either. The inventory and the room page show the
+  car's name in a row's subtitle after the room (`AssetRow`); the inventory has no filter for it.
+- **The 3D model in the web app**: the Garage's stage shows it and moves the parts of the car out when a row of the part menu is
+  hovered, a dialog uploads, assigns and deletes it; see "3D viewer" in `garage.md` (the viewer core `lib/garage/viewer/`, the part map
+  between the menu and the five model parts, the wording of every refusal, why the CSP did not change and why the service worker does not
+  precache the chunk). The page reads the model with `loadVehicleModel` only when `GET /assets/{id}/vehicle` says `model` is not null.
 - **Odometer readings in forms**: `VehicleReading` (`lib/vehicles/odometer-state.svelte.ts`) loads a vehicle's unit and newest
   reading for a dialog and `OdometerReadingField` prefills it; an unchanged or empty field sends no reading. A task that counts on the
   odometer asks for it when completed: `CompleteButton` asks `odometerAssetOf(task)` (the dashboard's `odometerAssetId`, else the
@@ -180,8 +293,8 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   that is gone by now gets the same mark again. `findExistingTask` finds what a vehicle has already by the mark, and only
   a task without a readable mark by likeness (title in either language, odometer counter, an inspection on a date), so nothing is
   offered twice. A mark is readable (`templateOfMark`) when it names one of `VEHICLE_TEMPLATE_IDS` (defined in `template-mark.ts`,
-  re-exported by `templates.ts`); one that names another template counts as unreadable here and in the tire change offer. A new vehicle opens that dialog once through `?termine=1`.
+  re-exported by `templates.ts`); one that names another template counts as unreadable here and in the tire change offer. A new vehicle opens that dialog once through `?termine=1` (on its Garage page).
 - **Costs of a vehicle**: `/costs?asset=` passes the device on to the summary (`costsSummaryQuery`; no other filter narrows its
   totals) and says so above it. A cost entry with `fuelLogId` has its amount, currency, date and device locked in the form (never sent by
-  `buildUpdateBody`) with a link to `#fuel-log`, and the detail page offers that link instead of delete; a 409 with
+  `buildUpdateBody`) with a link to the fuel log (`fuelLogHref`: the Energy part of the Garage, `#fuel-log`), and the detail page offers that link instead of delete; a 409 with
   `details.fuelLogId` that still arrives is worded (`fuelLogOfConflict`).

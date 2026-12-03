@@ -51,6 +51,7 @@ struct MoreScreen: View {
         switch id {
         case "appointments": return Target(route: .appointments, systemImage: "calendar.badge.clock")
         case "inventory": return Target(route: .inventory, systemImage: "shippingbox")
+        case "garage": return Target(route: .garage, systemImage: "car")
         case "rooms": return Target(route: .rooms, systemImage: "door.left.hand.open")
         case "plants": return Target(route: .plants, systemImage: "leaf")
         case "docs": return Target(route: .docs, systemImage: "book")

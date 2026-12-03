@@ -4,11 +4,12 @@ import { loadHousehold } from "#lib/api/household.ts";
 import { orFail } from "#lib/api/load.ts";
 import { endpoints } from "#lib/api/registry.ts";
 import { loadCostBooks } from "#lib/costs/load.ts";
+import { loadVehicles } from "#lib/garage/load.ts";
 import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ fetch, params, url }) => {
   const api = createApiClient(fetch);
-  const [asset, rooms, { today }, books] = await orFail(
+  const [asset, rooms, { today }, books, cars] = await orFail(
     Promise.all([
       api.call(endpoints.assetsGet, { params: { id: params.id } }),
       fetchAll((cursor) =>
@@ -16,6 +17,7 @@ export const load: PageLoad = async ({ fetch, params, url }) => {
       ),
       loadHousehold(api),
       loadCostBooks(api, url.pathname),
+      loadVehicles(api),
     ]),
     url.pathname,
   );
@@ -30,6 +32,7 @@ export const load: PageLoad = async ({ fetch, params, url }) => {
   return {
     asset,
     vehicle,
+    cars,
     books,
     today,
     rooms: rooms.sort(

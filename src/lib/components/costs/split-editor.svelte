@@ -1,11 +1,24 @@
 <script lang="ts">
-  import { COST_SPLIT_MODES, type CostSplitMode } from "#lib/api/enums.ts";
+  import {
+    COST_CUSTOM_SPLIT_BY,
+    COST_SPLIT_MODES,
+    type CostCustomSplitBy,
+    type CostSplitMode,
+  } from "#lib/api/enums.ts";
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
   import Segmented from "#lib/components/tasks/segmented.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
+  import {
+    customSplitView,
+    spread,
+    switchedTo,
+    withInput,
+    withRest,
+    type CustomSplitInputs,
+  } from "#lib/costs/custom-split.ts";
   import {
     equalPreview,
     equalShares,
@@ -15,7 +28,6 @@
   import { splitModeHints, splitModeLabels } from "#lib/costs/labels.ts";
   import { formatPercent } from "#lib/format.ts";
   import { formatMoney } from "#lib/format-money.ts";
-  import { SHARE_BPS_TOTAL } from "#lib/api/schemas/costs.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { cn } from "#lib/utils.ts";
 
@@ -24,6 +36,10 @@
     mode = $bindable("ownership"),
     shares = $bindable({}),
     participants = $bindable([]),
+    allowAmounts = false,
+    splitBy = $bindable("percent"),
+    amounts = $bindable({}),
+    typedIn = $bindable(""),
     people,
     amountMinor,
     currency,
@@ -39,6 +55,17 @@
     shares?: Record<string, string>;
     /** Who shares an equal split (user ids). */
     participants?: string[];
+    /**
+     * A custom split may also be typed as each person's amount. Only where the server stores exact parts (cost entries);
+     * recurring costs, the finance inbox and the fuel log take percentages only, so they never offer it.
+     */
+    allowAmounts?: boolean;
+    /** How the custom split is typed. */
+    splitBy?: CostCustomSplitBy;
+    /** Amounts as typed (magnitudes), per user id. */
+    amounts?: Record<string, string>;
+    /** The way the person typed into last ("" for none); see `CustomSplitInputs`. */
+    typedIn?: CostCustomSplitBy | "";
     people: DirectoryUser[];
     /** The entry's amount, when it is known and valid; shows each person's part. */
     amountMinor?: number | undefined;
@@ -59,29 +86,37 @@
       label: splitModeLabels[value](),
     })),
   );
+  const splitByOptions = $derived(
+    COST_CUSTOM_SPLIT_BY.map((value) => ({
+      value,
+      label:
+        value === "amount"
+          ? m.cost_shares_by_amount()
+          : m.cost_shares_by_percent(),
+    })),
+  );
+  const ctx = $derived({ amountMinor, userIds, currency });
+  const inputs = $derived<CustomSplitInputs>({
+    splitBy: allowAmounts ? splitBy : "percent",
+    percents: shares,
+    amounts,
+    typedIn,
+  });
+  const view = $derived(customSplitView(inputs, ctx));
   const parsed = $derived(parseShares(shares, userIds));
-  const missingBps = $derived(SHARE_BPS_TOTAL - parsed.totalBps);
+  /** In percent each person's part of the amount; in amount mode the parts are the fields themselves. */
   const preview = $derived(
-    amountMinor !== undefined && parsed.invalid.length === 0
+    amountMinor !== undefined && !view.byAmount && parsed.invalid.length === 0
       ? sharePreview(amountMinor, parsed.items)
       : new Map<string, number>(),
   );
-  const status = $derived(
-    parsed.invalid.length > 0
-      ? { tone: "bad" as const, text: m.cost_shares_invalid() }
-      : missingBps === 0
-        ? { tone: "ok" as const, text: m.cost_shares_total_ok() }
-        : missingBps > 0
-          ? {
-              tone: "bad" as const,
-              text: m.cost_shares_missing({
-                percent: formatPercent(missingBps),
-              }),
-            }
-          : {
-              tone: "bad" as const,
-              text: m.cost_shares_over({ percent: formatPercent(-missingBps) }),
-            },
+  const unit = $derived(/^[A-Z]{3}$/.test(currency) ? currency : "");
+  const hint = $derived(
+    mode === "equal" && !allowParticipants
+      ? m.cost_split_equal_everyone_hint()
+      : mode === "custom" && view.byAmount
+        ? m.cost_split_custom_amount_hint()
+        : splitModeHints[mode](),
   );
 
   const equalParts = $derived(
@@ -89,6 +124,13 @@
       ? equalPreview(amountMinor, participants)
       : new Map<string, number>(),
   );
+
+  function apply(next: CustomSplitInputs) {
+    splitBy = next.splitBy;
+    shares = next.percents;
+    amounts = next.amounts;
+    typedIn = next.typedIn;
+  }
 
   function pick(next: CostSplitMode) {
     if (next === "custom" && parsed.items.length === 0) {
@@ -113,11 +155,7 @@
       label={m.cost_split()}
       onchange={pick}
     />
-    <p class="text-muted-foreground text-xs text-pretty">
-      {mode === "equal" && !allowParticipants
-        ? m.cost_split_equal_everyone_hint()
-        : splitModeHints[mode]()}
-    </p>
+    <p class="text-muted-foreground text-xs text-pretty">{hint}</p>
   </div>
 
   {#if mode === "equal" && allowParticipants}
@@ -175,47 +213,88 @@
   {/if}
 
   {#if mode === "custom"}
+    {#if allowAmounts}
+      <div class="flex flex-col gap-2">
+        <span class="text-sm leading-none font-medium"
+          >{m.cost_shares_by()}</span
+        >
+        <Segmented
+          options={splitByOptions}
+          value={view.splitBy}
+          label={m.cost_shares_by()}
+          onchange={(next) => apply(switchedTo(inputs, next, ctx))}
+        />
+      </div>
+    {/if}
     <fieldset
       class="flex flex-col gap-3 rounded-lg border p-3"
       aria-describedby={error ? `${id}-error` : `${id}-total`}
     >
       <legend class="sr-only">{m.cost_shares_title()}</legend>
       <ul class="flex flex-col gap-3">
-        {#each people as person (person.id)}
-          {@const part = preview.get(person.id)}
-          {@const bad = parsed.invalid.includes(person.id)}
+        {#each view.fields as field (field.userId)}
+          {@const person = people.find((p) => p.id === field.userId)}
+          {@const name = person?.displayName ?? m.cost_person_unknown()}
+          {@const part = preview.get(field.userId)}
+          {@const bps = view.bps.get(field.userId)}
           <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
-            <div class="min-w-0">
+            <div class="flex min-w-0 flex-col items-start">
               <Label
-                for={`${id}-${person.id}`}
-                class="block truncate leading-snug font-normal"
-                >{person.displayName}</Label
+                id={`${id}-${field.userId}-name`}
+                for={`${id}-${field.userId}`}
+                class="block max-w-full truncate leading-snug font-normal"
+                >{name}</Label
               >
               {#if part !== undefined}
                 <span class="text-muted-foreground text-xs tabular-nums"
                   >{formatMoney(part, currency)}</span
                 >
+              {:else if bps !== undefined}
+                <span class="text-muted-foreground text-xs tabular-nums"
+                  >{m.cost_percent({ value: formatPercent(bps) })}</span
+                >
               {/if}
             </div>
-            <div class="relative w-28">
+            <div class={cn("relative", view.byAmount ? "w-36" : "w-28")}>
               <Input
-                id={`${id}-${person.id}`}
+                id={`${id}-${field.userId}`}
                 type="text"
                 inputmode="decimal"
                 autocomplete="off"
-                class="h-10 pe-8 text-end tabular-nums"
-                aria-invalid={bad || Boolean(error) || undefined}
-                aria-label={m.cost_shares_person({ name: person.displayName })}
+                class={cn(
+                  "h-10 text-end tabular-nums",
+                  view.byAmount ? (unit ? "pe-12" : "") : "pe-8",
+                )}
+                aria-invalid={field.invalid || Boolean(error) || undefined}
+                aria-label={view.byAmount
+                  ? m.cost_share_amounts_person({ name })
+                  : m.cost_shares_person({ name })}
                 bind:value={
-                  () => shares[person.id] ?? "",
-                  (value) => (shares[person.id] = value)
+                  () => field.value,
+                  (value) => apply(withInput(inputs, field.userId, value, ctx))
                 }
               />
               <span
                 class="text-muted-foreground pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-sm"
-                aria-hidden="true">%</span
+                aria-hidden="true">{view.byAmount ? unit : "%"}</span
               >
             </div>
+            {#if field.restMinor !== undefined}
+              <div class="col-span-2 flex justify-end">
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  class="px-0 tabular-nums"
+                  aria-describedby={`${id}-${field.userId}-name`}
+                  onclick={() => apply(withRest(inputs, field.userId, ctx))}
+                >
+                  {m.cost_share_amounts_rest({
+                    amount: formatMoney(field.restMinor, currency),
+                  })}
+                </Button>
+              </div>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -225,23 +304,32 @@
         <p
           id={`${id}-total`}
           class={cn(
-            "text-sm font-medium tabular-nums",
-            status.tone === "ok" ? "text-success" : "text-destructive",
+            "min-w-0 text-sm font-medium tabular-nums",
+            view.status?.tone === "ok" ? "text-success" : "text-destructive",
           )}
           aria-live="polite"
         >
-          {status.text}
+          {view.status?.text ?? ""}
         </p>
         <Button
           type="button"
           variant="outline"
           size="sm"
-          onclick={() => (shares = equalShares(userIds))}
+          disabled={!view.canSpread}
+          onclick={() => apply(spread(inputs, ctx))}
         >
           {m.cost_shares_equalize()}
         </Button>
       </div>
     </fieldset>
+    {#if view.note}
+      <p
+        class="text-muted-foreground bg-muted/50 rounded-lg border px-3 py-2 text-xs text-pretty"
+        aria-live="polite"
+      >
+        {m.cost_share_amounts_not_convertible()}
+      </p>
+    {/if}
     {#if error}
       <p id={`${id}-error`} class="text-destructive text-xs text-pretty">
         {error}

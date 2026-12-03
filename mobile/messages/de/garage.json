@@ -1,0 +1,10 @@
+{
+  "m_list_and": "und",
+  "m_asset_kind_held_model": "3D-Modell",
+  "m_garage_stats_failed": "Kennzahlen konnten nicht geladen werden.",
+  "m_asset_parent_unavailable": "Die Fahrzeuge konnten nicht geladen werden, die Zuordnung zu einem Fahrzeug ist gerade nicht möglich.",
+  "m_car_files": "Dateien, Dokumente, Kommentare",
+  "m_garage_part_unavailable": "Nicht verfügbar",
+  "m_garage_incomplete": "Einige Angaben des Fahrzeugs konnten nicht geladen werden.",
+  "m_garage_accessories_unsupported": "Der Server unterstützt Zubehör noch nicht, die Zuordnung zum Fahrzeug wurde nicht gespeichert."
+}

@@ -23,8 +23,13 @@ export type CallInput<E extends AnyEndpoint> = ParamsInput<E> &
   QueryInput<E> &
   BodyInput<E>;
 
+/** Any call may also carry a `signal` that cancels the request (the call then rejects with the abort error of `fetch`). */
+type Cancellable = { signal?: AbortSignal };
+
 type CallArgs<E extends AnyEndpoint> =
-  object extends CallInput<E> ? [input?: CallInput<E>] : [input: CallInput<E>];
+  object extends CallInput<E>
+    ? [input?: CallInput<E> & Cancellable]
+    : [input: CallInput<E> & Cancellable];
 
 /** Parsed response body of an endpoint (`null` for 204 endpoints; the `Response` itself for binary endpoints). */
 export type CallResult<E extends AnyEndpoint> = Out<E["response"]>;
@@ -147,6 +152,7 @@ export function createApiClient(
         params?: Record<string, unknown>;
         query?: Record<string, unknown>;
         body?: unknown;
+        signal?: AbortSignal;
       };
       const headers: Record<string, string> = {
         accept: "application/json",
@@ -157,6 +163,7 @@ export function createApiClient(
       if (token) headers.authorization = `Bearer ${token}`;
 
       const init: RequestInit = { method: endpoint.method, headers };
+      if (input.signal) init.signal = input.signal;
       if (endpoint.body && input.body !== undefined) {
         if (endpoint.bodyType === "multipart") {
           init.body = toFormData(input.body);

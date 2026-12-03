@@ -2,16 +2,6 @@ import SwiftUI
 
 /// The asset screen is a `ScrollView` of cards (`CardSection`), so an extension returns a card.
 ///
-/// The vehicle card (odometer, facts and the links to the vehicle screens); the asset screen calls it for every
-/// asset and it shows something only for a vehicle.
-struct AssetVehicleSection: View {
-    let assetId: String
-
-    var body: some View {
-        VehicleSectionCard(assetId: assetId)
-    }
-}
-
 /// The end of the asset screen. The shared sections are `Section`s of a `List`, the asset screen is a `ScrollView` of
 /// cards: one row opens a small list screen that holds appointments, files, linked documents and comments.
 struct AssetExtras: View {

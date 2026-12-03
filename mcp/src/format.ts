@@ -159,6 +159,9 @@ export function assetRow(a: Asset) {
     name: a.name,
     room: a.roomName,
     roomId: a.roomId,
+    /** Accessories only: the vehicle the asset belongs to. */
+    vehicle: a.parentAssetName,
+    vehicleId: a.parentAssetId,
     category: a.category,
     manufacturer: a.manufacturer,
     model: a.model,
