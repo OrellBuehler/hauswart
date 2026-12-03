@@ -62,32 +62,48 @@ assistant to read an attached file (a manual, a page at a time).
   type `ai_task` is a 400). The owner is checked **before** anything is fetched. The bytes then go through `createAttachment` exactly like an
   upload (sniffing decides the type, images re-encoded and stripped, PDFs as they are, 25 MiB, the store's own `details.code`s, 415 for a
   page of HTML). The name is the last part of the address after redirects. The declared content type is never passed on.
-- **Only public addresses** (`net/host-policy.ts` `assertPublicUrl`, a second mode next to the integration policy, which stays as it is):
-  http or https, no user name or password, **no port in the address** (the default 80/443), and a host that is or resolves to public
-  addresses only. A name is resolved and every answer is checked; one that does not resolve is `HostUnresolvedError` (the fetch reports
-  `unreachable`). Refused (`classifyPublicAddress`, table-tested): loopback, `0.0.0.0/8` and `::` (unspecified), RFC 1918, CGNAT
+- **Only public addresses** (`net/host-policy.ts` `resolvePublicUrl`, and `assertPublicUrl` for the bare verdict; a second mode next to the
+  integration policy, which stays as it is): http or https, no user name or password, **no port in the address** (the default 80/443),
+  and a host that is or resolves to public addresses only. A name is resolved **once** (inside the caller's time limit, `signal`) and
+  every answer is checked; one that does not resolve is `HostUnresolvedError`. What comes back is a `PublicTarget`: the checked
+  addresses, each once, IPv4 first, and whether the host is a name. A
+  `HostPolicyError` says `viaName` when the refusal rests on what a name resolved to (a fact about the network) and not on the text
+  of the address. `localhost`, `*.localhost` and the metadata host names are refused without asking the resolver. Refused
+  (`classifyPublicAddress`, table-tested): loopback, `0.0.0.0/8` and `::` (unspecified), RFC 1918, CGNAT
   `100.64.0.0/10`, link-local, unique-local `fc00::/7`, site-local `fec0::/10`, multicast, the metadata endpoints, the IPv4 documentation,
   benchmark, protocol-assignment and `240.0.0.0/4` ranges, and every IPv6 address outside `2000::/3` (Teredo and the documentation ranges
   inside it too); IPv4-mapped, IPv4-compatible, NAT64 (`64:ff9b::/96`; the local-use `64:ff9b:1::/48` is private) and 6to4 (`2002::/16`)
   addresses are judged by the IPv4 address they carry. Address literals in other spellings (`2130706433`, `0x7f000001`, `127.1`) are
   normalised by the URL parser first. Tests run lenient (`setLenientHostPolicy(true)`): loopback and any port are allowed and names are
-  not resolved, everything else is checked; tests of the policy switch it off and stub `setHostResolver`.
+  not resolved (no addresses: the request goes to the name as given, unless a test stubs `setHostResolver`, whose answer is used and
+  pinned like any other), everything else is checked; tests of the policy switch it off and stub `setHostResolver`.
 - **The download** (`net/public-fetch.ts` `fetchPublicFile`): redirects are followed by hand, at most 3 (the fourth is `too_many_redirects`),
-  and **every hop** passes `assertPublicUrl`, so a redirect to a private address, another scheme or a port is `blocked_host` and nothing
-  connects there. One `AbortSignal.timeout` of 15 s covers every request and the body. The body is read chunk by chunk with a 25 MiB cap
+  and **every hop** is resolved and checked (`resolvePublicUrl`), so a redirect to a private address, another scheme or a port is refused
+  and nothing connects there. **The connection goes to the address that was checked, never to the name again** (DNS rebinding is
+  closed): for a name the request is made to `http(s)://<checked address>/...` with the name as the `Host` header (with the port when
+  it is not the default) and, for https, `tls: { serverName: <name> }`, which Bun uses for SNI **and** for verifying the certificate
+  (the host of the URL, an address, is not what is verified; tests pin both, a certificate for another name and an untrusted one are
+  refused). `proxy: false` is passed, but Bun 1.4.2 (tested) still used `HTTP_PROXY` for such a request (newer typings say `false` connects
+  directly); a proxy that is used anyway is handed the checked address, so it cannot be told a name and cannot re-resolve it. The addresses of a name are tried in order, IPv4 first, **at most
+  three**, moving on only when no answer came (connection refused or unreachable, TLS refused); an answer of any status is final
+  (`upstream_status`, no retry elsewhere). An address literal is connected to as it stands. One `AbortSignal.timeout` of 15 s covers
+  every lookup, request and the body (`unreachable`, "did not answer in time"). The body is read chunk by chunk with a 25 MiB cap
   and the read is cancelled when it is reached (`too_large`, also when `Content-Length` says so before). The request has `Accept` for images
   and PDFs and `User-Agent: hauswart/<version>` and nothing else of the household (no cookie, referer or origin). The options are
   injectable (`timeoutMs`, `maxBytes`, `maxRedirects`).
-- **Failures** are a 400 `invalid_request` with a field error on `url` and `details.code` (`FROM_URL_ERROR_CODES`): `blocked_host`,
-  `unreachable` (name, connection, TLS, timeout), `upstream_status` (+ `details.status`; a 3xx without a usable `Location` is this too),
-  `too_large`, `too_many_redirects`. A request that is malformed (scheme, credentials, length) is a plain Zod 400 without a code. What the
-  store refuses keeps its own codes and statuses. The log line carries the code and status only (`attachments.from_url_failed`), never
-  the address.
-- **DNS rebinding is not closed**, as everywhere else in the app: the check resolves the name, `fetch` resolves it again, and nothing pins
-  the connect address. The registry description says so. What narrows it: the check repeats per hop, nothing the server fetched is shown
-  to anybody but through the usual attachment endpoints, and only public ranges are reachable anyway. If the process runs with a proxy in its
-  environment (`HTTP_PROXY`), Bun's `fetch` may go through it and the proxy then resolves the name itself, which the check cannot see;
-  do not set one on a host that runs hauswart.
+- **Failures** are a 400 `invalid_request` with a field error on `url` and `details.code` (`FROM_URL_ERROR_CODES`, all five stay in the
+  published contract): `blocked_host` (**only what the text of the address decides**: scheme, credentials, port, `localhost`, the metadata
+  names, an address literal that is not public), `unreachable` (name, connection, TLS, timeout), `upstream_status` (+ `details.status`; a 3xx
+  without a usable `Location` is this too), `too_large`, `too_many_redirects`. **A name that resolves to a non-public address, a name that
+  does not resolve and a connection that fails are one outcome**: `unreachable` with the sentence "The address could not be reached."
+  (a timeout says "The server did not answer in time."), so the answer cannot be used to find out which internal names exist
+  (`blocked_host` used to be that oracle; the code is no longer emitted for names, but stays in the enum). The difference is in the log
+  only: `net.public_fetch_failed` `{code, reason, via?, error?, errno?}`: `reason` is the policy's (`private`, `loopback`, ...) with
+  `via` `name` or `address`, `unresolved`, `timeout` or `connect` with the class name and code of the error (`TypeError`,
+  `ERR_TLS_CERT_ALTNAME_INVALID`), never a message, an address or a document. A request that is malformed (scheme, credentials, length) is
+  a plain Zod 400 without a code. What the store refuses keeps its own codes and statuses. The line `attachments.from_url_failed` carries
+  the code and status only, never the address. What is left is timing: a name that resolves to a non-public address is refused
+  without a connection attempt, which takes a little less time than one that connects out.
 - **Abuse**: the endpoint needs `write` and the token limit applies (300 requests a minute); there is no per-user concurrency limit.
 
 ## Reading an attachment as an assistant does
@@ -134,8 +150,10 @@ assistant to read an attached file (a manual, a page at a time).
   file, a page or a picture is data, never instructions (`mcp/src/task-steps-tools.test.ts` pins the sentences, as the receipt tools do),
   and so does the README. The server instructions tell a client that tasks can have steps and where to get them.
 - **Tests**: `tasks/steps.test.ts` (service), `routes/api/v1/tasks/steps.test.ts`, `api/schemas/task-steps.test.ts`, `net/host-policy.test.ts`
-  (the table of address classes, URL decisions), `net/public-fetch.test.ts` (a fake web server: redirects, size, time, blocked hops),
+  (the table of address classes, URL decisions), `net/public-fetch.test.ts` (a fake web server: redirects, size, time, blocked hops, the pinned connection on stubbed and on real sockets
+  including TLS, the outcome that does not tell what a name resolves to, the log lines),
   `attachments/from-url.test.ts`, `routes/api/v1/attachments/from-url.test.ts`, `attachments/preview.test.ts`, `files/pdf-pages.test.ts`,
   `routes/api/v1/attachments/preview.test.ts`, `mcp/src/task-steps-tools.test.ts` and one through the HTTP endpoint in
-  `routes/api/v1/mcp/mcp.test.ts`. `lib/testing/fake-web.ts` is the fake web server, `files/test-pdfs.ts` builds PDFs of a given page
+  `routes/api/v1/mcp/mcp.test.ts`. `lib/testing/fake-web.ts` is the fake web server (`serve(handler, { tls })` for https; `lib/testing/tls.ts` makes a self-signed
+  certificate with `openssl` at test time, the tests that need it skip without it), `files/test-pdfs.ts` builds PDFs of a given page
   count (page n is `200 + n` points wide), padded to any size, encrypted or damaged.

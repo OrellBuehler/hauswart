@@ -6,6 +6,7 @@ import {
   assertPublicUrl,
   classifyAddress,
   classifyPublicAddress,
+  resolvePublicUrl,
   setHostResolver,
   setLenientHostPolicy,
 } from "./host-policy";
@@ -399,5 +400,140 @@ describe("assertPublicUrl", () => {
     expect(await outcome("http://metadata.google.internal/")).toBe("metadata");
     expect(await outcome("ftp://127.0.0.1/")).toBe("scheme");
     expect(await outcome("http://user:pw@127.0.0.1/")).toBe("credentials");
+  });
+});
+
+describe("resolvePublicUrl", () => {
+  const answers = new Map<string, string[]>();
+  let lookups: string[] = [];
+  beforeEach(() => {
+    answers.clear();
+    lookups = [];
+    setLenientHostPolicy(false);
+    setHostResolver(async (host) => {
+      lookups.push(host);
+      const found = answers.get(host);
+      if (!found) throw new Error("ENOTFOUND");
+      return found;
+    });
+  });
+  afterEach(() => {
+    setHostResolver(null);
+    setLenientHostPolicy(true);
+  });
+
+  async function refusal(url: string): Promise<unknown> {
+    try {
+      await resolvePublicUrl(url);
+    } catch (err) {
+      return err;
+    }
+    throw new Error("expected the address to be refused");
+  }
+
+  it("resolves a name once and hands back the checked addresses, IPv4 first, without repeats", async () => {
+    answers.set("docs.example.org", [
+      "2606:4700:4700::1111",
+      "93.184.216.34",
+      "93.184.216.34",
+      "93.184.216.35",
+    ]);
+    const target = await resolvePublicUrl("https://docs.example.org/a.pdf");
+    expect(target).toEqual({
+      named: true,
+      addresses: ["93.184.216.34", "93.184.216.35", "2606:4700:4700::1111"],
+    });
+    expect(lookups).toEqual(["docs.example.org"]);
+  });
+
+  it("an address literal is its own and only address and is not looked up", async () => {
+    expect(await resolvePublicUrl("http://8.8.8.8/x.png")).toEqual({
+      named: false,
+      addresses: ["8.8.8.8"],
+    });
+    expect(await resolvePublicUrl("https://[2606:4700:4700::1111]/x")).toEqual({
+      named: false,
+      addresses: ["2606:4700:4700::1111"],
+    });
+    expect(lookups).toEqual([]);
+  });
+
+  it("says whether a refusal comes from what a name resolves to or from the address itself", async () => {
+    answers.set("lan.example.org", ["192.168.1.20"]);
+    const viaName = await refusal("https://lan.example.org/");
+    expect(viaName).toBeInstanceOf(HostPolicyError);
+    expect(viaName).toMatchObject({ reason: "private", viaName: true });
+    // The text of the address alone decides these: nothing about the network is told.
+    for (const [url, reason] of [
+      ["http://192.168.1.20/", "private"],
+      ["http://[::1]/", "loopback"],
+      ["http://docs.example.org:8080/", "port"],
+      ["ftp://docs.example.org/", "scheme"],
+      ["http://metadata.google.internal/", "metadata"],
+      ["http://localhost/", "loopback"],
+      ["http://printer.localhost./", "loopback"],
+    ] as const) {
+      expect(await refusal(url), url).toMatchObject({ reason, viaName: false });
+    }
+  });
+
+  it("localhost and its subdomains are loopback by name, without asking the resolver", async () => {
+    await refusal("http://localhost/");
+    await refusal("http://a.b.localhost/");
+    expect(lookups).toEqual([]);
+  });
+
+  it("a lookup that does not answer ends with the signal, not with the resolver", async () => {
+    setHostResolver(() => new Promise<string[]>(() => {}));
+    const started = Date.now();
+    await expect(
+      resolvePublicUrl("https://slow.example.org/", {
+        signal: AbortSignal.timeout(100),
+      }),
+    ).rejects.toMatchObject({ name: "TimeoutError" });
+    expect(Date.now() - started).toBeLessThan(1500);
+  });
+
+  it("a signal that has already fired refuses at once and does not start a lookup", async () => {
+    answers.set("docs.example.org", ["93.184.216.34"]);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      resolvePublicUrl("https://docs.example.org/", {
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(lookups).toEqual([]);
+  });
+
+  it("a resolver that answers late, after the signal fired, does not leave an unhandled rejection", async () => {
+    setHostResolver(async () => {
+      await Bun.sleep(80);
+      throw new Error("ENOTFOUND");
+    });
+    await expect(
+      resolvePublicUrl("https://late.example.org/", {
+        signal: AbortSignal.timeout(20),
+      }),
+    ).rejects.toMatchObject({ name: "TimeoutError" });
+    await Bun.sleep(150);
+  });
+
+  it("lenient mode (tests) does not resolve names: no addresses, so the caller connects as given", async () => {
+    setHostResolver(null);
+    setLenientHostPolicy(true);
+    expect(await resolvePublicUrl("http://docs.example.org:8080/x")).toEqual({
+      named: true,
+      addresses: [],
+    });
+  });
+
+  it("lenient mode still uses a resolver a test stubs, and allows loopback from it", async () => {
+    setLenientHostPolicy(true);
+    answers.set("files.example.org", ["127.0.0.1"]);
+    expect(await resolvePublicUrl("http://files.example.org:8080/x")).toEqual({
+      named: true,
+      addresses: ["127.0.0.1"],
+    });
   });
 });

@@ -58,9 +58,11 @@ export type UploadAttachmentRequest = z.output<
 export const ATTACH_URL_MAX = 2000;
 
 /**
- * Why `POST /attachments/from-url` could not get the file, as `details.code` of the 400 on `url`: `blocked_host` (the
- * address, or where a redirect led, is not a public one on a standard port), `unreachable` (no answer: the name does not
- * resolve, the connection or the TLS handshake failed, or the time ran out), `upstream_status` (the server answered
+ * Why `POST /attachments/from-url` could not get the file, as `details.code` of the 400 on `url`: `blocked_host` (the text of
+ * the address, or of a redirect, is not allowed: not http or https, credentials, a port other than 80 and 443, `localhost`,
+ * an address literal that is not public), `unreachable` (no answer: the name does not resolve or resolves to addresses that
+ * are not public, the connection or the TLS handshake failed, or the time ran out; one answer for all of these on purpose, so
+ * that it does not tell which names resolve inside the network), `upstream_status` (the server answered
  * with an error; `details.status`), `too_large` (more than 25 MiB) and `too_many_redirects` (more than 3).
  */
 export const FROM_URL_ERROR_CODES = [

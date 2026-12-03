@@ -8,7 +8,7 @@ export interface FakeWebRequest {
 }
 
 export interface FakeWeb {
-  /** `http://127.0.0.1:<port>`. */
+  /** `http://127.0.0.1:<port>`, or `https://` for a server that was given a certificate. */
   readonly origin: string;
   readonly port: number;
   readonly requests: FakeWebRequest[];
@@ -17,6 +17,7 @@ export interface FakeWeb {
 /**
  * A small web server on 127.0.0.1 (random port) for tests that fetch an address: `serve(handler)` starts it, every server
  * a test started is stopped afterwards. The tests run with the lenient host policy, which lets loopback and any port through.
+ * With `{ tls }` (a certificate and key in PEM, see `#lib/testing/tls.ts`) it speaks https.
  */
 export function useFakeWeb() {
   const servers: ReturnType<typeof Bun.serve>[] = [];
@@ -26,11 +27,13 @@ export function useFakeWeb() {
   return {
     serve(
       handler: (request: Request) => Response | Promise<Response>,
+      options: { tls?: { cert: string; key: string } } = {},
     ): FakeWeb {
       const requests: FakeWebRequest[] = [];
       const server = Bun.serve({
         port: 0,
         hostname: "127.0.0.1",
+        ...(options.tls ? { tls: options.tls } : {}),
         fetch(request) {
           const url = new URL(request.url);
           requests.push({
@@ -42,7 +45,7 @@ export function useFakeWeb() {
       });
       servers.push(server);
       return {
-        origin: `http://127.0.0.1:${server.port}`,
+        origin: `${options.tls ? "https" : "http"}://127.0.0.1:${server.port}`,
         port: server.port as number,
         requests,
       };

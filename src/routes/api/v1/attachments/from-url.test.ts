@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  setHostResolver,
+  setLenientHostPolicy,
+} from "#lib/server/net/host-policy.ts";
 import { createCaller, errorCode } from "#lib/testing/api.ts";
 import {
   createTestToken,
@@ -35,6 +39,10 @@ describe("POST /attachments/from-url", () => {
     ).body as { id: string };
     return { user, call, asset };
   }
+  afterEach(() => {
+    setHostResolver(null);
+    setLenientHostPolicy(true);
+  });
   const png = () => web.serve(() => new Response(plainPng(40, 30) as BlobPart));
   const post = (call: Call, json: Record<string, unknown>) =>
     call("POST", "/api/v1/attachments/from-url", { json });
@@ -136,6 +144,28 @@ describe("POST /attachments/from-url", () => {
       expect([r.res.status, body.error.code]).toEqual([400, "invalid_request"]);
       expect(body.error.details?.code).toBe("blocked_host");
       expect(body.error.details?.body?.fieldErrors).toHaveProperty("url");
+    });
+
+    it("a name that resolves inside is the same answer as one that does not resolve: no map of the network", async () => {
+      setLenientHostPolicy(false);
+      setHostResolver(async (host) => {
+        if (host === "intranet.example.org") return ["192.168.1.20"];
+        throw new Error("ENOTFOUND");
+      });
+      const { call, asset } = await setup();
+      const answer = async (url: string) => {
+        const r = await post(call, {
+          ownerType: "asset",
+          ownerId: asset.id,
+          url,
+        });
+        return [r.res.status, r.body] as const;
+      };
+      const inside = await answer("https://intranet.example.org/a.png");
+      const nowhere = await answer("https://nowhere.example.org/a.png");
+      expect(inside[0]).toBe(400);
+      expect((inside[1] as ErrorBody).error.details?.code).toBe("unreachable");
+      expect(inside[1]).toEqual(nowhere[1]);
     });
 
     it("upstream_status with the status", async () => {

@@ -245,7 +245,6 @@ describe("attaching a file from an address", () => {
       globalThis.fetch = spy as unknown as typeof fetch;
       try {
         for (const url of [
-          "https://intranet.example.org/a.png",
           "https://docs.example.org:8443/a.png",
           "http://127.0.0.1/a.png",
         ]) {
@@ -253,6 +252,14 @@ describe("attaching a file from an address", () => {
             "blocked_host",
           );
         }
+        // What a name resolves to is not told to whoever picked the name: it reads as a name that cannot be reached.
+        const inside = await failure(
+          attach("https://intranet.example.org/a.png"),
+        );
+        expect(detailsOf(inside).code).toBe("unreachable");
+        expect(fieldErrors(inside, "url")).toEqual([
+          "The address could not be reached.",
+        ]);
         expect(spy).not.toHaveBeenCalled();
       } finally {
         globalThis.fetch = original;

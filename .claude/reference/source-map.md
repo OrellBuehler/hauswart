@@ -43,8 +43,8 @@ src/lib/server/notifications/    in-app notifications, generateNotifications, ch
 src/lib/server/signals/          readings the adapters store (`signals`, `signal_samples`, `external_dates`), watch list,
                                  ingest (auto-complete, hint reactions, re-evaluation), worker for the time-driven parts
 src/lib/server/connections/      generic connections to outside systems (encrypted token, health), adapter registry
-src/lib/server/net/host-policy.ts  which addresses the server may connect to (link-local, metadata, loopback), DNS check; `assertPublicUrl` is the strict mode (public addresses only)
-src/lib/server/net/public-fetch.ts  `fetchPublicFile`: downloads a file under the strict mode (hand-followed redirects, one timeout, size cap)
+src/lib/server/net/host-policy.ts  which addresses the server may connect to (link-local, metadata, loopback), DNS check; `resolvePublicUrl` is the strict mode (public addresses only, resolves once and returns the checked addresses)
+src/lib/server/net/public-fetch.ts  `fetchPublicFile`: downloads a file under the strict mode (connects to the checked address, hand-followed redirects, one timeout, size cap)
 src/lib/hosts.ts                 host allow-list entries: normalisation + exact matching (client-safe)
 src/lib/server/documents/        documents of an outside document system: provider seam (`provider.ts`), per-person cache, links,
                                  warranty from documents, suggestions, uploads, search (see "Documents and the document provider")

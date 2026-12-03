@@ -16,10 +16,12 @@ import { isIP } from "node:net";
  * the request (DNS rebinding) is not caught by it; the check runs again before every request,
  * which narrows the window, and the response of a connection is only ever read by its owner.
  *
- * The strict policy (`assertPublicUrl`) is for fetching an address a person or an assistant typed
- * (attaching a picture from the web), where nothing on the local network is a legitimate target: only
- * public addresses, on the standard ports, over http and https, without credentials. It has the same
- * limits as the above (no pinning), so DNS rebinding is not closed there either.
+ * The strict policy (`resolvePublicUrl`, `assertPublicUrl`) is for fetching an address a person or an
+ * assistant typed (attaching a picture from the web), where nothing on the local network is a legitimate
+ * target: only public addresses, on the standard ports, over http and https, without credentials. Unlike
+ * the above it can pin: it resolves the name once and hands back the checked addresses, and
+ * `fetchPublicFile` connects to one of those (never to the name again), so a name that changes its answer
+ * between the check and the connection (DNS rebinding) is of no use.
  */
 
 export type HostBlock = "metadata" | "link_local" | "loopback";
@@ -59,7 +61,15 @@ const PUBLIC_BLOCK_MESSAGES: Record<PublicBlock, string> = {
 
 export class HostPolicyError extends Error {
   override name = "HostPolicyError";
-  constructor(readonly reason: PublicBlock) {
+  /**
+   * `viaName` is true when the refusal comes from the addresses a host *name* resolved to, a fact about the network that
+   * an answer must not hand to whoever chose the name; false when the text of the address alone decides (scheme, port,
+   * credentials, an address literal, a name that is reserved by definition).
+   */
+  constructor(
+    readonly reason: PublicBlock,
+    readonly viaName = false,
+  ) {
     super(PUBLIC_BLOCK_MESSAGES[reason]);
   }
 }
@@ -316,16 +326,68 @@ export async function assertHostAllowed(
   }
 }
 
+/** Names that are loopback by definition (RFC 6761): no lookup can say otherwise, and none is made. */
+const isLocalhostName = (host: string) =>
+  host === "localhost" || host.endsWith(".localhost");
+
+/** The addresses a lookup answered with, each once, IPv4 before IPv6 (a server without IPv6 routes tries the first one first). */
+function orderAddresses(addresses: readonly string[]): string[] {
+  const unique = [...new Set(addresses)];
+  return [
+    ...unique.filter((address) => isIP(address) === 4),
+    ...unique.filter((address) => isIP(address) !== 4),
+  ];
+}
+
+/** Settles with `work`, or rejects with the signal's reason as soon as it fires; the lookup itself cannot be cancelled. */
+function untilAborted<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return work;
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    if (signal.aborted) {
+      abort();
+    } else {
+      signal.addEventListener("abort", abort, { once: true });
+    }
+    // Always handled, so a lookup that fails after the signal fired is not an unhandled rejection.
+    work.then(
+      (value) => {
+        signal.removeEventListener("abort", abort);
+        resolve(value);
+      },
+      (err: unknown) => {
+        signal.removeEventListener("abort", abort);
+        reject(err);
+      },
+    );
+  });
+}
+
+/** Where a request for a checked address may connect. */
+export interface PublicTarget {
+  /**
+   * The addresses to connect to, all checked: each once, IPv4 first. For an address literal that address alone. Empty
+   * only for a name under the lenient policy of the tests, which does not resolve names (the caller connects as given).
+   */
+  addresses: string[];
+  /** Whether the host of the URL is a name (the connection must be made to one of `addresses`, with the name as `Host`). */
+  named: boolean;
+}
+
 /**
  * The strict policy for an address somebody typed: throws `HostPolicyError` unless the URL is http or https, has no user name
  * or password, uses the standard port (none given) and its host is, or resolves to, public addresses only. A name is resolved
- * and every address it answers with must be public; one that does not resolve is a `HostUnresolvedError`. The metadata
- * host names are refused without asking the resolver.
+ * **once** (the lookup ends with `options.signal`) and every address it answers with must be public; one that does not
+ * resolve is a `HostUnresolvedError`. The metadata host names and `localhost` are refused without asking the resolver. What
+ * comes back is the one answer the check was made on: connect to it, not to the name (see the header of this file).
  *
  * Tests run lenient: loopback and any port are allowed and names are not resolved (unless a test stubs `setHostResolver`);
- * everything else is checked as usual. See the header of this file for what the check cannot guarantee.
+ * everything else is checked as usual.
  */
-export async function assertPublicUrl(url: string | URL): Promise<void> {
+export async function resolvePublicUrl(
+  url: string | URL,
+  options: { signal?: AbortSignal } = {},
+): Promise<PublicTarget> {
   const parsed = typeof url === "string" ? new URL(url) : url;
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new HostPolicyError("scheme");
@@ -337,14 +399,20 @@ export async function assertPublicUrl(url: string | URL): Promise<void> {
   const host = parsed.hostname.replace(/\.$/, "").toLowerCase();
   if (METADATA_NAMES.has(host)) throw new HostPolicyError("metadata");
   const bare = host.replace(/^\[|\]$/g, "");
+  const literal = isIP(bare) !== 0;
+  if (!literal && !lenient && isLocalhostName(host)) {
+    throw new HostPolicyError("loopback");
+  }
   let addresses: string[];
-  if (isIP(bare) !== 0) {
+  if (literal) {
     addresses = [bare];
   } else {
     const resolve = resolver ?? (lenient ? async () => [] : systemResolver);
+    options.signal?.throwIfAborted();
     try {
-      addresses = await resolve(host);
+      addresses = await untilAborted(resolve(host), options.signal);
     } catch (cause) {
+      if (options.signal?.aborted) throw cause;
       throw new HostUnresolvedError(cause);
     }
     if (addresses.length === 0 && !lenient) throw new HostUnresolvedError();
@@ -353,6 +421,15 @@ export async function assertPublicUrl(url: string | URL): Promise<void> {
     const found = classifyPublicAddress(address);
     if (found === "ok") continue;
     if (found === "loopback" && lenient) continue;
-    throw new HostPolicyError(found);
+    throw new HostPolicyError(found, !literal);
   }
+  return { addresses: orderAddresses(addresses), named: !literal };
+}
+
+/** `resolvePublicUrl` for a caller that wants only the verdict (nothing is connected to by what it learns). */
+export async function assertPublicUrl(
+  url: string | URL,
+  options: { signal?: AbortSignal } = {},
+): Promise<void> {
+  await resolvePublicUrl(url, options);
 }
