@@ -30,6 +30,7 @@
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { bookChoices, defaultBook } from "#lib/costs/books.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
+  import { vehicleChoices } from "#lib/garage/accessories.ts";
   import { garageHref, garageListHref } from "#lib/garage/links.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
@@ -49,11 +50,15 @@
     asset,
     initialKind = "device",
     initialRoomId = null,
+    initialParentId = null,
+    cars = [],
     today,
     vehicle,
 
     /** Every cost book: a vehicle picks the one its fuel fills are booked into. */
     /** The asset to edit; undefined creates a new one. */
+    /** The vehicle a new asset starts out as an accessory of (`?vehicle=`), which is also where saving returns to. */
+    /** Every vehicle of the household (archived ones included): the choices of "belongs to vehicle". */
     /** Household "today", the start of a new watering plan. */
     /** The details of the vehicle being edited, when it is one. */
   }: {
@@ -62,6 +67,8 @@
     asset?: Asset;
     initialKind?: AssetKind;
     initialRoomId?: string | null;
+    initialParentId?: string | null;
+    cars?: Asset[];
     today: string;
     vehicle?: Vehicle | null;
   } = $props();
@@ -73,6 +80,11 @@
   let kind = $state<AssetKind>(seed?.kind ?? initialKind);
   /* svelte-ignore state_referenced_locally */
   let roomId = $state<string | null>(seed ? seed.roomId : initialRoomId);
+  /* svelte-ignore state_referenced_locally */
+  const originalParentId = seed
+    ? (seed.parentAssetId ?? null)
+    : (initialParentId ?? null);
+  let parentId = $state<string | null>(originalParentId);
   let name = $state(seed?.name ?? "");
   let category = $state(seed?.category ?? "");
   let manufacturer = $state(seed?.manufacturer ?? "");
@@ -91,6 +103,7 @@
   let vehicleDraft = $state<VehicleDraft>(draftFromVehicle(vehicle));
   let vehicleErrors = $state<Record<string, string>>({});
   let kindError = $state<string | undefined>();
+  let parentError = $state<string | undefined>();
   /** An asset this form created: a retry after a failed second step updates it instead of making another. */
   let created = $state<Asset | undefined>();
 
@@ -107,6 +120,30 @@
   const isVehicle = $derived(kind === "vehicle");
   /** Vehicles are not placed in rooms; the picker stays only where a room is set, so it can be removed. */
   const showRoom = $derived(!isVehicle || roomId !== null);
+  /**
+   * The cars an asset can belong to: not for a vehicle, and only where the household has one (or the asset is linked
+   * to one already). A vehicle that is linked loses the link when it is saved as a vehicle.
+   */
+  const parentChoices = $derived(
+    vehicleChoices(
+      cars,
+      originalParentId
+        ? { id: originalParentId, name: seed?.parentAssetName ?? null }
+        : null,
+      seed?.id,
+    ),
+  );
+  const showParent = $derived(!isVehicle && parentChoices.length > 0);
+  const clearsParent = $derived(isVehicle && parentId !== null);
+  const parentOptions = $derived([
+    { value: "", label: m.asset_parent_none() },
+    ...parentChoices.map((choice) => ({
+      value: choice.id,
+      label: choice.name,
+    })),
+  ]);
+  /** The car a new asset was started from (`?vehicle=`): cancelling and saving return to its accessories. */
+  const returnToCar = $derived(editing ? null : originalParentId);
   const fuelOptions = $derived([
     { value: "", label: m.vehicle_fuel_none() },
     ...VEHICLE_FUEL_TYPES.map((value) => ({
@@ -144,11 +181,13 @@
       ? asset.kind === "vehicle"
         ? garageHref(asset.id)
         : resolve(`assets/${asset.id}`)
-      : isPlant
-        ? resolve("plants")
-        : isVehicle
-          ? garageListHref()
-          : resolve("inventory"),
+      : returnToCar !== null && !isVehicle
+        ? garageHref(returnToCar, "accessories")
+        : isPlant
+          ? resolve("plants")
+          : isVehicle
+            ? garageListHref()
+            : resolve("inventory"),
   );
 
   const optionalDate = (value: string) => (value === "" ? null : value);
@@ -179,12 +218,19 @@
     pending = true;
     error = undefined;
     kindError = undefined;
+    parentError = undefined;
     let saved: Asset | undefined;
+    const nextParentId = isVehicle ? null : parentId;
     try {
       const body = {
         kind,
         name,
         roomId,
+        // Named only when it changes (a save of something else must not write a link somebody else changed meanwhile);
+        // a vehicle has no parent, so turning a linked asset into a vehicle clears the link in the same request.
+        ...(nextParentId !== originalParentId || !editing
+          ? { parentAssetId: nextParentId }
+          : {}),
         category,
         manufacturer,
         model,
@@ -275,14 +321,21 @@
         await goto(vehicleSetupHref(saved.id));
       } else if (saved.kind === "vehicle") {
         await goto(garageHref(saved.id));
+      } else if (returnToCar !== null && saved.parentAssetId === returnToCar) {
+        await goto(garageHref(returnToCar, "accessories"));
       } else {
         await goto(resolve(`assets/${saved.id}`));
       }
     } catch (err) {
       kindError = vehicleKindError(err) ?? undefined;
-      error = kindError
-        ? m.form_check_fields()
-        : apiErrorMessage(err, { conflict: m.asset_error_name_taken() });
+      parentError =
+        "parentAssetId" in apiFieldErrors(err)
+          ? m.asset_error_parent()
+          : undefined;
+      error =
+        kindError || parentError
+          ? m.form_check_fields()
+          : apiErrorMessage(err, { conflict: m.asset_error_name_taken() });
     } finally {
       pending = false;
     }
@@ -337,6 +390,39 @@
             </p>
           {/if}
         </div>
+      {/if}
+      {#if showParent}
+        <Field
+          id="asset-parent"
+          label={m.asset_parent()}
+          optional
+          hint={m.asset_parent_hint()}
+          error={parentError}
+          class="sm:col-span-2"
+        >
+          {#snippet children({ describedby, invalid })}
+            <FieldSelect
+              id="asset-parent"
+              options={parentOptions}
+              value={parentId ?? ""}
+              {invalid}
+              {describedby}
+              onchange={(next) => {
+                parentId = next === "" ? null : next;
+                parentError = undefined;
+              }}
+            />
+          {/snippet}
+        </Field>
+      {:else if clearsParent}
+        <p class="text-muted-foreground text-xs text-pretty sm:col-span-2">
+          {m.asset_parent_cleared_hint({
+            name:
+              seed?.parentAssetName ??
+              cars.find((car) => car.id === parentId)?.name ??
+              "",
+          })}
+        </p>
       {/if}
       {#if !isPlant}
         <div class="flex flex-col gap-2 sm:col-span-2">

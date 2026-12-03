@@ -69,5 +69,7 @@ paths:
   An asset of kind `vehicle` may carry a `vehicle` block (the body of `PUT /assets/{id}/vehicle`):
   saved when the vehicle has no saved details yet, overwritten (and what the file leaves out cleared)
   only with `--update`; the block cannot carry `costBookId` (a file knows no book ids) and an update keeps the book a
-  person chose. Tire sets and fuel logs are not seeded: a set has no key to find it again by, and a fill books
-  a cost entry (`costs:write`).
+  person chose. An asset may carry `parentAsset`, the key of a vehicle in the same file (the schema refuses an unknown
+  key, a key that is no vehicle and a vehicle with one): the importer creates the assets without one first, so file order
+  does not matter, and `--update` sets the link again; a file without `parentAsset` never unlinks anything. Tire sets
+  and fuel logs are not seeded: a set has no key to find it again by, and a fill books a cost entry (`costs:write`).

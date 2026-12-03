@@ -910,7 +910,7 @@ export const endpoints = {
     path: "/api/v1/assets",
     summary: "List assets (devices, plants, fixtures)",
     description:
-      "Filter by kind, room or a search text (name, manufacturer, model, category, species and, for a vehicle, its plate: case, spaces, dots and dashes do not matter, so `zh 000.000` finds `ZH 000000`). Archived assets are left out unless includeArchived=true.",
+      "Filter by kind, room, the vehicle an asset belongs to (`parentAssetId`: its accessories) or a search text (name, manufacturer, model, category, species and, for a vehicle, its plate: case, spaces, dots and dashes do not matter, so `zh 000.000` finds `ZH 000000`). Archived assets are left out unless includeArchived=true.",
     tags: ["assets"],
     auth: "both",
     scopes: ["read"],
@@ -924,7 +924,7 @@ export const endpoints = {
     path: "/api/v1/assets",
     summary: "Create an asset",
     description:
-      "Gets a random qrSlug for QR deep links. The slug is derived from the name unless given.",
+      "Gets a random qrSlug for QR deep links. The slug is derived from the name unless given. `parentAssetId` links the asset to the vehicle it belongs to (a roof box, a child seat): the vehicle must exist and be of kind `vehicle`, and a vehicle itself has no parent; otherwise 400 with a field error on `parentAssetId`.",
     tags: ["assets"],
     auth: "both",
     scopes: ["write"],
@@ -966,7 +966,7 @@ export const endpoints = {
     path: "/api/v1/assets/{id}",
     summary: "Update or archive an asset",
     description:
-      "Set archived to true to archive, false to restore. A vehicle that holds saved details, odometer readings or tire sets cannot change its kind: 400 with a field error on `kind` until they are removed (details saved with nothing in them do not count).",
+      "Set archived to true to archive, false to restore. A vehicle that holds saved details, odometer readings, tire sets or accessories cannot change its kind: 400 with a field error on `kind` until they are removed or unlinked (details saved with nothing in them do not count). `parentAssetId` links the asset to the vehicle it belongs to, or unlinks it with null: the vehicle must exist and be of kind `vehicle`, an asset is not its own parent and a vehicle has none (also not by making a linked asset a vehicle without unlinking it, which is a field error on `kind`); otherwise 400 with a field error on `parentAssetId`. An archived vehicle is a valid parent.",
     tags: ["assets"],
     auth: "both",
     scopes: ["write"],
@@ -982,7 +982,7 @@ export const endpoints = {
     path: "/api/v1/assets/{id}",
     summary: "Delete an asset",
     description:
-      "Tasks of the asset stay and lose the link. Archive instead to keep it.",
+      "Tasks of the asset stay and lose the link; so do the accessories of a vehicle, which stay as ordinary assets. Archive instead to keep it.",
     tags: ["assets"],
     auth: "both",
     scopes: ["write"],

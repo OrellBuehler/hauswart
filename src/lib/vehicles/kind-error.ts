@@ -8,6 +8,7 @@ const HELD: Record<string, () => string> = {
   "saved details": () => m.asset_kind_held_details(),
   "odometer readings": () => m.asset_kind_held_readings(),
   "tire sets": () => m.asset_kind_held_tire_sets(),
+  accessories: () => m.asset_kind_held_accessories(),
 };
 
 const MESSAGE = /^Remove the vehicle's (.+) before changing its kind$/;

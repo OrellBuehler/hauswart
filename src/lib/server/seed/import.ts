@@ -166,19 +166,27 @@ export async function importSeed(
       )
     ).map((a) => [a.slug, a]),
   );
-  for (const asset of seed.assets) {
-    const { key, room, vehicle, ...fields } = asset;
+  // An accessory is linked to a vehicle that has to exist by then, wherever the file lists it.
+  const inOrder = [...seed.assets].sort(
+    (a, b) =>
+      Number(a.parentAsset !== undefined) - Number(b.parentAsset !== undefined),
+  );
+  for (const asset of inOrder) {
+    const { key, room, vehicle, parentAsset, ...fields } = asset;
     const roomId = room ? (rooms.get(room)?.id ?? null) : undefined;
+    const parentAssetId = parentAsset
+      ? (assets.get(parentAsset)?.id ?? null)
+      : undefined;
     const existing = assets.get(key);
     if (!existing) {
       const created = await api.call(endpoints.assetsCreate, {
-        body: { ...fields, slug: key, roomId },
+        body: { ...fields, slug: key, roomId, parentAssetId },
       });
       assets.set(key, created);
       report.assets.created += 1;
       log(`asset ${key} created`);
     } else if (options.update) {
-      const patch = changes(existing, { ...fields, roomId });
+      const patch = changes(existing, { ...fields, roomId, parentAssetId });
       if (Object.keys(patch).length === 0) report.assets.unchanged += 1;
       else {
         assets.set(

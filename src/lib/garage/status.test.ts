@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import type { Asset } from "#lib/api/schemas/assets.ts";
 import type { Task, TaskState } from "#lib/api/schemas/tasks.ts";
 import { formatStart } from "#lib/appointments/format.ts";
 import { formatDateShort, formatDay } from "#lib/format.ts";
@@ -702,11 +703,208 @@ const papers: Case[] = [
   ],
 ];
 
+const accessory = (
+  name: string,
+  over: Partial<
+    Pick<
+      Asset,
+      "kind" | "archivedAt" | "warrantyUntil" | "warrantyExtendedUntil"
+    >
+  > = {},
+) => ({
+  name,
+  kind: "device" as const,
+  archivedAt: null,
+  warrantyUntil: null,
+  warrantyExtendedUntil: null,
+  ...over,
+});
+
 const accessories: Case[] = [
   [
-    "says what will live there",
-    () => accessoriesStatus(),
+    "no accessory",
+    () => accessoriesStatus({ accessories: [], today }),
     () => ({ text: m.garage_status_accessories(), tone: "default" }),
+  ],
+  [
+    "one accessory without a warranty",
+    () => accessoriesStatus({ accessories: [accessory("Roof box")], today }),
+    () => ({ text: m.garage_accessories_count({ count: 1 }), tone: "default" }),
+  ],
+  [
+    "several accessories are counted",
+    () =>
+      accessoriesStatus({
+        accessories: [accessory("Roof box"), accessory("Child seat")],
+        today,
+      }),
+    () => ({ text: m.garage_accessories_count({ count: 2 }), tone: "default" }),
+  ],
+  [
+    "an archived accessory counts for nothing",
+    () =>
+      accessoriesStatus({
+        accessories: [
+          accessory("Roof box"),
+          accessory("Old carrier", { archivedAt: "2026-01-01T00:00:00.000Z" }),
+        ],
+        today,
+      }),
+    () => ({ text: m.garage_accessories_count({ count: 1 }), tone: "default" }),
+  ],
+  [
+    "only archived accessories are none",
+    () =>
+      accessoriesStatus({
+        accessories: [
+          accessory("Old carrier", { archivedAt: "2026-01-01T00:00:00.000Z" }),
+        ],
+        today,
+      }),
+    () => ({ text: m.garage_status_accessories(), tone: "default" }),
+  ],
+  [
+    "a warranty that runs out soon is named, with a warning",
+    () =>
+      accessoriesStatus({
+        accessories: [accessory("Roof box", { warrantyUntil: "2027-01-15" })],
+        today,
+      }),
+    () => ({
+      text: join(
+        m.garage_accessories_count({ count: 1 }),
+        m.garage_status_accessories_warranty({
+          title: "Roof box",
+          date: day("2027-01-15"),
+        }),
+      ),
+      tone: "warning",
+    }),
+  ],
+  [
+    "the nearest of several warranties that run out soon",
+    () =>
+      accessoriesStatus({
+        accessories: [
+          accessory("Carrier", { warrantyUntil: "2027-02-20" }),
+          accessory("Roof box", { warrantyUntil: "2027-01-15" }),
+          accessory("Child seat", { warrantyUntil: "2027-12-31" }),
+        ],
+        today,
+      }),
+    () => ({
+      text: join(
+        m.garage_accessories_count({ count: 3 }),
+        m.garage_status_accessories_warranty({
+          title: "Roof box",
+          date: day("2027-01-15"),
+        }),
+      ),
+      tone: "warning",
+    }),
+  ],
+  [
+    "the extended warranty counts when it is the later one",
+    () =>
+      accessoriesStatus({
+        accessories: [
+          accessory("Roof box", {
+            warrantyUntil: "2026-12-20",
+            warrantyExtendedUntil: "2027-02-01",
+          }),
+        ],
+        today,
+      }),
+    () => ({
+      text: join(
+        m.garage_accessories_count({ count: 1 }),
+        m.garage_status_accessories_warranty({
+          title: "Roof box",
+          date: day("2027-02-01"),
+        }),
+      ),
+      tone: "warning",
+    }),
+  ],
+  [
+    "a warranty that ends today is still one that runs out",
+    () =>
+      accessoriesStatus({
+        accessories: [accessory("Roof box", { warrantyUntil: today })],
+        today,
+      }),
+    () => ({
+      text: join(
+        m.garage_accessories_count({ count: 1 }),
+        m.garage_status_accessories_warranty({
+          title: "Roof box",
+          date: day(today),
+        }),
+      ),
+      tone: "warning",
+    }),
+  ],
+  [
+    "a warranty 90 days away is the last one that runs out soon",
+    () =>
+      accessoriesStatus({
+        accessories: [accessory("Roof box", { warrantyUntil: "2027-03-02" })],
+        today,
+      }),
+    () => ({
+      text: join(
+        m.garage_accessories_count({ count: 1 }),
+        m.garage_status_accessories_warranty({
+          title: "Roof box",
+          date: day("2027-03-02"),
+        }),
+      ),
+      tone: "warning",
+    }),
+  ],
+  [
+    "a warranty 91 days away is not mentioned",
+    () =>
+      accessoriesStatus({
+        accessories: [accessory("Roof box", { warrantyUntil: "2027-03-03" })],
+        today,
+      }),
+    () => ({ text: m.garage_accessories_count({ count: 1 }), tone: "default" }),
+  ],
+  [
+    "a warranty that has run out is not mentioned",
+    () =>
+      accessoriesStatus({
+        accessories: [accessory("Roof box", { warrantyUntil: "2026-12-01" })],
+        today,
+      }),
+    () => ({ text: m.garage_accessories_count({ count: 1 }), tone: "default" }),
+  ],
+  [
+    "the warranty of an archived accessory is not mentioned",
+    () =>
+      accessoriesStatus({
+        accessories: [
+          accessory("Roof box"),
+          accessory("Old carrier", {
+            warrantyUntil: "2027-01-15",
+            archivedAt: "2026-01-01T00:00:00.000Z",
+          }),
+        ],
+        today,
+      }),
+    () => ({ text: m.garage_accessories_count({ count: 1 }), tone: "default" }),
+  ],
+  [
+    "a plant has no warranty to mention",
+    () =>
+      accessoriesStatus({
+        accessories: [
+          accessory("Ivy", { kind: "plant", warrantyUntil: "2027-01-15" }),
+        ],
+        today,
+      }),
+    () => ({ text: m.garage_accessories_count({ count: 1 }), tone: "default" }),
   ],
 ];
 
@@ -742,6 +940,31 @@ describe("the wording", () => {
         serviceStatus({ task: null, openNotes: 2, unit: "km", today }).text,
       ).toBe("No service set up yet · 2 open notes");
       expect(tiresStatus(null, 0).text).toBe("No tire sets yet");
+    });
+  });
+
+  it("counts the accessories in the plural of each language", () => {
+    const input = {
+      accessories: [accessory("Roof box"), accessory("Child seat")],
+      today,
+    };
+    inLocale("de", () => {
+      expect(accessoriesStatus(input).text).toBe("2 Zubehörteile");
+      expect(accessoriesStatus({ accessories: [], today }).text).toBe(
+        "Noch kein Zubehör",
+      );
+      expect(
+        accessoriesStatus({ accessories: [accessory("Dachbox")], today }).text,
+      ).toBe("1 Zubehörteil");
+    });
+    inLocale("en", () => {
+      expect(accessoriesStatus(input).text).toBe("2 accessories");
+      expect(accessoriesStatus({ accessories: [], today }).text).toBe(
+        "No accessories yet",
+      );
+      expect(
+        accessoriesStatus({ accessories: [accessory("Roof box")], today }).text,
+      ).toBe("1 accessory");
     });
   });
 

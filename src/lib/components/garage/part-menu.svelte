@@ -80,7 +80,7 @@
             </span>
             <span
               class={cn(
-                "line-clamp-2 block text-xs wrap-anywhere",
+                "line-clamp-2 text-xs wrap-anywhere",
                 tones[status.tone],
               )}
             >

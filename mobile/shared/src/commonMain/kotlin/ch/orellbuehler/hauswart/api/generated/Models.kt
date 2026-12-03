@@ -151,6 +151,8 @@ data class Asset(
     val qrSlug: String,
     val roomId: String?,
     val roomName: String?,
+    val parentAssetId: String? = null,
+    val parentAssetName: String? = null,
     val category: String?,
     val manufacturer: String?,
     val model: String?,

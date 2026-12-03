@@ -21,12 +21,20 @@ export const vehicleRef = z
 export const vehicleLabel = (v: Asset) =>
   v.vehicle?.plate ? `${v.name}, ${v.vehicle.plate}` : v.name;
 
-async function allVehicles(ctx: ToolContext): Promise<Asset[]> {
+async function allVehicles(
+  ctx: ToolContext,
+  includeArchived = false,
+): Promise<Asset[]> {
   const vehicles: Asset[] = [];
   let cursor: string | undefined;
   do {
     const page = await ctx.api.call(endpoints.assetsList, {
-      query: { kind: "vehicle", cursor, limit: 200 },
+      query: {
+        kind: "vehicle",
+        cursor,
+        limit: 200,
+        ...(includeArchived ? { includeArchived: "true" as const } : {}),
+      },
     });
     vehicles.push(...page.items);
     cursor = page.nextCursor ?? undefined;
@@ -54,24 +62,33 @@ export async function resolveVehicle(
       if (!isApiError(err) || err.code !== "not_found") throw err;
     }
   }
-  const vehicles = await allVehicles(ctx);
+  const active = await allVehicles(ctx);
   const wanted = search.text.toLowerCase();
   const plate = plateKey(search.text);
   const platesOf = (v: Asset) =>
     v.vehicle?.plate ? plateKey(v.vehicle.plate) : "";
-  const exact = vehicles.filter(
-    (v) =>
-      v.name.trim().toLowerCase() === wanted ||
-      (plate !== "" && platesOf(v) === plate),
-  );
-  const hits =
-    exact.length > 0
+  const matching = (vehicles: Asset[]) => {
+    const exact = vehicles.filter(
+      (v) =>
+        v.name.trim().toLowerCase() === wanted ||
+        (plate !== "" && platesOf(v) === plate),
+    );
+    return exact.length > 0
       ? exact
       : vehicles.filter(
           (v) =>
             v.name.toLowerCase().includes(wanted) ||
             (plate !== "" && platesOf(v).includes(plate)),
         );
+  };
+  let vehicles = active;
+  let hits = matching(vehicles);
+  // An archived vehicle keeps its accessories and its history: it is found by name once no active one answers.
+  if (hits.length === 0) {
+    vehicles = await allVehicles(ctx, true);
+    hits = matching(vehicles);
+    if (hits.length === 0) vehicles = active;
+  }
   if (hits.length === 1) return hits[0];
   if (hits.length > 1) {
     throw new ToolError(
@@ -99,6 +116,18 @@ export async function resolveVehicle(
 const odometerText = (o: OdometerSummary | null | undefined) =>
   o ? `${o.value} ${o.unit} on ${o.date}` : "no odometer reading yet";
 
+/** What a vehicle's accessory shows: enough to recognise it and know its warranty; `get_asset` has the rest. */
+const accessoryRow = (a: Asset) => ({
+  id: a.id,
+  name: a.name,
+  kind: a.kind,
+  manufacturer: a.manufacturer,
+  model: a.model,
+  purchaseDate: a.purchaseDate,
+  warrantyUntil: a.warrantyUntil,
+  warrantyExtendedUntil: a.warrantyExtendedUntil,
+});
+
 const needsAttention = (t: Task) =>
   t.state?.status === "overdue" ||
   t.state?.status === "due" ||
@@ -108,21 +137,24 @@ export const getVehicle = defineTool({
   name: "get_vehicle",
   title: "Get a vehicle",
   description:
-    "A vehicle (an asset of kind vehicle) with its details - plate, VIN, registration number, first registration, fuel, tire sizes, where it is kept - the latest odometer reading and its date, and its open tasks with their due state (service, tire change, inspection, ...). The vehicle is given by id, name or plate.",
+    "A vehicle (an asset of kind vehicle) with its details - plate, VIN, registration number, first registration, fuel, tire sizes, where it is kept - the latest odometer reading and its date, its open tasks with their due state (service, tire change, inspection, ...) and its accessories (roof box, child seat, ...: ordinary assets linked to it, with manufacturer, model, purchase date and warranty; read one in full with get_asset). The vehicle is given by id, name or plate.",
   mode: "read",
   input: { vehicle: vehicleRef },
   async handler({ vehicle: ref }, ctx) {
     const asset = await resolveVehicle(ctx, ref);
-    const [details, tasks, users] = await Promise.all([
+    const [details, tasks, accessories, users] = await Promise.all([
       ctx.api.call(endpoints.vehiclesGet, { params: { id: asset.id } }),
       ctx.api.call(endpoints.tasksList, {
         query: { assetId: asset.id, limit: 100 },
+      }),
+      ctx.api.call(endpoints.assetsList, {
+        query: { parentAssetId: asset.id, limit: 100 },
       }),
       ctx.users(),
     ]);
     const attention = tasks.items.filter(needsAttention).length;
     return {
-      summary: `${vehicleLabel(asset)}: ${odometerText(details.odometer)}; ${plural(tasks.items.length, "open task")}${attention > 0 ? `, ${attention} need attention` : ""}.`,
+      summary: `${vehicleLabel(asset)}: ${odometerText(details.odometer)}; ${plural(tasks.items.length, "open task")}${attention > 0 ? `, ${attention} need attention` : ""}; ${plural(accessories.items.length, "accessory", "accessories")}${accessories.nextCursor ? " or more" : ""}.`,
       data: {
         id: asset.id,
         name: asset.name,
@@ -142,6 +174,8 @@ export const getVehicle = defineTool({
         archived: asset.archivedAt ? true : null,
         tasks: tasks.items.map((t) => taskRow(t, users)),
         tasksTruncated: tasks.nextCursor ? true : null,
+        accessories: accessories.items.map(accessoryRow),
+        accessoriesTruncated: accessories.nextCursor ? true : null,
       },
     };
   },

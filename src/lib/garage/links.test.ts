@@ -6,6 +6,7 @@ import {
   garageCostsHref,
   garageHref,
   garageListHref,
+  newAccessoryHref,
 } from "./links";
 import { GARAGE_PARTS, parsePart } from "./parts";
 
@@ -39,6 +40,11 @@ describe("garageHref", () => {
 describe("the other addresses of the Garage", () => {
   it("lists the vehicles at /garage", () => {
     expect(garageListHref()).toBe("/garage");
+  });
+
+  it("opens the form of a new device that belongs to the car", () => {
+    expect(newAccessoryHref("abc")).toBe("/assets/new?vehicle=abc");
+    expect(newAccessoryHref("a b&c")).toBe("/assets/new?vehicle=a+b%26c");
   });
 
   it("opens the costs of a car for every year", () => {

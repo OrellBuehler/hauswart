@@ -167,6 +167,8 @@ export function wireAsset(asset: AssetRecord): z.input<typeof assetSchema> {
     qrSlug: asset.qrSlug,
     roomId: asset.roomId,
     roomName: asset.roomName,
+    parentAssetId: asset.parentAssetId,
+    parentAssetName: asset.parentAssetName,
     category: asset.category,
     manufacturer: asset.manufacturer,
     model: asset.model,

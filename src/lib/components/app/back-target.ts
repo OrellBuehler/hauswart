@@ -41,6 +41,8 @@ const PARENT_PAGES: Record<string, string> = {
  */
 export function backTarget(pathname: string, search = ""): string | null {
   if (isNewVehicle(pathname, search)) return "/garage";
+  const car = newAccessoryOf(pathname, search);
+  if (car) return `/garage/${encodeURIComponent(car)}?part=accessories`;
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length < 2) return null;
   if (!(SECTIONS as readonly string[]).includes(segments[0]!)) return null;
@@ -54,4 +56,10 @@ export function isNewVehicle(pathname: string, search: string): boolean {
     /^\/assets\/new\/?$/.test(pathname) &&
     new URLSearchParams(search).get("kind") === "vehicle"
   );
+}
+
+/** The vehicle a new accessory is for: `/assets/new?vehicle=<id>`, opened from that car's accessories. */
+function newAccessoryOf(pathname: string, search: string): string | null {
+  if (!/^\/assets\/new\/?$/.test(pathname)) return null;
+  return new URLSearchParams(search).get("vehicle") || null;
 }
