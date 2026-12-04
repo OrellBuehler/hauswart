@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.6.0
+
+Still early development. **Back up `/data` before you upgrade**; three new database migrations run at
+start.
+
+### Added
+
+- **Garage.** The household's cars have a section of their own. `/garage` lists them; a car's page shows
+  it under a part menu (overview, tires, engine and service, tank or battery, body and papers,
+  accessories) with the latest bills. Vehicles no longer appear in the inventory; an old address of a
+  vehicle forwards to its garage page.
+- **Accessories.** A device (roof box, carrier, child seat) can be linked to a car. It keeps its own page
+  with receipts, warranty and costs, and the garage lists it under the car. The MCP tools for assets take
+  the vehicle as well.
+- **3D view of a car.** A vehicle can hold one uploaded binary glTF file (`.glb`, at most 25 MiB,
+  self-contained, without Draco, meshopt or Basis compression). The part chosen or hovered in the menu
+  moves out of the car while the rest dims. A dialog uploads, replaces and deletes the model and assigns
+  its nodes to the parts, with a first guess from their names.
+- **Steps for a task.** A task can carry the steps that say how to do it, with pictures. They are written
+  through the API, a seed file or the MCP tools; the web app has no editor for them yet.
+- **Attach a file from an address.** `POST /attachments/from-url` fetches a file from a public address
+  (public addresses only, standard ports, checked again on every redirect).
+- **Reading attachments over MCP.** `GET /attachments/{id}/preview` returns an image scaled for reading or
+  a PDF, whole or as a range of pages, and the MCP server has tools for it.
+
+### Changed
+
+- A device token of the mobile apps ends 90 days after it was last used, no longer 90 days after sign-in.
+  `GET /auth/me` tells a token caller when its token ends.
+- PDF previews are read in a separate process with a limit on memory and time.
+- Dependencies are updated, among them `cross-spawn` and `hono` for published advisories.
+
 ## 0.5.0
 
 Still early development. **Back up `/data` before you upgrade**; one new database migration runs at start.
