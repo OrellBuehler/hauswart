@@ -7,7 +7,8 @@
     "src/**/*.js",
     "src/**/*.ts",
     "src/**/*.svelte",
-    "mcp/**/*.ts"
+    "mcp/**/*.ts",
+    "mobile/viewer/**/*.ts"
   ],
   "compilerOptions": {
     "sourceMap": true,

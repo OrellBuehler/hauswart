@@ -22,10 +22,14 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
+import kotlinx.io.files.SystemTemporaryDirectory
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlin.concurrent.Volatile
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 
 class Recorded(
@@ -79,6 +83,9 @@ class TestApp(
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
+    /** The folder the app keeps car models in: one per test app, removed by [close]. */
+    val modelDirectory: Path = Path(SystemTemporaryDirectory, "hauswart-models-${Random.nextLong().toULong()}")
+
     val app: HauswartApp =
         HauswartApp(
             secure = secure,
@@ -109,6 +116,7 @@ class TestApp(
                         }
                     },
                 ),
+            modelDirectory = modelDirectory.toString(),
         )
 
     /** Answers `METHOD path` (without the query) with [body] and [status]. */
@@ -193,6 +201,10 @@ class TestApp(
      */
     fun close() {
         app.background.cancel()
+        if (SystemFileSystem.exists(modelDirectory)) {
+            SystemFileSystem.list(modelDirectory).forEach { SystemFileSystem.delete(it, mustExist = false) }
+            SystemFileSystem.delete(modelDirectory, mustExist = false)
+        }
     }
 }
 

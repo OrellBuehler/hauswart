@@ -6,5 +6,7 @@
   "m_car_files": "Files, documents, comments",
   "m_garage_part_unavailable": "Not available",
   "m_garage_incomplete": "Some details of the vehicle could not be loaded.",
-  "m_garage_accessories_unsupported": "The server does not support accessories yet, so the link to the vehicle was not saved."
+  "m_garage_accessories_unsupported": "The server does not support accessories yet, so the link to the vehicle was not saved.",
+  "m_garage_model_aria": "3D view of {name}. Drag to turn, two fingers to zoom, tap to choose a part.",
+  "m_garage_model_context_lost": "The system stopped the 3D view."
 }

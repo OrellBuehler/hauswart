@@ -141,6 +141,23 @@ class ApiHttpTest {
         }
 
     @Test
+    fun aBinaryReadWithALimitRefusesWhatIsLarger() =
+        runTest {
+            val declared =
+                http({ "hw_test" }) { respond("0123456789", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "10")) }
+            val tooLarge = assertFailsWith<ApiException> { declared.binary("GET", "/f", emptyList(), maxBytes = 5) }
+            assertEquals(ApiException.TOO_LARGE, tooLarge.code)
+
+            val undeclared = http({ "hw_test" }) { respond("0123456789", HttpStatusCode.OK) }
+            assertEquals(
+                ApiException.TOO_LARGE,
+                assertFailsWith<ApiException> { undeclared.binary("GET", "/f", emptyList(), maxBytes = 9) }.code,
+            )
+            assertEquals(10, undeclared.binary("GET", "/f", emptyList(), maxBytes = 10).bytes.size)
+            assertEquals(10, undeclared.binary("GET", "/f", emptyList()).bytes.size)
+        }
+
+    @Test
     fun wrongCredentialsDoNotEndASession() =
         runTest {
             val api =

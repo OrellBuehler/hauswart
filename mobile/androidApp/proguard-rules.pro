@@ -47,3 +47,8 @@
 # Tink (pulled in by androidx.security.crypto) references compile-time-only annotations.
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
+
+# The 3D view's one door from the page: the web view calls the method by name.
+-keepclassmembers class ch.orellbuehler.hauswart.android.ui.garage.ModelPageDoor {
+    @android.webkit.JavascriptInterface <methods>;
+}

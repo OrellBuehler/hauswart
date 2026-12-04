@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -36,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +79,8 @@ import ch.orellbuehler.hauswart.android.ui.vehicles.openVehicleSetup
 import ch.orellbuehler.hauswart.android.ui.vehicles.openVehicleStats
 import ch.orellbuehler.hauswart.feature.garage.CarBill
 import ch.orellbuehler.hauswart.feature.garage.CarHeader
+import ch.orellbuehler.hauswart.feature.garage.CarModelState
+import ch.orellbuehler.hauswart.feature.garage.CarModelStore
 import ch.orellbuehler.hauswart.feature.garage.GarageCarStore
 import ch.orellbuehler.hauswart.feature.garage.GaragePartRow
 import ch.orellbuehler.hauswart.feature.garage.hasBattery
@@ -89,12 +94,16 @@ fun CarScreen(
 ) {
     val store = rememberStore(key = id) { GarageCarStore(it, id) }
     val state = store.collect()
+    val modelStore = rememberStore(key = id) { CarModelStore(it, id) }
+    val model = modelStore.collect()
     val car = state.car
     val error = state.error
     val snackbar = remember { SnackbarHostState() }
     var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
+    LaunchedEffect(car?.model) { if (car != null) modelStore.setModel(car.model) }
+    DisposableEffect(Unit) { onDispose { modelStore.clearSelection() } }
     LaunchedEffect(state.left) { if (state.left) nav.popBackStack() }
     LaunchedEffect(state.notVehicle) {
         if (state.notVehicle) nav.navigate(Routes.asset(id)) { popUpTo(Routes.CAR_ROUTE) { inclusive = true } }
@@ -142,12 +151,13 @@ fun CarScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         error?.let { InlineError(it.message) }
-                        CarHeaderCard(car, onRecord = { recording = true })
+                        CarHeaderCard(car, modelStore, model, onRecord = { recording = true })
                         SectionCard {
                             state.parts.forEach { row ->
                                 PartRow(
                                     row,
                                     battery = hasBattery(car.fuelType),
+                                    selected = model.selectedMenuPart == row.part,
                                     onClick = if (row.part == "overview") null else ({ nav.navigate(partRoute(row.part, id)) }),
                                 )
                             }
@@ -222,14 +232,17 @@ private fun partIcon(
         else -> Icons.Outlined.Dashboard
     }
 
-/** The top of the car screen: name, plate, odometer and the way to record a reading. The place where a 3D view of the car will go. */
+/** The top of the car screen: the 3D view when the car has a model, then name, plate, odometer and the way to record a reading. */
 @Composable
 private fun CarHeaderCard(
     car: CarHeader,
+    modelStore: CarModelStore,
+    model: CarModelState,
     onRecord: () -> Unit,
 ) {
     SectionCard {
         Column(Modifier.padding(horizontal = ScreenPadding, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            CarModelView(modelStore, model, car.name)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(car.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineSmall, maxLines = 2)
                 car.plate?.let { StatusChip(it) }
@@ -265,11 +278,14 @@ private fun CarHeaderCard(
 private fun PartRow(
     row: GaragePartRow,
     battery: Boolean,
+    selected: Boolean,
     onClick: (() -> Unit)?,
 ) {
+    val requester = remember { BringIntoViewRequester() }
+    LaunchedEffect(selected) { if (selected) requester.bringIntoView() }
     ListItem(
         headlineContent = { Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        modifier = (if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).bringIntoViewRequester(requester),
         supportingContent = {
             Text(row.status, maxLines = 2, overflow = TextOverflow.Ellipsis, color = toneColor(row.tone))
         },
@@ -280,7 +296,10 @@ private fun PartRow(
             } else {
                 null
             },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        colors =
+            ListItemDefaults.colors(
+                containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+            ),
     )
 }
 

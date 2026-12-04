@@ -4,6 +4,7 @@ import ch.orellbuehler.hauswart.api.ApiHttp
 import ch.orellbuehler.hauswart.api.generated.HauswartApi
 import ch.orellbuehler.hauswart.api.generated.Household
 import ch.orellbuehler.hauswart.core.Dates
+import ch.orellbuehler.hauswart.feature.garage.ModelCache
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.platform.DeviceInfo
 import ch.orellbuehler.hauswart.platform.KeyValueStore
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -31,12 +33,21 @@ class HauswartApp(
     val settings: KeyValueStore,
     val device: DeviceInfo,
     client: HttpClient,
+    /** The app's private cache folder for the cars' 3D models; null keeps none (every car screen downloads again, or fails). */
+    modelDirectory: String? = null,
 ) {
     constructor(
         secure: KeyValueStore,
         settings: KeyValueStore,
         device: DeviceInfo,
     ) : this(secure, settings, device, defaultClient())
+
+    constructor(
+        secure: KeyValueStore,
+        settings: KeyValueStore,
+        device: DeviceInfo,
+        modelDirectory: String,
+    ) : this(secure, settings, device, defaultClient(), modelDirectory)
 
     val session: Session = Session(secure, settings)
     val http: ApiHttp =
@@ -48,6 +59,9 @@ class HauswartApp(
         )
     val api: HauswartApi = HauswartApi(http)
     val household: HouseholdContext = HouseholdContext(this)
+
+    /** The 3D models of the cars, kept on the device (see [ModelCache]). */
+    val modelCache: ModelCache = ModelCache(modelDirectory)
 
     /**
      * A scope that is never cancelled: work that must finish although the screen that started it is
@@ -98,6 +112,7 @@ class HauswartApp(
     internal fun signedOut() {
         session.signOut()
         household.clear()
+        background.launch { modelCache.clear() }
     }
 
     companion object {

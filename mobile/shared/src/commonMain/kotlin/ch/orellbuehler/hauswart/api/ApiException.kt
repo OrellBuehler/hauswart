@@ -47,5 +47,8 @@ class ApiException(
     companion object {
         const val NETWORK = "network"
         const val INVALID_RESPONSE = "invalid_response"
+
+        /** A download with a limit ([ApiHttp.binary]) was larger than the limit. */
+        const val TOO_LARGE = "too_large"
     }
 }

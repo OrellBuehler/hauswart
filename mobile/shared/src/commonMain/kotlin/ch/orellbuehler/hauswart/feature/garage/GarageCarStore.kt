@@ -64,6 +64,8 @@ data class CarHeader(
     /** "Stand vom 21.11.2026". */
     val odometerDate: String?,
     val fuelType: String?,
+    /** What the vehicle's details say about its 3D model; null for none (an older server leaves the field out). */
+    val model: CarModelSummary? = null,
 )
 
 data class GarageCarState(
@@ -296,6 +298,7 @@ class GarageCarStore(
                                 odometer = reading?.let { r -> odometerText(r.value, r.unit) },
                                 odometerDate = reading?.let { r -> tr("vehicle_odometer_as_of", "date" to Dates.format(r.date)) },
                                 fuelType = fuelType,
+                                model = details.model?.let { m -> CarModelSummary(m.filename, m.size, m.updatedAt) },
                             ),
                         parts = parts,
                         tasks = sortTasks(data.tasks.orEmpty()).map(::taskLine),
