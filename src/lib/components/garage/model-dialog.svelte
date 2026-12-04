@@ -254,8 +254,9 @@
       <div class="border-b px-4 py-2 sm:px-6">
         <Tabs.Root bind:value={() => step, (value) => (step = value as Step)}>
           <Tabs.List class="w-full">
-            <Tabs.Trigger value="file">{m.garage_model_tab_file()}</Tabs.Trigger
-            >
+            <Tabs.Trigger value="file">
+              {m.garage_model_tab_file()}
+            </Tabs.Trigger>
             <Tabs.Trigger value="parts">
               {m.garage_model_tab_parts()}
             </Tabs.Trigger>

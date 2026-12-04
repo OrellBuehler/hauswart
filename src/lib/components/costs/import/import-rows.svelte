@@ -51,8 +51,9 @@
 
 <Card.Root>
   <Card.Header>
-    <Card.Title id="import-rows-title">{m.costs_import_rows_title()}</Card.Title
-    >
+    <Card.Title id="import-rows-title">
+      {m.costs_import_rows_title()}
+    </Card.Title>
     {#if total > 0 && from < to}
       <Card.Description class="tabular-nums">
         {m.costs_import_rows_range({ from: from + 1, to, total })}

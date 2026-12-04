@@ -480,8 +480,9 @@
             <a
               href={fuelLogHref(ownerAssetId)}
               class="text-foreground focus-visible:ring-ring/50 rounded font-medium underline underline-offset-4 outline-none focus-visible:ring-[3px]"
-              >{m.cost_fuel_owned_link()}</a
             >
+              {m.cost_fuel_owned_link()}
+            </a>
           {/if}
         </p>
       {/if}

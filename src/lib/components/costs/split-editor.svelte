@@ -166,9 +166,9 @@
       class="flex flex-col gap-1"
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <span id={`${id}-whom`} class="text-sm leading-none font-medium"
-          >{m.cost_for_whom()}</span
-        >
+        <span id={`${id}-whom`} class="text-sm leading-none font-medium">
+          {m.cost_for_whom()}
+        </span>
         {#if participants.length < people.length}
           <Button
             type="button"
@@ -192,13 +192,13 @@
                 onCheckedChange={(checked) => toggle(person.id, checked)}
                 aria-invalid={Boolean(participantsError) || undefined}
               />
-              <span class="min-w-0 flex-1 truncate text-sm"
-                >{person.displayName}</span
-              >
+              <span class="min-w-0 flex-1 truncate text-sm">
+                {person.displayName}
+              </span>
               {#if part !== undefined}
-                <span class="text-muted-foreground text-xs tabular-nums"
-                  >{formatMoney(part, currency)}</span
-                >
+                <span class="text-muted-foreground text-xs tabular-nums">
+                  {formatMoney(part, currency)}
+                </span>
               {/if}
             </label>
           </li>
@@ -215,9 +215,9 @@
   {#if mode === "custom"}
     {#if allowAmounts}
       <div class="flex flex-col gap-2">
-        <span class="text-sm leading-none font-medium"
-          >{m.cost_shares_by()}</span
-        >
+        <span class="text-sm leading-none font-medium">
+          {m.cost_shares_by()}
+        </span>
         <Segmented
           options={splitByOptions}
           value={view.splitBy}
@@ -243,16 +243,17 @@
                 id={`${id}-${field.userId}-name`}
                 for={`${id}-${field.userId}`}
                 class="block max-w-full truncate leading-snug font-normal"
-                >{name}</Label
               >
+                {name}
+              </Label>
               {#if part !== undefined}
-                <span class="text-muted-foreground text-xs tabular-nums"
-                  >{formatMoney(part, currency)}</span
-                >
+                <span class="text-muted-foreground text-xs tabular-nums">
+                  {formatMoney(part, currency)}
+                </span>
               {:else if bps !== undefined}
-                <span class="text-muted-foreground text-xs tabular-nums"
-                  >{m.cost_percent({ value: formatPercent(bps) })}</span
-                >
+                <span class="text-muted-foreground text-xs tabular-nums">
+                  {m.cost_percent({ value: formatPercent(bps) })}
+                </span>
               {/if}
             </div>
             <div class={cn("relative", view.byAmount ? "w-36" : "w-28")}>
@@ -276,8 +277,10 @@
               />
               <span
                 class="text-muted-foreground pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-sm"
-                aria-hidden="true">{view.byAmount ? unit : "%"}</span
+                aria-hidden="true"
               >
+                {view.byAmount ? unit : "%"}
+              </span>
             </div>
             {#if field.restMinor !== undefined}
               <div class="col-span-2 flex justify-end">

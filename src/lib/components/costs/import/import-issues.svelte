@@ -68,9 +68,9 @@
 
 <Card.Root>
   <Card.Header>
-    <Card.Title id="import-issues-title" tabindex={-1} class="outline-none"
-      >{m.costs_import_issues_title()}</Card.Title
-    >
+    <Card.Title id="import-issues-title" tabindex={-1} class="outline-none">
+      {m.costs_import_issues_title()}
+    </Card.Title>
     <Card.Description class="text-pretty">
       {tally.checks === 0
         ? m.costs_import_issues_none_short()

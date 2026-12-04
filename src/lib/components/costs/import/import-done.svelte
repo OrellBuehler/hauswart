@@ -42,9 +42,9 @@
     />
     <div class="flex min-w-0 flex-col gap-1.5">
       <Card.Title role="status">{wording.title}</Card.Title>
-      <Card.Description class="text-pretty"
-        >{wording.description}</Card.Description
-      >
+      <Card.Description class="text-pretty">
+        {wording.description}
+      </Card.Description>
     </div>
   </Card.Header>
   <Card.Footer class="flex flex-wrap gap-2">
