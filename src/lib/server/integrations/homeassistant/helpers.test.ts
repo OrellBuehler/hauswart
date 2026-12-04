@@ -222,9 +222,9 @@ describe("calendarEventsToDates", () => {
     expect(calendarEventsToDates(events, TZ, "/^$/")).toEqual(["2026-05-13"]);
   });
 
-  it("rejects an unsafe pattern instead of running it", () => {
+  it("rejects a pattern outside the safe subset instead of running it", () => {
     expect(() =>
-      calendarEventsToDates([allDay("a", "2026-05-20")], TZ, "/(a+)+$/"),
+      calendarEventsToDates([allDay("a", "2026-05-20")], TZ, "/(ab)+$/"),
     ).toThrow(HaInputError);
   });
 

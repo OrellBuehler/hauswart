@@ -71,7 +71,7 @@ export function togglePrefix(
   start: number,
   end: number,
   prefix: string,
-  strip: RegExp = /^$/,
+  strip?: RegExp,
 ): Edit {
   const from = lineStart(value, start);
   const to = lineEnd(
@@ -82,7 +82,7 @@ export function togglePrefix(
   const all = lines.every((line) => line.startsWith(prefix));
   const next = lines.map((line) => {
     if (all) return line.slice(prefix.length);
-    const bare = line.replace(strip, "");
+    const bare = strip ? line.replace(strip, "") : line;
     return line.trim() === "" && lines.length > 1 ? line : `${prefix}${bare}`;
   });
   const insert = next.join("\n");
