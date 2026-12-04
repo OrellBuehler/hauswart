@@ -316,8 +316,9 @@
             <DropdownMenu.Item
               class="sm:hidden"
               onSelect={() => goto(resolve(`assets/${asset.id}/edit`))}
-              ><PencilIcon />{m.common_edit()}</DropdownMenu.Item
             >
+              <PencilIcon />{m.common_edit()}
+            </DropdownMenu.Item>
             <DropdownMenu.Item onSelect={toggleArchive}>
               {#if asset.archivedAt}
                 <ArchiveRestoreIcon />{m.asset_restore()}
@@ -329,8 +330,9 @@
             <DropdownMenu.Item
               variant="destructive"
               onSelect={() => (deleteOpen = true)}
-              ><Trash2Icon />{m.common_delete()}</DropdownMenu.Item
             >
+              <Trash2Icon />{m.common_delete()}
+            </DropdownMenu.Item>
           </DropdownMenu.Content>
         </DropdownMenu.Root>
       </div>

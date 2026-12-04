@@ -141,9 +141,9 @@
           <dd class="text-lg font-semibold tabular-nums">
             {stat.value}
             {#if stat.detail}
-              <span class="text-muted-foreground text-xs font-normal"
-                >({stat.detail})</span
-              >
+              <span class="text-muted-foreground text-xs font-normal">
+                ({stat.detail})
+              </span>
             {/if}
           </dd>
         </div>
@@ -155,8 +155,9 @@
         {#each skippedParts as part, i (part.key)}
           {#if i > 0}<span aria-hidden="true"> · </span>{/if}<span
             class={cn("tabular-nums", part.bad && "text-destructive")}
-            >{part.text}</span
           >
+            {part.text}
+          </span>
         {/each}
       </p>
     {/if}
@@ -198,9 +199,9 @@
         class="bg-success/10 text-success flex items-start gap-2 rounded-lg px-3 py-2 text-sm text-pretty"
       >
         <CircleCheckIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <span
-          >{m.costs_import_already_all({ count: counts.alreadyImported })}</span
-        >
+        <span>
+          {m.costs_import_already_all({ count: counts.alreadyImported })}
+        </span>
       </p>
     {/if}
     {#each notes as note (note)}

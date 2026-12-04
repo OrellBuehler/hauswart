@@ -54,6 +54,39 @@ api -X POST "$base/api/v1/attachments" \
 api "$base/api/v1/defects/export.pdf" -o "$work/defects.pdf"
 [ "$(head -c 4 "$work/defects.pdf")" = "%PDF" ] || fail "defect export is not a PDF"
 
+step "PDF preview (the PDF process)"
+# An assistant reads attachments through GET /attachments/{id}/preview, and a PDF is only ever opened in a process of its own
+# with a time and memory limit: Bun starts build/server/pdf.child.js under a shell that sets the kernel's limits. A missing
+# bundle, or an image whose /bin/sh cannot set those limits, would turn every read into an unreadable PDF, so these reads
+# passing shows that the child and its limits work inside the image. The last one is a PDF of 607 bytes whose page tree lists
+# the same child 5 ** 11 times (a reader that walks it needs seconds and over a gigabyte): it must be refused at once.
+pdf_header() { tr -d '\r' <"$1" | { grep -i "^$2:" || true; } | head -n 1 | cut -d: -f2- | sed 's/^ *//'; }
+pdf_defect="$(api -X POST "$base/api/v1/defects" -H 'Content-Type: application/json' \
+  -d '{"title":"Smoke PDF defect","severity":"low"}' | jq -r '.id')"
+upload_pdf() {
+  api -X POST "$base/api/v1/attachments" -F "file=@$1;type=application/pdf" -F ownerType=defect -F "ownerId=$pdf_defect" | jq -r '.id'
+}
+pdf_id="$(upload_pdf "$work/defects.pdf")"
+curl --fail-with-body -sS --max-time 30 -D "$work/preview.headers" -o "$work/preview.pdf" \
+  -H "Authorization: Bearer $token" "$base/api/v1/attachments/$pdf_id/preview"
+[ "$(head -c 4 "$work/preview.pdf")" = "%PDF" ] || fail "PDF preview is not a PDF"
+pages="$(pdf_header "$work/preview.headers" x-page-count)"
+case "$pages" in '' | *[!0-9]*) fail "PDF preview has no page count ('$pages')" ;; esac
+[ "$pages" -ge 1 ] || fail "PDF preview counts $pages pages"
+curl --fail-with-body -sS --max-time 30 -D "$work/pages.headers" -o "$work/pages.pdf" \
+  -H "Authorization: Bearer $token" "$base/api/v1/attachments/$pdf_id/preview?pages=1"
+[ "$(head -c 4 "$work/pages.pdf")" = "%PDF" ] || fail "the first page is not a PDF"
+[ "$(pdf_header "$work/pages.headers" x-page-count)" = "$pages" ] || fail "page count differs between whole file and page range"
+printf '%s' 'JVBERi0xLjcKJYGBgYEKCjE1IDAgb2JqCjw8Ci9GaWx0ZXIgL0ZsYXRlRGVjb2RlCi9UeXBlIC9PYmpTdG0KL04gMTQKL0ZpcnN0IDg1Ci9MZW5ndGggMjgyCj4+CnN0cmVhbQp4nIVTy2oEIRC8+xX1B9q+hWUP2WMIhCW3sIchOywLIRP2AcnfRx2ihKAerGboqprqRgkCEtpAwQVokNEwkFLCQgaCg7IED60IAUZIkIBxkUiw2oIknIxfCl4okIb3EpsN4y/fnzP483Sar4w/no9XvKa2wB4HxnfL/eMGYtstq+TddJvelxNbVaBE/stIjdS+zEmd+3w/X5f75S0KIi+y+dN8PE8Py1f8oUjTCQEVz+G/VU2mcrAWlsCm57EO18LiIbsmJpNbWDfXd7GZ3cLiYvsuLrNbWFzUIIzP9BbWkcwgTsj8FhYf5wd5SGRBr9TZghikIlqFnVJHDGa0rPiesrJTil1wdrQzWi9wrxQ7HZ/u7+5+AO6Q8mUKZW5kc3RyZWFtCmVuZG9iagoKMTYgMCBvYmoKPDwKL1NpemUgMTcKL1Jvb3QgMiAwIFIKL0ZpbHRlciAvRmxhdGVEZWNvZGUKL1R5cGUgL1hSZWYKL0xlbmd0aCA1MQovVyBbIDEgMiAyIF0KL0luZGV4IFsgMCAxNyBdCj4+CnN0cmVhbQp4nBXESRKAIBAAsR5cEJDSt/PhoTqHAJmFDyys2GGnXXZbtceadRv22gx+iFiwAdqFA+0KZW5kc3RyZWFtCmVuZG9iagoKc3RhcnR4cmVmCjQwMgolJUVPRg==' | base64 -d >"$work/trap.pdf"
+trap_id="$(upload_pdf "$work/trap.pdf")"
+trap_status="$(curl -sS --max-time 30 -o "$work/trap.json" -w '%{http_code}' \
+  -H "Authorization: Bearer $token" "$base/api/v1/attachments/$trap_id/preview?pages=1")"
+[ "$trap_status" = "400" ] || fail "the page tree trap answered HTTP $trap_status, not 400"
+jq -e '.error.details.code == "unreadable"' "$work/trap.json" >/dev/null || fail "the page tree trap is not refused as unreadable"
+curl --fail-with-body -sS --max-time 30 -o /dev/null \
+  -H "Authorization: Bearer $token" "$base/api/v1/attachments/$pdf_id/preview?pages=1" ||
+  fail "a PDF cannot be read after a refused one"
+
 step "vehicle 3D model (a self-contained .glb) is stored, served as bytes and refused when it is not one"
 # A binary glTF of one named node, built in the shell: 12 byte header, one JSON chunk (padded with spaces to a multiple of 4),
 # every number little-endian.
