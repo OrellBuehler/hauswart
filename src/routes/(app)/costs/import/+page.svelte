@@ -482,8 +482,10 @@
                 "text-pretty",
                 (block.reason === "problem" || block.reason === "currency") &&
                   "text-destructive",
-              )}>{block.text}</span
+              )}
             >
+              {block.text}
+            </span>
           {:else}
             <span class="text-foreground font-medium text-pretty">{what}</span>
           {/if}

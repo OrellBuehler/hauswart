@@ -50,9 +50,9 @@
             <PlusIcon />{m.asset_add_task()}
           </Button>
           {#if onsetup}
-            <Button variant="outline" onclick={onsetup}
-              ><CalendarCheckIcon />{m.vehicle_setup_open()}</Button
-            >
+            <Button variant="outline" onclick={onsetup}>
+              <CalendarCheckIcon />{m.vehicle_setup_open()}
+            </Button>
           {/if}
         {/snippet}
       </EmptyState>
@@ -60,9 +60,9 @@
       <TaskRows {tasks} {timeZone} {today} />
       {#if onsetup}
         <div class="mt-3">
-          <Button variant="outline" onclick={onsetup}
-            ><CalendarCheckIcon />{m.vehicle_setup_open()}</Button
-          >
+          <Button variant="outline" onclick={onsetup}>
+            <CalendarCheckIcon />{m.vehicle_setup_open()}
+          </Button>
         </div>
       {/if}
     {/if}

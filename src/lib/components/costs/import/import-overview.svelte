@@ -73,11 +73,11 @@
 
 <Card.Root>
   <Card.Header>
-    <Card.Title
-      >{header
+    <Card.Title>
+      {header
         ? m.costs_import_overview_title()
-        : m.costs_import_overview_title_sheet()}</Card.Title
-    >
+        : m.costs_import_overview_title_sheet()}
+    </Card.Title>
     {#if result}
       <Card.Description class="text-pretty">
         {m.costs_import_overview_found({

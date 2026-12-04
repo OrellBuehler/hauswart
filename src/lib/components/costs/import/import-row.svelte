@@ -115,8 +115,9 @@
     <div class="flex min-w-0 flex-wrap items-center gap-2">
       <span
         class="bg-muted rounded px-1.5 py-0.5 font-mono text-xs tabular-nums"
-        >{m.costs_import_row_number({ row: row.row })}</span
       >
+        {m.costs_import_row_number({ row: row.row })}
+      </span>
       <span
         class={cn(
           "flex items-center gap-1 text-xs font-medium",
@@ -126,16 +127,17 @@
               : "text-muted-foreground"
             : "text-success",
         )}
-        >{#if footer}<InfoIcon
+      >
+        {#if footer}<InfoIcon
             class="size-3.5 shrink-0"
             aria-hidden="true"
-          />{/if}{status}</span
-      >
+          />{/if}{status}
+      </span>
     </div>
     {#if decidable}
-      <Label for={id} class="sr-only"
-        >{m.costs_import_row_action_label({ row: row.row })}</Label
-      >
+      <Label for={id} class="sr-only">
+        {m.costs_import_row_action_label({ row: row.row })}
+      </Label>
       <OptionSelect
         {id}
         value={override ?? "auto"}
@@ -152,13 +154,14 @@
       {#each row.entries as entry, i (i)}
         <li class="flex min-w-0 flex-col gap-1">
           <div class="flex items-start justify-between gap-3">
-            <span class="min-w-0 text-sm font-medium wrap-anywhere"
-              >{entry.title}</span
-            >
+            <span class="min-w-0 text-sm font-medium wrap-anywhere">
+              {entry.title}
+            </span>
             <span
               class="shrink-0 text-end text-sm font-medium whitespace-nowrap tabular-nums"
-              >{formatMoney(entry.amountMinor, entry.currency)}</span
             >
+              {formatMoney(entry.amountMinor, entry.currency)}
+            </span>
           </div>
           <p class="text-muted-foreground text-xs wrap-anywhere">
             {[
@@ -172,19 +175,22 @@
           </p>
           {#if entry.parts.length > 0}
             <p class="text-xs wrap-anywhere">
-              <span class="text-muted-foreground">{m.costs_import_parts()}</span
-              >
+              <span class="text-muted-foreground">
+                {m.costs_import_parts()}
+              </span>
               {#each entry.parts as part, j (part.userId)}
                 {#if j > 0}<span
                     class="text-muted-foreground mx-1"
-                    aria-hidden="true">·</span
-                  >{/if}
-                <span
-                  >{nameOf(part.userId)}
-                  <span class="whitespace-nowrap tabular-nums"
-                    >{formatMoney(part.amountMinor, entry.currency)}</span
-                  ></span
-                >
+                    aria-hidden="true"
+                  >
+                    ·
+                  </span>{/if}
+                <span>
+                  {nameOf(part.userId)}
+                  <span class="whitespace-nowrap tabular-nums">
+                    {formatMoney(part.amountMinor, entry.currency)}
+                  </span>
+                </span>
               {/each}
             </p>
           {:else}
@@ -222,8 +228,9 @@
         </span>
         <span
           class="shrink-0 text-end text-sm font-medium whitespace-nowrap tabular-nums"
-          >{formatMoney(row.payment.amountMinor, row.payment.currency)}</span
         >
+          {formatMoney(row.payment.amountMinor, row.payment.currency)}
+        </span>
       </div>
       <p class="text-muted-foreground text-xs wrap-anywhere">
         {[formatDay(row.payment.date), bookOf(row.payment.bookId)].join(" · ")}
@@ -243,9 +250,9 @@
           .join(" · ") || m.costs_import_row_unread()}
       </span>
       {#if summary.amountMinor !== null && summary.currency}
-        <span class="shrink-0 text-sm whitespace-nowrap tabular-nums"
-          >{formatMoney(summary.amountMinor, summary.currency)}</span
-        >
+        <span class="shrink-0 text-sm whitespace-nowrap tabular-nums">
+          {formatMoney(summary.amountMinor, summary.currency)}
+        </span>
       {/if}
     </div>
   {/if}
@@ -265,10 +272,11 @@
           </li>
           {#each row.errors as issue, i (`e${i}`)}
             <li class="text-muted-foreground flex items-start gap-1.5 ps-5">
-              <span class="min-w-0 wrap-anywhere"
-                ><span class="sr-only">{m.costs_import_warning_label()}</span
-                >{issueText(issue)}</span
-              >
+              <span class="min-w-0 wrap-anywhere">
+                <span class="sr-only">
+                  {m.costs_import_warning_label()}
+                </span>{issueText(issue)}
+              </span>
             </li>
           {/each}
         {/if}
@@ -279,10 +287,11 @@
               class="mt-0.5 size-3.5 shrink-0"
               aria-hidden="true"
             />
-            <span class="min-w-0 wrap-anywhere"
-              ><span class="sr-only">{m.costs_import_error_label()}</span
-              >{issueText(issue)}</span
-            >
+            <span class="min-w-0 wrap-anywhere">
+              <span class="sr-only">
+                {m.costs_import_error_label()}
+              </span>{issueText(issue)}
+            </span>
           </li>
         {/each}
       {/if}
@@ -292,10 +301,11 @@
             class="text-warning mt-0.5 size-3.5 shrink-0"
             aria-hidden="true"
           />
-          <span class="min-w-0 wrap-anywhere"
-            ><span class="sr-only">{m.costs_import_warning_label()}</span
-            >{issueText(issue)}</span
-          >
+          <span class="min-w-0 wrap-anywhere">
+            <span class="sr-only">
+              {m.costs_import_warning_label()}
+            </span>{issueText(issue)}
+          </span>
         </li>
       {/each}
       {#if row.duplicate}
@@ -304,11 +314,11 @@
             class="text-warning mt-0.5 size-3.5 shrink-0"
             aria-hidden="true"
           />
-          <span class="min-w-0"
-            >{row.payment
+          <span class="min-w-0">
+            {row.payment
               ? m.costs_import_duplicate_flag_payment()
-              : m.costs_import_duplicate_flag()}</span
-          >
+              : m.costs_import_duplicate_flag()}
+          </span>
         </li>
       {/if}
     </ul>
@@ -317,18 +327,20 @@
   {#if decidable && override !== undefined}
     <!-- What the person decided can be taken back right here: the answer for it no longer shows why it was decided. -->
     <div class="flex flex-wrap items-center gap-2">
-      <span class="text-muted-foreground text-xs"
-        >{m.costs_import_override_chosen({
+      <span class="text-muted-foreground text-xs">
+        {m.costs_import_override_chosen({
           action: importRowActionLabels[override](),
-        })}</span
-      >
+        })}
+      </span>
       <Button
         type="button"
         variant="ghost"
         size="sm"
         {disabled}
-        onclick={() => onaction("auto")}>{m.common_undo()}</Button
+        onclick={() => onaction("auto")}
       >
+        {m.common_undo()}
+      </Button>
     </div>
   {:else if decidable && looksLikePayment}
     <div class="flex flex-wrap items-center gap-2">
@@ -338,8 +350,9 @@
         size="sm"
         {disabled}
         onclick={() => onaction("payment")}
-        >{importRowActionLabels.payment()}</Button
       >
+        {importRowActionLabels.payment()}
+      </Button>
     </div>
   {/if}
 </li>

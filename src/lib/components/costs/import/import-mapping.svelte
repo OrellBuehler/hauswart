@@ -204,8 +204,10 @@
             <div class="flex min-w-0 items-start gap-2">
               <span
                 class="bg-muted text-muted-foreground shrink-0 rounded px-1.5 py-0.5 font-mono text-xs"
-                aria-hidden="true">{column.letter}</span
+                aria-hidden="true"
               >
+                {column.letter}
+              </span>
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-medium wrap-anywhere" id={`${id}-name`}>
                   {column.header.trim() ||

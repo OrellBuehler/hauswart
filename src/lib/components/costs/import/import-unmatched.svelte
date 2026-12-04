@@ -90,12 +90,12 @@
             class="grid grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_16rem]"
           >
             <Label for={id} class="block min-w-0 font-normal">
-              <span class="line-clamp-2 wrap-anywhere" title={item.text}
-                >«{item.text}»</span
-              >
-              <span class="text-muted-foreground block text-xs tabular-nums"
-                >{m.costs_import_rows_count({ count: item.count })}</span
-              >
+              <span class="line-clamp-2 wrap-anywhere" title={item.text}>
+                «{item.text}»
+              </span>
+              <span class="text-muted-foreground block text-xs tabular-nums">
+                {m.costs_import_rows_count({ count: item.count })}
+              </span>
             </Label>
             <OptionSelect
               {id}
@@ -177,9 +177,9 @@
               >
                 <TagIcon class="size-3 shrink-0" aria-hidden="true" />
                 <span class="min-w-0 wrap-anywhere">{tag.text}</span>
-                <span class="text-muted-foreground tabular-nums"
-                  >{m.costs_import_rows_count({ count: tag.count })}</span
-                >
+                <span class="text-muted-foreground tabular-nums">
+                  {m.costs_import_rows_count({ count: tag.count })}
+                </span>
               </li>
             {/each}
           </ul>
