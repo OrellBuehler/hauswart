@@ -155,7 +155,7 @@ export const createAsset = defineTool({
   name: "create_asset",
   title: "Create an asset",
   description:
-    "Adds a device, plant, fixture, vehicle or other thing. Only name is required; kind defaults to device. A vehicle's plate and registration data are entered in the app; record its odometer with record_odometer. A roof box, child seat or other accessory of a vehicle is an ordinary asset that names its vehicle (vehicle = id, name or plate); a vehicle itself belongs to nothing. Dates are YYYY-MM-DD. Add tasks for it with create_task (asset = its name or id).",
+    "Adds a device, plant, fixture, vehicle or other thing. Only name is required; kind defaults to device. Set a vehicle's plate and registration data with set_vehicle_details and record its odometer with record_odometer. A roof box, child seat or other accessory of a vehicle is an ordinary asset that names its vehicle (vehicle = id, name or plate); a vehicle itself belongs to nothing. Dates are YYYY-MM-DD. Add tasks for it with create_task (asset = its name or id).",
   mode: "create",
   input: {
     name: z.string().trim().min(1).max(120),

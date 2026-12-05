@@ -35,10 +35,78 @@ describe("vehicle tools", () => {
     const names = (await reader.client.listTools()).tools.map((t) => t.name);
     expect(names).toContain("get_vehicle");
     expect(names).not.toContain("record_odometer");
+    expect(names).not.toContain("set_vehicle_details");
     const writer = await connect();
     expect((await writer.client.listTools()).tools.map((t) => t.name)).toEqual(
-      expect.arrayContaining(["get_vehicle", "record_odometer"]),
+      expect.arrayContaining([
+        "get_vehicle",
+        "record_odometer",
+        "set_vehicle_details",
+      ]),
     );
+  });
+
+  it("sets the details of a vehicle and changes only the fields passed", async () => {
+    const { ok, call, vehicle } = await connect();
+    const id = await vehicle("Familienauto", null);
+    const book = await mcp.db.db.query.costBooks.findFirst();
+    putVehicle(
+      { db: mcp.db.db, now: Date.now() },
+      id,
+      putVehicleRequestSchema.parse({
+        location: "Tiefgarage",
+        costBookId: book?.id,
+      }),
+    );
+    const saved = await ok("set_vehicle_details", {
+      vehicle: "Familienauto",
+      plate: " ZH 000000 ",
+      vin: "TESTVIN0000000001",
+      registrationNumber: "000.000.001",
+      firstRegistration: "2020-01-15",
+      fuel: "petrol",
+      tireSizeWinter: "205/55 R16 91V",
+    });
+    expect(saved).toMatchObject({
+      id,
+      plate: "ZH 000000",
+      vin: "TESTVIN0000000001",
+      registrationNumber: "000.000.001",
+      firstRegistration: "2020-01-15",
+      fuel: "petrol",
+      tireSizeWinter: "205/55 R16 91V",
+      location: "Tiefgarage",
+      odometerUnit: "km",
+    });
+    const cleared = await ok("set_vehicle_details", {
+      vehicle: "zh000000",
+      location: null,
+      odometerUnit: "mi",
+    });
+    expect(cleared.location).toBeUndefined();
+    expect(cleared).toMatchObject({ plate: "ZH 000000", odometerUnit: "mi" });
+    const got = await ok("get_vehicle", { vehicle: id });
+    expect(got).toMatchObject({
+      plate: "ZH 000000",
+      vin: "TESTVIN0000000001",
+      fuel: "petrol",
+      odometerUnit: "mi",
+    });
+    expect(got.location).toBeUndefined();
+    expect(book).toBeDefined();
+    const row = await mcp.db.db.query.vehicleDetails.findFirst();
+    expect(row?.costBookId).toBe(book?.id);
+
+    const nothing = await call("set_vehicle_details", { vehicle: id });
+    expect(nothing.isError).toBe(true);
+    expect(nothing.text).toContain("[invalid_request]");
+    const device = await ok("create_asset", { name: "Backofen" });
+    const wrong = await call("set_vehicle_details", {
+      vehicle: device.id,
+      plate: "ZH 000001",
+    });
+    expect(wrong.isError).toBe(true);
+    expect(wrong.text).toContain("not a vehicle");
   });
 
   it("records a reading for a vehicle given by name and shows it", async () => {

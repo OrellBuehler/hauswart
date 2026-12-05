@@ -74,6 +74,7 @@ const WRITE_TOOLS = [
   "link_document",
   "unlink_document",
   "record_odometer",
+  "set_vehicle_details",
   "add_tire_set",
   "mount_tire_set",
   "record_tire_tread",
