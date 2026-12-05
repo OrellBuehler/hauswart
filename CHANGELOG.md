@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.0
+
+Still early development. **Back up `/data` before you upgrade**; no database migration runs at start.
+
+### Added
+
+- **MCP: change what could only be read.** The MCP server has 26 new tools, 106 in all:
+  - Costs: change an entry (move it to another book, mark it reviewed), list and correct payments,
+    create and change books, tags, budgets and recurring costs.
+  - Insurance: create and change a policy.
+  - Contacts and parts: create and change them, link them to an asset (a part also to a task), mark a
+    part as ordered.
+  - Rooms and defects: create or rename a room, edit a defect.
+  - Vehicles: set the vehicle details, correct a fuel fill, change or retire a tire set, list the
+    odometer readings and remove one that was typed in wrongly.
+  - Tasks and devices: the completion history, preparations, the service log (list and correct), hints.
+  - Notifications and pages: mark notifications read, read a page's revisions and restore one.
+
+### Changed
+
+- The MCP tool list takes less room in an assistant's context than before, although it is longer. Dates
+  no longer carry a pattern, the trigger types are described in `preview_trigger` only, and string
+  lengths and page sizes are checked by the API instead of the tool schema. A test keeps the list under
+  102,000 characters.
+
 ## 0.6.0
 
 Still early development. **Back up `/data` before you upgrade**; three new database migrations run at
