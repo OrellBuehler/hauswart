@@ -8,15 +8,13 @@ import type { OdometerSummary } from "../../../src/lib/api/schemas/vehicles";
 import { plateKey } from "../../../src/lib/vehicles/plate";
 import type { ToolContext } from "../context";
 import { ToolError } from "../errors";
-import { plural, taskRow } from "../format";
+import { moreHint, plural, taskRow } from "../format";
 import { searchText } from "../search-text";
 import { defineTool } from "../tool";
 
-const date = z.iso.date();
+import { date, paging } from "../input";
 export const vehicleRef = z
   .string()
-  .min(1)
-  .max(120)
   .describe("Vehicle: its id, its name or its plate (spaces do not matter)");
 
 export const vehicleLabel = (v: Asset) =>
@@ -195,7 +193,7 @@ export const recordOdometer = defineTool({
     vehicle: vehicleRef,
     value: z.number().finite().min(0).max(10_000_000),
     date: date.optional(),
-    note: z.string().trim().max(500).optional(),
+    note: z.string().trim().optional(),
     force: z.boolean().optional(),
   },
   async handler({ vehicle: ref, ...rest }, ctx) {
@@ -231,7 +229,7 @@ export const recordOdometer = defineTool({
   },
 });
 
-const text = (max: number) => z.string().trim().min(1).max(max).nullable();
+const text = (max: number) => z.string().trim().max(max).nullable();
 
 export const setVehicleDetails = defineTool({
   name: "set_vehicle_details",
@@ -305,4 +303,53 @@ export const setVehicleDetails = defineTool({
   },
 });
 
-export const vehicleTools = [getVehicle, recordOdometer, setVehicleDetails];
+export const listOdometerReadings = defineTool({
+  name: "list_odometer_readings",
+  title: "List a vehicle's odometer readings",
+  description:
+    "Every odometer reading of a vehicle (id, name or plate), newest first, with its source: manual (typed in, record_odometer) or the completion, service log entry, fill or tire change that wrote it.",
+  mode: "read",
+  input: { vehicle: vehicleRef, ...paging },
+  async handler({ vehicle: ref, ...query }, ctx) {
+    const asset = await resolveVehicle(ctx, ref);
+    const page = await ctx.api.call(endpoints.odometerList, {
+      params: { id: asset.id },
+      query,
+    });
+    return {
+      summary: `${plural(page.items.length, "reading")} of ${vehicleLabel(asset)}.${moreHint(page.nextCursor)}`,
+      data: {
+        vehicleId: asset.id,
+        readings: page.items.map((r) => ({
+          id: r.id,
+          date: r.date,
+          value: r.value,
+          source: r.source,
+          note: r.note,
+        })),
+        nextCursor: page.nextCursor,
+      },
+    };
+  },
+});
+
+export const removeOdometerReading = defineTool({
+  name: "remove_odometer_reading",
+  title: "Remove a wrong odometer reading",
+  description:
+    "Removes a manual odometer reading (id from list_odometer_readings), to correct a typo: record the right value with record_odometer afterwards. A reading written by a completion, service log entry, fill or tire change is refused; correct that record instead.",
+  mode: "undo",
+  input: { id: z.string() },
+  async handler({ id }, ctx) {
+    await ctx.api.call(endpoints.odometerDelete, { params: { id } });
+    return { summary: "Removed the reading.", data: { id } };
+  },
+});
+
+export const vehicleTools = [
+  getVehicle,
+  recordOdometer,
+  setVehicleDetails,
+  listOdometerReadings,
+  removeOdometerReading,
+];

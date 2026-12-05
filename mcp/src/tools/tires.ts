@@ -12,12 +12,14 @@ import {
   treadWarning,
 } from "../../../src/lib/vehicles/tires";
 import type { ToolContext } from "../context";
+import { changes, idOf } from "../changes";
 import { ToolError } from "../errors";
 import { plural } from "../format";
 import { defineTool } from "../tool";
+import { resolveContact } from "./resolve";
 import { resolveVehicle, vehicleLabel, vehicleRef } from "./vehicles";
 
-const date = z.iso.date();
+import { clearable, date } from "../input";
 
 const SEASON_WORDS: Record<TireSeason, string> = {
   summer: "summer",
@@ -121,8 +123,6 @@ function pickTireSet(
 
 const tireSetRef = z
   .string()
-  .min(1)
-  .max(120)
   .describe(
     "Tire set: its id, or words from its season, brand, model or size, e.g. 'winter'",
   );
@@ -159,15 +159,15 @@ export const addTireSet = defineTool({
   input: {
     vehicle: vehicleRef,
     season: z.enum(TIRE_SEASONS),
-    brand: z.string().trim().min(1).max(80).optional(),
-    model: z.string().trim().min(1).max(80).optional(),
-    size: z.string().trim().min(1).max(40).optional(),
-    dot: z.string().trim().min(1).max(10).optional(),
+    brand: z.string().trim().optional(),
+    model: z.string().trim().optional(),
+    size: z.string().trim().optional(),
+    dot: z.string().trim().optional(),
     treadDepthMm: treadDepthSchema.optional(),
     measuredOn: date.optional(),
-    storageLocation: z.string().trim().min(1).max(200).optional(),
+    storageLocation: z.string().trim().optional(),
     purchasedOn: date.optional(),
-    notes: z.string().trim().min(1).max(5000).optional(),
+    notes: z.string().trim().optional(),
   },
   async handler({ vehicle: ref, measuredOn, ...rest }, ctx) {
     const asset = await resolveVehicle(ctx, ref);
@@ -273,7 +273,48 @@ export const recordTireTread = defineTool({
   },
 });
 
+export const updateTireSet = defineTool({
+  name: "update_tire_set",
+  title: "Change or retire a tire set",
+  description:
+    "Changes a tire set of a vehicle; only the fields passed change, as in add_tire_set, and null clears one. storageContact is a contact (id or name), e.g. the garage storing the set. retired: true retires the set (taking it off first), false brings it back. Mounting and tread depth change with mount_tire_set and record_tire_tread.",
+  mode: "update",
+  input: {
+    vehicle: vehicleRef,
+    tireSet: tireSetRef,
+    season: z.enum(TIRE_SEASONS).optional(),
+    brand: clearable,
+    model: clearable,
+    size: clearable,
+    dot: clearable,
+    storageLocation: clearable,
+    storageContact: clearable,
+    purchasedOn: date.nullable().optional(),
+    notes: clearable,
+    retired: z.boolean().optional(),
+  },
+  async handler(
+    { vehicle: ref, tireSet: setRef, storageContact, ...rest },
+    ctx,
+  ) {
+    const asset = await resolveVehicle(ctx, ref);
+    const [sets, storageContactId] = await Promise.all([
+      tireSetsOf(ctx, asset.id),
+      idOf(storageContact, (c) => resolveContact(ctx, c)),
+    ]);
+    const set = await ctx.api.call(endpoints.tireSetsUpdate, {
+      params: { id: pickTireSet(sets, asset, setRef).id },
+      body: changes({ ...rest, storageContactId }),
+    });
+    return {
+      summary: `Saved the ${tireLabel(set)} of ${vehicleLabel(asset)}${set.retiredAt ? " (retired)" : ""}.`,
+      data: { vehicle: asset.name, vehicleId: asset.id, ...tireRow(set) },
+    };
+  },
+});
+
 export const tireTools = [
+  updateTireSet,
   listTireSets,
   addTireSet,
   mountTireSet,

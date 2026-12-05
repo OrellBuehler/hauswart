@@ -58,12 +58,10 @@ export const getAttachment = defineTool({
   description: `Reads a file that is attached in hauswart (a manual of a device, a photo, a scan) by its id, which get_task, get_asset, get_page and the other tools list under their files. An image comes back as a picture, scaled to at most 1600 px. A PDF comes back as an embedded document: a PDF of up to 4 MB whole, and any PDF in parts with pages ("3" or "3-8", at most ${ATTACHMENT_PREVIEW_MAX_PAGES} pages per call, counted from 1), which returns a PDF of only those pages. A larger PDF is not sent whole: the answer says how many pages it has, so ask for a range; the answer always says how many pages the whole file has (pageCount). Read a manual in ranges (a table of contents first, then the pages you need) instead of all at once. ${UNTRUSTED}`,
   mode: "read",
   input: {
-    id: z.string().min(1).max(64).describe("Attachment id"),
+    id: z.string().describe("Attachment id"),
     pages: z
       .string()
       .trim()
-      .min(1)
-      .max(10)
       .optional()
       .describe(
         `Only for a PDF: one page ("3") or a range ("3-8") of at most ${ATTACHMENT_PREVIEW_MAX_PAGES} pages`,
@@ -212,17 +210,11 @@ export const attachFromUrl = defineTool({
       ),
     owner: z
       .string()
-      .min(1)
-      .max(160)
       .describe(
         "Its id. For a device (a vehicle also by plate), task (also by title), room or part the name works too; a defect and a step by their id",
       ),
-    url: z
-      .string()
-      .min(1)
-      .max(2000)
-      .describe("The address of the file: http or https, public"),
-    caption: z.string().trim().max(500).optional(),
+    url: z.string().describe("The address of the file: http or https, public"),
+    caption: z.string().trim().optional(),
   },
   async handler({ ownerType, owner, url, caption }, ctx) {
     const target = await resolveOwner(ctx, ownerType, owner);

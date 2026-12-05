@@ -18,11 +18,7 @@ const noteRow = (n: AssetNote) => ({
   defectId: n.defectId,
 });
 
-const noteId = z
-  .string()
-  .min(1)
-  .max(64)
-  .describe("Note id, from list_asset_notes");
+const noteId = z.string().describe("Note id, from list_asset_notes");
 
 export const addAssetNote = defineTool({
   name: "add_asset_note",
@@ -31,12 +27,8 @@ export const addAssetNote = defineTool({
     "Writes down a small issue to mention at the next service appointment, such as 'brakes squeak' or 'dishwasher leaves film on glasses'. asset is the id or name of the device, plant or vehicle; text is the issue in a sentence or two (at most 2000 characters). The note stays open until a service log entry addresses it or somebody resolves it. For a problem that needs a deadline or a claim report a defect instead.",
   mode: "create",
   input: {
-    asset: z
-      .string()
-      .min(1)
-      .max(120)
-      .describe("Asset id, name or (vehicles) plate"),
-    text: z.string().trim().min(1).max(2000),
+    asset: z.string().describe("Asset id, name or (vehicles) plate"),
+    text: z.string().trim(),
   },
   async handler({ asset: assetRef, text }, ctx) {
     const asset = await ctx.resolveAsset(assetRef);
@@ -58,14 +50,10 @@ export const listAssetNotes = defineTool({
     "The issues noted on one asset to mention at its next appointment, newest first. status: open (default), resolved or all. A resolved note says who resolved it and, if a service log entry addressed it or it became a defect, which. The open count of the asset of a task shows as openNotes in list_tasks, get_task and list_upcoming.",
   mode: "read",
   input: {
-    asset: z
-      .string()
-      .min(1)
-      .max(120)
-      .describe("Asset id, name or (vehicles) plate"),
+    asset: z.string().describe("Asset id, name or (vehicles) plate"),
     status: z.enum(ASSET_NOTE_STATUS_FILTERS).default("open"),
-    limit: z.number().int().min(1).max(100).default(50),
-    cursor: z.string().min(1).max(512).optional(),
+    limit: z.number().int().default(50),
+    cursor: z.string().optional(),
   },
   async handler(args, ctx) {
     const asset = await ctx.resolveAsset(args.asset);

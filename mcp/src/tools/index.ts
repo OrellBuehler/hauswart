@@ -17,7 +17,7 @@ import { docTools } from "./docs";
 import { documentTools } from "./documents";
 import { financeTools } from "./finance";
 import { fuelTools } from "./fuel";
-import { getStats, listNotifications } from "./insights";
+import { getStats, listNotifications, markNotificationsRead } from "./insights";
 import { insuranceTools } from "./insurance";
 import { noteTools } from "./notes";
 import { partTools } from "./parts";
@@ -41,11 +41,14 @@ import { whoami } from "./whoami";
  * - guest link       the guest link and what it shows
  * - iCal feed        subscribing to due dates
  *
- * Not offered on purpose: deleting anything (the one exception is unlinking a
- * document, which only removes the link), uploading files from the client (a file
- * is read with `get_attachment` and attached from a public address with
- * `attach_from_url`), sending files to the document system and changing contacts or
- * parts beyond stock bookings.
+ * Not offered on purpose: deleting records (links can be taken away, and an odometer
+ * reading a person typed in can be removed to correct it), uploading files from the
+ * client (a file is read with `get_attachment` and attached from a public address
+ * with `attach_from_url`; so no spreadsheet import and no 3D model) and sending
+ * files to the document system.
+ *
+ * Every description and schema here is read by the model in every conversation:
+ * `server.test.ts` holds the whole list to a budget (see the README).
  */
 export const tools: readonly Tool[] = [
   whoami,
@@ -56,6 +59,7 @@ export const tools: readonly Tool[] = [
   ...assetTools,
   getStats,
   listNotifications,
+  markNotificationsRead,
   ...docTools,
   ...documentTools,
   ...defectTools,

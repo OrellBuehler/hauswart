@@ -5,17 +5,14 @@ import type {
   Defect,
   DefectTimelineItem,
 } from "../../../src/lib/api/schemas/defects";
+import { changes, idOf } from "../changes";
 import { moreHint, plural } from "../format";
 import { defineTool } from "../tool";
 import { attachmentRows } from "./attachments";
 import { resolveContact } from "./resolve";
 
-const date = z.iso.date();
-const defectId = z
-  .string()
-  .min(1)
-  .max(64)
-  .describe("Defect id, from list_defects");
+import { clearable, date, text } from "../input";
+const defectId = z.string().describe("Defect id, from list_defects");
 
 const defectRow = (d: Defect) => ({
   id: d.id,
@@ -63,11 +60,11 @@ export const listDefects = defineTool({
   input: {
     status: z.enum(["active", "all", ...DEFECT_STATUSES]).default("active"),
     severity: z.enum(DEFECT_SEVERITIES).optional(),
-    room: z.string().min(1).max(100).optional(),
-    asset: z.string().min(1).max(120).optional(),
-    q: z.string().trim().min(1).max(100).optional(),
-    limit: z.number().int().min(1).max(100).default(30),
-    cursor: z.string().min(1).max(512).optional(),
+    room: z.string().optional(),
+    asset: z.string().optional(),
+    q: z.string().trim().optional(),
+    limit: z.number().int().default(30),
+    cursor: z.string().optional(),
   },
   async handler(args, ctx) {
     const [room, asset] = await Promise.all([
@@ -129,22 +126,19 @@ export const createDefect = defineTool({
     "Records a defect. Only title is required; severity defaults to medium, discoveredOn to today. Without deadlineDate the deadline is the handover date plus the household's defect period (when a handover date is set); deadlineDate: null means none. A deadline creates a reminder task. room, asset and responsibleContact can be given by name. Check list_defects first for duplicates.",
   mode: "create",
   input: {
-    title: z.string().trim().min(1).max(200),
-    descriptionMd: z.string().max(50_000).optional(),
+    title: z.string().trim(),
+    descriptionMd: z.string().optional(),
     severity: z.enum(DEFECT_SEVERITIES).optional(),
-    room: z.string().min(1).max(100).optional(),
-    asset: z.string().min(1).max(120).optional(),
+    room: z.string().optional(),
+    asset: z.string().optional(),
     locationDetail: z
       .string()
-      .max(500)
       .optional()
       .describe("Where exactly, e.g. 'left of the window'"),
     discoveredOn: date.optional(),
     reportedOn: date.optional().describe("When it was reported to the owner"),
     responsibleContact: z
       .string()
-      .min(1)
-      .max(160)
       .optional()
       .describe("Contact id or name, from list_contacts"),
     deadlineDate: date.nullable().optional(),
@@ -179,7 +173,7 @@ export const setDefectStatus = defineTool({
   input: {
     id: defectId,
     status: z.enum(DEFECT_STATUSES),
-    note: z.string().trim().max(10_000).optional(),
+    note: z.string().trim().optional(),
     reportedOn: date.optional(),
     fixedOn: date.optional(),
   },
@@ -195,7 +189,46 @@ export const setDefectStatus = defineTool({
   },
 });
 
+export const updateDefect = defineTool({
+  name: "update_defect",
+  title: "Change a defect",
+  description:
+    "Changes a defect's fields (as in create_defect, plus fixedOn and resolutionMd); only the fields passed change, null clears room, asset, locationDetail, reportedOn, responsibleContact, deadlineDate or fixedOn. The status changes with set_defect_status.",
+  mode: "update",
+  input: {
+    id: defectId,
+    title: text,
+    descriptionMd: text,
+    severity: z.enum(DEFECT_SEVERITIES).optional(),
+    room: clearable,
+    asset: clearable,
+    locationDetail: clearable,
+    discoveredOn: date.optional(),
+    reportedOn: date.nullable().optional(),
+    responsibleContact: clearable,
+    deadlineDate: date.nullable().optional(),
+    fixedOn: date.nullable().optional(),
+    resolutionMd: text,
+  },
+  async handler({ id, room, asset, responsibleContact, ...rest }, ctx) {
+    const [roomId, assetId, responsibleContactId] = await Promise.all([
+      idOf(room, ctx.resolveRoom),
+      idOf(asset, ctx.resolveAsset),
+      idOf(responsibleContact, (ref) => resolveContact(ctx, ref)),
+    ]);
+    const defect = await ctx.api.call(endpoints.defectsUpdate, {
+      params: { id },
+      body: changes({ ...rest, roomId, assetId, responsibleContactId }),
+    });
+    return {
+      summary: `Saved defect #${defect.number} "${defect.title}".`,
+      data: defectRow(defect),
+    };
+  },
+});
+
 export const defectTools = [
+  updateDefect,
   listDefects,
   getDefect,
   createDefect,

@@ -43,7 +43,7 @@ tsconfig also includes `mcp/**` so `bun run check` type-checks it. The app impor
   1.32 implements protocol revisions up to 2025-11-25; a client that tries the stateless 2026-07-28
   revision first gets a 400 and falls back to `initialize`. OAuth (needed by the claude.ai web
   connectors) is not implemented.
-- **Tags, budgets and recurring costs** (`tools/cost-tags.ts`, `cost-budgets.ts`, `cost-recurrences.ts`, all read-only): `list_cost_tags`, `get_budget_status` (`year`, `month`; the
+- **Tags, budgets and recurring costs** (`tools/cost-tags.ts`, `cost-budgets.ts`, `cost-recurrences.ts`; the writers are the `save_*` tools below): `list_cost_tags`, `get_budget_status` (`year`, `month`; the
   most used budgets first, amounts as decimals) and `list_cost_recurrences` (`active`; the schedule in words, `problem` when a booking failed). A tag is given by name or id
   (`ctx.resolveTag`; an unknown one is an error listing the known ones, never a new tag): `create_cost`, `accept_finance_suggestion` take `tags`, `list_costs` and
   `cost_summary` take `tag`; cost rows carry `tags` and, unless manual, `source`. Link suggestions show as `kind: link` with the transaction and the entry.
@@ -65,7 +65,36 @@ handler})` returning `{summary, data}`; output is a summary line plus compact JS
 - **Insurance and asset notes** (`tools/insurance.ts`, `tools/notes.ts`): `list_insurance_policies` and
   `get_insurance_policy` (read; a policy by id, title or policy number), `add_asset_note`, `list_asset_notes` and
   `resolve_asset_note` (the asset by id or name; resolving is idempotent). `add_service_log` takes `resolvedNoteIds`, task
-  rows carry `openNotes`, and documents can be linked to a policy by its title. 81 tools when the token holds every scope (the appointment tools are `tools/appointments.ts`, see "Appointments"; `list_calendar_targets` in `tools/calendar-targets.ts` is read-only, see "Calendar sync"; the four receipt queue tools are `tools/ai-tasks.ts`, see "Receipt queue"; `set_task_steps` (`tools/task-steps.ts`), `get_attachment` and `attach_from_url` (`tools/attachments.ts`) are described in `task-steps.md`).
+  rows carry `openNotes`, and documents can be linked to a policy by its title. 106 tools when the token holds every scope (the appointment tools are `tools/appointments.ts`, see "Appointments"; `list_calendar_targets` in `tools/calendar-targets.ts` is read-only, see "Calendar sync"; the four receipt queue tools are `tools/ai-tasks.ts`, see "Receipt queue"; `set_task_steps` (`tools/task-steps.ts`), `get_attachment` and `attach_from_url` (`tools/attachments.ts`) are described in `task-steps.md`).
+- **Context budget.** A client puts every description and input schema into the model's context in every
+  conversation. `server.test.ts` (`CONTEXT_BUDGET`, 102,000 characters over all scopes) fails when they grow past it;
+  raise it on purpose only. What keeps the list small: `date` from `mcp/src/input.ts` (checked like `z.iso.date()` but
+  written as `{type: string, format: date}`; zod's own pattern is 290 characters per field, and the test refuses it),
+  `oneOf(values)` for a long list of values that another tool's schema already spells out (checked here, a plain string
+  in the schema; the error names the values: cost categories are in `list_costs`, task categories in `list_tasks`,
+  insurance types in `list_insurance_policies`, contact kinds in `list_contacts`, each a read tool so a read-only token
+  sees them too), the trigger types in `preview_trigger` only (`create_task` and `update_task` point there), no
+  `.min()`/`.max()` on strings and no bounds on `limit` (the API answers a field error, the typed client refuses an
+  empty path parameter, `searchText` a blank reference), and a tool that changes a record says "as in" the tool that
+  creates it instead of describing the fields again.
+- **`save_*` tools** create without a reference and change with one (`save_contact` `contact`, `save_part` `part`,
+  `save_room` `room`, `save_insurance_policy` `policy`, `save_cost_book` `book`, `save_cost_tag` `tag`; `id` for
+  `save_cost_budget`, `save_cost_recurrence`, `save_hint` and, with `task`, `save_preparation`). Mode `create` (not
+  annotated idempotent). `need()` names the field a new record lacks, `changes()` refuses a change that names no field,
+  `idOf()` resolves a reference and passes `null` (clear) and `undefined` (leave) through (`mcp/src/changes.ts`).
+  `update_*` tools only change (`update_cost`: also `book` to move and `reviewed: true` for `POST /costs/{id}/review`;
+  `update_settlement`, `update_fuel_log`, `update_tire_set`, `update_defect`, `update_service_log`, which takes
+  `assetId` and `id` from `list_service_log`). An amount given without a currency is read in the record's own currency
+  (one extra GET). `save_part` takes `stock` for a new part only and `orderedQty` (`POST /parts/{id}/ordered`);
+  `link_part` (asset or task, `qty` for a task, calling again changes it) and `link_contact` (role, default `other`)
+  are idempotent and take `remove: true`; `get_asset` lists `contacts` and `parts`, `get_task` `parts`.
+  `save_preparation` makes a preparation an order with `part` (`kind` follows) and ticks it off with `done: true`;
+  `leadValue` is not offered. `get_page` takes `history: true` (revisions, no text) and `revision: n` (its text),
+  `restore_page_revision` needs `docs:write`. `get_budget_status` lists paused budgets as `inactive`.
+  `remove_odometer_reading` (mode `undo`) deletes a manual reading; the API's 409 for one that belongs to a record
+  reaches the model. `mark_notifications_read` takes `ids` or marks all. Not offered: the spreadsheet import and the
+  CSV export (files), `GET /finance/matches` (the inbox tools show link suggestions), `run-now` of a recurring cost,
+  defect correspondence events, stock movements.
 - **New tool**: add the endpoint to the registry first, then a ~15-line `defineTool` in
   `mcp/src/tools/` and an entry in `tools/index.ts` (which lists the planned extension points).
   Triggers go through `parseTrigger` (engine schema, per-type docs in `trigger-docs.ts`, a `Record`

@@ -2,38 +2,37 @@ import { z } from "zod";
 import { ASSET_KINDS } from "../../../src/lib/api/enums";
 import { endpoints } from "../../../src/lib/api/registry";
 import type { Asset } from "../../../src/lib/api/schemas/assets";
+import { changes, need } from "../changes";
 import { ToolError } from "../errors";
 import { assetRow, moreHint, plural, taskRow } from "../format";
 import { defineTool } from "../tool";
 import { resolveVehicle, vehicleRef } from "./vehicles";
 
-const date = z.iso.date();
+import { clearable as clearableText, date, text } from "../input";
 const assetRef = z
   .string()
-  .min(1)
-  .max(120)
   .describe("Asset id, name or (vehicles) plate, from list_assets");
 
 const fields = {
   kind: z
     .enum(ASSET_KINDS)
     .describe("device, plant, fixture, vehicle or other"),
-  room: z.string().min(1).max(100).describe("Room id, slug or name"),
+  room: z.string().describe("Room id, slug or name"),
   vehicle: vehicleRef.describe(
     "The vehicle the asset belongs to, as an accessory (a roof box, a child seat): its id, name or plate. Not for vehicles themselves",
   ),
-  category: z.string().max(64).describe("Free text, e.g. a type of appliance"),
-  manufacturer: z.string().max(120),
-  model: z.string().max(120),
-  serialNumber: z.string().max(120),
+  category: z.string().describe("Free text, e.g. a type of appliance"),
+  manufacturer: z.string(),
+  model: z.string(),
+  serialNumber: z.string(),
   purchaseDate: date,
   installedDate: date,
   warrantyUntil: date,
   warrantyExtendedUntil: date,
-  notes: z.string().max(50_000).describe("Markdown notes"),
-  species: z.string().max(120).describe("Plants: species"),
-  light: z.string().max(120).describe("Plants: light needs"),
-  waterNotes: z.string().max(2000).describe("Plants: watering notes"),
+  notes: z.string().describe("Markdown notes"),
+  species: z.string().describe("Plants: species"),
+  light: z.string().describe("Plants: light needs"),
+  waterNotes: z.string().describe("Plants: watering notes"),
   showOnEmergency: z.boolean().describe("Show on the emergency page"),
 };
 
@@ -87,6 +86,39 @@ export const listRooms = defineTool({
   },
 });
 
+export const saveRoom = defineTool({
+  name: "save_room",
+  title: "Create or rename a room",
+  description:
+    "Without room creates a room (name required); with room (id, slug or name) changes only the fields passed: name, notes (null clears) and sortOrder (its place in the list).",
+  mode: "create",
+  input: {
+    room: text,
+    name: text,
+    notes: clearableText,
+    sortOrder: z.number().int().optional(),
+  },
+  async handler({ room, ...fields }, ctx) {
+    const saved = room
+      ? await ctx.api.call(endpoints.roomsUpdate, {
+          params: { id: (await ctx.resolveRoom(room)).id },
+          body: changes(fields),
+        })
+      : await ctx.api.call(endpoints.roomsCreate, {
+          body: { ...fields, name: need(fields.name, "name", "a room") },
+        });
+    return {
+      summary: `${room ? "Saved" : "Created"} the room ${saved.name}.`,
+      data: {
+        id: saved.id,
+        name: saved.name,
+        slug: saved.slug,
+        notes: saved.notes,
+      },
+    };
+  },
+});
+
 export const listAssets = defineTool({
   name: "list_assets",
   title: "List assets",
@@ -97,10 +129,10 @@ export const listAssets = defineTool({
     kind: fields.kind.optional(),
     room: fields.room.optional(),
     vehicle: fields.vehicle.optional(),
-    q: z.string().trim().min(1).max(100).optional(),
+    q: z.string().trim().optional(),
     includeArchived: z.boolean().default(false),
-    limit: z.number().int().min(1).max(100).default(50),
-    cursor: z.string().min(1).max(512).optional(),
+    limit: z.number().int().default(50),
+    cursor: z.string().optional(),
   },
   async handler(args, ctx) {
     const room = args.room ? await ctx.resolveRoom(args.room) : undefined;
@@ -129,16 +161,24 @@ export const getAsset = defineTool({
   name: "get_asset",
   title: "Get an asset",
   description:
-    "One asset in full (model, serial number, purchase and warranty dates, notes) together with its tasks and their due state.",
+    "One asset in full (model, serial number, purchase and warranty dates, notes) together with its tasks and their due state, its linked contacts and its spare parts.",
   mode: "read",
   input: { asset: assetRef },
   async handler({ asset: ref }, ctx) {
     const asset = await ctx.resolveAsset(ref);
-    const [tasks, users] = await Promise.all([
+    const [tasks, users, contacts, parts] = await Promise.all([
       ctx.api.call(endpoints.tasksList, {
         query: { assetId: asset.id, limit: 100 },
       }),
       ctx.users(),
+      ctx.api.call(endpoints.assetContactsList, {
+        params: { id: asset.id },
+        query: { limit: 50 },
+      }),
+      ctx.api.call(endpoints.assetPartsList, {
+        params: { id: asset.id },
+        query: { limit: 50 },
+      }),
     ]);
     return {
       summary: `${asset.name}${asset.roomName ? ` (${asset.roomName})` : ""}: ${plural(tasks.items.length, "task")}.`,
@@ -146,6 +186,17 @@ export const getAsset = defineTool({
         ...detail(asset),
         tasks: tasks.items.map((t) => taskRow(t, users)),
         tasksTruncated: tasks.nextCursor ? true : null,
+        contacts: contacts.items.map((l) => ({
+          id: l.contactId,
+          name: l.contact.name,
+          role: l.role,
+          phone: l.contact.phone,
+        })),
+        parts: parts.items.map((l) => ({
+          id: l.partId,
+          name: l.part.name,
+          stock: l.part.stockCount,
+        })),
       },
     };
   },
@@ -158,7 +209,7 @@ export const createAsset = defineTool({
     "Adds a device, plant, fixture, vehicle or other thing. Only name is required; kind defaults to device. Set a vehicle's plate and registration data with set_vehicle_details and record its odometer with record_odometer. A roof box, child seat or other accessory of a vehicle is an ordinary asset that names its vehicle (vehicle = id, name or plate); a vehicle itself belongs to nothing. Dates are YYYY-MM-DD. Add tasks for it with create_task (asset = its name or id).",
   mode: "create",
   input: {
-    name: z.string().trim().min(1).max(120),
+    name: z.string().trim(),
     kind: fields.kind.optional(),
     room: fields.room.optional(),
     vehicle: fields.vehicle.optional(),
@@ -199,7 +250,7 @@ export const updateAsset = defineTool({
   mode: "update",
   input: {
     asset: assetRef,
-    name: z.string().trim().min(1).max(120).optional(),
+    name: z.string().trim().optional(),
     kind: fields.kind.optional(),
     ...clearable(
       "room",
@@ -254,6 +305,7 @@ export const updateAsset = defineTool({
 
 export const assetTools = [
   listRooms,
+  saveRoom,
   listAssets,
   getAsset,
   createAsset,

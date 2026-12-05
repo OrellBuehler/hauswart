@@ -54,6 +54,10 @@ const READ_TOOLS = [
   "list_calendar_targets",
   "list_ai_tasks",
   "get_ai_task",
+  "list_settlements",
+  "list_odometer_readings",
+  "list_service_log",
+  "list_completions",
 ];
 const WRITE_TOOLS = [
   "create_task",
@@ -83,8 +87,25 @@ const WRITE_TOOLS = [
   "complete_appointment",
   "set_task_steps",
   "attach_from_url",
+  "save_insurance_policy",
+  "save_contact",
+  "link_contact",
+  "save_part",
+  "link_part",
+  "save_room",
+  "update_defect",
+  "update_tire_set",
+  "remove_odometer_reading",
+  "update_service_log",
+  "save_hint",
+  "save_preparation",
+  "mark_notifications_read",
 ];
-const DOCS_WRITE_TOOLS = ["create_page", "update_page"];
+const DOCS_WRITE_TOOLS = [
+  "create_page",
+  "update_page",
+  "restore_page_revision",
+];
 const COSTS_WRITE_TOOLS = [
   "create_cost",
   "accept_finance_suggestion",
@@ -94,7 +115,21 @@ const COSTS_WRITE_TOOLS = [
   "record_settlement",
   "complete_ai_task",
   "dismiss_ai_task",
+  "update_cost",
+  "update_settlement",
+  "save_cost_book",
+  "save_cost_tag",
+  "save_cost_budget",
+  "save_cost_recurrence",
+  "update_fuel_log",
 ];
+
+/**
+ * What the tool list may cost a model: the characters of every description and input schema, which a
+ * client puts into the context of every conversation. Raise it on purpose, not by accident: say a
+ * list of values once, leave bounds to the API, refer to the tool that explains a field.
+ */
+const CONTEXT_BUDGET = 102_000;
 
 describe("tool registration", () => {
   const mcp = useMcp();
@@ -171,20 +206,38 @@ describe("tool registration", () => {
     expect(byName.snooze_task.annotations?.idempotentHint).toBe(true);
   });
 
-  it("states the trigger types in the tools that take one", async () => {
+  it("states the trigger types once and points the task writers there", async () => {
     const { client } = await mcp.connect();
     const { tools } = await client.listTools();
-    for (const name of ["create_task", "update_task", "preview_trigger"]) {
-      const description = tools.find((t) => t.name === name)?.description;
-      for (const type of [
-        "interval",
-        "calendar",
-        "min_per_period",
-        "one_off",
-      ]) {
-        expect(description, `${name} ${type}`).toContain(type);
-      }
+    const describe = (name: string) =>
+      tools.find((t) => t.name === name)?.description;
+    for (const type of ["interval", "calendar", "min_per_period", "one_off"]) {
+      expect(describe("preview_trigger"), type).toContain(type);
     }
+    for (const name of ["create_task", "update_task"]) {
+      expect(describe(name), name).toContain("preview_trigger");
+      expect(describe(name), name).not.toContain("min_per_period");
+    }
+  });
+
+  it("keeps the tool list within its context budget", async () => {
+    const { client } = await mcp.connect({
+      scopes: ["read", "write", "docs:write", "costs:write"],
+    });
+    const { tools } = await client.listTools();
+    expect(tools).toHaveLength(allTools.length);
+    const size = tools.reduce(
+      (sum, t) =>
+        sum +
+        (t.description ?? "").length +
+        JSON.stringify(t.inputSchema).length,
+      0,
+    );
+    expect(size).toBeLessThanOrEqual(CONTEXT_BUDGET);
+    // A date is a string with a format, never zod's 290-character pattern.
+    expect(JSON.stringify(tools.map((t) => t.inputSchema))).not.toContain(
+      "[2468][048]",
+    );
   });
 
   it("registers a tool that needs a scope the token lacks only with that scope", async () => {

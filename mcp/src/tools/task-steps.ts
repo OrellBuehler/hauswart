@@ -14,8 +14,6 @@ import { resolveTask } from "./resolve";
 const stepInput = z.object({
   id: z
     .string()
-    .min(1)
-    .max(64)
     .optional()
     .describe(
       "The id of a step that exists already (from get_task) and stays; its pictures stay with it. Leave out for a new step",
@@ -23,7 +21,6 @@ const stepInput = z.object({
   title: z
     .string()
     .trim()
-    .min(1)
     .max(TASK_STEP_TITLE_MAX)
     .describe("The instruction in one short line, imperative"),
   body: z
@@ -35,8 +32,6 @@ const stepInput = z.object({
     ),
   imageUrl: z
     .string()
-    .min(1)
-    .max(2000)
     .optional()
     .describe(
       "A picture of this step found online (a public http(s) address of the image file) to add to the step",
@@ -48,22 +43,16 @@ const sourceInput = z
     label: z
       .string()
       .trim()
-      .min(1)
-      .max(200)
       .optional()
       .describe(
         'What the steps come from, in words ("Manufacturer\'s manual")',
       ),
     url: z
       .string()
-      .min(1)
-      .max(2000)
       .optional()
       .describe("The web page they come from (not together with attachmentId)"),
     attachmentId: z
       .string()
-      .min(1)
-      .max(64)
       .optional()
       .describe(
         "A file of hauswart they come from, typically the manual attached to the device (from get_task files)",
@@ -87,8 +76,6 @@ export const setTaskSteps = defineTool({
   input: {
     task: z
       .string()
-      .min(1)
-      .max(200)
       .describe("The task: its id, or its title when that is unambiguous"),
     steps: z
       .array(stepInput)

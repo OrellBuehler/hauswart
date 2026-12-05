@@ -13,8 +13,6 @@ const target = {
     ),
   entityId: z
     .string()
-    .min(1)
-    .max(64)
     .describe("Its id (for a doc_page the `id` from get_page, not the slug)"),
 };
 
@@ -35,8 +33,8 @@ export const listComments = defineTool({
   mode: "read",
   input: {
     ...target,
-    limit: z.number().int().min(1).max(100).default(50),
-    cursor: z.string().min(1).max(512).optional(),
+    limit: z.number().int().default(50),
+    cursor: z.string().optional(),
   },
   async handler(args, ctx) {
     const page = await ctx.api.call(endpoints.commentsList, { query: args });
@@ -58,7 +56,7 @@ export const addComment = defineTool({
   mode: "create",
   input: {
     ...target,
-    bodyMd: z.string().trim().min(1).max(10_000),
+    bodyMd: z.string().trim(),
   },
   async handler(args, ctx) {
     const comment = await ctx.api.call(endpoints.commentsCreate, {

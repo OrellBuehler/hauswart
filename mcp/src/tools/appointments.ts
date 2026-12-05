@@ -16,8 +16,8 @@ import { defineTool } from "../tool";
 import { resolveContact, resolveTask } from "./resolve";
 import { completedAt } from "./tasks";
 
-const id = z.string().min(1).max(64);
-const date = z.iso.date();
+const id = z.string();
+import { date } from "../input";
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, {
   error: "Expected a time as HH:MM, 24 hours.",
 });
@@ -69,14 +69,10 @@ const instant = (day: string, at: string, zone: string) =>
 const refs = {
   task: z
     .string()
-    .min(1)
-    .max(160)
     .describe("Task id or title: the task this appointment is for"),
-  asset: z.string().min(1).max(120).describe("Asset id, name or plate"),
+  asset: z.string().describe("Asset id, name or plate"),
   contact: z
     .string()
-    .min(1)
-    .max(120)
     .describe("Contact id, name or company (who comes, e.g. the technician)"),
 };
 
@@ -109,8 +105,8 @@ export const listAppointments = defineTool({
     task: refs.task.optional(),
     asset: refs.asset.optional(),
     contact: refs.contact.optional(),
-    limit: z.number().int().min(1).max(100).default(30),
-    cursor: z.string().min(1).max(512).optional(),
+    limit: z.number().int().default(30),
+    cursor: z.string().optional(),
   },
   async handler(args, ctx) {
     const { task, asset, contact } = await resolveRefs(ctx, args);
@@ -151,15 +147,15 @@ export const createAppointment = defineTool({
     "Adds an appointment. date is the day (YYYY-MM-DD, household time zone); with startTime (HH:MM, 24 hours) it is a timed appointment that ends at endTime (default one hour later; an end on another day needs endDate), without startTime it is an all-day appointment that can run to endDate (at most 14 days in all). task (id or title) links it to a recurring task, for the occurrence the task shows now: completing the appointment with complete_appointment then completes that occurrence, and the task shows the appointment as its next one. asset and contact are optional (the asset defaults to the task's). location is a place, notes plain text. Check list_appointments first to avoid booking twice.",
   mode: "create",
   input: {
-    title: z.string().trim().min(1).max(200),
+    title: z.string().trim(),
     date: date.describe("The day, or the first day of an all-day appointment"),
     startTime: time.optional(),
     endTime: time.optional(),
     endDate: date
       .optional()
       .describe("Last day; default: the same day as date"),
-    location: z.string().trim().max(300).optional(),
-    notes: z.string().trim().max(5000).optional(),
+    location: z.string().trim().optional(),
+    notes: z.string().trim().optional(),
     task: refs.task.optional(),
     asset: refs.asset.optional(),
     contact: refs.contact.optional(),
@@ -299,14 +295,14 @@ export const updateAppointment = defineTool({
   mode: "update",
   input: {
     id: appointmentId,
-    title: z.string().trim().min(1).max(200).optional(),
+    title: z.string().trim().optional(),
     date: date.optional().describe("Move to this day"),
     startTime: time.optional(),
     endTime: time.optional(),
     endDate: date.optional(),
     allDay: z.boolean().optional(),
-    location: z.string().trim().max(300).optional(),
-    notes: z.string().trim().max(5000).optional(),
+    location: z.string().trim().optional(),
+    notes: z.string().trim().optional(),
     status: z.enum(APPOINTMENT_STATUSES).optional(),
     task: refs.task.nullable().optional(),
     asset: refs.asset.nullable().optional(),
@@ -369,7 +365,6 @@ export const completeAppointment = defineTool({
     note: z
       .string()
       .trim()
-      .max(2000)
       .optional()
       .describe("Optional remark stored with the task's completion."),
     completedDate: date

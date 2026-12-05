@@ -4,7 +4,7 @@ import type { Stats } from "../../../src/lib/api/schemas/dashboard";
 import { moreHint, plural, renderNotification } from "../format";
 import { defineTool } from "../tool";
 
-const date = z.iso.date();
+import { date } from "../input";
 
 const group = (g: Stats["total"]) => ({
   done: g.done,
@@ -53,15 +53,15 @@ export const listNotifications = defineTool({
   name: "list_notifications",
   title: "List notifications",
   description:
-    "The token user's notifications (reminders for due, overdue and soon-due tasks, preparations, the daily digest), unread first, as readable text. Read-only: it does not mark anything read.",
+    "The token user's notifications (reminders for due, overdue and soon-due tasks, preparations, the daily digest), unread first, as readable text. Read-only: mark_notifications_read marks them read.",
   mode: "read",
   input: {
     unread: z
       .boolean()
       .default(true)
       .describe("Only unread ones; default true"),
-    limit: z.number().int().min(1).max(100).default(20),
-    cursor: z.string().min(1).max(512).optional(),
+    limit: z.number().int().default(20),
+    cursor: z.string().optional(),
   },
   async handler(args, ctx) {
     const page = await ctx.api.call(endpoints.notificationsList, {
@@ -84,6 +84,31 @@ export const listNotifications = defineTool({
         })),
         nextCursor: page.nextCursor,
       },
+    };
+  },
+});
+
+export const markNotificationsRead = defineTool({
+  name: "mark_notifications_read",
+  title: "Mark notifications read",
+  description:
+    "Marks the token user's notifications as read: those with the given ids (from list_notifications), or all of them without ids.",
+  mode: "update",
+  input: { ids: z.array(z.string()).optional() },
+  async handler({ ids }, ctx) {
+    if (!ids) {
+      const { updated } = await ctx.api.call(endpoints.notificationsReadAll);
+      return {
+        summary: `Marked ${plural(updated, "notification")} read.`,
+        data: { updated },
+      };
+    }
+    for (const id of ids) {
+      await ctx.api.call(endpoints.notificationsRead, { params: { id } });
+    }
+    return {
+      summary: `Marked ${plural(ids.length, "notification")} read.`,
+      data: { updated: ids.length },
     };
   },
 });
