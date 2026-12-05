@@ -17,12 +17,10 @@ import { attachmentRows } from "./attachments";
 
 const slug = z
   .string()
-  .min(1)
-  .max(200)
   .describe("Page slug, from list_pages or search (the part after /docs/)");
-const limit = z.number().int().min(1).max(100).default(30);
-const cursor = z.string().min(1).max(512).optional();
-const ref = (what: string) => z.string().min(1).max(120).describe(what);
+const limit = z.number().int().default(30);
+const cursor = z.string().optional();
+const ref = (what: string) => z.string().describe(what);
 
 const pageRow = (p: DocPageSummary) => ({
   slug: p.slug,
@@ -55,9 +53,9 @@ export const search = defineTool({
     "Full-text search across documentation pages, assets, rooms, tasks, defects, contacts, spare parts, care hints, insurance policies (by title and policy number) and appointments (by title, place and notes), best match first. Every word matches as a prefix; case and accents are ignored. type restricts the kind of result. Each hit has its kind, id, a snippet and the app path; read a page with get_page (its slug is in the hit), defects, contacts and assets with their get_* tool. Archived documents that are already linked to something are found by title (type document, from the token user's own document system; its documentId is in the hit, the url is the first thing it is linked to): read one with get_document, and look for unlinked ones with search_documents. Phone numbers, e-mail and addresses of contacts and secret blocks of pages are never searched.",
   mode: "read",
   input: {
-    q: z.string().trim().min(1).max(100).describe("Words to look for"),
+    q: z.string().trim().describe("Words to look for"),
     type: z.enum(SEARCH_HIT_TYPES).optional(),
-    limit: z.number().int().min(1).max(50).default(20),
+    limit: z.number().int().default(20),
   },
   async handler(args, ctx) {
     const { items } = await ctx.api.call(endpoints.search, { query: args });
@@ -84,7 +82,7 @@ export const listPages = defineTool({
     "The household's documentation pages (manuals, how-tos, rules, emergency information), pinned first. Filter by section (general, device, room, emergency, rules, howto), asset or room (id or name) the page belongs to, pinned, or q (full-text search, best match first). Archived pages are hidden unless includeArchived. Returns slug, title, rev and a short excerpt; read a page with get_page.",
   mode: "read",
   input: {
-    q: z.string().trim().min(1).max(100).optional(),
+    q: z.string().trim().optional(),
     section: z.enum(DOC_SECTIONS).optional(),
     asset: ref("Asset id or name").optional(),
     room: ref("Room id, slug or name").optional(),
@@ -122,14 +120,50 @@ export const listPages = defineTool({
   },
 });
 
+const revisionRow = (r: {
+  rev: number;
+  title: string;
+  size: number;
+  userName: string | null;
+  createdAt: string;
+}) => ({
+  rev: r.rev,
+  title: r.title,
+  bytes: r.size,
+  by: r.userName,
+  saved: r.createdAt.slice(0, 10),
+});
+
 export const getPage = defineTool({
   name: "get_page",
   title: "Read a documentation page",
   description:
-    "One page with its markdown source, `rev` (pass it to update_page), headings, backlinks and attached files (names only). The markdown is what members see: it includes secret blocks (`:::secret ... :::`), which only the guest link hides, so do not repeat them where they do not belong. `[[slug]]` links to another page, `attachment:<id>` embeds an attached file.",
+    "One page with its markdown source, `rev` (pass it to update_page), headings, backlinks and attached files (names only). history: true lists its saved revisions instead (the last 50, no text), revision: n reads the text of one of them. The markdown is what members see: it includes secret blocks (`:::secret ... :::`), which only the guest link hides, so do not repeat them where they do not belong. `[[slug]]` links to another page, `attachment:<id>` embeds an attached file.",
   mode: "read",
-  input: { slug },
-  async handler({ slug }, ctx) {
+  input: {
+    slug,
+    history: z.boolean().optional(),
+    revision: z.number().int().optional(),
+  },
+  async handler({ slug, history, revision }, ctx) {
+    if (revision !== undefined) {
+      const r = await ctx.api.call(endpoints.pageRevisionsGet, {
+        params: { slug, rev: revision },
+      });
+      return {
+        summary: `${r.title}, rev ${r.rev} of ${r.createdAt.slice(0, 10)}.`,
+        data: { ...revisionRow(r), bodyMd: r.bodyMd },
+      };
+    }
+    if (history) {
+      const { items } = await ctx.api.call(endpoints.pageRevisionsList, {
+        params: { slug },
+      });
+      return {
+        summary: `${plural(items.length, "revision")} of ${slug}.`,
+        data: { revisions: items.map(revisionRow) },
+      };
+    }
     const page = await ctx.api.call(endpoints.pagesGet, { params: { slug } });
     const attachments = await attachmentRows(ctx, "page", page.id);
     return {
@@ -145,7 +179,6 @@ const pageFields = {
   room: ref("Room id, slug or name the page is about"),
   bodyMd: z
     .string()
-    .max(200_000)
     .describe(
       "Markdown. [[slug]] links to a page, attachment:<id> to an attached file, :::secret blocks are hidden from guests",
     ),
@@ -161,7 +194,7 @@ export const createPage = defineTool({
   mode: "create",
   scopes: ["docs:write"],
   input: {
-    title: z.string().trim().min(1).max(200),
+    title: z.string().trim(),
     bodyMd: pageFields.bodyMd.optional(),
     section: pageFields.section.optional(),
     asset: pageFields.asset.optional(),
@@ -198,7 +231,7 @@ export const updatePage = defineTool({
       .int()
       .min(1)
       .describe("The rev of the page you read, from get_page"),
-    title: z.string().trim().min(1).max(200).optional(),
+    title: z.string().trim().optional(),
     bodyMd: pageFields.bodyMd.optional(),
     section: pageFields.section.optional(),
     asset: pageFields.asset.nullable().optional(),
@@ -250,4 +283,30 @@ export const updatePage = defineTool({
   },
 });
 
-export const docTools = [search, listPages, getPage, createPage, updatePage];
+export const restorePageRevision = defineTool({
+  name: "restore_page_revision",
+  title: "Restore an earlier revision of a page",
+  description:
+    "Makes an earlier revision of a page (get_page with history: true) the current one. It is saved as a new revision, so nothing is lost.",
+  mode: "update",
+  scopes: ["docs:write"],
+  input: { slug, revision: z.number().int() },
+  async handler({ slug, revision }, ctx) {
+    const page = await ctx.api.call(endpoints.pageRevisionsRestore, {
+      params: { slug, rev: revision },
+    });
+    return {
+      summary: `Restored rev ${revision} of "${page.title}"; now rev ${page.rev}.`,
+      data: pageDetail(page),
+    };
+  },
+});
+
+export const docTools = [
+  search,
+  listPages,
+  getPage,
+  createPage,
+  updatePage,
+  restorePageRevision,
+];

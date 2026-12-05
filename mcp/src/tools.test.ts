@@ -596,6 +596,28 @@ describe("statistics and notifications", () => {
       read: false,
     });
   });
+
+  it("marks notifications read, one by id or all of them", async () => {
+    const { ok, db, day } = await mcp.connect();
+    for (const title of ["Pay rent", "Pay tax"]) {
+      await ok("create_task", {
+        title,
+        trigger: oneOff(day(-2)),
+        assignee: "me",
+      });
+    }
+    await generateNotifications({ db: db.db, now: Date.now() });
+    const unread = (await ok("list_notifications")).notifications;
+    expect(unread.length).toBeGreaterThanOrEqual(2);
+    const one = await ok("mark_notifications_read", { ids: [unread[0].id] });
+    expect(one.updated).toBe(1);
+    expect((await ok("list_notifications")).notifications).toHaveLength(
+      unread.length - 1,
+    );
+    const rest = await ok("mark_notifications_read");
+    expect(rest.updated).toBe(unread.length - 1);
+    expect((await ok("list_notifications")).notifications).toEqual([]);
+  });
 });
 
 describe("errors", () => {

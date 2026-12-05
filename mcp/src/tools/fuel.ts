@@ -6,12 +6,13 @@ import {
   type FuelLog,
 } from "../../../src/lib/api/schemas/fuel-logs";
 import { odometerValueSchema } from "../../../src/lib/api/schemas/vehicles";
+import { changes, idOf } from "../changes";
 import { moreHint, plural, round } from "../format";
 import { defineTool } from "../tool";
 import { money, rate, receiptTaskId, toMinor } from "./costs";
 import { resolveVehicle, vehicleLabel, vehicleRef } from "./vehicles";
 
-const date = z.iso.date();
+import { clearable, date, text } from "../input";
 
 /** `6.84 l/100 km over 600 km` for a full fill that closes a stretch, else null. */
 const stretchText = (f: FuelLog) =>
@@ -62,8 +63,6 @@ export const addFuelLog = defineTool({
     amount: z
       .string()
       .trim()
-      .min(1)
-      .max(20)
       .describe(
         "Total price as a decimal, e.g. '78.50'; '0' for a free charge",
       ),
@@ -75,10 +74,10 @@ export const addFuelLog = defineTool({
       .optional(),
     fullTank: z.boolean().default(true),
     missedPrevious: z.boolean().default(false),
-    station: z.string().trim().min(1).max(120).optional(),
-    notes: z.string().trim().min(1).max(2000).optional(),
-    paidBy: z.string().min(1).max(100).optional(),
-    book: z.string().min(1).max(64).optional(),
+    station: z.string().trim().optional(),
+    notes: z.string().trim().optional(),
+    paidBy: z.string().optional(),
+    book: z.string().optional(),
     split: z.enum(["ownership", "equal", "none"]).optional(),
     receiptTaskId,
   },
@@ -120,8 +119,8 @@ export const listFuelLogs = defineTool({
   input: {
     vehicle: vehicleRef,
     year: z.number().int().min(1900).max(2999).optional(),
-    limit: z.number().int().min(1).max(100).default(30),
-    cursor: z.string().min(1).max(512).optional(),
+    limit: z.number().int().default(30),
+    cursor: z.string().optional(),
   },
   async handler({ vehicle: ref, year, limit, cursor }, ctx) {
     const asset = await resolveVehicle(ctx, ref);
@@ -141,4 +140,59 @@ export const listFuelLogs = defineTool({
   },
 });
 
-export const fuelTools = [addFuelLog, listFuelLogs];
+export const updateFuelLog = defineTool({
+  name: "update_fuel_log",
+  title: "Correct a fill-up or charge",
+  description:
+    "Corrects a fuel log entry (id from list_fuel_logs); only the fields passed change, as in add_fuel_log; null clears station or notes. Its odometer reading and cost entry follow (amount '0' removes the cost entry).",
+  mode: "update",
+  scopes: ["costs:write"],
+  input: {
+    id: z.string(),
+    date: date.optional(),
+    odometer: z.number().optional(),
+    quantity: z.number().optional(),
+    unit: z.enum(FUEL_UNITS).optional(),
+    amount: text,
+    currency: text,
+    fullTank: z.boolean().optional(),
+    missedPrevious: z.boolean().optional(),
+    station: clearable,
+    notes: clearable,
+    paidBy: text,
+    book: text,
+    split: z.enum(["ownership", "equal", "none"]).optional(),
+  },
+  async handler({ id, amount, currency, paidBy, book, split, ...rest }, ctx) {
+    const [paidByUserId, bookId] = await Promise.all([
+      paidBy ? ctx.resolveUser(paidBy) : undefined,
+      idOf(book, ctx.resolveBook),
+    ]);
+    const amountMinor =
+      amount === undefined
+        ? undefined
+        : toMinor(
+            amount,
+            currency ??
+              (await ctx.api.call(endpoints.fuelLogsGet, { params: { id } }))
+                .currency,
+          );
+    const fill = await ctx.api.call(endpoints.fuelLogsUpdate, {
+      params: { id },
+      body: changes({
+        ...rest,
+        amountMinor,
+        currency,
+        paidByUserId,
+        bookId: bookId ?? undefined,
+        splitMode: split,
+      }),
+    });
+    return {
+      summary: `Saved the fill of ${fill.date}: ${fill.quantity} ${fill.unit} for ${money(fill.amountMinor, fill.currency)} at ${fill.odometer} ${fill.odometerUnit}.`,
+      data: fillRow(fill),
+    };
+  },
+});
+
+export const fuelTools = [addFuelLog, listFuelLogs, updateFuelLog];

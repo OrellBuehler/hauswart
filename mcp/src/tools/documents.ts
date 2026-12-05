@@ -41,8 +41,6 @@ const ownerTarget = {
     ),
   owner: z
     .string()
-    .min(1)
-    .max(160)
     .describe(
       "Its id. For an asset, room, part, contact or insurance policy the name works too (a policy also by its policy number), for a page its slug",
     ),
@@ -172,27 +170,17 @@ export const searchDocuments = defineTool({
     q: z
       .string()
       .trim()
-      .min(1)
-      .max(100)
       .optional()
       .describe("Words in the title or the text of the document"),
-    tag: z
-      .string()
-      .trim()
-      .min(1)
-      .max(100)
-      .optional()
-      .describe("Tag name or id"),
+    tag: z.string().trim().optional().describe("Tag name or id"),
     correspondent: z
       .string()
       .trim()
-      .min(1)
-      .max(100)
       .optional()
       .describe("Correspondent name or id"),
     linked: z.boolean().optional(),
-    limit: z.number().int().min(1).max(100).default(25),
-    cursor: z.string().min(1).max(512).optional(),
+    limit: z.number().int().default(25),
+    cursor: z.string().optional(),
   },
   async handler(args, ctx) {
     const page = await withSystem(async () => {
@@ -262,8 +250,8 @@ export const listDocumentLinks = defineTool({
     ownerType: ownerTarget.ownerType.optional(),
     owner: ownerTarget.owner.optional(),
     documentId: documentId.optional(),
-    limit: z.number().int().min(1).max(100).default(50),
-    cursor: z.string().min(1).max(512).optional(),
+    limit: z.number().int().default(50),
+    cursor: z.string().optional(),
   },
   async handler(args, ctx) {
     if ((args.ownerType === undefined) !== (args.owner === undefined)) {
@@ -307,8 +295,6 @@ export const linkDocument = defineTool({
     label: z
       .string()
       .trim()
-      .min(1)
-      .max(200)
       .optional()
       .describe('A short note, for example "page 3" or "till receipt"'),
   },
@@ -340,7 +326,7 @@ export const unlinkDocument = defineTool({
     "Removes one link between a document and a thing in hauswart (the id comes from list_document_links or get_document). Only the link goes: the document stays in the document system, and an asset keeps the warranty dates it took from it. Linking to a documentation page needs docs:write to undo as well.",
   mode: "undo",
   input: {
-    linkId: z.string().min(1).max(64).describe("The link's `id`"),
+    linkId: z.string().describe("The link's `id`"),
   },
   async handler({ linkId }, ctx) {
     await ctx.api.call(endpoints.documentLinksDelete, {

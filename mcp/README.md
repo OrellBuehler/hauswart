@@ -201,13 +201,38 @@ Results are a one-line summary followed by compact JSON (empty fields left out).
 | `dismiss_ai_task`            | costs:write | Close a task without booking anything (no receipt, unreadable, booked already), with a reason                                                                                                 |
 | `create_page`                | docs:write  | New documentation page (needs `docs:write`)                                                                                                                                                   |
 | `update_page`                | docs:write  | Edit a page; needs the `rev` from `get_page`, a concurrent edit is reported, not overwritten                                                                                                  |
+| `update_cost`                | costs:write | Change a cost entry: any field of `create_cost`, move it to another book, replace its tags, mark it reviewed                                                                                  |
+| `list_settlements`           | read        | The payments recorded between the people; filter by book, year and person                                                                                                                     |
+| `update_settlement`          | costs:write | Correct a recorded payment                                                                                                                                                                    |
+| `save_cost_book`             | costs:write | Create a cost book, or change, archive or restore one                                                                                                                                         |
+| `save_cost_tag`              | costs:write | Create a cost tag, or rename or recolour one                                                                                                                                                  |
+| `save_cost_budget`           | costs:write | Set a cost budget, or change or pause one                                                                                                                                                     |
+| `save_cost_recurrence`       | costs:write | Set up a recurring cost, or change, pause or resume one                                                                                                                                       |
+| `update_fuel_log`            | costs:write | Correct a fill-up or charge; its odometer reading and cost entry follow                                                                                                                       |
+| `save_insurance_policy`      | write       | Create an insurance policy, or change, renew or archive one                                                                                                                                   |
+| `save_contact`               | write       | Create a contact or change one                                                                                                                                                                |
+| `link_contact`               | write       | Link a contact to an asset in a role, or take the link away                                                                                                                                   |
+| `save_part`                  | write       | Create a spare part or change one; `orderedQty` marks it as ordered                                                                                                                           |
+| `link_part`                  | write       | Say that a part belongs to an asset or is used by a task (with a quantity), or take the link away                                                                                             |
+| `save_room`                  | write       | Create a room or rename one                                                                                                                                                                   |
+| `update_defect`              | write       | Change the fields of a defect (not its status)                                                                                                                                                |
+| `update_tire_set`            | write       | Change a tire set, retire it or bring it back                                                                                                                                                 |
+| `list_odometer_readings`     | read        | Every odometer reading of a vehicle with where it came from                                                                                                                                   |
+| `remove_odometer_reading`    | write       | Remove a wrongly typed odometer reading                                                                                                                                                       |
+| `list_service_log`           | read        | Service log entries; filter by asset, kind and dates                                                                                                                                          |
+| `update_service_log`         | write       | Correct a service log entry                                                                                                                                                                   |
+| `save_hint`                  | write       | Add a care hint to an asset or change one                                                                                                                                                     |
+| `list_completions`           | read        | The history of completed and skipped tasks; filter by task and person                                                                                                                         |
+| `save_preparation`           | write       | Add a preparation to a task, change it or tick it off                                                                                                                                         |
+| `mark_notifications_read`    | write       | Mark notifications read, by id or all of them                                                                                                                                                 |
+| `restore_page_revision`      | docs:write  | Make an earlier revision of a page the current one (`get_page` lists and reads revisions)                                                                                                     |
 
 Rooms, assets and people can be given by name (`asset: "Dishwasher"`, `assignee: "Ben"`, `me`)
 instead of an id, and so can contacts and parts (and the task of an appointment, by title); a vehicle can also be given by its plate (`asset: "ZH 000000"`, spaces and dashes do not matter). An ambiguous name is reported with the candidates. Tools are annotated with the
 MCP `readOnlyHint`, `destructiveHint` and `idempotentHint`: only `undo_completion`,
-`unlink_document`, `dismiss_finance_suggestion` and `dismiss_ai_task` (which cannot be undone) are marked destructive, and only those
-four, the `update_*`, `set_task_steps`, `complete_appointment`, `complete_ai_task`, `set_defect_status`, `snooze_task`, `resolve_asset_note`, `mount_tire_set`, `sync_finance` and the read tools are idempotent.
-Nothing here deletes data except a document link (never the document) and the steps `set_task_steps` leaves out of its list; a file of the client is never uploaded: `get_attachment` reads one and `attach_from_url` attaches one found at a public address. The finance inbox tools
+`unlink_document`, `remove_odometer_reading`, `dismiss_finance_suggestion` and `dismiss_ai_task` (which cannot be undone) are marked destructive, and only those
+five, the `update_*`, `set_task_steps`, `complete_appointment`, `complete_ai_task`, `set_defect_status`, `snooze_task`, `resolve_asset_note`, `mount_tire_set`, `sync_finance` and the read tools are idempotent.
+Nothing here deletes data except a link (a document link, never the document; a contact or part link with `remove: true`), an odometer reading a person typed in (`remove_odometer_reading`, to correct a typo) and the steps `set_task_steps` leaves out of its list; a file of the client is never uploaded: `get_attachment` reads one and `attach_from_url` attaches one found at a public address. The finance inbox tools
 only ever see the token user's own suggestions (the inbox is private to each person) and need a Kept
 connection of that person; `accept_finance_suggestion` takes the same overrides as the REST endpoint, for the kind
 of suggestion it names (a cost, a device or a bill).
@@ -244,6 +269,20 @@ and the consumption per 100 is worked out between two full fills. `mount_tire_se
 set by id or by words from its season, brand, model or size (`winter`) and list the candidates when more than one
 fits. Completing a tire-change task does not mount a set; ask for both.
 
+The `save_*` tools create a record when they get no reference to one and change one when they do (`save_contact` with
+`contact`, `save_cost_budget` with `id`); a change touches only the fields passed and `null` clears one. A new record
+without a field it needs is refused with the name of the field.
+
+### What the tool list costs
+
+A client hands every tool's description and input schema to the model in every conversation, so the list is kept small
+on purpose: a test (`server.test.ts`, `CONTEXT_BUDGET`) fails when the descriptions and schemas together grow past
+102,000 characters. What keeps it there: a date is a string with `format: date` (`date` in `src/input.ts`; zod's own
+pattern is 290 characters per field), a long list of allowed values is written into one tool's schema and checked in the
+others without being repeated (`oneOf`), the trigger types are described in `preview_trigger` only, lengths and ranges
+are left to the API, which answers a field error, and a tool that changes a record refers to the tool that creates it
+for what its fields mean.
+
 ## Adding a tool
 
 Tools live in `src/tools/`; `src/tools/index.ts` is the registry and lists the planned
@@ -271,7 +310,7 @@ export const listDefects = defineTool({
 
 Add it to the `tools` array. A tool is registered only when the token holds its scopes (`scopes`
 defaults to `read` for read tools and `write` otherwise; pass e.g. `["write", "docs:write"]` for
-more). `ctx` offers the typed client, the token user, the household, `today()` and helpers that
+more). Keep the description short and the schema plain (see "What the tool list costs"). `ctx` offers the typed client, the token user, the household, `today()` and helpers that
 resolve rooms, assets and people by name. Only import client-safe code: `src/lib/api/**`,
 `src/lib/tasks/engine/types` and `src/lib/dates` (a test fails if the bundle reaches server code).
 

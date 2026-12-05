@@ -18,11 +18,7 @@ import { moreHint, plural } from "../format";
 import { defineTool, type ToolContent } from "../tool";
 import { money } from "./costs";
 
-const taskId = z
-  .string()
-  .min(1)
-  .max(64)
-  .describe("Task id, from list_ai_tasks");
+const taskId = z.string().describe("Task id, from list_ai_tasks");
 
 /** A PDF larger than this is not embedded in the result (base64 grows it by a third); the task is dismissed instead. */
 export const PDF_EMBED_MAX_BYTES = AI_TASK_PDF_READ_MAX_BYTES;
@@ -96,8 +92,8 @@ export const listAiTasks = defineTool({
   input: {
     status: z.enum(AI_TASK_STATUSES).default("pending"),
     kind: z.enum(AI_TASK_KINDS).optional(),
-    limit: z.number().int().min(1).max(100).default(30),
-    cursor: z.string().min(1).max(512).optional(),
+    limit: z.number().int().default(30),
+    cursor: z.string().optional(),
   },
   async handler(args, ctx) {
     const page = await ctx.api.call(endpoints.aiTasksList, { query: args });
@@ -340,7 +336,7 @@ export const getAiTask = defineTool({
 });
 
 const ids = (what: string) =>
-  z.array(z.string().min(1).max(64)).max(20).optional().describe(what);
+  z.array(z.string()).max(20).optional().describe(what);
 
 export const completeAiTask = defineTool({
   name: "complete_ai_task",
@@ -353,7 +349,7 @@ export const completeAiTask = defineTool({
     id: taskId,
     costIds: ids("Ids of the cost entries you booked for this receipt"),
     fuelLogIds: ids("Ids of the fuel log entries you booked for this receipt"),
-    note: z.string().trim().max(2000).optional(),
+    note: z.string().trim().optional(),
   },
   async handler({ id, costIds, fuelLogIds, note }, ctx) {
     if (!costIds?.length && !fuelLogIds?.length) {
@@ -387,7 +383,7 @@ export const dismissAiTask = defineTool({
   scopes: ["costs:write"],
   input: {
     id: taskId,
-    reason: z.string().trim().max(500).optional(),
+    reason: z.string().trim().optional(),
   },
   async handler({ id, reason }, ctx) {
     const task = await ctx.api.call(endpoints.aiTasksDismiss, {

@@ -8,18 +8,18 @@ import {
   parseAmount,
   toDecimalString,
 } from "../../../src/lib/money";
+import { changes, idOf } from "../changes";
 import { ToolError } from "../errors";
 import { moreHint, plural } from "../format";
+import { oneOf } from "../input";
 import { defineTool } from "../tool";
 
-const date = z.iso.date();
+import { date } from "../input";
 const category = z.enum(COST_CATEGORIES);
 
 /** The receipt task a booking is for; the booking tools of the receipt queue share it. */
 export const receiptTaskId = z
   .string()
-  .min(1)
-  .max(64)
   .optional()
   .describe(
     "The id of the receipt task (list_ai_tasks) you are booking this for. Pass it for everything you book from a task: the entry is flagged for review at once and recorded on the task (get_ai_task lists it as bookedSoFar), so nothing is booked twice if you are interrupted or another client works on the same task. A task that is closed already is refused.",
@@ -86,19 +86,19 @@ export const listCosts = defineTool({
     "Cost entries of the household's books (the apartment, groceries and everyday spending, the car ...), newest first. Amounts are decimals in the entry's currency: positive = expense, negative = refund. Filters: book (a name or id, see list_cost_books), year or from/to, category, asset and room (id or name), paidBy (me, a name or id), tag (a tag name or id, see list_cost_tags), q (text in title, payee, notes), reviewNeeded (true: only the entries a person still has to review, such as those booked from a receipt of the receipt queue; they carry needsReview). Entries with source recurring were booked by a recurring cost (list_cost_recurrences) and finance_transaction or finance_bill ones from a finance app; the others were entered by hand. Totals and who owes whom are in cost_summary and get_balances.",
   mode: "read",
   input: {
-    book: z.string().min(1).max(64).optional(),
+    book: z.string().optional(),
     year: z.number().int().min(1990).max(2200).optional(),
     from: date.optional(),
     to: date.optional(),
     category: category.optional(),
-    asset: z.string().min(1).max(120).optional(),
-    room: z.string().min(1).max(100).optional(),
-    paidBy: z.string().min(1).max(100).optional(),
-    tag: z.string().min(1).max(40).optional(),
-    q: z.string().trim().min(1).max(100).optional(),
+    asset: z.string().optional(),
+    room: z.string().optional(),
+    paidBy: z.string().optional(),
+    tag: z.string().optional(),
+    q: z.string().trim().optional(),
     reviewNeeded: z.boolean().optional(),
-    limit: z.number().int().min(1).max(100).default(30),
-    cursor: z.string().min(1).max(512).optional(),
+    limit: z.number().int().default(30),
+    cursor: z.string().optional(),
   },
   async handler(
     { book, asset, room, paidBy, tag, reviewNeeded, ...rest },
@@ -142,9 +142,9 @@ export const costSummary = defineTool({
   mode: "read",
   input: {
     year: z.number().int().min(1990).max(2200).optional(),
-    asset: z.string().min(1).max(120).optional(),
-    book: z.string().min(1).max(64).optional(),
-    tag: z.string().min(1).max(40).optional(),
+    asset: z.string().optional(),
+    book: z.string().optional(),
+    tag: z.string().optional(),
   },
   async handler({ year, asset, book, tag }, ctx) {
     const [a, b, t] = await Promise.all([
@@ -212,28 +212,28 @@ export const createCost = defineTool({
   mode: "create",
   scopes: ["costs:write"],
   input: {
-    title: z.string().trim().min(1).max(200),
+    title: z.string().trim(),
     amount: z
       .string()
       .trim()
-      .min(1)
-      .max(20)
       .describe("Decimal amount, e.g. '123.45'; negative for a refund"),
-    category,
+    category: oneOf(COST_CATEGORIES).describe(
+      "One of the categories of list_costs",
+    ),
     date: date.optional(),
     currency: z
       .string()
       .regex(/^[A-Z]{3}$/)
       .optional(),
-    asset: z.string().min(1).max(120).optional(),
-    room: z.string().min(1).max(100).optional(),
-    payee: z.string().max(200).optional(),
-    notes: z.string().max(4000).optional(),
-    paidBy: z.string().min(1).max(100).optional(),
-    book: z.string().min(1).max(64).optional(),
+    asset: z.string().optional(),
+    room: z.string().optional(),
+    payee: z.string().optional(),
+    notes: z.string().optional(),
+    paidBy: z.string().optional(),
+    book: z.string().optional(),
     split: z.enum(["ownership", "equal", "none"]).optional(),
-    participants: z.array(z.string().min(1).max(100)).min(1).max(20).optional(),
-    tags: z.array(z.string().min(1).max(40)).max(10).optional(),
+    participants: z.array(z.string()).min(1).max(20).optional(),
+    tags: z.array(z.string()).max(10).optional(),
     deductible: z.enum(COST_DEDUCTIBLE).optional(),
     countsAsExpense: z.boolean().optional(),
     receiptTaskId,
@@ -284,4 +284,88 @@ export const createCost = defineTool({
   },
 });
 
-export const costTools = [listCosts, costSummary, createCost];
+export const updateCost = defineTool({
+  name: "update_cost",
+  title: "Change a cost entry",
+  description:
+    "Changes a cost entry (id from list_costs); only the fields passed change, null clears asset, room, payee or notes. Fields as in create_cost. book moves the entry to another open book, tags replace its tags, reviewed: true marks it as reviewed (clears needsReview). The amount, currency and date of an entry a fuel fill booked change with update_fuel_log.",
+  mode: "update",
+  scopes: ["costs:write"],
+  input: {
+    id: z.string(),
+    title: z.string().optional(),
+    amount: z.string().optional(),
+    currency: z.string().optional(),
+    category: oneOf(COST_CATEGORIES).optional(),
+    date: date.optional(),
+    asset: z.string().nullable().optional(),
+    room: z.string().nullable().optional(),
+    payee: z.string().nullable().optional(),
+    notes: z.string().nullable().optional(),
+    paidBy: z.string().optional(),
+    book: z.string().optional(),
+    split: z.enum(["ownership", "equal", "none"]).optional(),
+    participants: z.array(z.string()).optional(),
+    tags: z.array(z.string()).optional(),
+    deductible: z.enum(COST_DEDUCTIBLE).optional(),
+    countsAsExpense: z.boolean().optional(),
+    reviewed: z.literal(true).optional(),
+  },
+  async handler(args, ctx) {
+    const { id, amount, currency, reviewed } = args;
+    const [assetId, roomId, paidByUserId, bookId, participantIds, labels] =
+      await Promise.all([
+        idOf(args.asset, ctx.resolveAsset),
+        idOf(args.room, ctx.resolveRoom),
+        args.paidBy ? ctx.resolveUser(args.paidBy) : undefined,
+        idOf(args.book, ctx.resolveBook),
+        args.participants
+          ? Promise.all(args.participants.map((x) => ctx.resolveUser(x)))
+          : undefined,
+        args.tags
+          ? Promise.all(args.tags.map((x) => ctx.resolveTag(x)))
+          : undefined,
+      ]);
+    const body = {
+      title: args.title,
+      amountMinor:
+        amount === undefined
+          ? undefined
+          : toMinor(
+              amount,
+              currency ??
+                (await ctx.api.call(endpoints.costsGet, { params: { id } }))
+                  .currency,
+            ),
+      currency,
+      category: args.category,
+      date: args.date,
+      assetId,
+      roomId,
+      payee: args.payee,
+      notes: args.notes,
+      paidByUserId,
+      bookId: bookId ?? undefined,
+      splitMode:
+        args.split ?? (participantIds ? ("equal" as const) : undefined),
+      participantIds,
+      tagIds: labels?.map((t) => t.id),
+      deductible: args.deductible,
+      countsAsExpense: args.countsAsExpense,
+    };
+    if (!reviewed) changes(body);
+    let cost = Object.values(body).some((v) => v !== undefined)
+      ? await ctx.api.call(endpoints.costsUpdate, { params: { id }, body })
+      : undefined;
+    if (reviewed) {
+      cost = await ctx.api.call(endpoints.costsReview, { params: { id } });
+    }
+    if (!cost) throw new ToolError("internal", "Nothing was changed.");
+    return {
+      summary: `Saved ${money(cost.amountMinor, cost.currency)} "${cost.title}" (${cost.category}) in ${cost.bookName}.`,
+      data: costRow(cost),
+    };
+  },
+});
+
+export const costTools = [listCosts, costSummary, createCost, updateCost];

@@ -1,8 +1,10 @@
 import { z } from "zod";
-import { CONTACT_KINDS } from "../../../src/lib/api/enums";
+import { ASSET_CONTACT_ROLES, CONTACT_KINDS } from "../../../src/lib/api/enums";
 import { endpoints } from "../../../src/lib/api/registry";
 import type { Contact } from "../../../src/lib/api/schemas/contacts";
+import { changes, need } from "../changes";
 import { moreHint, plural } from "../format";
+import { clearable, oneOf, text } from "../input";
 import { defineTool } from "../tool";
 import { attachmentRows } from "./attachments";
 import { resolveContact } from "./resolve";
@@ -26,9 +28,9 @@ export const listContacts = defineTool({
   input: {
     kind: z.enum(CONTACT_KINDS).optional(),
     emergency: z.boolean().optional(),
-    q: z.string().trim().min(1).max(100).optional(),
-    limit: z.number().int().min(1).max(100).default(50),
-    cursor: z.string().min(1).max(512).optional(),
+    q: z.string().trim().optional(),
+    limit: z.number().int().default(50),
+    cursor: z.string().optional(),
   },
   async handler(args, ctx) {
     const page = await ctx.api.call(endpoints.contactsList, {
@@ -62,7 +64,7 @@ export const getContact = defineTool({
     "One contact in full: phone, e-mail, website, address, notes, whether it is an emergency contact, and the names of attached files. contact is the id or the name.",
   mode: "read",
   input: {
-    contact: z.string().min(1).max(160).describe("Contact id or name"),
+    contact: z.string().describe("Contact id or name"),
   },
   async handler({ contact: ref }, ctx) {
     const contact = await resolveContact(ctx, ref);
@@ -80,4 +82,94 @@ export const getContact = defineTool({
   },
 });
 
-export const contactTools = [listContacts, getContact];
+export const saveContact = defineTool({
+  name: "save_contact",
+  title: "Create or change a contact",
+  description:
+    "Without contact creates a contact (name required); with contact (id or name) changes only the fields passed, null clears one. kind as in list_contacts. emergency puts it among the emergency contacts, guestVisible on the guest link.",
+  mode: "create",
+  input: {
+    contact: text,
+    name: text,
+    kind: oneOf(CONTACT_KINDS).optional(),
+    company: clearable,
+    phone: clearable,
+    email: text,
+    url: text,
+    address: clearable,
+    notes: clearable,
+    emergency: z.boolean().optional(),
+    guestVisible: z.boolean().optional(),
+  },
+  async handler({ contact, ...fields }, ctx) {
+    const saved = contact
+      ? await ctx.api.call(endpoints.contactsUpdate, {
+          params: { id: (await resolveContact(ctx, contact)).id },
+          body: changes(fields),
+        })
+      : await ctx.api.call(endpoints.contactsCreate, {
+          body: { ...fields, name: need(fields.name, "name", "a contact") },
+        });
+    return {
+      summary: `${contact ? "Saved" : "Created"} the contact ${saved.name}.`,
+      data: {
+        ...contactRow(saved),
+        url: saved.url,
+        address: saved.address,
+        notes: saved.notes,
+      },
+    };
+  },
+});
+
+export const linkContact = defineTool({
+  name: "link_contact",
+  title: "Link a contact to an asset",
+  description:
+    "Links a contact (id or name) to an asset (id or name) in a role: support, installer, seller, service or other (default). remove: true takes the link away (every role unless role is given). get_asset lists an asset's contacts.",
+  mode: "update",
+  input: {
+    contact: z.string(),
+    asset: z.string(),
+    role: z.enum(ASSET_CONTACT_ROLES).optional(),
+    remove: z.boolean().optional(),
+  },
+  async handler({ contact: contactRef, asset: assetRef, role, remove }, ctx) {
+    const [contact, asset] = await Promise.all([
+      resolveContact(ctx, contactRef),
+      ctx.resolveAsset(assetRef),
+    ]);
+    const { items } = await ctx.api.call(endpoints.assetContactsList, {
+      params: { id: asset.id },
+      query: { limit: 200 },
+    });
+    const links = items.filter(
+      (l) => l.contactId === contact.id && (!role || l.role === role),
+    );
+    if (remove) {
+      for (const link of links) {
+        await ctx.api.call(endpoints.assetContactsUnlink, {
+          params: { id: asset.id, linkId: link.id },
+        });
+      }
+    } else if (!links.some((l) => l.role === (role ?? "other"))) {
+      await ctx.api.call(endpoints.assetContactsLink, {
+        params: { id: asset.id },
+        body: { contactId: contact.id, role },
+      });
+    }
+    return {
+      summary: remove
+        ? `${contact.name} is no longer linked to ${asset.name}${role ? ` as ${role}` : ""}.`
+        : `${contact.name} is linked to ${asset.name} as ${role ?? "other"}.`,
+      data: { contactId: contact.id, assetId: asset.id },
+    };
+  },
+});
+
+export const contactTools = [
+  listContacts,
+  getContact,
+  saveContact,
+  linkContact,
+];

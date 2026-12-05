@@ -9,13 +9,12 @@ import {
 import { endpoints } from "../../../src/lib/api/registry";
 import type { FinanceSuggestion } from "../../../src/lib/api/schemas/finance";
 import { moreHint, plural } from "../format";
+import { oneOf } from "../input";
 import { defineTool } from "../tool";
 import { money, receiptTaskId } from "./costs";
 
 const suggestionId = z
   .string()
-  .min(1)
-  .max(64)
   .describe("Suggestion id, from list_finance_suggestions");
 
 const titleOf = (s: FinanceSuggestion) =>
@@ -101,8 +100,8 @@ export const listFinanceSuggestions = defineTool({
   input: {
     kind: z.enum(FINANCE_SUGGESTION_KINDS).optional(),
     status: z.enum(FINANCE_SUGGESTION_STATUSES).default("pending"),
-    limit: z.number().int().min(1).max(100).default(30),
-    cursor: z.string().min(1).max(512).optional(),
+    limit: z.number().int().default(30),
+    cursor: z.string().optional(),
   },
   async handler(args, ctx) {
     const page = await ctx.api.call(endpoints.financeSuggestionsList, {
@@ -141,19 +140,19 @@ export const acceptFinanceSuggestion = defineTool({
   scopes: ["costs:write"],
   input: {
     id: suggestionId,
-    title: z.string().trim().min(1).max(200).optional(),
-    book: z.string().min(1).max(64).optional(),
-    category: z.enum(COST_CATEGORIES).optional(),
-    notes: z.string().max(4000).optional(),
-    asset: z.string().min(1).max(120).optional(),
-    room: z.string().min(1).max(100).optional(),
-    paidBy: z.string().min(1).max(100).optional(),
+    title: z.string().trim().optional(),
+    book: z.string().optional(),
+    category: oneOf(COST_CATEGORIES).optional(),
+    notes: z.string().optional(),
+    asset: z.string().optional(),
+    room: z.string().optional(),
+    paidBy: z.string().optional(),
     split: z.enum(["ownership", "equal", "none"]).optional(),
-    participants: z.array(z.string().min(1).max(100)).min(1).max(20).optional(),
-    tags: z.array(z.string().min(1).max(40)).max(10).optional(),
+    participants: z.array(z.string()).min(1).max(20).optional(),
+    tags: z.array(z.string()).max(10).optional(),
     deductible: z.enum(COST_DEDUCTIBLE).optional(),
     countsAsExpense: z.boolean().optional(),
-    name: z.string().trim().min(1).max(120).optional(),
+    name: z.string().trim().optional(),
     assetKind: z.enum(ASSET_KINDS).optional(),
     receiptTaskId,
   },

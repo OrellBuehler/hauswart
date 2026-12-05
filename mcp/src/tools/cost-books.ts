@@ -2,9 +2,12 @@ import { z } from "zod";
 import { endpoints } from "../../../src/lib/api/registry";
 import type { CostBalances } from "../../../src/lib/api/schemas/costs";
 import type { CostBook } from "../../../src/lib/api/schemas/cost-books";
+import type { Settlement } from "../../../src/lib/api/schemas/settlements";
+import { changes, idOf, need } from "../changes";
 import { ToolError } from "../errors";
-import { plural } from "../format";
+import { moreHint, plural } from "../format";
 import { defineTool } from "../tool";
+import { date, paging } from "../input";
 import { money, toMinor } from "./costs";
 
 const bookRow = (b: CostBook) => ({
@@ -85,7 +88,7 @@ export const getBalances = defineTool({
   description:
     "The running balance of every household member over all time: what each person paid, their share of what was split, the payments they made and received (record_settlement), and the balance (positive = the others owe this person), plus the fewest payments that would square everybody. Covers every book together, or one book with book (name or id; payments recorded across all books are then left out, and paymentsAcrossAllBooksLeftOut says how many). Only the household currency counts. The per-year settlement in cost_summary is separate and does not include recorded payments.",
   mode: "read",
-  input: { book: z.string().min(1).max(64).optional() },
+  input: { book: z.string().optional() },
   async handler({ book }, ctx) {
     const b = book ? await ctx.resolveBook(book) : undefined;
     const balances = await ctx.api.call(endpoints.costsBalances, {
@@ -106,21 +109,16 @@ export const recordSettlement = defineTool({
   mode: "create",
   scopes: ["costs:write"],
   input: {
-    to: z.string().min(1).max(100),
-    from: z.string().min(1).max(100).optional(),
-    amount: z
-      .string()
-      .trim()
-      .min(1)
-      .max(20)
-      .describe("Positive decimal amount, e.g. '45.00'"),
-    book: z.string().min(1).max(64).optional(),
-    date: z.iso.date().optional(),
+    to: z.string(),
+    from: z.string().optional(),
+    amount: z.string().trim().describe("Positive decimal amount, e.g. '45.00'"),
+    book: z.string().optional(),
+    date: date.optional(),
     currency: z
       .string()
       .regex(/^[A-Z]{3}$/)
       .optional(),
-    note: z.string().max(500).optional(),
+    note: z.string().optional(),
   },
   async handler({ to, from, amount, book, date, currency, note }, ctx) {
     const amountMinor = toMinor(amount, currency ?? ctx.household.currency);
@@ -167,4 +165,137 @@ export const recordSettlement = defineTool({
   },
 });
 
-export const costBookTools = [listCostBooks, getBalances, recordSettlement];
+const settlementRow = (s: Settlement) => ({
+  id: s.id,
+  date: s.date,
+  from: s.fromName ?? s.fromUserId,
+  to: s.toName ?? s.toUserId,
+  amount: money(s.amountMinor, s.currency),
+  book: s.bookName,
+  note: s.note,
+});
+
+export const listSettlements = defineTool({
+  name: "list_settlements",
+  title: "List recorded payments",
+  description:
+    "The payments recorded between household members (record_settlement), newest first. Filter by book (name or id; payments across all books are then left out), year and person (me, a name or id: made or received).",
+  mode: "read",
+  input: {
+    book: z.string().optional(),
+    year: z.number().int().optional(),
+    person: z.string().optional(),
+    ...paging,
+  },
+  async handler({ book, person, ...rest }, ctx) {
+    const [bookId, userId] = await Promise.all([
+      idOf(book, ctx.resolveBook),
+      person ? ctx.resolveUser(person) : undefined,
+    ]);
+    const page = await ctx.api.call(endpoints.settlementsList, {
+      query: { ...rest, bookId: bookId ?? undefined, userId },
+    });
+    return {
+      summary: `${plural(page.items.length, "payment")}.${moreHint(page.nextCursor)}`,
+      data: {
+        payments: page.items.map(settlementRow),
+        nextCursor: page.nextCursor,
+      },
+    };
+  },
+});
+
+export const updateSettlement = defineTool({
+  name: "update_settlement",
+  title: "Correct a recorded payment",
+  description:
+    "Corrects a recorded payment (id from list_settlements); only the fields passed change. Fields as in record_settlement; book: null makes it settle across all books, note: null clears the note.",
+  mode: "update",
+  scopes: ["costs:write"],
+  input: {
+    id: z.string(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    amount: z.string().optional(),
+    currency: z.string().optional(),
+    date: date.optional(),
+    book: z.string().nullable().optional(),
+    note: z.string().nullable().optional(),
+  },
+  async handler({ id, from, to, amount, currency, date, book, note }, ctx) {
+    const [fromUserId, toUserId, bookId] = await Promise.all([
+      from ? ctx.resolveUser(from) : undefined,
+      to ? ctx.resolveUser(to) : undefined,
+      idOf(book, ctx.resolveBook),
+    ]);
+    let amountMinor: number | undefined;
+    if (amount !== undefined) {
+      amountMinor = toMinor(
+        amount,
+        currency ??
+          (await ctx.api.call(endpoints.settlementsGet, { params: { id } }))
+            .currency,
+      );
+      if (amountMinor <= 0) {
+        throw new ToolError("invalid_request", "The amount must be positive");
+      }
+    }
+    const s = await ctx.api.call(endpoints.settlementsUpdate, {
+      params: { id },
+      body: changes({
+        fromUserId,
+        toUserId,
+        amountMinor,
+        currency,
+        date,
+        bookId,
+        note,
+      }),
+    });
+    return {
+      summary: `Saved: ${s.fromName ?? s.fromUserId} paid ${s.toName ?? s.toUserId} ${money(s.amountMinor, s.currency)} on ${s.date}.`,
+      data: settlementRow(s),
+    };
+  },
+});
+
+export const saveCostBook = defineTool({
+  name: "save_cost_book",
+  title: "Create or change a cost book",
+  description:
+    "Without book creates a cost book (name required); with book (name or id) changes only the fields passed. defaultSplit is the split of entries that name none, taxRelevant lets entries carry a tax class, isDefault: true makes it the book create_cost uses without a book, archived closes it to new entries (its entries still count) or reopens it.",
+  mode: "create",
+  scopes: ["costs:write"],
+  input: {
+    book: z.string().optional(),
+    name: z.string().optional(),
+    defaultSplit: z.enum(["ownership", "equal", "none"]).optional(),
+    taxRelevant: z.boolean().optional(),
+    isDefault: z.boolean().optional(),
+    archived: z.boolean().optional(),
+  },
+  async handler({ book, defaultSplit, archived, ...rest }, ctx) {
+    const fields = { ...rest, defaultSplitMode: defaultSplit };
+    const saved = book
+      ? await ctx.api.call(endpoints.costBooksUpdate, {
+          params: { id: (await ctx.resolveBook(book)).id },
+          body: changes({ ...fields, archived }),
+        })
+      : await ctx.api.call(endpoints.costBooksCreate, {
+          body: { ...fields, name: need(rest.name, "name", "a cost book") },
+        });
+    return {
+      summary: `${book ? "Saved" : "Created"} the cost book "${saved.name}".`,
+      data: bookRow(saved),
+    };
+  },
+});
+
+export const costBookTools = [
+  listCostBooks,
+  getBalances,
+  recordSettlement,
+  listSettlements,
+  updateSettlement,
+  saveCostBook,
+];
