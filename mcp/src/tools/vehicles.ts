@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isApiError } from "../../../src/lib/api/errors";
+import { VEHICLE_FUEL_TYPES } from "../../../src/lib/api/enums";
 import { endpoints } from "../../../src/lib/api/registry";
 import type { Asset } from "../../../src/lib/api/schemas/assets";
 import type { Task } from "../../../src/lib/api/schemas/tasks";
@@ -230,4 +231,78 @@ export const recordOdometer = defineTool({
   },
 });
 
-export const vehicleTools = [getVehicle, recordOdometer];
+const text = (max: number) => z.string().trim().min(1).max(max).nullable();
+
+export const setVehicleDetails = defineTool({
+  name: "set_vehicle_details",
+  title: "Set a vehicle's details",
+  description:
+    "Changes the registration details of a vehicle (id, name or plate): plate, VIN, registrationNumber (the number of the registration document, in Switzerland the Stammnummer), firstRegistration (YYYY-MM-DD), fuel, the tire sizes for summer and winter ('205/55 R16 91V'), location (where it is kept), odometerUnit and notes. Only the fields you pass change, and null clears one. odometerUnit (km or mi) relabels the readings, it does not convert them. Name, manufacturer, model and purchase date belong to the asset: update_asset.",
+  mode: "update",
+  input: {
+    vehicle: vehicleRef,
+    plate: text(32).optional(),
+    vin: text(32).optional(),
+    registrationNumber: text(32).optional(),
+    firstRegistration: date.nullable().optional(),
+    fuel: z.enum(VEHICLE_FUEL_TYPES).nullable().optional(),
+    tireSizeSummer: text(64).optional(),
+    tireSizeWinter: text(64).optional(),
+    location: text(200).optional(),
+    odometerUnit: z.enum(["km", "mi"]).optional(),
+    notes: text(20_000).optional(),
+  },
+  async handler({ vehicle: ref, fuel, ...rest }, ctx) {
+    const asset = await resolveVehicle(ctx, ref);
+    const changes = Object.fromEntries(
+      Object.entries({ ...rest, fuelType: fuel }).filter(
+        ([, v]) => v !== undefined,
+      ),
+    );
+    if (Object.keys(changes).length === 0) {
+      throw new ToolError(
+        "invalid_request",
+        "Nothing to change: pass at least one field.",
+      );
+    }
+    const current = await ctx.api.call(endpoints.vehiclesGet, {
+      params: { id: asset.id },
+    });
+    const saved = await ctx.api.call(endpoints.vehiclesPut, {
+      params: { id: asset.id },
+      body: {
+        plate: current.plate,
+        vin: current.vin,
+        registrationNumber: current.registrationNumber,
+        firstRegistration: current.firstRegistration,
+        fuelType: current.fuelType,
+        tireSizeSummer: current.tireSizeSummer,
+        tireSizeWinter: current.tireSizeWinter,
+        location: current.location,
+        odometerUnit: current.odometerUnit,
+        notes: current.notes,
+        costBookId: current.costBookId,
+        ...changes,
+      },
+    });
+    return {
+      summary: `Saved the details of ${saved.plate ? `${asset.name}, ${saved.plate}` : asset.name}.`,
+      data: {
+        id: asset.id,
+        name: asset.name,
+        plate: saved.plate,
+        vin: saved.vin,
+        registrationNumber: saved.registrationNumber,
+        firstRegistration: saved.firstRegistration,
+        fuel: saved.fuelType,
+        tireSizeSummer: saved.tireSizeSummer,
+        tireSizeWinter: saved.tireSizeWinter,
+        location: saved.location,
+        notes: saved.notes,
+        odometerUnit: saved.odometerUnit,
+      },
+    };
+  },
+});
+
+export const vehicleTools = [getVehicle, recordOdometer, setVehicleDetails];
