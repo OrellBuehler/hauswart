@@ -1,10 +1,16 @@
 package ch.orellbuehler.hauswart.feature.receipts
 
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.costs.ASSETS_KEY
+import ch.orellbuehler.hauswart.feature.costs.ASSETS_SERIALIZER
+import ch.orellbuehler.hauswart.feature.costs.BOOKS_OPEN_KEY
+import ch.orellbuehler.hauswart.feature.costs.BOOKS_SERIALIZER
 import ch.orellbuehler.hauswart.feature.costs.CostOption
+import ch.orellbuehler.hauswart.feature.costs.fetchAllAssets
+import ch.orellbuehler.hauswart.feature.costs.fetchOpenBooks
 import ch.orellbuehler.hauswart.feature.costs.newIdempotencyKey
 import ch.orellbuehler.hauswart.feature.costs.openBooks
 import ch.orellbuehler.hauswart.feature.files.MAX_UPLOAD_BYTES
@@ -49,6 +55,10 @@ data class ReceiptSubmitState(
     val noAnswer: Boolean = false,
     /** The id of the queued receipt; the screen says so and offers to undo. */
     val createdId: String? = null,
+    /** The server could not be reached: the receipt is kept on the device with its photo and sent later. The screen says so. */
+    val queued: Boolean = false,
+    /** "Offline. Stand: vor 2 Stunden" while the choices are the last ones the device kept; null otherwise. */
+    val offlineText: String? = null,
     /** Set after the receipt was taken back. */
     val undone: Boolean = false,
 )
@@ -164,7 +174,20 @@ class ReceiptSubmitStore(
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap(), noAnswer = false) }
         // In the app's scope: leaving the screen must not cancel the upload.
         launchIn(app.background, { e -> failed(e) }) {
-            val task = uploadReceipt(app, name, mime, bytes, form.note.trim(), form.bookId, form.assetId, key)
+            val task =
+                try {
+                    uploadReceipt(app, name, mime, bytes, form.note.trim(), form.bookId, form.assetId, key)
+                } catch (e: ApiException) {
+                    // No answer: the photo may or may not have arrived. It waits on the device with the same key, so that sending it again queues it once.
+                    if (e.isUnreachable &&
+                        app.outbox.addReceipt(name, mime, bytes, form.note.trim(), form.bookId, form.assetId, key) != null
+                    ) {
+                        key = newIdempotencyKey()
+                        update { it.copy(saving = false, queued = true) }
+                        return@launchIn
+                    }
+                    throw e
+                }
             key = newIdempotencyKey()
             update { it.copy(saving = false, createdId = task.id) }
             app.changed("costs")
@@ -193,6 +216,7 @@ class ReceiptSubmitStore(
                 fileProblem = null,
                 fileWarning = null,
                 createdId = null,
+                queued = false,
                 undone = false,
                 error = null,
                 fieldErrors = emptyMap(),
@@ -208,16 +232,7 @@ class ReceiptSubmitStore(
                     key = newIdempotencyKey()
                     tr("quick_error_key_used_receipt")
                 }
-                else ->
-                    when (e.detailCode) {
-                        "empty" -> tr("attach_error_empty")
-                        "too_large" -> tr("attach_error_too_large")
-                        "unsupported_type" -> tr("attach_error_unsupported_type")
-                        "unsupported_heic" -> tr("attach_error_heic")
-                        "corrupt_image" -> tr("attach_error_corrupt")
-                        "image_too_large" -> tr("attach_error_image_too_large")
-                        else -> e.message
-                    }
+                else -> receiptErrorText(e) ?: e.message
             }
         update { it.copy(saving = false, error = text, fieldErrors = e.fields, noAnswer = e.isNetwork) }
     }
@@ -225,22 +240,11 @@ class ReceiptSubmitStore(
     private fun load() {
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
+            val reads = app.reads()
             val (books, assets) =
                 coroutineScope {
-                    val bookList =
-                        async {
-                            fetchAll { cursor ->
-                                val page = app.api.costs.costBooksList(cursor = cursor, limit = 200)
-                                page.items to page.nextCursor
-                            }
-                        }
-                    val assetList =
-                        async {
-                            fetchAll { cursor ->
-                                val page = app.api.assets.assetsList(cursor = cursor, limit = 200)
-                                page.items to page.nextCursor
-                            }
-                        }
+                    val bookList = async { reads.read(BOOKS_OPEN_KEY, BOOKS_SERIALIZER) { fetchOpenBooks(app) } }
+                    val assetList = async { reads.read(ASSETS_KEY, ASSETS_SERIALIZER) { fetchAllAssets(app) } }
                     bookList.await() to assetList.await()
                 }
             val open = openBooks(books)
@@ -258,6 +262,7 @@ class ReceiptSubmitStore(
                     assets =
                         listOf(CostOption("", tr("cost_no_asset"))) +
                             assets.map { a -> CostOption(a.id, if (a.roomName != null) "${a.name} (${a.roomName})" else a.name) },
+                    offlineText = reads.hint(),
                 )
             }
         }

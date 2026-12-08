@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.feature.costs
 
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.api.generated.CostBalances
 import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.Settlement
 import ch.orellbuehler.hauswart.core.Dates
@@ -12,6 +13,7 @@ import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.builtins.ListSerializer
 
 data class PersonBalanceView(
     val userId: String,
@@ -75,6 +77,8 @@ data class BalancesState(
     val deleting: Boolean = false,
     /** A failed delete; everything stays shown. */
     val actionError: UiError? = null,
+    /** "Offline. Stand: vor 2 Stunden" while what is shown is the last answer the device kept; null otherwise. */
+    val offlineText: String? = null,
 ) {
     val settlementsFiltered: Boolean get() = year != 0 || person.isNotEmpty()
 
@@ -159,11 +163,8 @@ class BalancesStore(
         job =
             launch({ e -> update { it.copy(loading = false, refreshing = false, error = e) } }) {
                 val household = app.household.get()
-                books =
-                    fetchAll { cursor ->
-                        val page = app.api.costs.costBooksList(cursor = cursor, limit = 200, includeArchived = true)
-                        page.items to page.nextCursor
-                    }
+                val reads = app.reads()
+                books = reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) }
                 val bookId = chooseBook(chosen, app.rememberedBook(), books)
                 chosen = bookId
                 val bookFilter = bookId.ifEmpty { null }
@@ -173,26 +174,28 @@ class BalancesStore(
                     coroutineScope {
                         val balances =
                             async {
-                                if (bookFilter ==
-                                    null
-                                ) {
-                                    app.api.costs.costsBalances(all = true)
-                                } else {
-                                    app.api.costs.costsBalances(bookId = bookFilter)
+                                reads.read(balancesKey(bookId), CostBalances.serializer()) {
+                                    if (bookFilter == null) {
+                                        app.api.costs.costsBalances(all = true)
+                                    } else {
+                                        app.api.costs.costsBalances(bookId = bookFilter)
+                                    }
                                 }
                             }
                         val settlements =
                             async {
-                                fetchAll { cursor ->
-                                    val page =
-                                        app.api.costs.settlementsList(
-                                            cursor = cursor,
-                                            limit = 200,
-                                            bookId = bookFilter,
-                                            year = year.takeIf { it != 0 }?.toLong(),
-                                            userId = person.ifEmpty { null },
-                                        )
-                                    page.items to page.nextCursor
+                                reads.read(settlementsKey(bookId, year, person), ListSerializer(Settlement.serializer())) {
+                                    fetchAll { cursor ->
+                                        val page =
+                                            app.api.costs.settlementsList(
+                                                cursor = cursor,
+                                                limit = 200,
+                                                bookId = bookFilter,
+                                                year = year.takeIf { it != 0 }?.toLong(),
+                                                userId = person.ifEmpty { null },
+                                            )
+                                        page.items to page.nextCursor
+                                    }
                                 }
                             }
                         balances.await() to settlements.await()
@@ -266,6 +269,7 @@ class BalancesStore(
                         persons =
                             listOf(CostOption("", tr("settlements_all_people"))) +
                                 app.household.members.map { m -> CostOption(m.id, m.name) },
+                        offlineText = reads.hint(),
                     )
                 }
             }

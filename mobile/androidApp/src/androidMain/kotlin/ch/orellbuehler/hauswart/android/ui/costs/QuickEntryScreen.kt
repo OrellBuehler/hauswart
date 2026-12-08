@@ -34,7 +34,9 @@ import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
+import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
@@ -70,7 +72,7 @@ fun QuickEntryScreen(
         onBack = { nav.popBackStack() },
         bottomBar = {
             val current = form
-            if (current != null) {
+            if (current != null && !state.queued) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                     PrimaryButton(
                         text = store.view(current, expanded).saveLabel,
@@ -85,12 +87,14 @@ fun QuickEntryScreen(
     ) { padding ->
         val current = form
         when {
+            state.queued -> QueuedNotice(tr("m_outbox_queued_cost"), onClose = { nav.popBackStack() }, modifier = Modifier.padding(padding))
             current != null -> {
                 val view = store.view(current, expanded)
                 Column(
                     Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(ScreenPadding),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    state.offlineText?.let { OfflineNote(it) }
                     OutlinedTextField(
                         value = current.amount,
                         onValueChange = { form = current.copy(amount = it) },

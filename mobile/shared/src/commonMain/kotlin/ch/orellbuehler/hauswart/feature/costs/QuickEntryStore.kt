@@ -6,12 +6,12 @@ import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestShareAmountsItem
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestSharesItem
+import ch.orellbuehler.hauswart.api.generated.RecentCategories
 import ch.orellbuehler.hauswart.api.generated.RecentCategoriesItemsItem
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitInputs
 import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitView
 import ch.orellbuehler.hauswart.feature.costsplit.SPLIT_BY_PERCENT
@@ -210,6 +210,10 @@ data class QuickEntryState(
     val fieldErrors: Map<String, String> = emptyMap(),
     /** The id of the booked entry; the screen closes when it is set. */
     val savedId: String? = null,
+    /** The server could not be reached: the entry is kept on the device and sent later. The screen says so and closes. */
+    val queued: Boolean = false,
+    /** "Offline. Stand: vor 2 Stunden" while the form was filled from what the device kept; null otherwise. */
+    val offlineText: String? = null,
     /** The bank transactions that fit the entry as typed, while a finance app is connected. */
     val matches: MatchesView = MatchesView(),
 ) {
@@ -448,7 +452,19 @@ class QuickEntryStore(
                     idempotencyKey = key,
                     financeSuggestionId = tie.ifEmpty { null },
                 )
-            val saved = app.api.costs.costsCreate(request)
+            val saved =
+                try {
+                    app.api.costs.costsCreate(request)
+                } catch (e: ApiException) {
+                    // No answer: the entry may or may not have arrived. It waits on the device with the same key, so that sending it again books it once.
+                    if (e.isUnreachable && app.outbox.addCost(request, key) != null) {
+                        if (form.bookId.isNotEmpty()) app.settings.save(QUICK_BOOK_MEMORY, form.bookId)
+                        key = newIdempotencyKey()
+                        update { it.copy(saving = false, queued = true) }
+                        return@launch
+                    }
+                    throw e
+                }
             if (form.bookId.isNotEmpty()) app.settings.save(QUICK_BOOK_MEMORY, form.bookId)
             key = newIdempotencyKey()
             app.changed("costs")
@@ -505,20 +521,15 @@ class QuickEntryStore(
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
             val household = app.household.get()
+            val reads = app.reads()
             val (bookList, recent, connected) =
                 coroutineScope {
-                    val bookList =
-                        async {
-                            fetchAll { cursor ->
-                                val page = app.api.costs.costBooksList(cursor = cursor, limit = 200, includeArchived = true)
-                                page.items to page.nextCursor
-                            }
-                        }
+                    val bookList = async { reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) } }
                     val recent =
                         async {
                             try {
-                                app.api.costs
-                                    .costsRecentCategories()
+                                reads
+                                    .read(RECENT_KEY, RecentCategories.serializer()) { app.api.costs.costsRecentCategories() }
                                     .items
                             } catch (e: CancellationException) {
                                 throw e
@@ -552,6 +563,7 @@ class QuickEntryStore(
                     books = openBooks(books).map(::bookOptionOf),
                     people = people,
                     payers = people.map { p -> CostOption(p.id, if (p.id == me) tr("quick_you", "name" to p.name) else p.name) },
+                    offlineText = reads.hint(),
                 )
             }
         }

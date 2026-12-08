@@ -8,6 +8,7 @@ import androidx.navigation.navArgument
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 
 private const val COST_EDIT = "costs/entry/{id}/edit"
+private const val COST_OUTBOX_EDIT = "costs/outbox/{id}/edit"
 private const val SETTLEMENT = "costs/settlement?id={id}&from={from}&to={to}&amount={amount}&book={book}"
 
 private val idArgument = listOf(navArgument("id") { type = NavType.StringType })
@@ -33,6 +34,9 @@ fun NavGraphBuilder.costsGraph(nav: NavController) {
     composable(COST_EDIT, arguments = idArgument) { entry ->
         CostEditScreen(nav, requireNotNull(entry.text("id")), null, null)
     }
+    composable(COST_OUTBOX_EDIT, arguments = idArgument) { entry ->
+        CostEditScreen(nav, null, null, null, outboxId = requireNotNull(entry.text("id")))
+    }
     composable(Routes.COST_NEW_ROUTE, arguments = listOf(optional("book"), optional("asset"))) { entry ->
         CostEditScreen(nav, null, entry.text("book"), entry.text("asset"))
     }
@@ -51,6 +55,9 @@ fun NavGraphBuilder.costsGraph(nav: NavController) {
 }
 
 internal fun NavController.openCostEdit(id: String) = navigate("costs/entry/${Routes.arg(id)}/edit")
+
+/** The form of an entry that was made without the server and has not been sent yet. */
+internal fun NavController.openOutboxEdit(id: String) = navigate("costs/outbox/${Routes.arg(id)}/edit")
 
 /** The form of a payment: [id] edits one, otherwise [from], [to] and [amount] start a new one. */
 internal fun NavController.openSettlement(

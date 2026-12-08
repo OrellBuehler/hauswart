@@ -5,6 +5,7 @@ import ch.orellbuehler.hauswart.feature.costsplit.settle
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
+import ch.orellbuehler.hauswart.testing.awaitValue
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonArray
@@ -14,6 +15,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -234,26 +236,49 @@ class QuickEntryStoreTest {
         }
 
     @Test
-    fun aRetryAfterNoAnswerUsesTheSameKey() =
+    fun noAnswerQueuesTheEntryAndTheSendUsesItsKey() =
         runTest {
             val (store, form) = open()
             server.offline = true
-            val filled = form.copy(amount = "5", category = "gifts")
-            store.save(filled)
-            val failed = store.await { !it.saving && it.error != null }
-            assertEquals(tr("quick_error_network"), failed.error?.message)
+            store.save(form.copy(amount = "5", category = "gifts"))
+            val queued = store.await { it.queued }
+            assertNull(queued.error)
+            assertFalse(queued.saving)
+            assertNull(queued.savedId)
+            val item =
+                app.outbox.state.value.items
+                    .single()
 
             server.offline = false
             server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
-            store.save(filled)
-            store.await { it.savedId != null }
-            val keys =
-                server.requestsTo("POST", "/api/v1/costs").map {
-                    it.json
-                        .getValue("idempotencyKey")
-                        .jsonPrimitive.content
-                }
-            assertEquals(1, keys.size)
+            app.outbox.sendNow()
+            app.outbox.state
+                .awaitValue { it.items.isEmpty() }
+            val sent = server.requestsTo("POST", "/api/v1/costs")
+            assertEquals(1, sent.size)
+            assertEquals(
+                item.key,
+                sent
+                    .single()
+                    .json
+                    .getValue("idempotencyKey")
+                    .jsonPrimitive.content,
+            )
+            store.close()
+        }
+
+    @Test
+    fun anAnswerOfTheServerIsNotQueued() =
+        runTest {
+            val (store, form) = open()
+            server.onError("POST", "/api/v1/costs", HttpStatusCode.BadRequest, "validation_failed", "Ungueltig")
+            store.save(form.copy(amount = "5", category = "gifts"))
+            val state = store.await { !it.saving && it.error != null }
+            assertFalse(state.queued)
+            assertTrue(
+                app.outbox.state.value.items
+                    .isEmpty(),
+            )
             store.close()
         }
 

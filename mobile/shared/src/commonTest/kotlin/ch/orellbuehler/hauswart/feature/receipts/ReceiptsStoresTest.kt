@@ -6,6 +6,7 @@ import ch.orellbuehler.hauswart.feature.costsplit.settle
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
+import ch.orellbuehler.hauswart.testing.awaitValue
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -220,7 +221,7 @@ class ReceiptsStoresTest {
         }
 
     @Test
-    fun aLostConnectionPointsToTheList() =
+    fun aLostConnectionQueuesTheReceiptAndTheSendUsesItsKey() =
         runTest {
             server.on("GET", "/api/v1/cost-books", page(costBook("b1", "Haushalt")))
             server.on("GET", "/api/v1/assets", page())
@@ -229,9 +230,21 @@ class ReceiptsStoresTest {
             store.pickFile("beleg.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
             server.offline = true
             store.submit(ReceiptForm())
-            val state = store.await { it.noAnswer }
-            assertEquals(tr("quick_error_network_receipt"), state.error)
+            val state = store.await { it.queued }
+            assertNull(state.error)
+            val item =
+                app.outbox.state.value.items
+                    .single()
+            assertEquals("receipt", item.kind)
+
             server.offline = false
+            server.on("POST", "/api/v1/ai-tasks", task("t9"), HttpStatusCode.Created)
+            app.outbox.sendNow()
+            app.outbox.state
+                .awaitValue { it.items.isEmpty() }
+            val sent = server.requestsTo("POST", "/api/v1/ai-tasks")
+            assertEquals(1, sent.size)
+            assertTrue(item.key in sent.single().body)
             settle()
             store.close()
         }

@@ -176,4 +176,23 @@ class BalancesStoreTest {
             assertEquals(tr("m_error_server"), state.error?.message)
             store.close()
         }
+
+    @Test
+    fun withoutTheServerTheLastBalancesStayReadableWithAHint() =
+        runTest {
+            serve()
+            val online = BalancesStore(app, null)
+            val before = online.await { !it.loading && it.settlements.isNotEmpty() }
+            assertNull(before.offlineText)
+            online.close()
+
+            server.offline = true
+            val store = BalancesStore(app, null)
+            val state = store.await { !it.loading && it.settlements.isNotEmpty() }
+            assertNull(state.error)
+            assertTrue(state.offlineText.orEmpty().isNotBlank())
+            assertEquals(before.people.map { it.name }, state.people.map { it.name })
+            assertEquals(before.settlements.map { it.id }, state.settlements.map { it.id })
+            store.close()
+        }
 }

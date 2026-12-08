@@ -14,10 +14,12 @@ import ch.orellbuehler.hauswart.feature.dashboard.TONE_DUE
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_MUTED
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OK
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.STATUS_PENDING
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /** A small label next to an entry: "Zu prüfen", "Rückerstattung", ... */
 data class CostBadge(
@@ -123,6 +125,14 @@ data class CostsListState(
     val selectionNote: String? = null,
     /** What a finished move said; the screen shows it once and calls [CostsListStore.consumeNotice]. */
     val notice: String? = null,
+    /** Entries and receipts made without the server that it has not taken yet, oldest first; shown above the entries. */
+    val pending: List<PendingRowView> = emptyList(),
+    /** "2 Einträge sind noch nicht gesendet." while something waits to be sent; null otherwise. */
+    val pendingNote: String? = null,
+    /** Something can be sent right now (nothing is on its way, and an item waits). */
+    val canSendNow: Boolean = false,
+    /** "Offline. Stand: vor 2 Stunden" while what is shown is the last answer the device kept; null otherwise. */
+    val offlineText: String? = null,
 ) {
     val filtered: Boolean get() = query.isNotBlank() || category.isNotEmpty() || paidBy.isNotEmpty() || reviewOnly
 }
@@ -158,11 +168,47 @@ class CostsListStore(
 
     init {
         onChange(app, "costs") { load() }
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { showPending() }
+        }
         load()
     }
 
+    /** Pull to refresh: what waits is sent first, then the list is read again. */
     fun refresh() {
+        app.outbox.sendNow()
         load()
+    }
+
+    /** "Send now" for what waits in the outbox. */
+    fun sendPending() {
+        app.outbox.sendNow()
+    }
+
+    /** Sends a rejected item again, as it is. */
+    fun retryPending(id: String) {
+        scope.launch {
+            if (app.outbox.retry(id)) app.outbox.sendNow()
+        }
+    }
+
+    /** Throws a waiting or rejected item away for good; the screen asks first. */
+    fun discardPending(id: String) {
+        scope.launch { app.outbox.discard(id) }
+    }
+
+    private fun showPending() {
+        val outbox = app.outbox.state.value
+        val rows = if (reviewAll) emptyList() else outbox.items.map { pendingRowOf(app, it, outbox) }
+        val waiting = outbox.items.count { it.status == STATUS_PENDING }
+        update {
+            it.copy(
+                pending = rows,
+                pendingNote = if (rows.isEmpty() || waiting == 0) null else tr("m_outbox_banner", "count" to waiting),
+                canSendNow = waiting > 0 && outbox.sendingId == null,
+            )
+        }
     }
 
     fun selectBook(bookId: String) {
@@ -260,11 +306,8 @@ class CostsListStore(
         job =
             launch({ e -> update { it.copy(loading = false, refreshing = false, error = e) } }) {
                 val household = app.household.get()
-                books =
-                    fetchAll { cursor ->
-                        val page = app.api.costs.costBooksList(cursor = cursor, limit = 200, includeArchived = true)
-                        page.items to page.nextCursor
-                    }
+                val reads = app.reads()
+                books = reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) }
                 val bookId = chooseBook(chosen, app.rememberedBook(), books)
                 chosen = bookId
                 val year = current.year.takeIf { it != 0 } ?: Dates.today(household.timezone).take(4).toInt()
@@ -273,22 +316,29 @@ class CostsListStore(
                     coroutineScope {
                         val list =
                             async {
-                                fetchAll { cursor ->
-                                    val page =
-                                        app.api.costs.costsList(cursor = cursor, limit = 200, bookId = bookFilter, year = year.toLong())
-                                    page.items to page.nextCursor
+                                reads.read(listKey(bookId, year), ENTRIES_SERIALIZER) {
+                                    fetchAll { cursor ->
+                                        val page =
+                                            app.api.costs.costsList(cursor = cursor, limit = 200, bookId = bookFilter, year = year.toLong())
+                                        page.items to page.nextCursor
+                                    }
                                 }
                             }
-                        val summary = async { app.api.costs.costsSummary(year = year.toLong(), bookId = bookFilter) }
+                        val summary =
+                            async {
+                                reads.read(summaryKey(bookId, year), CostsSummary.serializer()) {
+                                    app.api.costs.costsSummary(year = year.toLong(), bookId = bookFilter)
+                                }
+                            }
                         val balances =
                             async {
                                 try {
-                                    if (bookFilter ==
-                                        null
-                                    ) {
-                                        app.api.costs.costsBalances(all = true)
-                                    } else {
-                                        app.api.costs.costsBalances(bookId = bookFilter)
+                                    reads.read(balancesKey(bookId), CostBalances.serializer()) {
+                                        if (bookFilter == null) {
+                                            app.api.costs.costsBalances(all = true)
+                                        } else {
+                                            app.api.costs.costsBalances(bookId = bookFilter)
+                                        }
                                     }
                                 } catch (e: CancellationException) {
                                     throw e
@@ -319,6 +369,7 @@ class CostsListStore(
                         title = books.firstOrNull { b -> b.id == bookId }?.name ?: tr("costbook_all"),
                         categories = costCategoryOptions(),
                         payers = app.household.members.map { m -> CostOption(m.id, m.name) },
+                        offlineText = reads.hint(),
                     )
                 }
                 show()
@@ -329,10 +380,13 @@ class CostsListStore(
         job =
             launch({ e -> update { it.copy(loading = false, refreshing = false, error = e) } }) {
                 app.household.get()
+                val reads = app.reads()
                 val list =
-                    fetchAll { cursor ->
-                        val page = app.api.costs.costsList(cursor = cursor, limit = 200, reviewNeeded = true)
-                        page.items to page.nextCursor
+                    reads.read(REVIEW_KEY, ENTRIES_SERIALIZER) {
+                        fetchAll { cursor ->
+                            val page = app.api.costs.costsList(cursor = cursor, limit = 200, reviewNeeded = true)
+                            page.items to page.nextCursor
+                        }
                     }
                 entries = list
                 loadedOnce = true
@@ -346,6 +400,7 @@ class CostsListStore(
                         title = tr("dashboard_review_title"),
                         categories = costCategoryOptions(),
                         payers = app.household.members.map { m -> CostOption(m.id, m.name) },
+                        offlineText = reads.hint(),
                     )
                 }
                 show()

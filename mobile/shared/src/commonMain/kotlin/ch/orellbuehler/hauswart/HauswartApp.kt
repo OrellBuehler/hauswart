@@ -3,9 +3,13 @@ package ch.orellbuehler.hauswart
 import ch.orellbuehler.hauswart.api.ApiHttp
 import ch.orellbuehler.hauswart.api.generated.HauswartApi
 import ch.orellbuehler.hauswart.api.generated.Household
+import ch.orellbuehler.hauswart.api.generated.UsersDirectoryResponse
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.feature.garage.ModelCache
 import ch.orellbuehler.hauswart.i18n.I18n
+import ch.orellbuehler.hauswart.offline.OfflineCache
+import ch.orellbuehler.hauswart.offline.OfflineReads
+import ch.orellbuehler.hauswart.offline.Outbox
 import ch.orellbuehler.hauswart.platform.DeviceInfo
 import ch.orellbuehler.hauswart.platform.KeyValueStore
 import ch.orellbuehler.hauswart.session.Session
@@ -23,6 +27,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * The root object of the shared module: one per process. Stores take it as their only
@@ -35,6 +42,12 @@ class HauswartApp(
     client: HttpClient,
     /** The app's private cache folder for the cars' 3D models; null keeps none (every car screen downloads again, or fails). */
     modelDirectory: String? = null,
+    /**
+     * The app's private folder for what is kept for offline use ([Outbox], [OfflineCache]). It is no cache folder (the system may
+     * empty those, and the outbox holds entries nobody has sent yet) and no folder that is wiped when the app starts. Null keeps
+     * nothing: entries cannot be queued and screens do not fall back to old answers.
+     */
+    offlineDirectory: String? = null,
 ) {
     constructor(
         secure: KeyValueStore,
@@ -47,7 +60,8 @@ class HauswartApp(
         settings: KeyValueStore,
         device: DeviceInfo,
         modelDirectory: String,
-    ) : this(secure, settings, device, defaultClient(), modelDirectory)
+        offlineDirectory: String,
+    ) : this(secure, settings, device, defaultClient(), modelDirectory, offlineDirectory)
 
     val session: Session = Session(secure, settings)
     val http: ApiHttp =
@@ -62,6 +76,25 @@ class HauswartApp(
 
     /** The 3D models of the cars, kept on the device (see [ModelCache]). */
     val modelCache: ModelCache = ModelCache(modelDirectory)
+
+    /** The last answers of the server, so that the costs stay readable without a connection. */
+    internal val offline: OfflineCache = OfflineCache(offlineDirectory) { offlineOwner() }
+
+    /** New entries and receipts made without the server, sent when it can be reached again. */
+    val outbox: Outbox = Outbox(this, offlineDirectory)
+
+    /**
+     * Whose data the files for offline use hold: the server and the user, or null while nobody is signed in. Everything kept
+     * names its owner and is dropped when another one asks, so another account never sees or sends it.
+     */
+    internal fun offlineOwner(): String? {
+        val server = session.serverUrl ?: return null
+        val user = session.user ?: return null
+        return server.trimEnd('/') + "|" + user.id
+    }
+
+    /** The reads of one load of a screen: from the server, else from the last answer kept (see [OfflineReads]). */
+    internal fun reads(): OfflineReads = OfflineReads(this)
 
     /**
      * A scope that is never cancelled: work that must finish although the screen that started it is
@@ -112,7 +145,11 @@ class HauswartApp(
     internal fun signedOut() {
         session.signOut()
         household.clear()
-        background.launch { modelCache.clear() }
+        background.launch {
+            modelCache.clear()
+            outbox.clear()
+            offline.clear()
+        }
     }
 
     companion object {
@@ -146,7 +183,8 @@ data class HouseholdInfo(
 
 /**
  * What nearly every screen needs to know about the household: time zone, currency and the people.
- * Loaded once after sign-in and kept; [refresh] reloads it.
+ * Loaded once after sign-in and kept; [refresh] reloads it. When the server cannot be reached the last answer kept on the
+ * device stands in (see [OfflineReads]), and the next [get] after a while asks the server again.
  */
 class HouseholdContext internal constructor(
     private val app: HauswartApp,
@@ -154,6 +192,8 @@ class HouseholdContext internal constructor(
     private val mutex = Mutex()
     private val _info = MutableStateFlow<HouseholdInfo?>(null)
     val info: StateFlow<HouseholdInfo?> = _info.asStateFlow()
+    private var fromDevice = false
+    private var askedAt: TimeMark? = null
 
     val timezone: String get() = _info.value?.timezone ?: "UTC"
     val currency: String get() = _info.value?.currency ?: "CHF"
@@ -164,21 +204,27 @@ class HouseholdContext internal constructor(
 
     fun memberName(id: String?): String? = id?.let { wanted -> members.firstOrNull { it.id == wanted }?.name }
 
-    /** The loaded household, fetching it first when it is not there yet. */
+    /** The loaded household, fetching it first when it is not there yet (or only an old answer of the device is). */
     suspend fun get(): HouseholdInfo =
         mutex.withLock {
-            _info.value ?: load()
+            val known = _info.value
+            if (known != null && !(fromDevice && askAgain())) known else load()
         }
 
     suspend fun refresh(): HouseholdInfo = mutex.withLock { load() }
 
     internal fun clear() {
         _info.value = null
+        fromDevice = false
+        askedAt = null
     }
 
+    private fun askAgain(): Boolean = askedAt?.let { it.elapsedNow() > ASK_AGAIN_AFTER } ?: true
+
     private suspend fun load(): HouseholdInfo {
-        val household: Household = app.api.household.householdGet()
-        val directory = app.api.users.usersDirectory()
+        val reads = app.reads()
+        val household: Household = reads.read("household", Household.serializer()) { app.api.household.householdGet() }
+        val directory = reads.read("users.directory", UsersDirectoryResponse.serializer()) { app.api.users.usersDirectory() }
         val loaded =
             HouseholdInfo(
                 name = household.name,
@@ -186,7 +232,13 @@ class HouseholdContext internal constructor(
                 currency = household.currency,
                 members = directory.items.map { Member(it.id, it.displayName, it.ownershipBps) },
             )
+        fromDevice = reads.staleSince != null
+        askedAt = TimeSource.Monotonic.markNow()
         _info.value = loaded
         return loaded
+    }
+
+    private companion object {
+        val ASK_AGAIN_AFTER = 30.seconds
     }
 }

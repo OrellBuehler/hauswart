@@ -57,4 +57,40 @@ class HouseholdTest {
         assertNull(uiErrorOf(IllegalStateException("boom")).details)
         assertTrue(uiErrorOf(IllegalStateException("boom")).fields.isEmpty())
     }
+
+    @Test
+    fun theHouseholdOfTheLastVisitServesWithoutTheServer() =
+        runTest {
+            server.household("Example Home")
+            val online = server.app.household.get()
+            server.app.household.clear()
+
+            server.offline = true
+            val offline = server.app.household.get()
+            assertEquals(online, offline)
+            assertEquals(
+                "Anna",
+                server.app.household.members
+                    .single()
+                    .name,
+            )
+
+            // the device's answer does not stay for good: the next call asks the server again
+            server.offline = false
+            server.household("Renamed Home")
+            server.app.household.refresh()
+            assertEquals(
+                "Renamed Home",
+                server.app.household.info.value
+                    ?.name,
+            )
+        }
+
+    @Test
+    fun withNothingKeptTheFailureIsTheCallersToShow() =
+        runTest {
+            server.offline = true
+            assertFailsWith<ApiException> { server.app.household.get() }
+            assertNull(server.app.household.info.value)
+        }
 }

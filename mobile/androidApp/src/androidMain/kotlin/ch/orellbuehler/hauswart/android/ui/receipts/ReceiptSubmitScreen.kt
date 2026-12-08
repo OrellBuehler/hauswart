@@ -39,7 +39,9 @@ import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
+import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
@@ -91,7 +93,7 @@ fun ReceiptSubmitScreen(nav: NavController) {
         title = tr("receipts_submit"),
         onBack = { nav.popBackStack() },
         bottomBar = {
-            if (!state.loading && state.createdId == null) {
+            if (!state.loading && state.createdId == null && !state.queued) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                     PrimaryButton(
                         text = tr("quick_receipt_submit"),
@@ -106,6 +108,21 @@ fun ReceiptSubmitScreen(nav: NavController) {
         },
     ) { padding ->
         when {
+            state.queued ->
+                QueuedNotice(
+                    tr("m_outbox_queued_receipt"),
+                    onClose = { nav.popBackStack() },
+                    modifier = Modifier.padding(padding),
+                    extra = {
+                        PrimaryButton(
+                            text = tr("quick_receipt_another"),
+                            onClick = {
+                                note = ""
+                                store.reset()
+                            },
+                        )
+                    },
+                )
             state.createdId != null || state.undone ->
                 Column(
                     Modifier.padding(padding).padding(ScreenPadding),
@@ -138,6 +155,7 @@ fun ReceiptSubmitScreen(nav: NavController) {
                     Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(ScreenPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    OfflineNote(state.offlineText)
                     Text(
                         tr("quick_receipt_explainer"),
                         style = MaterialTheme.typography.bodySmall,

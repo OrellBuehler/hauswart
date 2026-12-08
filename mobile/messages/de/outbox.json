@@ -1,0 +1,22 @@
+{
+  "m_offline_hint": "Offline. Stand: {when}",
+  "m_outbox_title": "Noch nicht gesendet",
+  "m_outbox_banner": "{count, plural, one {1 Eintrag ist noch nicht gesendet.} other {{count} Einträge sind noch nicht gesendet.}}",
+  "m_outbox_pending": "Wartet auf den Versand",
+  "m_outbox_pending_unreachable": "Wartet auf eine Verbindung zum Server",
+  "m_outbox_sending": "Wird gesendet …",
+  "m_outbox_rejected": "Vom Server abgelehnt: {message}",
+  "m_outbox_entry_title": "Eintrag",
+  "m_outbox_receipt_title": "Beleg",
+  "m_outbox_send_now": "Jetzt senden",
+  "m_outbox_retry": "Erneut senden",
+  "m_outbox_actions": "Aktionen für diesen Eintrag",
+  "m_outbox_discard": "Verwerfen",
+  "m_outbox_discard_title": "Verwerfen?",
+  "m_outbox_discard_text": "Dieser Eintrag wurde noch nicht gesendet. Wenn du ihn verwirfst, geht er verloren.",
+  "m_outbox_queued_cost": "Der Eintrag ist auf diesem Gerät gespeichert. Er wird gesendet, sobald der Server wieder erreichbar ist.",
+  "m_outbox_queued_receipt": "Der Beleg ist auf diesem Gerät gespeichert. Er wird gesendet, sobald der Server wieder erreichbar ist.",
+  "m_outbox_gone": "Dieser Eintrag wurde inzwischen gesendet oder verworfen.",
+  "m_outbox_file_missing": "Das Foto fehlt auf diesem Gerät. Verwirf den Beleg und nimm ihn noch einmal auf.",
+  "m_outbox_unknown_kind": "Dieser Eintrag stammt aus einer neueren Version der App und kann hier nicht gesendet werden."
+}

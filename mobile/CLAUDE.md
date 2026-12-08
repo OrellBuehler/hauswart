@@ -32,6 +32,7 @@ shared/src/commonMain/kotlin/ch/orellbuehler/hauswart/
   core/                       Store (base of every screen's logic), UiError, Money, Dates, fetchAll
   i18n/                       I18n / tr(): the message files compiled into the module
   session/, platform/         who is signed in to which server; secure and plain storage per platform
+  offline/                    Outbox (entries and receipts made without the server), OfflineCache + OfflineReads (last answers), OfflineFiles
   HauswartApp.kt              the root object (api, session, household, changed()); one per process
   feature/<name>/             the stores of a feature, one package per feature
 androidApp/src/androidMain/kotlin/ch/orellbuehler/hauswart/android/
@@ -237,6 +238,66 @@ breaks the page, the fix is in the native code named here, not in the page.
 
 - No new dependency: the file access uses kotlinx-io, which Ktor already brings (not declared in the version catalog; it compiles as a
   transitive API of `ktor-client-core`).
+
+## Offline: the outbox and the read cache
+
+New cost entries (quick entry, the full form when creating) and receipts with their photo can be made without a connection.
+Code: `shared/.../offline/` (`Outbox`, `OfflineCache`, `OfflineReads`, `OfflineFiles`), `feature/costs/CostsOffline.kt` (the cache keys
+and the calls that fetch them whole), `feature/costs/PendingEntries.kt` (the rows above the list). Strings: `messages/{de,en}/outbox.json`.
+
+- **Scope.** Creating only. Changing or deleting an existing entry, payments, other domains and background sync while the app is
+  closed do not exist: those need the server and fail as before, and sending happens while the app runs.
+- **Unreachable vs rejected.** `ApiException.isUnreachable` is the one test: no response at all (`network`: no connection, timeout,
+  DNS, TLS) or a 502, 503 or 504 that carries no error envelope of the server (a proxy in front of it). Only then a create is put in the
+  outbox and the person is told. The sender also reads as "no answer" (the item stays pending, the run stops): a body that is no JSON
+  (`invalid_response`, a hotel login page), 429 and 401. Every other answer is the server's decision (400, 403, 404, 409, 500, ...): the
+  form shows it as before; an item that is already in the outbox is kept as `rejected` with the server's message, never dropped, and does
+  not hold up the items after it. A 401 also signs the person out, which wipes the outbox (tokens last 90 days and renew when used).
+- **Idempotency.** An item gets its `idempotencyKey` when the form starts the save (`CostEditStore`, `QuickEntryStore`, `ReceiptSubmitStore`
+  each keep one per draft) and keeps it for as long as it exists: a send that is repeated returns the first result (200) and the item is
+  removed. A key stays through a rejection and an edit; only the server's `idempotency_key_reused` makes the edited item take a new one.
+- **Sending.** `Outbox.sendNow()`: in the order the items were made, one at a time, in `app.background`, stopping at the first
+  no-answer. Triggers: app start and coming forward (Android `MainActivity.onStart`, iOS `RootView.syncNow`), the connection coming
+  back (Android `registerDefaultNetworkCallback` in `HauswartApplication`, iOS `NWPathMonitor` in `OutboxRunner`), a pull to refresh of the costs list,
+  "send now", and a timer while the app lives (30 s, doubling to 5 minutes; `Outbox.autoRetry` is off in tests because their clock is virtual).
+  A send that got through calls `app.changed("costs")`.
+- **Where it shows.** The costs list shows "Noch nicht gesendet" above the entries: one row per item with its state (waiting, on its way,
+  refused and why), a menu (change, send again, discard after a confirmation) and "Jetzt senden". An entry opens in the full form
+  (`CostEditStore(..., outboxId)`: it fills the form from the stored request and saving replaces the item and sends); a receipt cannot be
+  changed, only discarded (take the photo again). A form that queued shows a notice with a close button (`QueuedNotice`).
+- **On disk.** `<offlineDirectory>/outbox/outbox.json` (`version`, `owner`, `items`) and one `<item>.bin` per receipt photo; every write goes to
+  a `.part` file and is moved into place. An item holds `id`, `kind` (`cost`, `receipt`), `key`, `createdAt`, `status`, `request` (the body of
+  `POST /costs` as the generated client sends it, as raw JSON without the key) or `receipt` (file name, type, size, note, book, asset), `rejection`.
+  `OUTBOX_VERSION` is bumped only for a change old items cannot be read under; a file of another version or a damaged one is moved to
+  `outbox.unreadable.json` and never overwritten. The folder is `filesDir/offline` (Android: private, not backed up) and Application Support/`offline`
+  (iOS: left out of the backup). Neither is a folder that a cleanup wipes (`deleteLeftoverFiles` and `CacheFiles.removeLeftovers` only
+  touch `shared` and `captures`). Titles, payees and amounts are in these files in plain text, inside the app's private storage; they are never logged.
+- **Who it belongs to.** The `owner` of every file is the server address and the user id (`HauswartApp.offlineOwner`). `signedOut()` (sign-out and a refused token) wipes the
+  outbox and the cache; a file whose owner is not the person signed in is deleted unread, so another server or account never sends or sees it.
+- **The read cache.** `OfflineReads` (one per load of a screen): each answer of the server is kept as `<offlineDirectory>/cache/<key>.json` (`version`,
+  `owner`, `savedAt`, `data`); when the server is unreachable the last one is read instead, and once one read found no server the others of that load
+  go straight to the device (no timeout each). The screen shows "Offline. Stand: ..." (`offlineText`). Kept: the household and members, cost books, entries per
+  book and year, the summary, balances, settlements, tags, devices, the review list. It is read only after the screen was open once online.
+- **Changing the cost form.** The outbox stores the request, not the form: a new request field travels without a change, but add it to
+  `formOfPending` (request to form) as well as to `createRequest` (form to request), or editing a waiting item loses it. A field the
+  form does not edit but a request may carry goes in `Outbox.KEPT_FIELDS`. Anything that changes what the server counts as the same
+  entry (payers, exchange rate, outside participants) must stay in the request body, so that a repeat with the same key is the same entry.
+
+### To verify on a device (offline)
+
+Not testable without a phone; check before a release that ships offline entries.
+
+- Flight mode on, enter a quick entry, a full entry and a receipt: each says it is saved on the device; the costs list shows them as not sent yet.
+  Kill the app, start it still offline: they are still there. Switch the connection on: they go (also with the app in the foreground, without a
+  pull), and the server holds each exactly once.
+- Kill the app while "wird gesendet" shows, start it again online: still exactly one entry on the server.
+- A refused entry (its book was archived or deleted on the server meanwhile): it stays with the server's message, can be
+  changed and sent again or discarded, and does not hold up the next one.
+- A hotel or captive-portal network: items stay waiting, nothing is marked refused.
+- Sign out and sign in as someone else (or on another server): the list shows none of the old items. Switch the language: the rows follow.
+- Offline, open the costs list, balances and the entry form after they were open online once: they show the last data with the "Offline. Stand" line.
+- iOS only: the folder is excluded from the iCloud backup, `NWPathMonitor` reports a path after the connection returns, the sheet's notice
+  closes the sheet. Swift for this feature is compiled only by CI.
 
 ## Android
 

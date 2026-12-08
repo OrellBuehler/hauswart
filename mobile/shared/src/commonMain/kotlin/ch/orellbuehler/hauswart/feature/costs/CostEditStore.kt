@@ -1,11 +1,14 @@
 package ch.orellbuehler.hauswart.feature.costs
 
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.api.ApiException
+import ch.orellbuehler.hauswart.api.ApiHttp
 import ch.orellbuehler.hauswart.api.Patch
 import ch.orellbuehler.hauswart.api.generated.Asset
 import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.CostEntry
 import ch.orellbuehler.hauswart.api.generated.CostTag
+import ch.orellbuehler.hauswart.api.generated.CostTagsListResponse
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestShareAmountsItem
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestSharesItem
@@ -16,7 +19,6 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitInputs
 import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitView
 import ch.orellbuehler.hauswart.feature.costsplit.SPLIT_BY_AMOUNT
@@ -35,6 +37,7 @@ import ch.orellbuehler.hauswart.feature.costsplit.switchedTo
 import ch.orellbuehler.hauswart.feature.costsplit.withInput
 import ch.orellbuehler.hauswart.feature.costsplit.withRest
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.KIND_COST
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -107,23 +110,41 @@ data class CostEditState(
     val fieldErrors: Map<String, String> = emptyMap(),
     /** The id of the saved entry; the screen closes when it is set. */
     val savedId: String? = null,
+    /** The server could not be reached: the new entry is kept on the device and sent later. The screen says so and closes. */
+    val queued: Boolean = false,
+    /** "Offline. Stand: vor 2 Stunden" while the form was filled from what the device kept; null otherwise. */
+    val offlineText: String? = null,
     /** The bank transactions that fit the entry as typed, while a finance app is connected. */
     val matches: MatchesView = MatchesView(),
 ) {
     val splitError: String? get() = fieldErrors["shareAmounts"] ?: fieldErrors["shares"]
 }
 
-/** Books an entry in the full form ([id] null) or edits one. */
+/**
+ * Books an entry in the full form ([id] null) or edits one. With [outboxId] it changes an entry that was made without the
+ * server and has not been sent yet (see `Outbox`): saving puts the form in its place and sends it again.
+ */
 class CostEditStore(
     private val app: HauswartApp,
     private val id: String?,
     private val requestedBook: String?,
     private val requestedAsset: String?,
+    private val outboxId: String?,
 ) : Store<CostEditState>(CostEditState(isNew = id == null, loading = true)) {
+    constructor(
+        app: HauswartApp,
+        id: String?,
+        requestedBook: String?,
+        requestedAsset: String?,
+    ) : this(app, id, requestedBook, requestedAsset, null)
+
     private var books: List<CostBook> = emptyList()
     private var people: List<PersonOption> = emptyList()
     private var entry: CostEntry? = null
     private var amountsUnsupported = false
+
+    /** Names this draft: the same save sent again returns the entry the first one booked. */
+    private var key: String = newIdempotencyKey()
     private val bank = BankMatching(app)
     private var matchJob: Job? = null
     internal var matchDelayMs: Long = MATCH_DEBOUNCE_MS
@@ -307,18 +328,41 @@ class CostEditStore(
         launch({ e -> failed(e, tie.isNotEmpty(), byAmount(form), form) }) {
             val saved = entry
             val savedId =
-                if (id == null || saved == null) {
-                    app.api.costs
-                        .costsCreate(createRequest(form, tie))
-                        .id
-                } else {
-                    val request = updateRequest(form, saved, tie)
-                    if (request == null) {
-                        saved.id
-                    } else {
-                        app.api.costs
-                            .costsUpdate(saved.id, request)
-                            .id
+                when {
+                    outboxId != null -> {
+                        if (!app.outbox.replaceCost(outboxId, createRequest(form, ""))) {
+                            update { it.copy(saving = false, error = UiError(tr("m_outbox_gone"), "not_found")) }
+                            return@launch
+                        }
+                        app.outbox.sendNow()
+                        outboxId
+                    }
+                    id == null || saved == null -> {
+                        val request = createRequest(form, tie)
+                        val created =
+                            try {
+                                app.api.costs.costsCreate(request)
+                            } catch (e: ApiException) {
+                                // No answer: the entry may or may not have arrived. It waits on the device with the same key, so that sending it again books it once.
+                                if (e.isUnreachable && app.outbox.addCost(request, key) != null) {
+                                    key = newIdempotencyKey()
+                                    update { it.copy(saving = false, queued = true) }
+                                    return@launch
+                                }
+                                throw e
+                            }
+                        key = newIdempotencyKey()
+                        created.id
+                    }
+                    else -> {
+                        val request = updateRequest(form, saved, tie)
+                        if (request == null) {
+                            saved.id
+                        } else {
+                            app.api.costs
+                                .costsUpdate(saved.id, request)
+                                .id
+                        }
                     }
                 }
             app.changed("costs")
@@ -335,6 +379,11 @@ class CostEditStore(
         if (sentAmounts && refusedAsUnknown(e, "shareAmounts")) {
             amountsUnsupported = true
             update { it.copy(saving = false, error = UiError(tr("form_check_fields"), e.code), fieldErrors = e.fields) }
+            return
+        }
+        if (e.code == "conflict" && e.detailCode == "idempotency_key_reused") {
+            key = newIdempotencyKey()
+            update { it.copy(saving = false, error = UiError(tr("quick_error_key_used"), e.code)) }
             return
         }
         val refused = tieFailure(e, sentTie)
@@ -423,6 +472,7 @@ class CostEditStore(
             deductible = if (taxClassApplies(form)) form.deductible else "unknown",
             tagIds = form.tagIds.takeIf { it.isNotEmpty() },
             financeSuggestionId = tie.ifEmpty { null },
+            idempotencyKey = key,
         )
     }
 
@@ -542,25 +592,15 @@ class CostEditStore(
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
             val household = app.household.get()
+            val reads = app.reads()
+            val pending = outboxId?.let { pendingRequest(it) }
             val loaded =
                 coroutineScope {
-                    val bookList =
-                        async {
-                            fetchAll { cursor ->
-                                val page = app.api.costs.costBooksList(cursor = cursor, limit = 200, includeArchived = true)
-                                page.items to page.nextCursor
-                            }
-                        }
-                    val tagList = async { app.api.costs.costTagsList() }
-                    val assetList =
-                        async {
-                            fetchAll { cursor ->
-                                val page = app.api.assets.assetsList(cursor = cursor, limit = 200)
-                                page.items to page.nextCursor
-                            }
-                        }
+                    val bookList = async { reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) } }
+                    val tagList = async { reads.read(TAGS_KEY, CostTagsListResponse.serializer()) { app.api.costs.costTagsList() } }
+                    val assetList = async { reads.read(ASSETS_KEY, ASSETS_SERIALIZER) { fetchAllAssets(app) } }
                     val existing = id?.let { wanted -> async { app.api.costs.costsGet(wanted) } }
-                    val connected = async { bank.connected() }
+                    val connected = async { if (pending == null) bank.connected() else false }
                     Loaded(bookList.await(), tagList.await().items, assetList.await(), existing?.await(), connected.await())
                 }
             books = loaded.books
@@ -571,13 +611,13 @@ class CostEditStore(
             val userIds = people.map { it.id }
             val saved = loaded.entry
             val form =
-                if (saved == null) {
-                    newForm(household.currency, Dates.today(household.timezone), userIds)
-                } else {
-                    formOf(saved, userIds)
+                when {
+                    pending != null -> formOfPending(pending, household.currency, Dates.today(household.timezone), userIds)
+                    saved == null -> newForm(household.currency, Dates.today(household.timezone), userIds)
+                    else -> formOf(saved, userIds)
                 }
             val currentBook = saved?.bookId
-            val choices = books.filter { it.archivedAt == null || it.id == currentBook }
+            val choices = books.filter { it.archivedAt == null || it.id == currentBook || it.id == form.bookId }
             update {
                 it.copy(
                     loading = false,
@@ -591,9 +631,69 @@ class CostEditStore(
                     deductibles = COST_DEDUCTIBLES.map { d -> CostOption(d, costDeductibleLabel(d)) },
                     fuelOwned = saved?.fuelLogId != null,
                     fuelNote = if (saved?.fuelLogId != null) tr("cost_fuel_owned_note") else null,
+                    offlineText = if (id == null) reads.hint() else null,
                 )
             }
         }
+    }
+
+    /** The request of the entry that waits in the outbox; fails like a missing entry when it is gone (sent or discarded meanwhile). */
+    private suspend fun pendingRequest(outboxId: String): CostsCreateRequest {
+        app.outbox.ensureLoaded()
+        val body =
+            app.outbox
+                .itemOf(outboxId)
+                ?.takeIf { it.kind == KIND_COST }
+                ?.request
+        if (body == null) throw ApiException(404, "not_found", "The entry is not waiting any more")
+        return ApiHttp.JSON.decodeFromJsonElement(CostsCreateRequest.serializer(), body)
+    }
+
+    /** The form for an entry made without the server: what the request says, the book's way of splitting where it says nothing. */
+    private fun formOfPending(
+        request: CostsCreateRequest,
+        currency: String,
+        today: String,
+        userIds: List<String>,
+    ): CostForm {
+        val book = books.firstOrNull { it.id == request.bookId } ?: defaultBook(books)
+        val money = request.currency ?: currency
+        val splitMode = request.splitMode ?: (book?.defaultSplitMode ?: "ownership")
+        val byAmount = request.shareAmounts != null
+        val counts = request.countsAsExpense
+        return newForm(currency, today, userIds).copy(
+            bookId = book?.id ?: "",
+            title = request.title,
+            amount = amountInput(request.amountMinor, money),
+            refund = request.amountMinor < 0,
+            currency = money,
+            date = request.date ?: today,
+            category = request.category,
+            assetId = request.assetId.orEmpty(),
+            payee = request.payee.orEmpty(),
+            notes = request.notes.orEmpty(),
+            paidByUserId = request.paidByUserId.orEmpty(),
+            splitMode = splitMode,
+            splitTouched = request.splitMode != null,
+            participants = request.participantIds ?: userIds,
+            shares =
+                request.shares?.let { items -> shareInputsOf(items.map { ShareBps(it.userId, it.shareBps) }, userIds) }
+                    ?: equalShareInputs(userIds),
+            customSplitBy = if (byAmount) SPLIT_BY_AMOUNT else SPLIT_BY_PERCENT,
+            shareAmounts =
+                request.shareAmounts?.let { items -> amountInputsOf(items.map { ShareAmount(it.userId, it.amountMinor) }, userIds, money) }
+                    ?: emptyMap(),
+            sharesTypedIn =
+                when {
+                    splitMode != "custom" -> ""
+                    byAmount -> SPLIT_BY_AMOUNT
+                    else -> SPLIT_BY_PERCENT
+                },
+            countsAsExpense = counts ?: countsAsExpenseByDefault(request.category),
+            countsTouched = counts != null && counts != countsAsExpenseByDefault(request.category),
+            deductible = request.deductible ?: "unknown",
+            tagIds = request.tagIds.orEmpty(),
+        )
     }
 
     private class Loaded(

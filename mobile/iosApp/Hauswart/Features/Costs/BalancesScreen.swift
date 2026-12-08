@@ -69,6 +69,11 @@ struct BalancesScreen: View {
 
     private func list(_ state: BalancesState) -> some View {
         List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             if state.actionError != nil {
                 Section {
                     ErrorBanner(error: state.actionError)

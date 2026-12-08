@@ -35,7 +35,7 @@ struct ReceiptSubmitScreen: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(tr("common_cancel")) { dismiss() }
                     }
-                    if state.createdId == nil, !state.undone {
+                    if state.createdId == nil, !state.undone, !state.queued {
                         ToolbarItem(placement: .confirmationAction) {
                             Button(state.saving ? tr("quick_receipt_sending") : tr("quick_receipt_submit")) {
                                 model.store.submit(form: fields.kotlin)
@@ -94,7 +94,17 @@ struct ReceiptSubmitScreen: View {
 
     @ViewBuilder
     private func content(_ state: ReceiptSubmitState) -> some View {
-        if let error = state.loadError {
+        if state.queued {
+            QueuedNotice(
+                text: tr("m_outbox_queued_receipt"),
+                anotherLabel: tr("quick_receipt_another"),
+                onAnother: {
+                    fields.note = ""
+                    model.store.reset()
+                },
+                onClose: { dismiss() }
+            )
+        } else if let error = state.loadError {
             ErrorView(error: error) { model.store.retry() }
         } else if state.loading {
             LoadingView()
@@ -131,6 +141,11 @@ struct ReceiptSubmitScreen: View {
     private func form(_ state: ReceiptSubmitState) -> some View {
         let errors = state.fieldErrors
         return Form {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             Section {
                 Text(tr("quick_receipt_explainer"))
                     .font(.footnote)

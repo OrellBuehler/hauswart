@@ -21,6 +21,14 @@ class ApiException(
 ) : Exception(message, cause) {
     val isNetwork: Boolean get() = code == NETWORK
 
+    /**
+     * Hauswart gave no answer: the request got no response (no connection, a timeout, DNS, TLS), or a proxy in front of the
+     * server did (502, 503 or 504 without the server's error envelope, which always names a code of its own). Nothing was decided
+     * either way, so a request that carries an idempotency key may be sent again. Any other answer, a 4xx or a 5xx of the
+     * server itself, is a decision and not covered by this.
+     */
+    val isUnreachable: Boolean get() = code == NETWORK || (code == "internal" && status in GATEWAY_FAILURES)
+
     /** Per-field messages of a 400 (`details.body.fieldErrors`, first message each); empty otherwise. */
     val fieldErrors: Map<String, String>
         get() {
@@ -50,5 +58,7 @@ class ApiException(
 
         /** A download with a limit ([ApiHttp.binary]) was larger than the limit. */
         const val TOO_LARGE = "too_large"
+
+        private val GATEWAY_FAILURES = 502..504
     }
 }

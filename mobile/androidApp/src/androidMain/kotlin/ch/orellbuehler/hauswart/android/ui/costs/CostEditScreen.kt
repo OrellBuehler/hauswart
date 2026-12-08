@@ -29,6 +29,8 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MoneyField
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
@@ -39,15 +41,20 @@ import ch.orellbuehler.hauswart.feature.costs.CostOption
 import ch.orellbuehler.hauswart.feature.costs.bookOfArg
 import ch.orellbuehler.hauswart.i18n.tr
 
-/** Books an entry ([id] null) or edits one. [bookArg] is a book id or `all`; [assetId] ties a new entry to a device. */
+/**
+ * Books an entry ([id] null) or edits one. [bookArg] is a book id or `all`; [assetId] ties a new entry to a device. With
+ * [outboxId] it changes an entry that was made without the server and has not been sent yet.
+ */
 @Composable
 fun CostEditScreen(
     nav: NavController,
     id: String?,
     bookArg: String?,
     assetId: String?,
+    outboxId: String? = null,
 ) {
-    val store = rememberStore(key = id ?: "new") { CostEditStore(it, id, bookOfArg(bookArg)?.ifEmpty { null }, assetId) }
+    val store =
+        rememberStore(key = outboxId ?: id ?: "new") { CostEditStore(it, id, bookOfArg(bookArg)?.ifEmpty { null }, assetId, outboxId) }
     val state = store.collect()
     val initial = state.initial
     val loadError = state.loadError
@@ -57,12 +64,13 @@ fun CostEditScreen(
     LaunchedEffect(form?.amount, form?.refund, form?.currency, form?.date) { form?.let(store::matchesFor) }
 
     AppScaffold(
-        title = tr(if (state.isNew) "cost_new" else "cost_edit_title"),
+        title = tr(if (state.isNew && outboxId == null) "cost_new" else "cost_edit_title"),
         onBack = { nav.popBackStack() },
-        bottomBar = { if (form != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
+        bottomBar = { if (form != null && !state.queued) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
     ) { padding ->
         val current = form
         when {
+            state.queued -> QueuedNotice(tr("m_outbox_queued_cost"), onClose = { nav.popBackStack() }, modifier = Modifier.padding(padding))
             current != null -> {
                 val view = store.view(current)
                 val errors = state.fieldErrors
@@ -70,6 +78,7 @@ fun CostEditScreen(
                     Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(ScreenPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    state.offlineText?.let { OfflineNote(it) }
                     FormSection(tr("cost_form_basics")) {
                         if (state.books.size > 1) {
                             ChoiceField(

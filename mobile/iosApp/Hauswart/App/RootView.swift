@@ -18,6 +18,7 @@ struct RootView: View {
         .onAppear {
             ReminderRunner.start()
             PhoneContactRunner.start()
+            OutboxRunner.start()
             if model.state.signedIn { syncNow() }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -31,6 +32,7 @@ struct RootView: View {
     private func syncNow() {
         ReminderRunner.syncNow()
         PhoneContactRunner.syncNow()
+        OutboxRunner.syncNow()
     }
 }
 

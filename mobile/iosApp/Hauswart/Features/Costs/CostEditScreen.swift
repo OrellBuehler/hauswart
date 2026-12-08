@@ -82,15 +82,17 @@ struct CostFields {
 }
 
 /// Books an entry (`id` nil) or edits one. Presented as a sheet. `bookArg` is a book id or `all`; `assetId` ties a new
-/// entry to a device.
+/// entry to a device. With `outboxId` it changes an entry that was made without the server and is not sent yet.
 struct CostEditScreen: View {
+    private let editsPending: Bool
     @StateObject private var model: Observed<CostEditStore, CostEditState>
     @Environment(\.dismiss) private var dismiss
 
     @State private var loaded = false
     @State private var fields = CostFields()
 
-    init(id: String?, bookArg: String?, assetId: String?) {
+    init(id: String?, bookArg: String?, assetId: String?, outboxId: String? = nil) {
+        editsPending = outboxId != nil
         var requested: String?
         if let bookArg {
             let book = CostsSupportKt.bookOfArg(arg: bookArg)
@@ -101,7 +103,8 @@ struct CostEditScreen: View {
                 app: AppEnv.app,
                 id: id,
                 requestedBook: requested,
-                requestedAsset: assetId
+                requestedAsset: assetId,
+                outboxId: outboxId
             ))
         )
     }
@@ -110,7 +113,7 @@ struct CostEditScreen: View {
         let state = model.state
         NavigationStack {
             content(state)
-                .navigationTitle(state.isNew ? tr("cost_new") : tr("cost_edit_title"))
+                .navigationTitle(state.isNew && !editsPending ? tr("cost_new") : tr("cost_edit_title"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -120,7 +123,7 @@ struct CostEditScreen: View {
                         Button(state.saving ? tr("common_saving") : tr("common_save")) {
                             model.store.save(form: fields.kotlin)
                         }
-                        .disabled(state.saving || !loaded)
+                        .disabled(state.saving || !loaded || state.queued)
                     }
                 }
         }
@@ -138,7 +141,9 @@ struct CostEditScreen: View {
 
     @ViewBuilder
     private func content(_ state: CostEditState) -> some View {
-        if let error = state.loadError {
+        if state.queued {
+            QueuedNotice(text: tr("m_outbox_queued_cost"), onClose: { dismiss() })
+        } else if let error = state.loadError {
             ErrorView(error: error) { model.store.retry() }
         } else if !loaded {
             LoadingView()
@@ -151,6 +156,11 @@ struct CostEditScreen: View {
         let view = model.store.view(form: fields.kotlin)
         let errors = state.fieldErrors
         return Form {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             if state.error != nil {
                 Section {
                     ErrorBanner(error: state.error)
