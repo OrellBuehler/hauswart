@@ -46,6 +46,8 @@ const columnChoice = columnIndex.nullable().optional();
  */
 export const costImportColumnsInputSchema = z.strictObject({
   date: columnChoice,
+  /** When the row was made (Splid's "Created On"): the date of a row whose date column is empty. */
+  createdOn: columnChoice,
   title: columnChoice,
   amount: columnChoice,
   currency: columnChoice,

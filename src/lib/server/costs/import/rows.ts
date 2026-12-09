@@ -197,6 +197,13 @@ const NOT_FOR_PAYMENTS = new Set<CostImportField | null>([
 const clip = (text: string | null) =>
   text === null ? null : text.length > 100 ? `${text.slice(0, 100)}…` : text;
 
+/** A dash alone stands for "nothing" (Splid writes one for no date and no category). */
+const isPlaceholder = (text: string) => {
+  if (text.length > 8) return false;
+  const t = text.trim();
+  return t === "-" || t === "–" || t === "—";
+};
+
 const issue = (
   field: CostImportField | null,
   code: CostImportRowCode,
@@ -374,7 +381,8 @@ export function interpretRow(
   const mapped: RowPlan["mapped"] = { category: null, book: null, people: [] };
   const cellOf = (field: ColumnField): Cell => {
     const c = ctx.columns[field];
-    return c === null ? null : (cells[c] ?? null);
+    const cell = c === null ? null : (cells[c] ?? null);
+    return typeof cell === "string" && isPlaceholder(cell) ? null : cell;
   };
   const textOf = (field: ColumnField) =>
     textOfCell(cellOf(field), ctx.date1904);
@@ -478,7 +486,18 @@ export function interpretRow(
 
   // Date.
   let date: string | null = null;
-  const dateCell = cellOf("date");
+  let dateCell = cellOf("date");
+  if (dateCell === null && cellOf("createdOn") !== null) {
+    dateCell = cellOf("createdOn");
+    warnings.push(
+      issue(
+        "date",
+        "date_from_created",
+        "No date: the day the row was created is taken",
+        textOfCell(dateCell, ctx.date1904),
+      ),
+    );
+  }
   const read = dateOfCell(dateCell, {
     date1904: ctx.date1904,
     order: ctx.dateOrder,

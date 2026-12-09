@@ -20349,6 +20349,18 @@
                                 }
                               ]
                             },
+                            "createdOn": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "title": {
                               "anyOf": [
                                 {
@@ -20556,6 +20568,7 @@
                           },
                           "required": [
                             "date",
+                            "createdOn",
                             "title",
                             "amount",
                             "currency",
@@ -21146,6 +21159,7 @@
                                       "type": "string",
                                       "enum": [
                                         "date",
+                                        "createdOn",
                                         "title",
                                         "amount",
                                         "currency",
@@ -21200,6 +21214,7 @@
                                     "imported_partially",
                                     "imported_differently",
                                     "title_from_payee",
+                                    "date_from_created",
                                     "title_truncated",
                                     "payee_truncated",
                                     "notes_truncated",
@@ -21248,6 +21263,7 @@
                                       "type": "string",
                                       "enum": [
                                         "date",
+                                        "createdOn",
                                         "title",
                                         "amount",
                                         "currency",
@@ -21302,6 +21318,7 @@
                                     "imported_partially",
                                     "imported_differently",
                                     "title_from_payee",
+                                    "date_from_created",
                                     "title_truncated",
                                     "payee_truncated",
                                     "notes_truncated",
@@ -21704,6 +21721,7 @@
                                       "type": "string",
                                       "enum": [
                                         "date",
+                                        "createdOn",
                                         "title",
                                         "amount",
                                         "currency",
@@ -21758,6 +21776,7 @@
                                     "imported_partially",
                                     "imported_differently",
                                     "title_from_payee",
+                                    "date_from_created",
                                     "title_truncated",
                                     "payee_truncated",
                                     "notes_truncated",
@@ -21806,6 +21825,7 @@
                                       "type": "string",
                                       "enum": [
                                         "date",
+                                        "createdOn",
                                         "title",
                                         "amount",
                                         "currency",
@@ -21860,6 +21880,7 @@
                                     "imported_partially",
                                     "imported_differently",
                                     "title_from_payee",
+                                    "date_from_created",
                                     "title_truncated",
                                     "payee_truncated",
                                     "notes_truncated",
@@ -22500,6 +22521,18 @@
                               "type": "object",
                               "properties": {
                                 "date": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "maximum": 63
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "createdOn": {
                                   "anyOf": [
                                     {
                                       "type": "integer",
