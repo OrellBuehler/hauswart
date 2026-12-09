@@ -216,7 +216,9 @@ describe("cost tags API", () => {
     const text = csv.body as string;
     expect(text).toContain("Mit");
     expect(text).not.toContain("Ohne");
-    expect(text.split("\r\n")[0]).toMatch(/;book;tags$/);
+    expect(text.split("\r\n")[0]).toMatch(
+      /;book;tags;exchange_rate;amount_household;payers$/,
+    );
     expect(
       (await call("GET", "/api/v1/costs/export.csv?year=2026&tagId=nope")).res
         .status,

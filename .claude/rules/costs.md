@@ -13,7 +13,9 @@ paths:
 # Costs and finance providers
 
 Importing entries from a spreadsheet (`POST /costs/import`, `costs/import/`) has its own file: see "Importing cost entries from a spreadsheet"
-(`costs-import.md`).
+(`costs-import.md`). Several payers on an entry, amounts in other currencies with a frozen conversion and people outside the household
+(group books) are in "Several payers, other currencies and people outside the household" (`costs-people-currency.md`); where a rule below
+says "members", "household currency only" or "the user who paid", that file says what changed.
 
 - **Cost entries** (`cost_entries`, domain data shared by the household): `bookId` (see "Cost books"), `date`, `title`,
   `amountMinor` (positive = expense, negative = refund, never 0) + `currency`, `category`
@@ -128,8 +130,9 @@ Importing entries from a spreadsheet (`POST /costs/import`, `costs/import/`) has
   the entries that move or would (null when none does), so a client can say "23 Einträge aus 2024–2026, 5 verlieren ihre
   Steuerklasse" before a move of a whole device is confirmed. Entries a fuel log entry booked may move too (their lock
   covers amount, currency, date and device only).
-- **Currency**: entries may be in any currency, but every total, the settlement and the dashboard
-  count the household currency only; `otherCurrencyCount` says how many entries were left out (the CSV
+- **Currency**: entries may be in any currency. Every total, the settlement, the balances and the dashboard count the household
+  currency: an entry or payment in another one counts by the conversion frozen with it (`exchangeRate`, `convertedAmountMinor`, see
+  "Several payers, other currencies and people outside the household"), else it is left out and `otherCurrencyCount` counts it (the CSV
   has them all).
 - **Summary** (`GET /costs/summary?year=&assetId=&bookId=`): `expenseTotalMinor` and the per category / month (always 12) /
   asset (top 10) / tax class breakdowns count entries with `countsAsExpense`; `equityTotalMinor` is the rest. With an
@@ -158,15 +161,18 @@ suggestedPaymentCount}`, the caller's own place across all books with recorded p
   `/settlements`, `GET /costs/balances`): a settlement is a payment between two members ("Ben paid Anna 50"):
   `fromUserId` differs from `toUserId` (both members, else 400 on the field), `amountMinor` is positive (also a CHECK),
   `currency` defaults to the household's, then `date`, `note`, and `bookId` (null = across all books; the book may be
-  archived, paying back a closed trip is the normal order). It is **not a cost**: no expense total counts it, it only
+  archived, paying back a closed trip is the normal order). A side may also be a person outside the household of a group book
+  (`fromParticipantId`, `toParticipantId`, with the group book in `bookId`), and a payment in another currency may carry a frozen
+  conversion (`exchangeRate` / `convertedAmountMinor`): see `costs-people-currency.md`. It is **not a cost**: no expense total counts it, it only
   moves the balances. Users cannot be deleted, so its user foreign keys are `RESTRICT`. `POST /settlements` takes an
   optional `idempotencyKey` (8 to 128 characters, migration `0027`, unique per person who records whatever credential
   they use): a retry returns the first payment with 200 instead of 201, the same key for different people, amount, currency
   or book is a 409 (date and note do not count), and the key is free again once the payment is deleted
   (`recordSettlement`). `GET /costs/balances` is all
   time: per member `paidMinor - shareMinor + sentMinor - receivedMinor` (`sentMinor` = payments handed over, a positive
-  balance = the others owe this person, zero-sum per currency), household currency only (`otherCurrencyCount` = entries
-  and payments left out, `unassignedPayerCount` as in the summary) and `suggestedPayments` from the same greedy `settle`
+  balance = the others owe this person, zero-sum per currency), household currency only (an entry or payment in another currency
+  counts by its frozen conversion; `otherCurrencyCount` = those without one, `unassignedPayerCount` as in the summary; a group book's
+  entries and payments are not part of the household's balances but have their own, see `costs-people-currency.md`) and `suggestedPayments` from the same greedy `settle`
   as the year summary. With `bookId`: that book's entries and its own payments (payments across all books cannot be
   attributed and stay out; `crossBookSettlements: {count, totalMinor}` says how many of them there are, household
   currency, null for the view of all books); with `all=true` or no parameter: every book, archived ones and payments
@@ -174,8 +180,8 @@ suggestedPaymentCount}`, the caller's own place across all books with recorded p
   (`bookEntry`, `bookSettlement`, `personBalances`) is the one place paid/share are added up, for the summary and the
   balances alike.
 - **CSV** (`GET /costs/export.csv?year=&bookId=&tagId=`, binary `text/csv`): UTF-8 with BOM, `;` separated, CRLF,
-  fixed English column names (`costs/csv.ts` `CSV_COLUMNS`; columns are only ever added at the end, `tags` is the
-  last, after `book`; the file of one book is named `hauswart-costs-<year>-<book slug>.csv`), amounts as plain decimals with a point, no
+  fixed English column names (`costs/csv.ts` `CSV_COLUMNS`; columns are only ever added at the end: `tags` follows `book`, then
+  `exchange_rate`, `amount_household` and `payers`; the file of one book is named `hauswart-costs-<year>-<book slug>.csv`), amounts as plain decimals with a point, no
   thousands separator and the currency's own precision (`-12.50`, `1500` for JPY) so they parse the same
   everywhere; text cells that start with `= + - @` tab or CR get an apostrophe (formula injection).
 - **Recent categories** (`GET /costs/recent-categories?bookId=`, scope `read`; `costs/recent-categories.ts`): how often each category was used by the newest

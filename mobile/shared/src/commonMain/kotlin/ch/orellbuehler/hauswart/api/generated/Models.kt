@@ -1583,11 +1583,17 @@ data class CostEntry(
     val notes: String?,
     val paidByUserId: String?,
     val paidByName: String?,
+    val paidByParticipantId: String? = null,
+    val payers: List<CostPayer>? = null,
     /** ownership | equal | custom | none */
     val splitMode: String,
     /** percent | amount */
     val customSplitBy: String? = null,
     val shares: List<CostShare>,
+    val bearers: List<CostBearer>? = null,
+    val exchangeRate: String? = null,
+    val convertedAmountMinor: Long? = null,
+    val convertedCurrency: String? = null,
     val tags: List<CostTagRef>,
     val countsAsExpense: Boolean,
     /** unknown | maintenance | investment | no */
@@ -1620,11 +1626,32 @@ data class CostEntry(
 }
 
 @Serializable
+data class CostPayer(
+    val userId: String?,
+    val participantId: String?,
+    val name: String?,
+    val outside: Boolean,
+    val amountMinor: Long,
+    val convertedAmountMinor: Long?,
+)
+
+@Serializable
 data class CostShare(
     val userId: String,
     val userName: String?,
     val shareBps: Long,
     val amountMinor: Long,
+)
+
+@Serializable
+data class CostBearer(
+    val userId: String?,
+    val participantId: String?,
+    val name: String?,
+    val outside: Boolean,
+    val shareBps: Long,
+    val amountMinor: Long,
+    val convertedAmountMinor: Long?,
 )
 
 @Serializable
@@ -1688,8 +1715,51 @@ data class CostsSummary(
     val byDeductible: List<CostsSummaryByDeductibleItem>,
     val people: List<CostsSummaryPeopleItem>,
     val settlement: List<DashboardBalancesSuggestedPaymentsItem>,
+    val group: Boolean? = null,
+    val parties: List<PartyBalance>? = null,
+    val suggestedTransfers: List<SuggestedTransfer>? = null,
     val unassignedPayerCount: Long,
     val reviewNeededCount: Long,
+)
+
+@Serializable
+data class PartyBalance(
+    val userId: String?,
+    val participantId: String?,
+    val name: String?,
+    val outside: Boolean,
+    val paidMinor: Long,
+    val shareMinor: Long,
+    val sentMinor: Long,
+    val receivedMinor: Long,
+    val balanceMinor: Long,
+)
+
+@Serializable
+data class SuggestedTransfer(
+    val fromUserId: String?,
+    val fromParticipantId: String?,
+    val fromName: String?,
+    val fromOutside: Boolean,
+    val toUserId: String?,
+    val toParticipantId: String?,
+    val toName: String?,
+    val toOutside: Boolean,
+    val amountMinor: Long,
+)
+
+@Serializable
+data class ExchangeRatesItemsItem(
+    val currency: String,
+    val rate: String,
+    /** date */
+    val date: String,
+)
+
+@Serializable
+data class ExchangeRates(
+    val baseCurrency: String,
+    val items: List<ExchangeRatesItemsItem>,
 )
 
 @Serializable
@@ -1757,6 +1827,9 @@ data class CostBalances(
     val unassignedPayerCount: Long,
     val people: List<CostBalancesPeopleItem>,
     val crossBookSettlements: CostBalancesCrossBookSettlements?,
+    val group: Boolean? = null,
+    val parties: List<PartyBalance>? = null,
+    val suggestedTransfers: List<SuggestedTransfer>? = null,
     val suggestedPayments: List<DashboardBalancesSuggestedPaymentsItem>,
 )
 
@@ -1773,6 +1846,8 @@ data class CostBook(
     val archivedAt: String?,
     val sortOrder: Long,
     val isDefault: Boolean,
+    val group: Boolean? = null,
+    val participants: List<CostBookParticipant>? = null,
     val entryCount: Long,
     val settlementCount: Long,
     /** date-time */
@@ -1784,6 +1859,16 @@ data class CostBook(
         val DEFAULT_SPLIT_MODE_VALUES: List<String> = listOf("ownership", "equal", "none")
     }
 }
+
+@Serializable
+data class CostBookParticipant(
+    val id: String,
+    val userId: String?,
+    val participantId: String?,
+    val name: String?,
+    val outside: Boolean,
+    val archived: Boolean,
+)
 
 @Serializable
 data class CostTag(
@@ -1928,10 +2013,17 @@ data class Settlement(
     val bookName: String?,
     val fromUserId: String,
     val fromName: String?,
+    val fromParticipantId: String? = null,
+    val fromOutside: Boolean? = null,
     val toUserId: String,
     val toName: String?,
+    val toParticipantId: String? = null,
+    val toOutside: Boolean? = null,
     val amountMinor: Long,
     val currency: String,
+    val exchangeRate: String? = null,
+    val convertedAmountMinor: Long? = null,
+    val convertedCurrency: String? = null,
     /** date */
     val date: String,
     val note: String?,

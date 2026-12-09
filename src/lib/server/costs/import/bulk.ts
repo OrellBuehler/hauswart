@@ -28,6 +28,7 @@ import { getHousehold } from "#lib/server/household/household.ts";
 import { invalidField, type ServiceContext } from "#lib/server/service.ts";
 import { clockAt } from "#lib/server/tasks/evaluator.ts";
 import { defaultCostBook } from "../books";
+import { groupBookIds } from "../people";
 import {
   listPeople,
   sharesFor,
@@ -64,6 +65,17 @@ function existing(
   return out;
 }
 
+/** A request names a household member by `userId`; the import books nobody outside the household. */
+function memberOf(
+  person: { userId?: string | undefined; participantId?: string | undefined },
+  field: string,
+): string {
+  if (person.userId === undefined || person.participantId !== undefined) {
+    throw invalidField(field, "A person is not a member of the household");
+  }
+  return person.userId;
+}
+
 /** A person's split as `resolveSplit` in `costs.ts` freezes it, against the people read once. */
 function sharesOf(
   input: CreateCostRequest,
@@ -96,7 +108,7 @@ function sharesOf(
     }
     if (input.shareAmounts) {
       once(
-        input.shareAmounts.map((a) => a.userId),
+        input.shareAmounts.map((a) => memberOf(a, "shareAmounts")),
         "shareAmounts",
       );
       const sum = input.shareAmounts.reduce((acc, a) => acc + a.amountMinor, 0);
@@ -111,11 +123,16 @@ function sharesOf(
           "The share amounts must add up to the amount",
         );
       }
-      return sharesFromAmounts(input.shareAmounts);
+      return sharesFromAmounts(
+        input.shareAmounts.map((a) => ({
+          userId: memberOf(a, "shareAmounts"),
+          amountMinor: a.amountMinor,
+        })),
+      );
     }
     if (input.shares) {
       once(
-        input.shares.map((s) => s.userId),
+        input.shares.map((s) => memberOf(s, "shares")),
         "shares",
       );
       if (
@@ -126,13 +143,13 @@ function sharesOf(
           "The shares must add up to 10000 basis points",
         );
       }
-      return [...input.shares]
-        .sort((a, b) => compareIds(a.userId, b.userId))
+      return input.shares
         .map((s) => ({
-          userId: s.userId,
+          userId: memberOf(s, "shares"),
           shareBps: s.shareBps,
           shareMinor: null,
-        }));
+        }))
+        .sort((a, b) => compareIds(a.userId, b.userId));
     }
     throw invalidField(
       "shares",
@@ -146,6 +163,12 @@ function sharesOf(
     throw invalidField(
       "shareAmounts",
       "Share amounts are only allowed for a custom split",
+    );
+  }
+  if (input.outsideParticipantIds) {
+    throw invalidField(
+      "outsideParticipantIds",
+      "A person is not a member of the household",
     );
   }
   if (input.participantIds) {
@@ -189,6 +212,7 @@ export function insertCostsInBulk(
       .all()
       .map((b) => [b.id, b]),
   );
+  const groups = groupBookIds(ctx);
   const fallbackBook = requests.some((r) => r.bookId === undefined)
     ? defaultCostBook(ctx)
     : null;
@@ -265,7 +289,11 @@ export function insertCostsInBulk(
   for (const input of requests) {
     if (
       input.receiptTaskId !== undefined ||
-      input.financeSuggestionId !== undefined
+      input.financeSuggestionId !== undefined ||
+      input.payers !== undefined ||
+      input.paidByParticipantId !== undefined ||
+      input.exchangeRate !== undefined ||
+      input.convertedAmountMinor !== undefined
     ) {
       throw new Error("insertCostsInBulk books plain entries only");
     }
@@ -287,6 +315,12 @@ export function insertCostsInBulk(
     const book =
       input.bookId === undefined ? fallbackBook : books.get(input.bookId);
     if (!book) throw invalidField("bookId", "Cost book does not exist");
+    if (groups.has(book.id)) {
+      throw invalidField(
+        "bookId",
+        "A cost book with people outside the household takes no imported entries",
+      );
+    }
     if (book.archivedAt !== null) {
       throw invalidField(
         "bookId",
@@ -405,26 +439,47 @@ export function insertSettlementsInBulk(
   const household = getHousehold(ctx).currency;
   const rows: (typeof settlements.$inferInsert)[] = [];
   const ids: string[] = [];
+  const groups = groupBookIds(ctx);
   for (const input of requests) {
-    if (!members.has(input.fromUserId)) {
+    const fromUserId = memberOf(
+      { userId: input.fromUserId, participantId: input.fromParticipantId },
+      "fromUserId",
+    );
+    const toUserId = memberOf(
+      { userId: input.toUserId, participantId: input.toParticipantId },
+      "toUserId",
+    );
+    if (!members.has(fromUserId)) {
       throw invalidField("fromUserId", "User does not exist");
     }
-    if (!members.has(input.toUserId)) {
+    if (!members.has(toUserId)) {
       throw invalidField("toUserId", "User does not exist");
     }
-    if (input.fromUserId === input.toUserId) {
+    if (fromUserId === toUserId) {
       throw invalidField("toUserId", "A payment needs two different people");
     }
     if (input.bookId && !bookIds.has(input.bookId)) {
       throw invalidField("bookId", "Cost book does not exist");
+    }
+    if (input.bookId && groups.has(input.bookId)) {
+      throw invalidField(
+        "bookId",
+        "A cost book with people outside the household takes no imported payments",
+      );
+    }
+    if (
+      input.exchangeRate !== undefined ||
+      input.convertedAmountMinor !== undefined
+    ) {
+      throw new Error("insertSettlementsInBulk records plain payments only");
     }
     const id = crypto.randomUUID();
     ids.push(id);
     rows.push({
       id,
       bookId: input.bookId ?? null,
-      fromUserId: input.fromUserId,
-      toUserId: input.toUserId,
+      fromUserId,
+      toUserId,
       amountMinor: minor(input.amountMinor),
       currency: input.currency ?? household,
       date: input.date ?? clockAt(ctx.now).today,

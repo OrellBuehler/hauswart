@@ -15,10 +15,12 @@ import { addDays, diffDays } from "#lib/dates.ts";
 import {
   costBooks,
   costEntries,
+  costEntryPayers,
   financeSuggestions,
   type DB,
 } from "#lib/server/db.ts";
 import { costConflict } from "#lib/server/costs/conflicts.ts";
+import { payerColumns } from "#lib/server/costs/payers.ts";
 import { emitEvent } from "#lib/server/events.ts";
 import {
   conflict,
@@ -90,6 +92,8 @@ export function findMatchingEntry(
         inArray(costEntries.source, [...LINKABLE_SOURCES]),
         isNull(costEntries.providerRef),
         isNull(costEntries.providerConnectionId),
+        // An entry with several payers (or an outside payer) is not what left the owner's account: it never matches.
+        sql`not exists (select 1 from cost_entry_payers where cost_entry_payers.entry_id = cost_entries.id)`,
         sql`not exists (select 1 from finance_suggestions where finance_suggestions.kind = 'link' and finance_suggestions.status = 'pending' and json_extract(finance_suggestions.payload_json, '$.entryId') = cost_entries.id)`,
       ),
     )
@@ -150,6 +154,13 @@ export function linkWaitingOffer(
   ) {
     return undefined;
   }
+  const severalPayers = ctx.db
+    .select(payerColumns)
+    .from(costEntryPayers)
+    .where(eq(costEntryPayers.entryId, entry.id))
+    .limit(1)
+    .get();
+  if (severalPayers) return undefined;
   const field = (name: string) =>
     sql`json_extract(${financeSuggestions.payloadJson}, ${`$.${name}`})`;
   const hits = ctx.db

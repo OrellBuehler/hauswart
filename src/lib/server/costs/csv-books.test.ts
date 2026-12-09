@@ -55,7 +55,13 @@ describe("the CSV export and books", () => {
       "source",
       "id",
     ]);
-    expect(CSV_COLUMNS.slice(16)).toEqual(["book", "tags"]);
+    expect(CSV_COLUMNS.slice(16)).toEqual([
+      "book",
+      "tags",
+      "exchange_rate",
+      "amount_household",
+      "payers",
+    ]);
     expect(BOOK).toBe(16);
   });
 

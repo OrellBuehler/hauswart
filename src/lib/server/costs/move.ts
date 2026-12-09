@@ -3,9 +3,69 @@ import type {
   MoveCostsToBookRequest,
   MoveCostsToBookResult,
 } from "#lib/api/schemas/costs.ts";
-import { assets, costEntries } from "#lib/server/db.ts";
+import {
+  assets,
+  costEntries,
+  costEntryPayers,
+  costEntryShares,
+  type DB,
+} from "#lib/server/db.ts";
 import { invalidField, type ServiceContext } from "#lib/server/service.ts";
 import { requireOpenCostBook } from "./books";
+import { loadRoster, type Roster } from "./people";
+import { payerColumns } from "./payers";
+import { shareColumns } from "./split";
+
+/**
+ * How many of the entries in `scope` name somebody (as a bearer or a payer) who is not a person of the book `roster`: a
+ * member the group book does not have, or a person outside the household of another book (outside people belong to the
+ * book they were added to). Such an entry cannot move there.
+ */
+export function entriesWithOtherPeople(
+  db: DB,
+  scope: SQL,
+  roster: Roster,
+): number {
+  const people = new Map<string, Set<string>>();
+  const add = (
+    entryId: string,
+    userId: string | null,
+    participantId: string | null,
+  ) => {
+    const outside = participantId !== null;
+    const id = (outside ? participantId : userId) as string | null;
+    if (id === null) return;
+    const person = roster.all.get(id);
+    if (person && person.outside === outside) return;
+    const set = people.get(entryId) ?? new Set<string>();
+    set.add(id);
+    people.set(entryId, set);
+  };
+  for (const r of db
+    .select(shareColumns)
+    .from(costEntryShares)
+    .innerJoin(costEntries, eq(costEntries.id, costEntryShares.entryId))
+    .where(scope)
+    .all()) {
+    add(r.entryId, r.userId, r.participantId);
+  }
+  for (const r of db
+    .select(payerColumns)
+    .from(costEntryPayers)
+    .innerJoin(costEntries, eq(costEntries.id, costEntryPayers.entryId))
+    .where(scope)
+    .all()) {
+    add(r.entryId, r.userId, r.participantId);
+  }
+  for (const r of db
+    .select({ id: costEntries.id, paidByUserId: costEntries.paidByUserId })
+    .from(costEntries)
+    .where(scope)
+    .all()) {
+    add(r.id, r.paidByUserId, null);
+  }
+  return people.size;
+}
 
 /**
  * Moves cost entries into another book, all or nothing: the entries in `ids`, or every entry of the device `assetId`.
@@ -14,8 +74,9 @@ import { requireOpenCostBook } from "./books";
  * the fill owns its amount, currency, date and device only. A book that is not tax relevant has no tax class, so a class
  * other than `unknown` is reset (`deductibleReset`), as a move through `updateCost` does it.
  *
- * Throws a 400 on `bookId` for a book that does not exist or is archived, on `ids` for an id that does not exist (and
- * nothing moves) and on `assetId` for a device that does not exist.
+ * Throws a 400 on `bookId` for a book that does not exist or is archived and for one whose people are not those of
+ * the entries (an entry that names somebody the target book does not have, see `entriesWithOtherPeople`; nothing moves),
+ * on `ids` for an id that does not exist (and nothing moves) and on `assetId` for a device that does not exist.
  *
  * With `dryRun` it does everything except write: the same checks, the same counts, and `years` (the first and last year
  * of the entries that would move), so a person can see what a move of a whole device touches before confirming it.
@@ -56,6 +117,17 @@ export function moveCostsToBook(
     let deductibleReset = 0;
     let years: MoveCostsToBookResult["years"] = null;
     if (moving > 0) {
+      const foreign = entriesWithOtherPeople(
+        tx as unknown as DB,
+        elsewhere,
+        loadRoster({ db: tx as unknown as DB }, book.id),
+      );
+      if (foreign > 0) {
+        throw invalidField(
+          "bookId",
+          `${foreign} of the cost entries name people who are not part of that cost book`,
+        );
+      }
       const span = tx
         .select({
           first: sql<string>`min(substr(${costEntries.date}, 1, 4))`,

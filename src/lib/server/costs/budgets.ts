@@ -20,6 +20,8 @@ import {
 } from "#lib/server/service.ts";
 import { clockAt } from "#lib/server/tasks/evaluator.ts";
 import { requireCostBook } from "./books";
+import { notInGroupBook } from "./people";
+import { amountIn, countsIn, groupBookSpend } from "./spend";
 
 type Db = Pick<ServiceContext, "db">;
 
@@ -154,32 +156,39 @@ export function costBudgetStatus(
     .filter((b) => b.active)
     .map((budget) => {
       const { from, to } = budgetRange(budget.period, year, month);
+      const scope = and(
+        eq(costEntries.countsAsExpense, true),
+        sql`${costEntries.date} >= ${from}`,
+        sql`${costEntries.date} <= ${to}`,
+        budget.bookId ? eq(costEntries.bookId, budget.bookId) : undefined,
+        budget.category ? eq(costEntries.category, budget.category) : undefined,
+      );
+      // Entries of ordinary books count by their amount in the budget's currency (the frozen conversion for one in
+      // another); in a group book (people outside the household) only what the household's members bear counts.
       const total = ctx.db
         .select({
-          spent: sql<number>`coalesce(sum(${costEntries.amountMinor}), 0)`,
+          spent: sql<number>`coalesce(sum(${amountIn(costEntries, budget.currency)}), 0)`,
           count: sql<number>`count(*)`,
         })
         .from(costEntries)
         .where(
           and(
-            eq(costEntries.countsAsExpense, true),
-            eq(costEntries.currency, budget.currency),
-            sql`${costEntries.date} >= ${from}`,
-            sql`${costEntries.date} <= ${to}`,
-            budget.bookId ? eq(costEntries.bookId, budget.bookId) : undefined,
-            budget.category
-              ? eq(costEntries.category, budget.category)
-              : undefined,
+            scope,
+            countsIn(costEntries, budget.currency),
+            notInGroupBook("cost_entries.book_id"),
           ),
         )
         .get();
-      const spent = Number(total?.spent ?? 0);
+      const group = groupBookSpend(ctx.db, budget.currency, scope);
+      const spent =
+        Number(total?.spent ?? 0) +
+        group.reduce((sum, g) => sum + g.spendMinor, 0);
       return {
         budget,
         periodFrom: from,
         periodTo: to,
         spentMinor: spent,
-        entryCount: Number(total?.count ?? 0),
+        entryCount: Number(total?.count ?? 0) + group.length,
         ...budgetUsage(spent, budget.amountMinor),
       };
     });

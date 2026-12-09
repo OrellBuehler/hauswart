@@ -194,10 +194,16 @@ describe("balances, books and participants through the API", () => {
         .replace(/^\uFEFF/, "")
         .trim()
         .split("\r\n");
-      expect(rows[0].split(";").slice(-2)).toEqual(["book", "tags"]);
+      expect(rows[0].split(";").slice(-5)).toEqual([
+        "book",
+        "tags",
+        "exchange_rate",
+        "amount_household",
+        "payers",
+      ]);
       expect(rows).toHaveLength(2);
       expect(rows[1]).toContain("Haushalt eins");
-      expect(rows[1].split(";").at(-2)).toBe("Haushalt");
+      expect(rows[1].split(";").at(-5)).toBe("Haushalt");
       const unknown = await fetch(
         "/api/v1/costs/export.csv?year=2026&bookId=missing",
       );

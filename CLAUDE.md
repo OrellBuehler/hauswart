@@ -109,6 +109,7 @@ it means the file about that subject.
 - `tasks.md`: the due-date engine and `task_state`, `counter_delta.orEvery`, completions, rotation, notifications, seed files
 - `signals-integrations.md`: signal ingest, watch list, auto-complete, hint reactions, delivery and the "done" tap, connections, the SSRF host policy, the Home Assistant adapter, areas as rooms
 - `costs.md`: cost entries, split math, cost books, currency, summary, settlements and balances, CSV, the finance inbox, the provider seam, back-links, bill tasks
+- `costs-people-currency.md`: several payers on an entry, amounts in other currencies with a frozen conversion (`GET /costs/exchange-rates`), people outside the household in a cost book (group books, `PUT /cost-books/{id}/participants`, their own balances), what stays out of the household's balances
 - `costs-tags-budgets-recurring.md`: cost tags, budgets and their status, recurring costs and their booking
 - `costs-import.md`: the spreadsheet import (`POST /costs/import`): cells, layouts and mapping, per-person columns, payments, duplicates and idempotency, booking
 - `costs-import-parser.md`: reading an uploaded spreadsheet: the parser process and its limits, the rebuilt xlsx and xls, the caps, the vendored SheetJS, residual risks

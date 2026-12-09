@@ -16,7 +16,12 @@ import type {
   UpdateSettlementRequest,
 } from "#lib/api/schemas/settlements.ts";
 import { minor } from "#lib/money.ts";
-import { costBooks, settlements, users } from "#lib/server/db.ts";
+import {
+  costBookParticipants,
+  costBooks,
+  settlements,
+  users,
+} from "#lib/server/db.ts";
 import { getHousehold } from "#lib/server/household/household.ts";
 import { decodeCursor, pageOf } from "#lib/server/pagination.ts";
 import {
@@ -28,7 +33,14 @@ import {
 import { clockAt } from "#lib/server/tasks/evaluator.ts";
 import { getCostBookRow, requireCostBook } from "./books";
 import { costConflict } from "./conflicts";
+import {
+  carryConversion,
+  conversionColumns,
+  conversionOfRow,
+  resolveConversion,
+} from "./conversion";
 import { yearRange } from "./costs";
+import { columnsOf, loadRoster, requirePerson, type PersonRef } from "./people";
 
 type Db = Pick<ServiceContext, "db">;
 
@@ -36,36 +48,54 @@ export type SettlementRow = typeof settlements.$inferSelect;
 
 export interface SettlementRecord extends SettlementRow {
   bookName: string | null;
+  /** Who handed the money over: a member's user id or an outside person's participant id (`fromOutside`). */
+  fromId: string;
+  fromOutside: boolean;
   fromName: string | null;
+  toId: string;
+  toOutside: boolean;
   toName: string | null;
 }
 
 const from = alias(users, "settlement_from");
 const to = alias(users, "settlement_to");
+const fromOutsider = alias(costBookParticipants, "settlement_from_outside");
+const toOutsider = alias(costBookParticipants, "settlement_to_outside");
 
-const name = (user: { displayName: AnyColumn; username: AnyColumn }) =>
-  sql<string | null>`coalesce(${user.displayName}, ${user.username})`;
+const name = (
+  user: { displayName: AnyColumn; username: AnyColumn },
+  outsider: { name: AnyColumn },
+) =>
+  sql<
+    string | null
+  >`coalesce(${user.displayName}, ${user.username}, ${outsider.name})`;
 
 const selectSettlements = (db: Db["db"]) =>
   db
     .select({
       settlement: settlements,
       bookName: costBooks.name,
-      fromName: name(from),
-      toName: name(to),
+      fromName: name(from, fromOutsider),
+      toName: name(to, toOutsider),
       rowid: sql<number>`${settlements}.rowid`,
     })
     .from(settlements)
     .leftJoin(costBooks, eq(costBooks.id, settlements.bookId))
-    .innerJoin(from, eq(from.id, settlements.fromUserId))
-    .innerJoin(to, eq(to.id, settlements.toUserId));
+    .leftJoin(from, eq(from.id, settlements.fromUserId))
+    .leftJoin(to, eq(to.id, settlements.toUserId))
+    .leftJoin(fromOutsider, eq(fromOutsider.id, settlements.fromParticipantId))
+    .leftJoin(toOutsider, eq(toOutsider.id, settlements.toParticipantId));
 
 type Joined = ReturnType<ReturnType<typeof selectSettlements>["all"]>[number];
 
 const recordOf = (j: Joined): SettlementRecord => ({
   ...j.settlement,
   bookName: j.bookName,
+  fromId: (j.settlement.fromParticipantId ?? j.settlement.fromUserId) as string,
+  fromOutside: j.settlement.fromParticipantId !== null,
   fromName: j.fromName,
+  toId: (j.settlement.toParticipantId ?? j.settlement.toUserId) as string,
+  toOutside: j.settlement.toParticipantId !== null,
   toName: j.toName,
 });
 
@@ -116,7 +146,18 @@ export function listSettlements(
   if (filter.userId) {
     const who = filter.userId === "me" ? viewerId : filter.userId;
     where.push(
-      or(eq(settlements.fromUserId, who), eq(settlements.toUserId, who)) as SQL,
+      or(
+        eq(settlements.fromUserId, who),
+        eq(settlements.toUserId, who),
+        eq(settlements.fromParticipantId, who),
+        eq(settlements.toParticipantId, who),
+      ) as SQL,
+    );
+  }
+  // An app from before group books would meet an id it does not know: payments with outside people are opt-in.
+  if (!filter.includeOutside) {
+    where.push(
+      sql`${settlements.fromParticipantId} is null and ${settlements.toParticipantId} is null`,
     );
   }
   if (page.cursor) {
@@ -154,43 +195,88 @@ export function listSettlements(
   return { items: paged.items.map(recordOf), nextCursor: paged.nextCursor };
 }
 
-function assertMember(ctx: Db, id: string, field: string) {
-  const hit = ctx.db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.id, id))
-    .get();
-  if (!hit) throw invalidField(field, "User does not exist");
+/** A side of a payment as a request names it: a member or a person outside the household. */
+interface SideRequest {
+  userId?: string | undefined;
+  participantId?: string | undefined;
 }
 
-function assertParties(ctx: Db, fromUserId: string, toUserId: string) {
-  assertMember(ctx, fromUserId, "fromUserId");
-  assertMember(ctx, toUserId, "toUserId");
-  if (fromUserId === toUserId) {
-    throw invalidField("toUserId", "A payment needs two different people");
+const sideRef = (side: SideRequest): PersonRef =>
+  side.participantId === undefined
+    ? { id: side.userId as string, outside: false }
+    : { id: side.participantId, outside: true };
+
+const sideField = (side: "from" | "to", person: PersonRef) =>
+  `${side}${person.outside ? "ParticipantId" : "UserId"}`;
+
+/**
+ * Checks the two people of a payment against the book it is in: members must exist (and take part, in a group book),
+ * outside people must belong to the group book (`bookId`, 400 on it when there is none or it is no group book), the
+ * two must differ. People archived in the book may still be paid: closing a trip is settled afterwards. Answers the
+ * columns the two sides are stored in.
+ */
+function checkParties(
+  ctx: Db,
+  bookId: string | null,
+  from: PersonRef,
+  to: PersonRef,
+) {
+  if ((from.outside || to.outside) && bookId === null) {
+    throw invalidField(
+      "bookId",
+      "A payment with a person outside the household needs the cost book of the group",
+    );
   }
+  const roster = loadRoster(ctx, bookId);
+  const keep = new Set([from.id, to.id]);
+  const wording = { notAMember: "User does not exist" };
+  const a = requirePerson(roster, from, sideField("from", from), wording, keep);
+  const b = requirePerson(roster, to, sideField("to", to), wording, keep);
+  if (a.id === b.id) {
+    throw invalidField(
+      sideField("to", to),
+      "A payment needs two different people",
+    );
+  }
+  return { from: columnsOf(from), to: columnsOf(to) };
 }
 
 /**
  * Records a payment between two people. It is not a cost: it counts in no expense total, it only moves the balances
  * (`GET /costs/balances`). A payment may name a book, archived or not (closing a trip and paying later is the normal
- * order), or none to settle across all books.
+ * order), or none to settle across all books. A payment in another currency than the household's counts in the balances
+ * by the conversion frozen with it (`exchangeRate` or `convertedAmountMinor`), else it is left out of them.
  */
 export function createSettlement(
   ctx: ServiceContext,
   input: CreateSettlementRequest,
   createdBy: string | null,
 ): SettlementRecord {
-  assertParties(ctx, input.fromUserId, input.toUserId);
   if (input.bookId) requireCostBook(ctx, input.bookId);
+  const sides = checkParties(
+    ctx,
+    input.bookId ?? null,
+    sideRef({
+      userId: input.fromUserId,
+      participantId: input.fromParticipantId,
+    }),
+    sideRef({ userId: input.toUserId, participantId: input.toParticipantId }),
+  );
+  const household = getHousehold(ctx).currency;
+  const currency = input.currency ?? household;
+  const conversion =
+    resolveConversion(input, input.amountMinor, currency, household) ?? null;
   const id = ctx.db
     .insert(settlements)
     .values({
       bookId: input.bookId ?? null,
-      fromUserId: input.fromUserId,
-      toUserId: input.toUserId,
+      fromUserId: sides.from.userId,
+      fromParticipantId: sides.from.participantId,
+      toUserId: sides.to.userId,
+      toParticipantId: sides.to.participantId,
       amountMinor: minor(input.amountMinor),
-      currency: input.currency ?? getHousehold(ctx).currency,
+      currency,
+      ...conversionColumns(conversion),
       date: input.date ?? clockAt(ctx.now).today,
       note: input.note ?? null,
       createdBy,
@@ -219,18 +305,25 @@ function findByKey(
   return row ? recordOf(row) : undefined;
 }
 
-/** A retry names the same payment: same people, amount, currency and book (date and note do not count). */
+/**
+ * A retry names the same payment: same people, amount, currency and book, and the same conversion as far as the retry names
+ * one (date and note do not count).
+ */
 function sameRequest(
   ctx: Db,
   existing: SettlementRecord,
   input: CreateSettlementRequest,
 ): boolean {
   return (
-    existing.fromUserId === input.fromUserId &&
-    existing.toUserId === input.toUserId &&
+    existing.fromId === (input.fromParticipantId ?? input.fromUserId) &&
+    existing.toId === (input.toParticipantId ?? input.toUserId) &&
     existing.amountMinor === input.amountMinor &&
     existing.currency === (input.currency ?? getHousehold(ctx).currency) &&
-    existing.bookId === (input.bookId ?? null)
+    existing.bookId === (input.bookId ?? null) &&
+    (input.exchangeRate === undefined ||
+      existing.exchangeRate === input.exchangeRate) &&
+    (input.convertedAmountMinor === undefined ||
+      existing.baseAmountMinor === input.convertedAmountMinor)
   );
 }
 
@@ -279,18 +372,71 @@ export function updateSettlement(
   patch: UpdateSettlementRequest,
 ): SettlementRecord {
   const current = getSettlement(ctx, id);
-  assertParties(
-    ctx,
-    patch.fromUserId ?? current.fromUserId,
-    patch.toUserId ?? current.toUserId,
-  );
+  const {
+    amountMinor,
+    fromUserId,
+    fromParticipantId,
+    toUserId,
+    toParticipantId,
+    exchangeRate,
+    convertedAmountMinor,
+    ...fields
+  } = patch;
   if (patch.bookId) requireCostBook(ctx, patch.bookId);
-  const { amountMinor, ...fields } = patch;
+  const bookId = patch.bookId === undefined ? current.bookId : patch.bookId;
+  const named = (side: SideRequest, now: PersonRef): PersonRef =>
+    side.userId === undefined && side.participantId === undefined
+      ? now
+      : sideRef(side);
+  const sides = checkParties(
+    ctx,
+    bookId,
+    named(
+      { userId: fromUserId, participantId: fromParticipantId },
+      { id: current.fromId, outside: current.fromOutside },
+    ),
+    named(
+      { userId: toUserId, participantId: toParticipantId },
+      { id: current.toId, outside: current.toOutside },
+    ),
+  );
+  const household = getHousehold(ctx).currency;
+  const nextAmount = amountMinor ?? current.amountMinor;
+  const nextCurrency = patch.currency ?? current.currency;
+  let conversion = resolveConversion(
+    { exchangeRate, convertedAmountMinor },
+    nextAmount,
+    nextCurrency,
+    household,
+  );
+  if (conversion === undefined) {
+    const carried = carryConversion(
+      {
+        amountMinor: current.amountMinor,
+        currency: current.currency,
+        conversion: conversionOfRow(current),
+      },
+      { amountMinor: nextAmount, currency: nextCurrency },
+      household,
+    );
+    if (carried === "unconvertible") {
+      throw invalidField(
+        "amountMinor",
+        "At the payment's exchange rate this amount converts to zero or too much: send exchangeRate or convertedAmountMinor",
+      );
+    }
+    conversion = carried;
+  }
   ctx.db
     .update(settlements)
     .set({
       ...fields,
+      fromUserId: sides.from.userId,
+      fromParticipantId: sides.from.participantId,
+      toUserId: sides.to.userId,
+      toParticipantId: sides.to.participantId,
       ...(amountMinor === undefined ? {} : { amountMinor: minor(amountMinor) }),
+      ...(conversion === undefined ? {} : conversionColumns(conversion)),
     })
     .where(eq(settlements.id, id))
     .run();

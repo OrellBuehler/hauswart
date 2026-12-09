@@ -5,14 +5,18 @@ import type {
 } from "#lib/api/schemas/costs.ts";
 import {
   costEntries,
+  costEntryPayers,
   costEntryShares,
   settlements,
-  users,
 } from "#lib/server/db.ts";
 import { getHousehold } from "#lib/server/household/household.ts";
 import type { ServiceContext } from "#lib/server/service.ts";
 import { getCostBookRow } from "./books";
 import { bookEntry, bookSettlement, newLedger, personBalances } from "./ledger";
+import { payerColumns, payersByEntry } from "./payers";
+import { legacyPeople, partiesOf, partyRows, transferRows } from "./parties";
+import { loadRoster, notInGroupBook } from "./people";
+import { amountIn, countsIn, ledgerEntryOf, paymentIn } from "./spend";
 import { shareColumns, sharesByEntry } from "./split";
 import { settle } from "./summary";
 
@@ -23,23 +27,28 @@ function crossBookSettlements(ctx: Db, currency: string) {
   const row = ctx.db
     .select({
       count: count(),
-      total: sql<number | null>`sum(${settlements.amountMinor})`,
+      total: sql<number | null>`sum(${amountIn(settlements, currency)})`,
     })
     .from(settlements)
-    .where(and(isNull(settlements.bookId), eq(settlements.currency, currency)))
+    .where(and(isNull(settlements.bookId), countsIn(settlements, currency)))
     .get();
   return { count: row?.count ?? 0, totalMinor: Number(row?.total ?? 0) };
 }
 
 /**
  * Where everybody stands, all time: each person's `paid - share` over the split entries with a payer, plus the payments
- * they handed over (settlements) minus those they received. Positive means the others owe this person. Only the household
- * currency is counted (`otherCurrencyCount` says how many entries and payments were left out).
+ * they handed over (settlements) minus those they received. Positive means the others owe this person. Only amounts in
+ * the household currency are counted (an entry or a payment in another one by its frozen conversion; `otherCurrencyCount`
+ * says how many were left out because they have none).
  *
  * With a `bookId` the numbers are that book's alone, payments across all books excluded (they cannot be attributed to
  * one book): their number and total are `crossBookSettlements`, so a view of one book can say what it leaves out. Without,
- * every book counts, archived ones too (money owed does not vanish with the book) and so do payments across all books.
- * `suggestedPayments` are the fewest-first payments that would square the balances.
+ * every ordinary book counts, archived ones too (money owed does not vanish with the book) and so do payments across all
+ * books; the books of a group (people outside the household, see `people.ts`) have balances of their own and are not
+ * part of the household's. A group book's view lists everybody of the book (`parties`); `people` and
+ * `suggestedPayments` keep their old meaning for the household (members only, and no suggestions where payments cannot be
+ * told apart from those with the outside people), and `suggestedTransfers` are the fewest payments between any two people
+ * that would square the balances.
  */
 export function costBalances(
   ctx: Db,
@@ -47,15 +56,18 @@ export function costBalances(
 ): CostBalances {
   const { currency } = getHousehold(ctx);
   const book = filter.bookId ? getCostBookRow(ctx, filter.bookId) : undefined;
+  const roster = loadRoster(ctx, book?.id ?? null);
 
-  const entryScope = filter.bookId
-    ? eq(costEntries.bookId, filter.bookId)
-    : undefined;
+  const entryScope = book
+    ? eq(costEntries.bookId, book.id)
+    : notInGroupBook("cost_entries.book_id");
   const entries = ctx.db
     .select({
       id: costEntries.id,
       amountMinor: costEntries.amountMinor,
       currency: costEntries.currency,
+      baseAmountMinor: costEntries.baseAmountMinor,
+      baseCurrency: costEntries.baseCurrency,
       splitMode: costEntries.splitMode,
       paidByUserId: costEntries.paidByUserId,
     })
@@ -70,59 +82,83 @@ export function costBalances(
       .where(entryScope)
       .all(),
   );
+  const payers = payersByEntry(
+    ctx.db
+      .select(payerColumns)
+      .from(costEntryPayers)
+      .innerJoin(costEntries, eq(costEntries.id, costEntryPayers.entryId))
+      .where(entryScope)
+      .all(),
+  );
   const payments = ctx.db
     .select({
       fromUserId: settlements.fromUserId,
+      fromParticipantId: settlements.fromParticipantId,
       toUserId: settlements.toUserId,
+      toParticipantId: settlements.toParticipantId,
       amountMinor: settlements.amountMinor,
       currency: settlements.currency,
+      baseAmountMinor: settlements.baseAmountMinor,
+      baseCurrency: settlements.baseCurrency,
     })
     .from(settlements)
-    .where(filter.bookId ? eq(settlements.bookId, filter.bookId) : undefined)
+    .where(
+      book
+        ? eq(settlements.bookId, book.id)
+        : notInGroupBook("settlements.book_id"),
+    )
     .all();
 
   const ledger = newLedger();
   let otherCurrency = 0;
   for (const e of entries) {
-    if (e.currency !== currency) {
+    const entry = ledgerEntryOf(e, currency);
+    if (entry === null) {
       otherCurrency++;
       continue;
     }
-    bookEntry(ledger, e, shares.get(e.id) ?? []);
+    bookEntry(ledger, entry, shares.get(e.id) ?? [], payers.get(e.id));
   }
   for (const p of payments) {
-    if (p.currency !== currency) {
+    const amountMinor = paymentIn(p, currency);
+    if (amountMinor === null) {
       otherCurrency++;
       continue;
     }
-    bookSettlement(ledger, p);
+    bookSettlement(ledger, {
+      fromUserId: (p.fromParticipantId ?? p.fromUserId) as string,
+      toUserId: (p.toParticipantId ?? p.toUserId) as string,
+      amountMinor,
+    });
   }
 
-  const people = ctx.db
-    .select({
-      id: users.id,
-      name: sql<
-        string | null
-      >`coalesce(${users.displayName}, ${users.username})`,
-    })
-    .from(users)
-    .all();
-  const rows = personBalances(ledger, people);
+  const involved = (id: string) =>
+    ledger.paid.has(id) ||
+    ledger.share.has(id) ||
+    ledger.sent.has(id) ||
+    ledger.received.has(id);
+  const rows = personBalances(ledger, partiesOf(roster, involved));
   const nameOf = new Map(rows.map((p) => [p.userId, p.userName]));
+  const transfers = settle(rows);
   return {
     book: book ? { id: book.id, name: book.name } : null,
     currency,
     otherCurrencyCount: otherCurrency,
     unassignedPayerCount: ledger.unassigned,
     crossBookSettlements: book ? crossBookSettlements(ctx, currency) : null,
-    people: rows,
-    suggestedPayments: settle(rows).map((t) => ({
-      fromUserId: t.fromUserId,
-      fromName: nameOf.get(t.fromUserId) ?? null,
-      toUserId: t.toUserId,
-      toName: nameOf.get(t.toUserId) ?? null,
-      amountMinor: t.amountMinor,
-    })),
+    people: legacyPeople(rows),
+    suggestedPayments: roster.group
+      ? []
+      : transfers.map((t) => ({
+          fromUserId: t.fromUserId,
+          fromName: nameOf.get(t.fromUserId) ?? null,
+          toUserId: t.toUserId,
+          toName: nameOf.get(t.toUserId) ?? null,
+          amountMinor: t.amountMinor,
+        })),
+    group: roster.group,
+    parties: partyRows(rows),
+    suggestedTransfers: transferRows(transfers, rows),
   };
 }
 

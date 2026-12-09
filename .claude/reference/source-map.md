@@ -71,6 +71,11 @@ src/lib/server/costs/            cost entries: split.ts (frozen shares, exact am
                                  + runner.ts (the parser process: kernel limits, its own watchdog thread, the server's watchdog), cells.ts, headers.ts
                                  (layouts, proposal), categories.ts, persons.ts (split math), rows.ts, import.ts (the service), bulk.ts (booking many
                                  entries exactly as insertCost does)
+                                 people.ts (person ids, rosters of ordinary and group books, `notInGroupBook`), payers.ts (several payers: stored rows, scaling,
+                                 validation), conversion.ts (the frozen conversion of an entry or payment: resolve, carry), spend.ts (what counts in the household
+                                 currency in SQL and JS, group books' member parts), parties.ts (`parties` and `suggestedTransfers` rows), participants.ts
+                                 (`PUT /cost-books/{id}/participants`: apply, 409 with counts), exchange-rates.ts (`GET /costs/exchange-rates`); see "Several payers,
+                                 other currencies and people outside the household"
 vendor/                          vendored dependencies with their provenance (SheetJS; see vendor/README.md)
 src/lib/server/ai-tasks/         the receipt queue: ai-tasks.ts (upload, list, count, complete, dismiss, claim, delete), booking.ts (booking for a task and the lease: a leaf
                                  module the cost service imports), preview.ts (the task's file sized for an assistant);
@@ -145,6 +150,7 @@ src/lib/server/migration-copy.ts the `VACUUM INTO` copy written next to a databa
 src/lib/server/schema.ts         Drizzle schema — one file, every table has created_at/updated_at
 src/lib/server/crypto.ts         AES-256-GCM for stored secrets (HAUSWART_SECRET_KEY)
 src/lib/money.ts                 minor-unit money type, parsing/formatting, ownership shares
+src/lib/costs/exchange.ts        client-safe: exact conversion of an amount into the household currency with a typed rate (BigInt), implied rate, `householdAmount`
 src/lib/costs/                   client-safe: recurrence.ts (the rule of a recurring cost, pure), budget.ts (budget periods and usage, pure), match.ts (the
                                  matching rule of a transaction and an entry, pure), names.ts (`nameKey`, how names of tags and books are compared); client-safe UI logic of the costs pages: books.ts (book choice, icons), book-memory.ts, filters.ts, form.ts (draft ->
                                  request bodies), balances.ts (wording), settlements.ts (drafts, bodies, filters), load.ts, quick.ts (category ranking,

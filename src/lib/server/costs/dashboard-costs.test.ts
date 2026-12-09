@@ -269,7 +269,8 @@ describe("the dashboard's cost numbers", () => {
       }
       const many = queries();
       expect(many).toBe(few);
-      expect(few).toBeLessThanOrEqual(6);
+      // household, entries, shares, payers, payments and the people: one read each, none per entry
+      expect(few).toBeLessThanOrEqual(7);
     });
   });
 });

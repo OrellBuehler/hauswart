@@ -2,6 +2,7 @@ import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type {
   CreateCostBookRequest,
   ListCostBooksQuery,
+  SetCostBookParticipantsRequest,
   UpdateCostBookRequest,
 } from "#lib/api/schemas/cost-books.ts";
 import { nameKey } from "#lib/costs/names.ts";
@@ -15,6 +16,13 @@ import {
   type ServiceContext,
 } from "#lib/server/service.ts";
 import { slugify, uniqueSlug } from "#lib/server/slug.ts";
+import { applyParticipants } from "./participants";
+import {
+  bookParticipantRows,
+  everybody,
+  participantsByBook,
+  type RosterPerson,
+} from "./people";
 
 type Db = Pick<ServiceContext, "db">;
 
@@ -22,6 +30,10 @@ export type CostBookRow = typeof costBooks.$inferSelect;
 
 export interface CostBookRecord extends CostBookRow {
   isDefault: boolean;
+  /** A book with people of its own (members who take part and people outside the household). */
+  group: boolean;
+  /** Its people in order, archived ones last; none for an ordinary book. */
+  participants: RosterPerson[];
   entryCount: number;
   settlementCount: number;
 }
@@ -146,13 +158,28 @@ function select(ctx: Db) {
     .from(costBooks);
 }
 
+/**
+ * The book as the API shows it: `participants` are the book's own people when it has any (a group book), else every
+ * household member (`members`), so a client reads one list for every book.
+ */
 function recordOf(
   row: ReturnType<ReturnType<typeof select>["all"]>[number],
   defaultId: string | undefined,
+  own: readonly RosterPerson[],
+  members: () => readonly RosterPerson[],
 ): CostBookRecord {
   return {
     ...row.book,
     isDefault: row.book.id === defaultId,
+    group: own.length > 0,
+    participants:
+      own.length > 0
+        ? [...own].sort(
+            (a, b) =>
+              Number(a.archived) - Number(b.archived) ||
+              a.sortOrder - b.sortOrder,
+          )
+        : [...members()],
     entryCount: Number(row.entryCount),
     settlementCount: Number(row.settlementCount),
   };
@@ -190,8 +217,13 @@ export function listCostBooks(
     .orderBy(...ordering)
     .all();
   const first = currentDefault(ctx)?.id;
+  const people = participantsByBook(ctx);
+  let everyone: readonly RosterPerson[] | undefined;
+  const members = () => (everyone ??= everybody(ctx));
   return paginateArray(
-    rows.map((row) => recordOf(row, first)),
+    rows.map((row) =>
+      recordOf(row, first, people.get(row.book.id) ?? [], members),
+    ),
     page.cursor,
     page.limit,
   );
@@ -199,7 +231,11 @@ export function listCostBooks(
 
 export function findCostBook(ctx: Db, id: string): CostBookRecord | undefined {
   const row = select(ctx).where(eq(costBooks.id, id)).get();
-  return row ? recordOf(row, currentDefault(ctx)?.id) : undefined;
+  return row
+    ? recordOf(row, currentDefault(ctx)?.id, bookParticipantRows(ctx, id), () =>
+        everybody(ctx),
+      )
+    : undefined;
 }
 
 export function getCostBook(ctx: Db, id: string): CostBookRecord {
@@ -236,7 +272,7 @@ const activeCount = (ctx: Db) =>
     .get()?.n ?? 0;
 
 export function createCostBook(
-  ctx: Db,
+  ctx: ServiceContext,
   input: CreateCostBookRequest,
 ): CostBookRecord {
   if (nameTaken(ctx, input.name)) {
@@ -247,6 +283,25 @@ export function createCostBook(
     uniqueSlug(slugify(input.name), (candidate) => slugTaken(ctx, candidate));
   if (input.slug && slugTaken(ctx, slug)) {
     throw conflict("A cost book with this slug already exists");
+  }
+  const group = (input.participants?.length ?? 0) > 0;
+  if (group && (input.participants?.length ?? 0) < 2) {
+    throw invalidField(
+      "participants",
+      "A cost book with its own people needs at least two",
+    );
+  }
+  if (group && input.defaultSplitMode === "ownership") {
+    throw invalidField(
+      "defaultSplitMode",
+      "A cost book with people outside the household has no ownership split: use equal, custom or none",
+    );
+  }
+  if (input.participants?.some((p) => p.participantId !== undefined)) {
+    throw invalidField(
+      "participants",
+      "A new cost book has nobody to point at: name a member by userId and a person outside the household by name",
+    );
   }
   const next =
     (ctx.db
@@ -262,13 +317,21 @@ export function createCostBook(
           name: input.name,
           slug,
           icon: input.icon ?? null,
-          defaultSplitMode: input.defaultSplitMode ?? "ownership",
+          defaultSplitMode:
+            input.defaultSplitMode ?? (group ? "equal" : "ownership"),
           taxRelevant: input.taxRelevant ?? false,
           sortOrder: input.sortOrder ?? next,
         })
         .returning({ id: costBooks.id })
         .get();
       if (input.isDefault) makeDefault(db, row.id);
+      if (group) {
+        applyParticipants(
+          { db, now: ctx.now },
+          row.id,
+          input.participants ?? [],
+        );
+      }
       return row.id;
     });
     return getCostBook(ctx, id);
@@ -309,6 +372,12 @@ export function updateCostBook(
     );
   }
   const { archived, isDefault, ...fields } = patch;
+  if (fields.defaultSplitMode === "ownership" && current.group) {
+    throw invalidField(
+      "defaultSplitMode",
+      "A cost book with people outside the household has no ownership split: use equal, custom or none",
+    );
+  }
   const staysArchived = archived ?? current.archivedAt !== null;
   if (isDefault === true && staysArchived) {
     throw invalidField(
@@ -386,4 +455,24 @@ export function deleteCostBook(ctx: Db, id: string): void {
     tx.delete(costBooks).where(eq(costBooks.id, id)).run();
     ensureDefault(tx as unknown as DB);
   });
+}
+
+/**
+ * Sets the people of a book (`PUT /cost-books/{id}/participants`): see `setCostBookParticipantsRequestSchema`. A list makes
+ * (or keeps) it a group book (at least two people), an empty list makes it an ordinary one again. All in one transaction.
+ */
+export function setCostBookParticipants(
+  ctx: ServiceContext,
+  id: string,
+  input: SetCostBookParticipantsRequest,
+): CostBookRecord {
+  getCostBookRow(ctx, id);
+  ctx.db.transaction((tx) => {
+    applyParticipants(
+      { db: tx as unknown as DB, now: ctx.now },
+      id,
+      input.participants,
+    );
+  });
+  return getCostBook(ctx, id);
 }

@@ -7,6 +7,7 @@ import {
   deleteCostBook,
   getCostBook,
   listCostBooks,
+  setCostBookParticipants,
   updateCostBook,
   type CostBookRecord,
 } from "#lib/server/costs/books.ts";
@@ -25,6 +26,15 @@ export function wireCostBook(
     archivedAt: b.archivedAt ? toIso(b.archivedAt) : null,
     sortOrder: b.sortOrder,
     isDefault: b.isDefault,
+    group: b.group,
+    participants: b.participants.map((p) => ({
+      id: p.id,
+      userId: p.outside ? null : p.id,
+      participantId: p.outside ? p.id : null,
+      name: p.name,
+      outside: p.outside,
+      archived: p.archived,
+    })),
     entryCount: b.entryCount,
     settlementCount: b.settlementCount,
     createdAt: toIso(b.createdAt),
@@ -61,3 +71,8 @@ export const remove: Handler<typeof endpoints.costBooksDelete> = ({
   deleteCostBook(ctx, params.id);
   return null;
 };
+
+export const setParticipants: Handler<
+  typeof endpoints.costBooksParticipantsPut
+> = ({ ctx, params, body }) =>
+  wireCostBook(setCostBookParticipants(ctx, params.id, body));

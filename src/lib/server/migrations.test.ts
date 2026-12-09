@@ -386,7 +386,7 @@ describe("migrations", () => {
     )[0].id;
     const after = rows(db, "select * from cost_entries order by id");
     expect(after.map((r) => r.book_id)).toEqual([wohnung, wohnung, wohnung]);
-    // Columns later migrations added start unset (0028: the review flag; 0029: the idempotency key and the receipt task; 0030: the recurrence).
+    // Columns later migrations added start unset (0028: the review flag; 0029: the idempotency key and the receipt task; 0030: the recurrence; 0035: the frozen conversion).
     expect(
       after.map(
         ({
@@ -398,6 +398,9 @@ describe("migrations", () => {
           ai_task_id: task,
           recurrence_id: recurrence,
           recurrence_date: occurrence,
+          exchange_rate: rate,
+          base_amount_minor: converted,
+          base_currency: convertedCurrency,
           ...rest
         }) => ({
           unflagged,
@@ -407,6 +410,7 @@ describe("migrations", () => {
           task,
           recurrence,
           occurrence,
+          conversion: [rate, converted, convertedCurrency],
           rest,
         }),
       ),
@@ -419,6 +423,7 @@ describe("migrations", () => {
         task: null,
         recurrence: null,
         occurrence: null,
+        conversion: [null, null, null],
         rest,
       })),
     );
@@ -1850,6 +1855,288 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
       expect(basename(fileOf(db))).toBe("old.db");
       expect(foreignKeys(db)).toBe(1);
     });
+  });
+
+  it("add several payers, conversions and people outside the household: shares and payments keep their members, the new columns start empty, and the rebuilt tables keep their rules", () => {
+    const db = databaseAt("0034_task_steps");
+    db.$client.exec(
+      "insert into users (id, username, password_hash) values ('u1', 'anna', 'x'), ('u2', 'ben', 'x')",
+    );
+    const book = rows(
+      db,
+      "select id from cost_books where slug = 'haushalt'",
+    )[0].id as string;
+    const run = (sql: string, ...params: unknown[]) =>
+      db.$client.query(sql).run(...(params as never[]));
+    run(
+      `insert into cost_entries (id, book_id, date, title, amount_minor, currency, category, paid_by_user_id, split_mode, counts_as_expense, deductible, source)
+         values ('k1', ?1, '2026-01-05', 'Einkauf', 10001, 'CHF', 'groceries', 'u1', 'custom', 1, 'unknown', 'manual'),
+                ('k2', ?1, '2026-02-05', 'Hotel', 20000, 'EUR', 'travel', 'u2', 'equal', 1, 'unknown', 'manual')`,
+      book,
+    );
+    db.$client.exec(`
+      insert into cost_entry_shares (entry_id, user_id, share_bps, share_minor) values ('k1', 'u1', 6667, 6667), ('k1', 'u2', 3333, 3334), ('k2', 'u1', 5000, null), ('k2', 'u2', 5000, null);
+    `);
+    run(
+      `insert into settlements (id, book_id, from_user_id, to_user_id, amount_minor, currency, date, note, created_by, idempotency_key, created_at, updated_at)
+         values ('s1', null, 'u2', 'u1', 5000, 'CHF', '2026-04-01', 'Notiz', 'u2', 'key-0000001', 1767600000000, 1767600001000),
+                ('s2', ?, 'u1', 'u2', 1, 'EUR', '2026-04-02', null, null, null, 1767600002000, 1767600003000)`,
+      book,
+    );
+    const entriesBefore = rows(db, "select * from cost_entries order by id");
+
+    migrateDatabase(db);
+
+    // Entries only gain empty columns.
+    const entriesAfter = rows(db, "select * from cost_entries order by id");
+    expect(entriesAfter.map((r) => r.id)).toEqual(["k1", "k2"]);
+    for (const [i, row] of entriesAfter.entries()) {
+      expect(row).toMatchObject({
+        ...entriesBefore[i],
+        exchange_rate: null,
+        base_amount_minor: null,
+        base_currency: null,
+      });
+    }
+    // Every share kept its member and its amounts.
+    expect(
+      rows(
+        db,
+        "select entry_id, user_id, participant_id, share_bps, share_minor from cost_entry_shares order by entry_id, user_id",
+      ),
+    ).toEqual([
+      {
+        entry_id: "k1",
+        user_id: "u1",
+        participant_id: null,
+        share_bps: 6667,
+        share_minor: 6667,
+      },
+      {
+        entry_id: "k1",
+        user_id: "u2",
+        participant_id: null,
+        share_bps: 3333,
+        share_minor: 3334,
+      },
+      {
+        entry_id: "k2",
+        user_id: "u1",
+        participant_id: null,
+        share_bps: 5000,
+        share_minor: null,
+      },
+      {
+        entry_id: "k2",
+        user_id: "u2",
+        participant_id: null,
+        share_bps: 5000,
+        share_minor: null,
+      },
+    ]);
+    // Every payment kept its people, book, key and times.
+    const empty = {
+      from_participant_id: null,
+      to_participant_id: null,
+      exchange_rate: null,
+      base_amount_minor: null,
+      base_currency: null,
+    };
+    expect(rows(db, "select * from settlements order by id")).toEqual([
+      {
+        ...empty,
+        id: "s1",
+        book_id: null,
+        from_user_id: "u2",
+        to_user_id: "u1",
+        amount_minor: 5000,
+        currency: "CHF",
+        date: "2026-04-01",
+        note: "Notiz",
+        created_by: "u2",
+        idempotency_key: "key-0000001",
+        created_at: 1767600000000,
+        updated_at: 1767600001000,
+      },
+      {
+        ...empty,
+        id: "s2",
+        book_id: book,
+        from_user_id: "u1",
+        to_user_id: "u2",
+        amount_minor: 1,
+        currency: "EUR",
+        date: "2026-04-02",
+        note: null,
+        created_by: null,
+        idempotency_key: null,
+        created_at: 1767600002000,
+        updated_at: 1767600003000,
+      },
+    ]);
+    expect(rows(db, "pragma foreign_key_check")).toEqual([]);
+    expect(foreignKeys(db)).toBe(1);
+    expect(
+      rows(db, "select count(*) as n from cost_book_participants"),
+    ).toEqual([{ n: 0 }]);
+    expect(rows(db, "select count(*) as n from cost_entry_payers")).toEqual([
+      { n: 0 },
+    ]);
+
+    // The people of a book are a member or a name, not both and not neither; a name is unique in a book whatever the case.
+    run(
+      "insert into cost_book_participants (id, book_id, name) values ('p1', ?1, 'Carla'), ('p2', ?1, 'Dario')",
+      book,
+    );
+    expect(() =>
+      run(
+        "insert into cost_book_participants (id, book_id, name, user_id) values ('p3', ?, 'X', 'u1')",
+        book,
+      ),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      run(
+        "insert into cost_book_participants (id, book_id) values ('p3', ?)",
+        book,
+      ),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      run(
+        "insert into cost_book_participants (id, book_id, name) values ('p3', ?, 'carla')",
+        book,
+      ),
+    ).toThrow(/UNIQUE/);
+    expect(() =>
+      run(
+        "insert into cost_book_participants (id, book_id, name) values ('p3', ?, '')",
+        book,
+      ),
+    ).toThrow(/CHECK/);
+    run(
+      "insert into cost_book_participants (id, book_id, user_id) values ('p3', ?, 'u1')",
+      book,
+    );
+    expect(() =>
+      run(
+        "insert into cost_book_participants (id, book_id, user_id) values ('p4', ?, 'u1')",
+        book,
+      ),
+    ).toThrow(/UNIQUE/);
+
+    // A share is one person, once per entry: a member or a person outside the household.
+    run(
+      "insert into cost_entry_shares (entry_id, participant_id, share_bps) values ('k1', 'p1', 100)",
+    );
+    expect(() =>
+      run(
+        "insert into cost_entry_shares (entry_id, participant_id, share_bps) values ('k1', 'p1', 100)",
+      ),
+    ).toThrow(/UNIQUE/);
+    expect(() =>
+      run(
+        "insert into cost_entry_shares (entry_id, user_id, share_bps) values ('k1', 'u1', 100)",
+      ),
+    ).toThrow(/UNIQUE/);
+    expect(() =>
+      run(
+        "insert into cost_entry_shares (entry_id, user_id, participant_id, share_bps) values ('k2', 'u1', 'p1', 100)",
+      ),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      run(
+        "insert into cost_entry_shares (entry_id, share_bps) values ('k2', 100)",
+      ),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      run(
+        "insert into cost_entry_shares (entry_id, participant_id, share_bps) values ('k2', 'nobody', 100)",
+      ),
+    ).toThrow(/FOREIGN KEY/);
+
+    // A payer is one person with a positive amount, once per entry.
+    run(
+      "insert into cost_entry_payers (entry_id, user_id, amount_minor) values ('k1', 'u1', 6000), ('k1', 'u2', 4001)",
+    );
+    run(
+      "insert into cost_entry_payers (entry_id, participant_id, amount_minor) values ('k2', 'p2', 20000)",
+    );
+    expect(() =>
+      run(
+        "insert into cost_entry_payers (entry_id, user_id, amount_minor) values ('k1', 'u1', 5)",
+      ),
+    ).toThrow(/UNIQUE/);
+    expect(() =>
+      run(
+        "insert into cost_entry_payers (entry_id, user_id, amount_minor) values ('k2', 'u1', 0)",
+      ),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      run(
+        "insert into cost_entry_payers (entry_id, amount_minor) values ('k2', 5)",
+      ),
+    ).toThrow(/CHECK/);
+
+    // A payment: each side is one person, the two differ, an outside person needs a book, the amount is positive and
+    // the key of a person is used once.
+    type Side = { user?: string; participant?: string };
+    const pay = (
+      id: string,
+      bookId: string | null,
+      from: Side,
+      to: Side,
+      amount = 100,
+    ) =>
+      run(
+        "insert into settlements (id, book_id, from_user_id, from_participant_id, to_user_id, to_participant_id, amount_minor, currency, date) values (?, ?, ?, ?, ?, ?, ?, 'CHF', '2026-05-01')",
+        id,
+        bookId,
+        from.user ?? null,
+        from.participant ?? null,
+        to.user ?? null,
+        to.participant ?? null,
+        amount,
+      );
+    pay("s3", book, { participant: "p1" }, { user: "u1" });
+    pay("s4", book, { user: "u1" }, { participant: "p2" });
+    expect(() =>
+      pay("s5", null, { participant: "p1" }, { user: "u1" }),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      pay("s5", book, { user: "u1", participant: "p1" }, { user: "u2" }),
+    ).toThrow(/CHECK/);
+    expect(() => pay("s5", book, {}, { user: "u2" })).toThrow(/CHECK/);
+    expect(() => pay("s5", book, { user: "u1" }, { user: "u1" })).toThrow(
+      /CHECK/,
+    );
+    expect(() =>
+      pay("s5", book, { participant: "p1" }, { participant: "p1" }),
+    ).toThrow(/CHECK/);
+    expect(() => pay("s5", book, { user: "u1" }, { user: "u2" }, 0)).toThrow(
+      /CHECK/,
+    );
+    expect(() =>
+      run(
+        "insert into settlements (id, from_user_id, to_user_id, amount_minor, currency, date, created_by, idempotency_key) values ('s5', 'u1', 'u2', 5, 'CHF', '2026-05-01', 'u2', 'key-0000001')",
+      ),
+    ).toThrow(/UNIQUE/);
+
+    // A person outside the household cannot be deleted while an entry or a payment names them, and an entry's people go with it.
+    expect(() =>
+      run("delete from cost_book_participants where id = 'p1'"),
+    ).toThrow(/FOREIGN KEY/);
+    expect(() =>
+      run("delete from cost_book_participants where id = 'p2'"),
+    ).toThrow(/FOREIGN KEY/);
+    run("delete from cost_entries where id in ('k1', 'k2')");
+    expect(rows(db, "select count(*) as n from cost_entry_shares")).toEqual([
+      { n: 0 },
+    ]);
+    expect(rows(db, "select count(*) as n from cost_entry_payers")).toEqual([
+      { n: 0 },
+    ]);
+    run("delete from settlements where id in ('s3', 's4')");
+    run("delete from cost_book_participants where id in ('p1', 'p2')");
+    expect(rows(db, "pragma foreign_key_check")).toEqual([]);
   });
 
   it("run again on a database that is up to date without changing it", () => {
