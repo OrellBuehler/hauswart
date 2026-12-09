@@ -9,6 +9,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,10 +66,21 @@ fun SettlementEditScreen(
         when {
             current != null -> {
                 val errors = state.fieldErrors
+                val view = store.view(current)
                 Column(
                     Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(ScreenPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    ChoiceField(
+                        label = tr("cost_book"),
+                        value = current.bookId,
+                        options = state.books.map { it.value to it.label },
+                        onChange = { form = store.withBook(current, it) },
+                        error = errors["bookId"],
+                    )
+                    state.bookNote?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     ChoiceField(
                         label = tr("settlement_from"),
                         value = current.fromUserId,
@@ -98,19 +111,25 @@ fun SettlementEditScreen(
                         onChange = { form = store.withCurrency(current, it) },
                         error = errors["currency"],
                     )
+                    view.conversion?.let { conversion ->
+                        Text(
+                            tr("m_conversion_title", "currency" to conversion.householdCurrency),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        ConversionEditor(
+                            conversion = conversion,
+                            onRate = { form = store.withRate(current, it) },
+                            onConverted = { form = store.withConvertedAmount(current, it) },
+                            onClear = { form = store.clearConversion(current) },
+                        )
+                    }
                     DateField(
                         label = tr("cost_date"),
                         value = current.date,
                         onChange = { form = current.copy(date = it) },
                         error = errors["date"],
                         clearable = false,
-                    )
-                    ChoiceField(
-                        label = tr("cost_book"),
-                        value = current.bookId,
-                        options = state.books.map { it.value to it.label },
-                        onChange = { form = current.copy(bookId = it) },
-                        error = errors["bookId"],
                     )
                     TextField(
                         label = tr("settlement_note"),

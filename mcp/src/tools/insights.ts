@@ -4,7 +4,7 @@ import type { Stats } from "../../../src/lib/api/schemas/dashboard";
 import { moreHint, plural, renderNotification } from "../format";
 import { defineTool } from "../tool";
 
-import { date } from "../input";
+import { date, int } from "../input";
 
 const group = (g: Stats["total"]) => ({
   done: g.done,
@@ -60,7 +60,7 @@ export const listNotifications = defineTool({
       .boolean()
       .default(true)
       .describe("Only unread ones; default true"),
-    limit: z.number().int().default(20),
+    limit: int.default(20),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {

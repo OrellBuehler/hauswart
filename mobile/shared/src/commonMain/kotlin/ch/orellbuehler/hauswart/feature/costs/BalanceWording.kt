@@ -1,7 +1,7 @@
 package ch.orellbuehler.hauswart.feature.costs
 
 import ch.orellbuehler.hauswart.api.generated.CostBalances
-import ch.orellbuehler.hauswart.api.generated.DashboardBalancesSuggestedPaymentsItem
+import ch.orellbuehler.hauswart.api.generated.SuggestedTransfer
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_MUTED
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OK
@@ -47,23 +47,23 @@ fun youWording(
     }
 }
 
-/** "Anna schuldet Ben CHF 12.50". */
-fun paymentSentence(
-    payment: DashboardBalancesSuggestedPaymentsItem,
+/** "Anna schuldet Carla CHF 12.50": a payment between any two people, those outside the household marked. */
+fun transferSentence(
+    transfer: SuggestedTransfer,
     currency: String,
 ): String =
     tr(
         "balances_owes_sentence",
-        "from" to personName(payment.fromName),
-        "to" to personName(payment.toName),
-        "amount" to Money.format(payment.amountMinor, currency),
+        "from" to partyName(transfer.fromName, transfer.fromOutside),
+        "to" to partyName(transfer.toName, transfer.toOutside),
+        "amount" to Money.format(transfer.amountMinor, currency),
     )
 
 /** [BALANCE_EMPTY]: nothing to settle yet, [BALANCE_SQUARE]: everything is even, [BALANCE_OPEN]: somebody owes somebody. */
 fun balanceState(balances: CostBalances): String {
-    if (balances.suggestedPayments.isNotEmpty()) return BALANCE_OPEN
+    if (transfersOf(balances).isNotEmpty()) return BALANCE_OPEN
     val activity =
-        balances.people.any { it.paidMinor != 0L || it.shareMinor != 0L || it.sentMinor != 0L || it.receivedMinor != 0L }
+        partiesOf(balances).any { it.paidMinor != 0L || it.shareMinor != 0L || it.sentMinor != 0L || it.receivedMinor != 0L }
     return if (activity) BALANCE_SQUARE else BALANCE_EMPTY
 }
 
@@ -72,7 +72,7 @@ fun viewerLine(
     balances: CostBalances,
     userId: String?,
 ): ToneText? {
-    val person = balances.people.firstOrNull { it.userId == userId } ?: return null
+    val person = partiesOf(balances).firstOrNull { !it.outside && it.personId() == userId } ?: return null
     if (balanceState(balances) == BALANCE_EMPTY) return null
     return youWording(person.balanceMinor, balances.currency)
 }

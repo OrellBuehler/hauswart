@@ -95,6 +95,66 @@ describe("SplitEditor", () => {
   });
 });
 
+describe("SplitEditor in parts", () => {
+  it("offers parts as a third way next to percent and amount", () => {
+    const body = html({ allowAmounts: true });
+    expect(body).toContain(m.cost_shares_by_parts());
+  });
+
+  it("shows each person's part to the cent for a 2:1 split, and sums that agree", () => {
+    const body = html({
+      allowAmounts: true,
+      splitBy: "parts",
+      parts: { u1: "2", u2: "1" },
+      typedIn: "parts",
+      amountMinor: 10000,
+    });
+    expect(body).toContain(m.cost_share_parts_person({ name: "Person Eins" }));
+    expect(body).toContain('value="2"');
+    expect(body).toContain('value="1"');
+    expect(body).toContain(formatMoney(6667, "CHF"));
+    expect(body).toContain(formatMoney(3333, "CHF"));
+    expect(body).toContain(m.cost_split_custom_parts_hint());
+    expect(body).toContain('inputmode="numeric"');
+  });
+
+  it("does not offer parts where amounts cannot be saved", () => {
+    const body = html({ splitBy: "parts", parts: { u1: "2", u2: "1" } });
+    expect(body).not.toContain(m.cost_shares_by());
+    expect(body).not.toContain(
+      m.cost_share_parts_person({ name: "Person Eins" }),
+    );
+    expect(body).toContain(m.cost_shares_person({ name: "Person Eins" }));
+  });
+});
+
+describe("SplitEditor in a group book", () => {
+  const group = [
+    { id: "u1", displayName: "Anna" },
+    { id: "p1", displayName: "Carla", outside: true },
+    { id: "p2", displayName: "Dario", outside: true, archived: true },
+  ];
+
+  it("marks people from outside and archived ones in the equal list", () => {
+    const body = html({
+      mode: "equal",
+      people: group,
+      participants: ["u1", "p1"],
+      allowOwnership: false,
+      amountMinor: 10000,
+    });
+    expect(body).toContain("Carla");
+    expect(body).toContain(m.cost_person_outside());
+    expect(body).toContain(m.cost_person_archived());
+  });
+
+  it("has no split by ownership shares", () => {
+    const body = html({ people: group, allowOwnership: false });
+    expect(body).not.toContain(m.cost_split_ownership());
+    expect(html({ people })).toContain(m.cost_split_ownership());
+  });
+});
+
 describe("where amounts are offered", () => {
   function svelteFiles(dir: string): string[] {
     return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

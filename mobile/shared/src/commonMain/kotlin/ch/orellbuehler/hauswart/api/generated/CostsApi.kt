@@ -24,7 +24,7 @@ class CostsApi internal constructor(
     /**
      * List cost entries
      *
-     * Newest first by date. Filter by book (`bookId`; an unknown book is a 404, not an empty list), year or a date range (`from`/`to`), category, asset, room, defect, who paid (`paidBy`, a user id or `me`), whether a person still has to review the entry (`reviewNeeded=true|false`), the tag it carries (`tagId`; an unknown tag is a 404) and a search text over title, payee and notes. Amounts are minor units of the entry's currency: positive = expense, negative = refund. Every entry carries its book and whether that book is tax relevant (`bookTaxRelevant`) and its tags.
+     * Newest first by date. Filter by book (`bookId`; an unknown book is a 404, not an empty list), year or a date range (`from`/`to`), category, asset, room, defect, who paid (`paidBy`, a user id or `me`), whether a person still has to review the entry (`reviewNeeded=true|false`), the tag it carries (`tagId`; an unknown tag is a 404) and a search text over title, payee and notes. Amounts are minor units of the entry's currency: positive = expense, negative = refund. Every entry carries its book and whether that book is tax relevant (`bookTaxRelevant`) and its tags. `paidBy` also finds an entry several people paid (any of its payers). `payers` (who paid what, signed like the entry) and `bearers` (everybody who bears a part, people outside the household of a group book included) are always present; `shares` lists household members only, for clients from before group books. An entry in another currency with a frozen conversion carries `exchangeRate`, `convertedAmountMinor` and `convertedCurrency`.
      *
      * @param category repair | utilities | renewal_fund | purchase | mortgage_interest | mortgage_principal | insurance | renovation | maintenance | fuel | taxes_fees | groceries | household | dining | leisure | travel | health | gifts | transport | subscriptions | other
      */
@@ -49,7 +49,7 @@ class CostsApi internal constructor(
     /**
      * Book a cost
      *
-     * `bookId` defaults to the default book (`isDefault` in `GET /cost-books`; an archived book is a 400 on `bookId`), `currency` to the household's, `date` to today. `splitMode` defaults to the book's default split: `ownership` divides by the people's current ownership shares, `equal` equally among everybody or, with `participantIds`, among those household members only (each listed once), `custom` by exactly one of `shares` (percent as basis points, sum 10000) or `shareAmounts` (each person's exact part: household members, each once, positive minor units adding up to the absolute amount, also for a refund; a person who bears nothing is left out), `none` does not split; `participantIds` with any other split, and `shares` or `shareAmounts` with any other than `custom`, are a 400 on the field, both together a 400 on `shareAmounts`, `custom` with neither a 400 on `shares`. The shares are frozen with the entry; the parts (`shares[].amountMinor`) add up to the amount exactly (the amounts entered, else largest remainder, ties to the earlier user id), and `customSplitBy` says how a custom split was entered (`percent` or `amount`). `countsAsExpense` defaults to false for a mortgage repayment (equity), else true. `deductible` other than `unknown` needs a tax relevant book (400 on `deductible` otherwise). `tagIds` label the entry with tags (`/cost-tags`; 400 on `tagIds` for one that does not exist). A finance provider's transaction is booked by accepting its suggestion; `financeSuggestionId` instead ties an entry you book by hand to one of your own pending cost suggestions from the finance app (`GET /finance/matches` finds them): in the same transaction the suggestion is accepted and the entry remembers the transaction, so it is never booked twice and its back-link is written (404 for a suggestion that is not yours, 400 on the field when it is not a cost or its amount or currency differs from the entry's, 409 when it is decided already). Without `financeSuggestionId`, when exactly one of the payer's pending cost suggestions looks like the new entry (same amount and currency, at most 3 days apart, similar text) it becomes a `link` suggestion to this entry in the same transaction (a recurring booking does the same); nothing is accepted by itself, and several fitting suggestions change nothing. `receiptTaskId` books the entry for a task of the receipt queue (`/ai-tasks`): in the same transaction the entry is flagged `reviewNeeded` and recorded on the task (`bookedSoFar` of `GET /ai-tasks/{id}`, `receiptTaskId` on the entry), so an interrupted client or another one sees what is booked already; an unknown task is a 400 on the field, a task that is done or dismissed a 409 `conflict` (`details.status`). A repeated `idempotencyKey` (8 to 128 characters; unique per person who books, whatever credential they use) returns the first entry with status 200 and books nothing; the same key for a different entry (amount, currency, category, title or receipt task; book, date or payer when the retry names them; the split as far as the retry names it: the mode, the same basis points per person for `shares` on an entry split in percent, the same amounts per person for `shareAmounts` on one split as amounts, the same people for `participantIds`) is a 409 `conflict`; once the entry is deleted its key is free again. Send one per attempt to save, and keep it for a retry that got no answer. A 409 `conflict` carries `details.code` so a client does not have to guess: `idempotency_key_reused` (the key stands for another entry), `suggestion_decided` (the suggestion named by `financeSuggestionId` was accepted or dismissed already, or its transaction is booked) or `receipt_task_closed` (the receipt task is not waiting any more; `details.status`). A refused request books nothing and spends no key.
+     * `bookId` defaults to the default book (`isDefault` in `GET /cost-books`; an archived book is a 400 on `bookId`), `currency` to the household's, `date` to today. `splitMode` defaults to the book's default split: `ownership` divides by the people's current ownership shares, `equal` equally among everybody or, with `participantIds`, among those household members only (each listed once), `custom` by exactly one of `shares` (percent as basis points, sum 10000) or `shareAmounts` (each person's exact part: household members, each once, positive minor units adding up to the absolute amount, also for a refund; a person who bears nothing is left out), `none` does not split; `participantIds` with any other split, and `shares` or `shareAmounts` with any other than `custom`, are a 400 on the field, both together a 400 on `shareAmounts`, `custom` with neither a 400 on `shares`. The shares are frozen with the entry; the parts (`shares[].amountMinor`) add up to the amount exactly (the amounts entered, else largest remainder, ties to the earlier user id), and `customSplitBy` says how a custom split was entered (`percent` or `amount`). `countsAsExpense` defaults to false for a mortgage repayment (equity), else true. `deductible` other than `unknown` needs a tax relevant book (400 on `deductible` otherwise). `tagIds` label the entry with tags (`/cost-tags`; 400 on `tagIds` for one that does not exist). A finance provider's transaction is booked by accepting its suggestion; `financeSuggestionId` instead ties an entry you book by hand to one of your own pending cost suggestions from the finance app (`GET /finance/matches` finds them): in the same transaction the suggestion is accepted and the entry remembers the transaction, so it is never booked twice and its back-link is written (404 for a suggestion that is not yours, 400 on the field when it is not a cost or its amount or currency differs from the entry's, 409 when it is decided already). Without `financeSuggestionId`, when exactly one of the payer's pending cost suggestions looks like the new entry (same amount and currency, at most 3 days apart, similar text) it becomes a `link` suggestion to this entry in the same transaction (a recurring booking does the same); nothing is accepted by itself, and several fitting suggestions change nothing. `receiptTaskId` books the entry for a task of the receipt queue (`/ai-tasks`): in the same transaction the entry is flagged `reviewNeeded` and recorded on the task (`bookedSoFar` of `GET /ai-tasks/{id}`, `receiptTaskId` on the entry), so an interrupted client or another one sees what is booked already; an unknown task is a 400 on the field, a task that is done or dismissed a 409 `conflict` (`details.status`). A repeated `idempotencyKey` (8 to 128 characters; unique per person who books, whatever credential they use) returns the first entry with status 200 and books nothing; the same key for a different entry (amount, currency, category, title or receipt task; book, date or payer when the retry names them; the split as far as the retry names it: the mode, the same basis points per person for `shares` on an entry split in percent, the same amounts per person for `shareAmounts` on one split as amounts, the same people for `participantIds`) is a 409 `conflict`; once the entry is deleted its key is free again. Send one per attempt to save, and keep it for a retry that got no answer. A 409 `conflict` carries `details.code` so a client does not have to guess: `idempotency_key_reused` (the key stands for another entry), `suggestion_decided` (the suggestion named by `financeSuggestionId` was accepted or dismissed already, or its transaction is booked) or `receipt_task_closed` (the receipt task is not waiting any more; `details.status`). A refused request books nothing and spends no key. **Several payers**: `payers: [{userId | participantId, amountMinor}]` (positive minor units of the entry's currency, adding up to the absolute amount, each person once; 400 on `payers`) says who paid what, also for a refund; never together with `paidByUserId` or `paidByParticipantId` (400 on `payers`), which name one person who paid all of it (`paidByUserId: null`: nobody). An entry with several payers names in `paidByUserId` the member who paid most (the earlier user id on a tie). **Other currency**: `exchangeRate` (household units per 1 unit of `currency`, a plain decimal with a point, at most 6 digits before it and 12 after, more than zero: `0.9432`) or `convertedAmountMinor` (what the entry came to in the household currency, positive; the rate it implies is stored) freezes a conversion with the entry. At most one of them (400 on `convertedAmountMinor`), only for a currency other than the household's (400 on the field), and a converted amount of zero or beyond the largest entry is a 400 on `exchangeRate`. Balances, totals, budgets and statistics then count the entry by the converted amount (`convertedAmountMinor` and `convertedCurrency` in the answer, signed like the amount; each person's part by `bearers[].convertedAmountMinor`); an entry in another currency without one stays out of them and is counted in `otherCurrencyCount`. `GET /costs/exchange-rates` offers the rates the household used last. **People outside the household**: in a group book (`group` in `GET /cost-books/{id}`) an entry names people by `userId` (a member of the book) or `participantId` (a person outside the household in that book): `paidByParticipantId` names who paid, `shares` and `shareAmounts` take `participantId` instead of `userId`, `outsideParticipantIds` narrow an `equal` split together with `participantIds` (an `equal` split without either is everybody of the book who is not archived). Only people of the book may be named (400 on the field that names them), an archived person takes no new entry, and a group book has no `ownership` split (400 on `splitMode`). The answer lists everybody who bears a part in `bearers` and every payer in `payers` (`shares` stays the members only, as before).
      */
     suspend fun costsCreate(
         body: CostsCreateRequest,
@@ -59,7 +59,7 @@ class CostsApi internal constructor(
     /**
      * Costs of a year: totals and settlement
      *
-     * Totals per category, month and asset (top ten) and per tax class count entries in the household currency that count as an expense; mortgage repayments are reported as `equityTotalMinor`; the tax classes count the entries of tax relevant books only. `people` and `settlement` cover every split entry with a payer of the year: `balanceMinor` = paid - share, and `settlement` lists who pays whom to square the balances. Recorded payments (`/settlements`) are not part of a year: the running balance with them is `GET /costs/balances`. With `assetId`, `bookId` or `tagId` only the entries of that asset, book or tag are counted; a `bookId` or `tagId` that names nothing is a 404.
+     * Totals per category, month and asset (top ten) and per tax class count entries in the household currency that count as an expense; mortgage repayments are reported as `equityTotalMinor`; the tax classes count the entries of tax relevant books only. `people` and `settlement` cover every split entry with a payer of the year: `balanceMinor` = paid - share, and `settlement` lists who pays whom to square the balances. Recorded payments (`/settlements`) are not part of a year: the running balance with them is `GET /costs/balances`. With `assetId`, `bookId` or `tagId` only the entries of that asset, book or tag are counted; a `bookId` or `tagId` that names nothing is a 404. An entry in another currency counts by the conversion frozen with it, `otherCurrencyCount` counts those that have none. In a group book (people outside the household) `expenseTotalMinor` and the breakdowns count what the household's members bear of an entry; with that book's `bookId` `parties` lists everybody (`{userId | participantId, name, outside, paidMinor, shareMinor, sentMinor, receivedMinor, balanceMinor}`) and `suggestedTransfers` the payments between any two people that would square them, while `people` stays the members only and `settlement` is empty; the year of all books leaves the balances of group books out of `people`, `settlement` and `parties`.
      */
     suspend fun costsSummary(
         year: Long? = null,
@@ -68,6 +68,14 @@ class CostsApi internal constructor(
         tagId: String? = null,
     ): CostsSummary =
         http.json("GET", "/api/v1/costs/summary", listOf("year" to year, "assetId" to assetId, "bookId" to bookId, "tagId" to tagId), CostsSummary.serializer())
+
+    /**
+     * The exchange rates the household used last
+     *
+     * To prefill the rate of a foreign-currency entry or payment: for every currency other than the household's that an entry or a payment was converted from into the household currency (`exchangeRate` on `POST /costs` and `POST /settlements`), the rate used most recently, by the date of the entry or payment, then by when it was entered: `{currency, rate, date}` sorted by currency, with the household currency as `baseCurrency`. A rate is household units per one unit of the foreign currency ("0.9432": 1 EUR is 0.9432 CHF). Only what the household entered itself is offered, there is no external source of rates; empty while nothing was converted. Read scope.
+     */
+    suspend fun costsExchangeRates(): ExchangeRates =
+        http.json("GET", "/api/v1/costs/exchange-rates", emptyList(), ExchangeRates.serializer())
 
     /**
      * The categories the newest entries used
@@ -82,7 +90,7 @@ class CostsApi internal constructor(
     /**
      * Move cost entries to another book
      *
-     * Moves the entries in `ids` (1 to 500) or every entry of the device `assetId` into the book `bookId`, all or nothing in one transaction; give exactly one of `ids` and `assetId` (400 on `ids` otherwise). The book must be open (400 on `bookId` for an unknown or archived one), an unknown id is a 400 on `ids` and nothing moves, an unknown device a 400 on `assetId`. Entries already in the book are counted as `unchanged`. An entry keeps its split, payer and frozen shares: moving changes which ledger it counts in (summaries, balances, the book's CSV), not who bears it. Entries booked by a fuel log entry move too (the fill owns their amount, currency, date and device only). Moving into a book that is not tax relevant resets a tax class other than `unknown` to `unknown` (`deductibleReset` counts them). With `dryRun: true` nothing is written: the same checks and the same numbers come back with `dryRun: true`, `moved` and `deductibleReset` saying what a move would do and `years` the first and last year of the dates of the entries that would move (null when none would), so a client can show "23 entries from 2024-2026, 5 lose their tax class" before the person confirms. A real move answers `dryRun: false` and the same `years` of what it moved.
+     * Moves the entries in `ids` (1 to 500) or every entry of the device `assetId` into the book `bookId`, all or nothing in one transaction; give exactly one of `ids` and `assetId` (400 on `ids` otherwise). The book must be open (400 on `bookId` for an unknown or archived one), an unknown id is a 400 on `ids` and nothing moves, an unknown device a 400 on `assetId`. Entries already in the book are counted as `unchanged`. An entry keeps its split, payer and frozen shares: moving changes which ledger it counts in (summaries, balances, the book's CSV), not who bears it. Entries booked by a fuel log entry move too (the fill owns their amount, currency, date and device only). Moving into a book that is not tax relevant resets a tax class other than `unknown` to `unknown` (`deductibleReset` counts them). With `dryRun: true` nothing is written: the same checks and the same numbers come back with `dryRun: true`, `moved` and `deductibleReset` saying what a move would do and `years` the first and last year of the dates of the entries that would move (null when none would), so a client can show "23 entries from 2024-2026, 5 lose their tax class" before the person confirms. A real move answers `dryRun: false` and the same `years` of what it moved. Entries that name somebody the target book does not have (a member a group book lacks, a person outside the household of another book) cannot move there: a 400 on `bookId` with `details.code` `book_people` and the number of such entries in `details.entryCount`, and nothing moves (a dry run says the same). So can an entry split by ownership shares not move into a group book, which has no ownership split: the same 400 with `details.code` `book_split` (checked after the people; give those entries another split first).
      */
     suspend fun costsMoveToBook(
         body: CostsMoveToBookRequest,
@@ -92,7 +100,7 @@ class CostsApi internal constructor(
     /**
      * Cost entries of a year as CSV
      *
-     * UTF-8 with a byte order mark, semicolon separated and CRLF line ends (opens in Swiss Excel). Amounts are plain decimals with a point and no thousands separator (`-12.50`), so they parse the same everywhere. Text that would be read as a formula is prefixed with an apostrophe. Columns are only ever added at the end (`tags` is the last one: the tag names of the entry, by name, separated by a comma and a space). With `bookId` or `tagId` only that book's or tag's entries are exported (404 for one that does not exist).
+     * UTF-8 with a byte order mark, semicolon separated and CRLF line ends (opens in Swiss Excel). Amounts are plain decimals with a point and no thousands separator (`-12.50`), so they parse the same everywhere. Text that would be read as a formula is prefixed with an apostrophe. Columns are only ever added at the end (`tags` is the last one: the tag names of the entry, by name, separated by a comma and a space). With `bookId` or `tagId` only that book's or tag's entries are exported (404 for one that does not exist). Since conversions and several payers the columns `exchange_rate` (the frozen rate), `amount_household` (what the entry comes to in the household currency: its amount in that currency, the converted amount with a conversion, empty for another currency without one) and `payers` (only for an entry that several people or a person outside the household paid: `Name 60.00, Name 40.00`, in the entry's currency, ordered by id) follow `tags`, so `tags` is no longer the last column.
      */
     suspend fun costsExport(
         year: Long? = null,
@@ -112,7 +120,7 @@ class CostsApi internal constructor(
     /**
      * Change a cost entry
      *
-     * Setting `splitMode` to `ownership` or `equal` splits again by the people's current shares (`equal` among everybody); `shares` (basis points) and `shareAmounts` (each person's exact part, positive minor units adding up to the absolute amount the entry has after the change, also for a refund) need `custom` (the entry's, or the one set in the same request), never both (400 on `shareAmounts`), and `custom` set on an entry with another split needs one of them (400 on `shares`); `participantIds` need an `equal` split (the entry's, or the one set in the same request) and split again among those members. `shareAmounts` replace the split; `shares`, `participantIds` or another mode replace it and leave no exact amounts (`customSplitBy` reads `percent` then), even `shares` that repeat the `shareBps` the entry answers with. Changing only the amount keeps the frozen shares: an entry split as amounts whose amount changes in size without new `shareAmounts` drops its exact amounts and keeps the proportions (its basis points), so it stays `custom` and reads `customSplitBy: percent`; the same amount again, or with the other sign, keeps them, and so does a change of `currency` alone (the amounts are minor units like `amountMinor`; a currency change with another `amountMinor` drops them). `tagIds` replaces the entry's tags (an empty list removes them all). `financeSuggestionId` ties the entry to one of your own pending cost suggestions from the finance app as when booking (checked against the amount and currency the entry has after the change; 409 for an entry that is tied to a finance item already, unless it is that very suggestion, which changes nothing). `bookId` moves the entry to another book that is not archived (an entry may stay in an archived book); moving it to a book that is not tax relevant resets its `deductible` to `unknown` unless the request sets it, and `deductible` other than `unknown` (and other than the entry's own) is a 400 there. An entry booked from a finance provider keeps its source; its back-link in the provider is refreshed. An entry a fuel log entry booked (`fuelLogId` is set) keeps its amount, currency, date and device as that entry has them: asking for other values is a 409 `conflict` with `details.fuelLogId` (the first three change with `PATCH /fuel-logs/{id}`, the device is the vehicle and stays); sending the current values is fine, and category, title, notes, payee, payer, split, deductibility, room, defect and service log entry stay editable here. A 409 about the finance link carries `details.code`: `entry_tied` (the entry is tied to a finance item already) or `suggestion_decided` (the suggestion named by `financeSuggestionId` is decided already); the fuel log lock has `details.fuelLogId` instead.
+     * Setting `splitMode` to `ownership` or `equal` splits again by the people's current shares (`equal` among everybody); `shares` (basis points) and `shareAmounts` (each person's exact part, positive minor units adding up to the absolute amount the entry has after the change, also for a refund) need `custom` (the entry's, or the one set in the same request), never both (400 on `shareAmounts`), and `custom` set on an entry with another split needs one of them (400 on `shares`); `participantIds` need an `equal` split (the entry's, or the one set in the same request) and split again among those members. `shareAmounts` replace the split; `shares`, `participantIds` or another mode replace it and leave no exact amounts (`customSplitBy` reads `percent` then), even `shares` that repeat the `shareBps` the entry answers with. Changing only the amount keeps the frozen shares: an entry split as amounts whose amount changes in size without new `shareAmounts` drops its exact amounts and keeps the proportions (its basis points), so it stays `custom` and reads `customSplitBy: percent`; the same amount again, or with the other sign, keeps them, and so does a change of `currency` alone (the amounts are minor units like `amountMinor`; a currency change with another `amountMinor` drops them). `tagIds` replaces the entry's tags (an empty list removes them all). `financeSuggestionId` ties the entry to one of your own pending cost suggestions from the finance app as when booking (checked against the amount and currency the entry has after the change; 409 for an entry that is tied to a finance item already, unless it is that very suggestion, which changes nothing). `bookId` moves the entry to another book that is not archived (an entry may stay in an archived book); moving it to a book that is not tax relevant resets its `deductible` to `unknown` unless the request sets it, and `deductible` other than `unknown` (and other than the entry's own) is a 400 there. An entry booked from a finance provider keeps its source; its back-link in the provider is refreshed. An entry a fuel log entry booked (`fuelLogId` is set) keeps its amount, currency, date and device as that entry has them: asking for other values is a 409 `conflict` with `details.fuelLogId` (the first three change with `PATCH /fuel-logs/{id}`, the device is the vehicle and stays); sending the current values is fine, and category, title, notes, payee, payer, split, deductibility, room, defect and service log entry stay editable here. A 409 about the finance link carries `details.code`: `entry_tied` (the entry is tied to a finance item already) or `suggestion_decided` (the suggestion named by `financeSuggestionId` is decided already); the fuel log lock has `details.fuelLogId` instead. `payers`, `paidByParticipantId`, `exchangeRate`, `convertedAmountMinor`, `outsideParticipantIds` and the `participantId` forms of `shares` and `shareAmounts` work as on create. **Payers**: `payers` replaces who paid (one row makes that person the only payer); `paidByUserId` or `paidByParticipantId` makes that one person the only payer, `paidByUserId: null` nobody; a `paidByUserId` equal to the one the entry shows while it has several payers is no change (a client that sends back what it read keeps them); a change of the amount scales the payers in proportion (largest remainder, they keep adding up to the amount) and a change of its sign flips them. **Conversion**: `exchangeRate` or `convertedAmountMinor` sets it, `null` for either clears it (at most one of the two); a change of the amount or its sign converts again at the stored rate (400 on `amountMinor` when that gives zero or too much: name a new conversion), a change of currency drops the conversion unless the request names a new one, and while neither changes it stays. Moving an entry with `bookId` into or out of a group book is a 400 on `bookId` while the entry names somebody the target book does not have (`details.code` `book_people`, `details.entryCount` 1) or, into a group book, while it is split by ownership shares, which a group book has none of (`details.code` `book_split`; send another `splitMode` in the same request to move it).
      */
     suspend fun costsUpdate(
         id: String,
@@ -143,7 +151,7 @@ class CostsApi internal constructor(
     /**
      * Where everybody stands: running balances and suggested payments
      *
-     * All-time balance per household member: paid - share over the split entries with a payer, plus the payments they made (settlements) minus those they received; positive means the others owe this person. Pass `bookId` for one book (its settlements only; payments across all books cannot be attributed and stay out) or `all=true` for every book together, archived ones and payments across all books included; without parameters all books are used. A book together with `all=true`, or `all=false` without a book, is a 400; an unknown `bookId` is a 404. In the view of one book `crossBookSettlements` says how many recorded payments across all books (and for how much, household currency) the view leaves out; in the view of all books it is null. Only the household currency is counted (`otherCurrencyCount` says how many entries and payments were left out). `suggestedPayments` are the fewest payments that square the balances. The per-year settlement in `GET /costs/summary` is separate and does not include recorded payments.
+     * All-time balance per household member: paid - share over the split entries with a payer, plus the payments they made (settlements) minus those they received; positive means the others owe this person. Pass `bookId` for one book (its settlements only; payments across all books cannot be attributed and stay out) or `all=true` for every book together, archived ones and payments across all books included; without parameters all books are used. A book together with `all=true`, or `all=false` without a book, is a 400; an unknown `bookId` is a 404. In the view of one book `crossBookSettlements` says how many recorded payments across all books (and for how much, household currency) the view leaves out; in the view of all books it is null. Only the household currency is counted (`otherCurrencyCount` says how many entries and payments were left out). `suggestedPayments` are the fewest payments that square the balances. The per-year settlement in `GET /costs/summary` is separate and does not include recorded payments. **Other currencies**: an entry or a payment in another currency with a frozen conversion counts by the converted amount; `otherCurrencyCount` counts only those without one. **Group books**: a book with people outside the household (see `PUT /cost-books/{id}/participants`) has balances of its own: its entries and payments are not part of the household-wide view (no `bookId`, `all=true`, the dashboard), and with its `bookId` the answer has `group: true`, `parties` (every person of the book who is not archived or still has something in it, `{userId | participantId, name, outside, paidMinor, shareMinor, sentMinor, receivedMinor, balanceMinor}`) and `suggestedTransfers` (the fewest payments between any two people that square them, each with `fromUserId | fromParticipantId`, `toUserId | toParticipantId`, the names and `outside` flags). `people` then lists the household members of the book only and `suggestedPayments` is empty, so a client from before group books reads what it always read. Every view carries `group` and `parties`.
      */
     suspend fun costsBalances(
         bookId: String? = null,
@@ -154,7 +162,7 @@ class CostsApi internal constructor(
     /**
      * List cost books
      *
-     * The ledgers entries are booked into (by default `Wohnung`, `Haushalt` and `Auto`). Active books by sort order; archived ones only with `includeArchived=true`, after the active ones. `isDefault` marks the book an entry without `bookId` goes to: exactly one book has it, never an archived one, and reordering the books does not move it.
+     * The ledgers entries are booked into (by default `Wohnung`, `Haushalt` and `Auto`). Active books by sort order; archived ones only with `includeArchived=true`, after the active ones. `isDefault` marks the book an entry without `bookId` goes to: exactly one book has it, never an archived one and never a group book (a book with people outside the household), and reordering the books does not move it.
      */
     suspend fun costBooksList(
         cursor: String? = null,
@@ -166,7 +174,7 @@ class CostsApi internal constructor(
     /**
      * Create a cost book
      *
-     * `slug` is derived from the name, `defaultSplitMode` is `ownership` (or `equal`, `none`), `taxRelevant` false (only a tax relevant book takes a `deductible` class on its entries) and the book goes to the end of the list. `isDefault: true` makes it the default book (the previous one stops being it). Names are unique without regard to case, umlauts included (409 `conflict`).
+     * `slug` is derived from the name, `defaultSplitMode` is `ownership` (or `equal`, `none`), `taxRelevant` false (only a tax relevant book takes a `deductible` class on its entries) and the book goes to the end of the list. `isDefault: true` makes it the default book (the previous one stops being it; a group book cannot be the default: 400 on `isDefault` together with `participants`). Names are unique without regard to case, umlauts included (409 `conflict`). `participants` (see `PUT /cost-books/{id}/participants`; a member by `userId`, a person outside the household by `name`) makes it a group book from the start: at least two people (400 on `participants`), the default split is `equal` and `ownership` is a 400 on `defaultSplitMode`. The answer carries `group` and `participants` (an ordinary book lists every household member).
      */
     suspend fun costBooksCreate(
         body: CostBooksCreateRequest,
@@ -184,7 +192,7 @@ class CostsApi internal constructor(
     /**
      * Change, archive or restore a cost book
      *
-     * `archived` archives (closed to new entries; its entries and payments stay and still count in the balances) or restores. The last book that is not archived cannot be archived (409 `conflict`). `isDefault: true` makes the book the default in the same step the previous default loses it (400 on `isDefault` for an archived book that stays archived; restore and default may be sent together); `isDefault: false` on the default book is a 409, name another default instead. Archiving the default book hands the default to the first book that is still open (by sort order); restoring a book never makes it the default. Switching `taxRelevant` off keeps what its entries say about their tax class; it stays out of the tax breakdown.
+     * `archived` archives (closed to new entries; its entries and payments stay and still count in the balances) or restores. The last book that is not archived cannot be archived (409 `conflict`), nor the last open book without people outside the household while group books are open (409 `conflict`, `details.lastOrdinaryBook`: the default has to be one of them). `isDefault: true` makes the book the default in the same step the previous default loses it (400 on `isDefault` for an archived book that stays archived, and for a group book: the default is never one; restore and default may be sent together); `isDefault: false` on the default book is a 409, name another default instead. Archiving the default book hands the default to the first book that is still open and has no people outside the household (by sort order); restoring a book never makes it the default. Switching `taxRelevant` off keeps what its entries say about their tax class; it stays out of the tax breakdown. A group book cannot take `ownership` as its default split (400 on `defaultSplitMode`); its people are changed with `PUT /cost-books/{id}/participants`.
      */
     suspend fun costBooksUpdate(
         id: String,
@@ -195,12 +203,23 @@ class CostsApi internal constructor(
     /**
      * Delete an empty cost book
      *
-     * Only a book without entries, payments and recurring costs can be deleted; otherwise 409 `conflict` with `details.entryCount` and `details.settlementCount` (or `details.recurrenceCount`): archive it instead. The last book that is not archived cannot be deleted either. Deleting the default book hands the default to the first book that is still open. The book's budgets go with it.
+     * Only a book without entries, payments and recurring costs can be deleted; otherwise 409 `conflict` with `details.entryCount` and `details.settlementCount` (or `details.recurrenceCount`): archive it instead. The last book that is not archived cannot be deleted either, nor the last open book without people outside the household while group books are open (409 `conflict`, `details.lastOrdinaryBook`). Deleting the default book hands the default to the first book that is still open and has no people outside the household. The book's budgets go with it.
      */
     suspend fun costBooksDelete(
         id: String,
     ) =
         http.empty("DELETE", "/api/v1/cost-books/${ApiHttp.segment(id)}", emptyList())
+
+    /**
+     * Set the people of a cost book (a group book)
+     *
+     * Replaces the people of the book with the list in `participants`, in that order: a household member by `userId`, a person outside the household that is in the book already by `participantId` (their id and entries stay; `name` renames them), a new one outside the household by `name` (1 to 60 characters, unique in the book without regard to case); `archived: true` closes a person to new entries while they stay in the entries and balances they are part of. A list of at least two people makes it a **group book**: the balances of its entries and payments are the group's own and no longer part of the household's (`GET /costs/balances` without a book, the dashboard), entries name people by `userId` or `participantId` and only people of the book may be named (400 on the field), the default split is never `ownership` (it becomes `equal`), and what the household's members bear of an entry is what counts as the household's expense. One person (400 on `participants`), a member or a name twice, an unknown member or a `participantId` that is not in this book are a 400 on `participants`. A person who is part of entries or payments cannot be left out (409 `conflict`, `details.people[]` = `{userId, participantId, name, entryCount, settlementCount}`): list them, archived if they take no new entries; everybody else left out is removed. An empty list makes the book an ordinary one again (every household member, nobody outside), a 409 with the same details while a person outside the household is part of entries or payments. The default book cannot be given people of its own: a list of people on it is a 409 `conflict` with `details.isDefault` true, make another book the default first. The answer is the book with `group` and `participants`.
+     */
+    suspend fun costBooksParticipantsPut(
+        id: String,
+        body: CostBooksParticipantsPutRequest,
+    ): CostBook =
+        http.json("PUT", "/api/v1/cost-books/${ApiHttp.segment(id)}/participants", emptyList(), CostBooksParticipantsPutRequest.serializer(), body, CostBook.serializer())
 
     /**
      * List cost tags
@@ -366,7 +385,7 @@ class CostsApi internal constructor(
     /**
      * List recorded payments between the people
      *
-     * Newest first by date. Filter by book (`bookId`; payments across all books are not listed then; a book that does not exist is a 404, not an empty list), year or a date range, and by a person who made or received them (`userId`, a user id or `me`).
+     * Newest first by date. Filter by book (`bookId`; payments across all books are not listed then; a book that does not exist is a 404, not an empty list), year or a date range, and by a person who made or received them (`userId`, a user id or `me`). **Group books**: without `bookId` the list is the one that explains the household-wide balance (`GET /costs/balances` leaves group books out): the payments recorded in a group book are not listed, between household members too, and neither are payments with a person outside the household, so a client from before group books never meets an id it does not know. `bookId` of a group book lists its payments between household members; the payments with outside people there need `includeOutside=true`; `includeOutside=true` without `bookId` lists every payment, group books included. `userId` may also be the id of a person outside the household, which asks for the payments with outside people (`includeOutside` is then true unless the request says `false`). Payments in another currency carry `exchangeRate`, `convertedAmountMinor` and `convertedCurrency` when they were converted.
      */
     suspend fun settlementsList(
         cursor: String? = null,
@@ -376,13 +395,14 @@ class CostsApi internal constructor(
         from: String? = null,
         to: String? = null,
         userId: String? = null,
+        includeOutside: Boolean? = null,
     ): SettlementsListResponse =
-        http.json("GET", "/api/v1/settlements", listOf("cursor" to cursor, "limit" to limit, "bookId" to bookId, "year" to year, "from" to from, "to" to to, "userId" to userId), SettlementsListResponse.serializer())
+        http.json("GET", "/api/v1/settlements", listOf("cursor" to cursor, "limit" to limit, "bookId" to bookId, "year" to year, "from" to from, "to" to to, "userId" to userId, "includeOutside" to includeOutside), SettlementsListResponse.serializer())
 
     /**
      * Record a payment between two people
      *
-     * "Ben paid Anna 50": `fromUserId` handed `amountMinor` over to `toUserId`. It is not a cost (no expense total counts it); it moves the balances in `GET /costs/balances`. `bookId` omitted or null settles across all books; a book may be archived (paying back a closed trip is the normal order). `currency` defaults to the household's, `date` to today. The two people must differ and be household members (400 on the field otherwise). A repeated `idempotencyKey` (unique per person who records, whatever credential they use) returns the first payment with status 200 and records nothing; the same key for a different payment (other people, amount, currency or book) is a 409 `conflict` with `details.code` `idempotency_key_reused`; once the payment is deleted its key is free again.
+     * "Ben paid Anna 50": `fromUserId` handed `amountMinor` over to `toUserId`. It is not a cost (no expense total counts it); it moves the balances in `GET /costs/balances`. `bookId` omitted or null settles across all books; a book may be archived (paying back a closed trip is the normal order). `currency` defaults to the household's, `date` to today. The two people must differ and be household members (400 on the field otherwise). A repeated `idempotencyKey` (unique per person who records, whatever credential they use) returns the first payment with status 200 and records nothing; the same key for a different payment (other people, amount, currency or book) is a 409 `conflict` with `details.code` `idempotency_key_reused`; once the payment is deleted its key is free again. **People outside the household**: a side may be a person outside the household of a group book (`fromParticipantId`, `toParticipantId`; exactly one of `...UserId` and `...ParticipantId` per side); it needs the group book in `bookId` (400 on `bookId`) and both people must belong to that book (400 on the field that names them). The answer has `fromParticipantId` and `toParticipantId` with `fromOutside` and `toOutside`, while `fromUserId` and `toUserId` always hold the person's id (the participant id for a person outside the household). **Other currency**: `exchangeRate` or `convertedAmountMinor` freezes the conversion into the household currency as on `POST /costs` (at most one, only for a currency other than the household's; 400 on the field) and the payment then moves the balances by the converted amount (`exchangeRate`, `convertedAmountMinor` and `convertedCurrency` in the answer); without one it stays out of them and counts in `otherCurrencyCount`. A retry with the same key also compares the conversion as far as it names one.
      */
     suspend fun settlementsCreate(
         body: SettlementsCreateRequest,
@@ -399,6 +419,8 @@ class CostsApi internal constructor(
 
     /**
      * Change a recorded payment
+     *
+     * Naming a person on a side (`fromUserId` or `fromParticipantId`, never both) replaces that side; the people are checked against the book the payment has after the change (a person outside the household needs a group book that has them). `exchangeRate` and `convertedAmountMinor` (at most one) set the frozen conversion, `null` for either removes it; without them it stays while the amount and the currency stay, converts a changed amount again at its own rate (400 on `amountMinor` when that gives zero or too much) and goes with a change of currency.
      */
     suspend fun settlementsUpdate(
         id: String,
@@ -425,14 +447,16 @@ data class CostsListResponse(
 
 @Serializable
 data class CostsCreateRequestSharesItem(
-    val userId: String,
+    val userId: String? = null,
     val shareBps: Long,
+    val participantId: String? = null,
 )
 
 @Serializable
 data class CostsCreateRequestShareAmountsItem(
-    val userId: String,
+    val userId: String? = null,
     val amountMinor: Long,
+    val participantId: String? = null,
 )
 
 @Serializable
@@ -452,11 +476,16 @@ data class CostsCreateRequest(
     val payee: String? = null,
     val notes: String? = null,
     val paidByUserId: String? = null,
+    val paidByParticipantId: String? = null,
     /** ownership | equal | custom | none */
     val splitMode: String? = null,
     val shares: List<CostsCreateRequestSharesItem>? = null,
     val shareAmounts: List<CostsCreateRequestShareAmountsItem>? = null,
     val participantIds: List<String>? = null,
+    val outsideParticipantIds: List<String>? = null,
+    val payers: List<CostsCreateRequestShareAmountsItem>? = null,
+    val exchangeRate: String? = null,
+    val convertedAmountMinor: Long? = null,
     val countsAsExpense: Boolean? = null,
     /** unknown | maintenance | investment | no */
     val deductible: String? = null,
@@ -482,14 +511,16 @@ data class CostsMoveToBookRequest(
 
 @Serializable
 data class CostsUpdateRequestSharesItem(
-    val userId: String,
+    val userId: String? = null,
     val shareBps: Long,
+    val participantId: String? = null,
 )
 
 @Serializable
 data class CostsUpdateRequestShareAmountsItem(
-    val userId: String,
+    val userId: String? = null,
     val amountMinor: Long,
+    val participantId: String? = null,
 )
 
 @Serializable
@@ -509,11 +540,16 @@ data class CostsUpdateRequest(
     val payee: Patch<String> = Patch.Keep,
     val notes: Patch<String> = Patch.Keep,
     val paidByUserId: Patch<String> = Patch.Keep,
+    val paidByParticipantId: String? = null,
     /** ownership | equal | custom | none */
     val splitMode: String? = null,
     val shares: List<CostsUpdateRequestSharesItem>? = null,
     val shareAmounts: List<CostsUpdateRequestShareAmountsItem>? = null,
     val participantIds: List<String>? = null,
+    val outsideParticipantIds: List<String>? = null,
+    val payers: List<CostsUpdateRequestShareAmountsItem>? = null,
+    val exchangeRate: Patch<String> = Patch.Keep,
+    val convertedAmountMinor: Patch<Long> = Patch.Keep,
     val countsAsExpense: Boolean? = null,
     /** unknown | maintenance | investment | no */
     val deductible: String? = null,
@@ -534,6 +570,14 @@ data class CostBooksListResponse(
 )
 
 @Serializable
+data class CostBooksCreateRequestParticipantsItem(
+    val userId: String? = null,
+    val participantId: String? = null,
+    val name: String? = null,
+    val archived: Boolean? = null,
+)
+
+@Serializable
 data class CostBooksCreateRequest(
     val name: String,
     val slug: String? = null,
@@ -543,6 +587,7 @@ data class CostBooksCreateRequest(
     val taxRelevant: Boolean? = null,
     val sortOrder: Long? = null,
     val isDefault: Boolean? = null,
+    val participants: List<CostBooksCreateRequestParticipantsItem>? = null,
 ) {
     companion object {
         val DEFAULT_SPLIT_MODE_VALUES: List<String> = listOf("ownership", "equal", "none")
@@ -565,6 +610,19 @@ data class CostBooksUpdateRequest(
         val DEFAULT_SPLIT_MODE_VALUES: List<String> = listOf("ownership", "equal", "none")
     }
 }
+
+@Serializable
+data class CostBooksParticipantsPutRequestParticipantsItem(
+    val userId: String? = null,
+    val participantId: String? = null,
+    val name: String? = null,
+    val archived: Boolean? = null,
+)
+
+@Serializable
+data class CostBooksParticipantsPutRequest(
+    val participants: List<CostBooksParticipantsPutRequestParticipantsItem>,
+)
 
 @Serializable
 data class CostTagsListResponse(
@@ -734,10 +792,14 @@ data class SettlementsListResponse(
 @Serializable
 data class SettlementsCreateRequest(
     val bookId: String? = null,
-    val fromUserId: String,
-    val toUserId: String,
+    val fromUserId: String? = null,
+    val fromParticipantId: String? = null,
+    val toUserId: String? = null,
+    val toParticipantId: String? = null,
     val amountMinor: Long,
     val currency: String? = null,
+    val exchangeRate: String? = null,
+    val convertedAmountMinor: Long? = null,
     /** date */
     val date: String? = null,
     val note: String? = null,
@@ -748,9 +810,13 @@ data class SettlementsCreateRequest(
 data class SettlementsUpdateRequest(
     val bookId: Patch<String> = Patch.Keep,
     val fromUserId: String? = null,
+    val fromParticipantId: String? = null,
     val toUserId: String? = null,
+    val toParticipantId: String? = null,
     val amountMinor: Long? = null,
     val currency: String? = null,
+    val exchangeRate: Patch<String> = Patch.Keep,
+    val convertedAmountMinor: Patch<Long> = Patch.Keep,
     /** date */
     val date: String? = null,
     val note: Patch<String> = Patch.Keep,

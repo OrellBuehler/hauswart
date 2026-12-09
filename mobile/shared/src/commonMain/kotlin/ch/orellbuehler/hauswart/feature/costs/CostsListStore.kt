@@ -14,10 +14,14 @@ import ch.orellbuehler.hauswart.feature.dashboard.TONE_DUE
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_MUTED
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OK
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Change
+import ch.orellbuehler.hauswart.offline.OutboxWarning
+import ch.orellbuehler.hauswart.offline.STATUS_PENDING
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /** A small label next to an entry: "Zu prüfen", "Rückerstattung", ... */
 data class CostBadge(
@@ -123,6 +127,16 @@ data class CostsListState(
     val selectionNote: String? = null,
     /** What a finished move said; the screen shows it once and calls [CostsListStore.consumeNotice]. */
     val notice: String? = null,
+    /** Entries and receipts made without the server that it has not taken yet, oldest first; shown above the entries. */
+    val pending: List<PendingRowView> = emptyList(),
+    /** "2 Einträge sind noch nicht gesendet." while something waits to be sent; null otherwise. */
+    val pendingNote: String? = null,
+    /** One line when the outbox could not be read or a file of it was set aside; null otherwise. */
+    val pendingWarning: String? = null,
+    /** Something can be sent right now (nothing is on its way, and an item waits). */
+    val canSendNow: Boolean = false,
+    /** "Offline. Stand: vor 2 Stunden" while what is shown is the last answer the device kept; null otherwise. */
+    val offlineText: String? = null,
 ) {
     val filtered: Boolean get() = query.isNotBlank() || category.isNotEmpty() || paidBy.isNotEmpty() || reviewOnly
 }
@@ -158,11 +172,59 @@ class CostsListStore(
 
     init {
         onChange(app, "costs") { load() }
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { showPending() }
+        }
         load()
     }
 
+    /** Pull to refresh: what waits is sent first, then the list is read again. */
     fun refresh() {
+        app.outbox.sendNow()
         load()
+    }
+
+    /** "Send now" for what waits in the outbox. */
+    fun sendPending() {
+        app.outbox.sendNow()
+    }
+
+    /** Sends a rejected item again, as it is. */
+    fun retryPending(id: String) {
+        scope.launch {
+            when (app.outbox.retry(id)) {
+                Change.Done -> app.outbox.sendNow()
+                Change.WriteFailed -> update { it.copy(notice = tr("m_outbox_write_failed")) }
+                Change.Gone -> Unit
+            }
+        }
+    }
+
+    /** Throws a waiting or rejected item away for good; the screen asks first. */
+    fun discardPending(id: String) {
+        scope.launch {
+            if (app.outbox.discard(id) == Change.WriteFailed) update { it.copy(notice = tr("m_outbox_write_failed")) }
+        }
+    }
+
+    private fun showPending() {
+        val outbox = app.outbox.state.value
+        val rows = if (reviewAll) emptyList() else outbox.items.map { pendingRowOf(app, it, outbox) }
+        val waiting = outbox.items.count { it.status == STATUS_PENDING }
+        update {
+            it.copy(
+                pending = rows,
+                pendingNote = if (rows.isEmpty() || waiting == 0) null else tr("m_outbox_banner", "count" to waiting),
+                pendingWarning =
+                    when (outbox.warning.takeUnless { reviewAll }) {
+                        OutboxWarning.SetAside -> tr("m_outbox_warning_aside")
+                        OutboxWarning.ReadFailed -> tr("m_outbox_warning_read")
+                        null -> null
+                    },
+                canSendNow = waiting > 0 && outbox.sending.isEmpty(),
+            )
+        }
     }
 
     fun selectBook(bookId: String) {
@@ -260,11 +322,8 @@ class CostsListStore(
         job =
             launch({ e -> update { it.copy(loading = false, refreshing = false, error = e) } }) {
                 val household = app.household.get()
-                books =
-                    fetchAll { cursor ->
-                        val page = app.api.costs.costBooksList(cursor = cursor, limit = 200, includeArchived = true)
-                        page.items to page.nextCursor
-                    }
+                val reads = app.reads()
+                books = reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) }
                 val bookId = chooseBook(chosen, app.rememberedBook(), books)
                 chosen = bookId
                 val year = current.year.takeIf { it != 0 } ?: Dates.today(household.timezone).take(4).toInt()
@@ -273,22 +332,29 @@ class CostsListStore(
                     coroutineScope {
                         val list =
                             async {
-                                fetchAll { cursor ->
-                                    val page =
-                                        app.api.costs.costsList(cursor = cursor, limit = 200, bookId = bookFilter, year = year.toLong())
-                                    page.items to page.nextCursor
+                                reads.read(listKey(bookId, year), ENTRIES_SERIALIZER) {
+                                    fetchAll { cursor ->
+                                        val page =
+                                            app.api.costs.costsList(cursor = cursor, limit = 200, bookId = bookFilter, year = year.toLong())
+                                        page.items to page.nextCursor
+                                    }
                                 }
                             }
-                        val summary = async { app.api.costs.costsSummary(year = year.toLong(), bookId = bookFilter) }
+                        val summary =
+                            async {
+                                reads.read(summaryKey(bookId, year), CostsSummary.serializer()) {
+                                    app.api.costs.costsSummary(year = year.toLong(), bookId = bookFilter)
+                                }
+                            }
                         val balances =
                             async {
                                 try {
-                                    if (bookFilter ==
-                                        null
-                                    ) {
-                                        app.api.costs.costsBalances(all = true)
-                                    } else {
-                                        app.api.costs.costsBalances(bookId = bookFilter)
+                                    reads.read(balancesKey(bookId), CostBalances.serializer()) {
+                                        if (bookFilter == null) {
+                                            app.api.costs.costsBalances(all = true)
+                                        } else {
+                                            app.api.costs.costsBalances(bookId = bookFilter)
+                                        }
                                     }
                                 } catch (e: CancellationException) {
                                     throw e
@@ -318,21 +384,37 @@ class CostsListStore(
                         reviewCount = summary.reviewNeededCount.toInt(),
                         title = books.firstOrNull { b -> b.id == bookId }?.name ?: tr("costbook_all"),
                         categories = costCategoryOptions(),
-                        payers = app.household.members.map { m -> CostOption(m.id, m.name) },
+                        payers = payerChoices(books.firstOrNull { b -> b.id == bookId }),
+                        offlineText = reads.hint(),
                     )
                 }
                 show()
             }
     }
 
+    /** Who the list can be narrowed to by payer: the members, or everybody of the group book on screen, those outside marked. */
+    private fun payerChoices(book: CostBook?): List<CostOption> {
+        if (!isGroupBook(book)) return app.household.members.map { m -> CostOption(m.id, m.name) }
+        val everybody =
+            book
+                ?.participants
+                .orEmpty()
+                .map { it.personId() }
+                .toSet()
+        return peopleOfBook(book, app.household.members, everybody).map { CostOption(it.id, it.label) }
+    }
+
     private fun loadReview() {
         job =
             launch({ e -> update { it.copy(loading = false, refreshing = false, error = e) } }) {
                 app.household.get()
+                val reads = app.reads()
                 val list =
-                    fetchAll { cursor ->
-                        val page = app.api.costs.costsList(cursor = cursor, limit = 200, reviewNeeded = true)
-                        page.items to page.nextCursor
+                    reads.read(REVIEW_KEY, ENTRIES_SERIALIZER) {
+                        fetchAll { cursor ->
+                            val page = app.api.costs.costsList(cursor = cursor, limit = 200, reviewNeeded = true)
+                            page.items to page.nextCursor
+                        }
                     }
                 entries = list
                 loadedOnce = true
@@ -346,6 +428,7 @@ class CostsListStore(
                         title = tr("dashboard_review_title"),
                         categories = costCategoryOptions(),
                         payers = app.household.members.map { m -> CostOption(m.id, m.name) },
+                        offlineText = reads.hint(),
                     )
                 }
                 show()
@@ -357,7 +440,7 @@ class CostsListStore(
         val needle = state.query.trim().lowercase()
         return entries.filter { e ->
             (state.category.isEmpty() || e.category == state.category) &&
-                (state.paidBy.isEmpty() || e.paidByUserId == state.paidBy) &&
+                (state.paidBy.isEmpty() || payersOf(e).any { it.personId == state.paidBy }) &&
                 (!state.reviewOnly || e.reviewNeeded) &&
                 (needle.isEmpty() || listOfNotNull(e.title, e.payee, e.notes).any { it.lowercase().contains(needle) })
         }
@@ -377,12 +460,12 @@ class CostsListStore(
                 .entries
                 .sortedByDescending { it.key }
                 .map { (month, rows) ->
-                    val expenses = rows.filter { it.countsAsExpense && it.currency == currency }.sumOf { it.amountMinor }
+                    val expenses = rows.filter { it.countsAsExpense }.sumOf { householdPartOf(it, currency) ?: 0L }
                     CostMonthGroup(
                         key = month,
                         title = costMonthTitle(rows.first().date),
                         total = Money.format(expenses, currency),
-                        rows = rows.map { rowView(it, withBook, it.id in picked) },
+                        rows = rows.map { rowView(it, withBook, it.id in picked, currency) },
                     )
                 }
         update {
@@ -420,7 +503,7 @@ class CostsListStore(
         val state = balanceState(balances)
         return CostBalanceView(
             you = viewerLine(balances, app.session.user?.id),
-            payments = balances.suggestedPayments.take(PAYMENTS_SHOWN).map { paymentSentence(it, balances.currency) },
+            payments = transfersOf(balances).take(PAYMENTS_SHOWN).map { transferSentence(it, balances.currency) },
             status =
                 when (state) {
                     BALANCE_SQUARE -> tr("balances_square")
@@ -441,6 +524,7 @@ internal fun rowView(
     entry: CostEntry,
     withBook: Boolean,
     selected: Boolean = false,
+    household: String = "",
 ): CostRowView {
     val badges = mutableListOf<CostBadge>()
     if (entry.reviewNeeded) badges += CostBadge(tr("cost_badge_review"), TONE_DUE)
@@ -451,14 +535,24 @@ internal fun rowView(
         "manual" -> {}
         else -> badges += CostBadge(tr("cost_badge_imported"), TONE_MUTED)
     }
+    val converted = entry.convertedAmountMinor?.let { Money.format(it, entry.convertedCurrency ?: household) }
+    if (household.isNotEmpty() && entry.currency != household && converted == null && entry.payers != null) {
+        badges += CostBadge(tr("m_cost_badge_no_rate"), TONE_MUTED)
+    }
     return CostRowView(
         id = entry.id,
         title = entry.title,
-        meta = listOfNotNull(Dates.short(entry.date), costCategoryLabel(entry.category), entry.payee).joinToString(" · "),
+        meta =
+            listOfNotNull(
+                Dates.short(entry.date),
+                costCategoryLabel(entry.category),
+                entry.payee,
+                converted?.let { tr("m_cost_converted_short", "amount" to it) },
+            ).joinToString(" · "),
         place = listOfNotNull(entry.bookName.takeIf { withBook }, entry.assetName, entry.roomName).joinToString(" · "),
         amount = Money.format(entry.amountMinor, entry.currency),
         refund = entry.amountMinor < 0,
-        payer = entry.paidByName ?: tr("cost_payer_open"),
+        payer = payersText(entry),
         badges = badges,
         tags = entry.tags.map { TagView(it.id, it.name, it.color) },
         commentCount = entry.commentCount.toInt(),

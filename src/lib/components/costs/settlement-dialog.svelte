@@ -5,6 +5,7 @@
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { CostBook } from "#lib/api/schemas/cost-books.ts";
+  import type { ExchangeRates } from "#lib/api/schemas/costs.ts";
   import {
     SETTLEMENT_NOTE_MAX,
     type Settlement,
@@ -16,10 +17,22 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
+    exchangeForCurrency,
+    exchangeView,
+    storedExchange,
+  } from "#lib/costs/exchange-form.ts";
+  import {
+    nameOfPerson,
+    outsideIds,
+    peopleOf,
+    personLabel,
+  } from "#lib/costs/people.ts";
+  import {
     buildSettlementBody,
     buildSettlementUpdate,
     draftFromSettlement,
     emptySettlementDraft,
+    parseSettlementAmount,
     swapParties,
     type SettlementDefaults,
     type SettlementDraft,
@@ -27,6 +40,7 @@
   import { formatMoney } from "#lib/format-money.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
+  import ExchangeFields from "./exchange-fields.svelte";
 
   let {
     open = $bindable(false),
@@ -34,6 +48,7 @@
     prefill,
     people,
     books,
+    rates = null,
     defaults,
     onsaved,
   }: {
@@ -45,6 +60,9 @@
     people: DirectoryUser[];
     /** Every book: a payment may name an archived one. */
     books: CostBook[];
+    /** The rates the household converted with (`GET /costs/exchange-rates`); null when they could not be read. */
+    rates?: ExchangeRates | null;
+    /** `currency` is the household's: a payment in another one is converted into it. */
     defaults: SettlementDefaults & { fromUserId?: string };
     onsaved: (saved: Settlement) => void | Promise<void>;
   } = $props();
@@ -62,14 +80,22 @@
     if (!open) return;
     untrack(() => {
       draft = settlement
-        ? draftFromSettlement(settlement)
+        ? draftFromSettlement(settlement, defaults.currency)
         : (prefill ?? emptySettlementDraft(defaults));
       errors = {};
     });
   });
 
+  /** The people of the book the payment is in: a group's own (archived ones may still be paid), else every member. */
+  const bookPeople = $derived(
+    peopleOf(
+      books.find((book) => book.id === draft.bookId),
+      people,
+    ),
+  );
+  const outside = $derived(outsideIds(bookPeople));
   const personOptions = $derived(
-    people.map((p) => ({ value: p.id, label: p.displayName })),
+    bookPeople.map((p) => ({ value: p.id, label: personLabel(p) })),
   );
   const bookOptions = $derived([
     { value: "", label: m.costbook_all() },
@@ -77,18 +103,62 @@
       value: book.id,
       label: book.archivedAt
         ? m.cost_book_archived_option({ name: book.name })
-        : book.name,
+        : book.group
+          ? m.cost_book_group_option({ name: book.name })
+          : book.name,
     })),
   ]);
+  const amount = $derived(parseSettlementAmount(draft.amount, draft.currency));
+  const exchange = $derived(
+    exchangeView(draft.exchange, {
+      amountMinor: amount.ok ? amount.amountMinor : undefined,
+      currency: draft.currency,
+      household: defaults.currency,
+    }),
+  );
+  const originalExchange = $derived(
+    settlement && settlement.currency !== defaults.currency
+      ? {
+          currency: settlement.currency,
+          exchange: storedExchange(settlement, defaults.currency),
+        }
+      : undefined,
+  );
 
-  const nameOf = (id: string) =>
-    people.find((p) => p.id === id)?.displayName ?? m.cost_person_unknown();
+  const nameOf = (id: string) => nameOfPerson(bookPeople, id);
+
+  /** A person the new book does not have is let go, so the form never names somebody the server would refuse. */
+  function pickBook(bookId: string) {
+    const next = peopleOf(
+      books.find((book) => book.id === bookId),
+      people,
+    );
+    const has = (id: string) => next.some((p) => p.id === id);
+    if (!has(draft.fromUserId)) draft.fromUserId = "";
+    if (!has(draft.toUserId)) draft.toUserId = "";
+  }
+
+  function onCurrencyInput(event: Event & { currentTarget: HTMLInputElement }) {
+    const next = event.currentTarget.value.toUpperCase().replace(/[^A-Z]/g, "");
+    const changed = next !== draft.currency;
+    draft.currency = next;
+    if (changed) {
+      draft.exchange = exchangeForCurrency({
+        currency: next,
+        household: defaults.currency,
+        rates,
+        original: originalExchange,
+      });
+    }
+  }
+
+  const options = $derived({ outside, household: defaults.currency });
 
   async function submit(): Promise<string | void> {
     errors = {};
     const built = settlement
-      ? buildSettlementUpdate(draft, settlement)
-      : buildSettlementBody(draft);
+      ? buildSettlementUpdate(draft, settlement, options)
+      : buildSettlementBody(draft, options);
     errors = built.errors;
     if (!built.body) return m.form_check_fields();
     try {
@@ -128,6 +198,24 @@
   onsubmit={submit}
   class="sm:max-w-lg"
 >
+  <Field
+    id="settlement-book"
+    label={m.cost_book()}
+    hint={m.settlement_book_hint()}
+    error={errors.bookId}
+  >
+    {#snippet children({ describedby, invalid })}
+      <OptionSelect
+        id="settlement-book"
+        bind:value={draft.bookId}
+        options={bookOptions}
+        onchange={pickBook}
+        {invalid}
+        {describedby}
+      />
+    {/snippet}
+  </Field>
+
   <div
     class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-x-2 gap-y-5 max-sm:grid-cols-1"
   >
@@ -209,10 +297,7 @@
           aria-invalid={invalid || undefined}
           aria-describedby={describedby}
           value={draft.currency}
-          oninput={(event) =>
-            (draft.currency = event.currentTarget.value
-              .toUpperCase()
-              .replace(/[^A-Z]/g, ""))}
+          oninput={onCurrencyInput}
         />
       {/snippet}
     </Field>
@@ -232,22 +317,18 @@
     {/snippet}
   </Field>
 
-  <Field
-    id="settlement-book"
-    label={m.cost_book()}
-    hint={m.settlement_book_hint()}
-    error={errors.bookId}
-  >
-    {#snippet children({ describedby, invalid })}
-      <OptionSelect
-        id="settlement-book"
-        bind:value={draft.bookId}
-        options={bookOptions}
-        {invalid}
-        {describedby}
-      />
-    {/snippet}
-  </Field>
+  {#if exchange.applies}
+    <ExchangeFields
+      id="settlement-exchange"
+      bind:draft={draft.exchange}
+      view={exchange}
+      from={draft.currency}
+      to={defaults.currency}
+      amountMinor={amount.ok ? amount.amountMinor : undefined}
+      {rates}
+      payment
+    />
+  {/if}
 
   <Field
     id="settlement-note"

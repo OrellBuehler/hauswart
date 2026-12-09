@@ -14,12 +14,23 @@ import { m } from "#lib/paraglide/messages.js";
 import { issuesToErrors } from "#lib/tasks/field-errors.ts";
 import { bookParam, parseBookParam } from "./books";
 import type { SuggestedPayment } from "./balances";
+import {
+  emptyExchange,
+  exchangeCreate,
+  exchangeUpdate,
+  exchangeView,
+  storedExchange,
+  type ExchangeDraft,
+} from "./exchange-form";
 import { MAX_YEAR, MIN_YEAR } from "./filters";
 import type { BuiltBody, ParsedAmount } from "./form";
+import { personRef } from "./people";
 
 /** What the settlement form edits. Text stays text until it is checked on submit. */
 export type SettlementDraft = {
+  /** Who paid: a person id (a member's user id, or the id of a person outside the household in a group book). */
   fromUserId: string;
+  /** Who received it, like `fromUserId`. */
   toUserId: string;
   /** The amount as typed. */
   amount: string;
@@ -28,6 +39,16 @@ export type SettlementDraft = {
   /** `""` settles across all books. */
   bookId: string;
   note: string;
+  /** What the amount comes to in the household currency, for a payment in another currency. */
+  exchange: ExchangeDraft;
+};
+
+/** What the builders need to know besides the draft. */
+export type SettlementOptions = {
+  /** The ids among the people that are outside the household (named by `participantId`). */
+  outside?: ReadonlySet<string>;
+  /** The household currency; without it no conversion is built. */
+  household?: string;
 };
 
 export type SettlementDefaults = {
@@ -48,17 +69,18 @@ export function emptySettlementDraft(
     date: defaults.today,
     bookId: defaults.bookId,
     note: "",
+    exchange: emptyExchange(),
   };
 }
 
 /** "Als bezahlt erfassen": the draft that records a suggested payment as it is, the person may still change it. */
 export function draftFromSuggestion(
-  payment: Pick<SuggestedPayment, "fromUserId" | "toUserId" | "amountMinor">,
+  payment: Pick<SuggestedPayment, "fromId" | "toId" | "amountMinor">,
   defaults: SettlementDefaults,
 ): SettlementDraft {
   return {
-    fromUserId: payment.fromUserId,
-    toUserId: payment.toUserId,
+    fromUserId: payment.fromId,
+    toUserId: payment.toId,
     amount: toDecimalString(
       minor(payment.amountMinor),
       currencyExponent(defaults.currency),
@@ -67,10 +89,14 @@ export function draftFromSuggestion(
     date: defaults.today,
     bookId: defaults.bookId,
     note: "",
+    exchange: emptyExchange(),
   };
 }
 
-export function draftFromSettlement(settlement: Settlement): SettlementDraft {
+export function draftFromSettlement(
+  settlement: Settlement,
+  household?: string,
+): SettlementDraft {
   return {
     fromUserId: settlement.fromUserId,
     toUserId: settlement.toUserId,
@@ -82,6 +108,10 @@ export function draftFromSettlement(settlement: Settlement): SettlementDraft {
     date: settlement.date,
     bookId: settlement.bookId ?? "",
     note: settlement.note ?? "",
+    exchange:
+      household && settlement.currency !== household
+        ? storedExchange(settlement, household)
+        : emptyExchange(),
   };
 }
 
@@ -127,7 +157,7 @@ function nullable(text: string): string | null {
   return trimmed === "" ? null : trimmed;
 }
 
-function check(draft: SettlementDraft) {
+function check(draft: SettlementDraft, options: SettlementOptions) {
   const errors: Record<string, string> = {};
   if (!currencySchema.safeParse(draft.currency).success) {
     errors.currency = m.cost_currency_invalid();
@@ -145,23 +175,72 @@ function check(draft: SettlementDraft) {
   ) {
     errors.toUserId = m.settlement_same_person();
   }
+  const outside = options.outside ?? new Set<string>();
+  // A person outside the household exists only in their group book: a payment across all books cannot have them.
+  if (
+    !draft.bookId &&
+    (outside.has(draft.fromUserId) || outside.has(draft.toUserId))
+  ) {
+    errors.bookId = m.settlement_outside_needs_book();
+  }
+  if (options.household) {
+    Object.assign(
+      errors,
+      exchangeView(draft.exchange, {
+        amountMinor: amount.ok ? amount.amountMinor : undefined,
+        currency: draft.currency,
+        household: options.household,
+      }).errors,
+    );
+  }
   return { errors, amountMinor: amount.ok ? amount.amountMinor : undefined };
+}
+
+/** How a request names one side of a payment: a member by `...UserId`, a person outside the household by `...ParticipantId`. */
+function side(
+  id: string,
+  outside: ReadonlySet<string>,
+  keys: {
+    user: "fromUserId" | "toUserId";
+    participant: "fromParticipantId" | "toParticipantId";
+  },
+) {
+  const ref = personRef(id, outside);
+  return "participantId" in ref
+    ? { [keys.participant]: ref.participantId }
+    : { [keys.user]: ref.userId };
 }
 
 /** The request that records the payment, or the errors that stop it. */
 export function buildSettlementBody(
   draft: SettlementDraft,
+  options: SettlementOptions = {},
 ): BuiltBody<CreateSettlementRequest> {
-  const { errors, amountMinor } = check(draft);
+  const { errors, amountMinor } = check(draft, options);
   if (amountMinor === undefined || Object.keys(errors).length > 0) {
     return { body: undefined, errors };
   }
+  const outside = options.outside ?? new Set<string>();
+  const conversion = options.household
+    ? exchangeCreate(draft.exchange, {
+        amountMinor,
+        currency: draft.currency,
+        household: options.household,
+      })
+    : undefined;
   const body = {
     bookId: draft.bookId || null,
-    fromUserId: draft.fromUserId,
-    toUserId: draft.toUserId,
+    ...side(draft.fromUserId, outside, {
+      user: "fromUserId",
+      participant: "fromParticipantId",
+    }),
+    ...side(draft.toUserId, outside, {
+      user: "toUserId",
+      participant: "toParticipantId",
+    }),
     amountMinor,
     currency: draft.currency,
+    ...(conversion ?? {}),
     date: draft.date,
     note: nullable(draft.note),
   };
@@ -179,18 +258,54 @@ export function buildSettlementBody(
 export function buildSettlementUpdate(
   draft: SettlementDraft,
   settlement: Settlement,
+  options: SettlementOptions = {},
 ): BuiltBody<UpdateSettlementRequest> {
-  const { errors, amountMinor } = check(draft);
+  const { errors, amountMinor } = check(draft, options);
   if (amountMinor === undefined || Object.keys(errors).length > 0) {
     return { body: undefined, errors };
   }
   const patch: Record<string, unknown> = {};
+  const outside = options.outside ?? new Set<string>();
+  // `fromUserId` of a payment holds the person's id even for somebody outside the household, so ids compare as they are.
   if (draft.fromUserId !== settlement.fromUserId) {
-    patch.fromUserId = draft.fromUserId;
+    Object.assign(
+      patch,
+      side(draft.fromUserId, outside, {
+        user: "fromUserId",
+        participant: "fromParticipantId",
+      }),
+    );
   }
-  if (draft.toUserId !== settlement.toUserId) patch.toUserId = draft.toUserId;
+  if (draft.toUserId !== settlement.toUserId) {
+    Object.assign(
+      patch,
+      side(draft.toUserId, outside, {
+        user: "toUserId",
+        participant: "toParticipantId",
+      }),
+    );
+  }
   if (amountMinor !== settlement.amountMinor) patch.amountMinor = amountMinor;
   if (draft.currency !== settlement.currency) patch.currency = draft.currency;
+  if (options.household) {
+    Object.assign(
+      patch,
+      exchangeUpdate(
+        draft.exchange,
+        {
+          amountMinor,
+          currency: draft.currency,
+          household: options.household,
+        },
+        {
+          amountMinor: settlement.amountMinor,
+          currency: settlement.currency,
+          exchangeRate: settlement.exchangeRate,
+          convertedAmountMinor: settlement.convertedAmountMinor,
+        },
+      ) ?? {},
+    );
+  }
   if (draft.date !== settlement.date) patch.date = draft.date;
   if ((draft.bookId || null) !== settlement.bookId) {
     patch.bookId = draft.bookId || null;
@@ -239,13 +354,22 @@ export function settlementFilterQuery(filters: SettlementFilters): string {
   return `?${params.toString()}`;
 }
 
-export function settlementsQuery(filters: SettlementFilters, cursor?: string) {
+/**
+ * The query of the payments list. A group book's payments name people outside the household, which the list leaves out
+ * unless asked (`includeOutside`): the page asks for them when the book on screen is a group book.
+ */
+export function settlementsQuery(
+  filters: SettlementFilters,
+  cursor?: string,
+  includeOutside = false,
+) {
   return {
     limit: 200,
     ...(cursor ? { cursor } : {}),
     ...(filters.bookId ? { bookId: filters.bookId } : {}),
     ...(filters.year !== null ? { year: filters.year } : {}),
     ...(filters.person ? { userId: filters.person } : {}),
+    ...(includeOutside ? { includeOutside: "true" as const } : {}),
   };
 }
 

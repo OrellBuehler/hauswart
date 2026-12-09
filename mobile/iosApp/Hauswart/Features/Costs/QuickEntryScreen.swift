@@ -94,7 +94,7 @@ struct QuickEntryScreen: View {
                         Button(state.saving ? tr("quick_saving") : saveLabel()) {
                             model.store.save(form: fields.kotlin)
                         }
-                        .disabled(state.saving || !loaded)
+                        .disabled(state.saving || !loaded || state.queued)
                     }
                 }
         }
@@ -119,7 +119,9 @@ struct QuickEntryScreen: View {
 
     @ViewBuilder
     private func content(_ state: QuickEntryState) -> some View {
-        if let error = state.loadError {
+        if state.queued {
+            QueuedNotice(text: tr("m_outbox_queued_cost"), onClose: { dismiss() })
+        } else if let error = state.loadError {
             ErrorView(error: error) { model.store.retry() }
         } else if !loaded {
             LoadingView()
@@ -131,6 +133,11 @@ struct QuickEntryScreen: View {
     private func form(_ state: QuickEntryState) -> some View {
         let view = model.store.view(form: fields.kotlin, expanded: expanded)
         return Form {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             if state.error != nil {
                 Section {
                     ErrorBanner(error: state.error)

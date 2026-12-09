@@ -41,6 +41,7 @@ import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
@@ -90,6 +91,9 @@ fun BalancesScreen(
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding)) }
+                        }
                         if (state.showSwitcher) {
                             item(key = "books") { BookSwitcher(state.books, state.bookId, store::selectBook, Modifier.padding(top = 8.dp)) }
                         }

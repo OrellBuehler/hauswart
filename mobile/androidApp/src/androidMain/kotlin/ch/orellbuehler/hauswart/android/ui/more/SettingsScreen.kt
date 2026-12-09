@@ -102,4 +102,14 @@ fun SettingsScreen(nav: NavController) {
             onDismiss = { confirmSignOut = false },
         )
     }
+    state.unsentWarning?.let { warning ->
+        ConfirmDialog(
+            title = tr("m_settings_signout_title"),
+            text = warning,
+            confirmLabel = tr("m_settings_signout_discard"),
+            destructive = true,
+            onConfirm = store::signOutAnyway,
+            onDismiss = store::keepSignedIn,
+        )
+    }
 }

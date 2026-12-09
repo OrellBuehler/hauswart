@@ -12,7 +12,8 @@
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import * as Card from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
-  import { openBooks } from "#lib/costs/books.ts";
+  import { memberBooks } from "#lib/costs/books.ts";
+  import { isGroupBook } from "#lib/costs/people.ts";
   import type { ImportForm, ImportMapping } from "#lib/costs/import-form.ts";
   import { categoryLabels, splitModeLabels } from "#lib/costs/labels.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -48,8 +49,19 @@
     oncurrencycommit: () => void;
   } = $props();
 
+  /** A spreadsheet names household members only: a group book is left out, and the field says so. */
+  const bookHint = $derived(
+    [
+      mapping.columns.book !== null ? m.costs_import_book_column_hint() : "",
+      books.some((book) => isGroupBook(book) && !book.archivedAt)
+        ? m.costbook_group_not_offered()
+        : "",
+    ]
+      .filter((text) => text !== "")
+      .join(" ") || undefined,
+  );
   const bookOptions = $derived(
-    openBooks(books).map((book) => ({ value: book.id, label: book.name })),
+    memberBooks(books).map((book) => ({ value: book.id, label: book.name })),
   );
   const payerOptions = $derived([
     { value: "", label: m.cost_payer_none() },
@@ -87,13 +99,7 @@
     </Card.Description>
   </Card.Header>
   <Card.Content class="grid grid-cols-1 gap-5 sm:grid-cols-2">
-    <Field
-      id="import-book"
-      label={m.cost_book()}
-      hint={mapping.columns.book !== null
-        ? m.costs_import_book_column_hint()
-        : undefined}
-    >
+    <Field id="import-book" label={m.cost_book()} hint={bookHint}>
       {#snippet children({ describedby, invalid })}
         <OptionSelect
           id="import-book"

@@ -17,6 +17,7 @@ import ch.orellbuehler.hauswart.feature.files.FilePayload
 import ch.orellbuehler.hauswart.feature.files.ThumbnailCache
 import ch.orellbuehler.hauswart.feature.files.isImageMime
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlinx.serialization.KSerializer
 
 const val RECEIPT_NOTE_MAX = 1000
 const val RECEIPT_REASON_MAX = 500
@@ -36,7 +37,20 @@ suspend fun uploadReceipt(
     bookId: String?,
     assetId: String?,
     idempotencyKey: String?,
-): AiTask =
+): AiTask = postReceipt(app, fileName, mime, bytes, note, bookId, assetId, idempotencyKey, AiTask.serializer())
+
+/** [uploadReceipt] with the answer read as [response]: the outbox only needs to know that the server took the receipt. */
+internal suspend fun <R> postReceipt(
+    app: HauswartApp,
+    fileName: String,
+    mime: String,
+    bytes: ByteArray,
+    note: String?,
+    bookId: String?,
+    assetId: String?,
+    idempotencyKey: String?,
+    response: KSerializer<R>,
+): R =
     app.http.multipart(
         path = "/api/v1/ai-tasks",
         fields =
@@ -47,8 +61,20 @@ suspend fun uploadReceipt(
                 "idempotencyKey" to idempotencyKey,
             ),
         file = UploadFile("file", fileName, mime, bytes),
-        response = AiTask.serializer(),
+        response = response,
     )
+
+/** What the server's refusal of a receipt upload means in words, or null when it names nothing the person can act on. */
+internal fun receiptErrorText(e: UiError): String? =
+    when (e.detailCode) {
+        "empty" -> tr("attach_error_empty")
+        "too_large" -> tr("attach_error_too_large")
+        "unsupported_type" -> tr("attach_error_unsupported_type")
+        "unsupported_heic" -> tr("attach_error_heic")
+        "corrupt_image" -> tr("attach_error_corrupt")
+        "image_too_large" -> tr("attach_error_image_too_large")
+        else -> null
+    }
 
 fun receiptViewLabel(view: String): String =
     when (view) {

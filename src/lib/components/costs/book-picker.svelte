@@ -37,7 +37,9 @@
       value: book.id,
       label: book.archivedAt
         ? m.cost_book_archived_option({ name: book.name })
-        : book.name,
+        : book.group
+          ? m.cost_book_group_option({ name: book.name })
+          : book.name,
     })),
   );
   const describedby = $derived(

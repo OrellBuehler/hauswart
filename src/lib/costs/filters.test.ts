@@ -11,6 +11,7 @@ import {
   narrowsBeyondBook,
   parseCostFilters,
   reviewFilters,
+  withKnownPayer,
   withKnownTag,
   withYear,
   yearOptions,
@@ -183,6 +184,28 @@ describe("cost filters", () => {
       expect(withKnownTag(parse("tag=t9"), tags).tagId).toBe("");
       expect(withKnownTag(parse(""), tags).tagId).toBe("");
       expect(withKnownTag(parse("tag=t1&book=b7"), []).bookId).toBe("b7");
+    });
+
+    it("drops a payer the book on screen does not have, so a stale link shows entries and not an empty list", () => {
+      const group = {
+        participants: [
+          { id: "u1", outside: false },
+          { id: "p9", outside: true },
+        ],
+      };
+      expect(withKnownPayer(parse("paidBy=p9&book=g"), group).paidBy).toBe(
+        "p9",
+      );
+      expect(withKnownPayer(parse("paidBy=u1&book=g"), group).paidBy).toBe(
+        "u1",
+      );
+      expect(withKnownPayer(parse("paidBy=u7&book=g"), group).paidBy).toBe("");
+      // "me" is the person looking; every book, or a server that lists no people, leaves the filter alone
+      expect(withKnownPayer(parse("paidBy=me&book=g"), group).paidBy).toBe(
+        "me",
+      );
+      expect(withKnownPayer(parse("paidBy=u7"), undefined).paidBy).toBe("u7");
+      expect(withKnownPayer(parse("paidBy=u7&book=g"), {}).paidBy).toBe("u7");
     });
 
     it("keeps the summary's scope when the entries to review are opened", () => {

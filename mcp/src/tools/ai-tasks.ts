@@ -17,6 +17,7 @@ import { ToolError } from "../errors";
 import { moreHint, plural } from "../format";
 import { defineTool, type ToolContent } from "../tool";
 import { money } from "./costs";
+import { int } from "../input";
 
 const taskId = z.string().describe("Task id, from list_ai_tasks");
 
@@ -92,7 +93,7 @@ export const listAiTasks = defineTool({
   input: {
     status: z.enum(AI_TASK_STATUSES).default("pending"),
     kind: z.enum(AI_TASK_KINDS).optional(),
-    limit: z.number().int().default(30),
+    limit: int.default(30),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {

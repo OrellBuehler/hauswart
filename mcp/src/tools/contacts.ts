@@ -4,7 +4,7 @@ import { endpoints } from "../../../src/lib/api/registry";
 import type { Contact } from "../../../src/lib/api/schemas/contacts";
 import { changes, need } from "../changes";
 import { moreHint, plural } from "../format";
-import { clearable, oneOf, text } from "../input";
+import { clearable, int, oneOf, text } from "../input";
 import { defineTool } from "../tool";
 import { attachmentRows } from "./attachments";
 import { resolveContact } from "./resolve";
@@ -29,7 +29,7 @@ export const listContacts = defineTool({
     kind: z.enum(CONTACT_KINDS).optional(),
     emergency: z.boolean().optional(),
     q: z.string().trim().optional(),
-    limit: z.number().int().default(50),
+    limit: int.default(50),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {

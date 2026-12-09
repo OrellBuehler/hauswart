@@ -16,7 +16,7 @@
   import type { Asset } from "#lib/api/schemas/assets.ts";
   import type { CostBook } from "#lib/api/schemas/cost-books.ts";
   import type { CostTag } from "#lib/api/schemas/cost-tags.ts";
-  import type { CostEntry } from "#lib/api/schemas/costs.ts";
+  import type { CostEntry, ExchangeRates } from "#lib/api/schemas/costs.ts";
   import type { Defect } from "#lib/api/schemas/defects.ts";
   import type { Room } from "#lib/api/schemas/rooms.ts";
   import type { ServiceLogEntry } from "#lib/api/schemas/service-log.ts";
@@ -30,14 +30,21 @@
   import * as Card from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import { reconcilePeople } from "#lib/costs/book-change.ts";
   import { loadRememberedBook } from "#lib/costs/book-memory.ts";
   import { openBooks } from "#lib/costs/books.ts";
+  import {
+    exchangeForCurrency,
+    exchangeView,
+    storedExchange,
+  } from "#lib/costs/exchange-form.ts";
   import {
     buildCreateBody,
     buildUpdateBody,
     draftFromEntry,
     newDraft,
     parseDraftAmount,
+    startingBook,
     taxClassApplies,
     withBook,
     type CostDraft,
@@ -45,6 +52,17 @@
   import { fuelLogOfConflict } from "#lib/costs/fuel-owner.ts";
   import { categoryLabels, deductibleLabels } from "#lib/costs/labels.ts";
   import { matchQuery, tieFailure } from "#lib/costs/matches.ts";
+  import { SEVERAL_PAYERS, severalFrom } from "#lib/costs/payers.ts";
+  import {
+    choosablePeople,
+    entryPersonIds,
+    isGroupBook,
+    nameOfPerson,
+    outsideIds,
+    peopleOf,
+    personLabel,
+    type CostPerson,
+  } from "#lib/costs/people.ts";
   import { COST_NOTES_MAX, COST_TITLE_MAX } from "#lib/api/schemas/costs.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { formatDay } from "#lib/format.ts";
@@ -53,7 +71,9 @@
   import { fuelLogHref } from "#lib/vehicles/links.ts";
   import { cn } from "#lib/utils.ts";
   import BookPicker from "./book-picker.svelte";
+  import ExchangeFields from "./exchange-fields.svelte";
   import FinanceMatches from "./finance-matches.svelte";
+  import PayersEditor from "./payers-editor.svelte";
   import SplitEditor from "./split-editor.svelte";
   import TagPicker from "./tag-picker.svelte";
 
@@ -66,6 +86,7 @@
     books,
     tags,
     financeConnected = false,
+    rates = null,
     currency,
     today,
     currentUserId,
@@ -74,6 +95,7 @@
     /** Every cost book, archived ones included. */
     /** Every cost tag of the household. */
     /** The person has a working finance connection: the form looks for bank transactions that fit the entry. */
+    /** The rates the household converted with, to prefill the rate of a foreign amount. */
     /** The household's currency. */
     /** The book on screen on the costs page. */
   }: {
@@ -85,6 +107,8 @@
     books: CostBook[];
     tags: CostTag[];
     financeConnected?: boolean;
+    /** The rates the household converted with (`GET /costs/exchange-rates`); null when they could not be read. */
+    rates?: ExchangeRates | null;
     currency: string;
     today: string;
     currentUserId: string;
@@ -96,23 +120,63 @@
     };
   } = $props();
 
-  const userIds = untrack(() => people.map((p) => p.id));
+  /** The people the entry names already stay offered although they are archived now. */
+  const keep = untrack(() =>
+    entry ? entryPersonIds(entry) : new Set<string>(),
+  );
+  /** The people of the book the form is for: its own in a group book, every member otherwise. Changed by `pickBook`. */
+  let formPeople = $state.raw<CostPerson[]>(
+    untrack(() =>
+      choosablePeople(
+        peopleOf(
+          entry
+            ? books.find((book) => book.id === entry.bookId)
+            : startingBook(books, defaults.bookId),
+          people,
+        ),
+        keep,
+      ),
+    ),
+  );
+  const userIds = $derived(formPeople.map((p) => p.id));
+  const outside = $derived(outsideIds(formPeople));
+  const archivedIds = $derived(
+    new Set(formPeople.filter((p) => p.archived).map((p) => p.id)),
+  );
+  const buildOptions = $derived({
+    outside,
+    archived: archivedIds,
+    household: currency,
+  });
 
   let draft = $state<CostDraft>(
     untrack(() =>
       entry
-        ? draftFromEntry(entry, userIds)
+        ? draftFromEntry(
+            entry,
+            formPeople.map((p) => p.id),
+            currency,
+          )
         : newDraft({
             today,
             currency,
-            paidByUserId: people.some((p) => p.id === currentUserId)
+            paidByUserId: formPeople.some((p) => p.id === currentUserId)
               ? currentUserId
               : "",
-            userIds,
+            userIds: formPeople.map((p) => p.id),
             books,
             ...defaults,
           }),
     ),
+  );
+  /** What the entry had for another currency, to come back to when the currency is typed back. */
+  const originalExchange = untrack(() =>
+    entry && entry.currency !== currency
+      ? {
+          currency: entry.currency,
+          exchange: storedExchange(entry, currency),
+        }
+      : undefined,
   );
 
   let errors = $state<Record<string, string>>({});
@@ -121,6 +185,8 @@
   let formEl = $state<HTMLFormElement | null>(null);
   /** Counts up when the bank transactions are to be asked for again (the chosen one was refused). */
   let matchRefresh = $state(0);
+  /** What changing the book did to the people of the form: who was dropped, that the split by ownership went. */
+  let bookNote = $state<string | undefined>();
 
   let serviceEntries = $state.raw<ServiceLogEntry[]>([]);
   let serviceLoading = $state(false);
@@ -200,8 +266,21 @@
   ]);
   const payerOptions = $derived([
     { value: "", label: m.cost_payer_none() },
-    ...people.map((p) => ({ value: p.id, label: p.displayName })),
+    ...formPeople.map((p) => ({ value: p.id, label: personLabel(p) })),
+    ...(formPeople.length > 1
+      ? [{ value: SEVERAL_PAYERS, label: m.cost_paid_by_several() }]
+      : []),
   ]);
+  const payerValue = $derived(
+    draft.payerMode === "several" ? SEVERAL_PAYERS : draft.paidByUserId,
+  );
+  const group = $derived(
+    isGroupBook(books.find((book) => book.id === draft.bookId)),
+  );
+  /** An entry split by ownership shares before its book became a group book keeps that split (history) while it stays there. */
+  const keepsOwnership = $derived(
+    entry?.splitMode === "ownership" && entry.bookId === draft.bookId,
+  );
   /** A fuel log entry booked this entry and owns its amount, currency, date and device. */
   const owned = $derived(Boolean(entry?.fuelLogId));
   /** The vehicle whose fuel log holds the entry's fill (the entry's device). */
@@ -211,10 +290,16 @@
     parseDraftAmount(draft.amount, draft.refund, draft.currency),
   );
   const showPayerHint = $derived(
-    draft.splitMode !== "none" && draft.paidByUserId === "",
+    draft.splitMode !== "none" &&
+      draft.payerMode === "one" &&
+      draft.paidByUserId === "",
   );
-  const otherCurrency = $derived(
-    /^[A-Z]{3}$/.test(draft.currency) && draft.currency !== currency,
+  const exchange = $derived(
+    exchangeView(draft.exchange, {
+      amountMinor: amount.ok ? amount.amountMinor : undefined,
+      currency: draft.currency,
+      household: currency,
+    }),
   );
 
   /** An entry that is tied to a finance item already, or a fuel fill's, is not offered a transaction. */
@@ -259,13 +344,44 @@
   });
 
   function pickBook(next: string) {
-    const picked = withBook(
-      draft,
-      books.find((book) => book.id === next),
-      !entry,
+    const nextBook = books.find((book) => book.id === next);
+    if (!nextBook) return;
+    const picked = withBook(draft, nextBook, !entry);
+    const from = formPeople;
+    const nextPeople = choosablePeople(peopleOf(nextBook, people), keep);
+    const change = reconcilePeople(
+      { ...draft, bookId: picked.bookId, splitMode: picked.splitMode },
+      {
+        from,
+        to: nextPeople,
+        group: isGroupBook(nextBook),
+        fallbackPayer: currentUserId,
+        isNew: !entry,
+      },
     );
-    draft.bookId = picked.bookId;
-    draft.splitMode = picked.splitMode;
+    formPeople = nextPeople;
+    draft = change.draft;
+    const notes: string[] = [];
+    if (change.dropped.length > 0) {
+      notes.push(
+        m.cost_book_change_dropped({
+          book: nextBook.name,
+          names: change.dropped.map((id) => nameOfPerson(from, id)).join(", "),
+        }),
+      );
+    }
+    if (change.ownershipLost) notes.push(m.cost_book_change_ownership());
+    bookNote = notes.length > 0 ? notes.join(" ") : undefined;
+  }
+
+  function pickPayer(next: string) {
+    if (next === SEVERAL_PAYERS) {
+      draft.payers = severalFrom(draft.paidByUserId);
+      draft.payerMode = "several";
+      return;
+    }
+    draft.payerMode = "one";
+    draft.paidByUserId = next;
   }
 
   onMount(() => {
@@ -294,9 +410,18 @@
   }
 
   function onCurrencyInput(event: Event & { currentTarget: HTMLInputElement }) {
-    draft.currency = event.currentTarget.value
-      .toUpperCase()
-      .replace(/[^A-Z]/g, "");
+    const next = event.currentTarget.value.toUpperCase().replace(/[^A-Z]/g, "");
+    const changed = next !== draft.currency;
+    draft.currency = next;
+    // Another currency starts with the rate the household used last for it; the household's own needs none.
+    if (changed) {
+      draft.exchange = exchangeForCurrency({
+        currency: next,
+        household: currency,
+        rates,
+        original: originalExchange,
+      });
+    }
   }
 
   function focusFirstError() {
@@ -314,8 +439,8 @@
     if (pending) return;
     formError = undefined;
     const built = entry
-      ? buildUpdateBody(draft, entry, userIds, books)
-      : buildCreateBody(draft, userIds, books);
+      ? buildUpdateBody(draft, entry, userIds, books, buildOptions)
+      : buildCreateBody(draft, userIds, books, buildOptions);
     errors = built.errors;
     if (!built.body) {
       formError = m.form_check_fields();
@@ -391,6 +516,14 @@
           error={errors.bookId}
           onchange={pickBook}
         />
+      {/if}
+      {#if bookNote}
+        <p
+          class="text-muted-foreground bg-muted/50 -mt-2 rounded-lg border px-3 py-2 text-xs text-pretty"
+          aria-live="polite"
+        >
+          {bookNote}
+        </p>
       {/if}
 
       <Field id="cost-title" label={m.cost_title()} error={errors.title}>
@@ -486,13 +619,16 @@
           {/if}
         </p>
       {/if}
-      {#if otherCurrency && !owned}
-        <p
-          class="text-muted-foreground -mt-2 text-xs text-pretty"
-          aria-live="polite"
-        >
-          {m.cost_currency_other_hint({ currency })}
-        </p>
+      {#if exchange.applies}
+        <ExchangeFields
+          id="cost-exchange"
+          bind:draft={draft.exchange}
+          view={exchange}
+          from={draft.currency}
+          to={currency}
+          amountMinor={amount.ok ? amount.amountMinor : undefined}
+          {rates}
+        />
       {/if}
 
       <div class="grid gap-5 sm:grid-cols-2">
@@ -589,13 +725,14 @@
           id="cost-payer"
           label={m.cost_paid_by()}
           hint={showPayerHint ? m.cost_payer_missing_hint() : undefined}
-          error={errors.paidByUserId}
+          error={errors.paidByUserId ?? errors.paidByParticipantId}
         >
           {#snippet children({ describedby, invalid })}
             <OptionSelect
               id="cost-payer"
-              bind:value={draft.paidByUserId}
+              value={payerValue}
               options={payerOptions}
+              onchange={pickPayer}
               {invalid}
               {describedby}
             />
@@ -622,20 +759,34 @@
         </Field>
       </div>
 
+      {#if draft.payerMode === "several"}
+        <PayersEditor
+          id="cost-payers"
+          bind:inputs={draft.payers}
+          people={formPeople}
+          amountMinor={amount.ok ? amount.amountMinor : undefined}
+          currency={draft.currency}
+          error={errors.payers}
+        />
+      {/if}
+
       <SplitEditor
         id="cost-split"
         bind:mode={draft.splitMode}
         bind:shares={draft.shares}
         bind:participants={draft.participants}
         allowAmounts
+        allowOwnership={!group || keepsOwnership}
         bind:splitBy={draft.customSplitBy}
         bind:amounts={draft.shareAmounts}
+        bind:parts={draft.shareParts}
         bind:typedIn={draft.sharesTypedIn}
-        {people}
+        people={formPeople}
         amountMinor={amount.ok ? amount.amountMinor : undefined}
         currency={draft.currency}
         error={errors.shareAmounts ?? errors.shares}
-        participantsError={errors.participantIds}
+        participantsError={errors.participantIds ??
+          errors.outsideParticipantIds}
         onmodechange={() => (draft.splitTouched = true)}
       />
       {#if entry && draft.splitMode === entry.splitMode && draft.splitMode !== "custom"}

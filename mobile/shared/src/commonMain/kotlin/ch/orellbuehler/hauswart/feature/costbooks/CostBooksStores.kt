@@ -4,12 +4,15 @@ import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.Patch
 import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.CostBooksCreateRequest
+import ch.orellbuehler.hauswart.api.generated.CostBooksParticipantsPutRequest
 import ch.orellbuehler.hauswart.api.generated.CostBooksUpdateRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.costs.CostOption
 import ch.orellbuehler.hauswart.feature.costs.costSplitLabel
+import ch.orellbuehler.hauswart.feature.costs.isGroupBook
+import ch.orellbuehler.hauswart.feature.costs.knowsBookPeople
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -48,7 +51,9 @@ fun bookIconLabel(icon: String?): String? = ICON_LABELS.firstOrNull { it.first =
 
 private val BOOK_SPLITS: List<String> = CostBooksCreateRequest.DEFAULT_SPLIT_MODE_VALUES
 
-fun bookSplitOptions(): List<CostOption> = BOOK_SPLITS.map { CostOption(it, costSplitLabel(it)) }
+/** The default splits a book can have: a group book has no split by ownership (its people are not all members). */
+fun bookSplitOptions(group: Boolean = false): List<CostOption> =
+    BOOK_SPLITS.filter { !group || it != "ownership" }.map { CostOption(it, costSplitLabel(it)) }
 
 fun bookSplitHint(mode: String): String = if (mode in BOOK_SPLITS) tr("costbook_split_${mode}_hint") else ""
 
@@ -60,6 +65,10 @@ data class BookRowView(
     val isDefault: Boolean,
     val archived: Boolean,
     val taxRelevant: Boolean,
+    /** A book with people of its own (some outside the household): its balances are separate. */
+    val group: Boolean,
+    /** The names of a group book's people ("Anna, Ben, Carla (extern)"); null for a book of the household. */
+    val people: String?,
     /** "Nach Eigentumsanteilen · 12 Einträge · 2 Zahlungen". */
     val meta: String,
     val canMakeDefault: Boolean,
@@ -239,6 +248,8 @@ class CostBooksStore(
         isDefault = b.isDefault,
         archived = b.archivedAt != null,
         taxRelevant = b.taxRelevant,
+        group = isGroupBook(b),
+        people = if (isGroupBook(b)) peopleLine(b) else null,
         meta =
             listOf(
                 costSplitLabel(b.defaultSplitMode),
@@ -251,12 +262,37 @@ class CostBooksStore(
     )
 }
 
-/** What the book form holds. [icon] is empty for none. */
+/** The people of a group book in a line, outside people marked. */
+internal fun peopleLine(book: CostBook): String =
+    book.participants.orEmpty().joinToString(", ") { p ->
+        val name = p.name ?: tr("cost_person_unknown")
+        when {
+            p.outside && p.archived -> tr("m_person_outside_archived", "name" to name)
+            p.outside -> tr("m_person_outside", "name" to name)
+            p.archived -> tr("cost_book_archived_option", "name" to name)
+            else -> name
+        }
+    }
+
+/**
+ * What the book form holds. [icon] is empty for none. [ownPeople] makes it a group book with the [people] listed (members
+ * by `userId`, people outside the household by name or, once saved, `participantId`); otherwise the book is for the whole
+ * household and [people] is not sent.
+ */
 data class BookForm(
     val name: String = "",
     val icon: String = "",
     val defaultSplitMode: String = "ownership",
     val taxRelevant: Boolean = false,
+    val ownPeople: Boolean = false,
+    val people: List<BookPersonForm> = emptyList(),
+)
+
+/** What a screen draws of the form: the split choices of the people chosen, and the people section (null when the server knows no group books). */
+data class BookFormView(
+    val splits: List<CostOption>,
+    val splitHint: String,
+    val people: BookPeopleView?,
 )
 
 data class BookEditState(
@@ -265,11 +301,16 @@ data class BookEditState(
     val loadError: UiError? = null,
     val initial: BookForm? = null,
     val icons: List<CostOption> = emptyList(),
-    val splits: List<CostOption> = emptyList(),
     val saving: Boolean = false,
     val error: UiError? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
     val savedId: String? = null,
+    /** The server knows group books (it lists the people of its books), so the people section is offered. */
+    val peopleSupported: Boolean = false,
+    /** The household's members, to tick for a group book. */
+    val members: List<CostOption> = emptyList(),
+    /** The people the server refused to leave out, "Carla (3 Einträge, 1 Zahlung)"; the form offers to archive them instead. */
+    val conflicts: List<String> = emptyList(),
 )
 
 /** Makes a book ([id] null) or changes one. */
@@ -282,20 +323,86 @@ class BookEditStore(
             loading = id != null,
             initial = if (id == null) BookForm() else null,
             icons = bookIconOptions(),
-            splits = bookSplitOptions(),
         ),
     ) {
     private var book: CostBook? = null
+    private var conflicting: List<PeopleConflict> = emptyList()
 
     init {
-        if (id != null) load(id)
+        if (id != null) load(id) else probePeople()
     }
 
     fun retry() {
-        if (id != null) load(id)
+        if (id != null) load(id) else probePeople()
     }
 
     fun splitHint(mode: String): String = tr("costbook_default_split_hint") + " " + bookSplitHint(mode)
+
+    /** What the screen draws of [form]: the splits that fit its people and the people section. */
+    fun view(form: BookForm): BookFormView {
+        val state = current
+        val people =
+            if (!state.peopleSupported) {
+                null
+            } else {
+                bookPeopleView(
+                    form = form,
+                    members = state.members,
+                    serverError = state.fieldErrors["participants"],
+                    hasEntries = (book?.entryCount ?: 0L) > 0,
+                    wasGroup = isGroupBook(book),
+                    conflicts = state.conflicts,
+                )
+            }
+        return BookFormView(bookSplitOptions(group = form.ownPeople), splitHint(form.defaultSplitMode), people)
+    }
+
+    /** Switches between the whole household and people of the book's own; a group book never splits by ownership. */
+    fun setOwnPeople(
+        form: BookForm,
+        own: Boolean,
+    ): BookForm = if (own) ownPeopleOf(form, current.members) else form.copy(ownPeople = false)
+
+    fun toggleMember(
+        form: BookForm,
+        userId: String,
+    ): BookForm = toggleMemberIn(form, userId)
+
+    /** Why [name] cannot be added as a person outside the household, null when it can. */
+    fun nameProblem(
+        form: BookForm,
+        name: String,
+    ): String? = nameProblemOf(form, name)
+
+    fun addOutside(
+        form: BookForm,
+        name: String,
+    ): BookForm = addOutsideTo(form, name)
+
+    fun renameOutside(
+        form: BookForm,
+        key: String,
+        name: String,
+    ): BookForm = renameOutsideIn(form, key, name)
+
+    fun setPersonArchived(
+        form: BookForm,
+        key: String,
+        archived: Boolean,
+    ): BookForm = archivePersonIn(form, key, archived)
+
+    fun removePerson(
+        form: BookForm,
+        key: String,
+    ): BookForm = removePersonFrom(form, key)
+
+    /** Keeps the people a refused save could not leave out, closed to new entries instead. */
+    fun archiveConflicting(form: BookForm): BookForm {
+        val next = archiveConflicting(form, conflicting, current.members)
+        conflicting = emptyList()
+        update { it.copy(conflicts = emptyList(), fieldErrors = emptyMap()) }
+        return next
+    }
 
     fun save(form: BookForm) {
         if (current.saving) return
@@ -308,34 +415,95 @@ class BookEditStore(
             update { it.copy(fieldErrors = mapOf("name" to tr("field_too_long", "max" to COST_BOOK_NAME_MAX)), error = null) }
             return
         }
-        update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
-        launch({ e ->
-            val fields = if (e.code == "conflict") mapOf("name" to tr("costbook_error_name_taken")) else e.fields
-            update { it.copy(saving = false, error = if (fields.isEmpty()) e else null, fieldErrors = fields) }
-        }) {
-            val before = book
-            val saved =
-                if (before == null) {
-                    app.api.costs.costBooksCreate(
-                        CostBooksCreateRequest(
-                            name = name,
-                            icon = form.icon.ifEmpty { null },
-                            defaultSplitMode = form.defaultSplitMode,
-                            taxRelevant = form.taxRelevant,
-                        ),
-                    )
-                } else {
-                    val request =
-                        CostBooksUpdateRequest(
-                            name = name.takeIf { it != before.name },
-                            icon = if (form.icon.ifEmpty { null } != before.icon) Patch.of(form.icon.ifEmpty { null }) else Patch.Keep,
-                            defaultSplitMode = form.defaultSplitMode.takeIf { it != before.defaultSplitMode },
-                            taxRelevant = form.taxRelevant.takeIf { it != before.taxRelevant },
-                        )
-                    if (request == CostBooksUpdateRequest()) before else app.api.costs.costBooksUpdate(before.id, request)
-                }
+        val withPeople = current.peopleSupported && form.ownPeople
+        val check = checkBookPeople(form.copy(ownPeople = withPeople))
+        if (!check.ok) {
+            update { it.copy(fieldErrors = mapOf("participants" to (check.first ?: "")), error = null, conflicts = emptyList()) }
+            return
+        }
+        val request =
+            form.copy(
+                ownPeople = withPeople,
+                defaultSplitMode =
+                    if (withPeople &&
+                        form.defaultSplitMode == "ownership"
+                    ) {
+                        "equal"
+                    } else {
+                        form.defaultSplitMode
+                    },
+            )
+        conflicting = emptyList()
+        update { it.copy(saving = true, error = null, fieldErrors = emptyMap(), conflicts = emptyList()) }
+        launch({ e -> failed(e) }) {
+            val saved = book?.let { change(it, name, request) } ?: create(name, request)
             app.changed("costs")
             update { it.copy(saving = false, savedId = saved.id) }
+        }
+    }
+
+    private suspend fun create(
+        name: String,
+        form: BookForm,
+    ): CostBook =
+        app.api.costs.costBooksCreate(
+            CostBooksCreateRequest(
+                name = name,
+                icon = form.icon.ifEmpty { null },
+                defaultSplitMode = form.defaultSplitMode,
+                taxRelevant = form.taxRelevant,
+                participants = createParticipants(form),
+            ),
+        )
+
+    /**
+     * The people first (a 409 there leaves everything as it was), then the rest against the book the people answered with, so a
+     * save that is tried again after a failure sends only what is still different.
+     */
+    private suspend fun change(
+        before: CostBook,
+        name: String,
+        form: BookForm,
+    ): CostBook {
+        var now = before
+        if (current.peopleSupported) {
+            participantsChange(form, before)?.let { list ->
+                now = app.api.costs.costBooksParticipantsPut(before.id, CostBooksParticipantsPutRequest(putParticipants(list)))
+                book = now
+            }
+        }
+        val icon = form.icon.ifEmpty { null }
+        val request =
+            CostBooksUpdateRequest(
+                name = name.takeIf { it != now.name },
+                icon = if (icon != now.icon) Patch.of(icon) else Patch.Keep,
+                defaultSplitMode = form.defaultSplitMode.takeIf { it != now.defaultSplitMode },
+                taxRelevant = form.taxRelevant.takeIf { it != now.taxRelevant },
+            )
+        if (request == CostBooksUpdateRequest()) return now
+        return app.api.costs
+            .costBooksUpdate(before.id, request)
+            .also { book = it }
+    }
+
+    private fun failed(e: UiError) {
+        val people = peopleConflictsOf(e)
+        if (people.isNotEmpty()) {
+            conflicting = people
+            val lines = people.map { conflictLine(it, current.members) }
+            update { it.copy(saving = false, error = null, fieldErrors = emptyMap(), conflicts = lines) }
+            return
+        }
+        val fields = if (e.code == "conflict") mapOf("name" to tr("costbook_error_name_taken")) else e.fields
+        update { it.copy(saving = false, error = if (fields.isEmpty()) e else null, fieldErrors = fields) }
+    }
+
+    /** A new book has no `participants` to tell whether the server knows group books: ask for the first book of the list. */
+    private fun probePeople() {
+        launch({ e -> update { it.copy(error = e) } }) {
+            val page = app.api.costs.costBooksList(limit = 1)
+            val members = app.household.get().members
+            update { it.copy(peopleSupported = knowsBookPeople(page.items), members = members.map { m -> CostOption(m.id, m.name) }) }
         }
     }
 
@@ -343,13 +511,27 @@ class BookEditStore(
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
             val b = app.api.costs.costBooksGet(bookId)
+            val members = if (b.participants != null) app.household.get().members else emptyList()
             book = b
             update {
                 it.copy(
                     loading = false,
-                    initial = BookForm(b.name, b.icon ?: "", b.defaultSplitMode, b.taxRelevant),
+                    initial = bookFormOf(b),
+                    peopleSupported = b.participants != null,
+                    members = members.map { m -> CostOption(m.id, m.name) },
                 )
             }
         }
     }
 }
+
+/** The form of a book as it is now. */
+internal fun bookFormOf(b: CostBook): BookForm =
+    BookForm(
+        name = b.name,
+        icon = b.icon ?: "",
+        defaultSplitMode = b.defaultSplitMode,
+        taxRelevant = b.taxRelevant,
+        ownPeople = isGroupBook(b),
+        people = peopleFormOf(b),
+    )

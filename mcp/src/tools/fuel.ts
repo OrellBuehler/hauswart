@@ -12,7 +12,7 @@ import { defineTool } from "../tool";
 import { money, rate, receiptTaskId, toMinor } from "./costs";
 import { resolveVehicle, vehicleLabel, vehicleRef } from "./vehicles";
 
-import { clearable, date, text } from "../input";
+import { clearable, date, int, text } from "../input";
 
 /** `6.84 l/100 km over 600 km` for a full fill that closes a stretch, else null. */
 const stretchText = (f: FuelLog) =>
@@ -119,7 +119,7 @@ export const listFuelLogs = defineTool({
   input: {
     vehicle: vehicleRef,
     year: z.number().int().min(1900).max(2999).optional(),
-    limit: z.number().int().default(30),
+    limit: int.default(30),
     cursor: z.string().optional(),
   },
   async handler({ vehicle: ref, year, limit, cursor }, ctx) {

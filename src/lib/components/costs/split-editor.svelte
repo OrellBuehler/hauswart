@@ -1,11 +1,5 @@
 <script lang="ts">
-  import {
-    COST_CUSTOM_SPLIT_BY,
-    COST_SPLIT_MODES,
-    type CostCustomSplitBy,
-    type CostSplitMode,
-  } from "#lib/api/enums.ts";
-  import type { DirectoryUser } from "#lib/api/schemas/users.ts";
+  import { COST_SPLIT_MODES, type CostSplitMode } from "#lib/api/enums.ts";
   import Segmented from "#lib/components/tasks/segmented.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -18,6 +12,7 @@
     withInput,
     withRest,
     type CustomSplitInputs,
+    type SplitBy,
   } from "#lib/costs/custom-split.ts";
   import {
     equalPreview,
@@ -26,6 +21,7 @@
     sharePreview,
   } from "#lib/costs/form.ts";
   import { splitModeHints, splitModeLabels } from "#lib/costs/labels.ts";
+  import type { CostPerson } from "#lib/costs/people.ts";
   import { formatPercent } from "#lib/format.ts";
   import { formatMoney } from "#lib/format-money.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -39,6 +35,7 @@
     allowAmounts = false,
     splitBy = $bindable("percent"),
     amounts = $bindable({}),
+    parts = $bindable({}),
     typedIn = $bindable(""),
     people,
     amountMinor,
@@ -47,26 +44,31 @@
     participantsError,
     onmodechange,
     allowParticipants = true,
+    allowOwnership = true,
     class: className,
   }: {
     id: string;
     mode?: CostSplitMode;
-    /** Percent as typed, per user id. */
+    /** Percent as typed, per person id. */
     shares?: Record<string, string>;
-    /** Who shares an equal split (user ids). */
+    /** Who shares an equal split (person ids). */
     participants?: string[];
     /**
-     * A custom split may also be typed as each person's amount. Only where the server stores exact parts (cost entries);
-     * recurring costs, the finance inbox and the fuel log take percentages only, so they never offer it.
+     * A custom split may also be typed as each person's amount, or in parts (2 : 1), which are worked out into amounts.
+     * Only where the server stores exact parts (cost entries); recurring costs, the finance inbox and the fuel log take
+     * percentages only, so they never offer it.
      */
     allowAmounts?: boolean;
     /** How the custom split is typed. */
-    splitBy?: CostCustomSplitBy;
-    /** Amounts as typed (magnitudes), per user id. */
+    splitBy?: SplitBy;
+    /** Amounts as typed (magnitudes), per person id. */
     amounts?: Record<string, string>;
+    /** Parts as typed (whole numbers), per person id. */
+    parts?: Record<string, string>;
     /** The way the person typed into last ("" for none); see `CustomSplitInputs`. */
-    typedIn?: CostCustomSplitBy | "";
-    people: DirectoryUser[];
+    typedIn?: SplitBy | "";
+    /** Everybody who can be named: members and, in a group book, people outside the household; archived ones only where kept. */
+    people: readonly CostPerson[];
     /** The entry's amount, when it is known and valid; shows each person's part. */
     amountMinor?: number | undefined;
     currency: string;
@@ -76,47 +78,54 @@
     onmodechange?: (mode: CostSplitMode) => void;
     /** Whether an equal split can be narrowed to some people; where it cannot, it is among everybody. */
     allowParticipants?: boolean;
+    /** The split by ownership weighs household members; a group book has none. */
+    allowOwnership?: boolean;
     class?: string;
   } = $props();
 
   const userIds = $derived(people.map((p) => p.id));
   const options = $derived(
-    COST_SPLIT_MODES.map((value) => ({
+    COST_SPLIT_MODES.filter(
+      (value) => allowOwnership || value !== "ownership",
+    ).map((value) => ({
       value,
       label: splitModeLabels[value](),
     })),
   );
-  const splitByOptions = $derived(
-    COST_CUSTOM_SPLIT_BY.map((value) => ({
-      value,
-      label:
-        value === "amount"
-          ? m.cost_shares_by_amount()
-          : m.cost_shares_by_percent(),
-    })),
-  );
+  const splitByOptions = $derived([
+    { value: "percent" as const, label: m.cost_shares_by_percent() },
+    { value: "amount" as const, label: m.cost_shares_by_amount() },
+    { value: "parts" as const, label: m.cost_shares_by_parts() },
+  ]);
   const ctx = $derived({ amountMinor, userIds, currency });
   const inputs = $derived<CustomSplitInputs>({
     splitBy: allowAmounts ? splitBy : "percent",
     percents: shares,
     amounts,
+    parts,
     typedIn,
   });
   const view = $derived(customSplitView(inputs, ctx));
   const parsed = $derived(parseShares(shares, userIds));
   /** In percent each person's part of the amount; in amount mode the parts are the fields themselves. */
   const preview = $derived(
-    amountMinor !== undefined && !view.byAmount && parsed.invalid.length === 0
-      ? sharePreview(amountMinor, parsed.items)
-      : new Map<string, number>(),
+    view.byParts
+      ? view.previews
+      : amountMinor !== undefined &&
+          !view.byAmount &&
+          parsed.invalid.length === 0
+        ? sharePreview(amountMinor, parsed.items)
+        : new Map<string, number>(),
   );
   const unit = $derived(/^[A-Z]{3}$/.test(currency) ? currency : "");
   const hint = $derived(
     mode === "equal" && !allowParticipants
       ? m.cost_split_equal_everyone_hint()
-      : mode === "custom" && view.byAmount
-        ? m.cost_split_custom_amount_hint()
-        : splitModeHints[mode](),
+      : mode === "custom" && view.byParts
+        ? m.cost_split_custom_parts_hint()
+        : mode === "custom" && view.byAmount
+          ? m.cost_split_custom_amount_hint()
+          : splitModeHints[mode](),
   );
 
   const equalParts = $derived(
@@ -129,6 +138,7 @@
     splitBy = next.splitBy;
     shares = next.percents;
     amounts = next.amounts;
+    parts = next.parts ?? parts;
     typedIn = next.typedIn;
   }
 
@@ -194,6 +204,16 @@
               />
               <span class="min-w-0 flex-1 truncate text-sm">
                 {person.displayName}
+                {#if person.outside}
+                  <span class="text-muted-foreground text-xs">
+                    {m.cost_person_outside()}
+                  </span>
+                {/if}
+                {#if person.archived}
+                  <span class="text-muted-foreground text-xs">
+                    {m.cost_person_archived()}
+                  </span>
+                {/if}
               </span>
               {#if part !== undefined}
                 <span class="text-muted-foreground text-xs tabular-nums">
@@ -245,6 +265,16 @@
                 class="block max-w-full truncate leading-snug font-normal"
               >
                 {name}
+                {#if person?.outside}
+                  <span class="text-muted-foreground text-xs">
+                    {m.cost_person_outside()}
+                  </span>
+                {/if}
+                {#if person?.archived}
+                  <span class="text-muted-foreground text-xs">
+                    {m.cost_person_archived()}
+                  </span>
+                {/if}
               </Label>
               {#if part !== undefined}
                 <span class="text-muted-foreground text-xs tabular-nums">
@@ -256,31 +286,46 @@
                 </span>
               {/if}
             </div>
-            <div class={cn("relative", view.byAmount ? "w-36" : "w-28")}>
+            <div
+              class={cn(
+                "relative",
+                view.byAmount ? "w-36" : view.byParts ? "w-24" : "w-28",
+              )}
+            >
               <Input
                 id={`${id}-${field.userId}`}
                 type="text"
-                inputmode="decimal"
+                inputmode={view.byParts ? "numeric" : "decimal"}
                 autocomplete="off"
                 class={cn(
                   "h-10 text-end tabular-nums",
-                  view.byAmount ? (unit ? "pe-12" : "") : "pe-8",
+                  view.byParts
+                    ? ""
+                    : view.byAmount
+                      ? unit
+                        ? "pe-12"
+                        : ""
+                      : "pe-8",
                 )}
                 aria-invalid={field.invalid || Boolean(error) || undefined}
-                aria-label={view.byAmount
-                  ? m.cost_share_amounts_person({ name })
-                  : m.cost_shares_person({ name })}
+                aria-label={view.byParts
+                  ? m.cost_share_parts_person({ name })
+                  : view.byAmount
+                    ? m.cost_share_amounts_person({ name })
+                    : m.cost_shares_person({ name })}
                 bind:value={
                   () => field.value,
                   (value) => apply(withInput(inputs, field.userId, value, ctx))
                 }
               />
-              <span
-                class="text-muted-foreground pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-sm"
-                aria-hidden="true"
-              >
-                {view.byAmount ? unit : "%"}
-              </span>
+              {#if !view.byParts}
+                <span
+                  class="text-muted-foreground pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-sm"
+                  aria-hidden="true"
+                >
+                  {view.byAmount ? unit : "%"}
+                </span>
+              {/if}
             </div>
             {#if field.restMinor !== undefined}
               <div class="col-span-2 flex justify-end">

@@ -24,9 +24,9 @@ import ch.orellbuehler.hauswart.feature.costs.costDeductibleLabel
 import ch.orellbuehler.hauswart.feature.costs.costSplitHint
 import ch.orellbuehler.hauswart.feature.costs.costSplitLabel
 import ch.orellbuehler.hauswart.feature.costs.countsAsExpenseByDefault
-import ch.orellbuehler.hauswart.feature.costs.defaultBook
+import ch.orellbuehler.hauswart.feature.costs.defaultOrdinaryBook
 import ch.orellbuehler.hauswart.feature.costs.equalShareInputs
-import ch.orellbuehler.hauswart.feature.costs.openBooks
+import ch.orellbuehler.hauswart.feature.costs.openOrdinaryBooks
 import ch.orellbuehler.hauswart.feature.costsplit.checkCustomShares
 import ch.orellbuehler.hauswart.feature.costsplit.chosenParticipants
 import ch.orellbuehler.hauswart.feature.costsplit.narrowedParticipants
@@ -314,7 +314,8 @@ class SuggestionAcceptStore(
         return acceptBody(request, nulls)
     }
 
-    private fun acceptBook(offered: String?): CostBook? = openBooks(books).firstOrNull { it.id == offered } ?: defaultBook(books)
+    private fun acceptBook(offered: String?): CostBook? =
+        openOrdinaryBooks(books).firstOrNull { it.id == offered } ?: defaultOrdinaryBook(books)
 
     private fun load() {
         update { it.copy(loading = true, loadError = null) }
@@ -426,7 +427,7 @@ class SuggestionAcceptStore(
                     facts = facts.joinToString(" · "),
                     titleLabel = tr(if (kind == "asset") "asset_name" else "cost_title"),
                     initial = form,
-                    books = openBooks(books).map(::bookOptionOf),
+                    books = openOrdinaryBooks(books).map(::bookOptionOf),
                     people = people,
                     assets = loaded.assets,
                     rooms = loaded.rooms,

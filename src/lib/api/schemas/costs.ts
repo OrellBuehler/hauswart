@@ -17,6 +17,7 @@ import {
   paginationQuerySchema,
   queryBooleanSchema,
 } from "./common";
+import { isExchangeRate } from "../../costs/exchange";
 import { costTagIdsInputSchema, costTagRefSchema } from "./cost-tags";
 import { currencySchema } from "./household";
 
@@ -48,6 +49,18 @@ export const costAmountSchema = z
   .max(MAX_COST_MINOR)
   .refine((v) => v !== 0, { error: "The amount must not be zero." });
 
+/**
+ * A person a request names: a household member by `userId` or, in a group book, a person outside the household by
+ * `participantId` (the id of their row in the book, `GET /cost-books/{id}`), exactly one of the two.
+ */
+const namesOnePerson = (v: { userId?: string; participantId?: string }) =>
+  (v.userId === undefined) !== (v.participantId === undefined);
+const onePersonError = {
+  error:
+    "Name the person by userId (a household member) or by participantId (a person outside the household), exactly one.",
+};
+
+/** A share of a household member (what the templates of recurring costs, the fuel log and the finance inbox take). */
 export const costShareInputSchema = z.strictObject({
   userId: idSchema,
   shareBps: z.number().int().min(1).max(SHARE_BPS_TOTAL),
@@ -56,21 +69,83 @@ export const costSharesInputSchema = z
   .array(costShareInputSchema)
   .min(1)
   .max(20);
+/** A share of a person of the book: a member (`userId`) or, in a group book, a person outside the household (`participantId`). */
+export const costPersonShareInputSchema = z
+  .strictObject({
+    userId: idSchema.optional(),
+    shareBps: z.number().int().min(1).max(SHARE_BPS_TOTAL),
+    participantId: idSchema.optional(),
+  })
+  .refine(namesOnePerson, onePersonError);
+export const costPersonSharesInputSchema = z
+  .array(costPersonShareInputSchema)
+  .min(1)
+  .max(20);
 /**
  * A person's exact part of a `custom` split: a positive magnitude in minor units of the entry's currency, also for a
  * refund (the entry's sign is put back when the part is read). A person who bears nothing is left out.
  */
-export const costShareAmountInputSchema = z.strictObject({
-  userId: idSchema,
-  amountMinor: z.number().int().min(1).max(MAX_COST_MINOR),
-});
+export const costShareAmountInputSchema = z
+  .strictObject({
+    userId: idSchema.optional(),
+    amountMinor: z.number().int().min(1).max(MAX_COST_MINOR),
+    participantId: idSchema.optional(),
+  })
+  .refine(namesOnePerson, onePersonError);
 export const costShareAmountsInputSchema = z
   .array(costShareAmountInputSchema)
   .min(1)
   .max(20);
 /** The people an equal split is narrowed to; each is a household member and listed once. */
 export const costParticipantsInputSchema = z.array(idSchema).min(1).max(20);
+/** The people outside the household an equal split is narrowed to (group books only); each is listed once. */
+export const costOutsideParticipantsInputSchema = z
+  .array(idSchema)
+  .min(1)
+  .max(20);
 export const costCustomSplitBySchema = z.enum(COST_CUSTOM_SPLIT_BY);
+
+/** What one payer paid: a positive magnitude in minor units of the entry's currency, also for a refund. */
+export const COST_PAYERS_MAX = 20;
+export const costPayerInputSchema = z
+  .strictObject({
+    userId: idSchema.optional(),
+    amountMinor: z.number().int().min(1).max(MAX_COST_MINOR),
+    participantId: idSchema.optional(),
+  })
+  .refine(namesOnePerson, onePersonError);
+export const costPayersInputSchema = z
+  .array(costPayerInputSchema)
+  .min(1)
+  .max(COST_PAYERS_MAX);
+
+/**
+ * The rate an amount in another currency is converted into the household currency with: a plain decimal string with a
+ * point, more than zero, at most six digits before it and twelve after ("0.9432": 1 EUR is 0.9432 CHF).
+ */
+export const exchangeRateSchema = z.string().refine(isExchangeRate, {
+  error:
+    "Expected a rate such as 0.9432: digits with a point, more than zero, at most 6 digits before and 12 after it.",
+});
+
+/** The converted amount in household minor units a person was charged: a positive magnitude, also for a refund. */
+export const convertedAmountSchema = z
+  .number()
+  .int()
+  .min(1)
+  .max(MAX_COST_MINOR);
+
+/**
+ * A person of an entry as the API answers it. A household member has `userId` (and no `participantId`); a person outside
+ * the household (a group book) has `participantId`, the id of their row in the book, and no `userId`. `outside` says
+ * which, so a client reads one shape for both.
+ */
+const personShape = {
+  userId: z.string().nullable(),
+  participantId: z.string().nullable(),
+  name: z.string().nullable(),
+  outside: z.boolean(),
+};
 
 export const costShareSchema = z
   .object({
@@ -91,6 +166,36 @@ export const costShareSchema = z
     amountMinor: z.number().int(),
   })
   .meta({ id: "CostShare" });
+
+/** Somebody who bears part of an entry, a member of the household or a person outside it (`shares` lists the members only). */
+export const costBearerSchema = z
+  .object({
+    ...personShape,
+    shareBps: z.number().int(),
+    /** As `CostShare.amountMinor`. */
+    amountMinor: z.number().int(),
+    /**
+     * The part in the household currency when the entry has a frozen conversion (`convertedAmountMinor` of the entry): the
+     * largest-remainder split of the converted amount in proportion to the parts, so the parts add up to it exactly. Null
+     * without a conversion. (`shares` carries no converted amounts: it keeps exactly the fields it always had.)
+     */
+    convertedAmountMinor: z.number().int().nullable(),
+  })
+  .meta({ id: "CostBearer" });
+
+/** Somebody who paid part of an entry, a member of the household or a person outside it. */
+export const costPayerSchema = z
+  .object({
+    ...personShape,
+    /**
+     * What the person paid, in minor units of the entry's currency, signed like the entry (a refund is paid back, so
+     * negative); the payers add up to `amountMinor` exactly.
+     */
+    amountMinor: z.number().int(),
+    /** What they paid in the household currency, from the entry's frozen conversion; null without one. */
+    convertedAmountMinor: z.number().int().nullable(),
+  })
+  .meta({ id: "CostPayer" });
 
 export const costEntrySchema = z
   .object({
@@ -117,8 +222,24 @@ export const costEntrySchema = z
     serviceLogTitle: z.string().nullable(),
     payee: z.string().nullable(),
     notes: z.string().nullable(),
+    /**
+     * The household member who paid all of the entry; with several payers the member who paid most (the earlier id on a
+     * tie); null when nobody paid, or when only people outside the household did. Older clients read the payer from
+     * here: `payers` says who paid what.
+     */
     paidByUserId: z.string().nullable(),
     paidByName: z.string().nullable(),
+    /**
+     * The person outside the household (a group book) who paid all of it, else null. With several payers it is null:
+     * read `payers`. Servers from before group books leave it out.
+     */
+    paidByParticipantId: z.string().nullable().optional(),
+    /**
+     * Who paid what, everybody, members and people outside the household: one row for a single payer, several for an entry
+     * paid by more than one, none without a payer. The amounts are signed like the entry and add up to `amountMinor`.
+     * Always present; servers from before several payers leave it out.
+     */
+    payers: z.array(costPayerSchema).optional(),
     splitMode: costSplitModeSchema,
     /**
      * How the shares of a `custom` split were entered: `percent` (`shares`) or `amount` (`shareAmounts`, each person's
@@ -132,6 +253,26 @@ export const costEntrySchema = z
      * the participants.
      */
     shares: z.array(costShareSchema),
+    /**
+     * Who bears which part: everybody `shares` lists plus the people outside the household of a group book, each as
+     * `{userId | participantId, name, outside, shareBps, amountMinor, convertedAmountMinor}`. In an ordinary book it
+     * holds the same people as `shares`. A client that knows group books reads this array and ignores `shares`. Always
+     * present; servers from before group books leave it out.
+     */
+    bearers: z.array(costBearerSchema).optional(),
+    /**
+     * The rate the entry was converted into the household currency with, as it was entered (household units per 1 unit
+     * of `currency`, "0.9432") or, when the converted amount was entered, as it implies; null without a conversion. Frozen
+     * with the entry: a later rate never rewrites it. Servers from before conversions leave it out.
+     */
+    exchangeRate: z.string().nullable().optional(),
+    /**
+     * What the entry came to in `convertedCurrency` when it was booked, signed like `amountMinor`; null without a
+     * conversion. Balances, totals and budgets count a converted entry by this amount.
+     */
+    convertedAmountMinor: z.number().int().nullable().optional(),
+    /** The currency of `convertedAmountMinor`: the household currency at the time; null without a conversion. */
+    convertedCurrency: z.string().nullable().optional(),
     /** The tags of the entry (`GET /cost-tags`), by name. */
     tags: z.array(costTagRefSchema),
     /** False for what builds equity (mortgage repayment); such entries stay out of the expense totals. */
@@ -215,10 +356,14 @@ export const costFields = {
   payee: nullableText(COST_PAYEE_MAX),
   notes: nullableText(COST_NOTES_MAX),
   paidByUserId: idSchema.nullable(),
+  paidByParticipantId: idSchema,
+  payers: costPayersInputSchema,
   splitMode: costSplitModeSchema,
+  /** Household members only: a template, the fuel log and the finance inbox take these. The entry itself names people by `costPersonSharesInputSchema`. */
   shares: costSharesInputSchema,
   shareAmounts: costShareAmountsInputSchema,
   participantIds: costParticipantsInputSchema,
+  outsideParticipantIds: costOutsideParticipantsInputSchema,
   countsAsExpense: z.boolean(),
   deductible: costDeductibleSchema,
   tagIds: costTagIdsInputSchema,
@@ -262,10 +407,15 @@ export const createCostRequestSchema = z.strictObject({
   payee: costFields.payee.optional(),
   notes: costFields.notes.optional(),
   paidByUserId: costFields.paidByUserId.optional(),
+  paidByParticipantId: costFields.paidByParticipantId.optional(),
   splitMode: costFields.splitMode.optional(),
-  shares: costFields.shares.optional(),
-  shareAmounts: costFields.shareAmounts.optional(),
+  shares: costPersonSharesInputSchema.optional(),
+  shareAmounts: costShareAmountsInputSchema.optional(),
   participantIds: costFields.participantIds.optional(),
+  outsideParticipantIds: costFields.outsideParticipantIds.optional(),
+  payers: costFields.payers.optional(),
+  exchangeRate: exchangeRateSchema.optional(),
+  convertedAmountMinor: convertedAmountSchema.optional(),
   countsAsExpense: costFields.countsAsExpense.optional(),
   deductible: costFields.deductible.default("unknown"),
   tagIds: costFields.tagIds.optional(),
@@ -306,10 +456,15 @@ export const updateCostRequestSchema = atLeastOne(
     payee: costFields.payee.optional(),
     notes: costFields.notes.optional(),
     paidByUserId: costFields.paidByUserId.optional(),
+    paidByParticipantId: costFields.paidByParticipantId.optional(),
     splitMode: costFields.splitMode.optional(),
-    shares: costFields.shares.optional(),
-    shareAmounts: costFields.shareAmounts.optional(),
+    shares: costPersonSharesInputSchema.optional(),
+    shareAmounts: costShareAmountsInputSchema.optional(),
     participantIds: costFields.participantIds.optional(),
+    outsideParticipantIds: costFields.outsideParticipantIds.optional(),
+    payers: costFields.payers.optional(),
+    exchangeRate: exchangeRateSchema.nullable().optional(),
+    convertedAmountMinor: convertedAmountSchema.nullable().optional(),
     countsAsExpense: costFields.countsAsExpense.optional(),
     deductible: costFields.deductible.optional(),
     tagIds: costFields.tagIds.optional(),
@@ -377,12 +532,50 @@ const totalByCategory = z.object({
   count: z.number().int(),
 });
 
+/**
+ * One person's place in the books of a view: a household member (`userId`) or a person outside the household of a group
+ * book (`participantId`). `balanceMinor` = `paidMinor` - `shareMinor` + `sentMinor` - `receivedMinor`: positive means the
+ * others owe this person. A year of entries knows no payments: `sentMinor` and `receivedMinor` are 0 in the summary.
+ */
+export const partyBalanceSchema = z
+  .object({
+    userId: z.string().nullable(),
+    participantId: z.string().nullable(),
+    name: z.string().nullable(),
+    outside: z.boolean(),
+    paidMinor: z.number().int(),
+    shareMinor: z.number().int(),
+    sentMinor: z.number().int(),
+    receivedMinor: z.number().int(),
+    balanceMinor: z.number().int(),
+  })
+  .meta({ id: "PartyBalance" });
+
+/** A payment that would square the balances between two people, members of the household or people outside it. */
+export const suggestedTransferSchema = z
+  .object({
+    fromUserId: z.string().nullable(),
+    fromParticipantId: z.string().nullable(),
+    fromName: z.string().nullable(),
+    fromOutside: z.boolean(),
+    toUserId: z.string().nullable(),
+    toParticipantId: z.string().nullable(),
+    toName: z.string().nullable(),
+    toOutside: z.boolean(),
+    amountMinor: z.number().int(),
+  })
+  .meta({ id: "SuggestedTransfer" });
+
 export const costsSummarySchema = z
   .object({
     year: z.number().int(),
     /** The household currency: every total counts entries in this currency only. */
     currency: z.string(),
-    /** Entries in another currency, left out of every total (they are in the CSV). */
+    /**
+     * Entries in another currency that carry no conversion into the household currency, left out of every total (they are
+     * in the CSV). One with a conversion (`exchangeRate`) counts by its converted amount. In a group book (people outside the
+     * household) the totals count what the household's members bear of an entry.
+     */
     otherCurrencyCount: z.number().int(),
     /** What the year cost: entries that count as an expense, refunds netted off. */
     expenseTotalMinor: z.number().int(),
@@ -439,6 +632,16 @@ export const costsSummarySchema = z
         amountMinor: z.number().int(),
       }),
     ),
+    /**
+     * True when the summary is for a group book (`bookId` names one): `people` then lists the household's members only
+     * and `settlement` is empty, because who owes whom is between everybody of the group: `parties` and
+     * `suggestedTransfers`. In every other view `parties` are the household's members, `suggestedTransfers` the
+     * same payments as `settlement`, and the books of a group are left out of both (their balances are the group's own).
+     * Servers from before group books leave the three out.
+     */
+    group: z.boolean().optional(),
+    parties: z.array(partyBalanceSchema).optional(),
+    suggestedTransfers: z.array(suggestedTransferSchema).optional(),
     /** Split entries without a payer: they cannot be settled until someone is named. */
     unassignedPayerCount: z.number().int(),
     /**
@@ -535,7 +738,10 @@ export const costBalancesSchema = z
     book: z.object({ id: z.string(), name: z.string() }).nullable(),
     /** The household currency: only entries and payments in this currency are counted. */
     currency: z.string(),
-    /** Entries and payments in another currency, left out of every number. */
+    /**
+     * Entries and payments in another currency that carry no conversion into the household currency, left out of every
+     * number; one with a conversion counts by its converted amount.
+     */
     otherCurrencyCount: z.number().int(),
     /** Split entries without a payer: they cannot be settled until someone is named. */
     unassignedPayerCount: z.number().int(),
@@ -562,6 +768,18 @@ export const costBalancesSchema = z
     crossBookSettlements: z
       .object({ count: z.number().int(), totalMinor: z.number().int() })
       .nullable(),
+    /**
+     * True for the view of a group book (people outside the household, see `GET /cost-books/{id}`): `people` then lists
+     * the household's members only (their balances include what they owe outsiders and are owed by them, so they do not
+     * add up to zero) and `suggestedPayments` is empty; `parties` and `suggestedTransfers` say who pays whom. The view of
+     * all books leaves group books out: their balances are the group's, separate from the household's. Servers from before
+     * group books leave `group`, `parties` and `suggestedTransfers` out.
+     */
+    group: z.boolean().optional(),
+    /** Everybody of the view, members and people outside the household, with the same numbers as `people`. */
+    parties: z.array(partyBalanceSchema).optional(),
+    /** The fewest payments between any two people that would square `parties`; same as `suggestedPayments` in every view but a group book's. */
+    suggestedTransfers: z.array(suggestedTransferSchema).optional(),
     /** The fewest payments that would square the balances ("A owes B CHF x"); empty when everybody is square. */
     suggestedPayments: z.array(
       z.object({
@@ -602,3 +820,26 @@ export const costsOfSchema = z
     count: z.number().int(),
   })
   .meta({ id: "CostsOf" });
+
+/**
+ * The rates the household converted foreign amounts with, to prefill a form: for each currency other than the household's
+ * that an entry or a payment was converted from, the most recent rate used (by the date of the entry or payment, then by
+ * when it was entered). Only what was entered: there is no external source of rates.
+ */
+export const exchangeRatesSchema = z
+  .object({
+    /** The household currency every rate converts into. */
+    baseCurrency: z.string(),
+    /** One row per currency, by currency code; empty while nothing was converted. */
+    items: z.array(
+      z.object({
+        currency: z.string(),
+        /** Household units per 1 unit of `currency` ("0.9432"). */
+        rate: z.string(),
+        /** The date of the entry or payment that used it. */
+        date: dateSchema,
+      }),
+    ),
+  })
+  .meta({ id: "ExchangeRates" });
+export type ExchangeRates = z.infer<typeof exchangeRatesSchema>;

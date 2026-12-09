@@ -308,7 +308,11 @@ export type RecurrenceDraft = Omit<
   | "financeSuggestionId"
   | "customSplitBy"
   | "shareAmounts"
+  | "shareParts"
   | "sharesTypedIn"
+  | "payerMode"
+  | "payers"
+  | "exchange"
 > &
   RuleDraft;
 
@@ -323,7 +327,11 @@ export function newRecurrenceDraft(
     financeSuggestionId,
     customSplitBy,
     shareAmounts,
+    shareParts,
     sharesTypedIn,
+    payerMode,
+    payers,
+    exchange,
     /* eslint-enable @typescript-eslint/no-unused-vars */
     ...template
   } = newDraft(defaults);

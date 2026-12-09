@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -225,4 +226,71 @@ class ApiHttpTest {
         assertIs<Trigger.Interval>(decoded[0])
         assertIs<Trigger.Unknown>(decoded[1])
     }
+
+    @Test
+    fun aBare401OfAProxyDoesNotEndTheSessionAndIsNoAnswer() =
+        runTest {
+            val api = api { respond("<html>Authorization Required</html>", HttpStatusCode.Unauthorized) }
+            val e = assertFailsWith<ApiException> { api.tasks.tasksGet("x") }
+            assertEquals(0, unauthenticated)
+            assertEquals(401, e.status)
+            assertFalse(e.fromServer)
+            assertTrue(e.isUnreachable)
+        }
+
+    @Test
+    fun theServersEnvelopeMakesAnAnswerTheServersDecision() =
+        runTest {
+            val api =
+                api {
+                    respond("""{"error":{"code":"internal","message":"Boom"}}""", HttpStatusCode.InternalServerError, jsonHeaders)
+                }
+            val e = assertFailsWith<ApiException> { api.tasks.tasksGet("x") }
+            assertTrue(e.fromServer)
+            assertFalse(e.isUnreachable)
+        }
+
+    @Test
+    fun answersWithoutTheEnvelopeAreNoAnswerOrADecisionByTheirStatus() =
+        runTest {
+            val noAnswer = listOf(302, 407, 408, 500, 502, 503, 504, 511, 520, 530)
+            val decided = listOf(400, 403, 404, 409, 413, 422, 429)
+            (noAnswer + decided).forEach { status ->
+                val api = api { respond("<html>$status</html>", HttpStatusCode(status, "x")) }
+                val e = assertFailsWith<ApiException> { api.tasks.tasksGet("x") }
+                assertEquals(status in noAnswer, e.isUnreachable, "status $status")
+                assertFalse(e.fromServer, "status $status")
+            }
+        }
+
+    @Test
+    fun aPageThatIsNoJsonBehind200IsNoAnswerButJsonOfAnotherShapeIsNot() =
+        runTest {
+            val page =
+                assertFailsWith<ApiException> { api { respond("<html>Please log in</html>", HttpStatusCode.OK) }.tasks.tasksGet("x") }
+            assertEquals(ApiException.INVALID_RESPONSE, page.code)
+            assertTrue(page.isUnreachable)
+
+            val other =
+                assertFailsWith<ApiException> {
+                    api {
+                        respond(
+                            """{"unexpected":true}""",
+                            HttpStatusCode.OK,
+                            jsonHeaders,
+                        )
+                    }.tasks.tasksGet("x")
+                }
+            assertEquals(ApiException.INVALID_RESPONSE, other.code)
+            assertFalse(other.isUnreachable)
+        }
+
+    @Test
+    fun theStatusOfAnAnswerIsToldToCallsThatAskForIt() =
+        runTest {
+            val http = http({ "hw_test" }) { respond("""{"id":"a1"}""", HttpStatusCode.Created, jsonHeaders) }
+            val answer =
+                http.jsonWithStatus("POST", "/x", emptyList(), JsonObject.serializer(), JsonObject(emptyMap()), JsonObject.serializer())
+            assertEquals(201, answer.status)
+        }
 }

@@ -17,9 +17,32 @@ class ApiException(
     override val message: String,
     val details: JsonElement? = null,
     val retryAfterSeconds: Long? = null,
+    /** The answer carried the server's own error envelope (`{"error":{"code":...}}`); a proxy's page, a gateway's error or a captive portal does not. */
+    val fromServer: Boolean = false,
     cause: Throwable? = null,
 ) : Exception(message, cause) {
     val isNetwork: Boolean get() = code == NETWORK
+
+    /**
+     * Hauswart gave no answer: the request got no response (no connection, a timeout, DNS, TLS), or something else did: an
+     * answer without the server's error envelope (which always names a code of its own) that is a redirect, a 401, 407 or
+     * 408, any 5xx (a proxy's 502 to 504, Cloudflare's 520 to 530, 511 of a captive portal) or a page that is no JSON at all
+     * (a hotel network's login page behind a 200). Nothing was decided either way, so a request that carries an idempotency
+     * key may be sent again. Every other answer, any with the server's envelope and any other 4xx (a firewall's 403, a 413 of
+     * the proxy), is a decision and not covered by this.
+     */
+    val isUnreachable: Boolean
+        get() =
+            code == NETWORK ||
+                (
+                    !fromServer &&
+                        (
+                            status in REDIRECTS ||
+                                status in NO_ANSWER_CLIENT_ERRORS ||
+                                status in SERVER_ERRORS ||
+                                (code == INVALID_RESPONSE && status in SUCCESS)
+                        )
+                )
 
     /** Per-field messages of a 400 (`details.body.fieldErrors`, first message each); empty otherwise. */
     val fieldErrors: Map<String, String>
@@ -50,5 +73,10 @@ class ApiException(
 
         /** A download with a limit ([ApiHttp.binary]) was larger than the limit. */
         const val TOO_LARGE = "too_large"
+
+        private val SUCCESS = 200..299
+        private val REDIRECTS = 300..399
+        private val SERVER_ERRORS = 500..599
+        private val NO_ANSWER_CLIENT_ERRORS = setOf(401, 407, 408)
     }
 }

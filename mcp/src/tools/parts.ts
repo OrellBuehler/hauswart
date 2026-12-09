@@ -5,7 +5,7 @@ import type { OrderNowItem, Part } from "../../../src/lib/api/schemas/parts";
 import { changes, need } from "../changes";
 import { ToolError } from "../errors";
 import { moreHint, plural } from "../format";
-import { clearable, text } from "../input";
+import { clearable, int, text } from "../input";
 import { defineTool } from "../tool";
 import { resolvePart, resolveTask } from "./resolve";
 
@@ -54,7 +54,7 @@ export const listParts = defineTool({
     lowStock: z.boolean().optional(),
     orderNow: z.boolean().default(false),
     includeArchived: z.boolean().default(false),
-    limit: z.number().int().default(30),
+    limit: int.default(30),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {
@@ -121,7 +121,7 @@ export const adjustStock = defineTool({
   },
 });
 
-const count = z.number().int().optional();
+const count = int.optional();
 
 export const savePart = defineTool({
   name: "save_part",
@@ -135,7 +135,7 @@ export const savePart = defineTool({
     partNumber: clearable,
     supplier: clearable,
     shopUrl: text,
-    unitPriceMinor: z.number().int().nullable().optional(),
+    unitPriceMinor: int.nullable().optional(),
     stock: count,
     minStock: count,
     reorderQty: count,

@@ -1,10 +1,12 @@
 package ch.orellbuehler.hauswart.feature.costs
 
+import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.feature.costsplit.settle
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
+import ch.orellbuehler.hauswart.testing.awaitValue
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonArray
@@ -19,6 +21,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -865,6 +868,180 @@ class CostEditStoreTest {
             val state = store.await { !it.saving && it.fieldErrors.isNotEmpty() }
             assertEquals("The share amounts do not add up", state.splitError)
             assertNull(state.error)
+            store.close()
+        }
+
+    @Test
+    fun aNewEntryWithoutTheServerWaitsOnTheDeviceAndIsSentWithItsKey() =
+        runTest {
+            val (store, form) = newStore()
+            server.offline = true
+            store.save(form.copy(title = "Velo-Service", amount = "12.50", category = "maintenance"))
+            val state = store.await { it.queued }
+            assertNull(state.error)
+            assertNull(state.savedId)
+            assertFalse(state.saving)
+            val item =
+                app.outbox.state.value.items
+                    .single()
+
+            server.offline = false
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            app.outbox.sendNow()
+            app.outbox.state.awaitValue { it.items.isEmpty() }
+            val body = server.requestsTo("POST", "/api/v1/costs").single().json
+            assertEquals(item.key, body.getValue("idempotencyKey").jsonPrimitive.content)
+            assertEquals("Velo-Service", body.getValue("title").jsonPrimitive.content)
+            assertEquals(1250L, body.getValue("amountMinor").jsonPrimitive.longOrNull)
+            store.close()
+        }
+
+    @Test
+    fun aRefusalOfTheServerIsNotQueued() =
+        runTest {
+            val (store, form) = newStore()
+            server.onError("POST", "/api/v1/costs", HttpStatusCode.Forbidden, "forbidden")
+            store.save(form.copy(title = "Möbel", amount = "100"))
+            val state = store.await { !it.saving && it.error != null }
+            assertFalse(state.queued)
+            assertTrue(
+                app.outbox.state.value.items
+                    .isEmpty(),
+            )
+            store.close()
+        }
+
+    @Test
+    fun theKeyOfADraftSurvivesARefusalAndIsRenewedWhenTheServerSaidItWasTaken() =
+        runTest {
+            val (store, form) = newStore()
+            val filled = form.copy(title = "Möbel", amount = "100")
+            server.onError("POST", "/api/v1/costs", HttpStatusCode.Forbidden, "forbidden")
+            store.save(filled)
+            store.await { !it.saving && it.error != null }
+            store.save(filled)
+            server.awaitUntil { server.requestsTo("POST", "/api/v1/costs").size >= 2 }
+            store.await { !it.saving }
+            server.onError("POST", "/api/v1/costs", HttpStatusCode.Conflict, "conflict", details = """{"code":"idempotency_key_reused"}""")
+            store.save(filled)
+            val state = store.await { !it.saving && it.error?.message == tr("quick_error_key_used") }
+            assertEquals(tr("quick_error_key_used"), state.error?.message)
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            store.save(filled)
+            store.await { it.savedId != null }
+            val keys =
+                server.requestsTo("POST", "/api/v1/costs").map {
+                    it.json
+                        .getValue("idempotencyKey")
+                        .jsonPrimitive.content
+                }
+            assertEquals(4, keys.size)
+            assertEquals(keys[0], keys[1])
+            assertEquals(keys[1], keys[2])
+            assertTrue(keys[3] != keys[2])
+            store.close()
+        }
+
+    @Test
+    fun anEntryThatWaitsIsChangedInTheFormAndSentAgainWithItsKey() =
+        runTest {
+            serve()
+            val request =
+                CostsCreateRequest(
+                    bookId = "b2",
+                    date = "2026-11-05",
+                    title = "Velo-Service",
+                    amountMinor = 12500,
+                    currency = "CHF",
+                    category = "maintenance",
+                    payee = "Beispiel Velo",
+                    paidByUserId = "u2",
+                    splitMode = "equal",
+                    participantIds = listOf("u1", "u2"),
+                )
+            val outboxId = assertNotNull(app.outbox.addCost(request, "outbox-key-0001"))
+            val store = CostEditStore(app, null, null, null, outboxId)
+            val form = assertNotNull(store.await { it.initial != null }.initial)
+            assertEquals("Velo-Service", form.title)
+            assertEquals("125", form.amount.removeSuffix(".00"))
+            assertEquals("b2", form.bookId)
+            assertEquals("u2", form.paidByUserId)
+            assertEquals("Beispiel Velo", form.payee)
+            assertEquals("maintenance", form.category)
+
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            store.save(form.copy(title = "Velo-Service gross"))
+            assertEquals(outboxId, store.await { it.savedId != null }.savedId)
+            app.outbox.state.awaitValue { it.items.isEmpty() }
+            val body = server.requestsTo("POST", "/api/v1/costs").single().json
+            assertEquals("outbox-key-0001", body.getValue("idempotencyKey").jsonPrimitive.content)
+            assertEquals("Velo-Service gross", body.getValue("title").jsonPrimitive.content)
+            store.close()
+        }
+
+    @Test
+    fun anEntryThatWasSentMeanwhileCannotBeChangedAnyMore() =
+        runTest {
+            serve()
+            val request = CostsCreateRequest(title = "Velo-Service", amountMinor = 12500, category = "maintenance")
+            val outboxId = assertNotNull(app.outbox.addCost(request, "outbox-key-0002"))
+            val store = CostEditStore(app, null, null, null, outboxId)
+            val form = assertNotNull(store.await { it.initial != null }.initial)
+            app.outbox.discard(outboxId)
+            store.save(form)
+            val state = store.await { !it.saving && it.error != null }
+            assertEquals(tr("m_outbox_gone"), state.error?.message)
+            assertTrue(server.requestsTo("POST", "/api/v1/costs").isEmpty())
+            store.close()
+        }
+
+    @Test
+    fun theFormOpensWithoutTheServerFromWhatTheDeviceKept() =
+        runTest {
+            newStore().first.close()
+            server.offline = true
+            val store = CostEditStore(app, null, null, null)
+            val state = store.await { !it.loading }
+            assertNull(state.loadError)
+            assertNotNull(state.initial)
+            assertTrue(state.offlineText.orEmpty().isNotBlank())
+            assertEquals(listOf("b1", "b2"), state.books.map { it.id })
+            store.close()
+        }
+
+    @Test
+    fun leavingTheFormMidSendLeavesTheEntryOnTheDeviceUnderTheSameKey() =
+        runTest {
+            val (store, form) = newStore()
+            server.dropAnswers = true
+            server.latencyMillis = 200
+            store.save(form.copy(title = "Velo-Service", amount = "12.50", category = "maintenance"))
+            val sent = server.awaitRequest("POST", "/api/v1/costs")
+            store.close()
+            app.outbox.state.awaitValue { it.items.size == 1 && it.sendingId == null }
+            assertEquals(
+                sent.json
+                    .getValue("idempotencyKey")
+                    .jsonPrimitive.content,
+                app.outbox.state.value.items
+                    .single()
+                    .key,
+            )
+        }
+
+    @Test
+    fun anEntrySentRightAwayShowsNoQueuedNotice() =
+        runTest {
+            val (store, form) = newStore()
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            store.save(form.copy(title = "Velo-Service", amount = "12.50", category = "maintenance"))
+            val state = store.await { it.savedId != null }
+            assertFalse(state.queued)
+            assertEquals("c9", state.savedId)
+            assertTrue(
+                app.outbox.state.value.items
+                    .isEmpty(),
+            )
             store.close()
         }
 }

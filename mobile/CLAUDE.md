@@ -32,6 +32,7 @@ shared/src/commonMain/kotlin/ch/orellbuehler/hauswart/
   core/                       Store (base of every screen's logic), UiError, Money, Dates, fetchAll
   i18n/                       I18n / tr(): the message files compiled into the module
   session/, platform/         who is signed in to which server; secure and plain storage per platform
+  offline/                    Outbox (entries and receipts made without the server), OfflineCache + OfflineReads (last answers), OfflineFiles
   HauswartApp.kt              the root object (api, session, household, changed()); one per process
   feature/<name>/             the stores of a feature, one package per feature
 androidApp/src/androidMain/kotlin/ch/orellbuehler/hauswart/android/
@@ -237,6 +238,163 @@ breaks the page, the fix is in the native code named here, not in the page.
 
 - No new dependency: the file access uses kotlinx-io, which Ktor already brings (not declared in the version catalog; it compiles as a
   transitive API of `ktor-client-core`).
+
+## Costs: group books, several payers, converted currencies, parts
+
+Web spec: `.claude/rules/costs-people-currency.md` (and `costs.md`). Code: `shared/.../feature/costs/` (`CostPeople.kt`, `Payers.kt`,
+`Conversion.kt`, `Exchange.kt`), `feature/costsplit/CustomSplit.kt` (parts), `feature/costbooks/BookPeople.kt` (people section of the
+book form). Strings: `messages/{de,en}/costpeople.json` (31 `m_` keys) plus web keys reused as they are (`costbook_people_*`,
+`costbook_badge_group`, `costs_move_book_people`, `costs_move_book_split`, `settlement_outside_needs_book`; if the web renames one,
+`MessageKeysUsedTest` fails).
+
+- **Old servers.** The apps keep talking to servers from before these features. The one switch is `knowsBookPeople(books)`: a server that
+  knows them sends `participants` on every book (`null` on all books of an older one). It sets `advanced` in `CostEditStore` and
+  `SettlementEditStore` (no payers section, no conversion fields, no `GET /costs/exchange-rates`, no new request fields when off),
+  `peopleSupported` in `BookEditStore` (a new book asks `GET /cost-books?limit=1` to find out; nothing to ask on a server without a
+  single book), and the fallbacks of the readers: `payersOf(entry)` is `paidByUserId` when `payers` is missing, `bearersOf(entry)` is
+  `shares`, `partiesOf` / `transfersOf` are `people` / `suggestedPayments` when `group` is not true. Parts need no switch: they are sent
+  as `shareAmounts` and an older server's refusal shows the existing "does not know exact amounts" warning (`amountsUnsupported`).
+- **One person id.** A member's user id and an outside person's `participantId` live in one id space (`personIdOf`); `outside` says which
+  request field to use (`userId` / `participantId`, `paidByUserId` / `paidByParticipantId`, `participantIds` / `outsideParticipantIds`).
+  `Settlement.fromUserId` / `toUserId` always hold that person id, for outside people too. The people of a form are `peopleOfBook(book)`:
+  the book's `participants` (archived ones only where the entry being edited has them), the household for a book without them.
+  Choosing another book in the form re-resolves them (`withBook`) and names who was dropped (`m_book_people_dropped`).
+- **Forms keep what was typed.** `CostForm` holds only the field typed last for a conversion (`conversionTypedIn`: `rate` or `amount`)
+  and for a custom split (`sharesTypedIn`, `shareParts`); the other value is worked out in `view(form)` (the apps bind fields directly,
+  so there is no derived state to keep in step). Money arithmetic for the conversion is on decimal strings (`Exchange.kt`: common Kotlin
+  has no BigInteger), rounding half up on the magnitude as the server does; `ExchangeTest` carries the cases of the web's
+  `exchange.test.ts`. Parts are whole numbers (at most 1 000 000 each) turned into amounts by the same largest-remainder `allocate`
+  as the server and sent as `shareAmounts`; there is no "parts" on the wire.
+- **Updates send little.** A PATCH sends `payers` only when the person changed them or the size of the amount changed in several-payer
+  mode, one row `payers` when going back to one payer (an echoed `paidByUserId` means "no change" for an entry with several), the
+  conversion only when the rate or amount differs from the stored one (`conversionPatch`), `null` to clear it. Group books accept no
+  ownership split (`bookSplitOptions(group)`), recurring costs, receipts, the finance inbox, the fuel log and the quick entry never offer
+  a group book (`openOrdinaryBooks`, `defaultOrdinaryBook`).
+- **Not in the apps (as on the web):** quick entry in another currency, conversions in the receipt queue, editing the rate of a whole
+  book, a rates source other than what the household entered before (`GET /costs/exchange-rates`).
+
+### To verify on a device (costs with people)
+
+Not testable without a phone (and, for Swift, a Mac); the Swift of these screens is compiled only by CI.
+
+- Both: the cost form on a group book: tick people outside the household, pay with two people (one outside), "take the rest", save,
+  open the entry again (detail and list name both payers); change the amount of that entry and see the form ask for new payer amounts.
+- Both: an entry in another currency: the prefilled rate, typing the converted amount (the rate follows), clearing it ("zählt nicht in
+  den Salden" on the row), the keyboard type of the rate field (decimal separator on a German keyboard).
+- Both: the book form: "Eigene Personen", add and rename an outside person, archive a member, remove one with entries (the 409 list and
+  "archive instead"), the badge in the list, and a book switched back to the household.
+- Both: balances of a group book (outside people marked), "Als bezahlt erfassen" from a transfer with an outside person, the household
+  balance's one-line note about group books.
+- iOS only: the Swift of `CostPeopleViews.swift`, `BookPeopleSection.swift` and the edited cost, settlement and book screens (bindings
+  of the new form fields, number pad for parts, the conflict section).
+- Offline: with the connection off, a group-book entry with two payers and a conversion is saved on the device, shown as waiting, changed
+  in the form (nothing lost), and sent once when the connection is back.
+
+## Offline: the outbox and the read cache
+
+New cost entries (quick entry, the full form when creating) and receipts with their photo can be made without a connection.
+Code: `shared/.../offline/` (`Outbox`, `OfflineCache`, `OfflineReads`, `OfflineFiles`), `feature/costs/CostsOffline.kt` (the cache keys
+and the calls that fetch them whole), `feature/costs/PendingEntries.kt` (the rows above the list). Strings: `messages/{de,en}/outbox.json`.
+
+- **Scope.** Creating only. Changing or deleting an existing entry, payments and other domains do not exist offline: those need the
+  server and fail as before. **Sending needs the app open**: nothing is sent while the app is closed or in the background of a killed
+  process (no background sync; it would need WorkManager and BGTaskScheduler). What was entered waits on the device until the app runs again.
+- **Unreachable vs rejected.** `ApiException.fromServer` says whether the answer carried the server's own error envelope
+  (`{"error":{"code":...}}`, set in `ApiHttp.failureOf`). `ApiException.isUnreachable` is the one test for "no answer": no response at
+  all (`network`: no connection, timeout, DNS, TLS), or an answer **without** the envelope that is a redirect (3xx), 401, 407, 408, any 5xx
+  (502 to 504, Cloudflare's 520 to 530, a captive portal's 511) or a 2xx that is no JSON (a hotel login page; JSON of another shape is
+  `invalid_response` but the server's). Only then a create is put in the outbox and the person is told. Without the envelope any other 4xx
+  (a firewall's 403, a proxy's 413) is a decision. The sender also reads as "no answer" (the item stays pending, the run stops): the server's 429
+  and `unauthenticated`. **A 500 with the envelope** is the server's own error: the item is tried again, up to `MAX_ATTEMPTS` (3, counted in
+  `attempts`, one try per run, the run goes on with the next item), then refused. Every other answer is the server's decision: the form shows
+  it as before; an item already in the outbox is kept as `rejected` with the reason, never dropped, and does not hold up the items after it.
+  An item that gets no answer `MISS_CAP` (3) times in a row (`misses`) goes behind the others (the order is kept otherwise), so one request
+  a proxy never answers does not block the rest. **Only a 401 with the envelope ends the session** (`ApiHttp` calls `onUnauthenticated`
+  for nothing else); a proxy's bare 401 is no answer.
+- **Write ahead.** A form hands a new entry to `Outbox.submitCost` (a receipt to `submitReceipt`), which writes it to the device first (with
+  its key) and sends it from `app.background`: leaving the screen, or the system ending the app mid-send, loses nothing. The result is
+  `Sent` (the form behaves as without an outbox), `Queued` (no answer: the form shows the "saved on this device" notice; only this shows it),
+  `Refused` (the server's decision or error: the form shows it and discards the item), `NotKept` (no folder, nobody signed in, the disk
+  refused: the form sends directly as before) or `Full` (`MAX_ITEMS`, 200). `addCost` and `addReceipt` keep an item without sending it.
+- **Idempotency.** An item gets its `idempotencyKey` when the form starts the save (`CostEditStore`, `QuickEntryStore`, `ReceiptSubmitStore`
+  each keep one per draft) and keeps it for as long as it exists: a send that is repeated returns the first result (200) and the item is
+  removed. The key of the first attempt is the key of the queued item. A key stays through a rejection and an edit; only the server's
+  `idempotency_key_reused` makes the edited item take a new one. An item that was edited **after an attempt** (`attempted`, then `edited`)
+  may have been booked in its first version: when the repeat is answered with 200 the server compared amount, currency, category, title,
+  book, date, payers, split and conversion and ignored the rest, so the sender sends `PATCH /costs/{id}` with the fields it ignored
+  (`payee`, `notes`, `assetId`, `tagIds`, `countsAsExpense`, `deductible`; a cleared one as `null` or `[]`) and with what the request leaves
+  out of conversion, payers and split (`replayFix`, `CostReplay.kt`: no conversion is `exchangeRate: null`, no payer `paidByUserId: null`, an equal
+  split naming nobody `splitMode: equal` while the entry has fewer people than the book; an answer or a people list that cannot be read, or a bearer
+  the book does not have, refuses the item with the "earlier version may be booked" text instead of guessing); if the patch fails the item is
+  refused with "the change could not be applied". A 409 `idempotency_key_reused` of an edited item says "an earlier version may already be
+  booked, check the list" (nothing smarter: guessing would risk a duplicate). A 201 needs no patch.
+- **Sending.** `Outbox.sendNow()`: in the order the items were made, one at a time, in `app.background`, stopping at the first
+  no-answer. Each item is read again under the lock that marks it as sending, so what is sent is what is stored. Triggers: app start and
+  coming forward (Android `MainActivity.onStart`, iOS `RootView.syncNow`), the connection coming back (Android
+  `registerDefaultNetworkCallback` in `HauswartApplication`, guarded against a device that refuses it; iOS `NWPathMonitor` in
+  `OutboxRunner`), signing in (`HauswartApp`: the same person back after a session that ended by itself), a pull to refresh of the costs list,
+  "send now", and a timer while the app lives (5 s after the first failed run, since a connection that was just reported often is not usable
+  yet, then 30 s doubling to 5 minutes; keeping an item does not advance it; `Outbox.autoRetry` and `sendOnSignIn` are off in tests because their
+  clock is virtual). A send that got through calls `app.changed("costs")`.
+- **Where it shows.** The costs list shows "Noch nicht gesendet" above the entries: one row per item with its state (waiting, on its way,
+  refused and why), a menu (change, send again, discard after a confirmation) and "Jetzt senden". An entry opens in the full form
+  (`CostEditStore(..., outboxId)`: it fills the form from the stored request and saving replaces the item and sends); a receipt cannot be
+  changed, only discarded (take the photo again). A form that queued shows a notice with a close button (`QueuedNotice`).
+- **On disk.** `<offlineDirectory>/outbox/outbox.json` (`version`, `owner`, `items`) and one `<item>.bin` per receipt photo; every write goes to
+  a `.part` file and is moved into place. An item holds `id`, `kind` (`cost`, `receipt`), `key`, `createdAt`, `status`, `request` (the body of
+  `POST /costs` as the generated client sends it, as raw JSON without the key) or `receipt` (file name, type, size, note, book, asset),
+  `rejection` (`code`, `detailCode`, `message`: the text is worked out when shown, `rejectionTextOf`, so it follows the language), and the
+  optional `attempts`, `misses`, `attempted`, `edited` (a file without them reads as before, `OUTBOX_VERSION` stays 1; it is bumped only for
+  a change old items cannot be read under). **Reading is three-way** (`OfflineFiles.read`: absent, bytes, failed): a file that cannot be read
+  is not an empty outbox. Nothing is deleted or overwritten on its account, the outbox stays unloaded (`OutboxWarning.ReadFailed`, a line above
+  the pending list) and the next trigger reads it again. A file of another version or a damaged one is moved to `outbox.unreadable-<time>.json`
+  (never over an earlier one, `OutboxWarning.SetAside` for the session), and while one exists no picture is deleted as unnamed. Items can be
+  changed, retried and discarded only when the write to the device worked (`Change.WriteFailed` says so); a picture is deleted only after the
+  index was written without its item. The folder is `filesDir/offline` (Android: private, not backed up) and Application Support/`offline`
+  (iOS: left out of the backup). Neither is a folder that a cleanup wipes (`deleteLeftoverFiles` and `CacheFiles.removeLeftovers` only
+  touch `shared` and `captures`). Titles, payees and amounts are in these files in plain text, inside the app's private storage; they are never logged.
+- **Who it belongs to.** The `owner` of every file is the server address and the user id (`HauswartApp.offlineOwner`). **A session that ends
+  by itself** (a 401 with the envelope, "sign in again" in `SessionNoticeStore`) calls `signedOut()`, which `release()`s the outbox (memory only)
+  and wipes the read cache, never the outbox files: the same person signing in to the same server finds the items again and they are sent;
+  anyone else deletes them unread when the outbox loads. **Signing out in the settings** first sends what waits (`Outbox.flush`); when
+  entries remain (or the outbox could not be read) the store asks "N entries are not sent yet. Signing out discards them"
+  (`SettingsState.unsentWarning`, `signOutAnyway`, `keepSignedIn`; an alert on both platforms) and only then `clear()`s the files.
+- **The read cache.** `OfflineReads` (one per load of a screen): each answer of the server is kept as `<offlineDirectory>/cache/<key>.json` (`version`,
+  `owner`, `savedAt`, `data`); when the server is unreachable the last one is read instead, and once one read found no server the others of that load
+  go straight to the device (no timeout each). The screen shows "Offline. Stand: ..." (`offlineText`). Kept: the household and members, cost books, entries per
+  book and year, the summary, balances, settlements, tags, devices, the review list. It is read only after the screen was open once online.
+- **Changing the cost form.** The outbox stores the request, not the form: a new request field travels without a change, but add it to
+  `formOfPending` (request to form) as well as to `createRequest` (form to request), or editing a waiting item loses it. A field the
+  form does not edit but a request may carry goes in `Outbox.KEPT_FIELDS`. Anything that changes what the server counts as the same
+  entry (payers, exchange rate, outside participants) must stay in the request body, so that a repeat with the same key is the same entry.
+  The people fields are mapped both ways: `payers` and `paidByParticipantId` (`severalPayers`, `payerAmounts`, `paidByUserId` of the form
+  holds the participant id), `exchangeRate` or `convertedAmountMinor` (`conversionTypedIn`), `outsideParticipantIds` and the
+  `participantId` of `shares` and `shareAmounts` (`participants`, `shares`, `shareAmounts`); a split by parts goes out, and comes back,
+  as amounts. `CostEditPeopleTest` sends a waiting entry through edit and resend and compares the two bodies. The read cache holds the
+  books with their `participants`, the exchange rates and a group book's balances; an entry of a group book can be opened offline.
+
+### To verify on a device (offline)
+
+Not testable without a phone; check before a release that ships offline entries.
+
+- Flight mode on, enter a quick entry, a full entry and a receipt: each says it is saved on the device; the costs list shows them as not sent yet.
+  Kill the app, start it still offline: they are still there. Switch the connection on: they go (also with the app in the foreground, without a
+  pull), and the server holds each exactly once.
+- Kill the app while "wird gesendet" shows, start it again online: still exactly one entry on the server.
+- A refused entry (its book was archived or deleted on the server meanwhile): it stays with the server's message, can be
+  changed and sent again or discarded, and does not hold up the next one.
+- A hotel or captive-portal network: items stay waiting, nothing is marked refused.
+- Sign out in the settings with entries waiting and no connection: the question names the number, "Abbrechen" keeps the session and the
+  entries, "Abmelden und verwerfen" signs out. With a connection the entries go first and there is no question.
+- Let the token end (or revoke it on the server) while entries wait, then sign in again as the same person: the entries are back and are
+  sent once; sign in as someone else (or on another server): the list shows none of the old items. Switch the language: the rows follow.
+- Save an entry with the connection cut right after the request left (flight mode while "wird gesendet" shows), leave the form, kill the app:
+  on the next start the entry is in the list under the same key and the server holds it once.
+- A wrong proxy (a 401 or 502 without the server's JSON in front of the server): items stay waiting, the person is not signed out.
+- Receipt form while saving: the camera, library and file buttons and "Entfernen" are disabled; the upload carries the picked file.
+- Offline, open the costs list, balances and the entry form after they were open online once: they show the last data with the "Offline. Stand" line.
+- iOS only: the folder is excluded from the iCloud backup, `NWPathMonitor` reports a path after the connection returns, the sheet's notice
+  closes the sheet. Swift for this feature is compiled only by CI.
 
 ## Android
 

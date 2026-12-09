@@ -111,11 +111,52 @@ export function moveSummary(
   return parts.join(" · ");
 }
 
-/** Why a move failed, in words, and the field it is about when there is one (400 on `bookId`, `ids` or `assetId`). */
-export function moveFailure(err: unknown): { message: string; field?: string } {
+/** The count a 400 on `bookId` carries under `details.code`, or null when it is another refusal. */
+function refusalCount(err: unknown, code: string): number | null {
+  if (!isApiError(err) || err.code !== "invalid_request") return null;
+  const details = err.details as
+    { code?: unknown; entryCount?: unknown } | null | undefined;
+  if (details?.code !== code) return null;
+  return typeof details.entryCount === "number" ? details.entryCount : 1;
+}
+
+/** The count of entries a 400 on `bookId` says name people the target book does not have, or null when it is another refusal. */
+export function peopleMismatch(err: unknown): number | null {
+  return refusalCount(err, "book_people");
+}
+
+/** The count of entries a 400 on `bookId` says are split by ownership shares, which a group book does not have, or null. */
+export function splitMismatch(err: unknown): number | null {
+  return refusalCount(err, "book_split");
+}
+
+/**
+ * Why a move failed, in words, and the field it is about when there is one (400 on `bookId`, `ids` or `assetId`). A book
+ * can refuse for three reasons that need different words: it is closed or gone, the entries name people it does not have
+ * (a group book has its own people), or they are split by ownership shares, which a group book does not have.
+ */
+export function moveFailure(
+  err: unknown,
+  target?: Pick<CostBook, "name">,
+): { message: string; field?: string } {
   if (isApiError(err) && err.code === "invalid_request") {
     const fields = apiFieldErrors(err);
     if ("bookId" in fields) {
+      const book = target?.name ?? "";
+      const people = peopleMismatch(err);
+      if (people !== null) {
+        return {
+          message: m.costs_move_book_people({ count: people, book }),
+          field: "bookId",
+        };
+      }
+      const split = splitMismatch(err);
+      if (split !== null) {
+        return {
+          message: m.costs_move_book_split({ count: split, book }),
+          field: "bookId",
+        };
+      }
       return { message: m.costs_move_book_closed(), field: "bookId" };
     }
     if ("ids" in fields) return { message: m.costs_move_ids_gone() };

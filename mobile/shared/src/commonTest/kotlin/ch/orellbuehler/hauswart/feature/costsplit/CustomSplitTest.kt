@@ -309,8 +309,11 @@ class CustomSplitTest {
     @Test
     fun theViewLabelsEachFieldForTheWayItIsTyped() {
         val percent = customSplitView(percents("u1" to "75", "u2" to "20"), people, 1000, "CHF", false)
-        assertEquals(listOf(SPLIT_BY_PERCENT, SPLIT_BY_AMOUNT), percent.options.map { it.value })
-        assertEquals(listOf(tr("cost_shares_by_percent"), tr("cost_shares_by_amount")), percent.options.map { it.label })
+        assertEquals(listOf(SPLIT_BY_PERCENT, SPLIT_BY_AMOUNT, SPLIT_BY_PARTS), percent.options.map { it.value })
+        assertEquals(
+            listOf(tr("cost_shares_by_percent"), tr("cost_shares_by_amount"), tr("m_shares_by_parts")),
+            percent.options.map { it.label },
+        )
         assertEquals(tr("cost_shares_person", "name" to "Anna"), percent.fields.first().label)
         assertEquals(listOf("75", "20"), percent.fields.map { it.value })
         assertEquals(tr("cost_shares_missing", "percent" to "5"), percent.status)

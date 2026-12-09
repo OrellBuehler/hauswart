@@ -15,7 +15,11 @@ import {
   resolveNotes,
 } from "#lib/server/asset-notes/resolve.ts";
 import { commentCountSql } from "#lib/server/comments/counts.ts";
-import { costsOfSql, type CostsOf } from "#lib/server/costs/totals.ts";
+import {
+  costsOfSql,
+  groupBookCostsOf,
+  type CostsOf,
+} from "#lib/server/costs/totals.ts";
 import { getHousehold } from "#lib/server/household/household.ts";
 import { decodeCursor, pageOf } from "#lib/server/pagination.ts";
 import {
@@ -64,19 +68,19 @@ type Joined = {
   costTotal: number;
   costCount: number;
 };
-const toRecord = ({
-  entry,
-  assetName,
-  contactName,
-  commentCount,
-  costTotal,
-  costCount,
-}: Joined): ServiceLogRecord => ({
+/** `groupCosts`: what the members bear of the entry's costs in group books (`groupBookCostsOf`), not part of the SQL sum. */
+const toRecord = (
+  { entry, assetName, contactName, commentCount, costTotal, costCount }: Joined,
+  groupCosts: ReadonlyMap<string, number>,
+): ServiceLogRecord => ({
   ...entry,
   assetName,
   contactName,
   commentCount: Number(commentCount),
-  costs: { totalMinor: Number(costTotal), count: Number(costCount) },
+  costs: {
+    totalMinor: Number(costTotal) + (groupCosts.get(entry.id) ?? 0),
+    count: Number(costCount),
+  },
 });
 
 const cursorSchema = z.object({
@@ -135,13 +139,21 @@ export function listServiceLog(
     t: r.entry.createdAt.getTime(),
     r: r.rowid,
   }));
-  return { items: paged.items.map(toRecord), nextCursor: paged.nextCursor };
+  const groupCosts = groupBookCostsOf(
+    ctx.db,
+    "serviceLogId",
+    paged.items.map((r) => r.entry.id),
+  );
+  return {
+    items: paged.items.map((r) => toRecord(r, groupCosts)),
+    nextCursor: paged.nextCursor,
+  };
 }
 
 export function getEntry(ctx: Db, id: string): ServiceLogRecord {
   const row = selectEntries(ctx.db).where(eq(serviceLog.id, id)).get();
   if (!row) throw notFound("Service log entry");
-  return toRecord(row);
+  return toRecord(row, groupBookCostsOf(ctx.db, "serviceLogId", [id]));
 }
 
 /** An entry that belongs to this asset; anything else is a 404. */

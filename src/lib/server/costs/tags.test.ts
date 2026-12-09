@@ -313,17 +313,18 @@ describe("cost tags", () => {
   });
 
   describe("CSV", () => {
-    it("has the tags as the last column: names by name, a comma and a space between", () => {
+    it("has the tags column after the book: names by name, a comma and a space between", () => {
       const ferien = tag("ferien");
       const steuern = tag("Steuern; 2026");
       entry({ title: "Mit", tagIds: [steuern.id, ferien.id] });
       entry({ title: "Ohne" });
       const lines = costsCsv(ctx(), 2026).trim().split("\r\n");
-      expect(lines[0].split(";").at(-1)).toBe("tags");
+      expect(lines[0].split(";")[17]).toBe("tags");
+      // exchange_rate (none), amount_household and payers (none) follow it
       const mit = lines.find((l) => l.includes(";Mit;")) as string;
-      expect(mit.endsWith(';"ferien, Steuern; 2026"')).toBe(true);
+      expect(mit).toMatch(/;"ferien, Steuern; 2026";;-?\d+\.\d\d;$/);
       const ohne = lines.find((l) => l.includes(";Ohne;")) as string;
-      expect(ohne.endsWith(";")).toBe(true);
+      expect(ohne).toMatch(/;;;-?\d+\.\d\d;$/);
     });
 
     it("keeps the columns before it as they were", () => {
@@ -347,7 +348,13 @@ describe("cost tags", () => {
         "id",
         "book",
       ]);
-      expect(header.split(";")).toHaveLength(18);
+      expect(header.split(";")[17]).toBe("tags");
+      expect(header.split(";").slice(18)).toEqual([
+        "exchange_rate",
+        "amount_household",
+        "payers",
+      ]);
+      expect(header.split(";")).toHaveLength(21);
     });
 
     it("exports only the tag's entries with tagId, and answers 404 for an unknown tag", () => {

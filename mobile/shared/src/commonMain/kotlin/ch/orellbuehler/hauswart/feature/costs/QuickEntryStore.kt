@@ -6,12 +6,12 @@ import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestShareAmountsItem
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestSharesItem
+import ch.orellbuehler.hauswart.api.generated.RecentCategories
 import ch.orellbuehler.hauswart.api.generated.RecentCategoriesItemsItem
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitInputs
 import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitView
 import ch.orellbuehler.hauswart.feature.costsplit.SPLIT_BY_PERCENT
@@ -26,6 +26,7 @@ import ch.orellbuehler.hauswart.feature.costsplit.switchedTo
 import ch.orellbuehler.hauswart.feature.costsplit.withInput
 import ch.orellbuehler.hauswart.feature.costsplit.withRest
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Submitted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -210,6 +211,10 @@ data class QuickEntryState(
     val fieldErrors: Map<String, String> = emptyMap(),
     /** The id of the booked entry; the screen closes when it is set. */
     val savedId: String? = null,
+    /** The server could not be reached: the entry is kept on the device and sent later. The screen says so and closes. */
+    val queued: Boolean = false,
+    /** "Offline. Stand: vor 2 Stunden" while the form was filled from what the device kept; null otherwise. */
+    val offlineText: String? = null,
     /** The bank transactions that fit the entry as typed, while a finance app is connected. */
     val matches: MatchesView = MatchesView(),
 ) {
@@ -448,11 +453,34 @@ class QuickEntryStore(
                     idempotencyKey = key,
                     financeSuggestionId = tie.ifEmpty { null },
                 )
-            val saved = app.api.costs.costsCreate(request)
+            // The entry is written to the device first and sent from there (see Outbox.submitCost): leaving the screen or the
+            // system ending the app mid-send loses nothing, and the same key makes a send that is repeated book it once.
+            val savedId =
+                when (val submitted = app.outbox.submitCost(request, key)) {
+                    is Submitted.Sent -> submitted.id
+                    Submitted.Queued -> {
+                        if (form.bookId.isNotEmpty()) app.settings.save(QUICK_BOOK_MEMORY, form.bookId)
+                        key = newIdempotencyKey()
+                        update { it.copy(saving = false, queued = true) }
+                        return@launch
+                    }
+                    is Submitted.Refused -> {
+                        app.outbox.discard(submitted.itemId)
+                        throw submitted.error
+                    }
+                    Submitted.Full -> {
+                        update { it.copy(saving = false, error = UiError(tr("m_outbox_full"), "outbox_full")) }
+                        return@launch
+                    }
+                    Submitted.NotKept ->
+                        app.api.costs
+                            .costsCreate(request)
+                            .id
+                }
             if (form.bookId.isNotEmpty()) app.settings.save(QUICK_BOOK_MEMORY, form.bookId)
             key = newIdempotencyKey()
             app.changed("costs")
-            update { it.copy(saving = false, savedId = saved.id) }
+            update { it.copy(saving = false, savedId = savedId) }
         }
     }
 
@@ -505,20 +533,15 @@ class QuickEntryStore(
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
             val household = app.household.get()
+            val reads = app.reads()
             val (bookList, recent, connected) =
                 coroutineScope {
-                    val bookList =
-                        async {
-                            fetchAll { cursor ->
-                                val page = app.api.costs.costBooksList(cursor = cursor, limit = 200, includeArchived = true)
-                                page.items to page.nextCursor
-                            }
-                        }
+                    val bookList = async { reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) } }
                     val recent =
                         async {
                             try {
-                                app.api.costs
-                                    .costsRecentCategories()
+                                reads
+                                    .read(RECENT_KEY, RecentCategories.serializer()) { app.api.costs.costsRecentCategories() }
                                     .items
                             } catch (e: CancellationException) {
                                 throw e
@@ -530,7 +553,11 @@ class QuickEntryStore(
                     Triple(bookList.await(), recent.await(), connected.await())
                 }
             bank.eligible = connected
-            books = bookList
+            books = bookList.filter { !isGroupBook(it) }
+            if (openBooks(books).isEmpty() && bookList.any { isGroupBook(it) }) {
+                update { it.copy(loading = false, loadError = UiError(tr("m_quick_group_only"), "invalid_request")) }
+                return@launch
+            }
             people = household.members.map { PersonOption(it.id, it.name, it.ownershipBps) }
             history = recent
             val userIds = people.map { it.id }
@@ -552,6 +579,7 @@ class QuickEntryStore(
                     books = openBooks(books).map(::bookOptionOf),
                     people = people,
                     payers = people.map { p -> CostOption(p.id, if (p.id == me) tr("quick_you", "name" to p.name) else p.name) },
+                    offlineText = reads.hint(),
                 )
             }
         }

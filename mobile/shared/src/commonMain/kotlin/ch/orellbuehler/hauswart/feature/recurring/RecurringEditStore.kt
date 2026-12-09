@@ -31,10 +31,11 @@ import ch.orellbuehler.hauswart.feature.costs.costDeductibleLabel
 import ch.orellbuehler.hauswart.feature.costs.costSplitHint
 import ch.orellbuehler.hauswart.feature.costs.costSplitLabel
 import ch.orellbuehler.hauswart.feature.costs.countsAsExpenseByDefault
-import ch.orellbuehler.hauswart.feature.costs.defaultBook
+import ch.orellbuehler.hauswart.feature.costs.defaultOrdinaryBook
 import ch.orellbuehler.hauswart.feature.costs.equalShareInputs
 import ch.orellbuehler.hauswart.feature.costs.isCurrencyCode
-import ch.orellbuehler.hauswart.feature.costs.openBooks
+import ch.orellbuehler.hauswart.feature.costs.isGroupBook
+import ch.orellbuehler.hauswart.feature.costs.openOrdinaryBooks
 import ch.orellbuehler.hauswart.feature.costs.parseAmountText
 import ch.orellbuehler.hauswart.feature.costs.shareInputsOf
 import ch.orellbuehler.hauswart.feature.costsplit.checkCustomShares
@@ -499,7 +500,7 @@ class RecurringEditStore(
             val userIds = people.map { it.id }
             val saved = loaded.recurrence
             val form = if (saved == null) newForm(household.currency, userIds) else formOf(saved, userIds)
-            val choices = books.filter { it.archivedAt == null || it.id == saved?.bookId }
+            val choices = books.filter { (it.archivedAt == null && !isGroupBook(it)) || it.id == saved?.bookId }
             update {
                 it.copy(
                     loading = false,
@@ -531,7 +532,7 @@ class RecurringEditStore(
         currency: String,
         userIds: List<String>,
     ): RecurringForm {
-        val book = openBooks(books).firstOrNull { it.id == requestedBook } ?: defaultBook(books)
+        val book = openOrdinaryBooks(books).firstOrNull { it.id == requestedBook } ?: defaultOrdinaryBook(books)
         val me = app.session.user?.id
         return RecurringForm(
             bookId = book?.id ?: "",

@@ -37,6 +37,7 @@ import {
 import { getHousehold } from "#lib/server/household/household.ts";
 import type { ServiceContext } from "#lib/server/service.ts";
 import { defaultCostBook } from "../books";
+import { groupBookIds } from "../people";
 import { findCostsByKeys, sameCostRequest, type CostRecord } from "../costs";
 import { insertCostsInBulk, insertSettlementsInBulk } from "./bulk";
 import { createCostTag } from "../tags";
@@ -247,10 +248,13 @@ function loadHousehold(ctx: Ctx): Household {
     .from(users)
     .all()
     .sort((a, b) => compareIds(a.id, b.id));
+  // A group book (people outside the household) takes no import: it is not offered, as if it were not there.
+  const groups = groupBookIds(ctx);
   const books = ctx.db
     .select()
     .from(costBooks)
     .all()
+    .filter((b) => !groups.has(b.id))
     .map((b): BookInfo => ({
       id: b.id,
       name: b.name,
@@ -559,14 +563,27 @@ export function buildImport(
   let defaultBook: BookInfo;
   if (defaults.bookId !== undefined) {
     const hit = booksById.get(defaults.bookId);
-    if (!hit) throw invalidMapping("defaults.bookId", "No such cost book");
+    if (!hit) {
+      throw invalidMapping(
+        "defaults.bookId",
+        groupBookIds(ctx).has(defaults.bookId)
+          ? "A cost book with people outside the household takes no import"
+          : "No such cost book",
+      );
+    }
     if (hit.archived) {
       throw invalidMapping("defaults.bookId", "The cost book is archived");
     }
     defaultBook = hit;
   } else {
-    const id = defaultCostBook(ctx).id;
-    defaultBook = booksById.get(id) as BookInfo;
+    const fallback = booksById.get(defaultCostBook(ctx).id);
+    if (!fallback) {
+      throw invalidMapping(
+        "defaults.bookId",
+        "The default cost book is not available for the import: choose another book",
+      );
+    }
+    defaultBook = fallback;
   }
   const defaultPayer = defaults.paidByUserId ?? null;
   if (defaultPayer !== null && !household.memberIds.has(defaultPayer)) {
@@ -863,7 +880,13 @@ export function buildImport(
       .where(inArray(settlements.date, days))
       .all()) {
       if (importedPaymentIds.has(p.id)) continue;
-      const key = paymentKey(p);
+      // A payment with a person outside the household (a group book) is never a row of a sheet.
+      if (p.fromUserId === null || p.toUserId === null) continue;
+      const key = paymentKey({
+        ...p,
+        fromUserId: p.fromUserId,
+        toUserId: p.toUserId,
+      });
       existingPayments.set(key, (existingPayments.get(key) ?? 0) + 1);
     }
   }

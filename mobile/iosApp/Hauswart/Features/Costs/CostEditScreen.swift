@@ -25,6 +25,12 @@ struct CostFields {
     var countsTouched = false
     var deductible = "unknown"
     var tagIds: [String] = []
+    var severalPayers = false
+    var payerAmounts: [String: String] = [:]
+    var exchangeRate = ""
+    var convertedAmount = ""
+    var conversionTypedIn = ""
+    var shareParts: [String: String] = [:]
 
     init() {}
 
@@ -51,6 +57,12 @@ struct CostFields {
         countsTouched = form.countsTouched
         deductible = form.deductible
         tagIds = form.tagIds
+        severalPayers = form.severalPayers
+        payerAmounts = form.payerAmounts
+        exchangeRate = form.exchangeRate
+        convertedAmount = form.convertedAmount
+        conversionTypedIn = form.conversionTypedIn
+        shareParts = form.shareParts
     }
 
     var kotlin: CostForm {
@@ -76,21 +88,29 @@ struct CostFields {
             countsAsExpense: countsAsExpense,
             countsTouched: countsTouched,
             deductible: deductible,
-            tagIds: tagIds
+            tagIds: tagIds,
+            severalPayers: severalPayers,
+            payerAmounts: payerAmounts,
+            exchangeRate: exchangeRate,
+            convertedAmount: convertedAmount,
+            conversionTypedIn: conversionTypedIn,
+            shareParts: shareParts
         )
     }
 }
 
 /// Books an entry (`id` nil) or edits one. Presented as a sheet. `bookArg` is a book id or `all`; `assetId` ties a new
-/// entry to a device.
+/// entry to a device. With `outboxId` it changes an entry that was made without the server and is not sent yet.
 struct CostEditScreen: View {
+    private let editsPending: Bool
     @StateObject private var model: Observed<CostEditStore, CostEditState>
     @Environment(\.dismiss) private var dismiss
 
     @State private var loaded = false
     @State private var fields = CostFields()
 
-    init(id: String?, bookArg: String?, assetId: String?) {
+    init(id: String?, bookArg: String?, assetId: String?, outboxId: String? = nil) {
+        editsPending = outboxId != nil
         var requested: String?
         if let bookArg {
             let book = CostsSupportKt.bookOfArg(arg: bookArg)
@@ -101,7 +121,8 @@ struct CostEditScreen: View {
                 app: AppEnv.app,
                 id: id,
                 requestedBook: requested,
-                requestedAsset: assetId
+                requestedAsset: assetId,
+                outboxId: outboxId
             ))
         )
     }
@@ -110,7 +131,7 @@ struct CostEditScreen: View {
         let state = model.state
         NavigationStack {
             content(state)
-                .navigationTitle(state.isNew ? tr("cost_new") : tr("cost_edit_title"))
+                .navigationTitle(state.isNew && !editsPending ? tr("cost_new") : tr("cost_edit_title"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -120,7 +141,7 @@ struct CostEditScreen: View {
                         Button(state.saving ? tr("common_saving") : tr("common_save")) {
                             model.store.save(form: fields.kotlin)
                         }
-                        .disabled(state.saving || !loaded)
+                        .disabled(state.saving || !loaded || state.queued)
                     }
                 }
         }
@@ -138,7 +159,9 @@ struct CostEditScreen: View {
 
     @ViewBuilder
     private func content(_ state: CostEditState) -> some View {
-        if let error = state.loadError {
+        if state.queued {
+            QueuedNotice(text: tr("m_outbox_queued_cost"), onClose: { dismiss() })
+        } else if let error = state.loadError {
             ErrorView(error: error) { model.store.retry() }
         } else if !loaded {
             LoadingView()
@@ -151,6 +174,11 @@ struct CostEditScreen: View {
         let view = model.store.view(form: fields.kotlin)
         let errors = state.fieldErrors
         return Form {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             if state.error != nil {
                 Section {
                     ErrorBanner(error: state.error)
@@ -162,6 +190,12 @@ struct CostEditScreen: View {
                         ForEach(state.books, id: \.id) { book in
                             Text(book.name).tag(book.id)
                         }
+                    }
+                    FieldError(text: errors["bookId"])
+                    if let note = state.bookNote {
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 TextEntry(label: tr("cost_title"), text: $fields.title, error: errors["title"])
@@ -196,17 +230,48 @@ struct CostEditScreen: View {
             } header: {
                 FormHeading(text: tr("cost_form_basics"))
             }
-            Section {
-                Picker(tr("cost_paid_by"), selection: $fields.paidByUserId) {
-                    Text(tr("cost_payer_none")).tag("")
-                    ForEach(state.people, id: \.id) { person in
-                        Text(person.name).tag(person.id)
-                    }
+            if let conversion = view.conversion {
+                Section {
+                    ConversionEditor(
+                        conversion: conversion,
+                        onRate: { fields = CostFields(model.store.withRate(form: fields.kotlin, text: $0)) },
+                        onConverted: {
+                            fields = CostFields(model.store.withConvertedAmount(form: fields.kotlin, text: $0))
+                        },
+                        onClear: { fields = CostFields(model.store.clearConversion(form: fields.kotlin)) }
+                    )
+                } header: {
+                    FormHeading(text: tr("m_conversion_title", ["currency": conversion.householdCurrency]))
                 }
-                if fields.paidByUserId.isEmpty {
-                    Text(tr("cost_payer_missing_hint"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+            }
+            Section {
+                if view.payers != nil {
+                    Toggle(tr("m_payers_several"), isOn: severalPayersBinding)
+                }
+                if let payers = view.payers, payers.several {
+                    PayersEditor(
+                        payers: payers,
+                        error: state.payerError,
+                        onAmount: { personId, text in
+                            fields = CostFields(
+                                model.store.withPayerAmount(form: fields.kotlin, userId: personId, text: text)
+                            )
+                        },
+                        onRest: { fields = CostFields(model.store.takePayerRest(form: fields.kotlin, userId: $0)) }
+                    )
+                } else {
+                    Picker(tr("cost_paid_by"), selection: $fields.paidByUserId) {
+                        Text(tr("cost_payer_none")).tag("")
+                        ForEach(state.people, id: \.id) { person in
+                            Text(person.label).tag(person.id)
+                        }
+                    }
+                    FieldError(text: state.payerError)
+                    if fields.paidByUserId.isEmpty {
+                        Text(tr("cost_payer_missing_hint"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Picker(tr("cost_split"), selection: splitBinding) {
                     ForEach(state.splitModes, id: \.value) { mode in
@@ -220,9 +285,9 @@ struct CostEditScreen: View {
                 }
                 if view.showParticipants {
                     ForEach(state.people, id: \.id) { person in
-                        Toggle(person.name, isOn: participantBinding(person.id))
+                        Toggle(person.label, isOn: participantBinding(person.id))
                     }
-                    FieldError(text: errors["participantIds"])
+                    FieldError(text: state.participantsError)
                 }
                 if let split = view.customSplit {
                     CustomSplitEditor(
@@ -308,6 +373,13 @@ struct CostEditScreen: View {
         Binding(
             get: { fields.currency },
             set: { fields = CostFields(model.store.withCurrency(form: fields.kotlin, text: $0)) }
+        )
+    }
+
+    private var severalPayersBinding: Binding<Bool> {
+        Binding(
+            get: { fields.severalPayers },
+            set: { fields = CostFields(model.store.withSeveralPayers(form: fields.kotlin, several: $0)) }
         )
     }
 

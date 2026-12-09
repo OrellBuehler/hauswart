@@ -9,6 +9,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -51,6 +52,12 @@ class Recorded(
 class TestApp(
     val settings: MemoryStore = MemoryStore(),
     val secure: MemoryStore = MemoryStore(),
+    /** The folder the app keeps the outbox and the offline cache in; removed by [close]. A second app on the same one is a restart. */
+    val offlineDirectory: Path = Path(SystemTemporaryDirectory, "hauswart-offline-${Random.nextLong().toULong()}"),
+    /** False: the app has no folder for offline use at all, so nothing can be queued. */
+    keepOffline: Boolean = true,
+    /** Installs the client's request timeout, for tests about a request that gets no answer in time (with [latencyMillis]). */
+    clientTimeoutMillis: Long? = null,
 ) {
     // The mock engine answers on another thread (one at a time), so both collections are replaced
     // as a whole instead of mutated: a test may read them at any moment.
@@ -66,8 +73,22 @@ class TestApp(
     @Volatile
     var latencyMillis = 0L
 
+    /** While true the mock server receives and records each request, then the connection breaks before the answer arrives. */
+    @Volatile
+    var dropAnswers = false
+
     @Volatile
     private var replies = emptyMap<String, Pair<HttpStatusCode, String>>()
+
+    private class BodyReply(
+        val method: String,
+        val path: String,
+        val part: String,
+        val reply: Pair<HttpStatusCode, String>,
+    )
+
+    @Volatile
+    private var bodyReplies = emptyList<BodyReply>()
 
     private class QueryReply(
         val method: String,
@@ -99,25 +120,31 @@ class TestApp(
                             check(!offline) { "connection refused" }
                             val path = request.url.encodedPath
                             val query = request.url.encodedQuery
-                            recorded = recorded +
-                                Recorded(
-                                    request.method.value,
-                                    path,
-                                    query,
-                                    request.body.toByteArray().decodeToString(),
-                                )
+                            val text = request.body.toByteArray().decodeToString()
+                            recorded = recorded + Recorded(request.method.value, path, query, text)
                             // the server decides when the request arrives; the latency is the way back
                             val (status, body) =
-                                queryReplies.lastOrNull { it.method == request.method.value && it.path == path && it.part in query }?.reply
+                                bodyReplies.lastOrNull { it.method == request.method.value && it.path == path && it.part in text }?.reply
+                                    ?: queryReplies
+                                        .lastOrNull {
+                                            it.method == request.method.value && it.path == path && it.part in query
+                                        }?.reply
                                     ?: replies["${request.method.value} $path"]
                                     ?: (HttpStatusCode.NotFound to """{"error":{"code":"not_found","message":"Not found"}}""")
                             if (latencyMillis > 0) delay(latencyMillis)
+                            check(!dropAnswers) { "connection reset" }
                             respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
                         }
                     },
-                ),
+                ) {
+                    if (clientTimeoutMillis != null) install(HttpTimeout) { requestTimeoutMillis = clientTimeoutMillis }
+                },
             modelDirectory = modelDirectory.toString(),
-        )
+            offlineDirectory = if (keepOffline) offlineDirectory.toString() else null,
+        ).also {
+            it.outbox.autoRetry = false
+            it.outbox.sendOnSignIn = false
+        }
 
     /** Answers `METHOD path` (without the query) with [body] and [status]. */
     fun on(
@@ -138,6 +165,17 @@ class TestApp(
         status: HttpStatusCode = HttpStatusCode.OK,
     ) {
         queryReplies = queryReplies + QueryReply(method, path, queryPart, status to body)
+    }
+
+    /** Like [on], but only for a request whose body contains [bodyPart]; it wins over [onQuery] and [on]. */
+    fun onBody(
+        method: String,
+        path: String,
+        bodyPart: String,
+        body: String,
+        status: HttpStatusCode = HttpStatusCode.OK,
+    ) {
+        bodyReplies = bodyReplies + BodyReply(method, path, bodyPart, status to body)
     }
 
     fun onError(
@@ -194,6 +232,15 @@ class TestApp(
             }
         }
 
+    /** Waits until [predicate] holds, for a condition outside the states (a file that is gone, say). */
+    suspend fun awaitUntil(predicate: () -> Boolean) {
+        withContext(Dispatchers.Default) {
+            withTimeout(60.seconds) {
+                while (!predicate()) delay(10)
+            }
+        }
+    }
+
     /**
      * Stops the app's background work. The main dispatcher stays a test dispatcher on purpose: a
      * request that is still in flight when a test ends resumes on it, and with no main dispatcher
@@ -205,6 +252,13 @@ class TestApp(
             SystemFileSystem.list(modelDirectory).forEach { SystemFileSystem.delete(it, mustExist = false) }
             SystemFileSystem.delete(modelDirectory, mustExist = false)
         }
+        removeTree(offlineDirectory)
+    }
+
+    private fun removeTree(path: Path) {
+        if (!SystemFileSystem.exists(path)) return
+        if (SystemFileSystem.metadataOrNull(path)?.isDirectory == true) SystemFileSystem.list(path).forEach { removeTree(it) }
+        SystemFileSystem.delete(path, mustExist = false)
     }
 }
 

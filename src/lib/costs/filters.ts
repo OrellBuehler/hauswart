@@ -188,6 +188,22 @@ export function withKnownTag(
     : filters;
 }
 
+/**
+ * The filters with a payer left out that the book on screen does not have (a person outside the household of another
+ * group book, a member who left): the list would be empty with nothing to say why. `me` and a view of every book (no
+ * book) are left alone, as is a server that does not list the book's people.
+ */
+export function withKnownPayer(
+  filters: CostFilters,
+  book: { participants?: readonly { id: string }[] | undefined } | undefined,
+): CostFilters {
+  if (filters.paidBy === "" || filters.paidBy === "me") return filters;
+  const people = book?.participants;
+  return people && !people.some((person) => person.id === filters.paidBy)
+    ? { ...filters, paidBy: "" }
+    : filters;
+}
+
 /** The same filters one year later or earlier, keeping everything else but the month. */
 export function withYear(filters: CostFilters, year: number): CostFilters {
   return { ...filters, year, month: "", allYears: false };

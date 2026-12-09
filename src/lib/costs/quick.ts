@@ -19,7 +19,7 @@ import { apiErrorMessage } from "#lib/error-message.ts";
 import { formatList } from "#lib/format.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { issuesToErrors } from "#lib/tasks/field-errors.ts";
-import { defaultBook, openBooks } from "./books";
+import { memberBooks, memberDefaultBook } from "./books";
 import { costConflictCode } from "./conflict";
 import { parseDraftAmount, type BuiltBody } from "./form";
 
@@ -173,7 +173,8 @@ export function chipCategories(
 
 /**
  * The book a quick entry starts in: the one the address names, else the one the last quick entry went to, else the one
- * the costs page showed last, else the default book. Only books that take entries count.
+ * the costs page showed last, else the default book. Only books that take entries count, and not a group book: its
+ * people are not the household's, so an entry for it is made in the cost form.
  */
 export function chooseQuickBook(input: {
   requested?: string | null | undefined;
@@ -181,11 +182,11 @@ export function chooseQuickBook(input: {
   remembered?: string | null | undefined;
   books: readonly CostBook[];
 }): string {
-  const open = openBooks(input.books);
+  const open = memberBooks(input.books);
   for (const id of [input.requested, input.lastUsed, input.remembered]) {
     if (id && open.some((book) => book.id === id)) return id;
   }
-  return defaultBook(input.books)?.id ?? "";
+  return memberDefaultBook(input.books)?.id ?? "";
 }
 
 /** Who the entry is for when nobody changed the chips: everybody, or nobody in a book that does not share. */

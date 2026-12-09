@@ -1,6 +1,9 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { CostCategory, FuelUnit } from "#lib/api/enums.ts";
+import { householdAmount } from "#lib/costs/exchange.ts";
 import { yearRange } from "#lib/server/costs/costs.ts";
+import { groupBookIds } from "#lib/server/costs/people.ts";
+import { groupBookSpend } from "#lib/server/costs/spend.ts";
 import { dateInZone, householdTimeZone } from "#lib/server/config.ts";
 import { costEntries, fuelLogs, odometerReadings } from "#lib/server/db.ts";
 import { getHousehold } from "#lib/server/household/household.ts";
@@ -99,22 +102,25 @@ export async function vehicleStats(
     from && to ? monthsBetween(from.slice(0, 7), to.slice(0, 7)) : [];
   const distance = from && to ? distanceBetween(readings, from, to) : 0;
 
+  const scope = and(
+    eq(costEntries.assetId, assetId),
+    span ? sql`${costEntries.date} >= ${span.from}` : undefined,
+    span ? sql`${costEntries.date} <= ${span.to}` : undefined,
+  );
+  const groups = groupBookIds(ctx);
   const entries = ctx.db
     .select({
+      bookId: costEntries.bookId,
       amountMinor: costEntries.amountMinor,
       currency: costEntries.currency,
+      baseAmountMinor: costEntries.baseAmountMinor,
+      baseCurrency: costEntries.baseCurrency,
       category: costEntries.category,
       date: costEntries.date,
       countsAsExpense: costEntries.countsAsExpense,
     })
     .from(costEntries)
-    .where(
-      and(
-        eq(costEntries.assetId, assetId),
-        span ? sql`${costEntries.date} >= ${span.from}` : undefined,
-        span ? sql`${costEntries.date} <= ${span.to}` : undefined,
-      ),
-    )
+    .where(scope)
     .all();
   let total = 0;
   let count = 0;
@@ -123,11 +129,36 @@ export async function vehicleStats(
     CostCategory,
     { totalMinor: number; count: number }
   >();
+  // An entry in another currency counts by the conversion frozen with it; one of a group book (people outside the
+  // household) by what the household's members bear of it.
+  const counted: {
+    category: CostCategory;
+    countsAsExpense: boolean;
+    amountMinor: number;
+  }[] = groupBookSpend(ctx.db, currency, scope).map((g) => ({
+    category: g.category,
+    countsAsExpense: g.countsAsExpense,
+    amountMinor: g.spendMinor,
+  }));
   for (const entry of entries) {
-    if (entry.currency !== currency) {
+    // A group book's entry was counted above by what the members bear; one in another currency without a conversion has
+    // no amount in the household currency to take a part of, so it is one of the rows `otherCurrencyCount` counts.
+    if (groups.has(entry.bookId)) {
+      if (householdAmount(entry, currency) === null) otherCurrency += 1;
+      continue;
+    }
+    const amountMinor = householdAmount(entry, currency);
+    if (amountMinor === null) {
       otherCurrency += 1;
       continue;
     }
+    counted.push({
+      category: entry.category,
+      countsAsExpense: entry.countsAsExpense,
+      amountMinor,
+    });
+  }
+  for (const entry of counted) {
     if (!entry.countsAsExpense) continue;
     total += entry.amountMinor;
     count += 1;

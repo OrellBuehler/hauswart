@@ -14,6 +14,7 @@ import {
   type CostRecord,
 } from "#lib/server/costs/costs.ts";
 import { costsCsv } from "#lib/server/costs/csv.ts";
+import { latestExchangeRates } from "#lib/server/costs/exchange-rates.ts";
 import { CostImportError } from "#lib/server/costs/import/errors.ts";
 import { importCosts } from "#lib/server/costs/import/import.ts";
 import { costImportOptionsSchema } from "#lib/api/schemas/cost-import.ts";
@@ -55,14 +56,39 @@ export function wireCost(
     notes: c.notes,
     paidByUserId: c.paidByUserId,
     paidByName: c.paidByName,
+    paidByParticipantId:
+      c.payers.length === 1 && c.payers[0]?.outside ? c.payers[0].userId : null,
+    payers: c.payers.map((p) => ({
+      userId: p.outside ? null : p.userId,
+      participantId: p.outside ? p.userId : null,
+      name: p.userName,
+      outside: p.outside,
+      amountMinor: p.amountMinor,
+      convertedAmountMinor: p.convertedMinor,
+    })),
     splitMode: c.splitMode,
     customSplitBy: c.customSplitBy,
-    shares: c.shares.map((s) => ({
-      userId: s.userId,
-      userName: s.userName,
+    // The old field lists the household's members only; `bearers` everybody.
+    shares: c.shares
+      .filter((s) => !s.outside)
+      .map((s) => ({
+        userId: s.userId,
+        userName: s.userName,
+        shareBps: s.shareBps,
+        amountMinor: s.amountMinor,
+      })),
+    bearers: c.shares.map((s) => ({
+      userId: s.outside ? null : s.userId,
+      participantId: s.outside ? s.userId : null,
+      name: s.userName,
+      outside: s.outside,
       shareBps: s.shareBps,
       amountMinor: s.amountMinor,
+      convertedAmountMinor: s.convertedMinor,
     })),
+    exchangeRate: c.exchangeRate,
+    convertedAmountMinor: c.baseAmountMinor,
+    convertedCurrency: c.baseCurrency,
     tags: c.tags,
     countsAsExpense: c.countsAsExpense,
     deductible: c.deductible,
@@ -199,3 +225,7 @@ export const exportCsv: Handler<typeof endpoints.costsExport> = ({
     },
   );
 };
+
+export const exchangeRates: Handler<typeof endpoints.costsExchangeRates> = ({
+  ctx,
+}) => latestExchangeRates(ctx);

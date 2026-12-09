@@ -107,10 +107,18 @@ struct CostBooksScreen: View {
                     if book.taxRelevant {
                         Badge(text: tr("costbook_tax_badge"))
                     }
+                    if book.group {
+                        Badge(text: tr("costbook_badge_group"))
+                    }
                 }
                 Text(book.meta)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                if let people = book.people {
+                    Text(people)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 8)
             if busy {

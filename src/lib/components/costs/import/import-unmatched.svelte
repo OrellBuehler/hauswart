@@ -7,7 +7,7 @@
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import * as Card from "#lib/components/ui/card/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { openBooks } from "#lib/costs/books.ts";
+  import { memberBooks } from "#lib/costs/books.ts";
   import {
     mappableText,
     textsToResolve,
@@ -60,7 +60,7 @@
   ]);
   const bookOptions = $derived([
     { value: "", label: m.costs_import_unmatched_open() },
-    ...openBooks(books).map((book) => ({ value: book.id, label: book.name })),
+    ...memberBooks(books).map((book) => ({ value: book.id, label: book.name })),
   ]);
   const personOptions = $derived([
     { value: "", label: m.costs_import_unmatched_open() },

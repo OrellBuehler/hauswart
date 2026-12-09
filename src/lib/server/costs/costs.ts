@@ -35,8 +35,10 @@ import { removeOwnedAttachments } from "#lib/server/attachments/attachments.ts";
 import { commentCountSql } from "#lib/server/comments/counts.ts";
 import {
   assets,
+  costBookParticipants,
   costBooks,
   costEntries,
+  costEntryPayers,
   costEntryShares,
   costLinkRemovals,
   defects,
@@ -58,6 +60,7 @@ import { decodeCursor, pageOf } from "#lib/server/pagination.ts";
 import {
   conflict,
   invalidField,
+  invalidFieldWith,
   isUniqueViolation,
   notFound,
   type ServiceContext,
@@ -72,9 +75,28 @@ import {
 } from "./books";
 import { costConflict } from "./conflicts";
 import {
+  carryConversion,
+  conversionColumns,
+  conversionOfRow,
+  resolveConversion,
+} from "./conversion";
+import { convertParts } from "./ledger";
+import { bookSplitRefusal } from "./move";
+import { columnsOf, loadRoster, type Roster } from "./people";
+import {
+  hasPayerRows,
+  payerColumns,
+  payersByEntry,
+  payersOf,
+  resolvePayers,
+  scalePayers,
+  storedPayers,
+  type Payer,
+} from "./payers";
+import {
   amountsFor,
   customSplitBy,
-  listPeople,
+  everybodyOf,
   shareColumns,
   sharesByEntry,
   sharesFor,
@@ -97,10 +119,23 @@ type Db = Pick<ServiceContext, "db">;
 export type CostRow = typeof costEntries.$inferSelect;
 
 export interface CostShareRecord {
+  /** The person's id: a member's user id, an outside person's participant id (`outside`). */
   userId: string;
   userName: string | null;
+  outside: boolean;
   shareBps: number;
   amountMinor: number;
+  /** The part in the household currency, from the entry's frozen conversion; null without one. */
+  convertedMinor: number | null;
+}
+
+export interface CostPayerRecord {
+  userId: string;
+  userName: string | null;
+  outside: boolean;
+  /** What the person paid, signed like the entry. */
+  amountMinor: number;
+  convertedMinor: number | null;
 }
 
 export interface CostRecord extends CostRow {
@@ -118,6 +153,8 @@ export interface CostRecord extends CostRow {
   /** The fuel log entry that booked this entry, which then owns its amount, currency and date. */
   fuelLogId: string | null;
   shares: CostShareRecord[];
+  /** Who paid what: one row for a single payer, several for more, none without a payer. */
+  payers: CostPayerRecord[];
   tags: CostTagRef[];
 }
 
@@ -153,43 +190,116 @@ const selectCosts = (db: DB) =>
 
 type Joined = ReturnType<ReturnType<typeof selectCosts>["all"]>[number];
 
-/** The frozen shares of the given entries, with the part of the amount each person bears and how the split was entered. */
-function sharesOf(
+/** The names of the people on the given entries: members by their account, outside people by the name of their row. */
+function namesOf(
   db: DB,
-  rows: readonly CostRow[],
-): Map<
-  string,
-  { shares: CostShareRecord[]; customSplitBy: CostCustomSplitBy | null }
-> {
-  const out = new Map<
-    string,
-    { shares: CostShareRecord[]; customSplitBy: CostCustomSplitBy | null }
-  >();
+  shares: readonly { userId: string; outside?: boolean | undefined }[],
+  payers: readonly { userId: string; outside?: boolean | undefined }[],
+): Map<string, string | null> {
+  const members = new Set<string>();
+  const outside = new Set<string>();
+  for (const p of [...shares, ...payers]) {
+    (p.outside ? outside : members).add(p.userId);
+  }
+  const names = new Map<string, string | null>();
+  if (members.size > 0) {
+    for (const u of db
+      .select({
+        id: users.id,
+        name: sql<
+          string | null
+        >`coalesce(${users.displayName}, ${users.username})`,
+      })
+      .from(users)
+      .where(inArray(users.id, [...members]))
+      .all()) {
+      names.set(u.id, u.name);
+    }
+  }
+  if (outside.size > 0) {
+    for (const p of db
+      .select({ id: costBookParticipants.id, name: costBookParticipants.name })
+      .from(costBookParticipants)
+      .where(inArray(costBookParticipants.id, [...outside]))
+      .all()) {
+      names.set(p.id, p.name);
+    }
+  }
+  return names;
+}
+
+interface Reading {
+  shares: CostShareRecord[];
+  payers: CostPayerRecord[];
+  customSplitBy: CostCustomSplitBy | null;
+}
+
+/**
+ * The frozen shares and the payers of the given entries, with the part of the amount each person bears or paid (and, for an
+ * entry with a frozen conversion, the part in the household currency), and how the split was entered.
+ */
+function peopleOf(db: DB, rows: readonly CostRow[]): Map<string, Reading> {
+  const out = new Map<string, Reading>();
   if (rows.length === 0) return out;
-  const stored = db
-    .select({
-      ...shareColumns,
-      name: sql<
-        string | null
-      >`coalesce(${users.displayName}, ${users.username})`,
-    })
+  const ids = rows.map((r) => r.id);
+  const storedShares = db
+    .select(shareColumns)
     .from(costEntryShares)
-    .innerJoin(users, eq(users.id, costEntryShares.userId))
-    .where(
-      inArray(
-        costEntryShares.entryId,
-        rows.map((r) => r.id),
-      ),
-    )
+    .where(inArray(costEntryShares.entryId, ids))
     .all();
-  const names = new Map(stored.map((s) => [s.userId, s.name]));
-  const byEntry = sharesByEntry(stored);
+  const storedPayers = db
+    .select(payerColumns)
+    .from(costEntryPayers)
+    .where(inArray(costEntryPayers.entryId, ids))
+    .all();
+  const sharesBy = sharesByEntry(storedShares);
+  const payersBy = payersByEntry(storedPayers);
+  // The payers as the entry has them: its rows, else the member of `paid_by_user_id`, who has no row and may bear nothing.
+  const payersOfRow = new Map(
+    rows.map((row) => [row.id, payersOf(row, payersBy.get(row.id))]),
+  );
+  const names = namesOf(
+    db,
+    [...sharesBy.values()].flat(),
+    [...payersOfRow.values()].flat(),
+  );
   for (const row of rows) {
-    const shares = byEntry.get(row.id) ?? [];
+    const shares = sharesBy.get(row.id) ?? [];
+    const parts = amountsFor(row.amountMinor, shares);
+    const payers = payersOfRow.get(row.id) ?? [];
+    const sign = row.amountMinor < 0 ? -1 : 1;
+    const base = row.baseAmountMinor;
+    const sharesConverted =
+      base === null
+        ? null
+        : convertParts(
+            parts.map((p) => p.amountMinor),
+            base,
+          );
+    const payersConverted =
+      base === null
+        ? null
+        : convertParts(
+            payers.map((p) => p.amountMinor),
+            base,
+          );
     out.set(row.id, {
-      shares: amountsFor(row.amountMinor, shares).map((a) => ({
-        ...a,
+      shares: parts.map((a, i) => ({
+        userId: a.userId,
         userName: names.get(a.userId) ?? null,
+        outside: a.outside === true,
+        shareBps: a.shareBps,
+        amountMinor: a.amountMinor,
+        convertedMinor:
+          sharesConverted === null ? null : (sharesConverted[i] as number),
+      })),
+      payers: payers.map((p, i) => ({
+        userId: p.userId,
+        userName: names.get(p.userId) ?? null,
+        outside: p.outside === true,
+        amountMinor: sign * p.amountMinor,
+        convertedMinor:
+          payersConverted === null ? null : (payersConverted[i] as number),
       })),
       customSplitBy: customSplitBy(row, shares),
     });
@@ -198,7 +308,7 @@ function sharesOf(
 }
 
 function toRecords(db: DB, joined: readonly Joined[]): CostRecord[] {
-  const shares = sharesOf(
+  const people = peopleOf(
     db,
     joined.map((j) => j.cost),
   );
@@ -208,7 +318,7 @@ function toRecords(db: DB, joined: readonly Joined[]): CostRecord[] {
   );
   return joined.map((j) => ({
     ...j.cost,
-    customSplitBy: shares.get(j.cost.id)?.customSplitBy ?? null,
+    customSplitBy: people.get(j.cost.id)?.customSplitBy ?? null,
     bookName: j.bookName,
     bookTaxRelevant: j.bookTaxRelevant,
     assetName: j.assetName,
@@ -219,7 +329,8 @@ function toRecords(db: DB, joined: readonly Joined[]): CostRecord[] {
     paidByName: j.paidByName,
     commentCount: Number(j.commentCount),
     fuelLogId: j.fuelLogId,
-    shares: shares.get(j.cost.id)?.shares ?? [],
+    shares: people.get(j.cost.id)?.shares ?? [],
+    payers: people.get(j.cost.id)?.payers ?? [],
     tags: tags.get(j.cost.id) ?? [],
   }));
 }
@@ -265,11 +376,13 @@ function whereOf(filter: ListCostsQuery, viewerId: string): SQL[] {
   if (filter.roomId) where.push(eq(costEntries.roomId, filter.roomId));
   if (filter.defectId) where.push(eq(costEntries.defectId, filter.defectId));
   if (filter.paidBy) {
+    const who = filter.paidBy === "me" ? viewerId : filter.paidBy;
+    // An entry with several payers names the one who paid most in its column: the others are in the payer rows.
     where.push(
-      eq(
-        costEntries.paidByUserId,
-        filter.paidBy === "me" ? viewerId : filter.paidBy,
-      ),
+      or(
+        eq(costEntries.paidByUserId, who),
+        sql`exists (select 1 from cost_entry_payers where cost_entry_payers.entry_id = cost_entries.id and (cost_entry_payers.user_id = ${who} or cost_entry_payers.participant_id = ${who}))`,
+      ) as SQL,
     );
   }
   if (filter.tagId) where.push(hasTag(filter.tagId));
@@ -362,16 +475,6 @@ function assertRef(
   if (!hit) throw invalidField(field, `${label} does not exist`);
 }
 
-function assertUser(ctx: Db, id: string | null | undefined) {
-  if (!id) return;
-  const hit = ctx.db
-    .select({ id: users.id })
-    .from(users)
-    .where(eq(users.id, id))
-    .get();
-  if (!hit) throw invalidField("paidByUserId", "User does not exist");
-}
-
 /** What a finance provider adds to an entry booked from one of its items. */
 export interface ProviderOrigin {
   /** Where the entry came from; absent for an entry made by hand and tied to a suggestion afterwards. */
@@ -386,24 +489,41 @@ interface SplitInput {
   shares?: readonly BpsShare[] | undefined;
   shareAmounts?: readonly ShareAmount[] | undefined;
   participantIds?: readonly string[] | undefined;
+  outsideParticipantIds?: readonly string[] | undefined;
 }
 
 /**
- * The frozen shares for a split. `participantIds` narrows an `equal` split to those people (everybody without it);
- * `shares` (percent) and `shareAmounts` (exact parts, adding up to the absolute value of `amountMinor`) belong to `custom`
- * alone, which needs exactly one of them.
+ * The frozen shares for a split, among the people of the book (`roster`). `participantIds` (members) and
+ * `outsideParticipantIds` (people outside the household, group books only) narrow an `equal` split to those people
+ * (everybody who is not archived without them); `shares` (percent) and `shareAmounts` (exact parts, adding up to the
+ * absolute value of `amountMinor`) belong to `custom` alone, which needs exactly one of them. A group book has no
+ * `ownership` split: the people outside the household own nothing of the apartment (400 on `splitMode`). `keep` are the
+ * people the entry has already, who may stay named although archived.
  */
 function resolveSplit(
   ctx: Db,
   mode: CostSplitMode,
   split: SplitInput,
   amountMinor: number,
+  roster: Roster,
+  keep?: ReadonlySet<string>,
 ): Share[] {
-  const { shares: custom, shareAmounts, participantIds } = split;
+  const {
+    shares: custom,
+    shareAmounts,
+    participantIds,
+    outsideParticipantIds,
+  } = split;
   if (custom && shareAmounts) {
     throw invalidField(
       "shareAmounts",
       "Give either shares or share amounts, not both",
+    );
+  }
+  if (mode === "ownership" && roster.group) {
+    throw invalidField(
+      "splitMode",
+      "A cost book with people outside the household has no ownership split: use equal, custom or none",
     );
   }
   if (mode === "custom") {
@@ -413,15 +533,15 @@ function resolveSplit(
         "Shares or share amounts are required for a custom split",
       );
     }
-    if (participantIds) {
+    if (participantIds || outsideParticipantIds) {
       throw invalidField(
-        "participantIds",
+        participantIds ? "participantIds" : "outsideParticipantIds",
         "Participants are only allowed for an equal split",
       );
     }
     return shareAmounts
-      ? validateShareAmounts(ctx, shareAmounts, amountMinor)
-      : validateCustomShares(ctx, custom as readonly BpsShare[]);
+      ? validateShareAmounts(ctx, shareAmounts, amountMinor, roster, keep)
+      : validateCustomShares(ctx, custom as readonly BpsShare[], roster, keep);
   }
   if (custom) {
     throw invalidField("shares", "Shares are only allowed for a custom split");
@@ -432,16 +552,25 @@ function resolveSplit(
       "Share amounts are only allowed for a custom split",
     );
   }
-  if (participantIds) {
+  if (participantIds || outsideParticipantIds) {
     if (mode !== "equal") {
       throw invalidField(
-        "participantIds",
+        participantIds ? "participantIds" : "outsideParticipantIds",
         "Participants are only allowed for an equal split",
       );
     }
-    return sharesFor("equal", validateParticipants(ctx, participantIds));
+    return sharesFor(
+      "equal",
+      validateParticipants(
+        ctx,
+        participantIds ?? [],
+        outsideParticipantIds ?? [],
+        roster,
+        keep,
+      ),
+    );
   }
-  return sharesFor(mode, listPeople(ctx));
+  return sharesFor(mode, everybodyOf(roster));
 }
 
 /**
@@ -470,7 +599,7 @@ function writeShares(db: DB, entryId: string, shares: readonly Share[]) {
       .values(
         shares.map((s) => ({
           entryId,
-          userId: s.userId,
+          ...columnsOf({ id: s.userId, outside: s.outside === true }),
           shareBps: s.shareBps,
           shareMinor: s.shareMinor === null ? null : minor(s.shareMinor),
         })),
@@ -479,9 +608,26 @@ function writeShares(db: DB, entryId: string, shares: readonly Share[]) {
   }
 }
 
+/** Replaces the payer rows of an entry (`storedPayers` decides which payers are rows at all). */
+function writePayers(db: DB, entryId: string, rows: readonly Payer[]) {
+  db.delete(costEntryPayers).where(eq(costEntryPayers.entryId, entryId)).run();
+  if (rows.length > 0) {
+    db.insert(costEntryPayers)
+      .values(
+        rows.map((p) => ({
+          entryId,
+          ...columnsOf({ id: p.userId, outside: p.outside === true }),
+          amountMinor: minor(p.amountMinor),
+        })),
+      )
+      .run();
+  }
+}
+
 /**
  * Everything a new entry is checked against before it is written: the references exist, the book takes entries, the
- * split and the tags are valid for the tax class. Answers what the entry is split by.
+ * people (bearers and payers) are people of the book, the split and the tags are valid for the tax class. Answers what
+ * the entry is split by and who paid it.
  */
 function prepareCost(
   ctx: Db,
@@ -498,15 +644,16 @@ function prepareCost(
     "serviceLogId",
     "Service log entry",
   );
-  assertUser(ctx, input.paidByUserId);
   const book = input.bookId
     ? requireOpenCostBook(ctx, input.bookId)
     : defaultCostBook(ctx);
+  const roster = loadRoster(ctx, book.id);
+  const payers = resolvePayers(roster, input, input.amountMinor) ?? [];
   const splitMode = input.splitMode ?? book.defaultSplitMode;
-  const shares = resolveSplit(ctx, splitMode, input, input.amountMinor);
+  const shares = resolveSplit(ctx, splitMode, input, input.amountMinor, roster);
   assertDeductible(book, input.deductible, currentDeductible);
   const tagIds = requireTagIds(ctx, input.tagIds ?? []);
-  return { book, splitMode, shares, tagIds };
+  return { book, roster, splitMode, shares, payers, tagIds };
 }
 
 /**
@@ -548,9 +695,13 @@ export function insertCost(
   origin?: ProviderOrigin,
   recurrence?: { id: string; date: string },
 ): string {
-  const { book, splitMode, shares, tagIds } = prepareCost(ctx, input);
+  const { book, splitMode, shares, payers, tagIds } = prepareCost(ctx, input);
   if (input.receiptTaskId) assertTaskOpenForBooking(ctx, input.receiptTaskId);
-  const currency = input.currency ?? getHousehold(ctx).currency;
+  const household = getHousehold(ctx).currency;
+  const currency = input.currency ?? household;
+  const conversion =
+    resolveConversion(input, input.amountMinor, currency, household) ?? null;
+  const paid = storedPayers(payers);
   const tied: TiedOrigin | undefined = input.financeSuggestionId
     ? claimSuggestion(ctx, createdBy, input.financeSuggestionId, {
         amountMinor: input.amountMinor,
@@ -599,7 +750,8 @@ export function insertCost(
           serviceLogId: input.serviceLogId ?? null,
           payee: input.payee ?? null,
           notes: input.notes ?? null,
-          paidByUserId: input.paidByUserId ?? null,
+          paidByUserId: paid.paidByUserId,
+          ...conversionColumns(conversion),
           splitMode,
           countsAsExpense:
             input.countsAsExpense ??
@@ -622,6 +774,7 @@ export function insertCost(
         .get();
       const row = inserted.id;
       writeShares(tx as unknown as DB, row, shares);
+      writePayers(tx as unknown as DB, row, paid.rows);
       writeEntryTags(tx as unknown as DB, row, tagIds);
       // The transaction this entry stands for may be waiting in the payer's inbox already.
       if (!provider) linkWaitingOffer({ db: tx as unknown as DB }, inserted);
@@ -688,14 +841,19 @@ export function findCostByKey(
 /**
  * Whether the split a retry names is the entry's: the mode when it names one; with `shares` a custom split entered in
  * percent with the same basis points per person; with `shareAmounts` one entered as amounts with the same amount per
- * person (magnitudes, also for a refund); with `participantIds` the same people bear the entry. A retry that names no
- * split accepts whatever the first request got.
+ * person (magnitudes, also for a refund); with `participantIds` and `outsideParticipantIds` the same people bear the
+ * entry. A retry that names no split accepts whatever the first request got. People are told apart by their person id:
+ * a member's user id, an outside person's participant id.
  */
 function sameSplit(existing: CostRecord, input: CreateCostRequest): boolean {
   if (input.splitMode !== undefined && existing.splitMode !== input.splitMode) {
     return false;
   }
   const bearers = new Map(existing.shares.map((s) => [s.userId, s]));
+  const idOf = (p: {
+    userId?: string | undefined;
+    participantId?: string | undefined;
+  }) => (p.participantId ?? p.userId) as string;
   if (input.shares !== undefined) {
     if (
       existing.splitMode !== "custom" ||
@@ -705,7 +863,7 @@ function sameSplit(existing: CostRecord, input: CreateCostRequest): boolean {
     }
     if (
       input.shares.length !== bearers.size ||
-      !input.shares.every((s) => bearers.get(s.userId)?.shareBps === s.shareBps)
+      !input.shares.every((s) => bearers.get(idOf(s))?.shareBps === s.shareBps)
     ) {
       return false;
     }
@@ -715,7 +873,7 @@ function sameSplit(existing: CostRecord, input: CreateCostRequest): boolean {
     if (
       input.shareAmounts.length !== bearers.size ||
       !input.shareAmounts.every((s) => {
-        const bearer = bearers.get(s.userId);
+        const bearer = bearers.get(idOf(s));
         return (
           bearer !== undefined && Math.abs(bearer.amountMinor) === s.amountMinor
         );
@@ -724,8 +882,14 @@ function sameSplit(existing: CostRecord, input: CreateCostRequest): boolean {
       return false;
     }
   }
-  if (input.participantIds !== undefined) {
-    const named = new Set(input.participantIds);
+  if (
+    input.participantIds !== undefined ||
+    input.outsideParticipantIds !== undefined
+  ) {
+    const named = new Set([
+      ...(input.participantIds ?? []),
+      ...(input.outsideParticipantIds ?? []),
+    ]);
     if (
       named.size !== bearers.size ||
       ![...named].every((id) => bearers.has(id))
@@ -737,9 +901,54 @@ function sameSplit(existing: CostRecord, input: CreateCostRequest): boolean {
 }
 
 /**
+ * Whether the payers a retry names are the entry's: `paidByUserId` (a member, or null for nobody) and
+ * `paidByParticipantId` (an outside person) that one person paid all of it, `payers` the same people with the same
+ * amounts (magnitudes). A retry that names no payer accepts whatever the first request got.
+ */
+function samePayers(existing: CostRecord, input: CreateCostRequest): boolean {
+  const paid = new Map(
+    existing.payers.map((p) => [p.userId, Math.abs(p.amountMinor)]),
+  );
+  const whole = Math.abs(existing.amountMinor);
+  if (input.payers !== undefined) {
+    return (
+      input.payers.length === paid.size &&
+      input.payers.every(
+        (p) =>
+          paid.get((p.participantId ?? p.userId) as string) === p.amountMinor,
+      )
+    );
+  }
+  if (input.paidByParticipantId !== undefined) {
+    return paid.size === 1 && paid.get(input.paidByParticipantId) === whole;
+  }
+  if (input.paidByUserId === undefined) return true;
+  if (input.paidByUserId === null) return paid.size === 0;
+  return paid.size === 1 && paid.get(input.paidByUserId) === whole;
+}
+
+/**
+ * Whether the conversion a retry names is the entry's: the rate as it was entered, or the converted amount (a
+ * magnitude). A retry that names none accepts whatever the first request got.
+ */
+function sameConversion(existing: CostRecord, input: CreateCostRequest) {
+  if (input.exchangeRate !== undefined) {
+    return existing.exchangeRate === input.exchangeRate;
+  }
+  if (input.convertedAmountMinor !== undefined) {
+    return (
+      existing.baseAmountMinor !== null &&
+      Math.abs(existing.baseAmountMinor) === input.convertedAmountMinor
+    );
+  }
+  return true;
+}
+
+/**
  * A retry names the same entry: same amount, currency, category, title and receipt task, the same book, date and
- * payer when the retry names them (a request that left them to the defaults accepts whatever the first one got), and
- * the same split as far as the retry names one (`sameSplit`). Notes, payee, device and the other links do not count.
+ * payers when the retry names them (a request that left them to the defaults accepts whatever the first one got), the
+ * same split as far as the retry names one (`sameSplit`) and the same conversion as far as it names one. Notes, payee,
+ * device and the other links do not count.
  */
 export function sameCostRequest(
   ctx: Db,
@@ -753,10 +962,10 @@ export function sameCostRequest(
     existing.title === input.title &&
     (input.bookId === undefined || existing.bookId === input.bookId) &&
     (input.date === undefined || existing.date === input.date) &&
-    (input.paidByUserId === undefined ||
-      existing.paidByUserId === input.paidByUserId) &&
+    samePayers(existing, input) &&
     existing.aiTaskId === (input.receiptTaskId ?? null) &&
-    sameSplit(existing, input)
+    sameSplit(existing, input) &&
+    sameConversion(existing, input)
   );
 }
 
@@ -870,12 +1079,17 @@ export function updateCost(
       "Service log entry",
     );
   }
-  if (patch.paidByUserId !== undefined) assertUser(ctx, patch.paidByUserId);
 
   const moved = patch.bookId !== undefined && patch.bookId !== current.bookId;
   const book = moved
     ? requireOpenCostBook(ctx, patch.bookId as string)
     : (findCostBookRow(ctx, current.bookId) as CostBookRow);
+  const roster = loadRoster(ctx, book.id);
+  // The people the entry has already may stay named although they are archived in the book by now.
+  const keep = new Set([
+    ...current.shares.map((s) => s.userId),
+    ...current.payers.map((p) => p.userId),
+  ]);
   if (patch.deductible !== undefined) {
     assertDeductible(book, patch.deductible, current.deductible);
   }
@@ -890,13 +1104,21 @@ export function updateCost(
     shares: customShares,
     shareAmounts,
     participantIds,
+    outsideParticipantIds,
     splitMode,
     amountMinor,
+    paidByUserId,
+    paidByParticipantId,
+    payers: payersPatch,
+    exchangeRate,
+    convertedAmountMinor,
     tagIds: tagIdsPatch,
     financeSuggestionId,
     ...fields
   } = patch;
   const nextAmount = amountMinor ?? current.amountMinor;
+  const nextCurrency = patch.currency ?? current.currency;
+  const household = getHousehold(ctx).currency;
   const tagIds =
     tagIdsPatch === undefined ? undefined : requireTagIds(ctx, tagIdsPatch);
   let tied: TiedOrigin | undefined;
@@ -938,17 +1160,36 @@ export function updateCost(
     nextShares = resolveSplit(
       ctx,
       "custom",
-      { shares: customShares, shareAmounts, participantIds },
+      {
+        shares: customShares,
+        shareAmounts,
+        participantIds,
+        outsideParticipantIds,
+      },
       nextAmount,
+      roster,
+      keep,
     );
-  } else if (participantIds !== undefined) {
+  } else if (
+    participantIds !== undefined ||
+    outsideParticipantIds !== undefined
+  ) {
     if ((splitMode ?? current.splitMode) !== "equal") {
       throw invalidField(
-        "participantIds",
+        participantIds !== undefined
+          ? "participantIds"
+          : "outsideParticipantIds",
         "Participants are only allowed for an equal split",
       );
     }
-    nextShares = resolveSplit(ctx, "equal", { participantIds }, nextAmount);
+    nextShares = resolveSplit(
+      ctx,
+      "equal",
+      { participantIds, outsideParticipantIds },
+      nextAmount,
+      roster,
+      keep,
+    );
   } else if (splitMode !== undefined) {
     if (splitMode === "custom") {
       if (current.splitMode !== "custom") {
@@ -958,8 +1199,99 @@ export function updateCost(
         );
       }
     } else {
-      nextShares = resolveSplit(ctx, splitMode, {}, nextAmount);
+      nextShares = resolveSplit(ctx, splitMode, {}, nextAmount, roster, keep);
     }
+  }
+
+  // Who paid. A request that names payers replaces them; an amount that changes in size takes the payers of an entry with
+  // several along in proportion. `paidByUserId` as the entry shows it is no change for an entry with payer rows: a client
+  // that sends back what it read must not turn 60/40 into one payer (send `payers` with one row for that).
+  const currentPayers: Payer[] = current.payers.map((p) => ({
+    userId: p.userId,
+    ...(p.outside ? { outside: true as const } : {}),
+    amountMinor: Math.abs(p.amountMinor),
+  }));
+  const echoesPayer =
+    paidByUserId !== undefined &&
+    paidByUserId !== null &&
+    payersPatch === undefined &&
+    paidByParticipantId === undefined &&
+    hasPayerRows(currentPayers) &&
+    paidByUserId === current.paidByUserId;
+  let nextPayers = resolvePayers(
+    roster,
+    echoesPayer
+      ? { paidByUserId: undefined }
+      : { paidByUserId, paidByParticipantId, payers: payersPatch },
+    nextAmount,
+    keep,
+  );
+  if (
+    nextPayers === undefined &&
+    Math.abs(nextAmount) !== Math.abs(current.amountMinor) &&
+    hasPayerRows(currentPayers)
+  ) {
+    nextPayers = scalePayers(currentPayers, Math.abs(nextAmount));
+  }
+  const paid = nextPayers === undefined ? undefined : storedPayers(nextPayers);
+
+  // Moving an entry into another book: everybody on it has to be a person of that book.
+  if (moved) {
+    const people = [
+      ...(nextShares ?? current.shares).map((s) => s.userId),
+      ...(nextPayers ?? currentPayers).map((p) => p.userId),
+    ];
+    const outsideIds = new Set([
+      ...(nextShares ?? current.shares)
+        .filter((s) => s.outside)
+        .map((s) => s.userId),
+      ...(nextPayers ?? currentPayers)
+        .filter((p) => p.outside)
+        .map((p) => p.userId),
+    ]);
+    const unfit = people.some((id) => {
+      const person = roster.all.get(id);
+      return !person || person.outside !== outsideIds.has(id);
+    });
+    if (unfit) {
+      throw invalidFieldWith(
+        "bookId",
+        "The entry names people who are not part of that cost book",
+        { code: "book_people", entryCount: 1 },
+      );
+    }
+    // A group book has no ownership split: an entry that keeps one is refused (a request that sets another split in the
+    // same PATCH is fine; naming `ownership` itself was refused above, on `splitMode`).
+    if (roster.group && (splitMode ?? current.splitMode) === "ownership") {
+      throw bookSplitRefusal(1);
+    }
+  }
+
+  // The frozen conversion: a request that names one sets it (or, with null, removes it); otherwise it stays while the
+  // amount and the currency stay, converts a changed amount again at its own rate and goes with a change of currency.
+  let nextConversion = resolveConversion(
+    { exchangeRate, convertedAmountMinor },
+    nextAmount,
+    nextCurrency,
+    household,
+  );
+  if (nextConversion === undefined) {
+    const carried = carryConversion(
+      {
+        amountMinor: current.amountMinor,
+        currency: current.currency,
+        conversion: conversionOfRow(current),
+      },
+      { amountMinor: nextAmount, currency: nextCurrency },
+      household,
+    );
+    if (carried === "unconvertible") {
+      throw invalidField(
+        "amountMinor",
+        "At the entry's exchange rate this amount converts to zero or too much: send exchangeRate or convertedAmountMinor",
+      );
+    }
+    nextConversion = carried;
   }
   // Exact parts stand for one amount: once its size changes they no longer add up, so they go and the frozen basis
   // points split the new amount (the same amount again, or with the other sign, keeps them).
@@ -986,6 +1318,8 @@ export function updateCost(
     ...fields,
     ...(resetDeductible ? { deductible: "unknown" as const } : {}),
     ...(amountMinor === undefined ? {} : { amountMinor: minor(amountMinor) }),
+    ...(paid === undefined ? {} : { paidByUserId: paid.paidByUserId }),
+    ...(nextConversion === undefined ? {} : conversionColumns(nextConversion)),
     // Naming the mode even when it stays keeps the update from being empty when only the shares change.
     ...(splitMode === undefined
       ? nextShares
@@ -1018,6 +1352,7 @@ export function updateCost(
         .where(eq(costEntries.id, id))
         .run();
       if (nextShares) writeShares(tx as unknown as DB, id, nextShares);
+      if (paid) writePayers(tx as unknown as DB, id, paid.rows);
       if (dropAmounts) {
         tx.update(costEntryShares)
           .set({ shareMinor: null })

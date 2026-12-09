@@ -159,8 +159,12 @@ private fun BookCard(
                     if (book.isDefault) StatusChip(tr("costbook_default_badge"), tone = "ok")
                     if (book.archived) StatusChip(tr("costbook_archived_badge"))
                     if (book.taxRelevant) StatusChip(tr("costbook_tax_badge"))
+                    if (book.group) StatusChip(tr("costbook_badge_group"))
                 }
                 Text(book.meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                book.people?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             ActionMenu(
                 description = tr("costbook_actions", "name" to book.name),

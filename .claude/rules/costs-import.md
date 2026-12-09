@@ -70,7 +70,7 @@ no pattern runs over long text) has its own file: see "Reading an uploaded sprea
   fields and name an amount (`findHeaderRow`); none is `no_header_row`. A row right under it that holds only bare `Bezahlt`/`Anteil`
   (`paid`/`share`) labels is a second header line, not data. Headers are compared normalized (NFC, German lower case, single spaces, no
   trailing `:`/`*`, parentheses dropped for aliases: `Betrag (CHF)` is `betrag`).
-- **Layouts** (`layout` in the answer): `hauswart_csv` (the first 16 `CSV_COLUMNS` exactly; every column mapped, book and tags too),
+- **Layouts** (`layout` in the answer): `hauswart_csv` (the first 16 `CSV_COLUMNS` exactly; every column mapped, book and tags too; the columns the export added after `tags` - `exchange_rate`, `amount_household`, `payers` - are not read),
   `splitwise` (`Date, Description, Category, Cost, Currency` or the German five, then one balance-change column per member: `net`),
   `tricount` (`Paid by X` / `Paid for X`, German `Bezahlt von X` / `Bezahlt für X`: `paid_and_share`), `splid` (`Titel, Betrag, Währung,
 Von, Datum` and `Erstellt am`; **nothing public documents Splid's sheet, this is unconfirmed**: per-member columns as `X bezahlt`/`X Anteil`,
@@ -215,7 +215,7 @@ silently); `rowOverrides` `payment` turns it into one. A payment row that does n
   `preview.total = rows + footer`. `entries` counts entries, not rows. `expectCountsAddUp` in `import-booking.test.ts` checks every identity
   against the listed rows.
 - **Round trip**: the hauswart CSV export imported into a ledger without its entries (same people, books, devices, rooms, defects) and
-  exported again is the same file except the `id` column, as long as the entries are `manual` and equal splits were among everybody (the CSV
+  exported again is the same file except the `id` column, as long as the entries are `manual`, have no frozen conversion and no payer rows (the import reads neither) and equal splits were among everybody (the CSV
   names neither the participants nor a custom split's shares) (`import-booking.test.ts`).
-- **Not built**: an MCP tool; conversion between currencies; creating books or people from a sheet; reading formulas or evaluating them;
+- **Not built**: an MCP tool; conversion between currencies (an other-currency row is booked without a conversion; an entry can get one afterwards, see `costs-people-currency.md`); one entry with several payers per row (a row still makes one entry per payer); a cost book with people outside the household as the target (it is `unknown_book`, as `defaults.bookId` `mapping_invalid`); creating books or people from a sheet; reading formulas or evaluating them;
   codepage tables for BIFF5 workbooks (Excel 95; BIFF8 text is Unicode).

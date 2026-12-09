@@ -9,7 +9,7 @@ import {
 import { endpoints } from "../../../src/lib/api/registry";
 import type { FinanceSuggestion } from "../../../src/lib/api/schemas/finance";
 import { moreHint, plural } from "../format";
-import { oneOf } from "../input";
+import { int, oneOf } from "../input";
 import { defineTool } from "../tool";
 import { money, receiptTaskId } from "./costs";
 
@@ -100,7 +100,7 @@ export const listFinanceSuggestions = defineTool({
   input: {
     kind: z.enum(FINANCE_SUGGESTION_KINDS).optional(),
     status: z.enum(FINANCE_SUGGESTION_STATUSES).default("pending"),
-    limit: z.number().int().default(30),
+    limit: int.default(30),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {

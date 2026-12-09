@@ -7,7 +7,7 @@ import type { CostRecurrence } from "../../../src/lib/api/schemas/cost-recurrenc
 import { endpoints } from "../../../src/lib/api/registry";
 import { changes, idOf, need } from "../changes";
 import { plural } from "../format";
-import { clearable, date, oneOf, text } from "../input";
+import { clearable, date, int, oneOf, text } from "../input";
 import { defineTool } from "../tool";
 import { money, toMinor } from "./costs";
 
@@ -82,8 +82,8 @@ export const saveCostRecurrence = defineTool({
     currency: text,
     category: oneOf(COST_CATEGORIES).optional(),
     frequency: z.enum(COST_RECURRENCE_FREQUENCIES).optional(),
-    interval: z.number().int().optional(),
-    dayOfMonth: z.number().int().optional(),
+    interval: int.optional(),
+    dayOfMonth: int.optional(),
     startDate: date.optional(),
     endDate: date.nullable().optional(),
     book: text,

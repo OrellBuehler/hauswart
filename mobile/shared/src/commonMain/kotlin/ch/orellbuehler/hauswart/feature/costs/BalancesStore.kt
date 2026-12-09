@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.feature.costs
 
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.api.generated.CostBalances
 import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.Settlement
 import ch.orellbuehler.hauswart.core.Dates
@@ -12,8 +13,10 @@ import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.serialization.builtins.ListSerializer
 
 data class PersonBalanceView(
+    /** The person's id: a member's user id, or the id of a person outside the household in a group book. */
     val userId: String,
     val name: String,
     val isYou: Boolean,
@@ -34,6 +37,8 @@ data class SuggestedPaymentView(
     val toUserId: String,
     /** The amount as the settlement form takes it ("12.50"). */
     val amountInput: String,
+    /** The payment is between people of a group book; recording it needs that book. */
+    val inGroup: Boolean = false,
 )
 
 data class SettlementRowView(
@@ -75,6 +80,8 @@ data class BalancesState(
     val deleting: Boolean = false,
     /** A failed delete; everything stays shown. */
     val actionError: UiError? = null,
+    /** "Offline. Stand: vor 2 Stunden" while what is shown is the last answer the device kept; null otherwise. */
+    val offlineText: String? = null,
 ) {
     val settlementsFiltered: Boolean get() = year != 0 || person.isNotEmpty()
 
@@ -108,7 +115,8 @@ class BalancesStore(
     fun selectBook(bookId: String) {
         chosen = bookId
         app.rememberBook(bookId)
-        update { it.copy(bookId = bookId) }
+        val knows = filterPeople(books.firstOrNull { it.id == bookId }).any { it.value == current.person }
+        update { it.copy(bookId = bookId, person = if (knows) it.person else "") }
         load()
     }
 
@@ -137,8 +145,8 @@ class BalancesStore(
         val settlement = rows.firstOrNull { it.id == id } ?: return ""
         return tr(
             "settlement_delete_description",
-            "from" to personName(settlement.fromName),
-            "to" to personName(settlement.toName),
+            "from" to partyName(settlement.fromName, settlement.fromOutside == true),
+            "to" to partyName(settlement.toName, settlement.toOutside == true),
             "amount" to Money.format(settlement.amountMinor, settlement.currency),
         )
     }
@@ -159,40 +167,41 @@ class BalancesStore(
         job =
             launch({ e -> update { it.copy(loading = false, refreshing = false, error = e) } }) {
                 val household = app.household.get()
-                books =
-                    fetchAll { cursor ->
-                        val page = app.api.costs.costBooksList(cursor = cursor, limit = 200, includeArchived = true)
-                        page.items to page.nextCursor
-                    }
+                val reads = app.reads()
+                books = reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) }
                 val bookId = chooseBook(chosen, app.rememberedBook(), books)
                 chosen = bookId
                 val bookFilter = bookId.ifEmpty { null }
+                val group = isGroupBook(books.firstOrNull { it.id == bookId })
                 val year = current.year
                 val person = current.person
                 val (balances, settlements) =
                     coroutineScope {
                         val balances =
                             async {
-                                if (bookFilter ==
-                                    null
-                                ) {
-                                    app.api.costs.costsBalances(all = true)
-                                } else {
-                                    app.api.costs.costsBalances(bookId = bookFilter)
+                                reads.read(balancesKey(bookId), CostBalances.serializer()) {
+                                    if (bookFilter == null) {
+                                        app.api.costs.costsBalances(all = true)
+                                    } else {
+                                        app.api.costs.costsBalances(bookId = bookFilter)
+                                    }
                                 }
                             }
                         val settlements =
                             async {
-                                fetchAll { cursor ->
-                                    val page =
-                                        app.api.costs.settlementsList(
-                                            cursor = cursor,
-                                            limit = 200,
-                                            bookId = bookFilter,
-                                            year = year.takeIf { it != 0 }?.toLong(),
-                                            userId = person.ifEmpty { null },
-                                        )
-                                    page.items to page.nextCursor
+                                reads.read(settlementsKey(bookId, year, person), ListSerializer(Settlement.serializer())) {
+                                    fetchAll { cursor ->
+                                        val page =
+                                            app.api.costs.settlementsList(
+                                                cursor = cursor,
+                                                limit = 200,
+                                                bookId = bookFilter,
+                                                year = year.takeIf { it != 0 }?.toLong(),
+                                                userId = person.ifEmpty { null },
+                                                includeOutside = if (group) true else null,
+                                            )
+                                        page.items to page.nextCursor
+                                    }
                                 }
                             }
                         balances.await() to settlements.await()
@@ -209,6 +218,7 @@ class BalancesStore(
                 if (balances.otherCurrencyCount > 0) {
                     notes += tr("balances_other_currency", "count" to balances.otherCurrencyCount, "currency" to currency)
                 }
+                if (bookId.isEmpty() && books.any { isGroupBook(it) }) notes += tr("m_balances_groups_separate")
                 val thisYear = Dates.today(household.timezone).take(4).toInt()
                 update {
                     it.copy(
@@ -220,11 +230,11 @@ class BalancesStore(
                         status = balanceState(balances),
                         you = viewerLine(balances, me),
                         people =
-                            balances.people.map { p ->
+                            partiesOf(balances).map { p ->
                                 PersonBalanceView(
-                                    userId = p.userId,
-                                    name = personName(p.userName),
-                                    isYou = p.userId == me,
+                                    userId = p.personId(),
+                                    name = partyName(p.name, p.outside),
+                                    isYou = !p.outside && p.personId() == me,
                                     balance = balanceWording(p.balanceMinor, currency),
                                     paid = Money.format(p.paidMinor, currency),
                                     share = Money.format(p.shareMinor, currency),
@@ -233,15 +243,18 @@ class BalancesStore(
                                 )
                             },
                         payments =
-                            balances.suggestedPayments.map { s ->
+                            transfersOf(balances).map { s ->
+                                val from = partyName(s.fromName, s.fromOutside)
+                                val to = partyName(s.toName, s.toOutside)
                                 SuggestedPaymentView(
-                                    sentence = tr("costs_settlement_who", "from" to personName(s.fromName), "to" to personName(s.toName)),
+                                    sentence = tr("costs_settlement_who", "from" to from, "to" to to),
                                     amount = Money.format(s.amountMinor, currency),
-                                    fromName = personName(s.fromName),
-                                    toName = personName(s.toName),
-                                    fromUserId = s.fromUserId,
-                                    toUserId = s.toUserId,
+                                    fromName = from,
+                                    toName = to,
+                                    fromUserId = s.fromId(),
+                                    toUserId = s.toId(),
                                     amountInput = Money.toInput(s.amountMinor, currency),
+                                    inGroup = group,
                                 )
                             },
                         notes = notes,
@@ -265,15 +278,30 @@ class BalancesStore(
                                 (thisYear downTo thisYear - YEARS_BACK).map { y -> CostOption(y.toString(), y.toString()) },
                         persons =
                             listOf(CostOption("", tr("settlements_all_people"))) +
-                                app.household.members.map { m -> CostOption(m.id, m.name) },
+                                filterPeople(book),
+                        offlineText = reads.hint(),
                     )
                 }
             }
     }
 
+    /** Who the payments can be narrowed to: the members, or the people of the group book on screen. */
+    private fun filterPeople(book: CostBook?): List<CostOption> =
+        if (isGroupBook(book)) {
+            val everybody =
+                book
+                    ?.participants
+                    .orEmpty()
+                    .map { it.personId() }
+                    .toSet()
+            peopleOfBook(book, app.household.members, everybody).map { CostOption(it.id, it.label) }
+        } else {
+            app.household.members.map { m -> CostOption(m.id, m.name) }
+        }
+
     private fun settlementRow(settlement: Settlement): SettlementRowView {
-        val from = personName(settlement.fromName)
-        val to = personName(settlement.toName)
+        val from = partyName(settlement.fromName, settlement.fromOutside == true)
+        val to = partyName(settlement.toName, settlement.toOutside == true)
         return SettlementRowView(
             id = settlement.id,
             title = tr("settlement_paid", "from" to from, "to" to to),

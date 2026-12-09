@@ -1,5 +1,7 @@
 package ch.orellbuehler.hauswart.feature.costs
 
+import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
+import ch.orellbuehler.hauswart.api.generated.User
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
@@ -313,6 +315,143 @@ class CostsListStoreTest {
             val state = store.await { it.total == 1 && it.shown == 1 }
             assertEquals(listOf("c9"), state.groups.flatMap { g -> g.rows }.map { it.id })
             assertTrue(server.requestsTo("GET", "/api/v1/costs").size > before)
+            store.close()
+        }
+
+    private suspend fun waiting(
+        title: String,
+        key: String = "outbox-key-$title",
+    ): String =
+        assertNotNull(
+            app.outbox.addCost(
+                CostsCreateRequest(
+                    bookId = "b1",
+                    date = "2026-11-12",
+                    title = title,
+                    amountMinor = 1250,
+                    currency = "CHF",
+                    category = "gifts",
+                    payee = "Beispiel Laden",
+                ),
+                key,
+            ),
+        )
+
+    @Test
+    fun anEntryThatWaitsShowsAboveTheListAndRefreshSendsItFirst() =
+        runTest {
+            serve()
+            waiting("Geschenk")
+            val store = CostsListStore(app)
+            val state = store.await { !it.loading && it.pending.isNotEmpty() && it.groups.isNotEmpty() }
+            val row = state.pending.single()
+            assertEquals("Geschenk", row.title)
+            assertEquals("CHF 12.50", row.amount)
+            assertTrue(row.meta.contains("Beispiel Laden"))
+            assertEquals(tr("m_outbox_pending_unreachable"), row.status)
+            assertTrue(row.canEdit && row.canDiscard && !row.canRetry && !row.rejected)
+            assertEquals(tr("m_outbox_banner", "count" to 1), state.pendingNote)
+            assertTrue(state.canSendNow)
+
+            server.on("POST", "/api/v1/costs", costEntry("c9", title = "Geschenk"), HttpStatusCode.Created)
+            store.refresh()
+            store.await { it.pending.isEmpty() && it.pendingNote == null && !it.canSendNow }
+            assertEquals(1, server.requestsTo("POST", "/api/v1/costs").size)
+            store.close()
+        }
+
+    @Test
+    fun aRefusedEntryStaysWithTheServersWordsAndCanBeSentAgainOrThrownAway() =
+        runTest {
+            serve()
+            val id = waiting("Geschenk")
+            val store = CostsListStore(app)
+            store.await { !it.loading }
+            server.onError(
+                "POST",
+                "/api/v1/costs",
+                HttpStatusCode.BadRequest,
+                "invalid_request",
+                details = """{"body":{"formErrors":["Betrag fehlt"],"fieldErrors":{}}}""",
+            )
+            store.sendPending()
+            val refused = store.await { it.pending.singleOrNull()?.rejected == true }.pending.single()
+            assertEquals(tr("m_outbox_rejected", "message" to "Betrag fehlt"), refused.status)
+            assertTrue(refused.canRetry && refused.canEdit && refused.canDiscard)
+            assertNull(store.value.pendingNote)
+            assertTrue(!store.value.canSendNow)
+
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            store.retryPending(id)
+            store.await { it.pending.isEmpty() }
+            assertEquals(2, server.requestsTo("POST", "/api/v1/costs").size)
+
+            val other = waiting("Zweites")
+            server.onError("POST", "/api/v1/costs", HttpStatusCode.BadRequest, "invalid_request")
+            store.sendPending()
+            store.await { it.pending.singleOrNull()?.rejected == true }
+            store.discardPending(other)
+            store.await { it.pending.isEmpty() }
+            store.close()
+        }
+
+    @Test
+    fun withoutTheServerTheLastListStaysReadableWithAHintHowOldItIs() =
+        runTest {
+            serve()
+            val online = CostsListStore(app)
+            val before = online.await { !it.loading && it.groups.isNotEmpty() }
+            assertNull(before.offlineText)
+            online.close()
+
+            server.offline = true
+            val store = CostsListStore(app)
+            val state = store.await { !it.loading && it.groups.isNotEmpty() }
+            assertNull(state.error)
+            assertTrue(state.offlineText.orEmpty().isNotBlank())
+            assertEquals(before.groups.map { it.key }, state.groups.map { it.key })
+            assertEquals(before.total, state.total)
+            assertNotNull(state.summary)
+            store.close()
+        }
+
+    @Test
+    fun withoutTheServerAndNothingKeptTheErrorShows() =
+        runTest {
+            server.offline = true
+            val store = CostsListStore(app)
+            val state = store.await { !it.loading }
+            assertNotNull(state.error)
+            assertNull(state.offlineText)
+            store.close()
+        }
+
+    @Test
+    fun theListComesBackToLiveDataWhenTheServerIsThereAgain() =
+        runTest {
+            serve()
+            CostsListStore(app).also { it.await { s -> !s.loading && s.groups.isNotEmpty() } }.close()
+            server.offline = true
+            val store = CostsListStore(app)
+            store.await { !it.loading && it.offlineText != null }
+            server.offline = false
+            store.refresh()
+            val state = store.await { !it.loading && !it.refreshing && it.offlineText == null }
+            assertTrue(state.groups.isNotEmpty())
+            store.close()
+        }
+
+    @Test
+    fun anotherUsersEntriesAreNeverShownFromTheCache() =
+        runTest {
+            serve()
+            CostsListStore(app).also { it.await { s -> !s.loading && s.groups.isNotEmpty() } }.close()
+            app.session.signIn("hw_other", User(id = "u2", username = "ben", displayName = "Ben", role = "member", locale = "de"))
+            server.offline = true
+            val store = CostsListStore(app)
+            val state = store.await { !it.loading }
+            assertTrue(state.groups.isEmpty())
+            assertNotNull(state.error)
             store.close()
         }
 }

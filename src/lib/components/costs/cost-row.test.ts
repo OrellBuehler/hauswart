@@ -74,4 +74,87 @@ describe("CostRow", () => {
   it("shows an entry that is not picked as unticked", () => {
     expect(html({ selecting: true })).toContain('aria-checked="false"');
   });
+
+  it("names the payer, and each payer with what they paid when there are several", () => {
+    const one = html({
+      cost: {
+        ...cost,
+        payers: [
+          {
+            userId: "u1",
+            participantId: null,
+            name: "Anna Beispiel",
+            outside: false,
+            amountMinor: 18950,
+            convertedAmountMinor: null,
+          },
+        ],
+      },
+    });
+    expect(one).toContain("Anna Beispiel");
+    expect(one).not.toContain("Mehrere Zahler");
+
+    const several = html({
+      cost: {
+        ...cost,
+        payers: [
+          {
+            userId: "u1",
+            participantId: null,
+            name: "Anna",
+            outside: false,
+            amountMinor: 10000,
+            convertedAmountMinor: null,
+          },
+          {
+            userId: null,
+            participantId: "p1",
+            name: "Carla",
+            outside: true,
+            amountMinor: 8950,
+            convertedAmountMinor: null,
+          },
+        ],
+      },
+    });
+    expect(several).toContain("Mehrere Zahler");
+    expect(several).toContain("Anna");
+    expect(several).toContain("Carla");
+    expect(several).toContain("100.00");
+    expect(several).toContain("89.50");
+  });
+
+  describe("in another currency", () => {
+    const eur = {
+      ...cost,
+      currency: "EUR",
+      amountMinor: 10000,
+      exchangeRate: "0.9433",
+      convertedAmountMinor: 9433,
+      convertedCurrency: "CHF",
+    };
+
+    it("shows what it came to in the household currency", () => {
+      const body = html({ cost: eur, household: "CHF" });
+      expect(body).toContain("100.00");
+      expect(body).toContain("94.33");
+      expect(body).not.toContain("zählt nicht mit");
+    });
+
+    it("says an entry without a rate does not count in the balances", () => {
+      const body = html({
+        cost: { ...eur, convertedAmountMinor: null, convertedCurrency: null },
+        household: "CHF",
+      });
+      expect(body).toContain("zählt nicht mit");
+      expect(body).not.toContain("94.33");
+    });
+
+    it("leaves the mark out where the household currency is not known", () => {
+      const body = html({
+        cost: { ...eur, convertedAmountMinor: null, convertedCurrency: null },
+      });
+      expect(body).not.toContain("zählt nicht mit");
+    });
+  });
 });

@@ -72,10 +72,10 @@
     });
   });
 
-  async function loadPreview(asset: MoveTarget, book: string, seq: number) {
+  async function loadPreview(asset: MoveTarget, book: CostBook, seq: number) {
     try {
       const result = await api.call(endpoints.costsMoveToBook, {
-        body: moveRequest(book, asset, { dryRun: true }),
+        body: moveRequest(book.id, asset, { dryRun: true }),
       });
       if (seq === previewSeq) {
         preview = { state: "ready", text: movePreview(result) };
@@ -83,14 +83,14 @@
     } catch (err) {
       if (seq !== previewSeq) return;
       console.warn("move preview unavailable", isApiError(err) ? err.code : "");
-      preview = { state: "failed", message: moveFailure(err).message };
+      preview = { state: "failed", message: moveFailure(err, book).message };
     }
   }
 
   // A device has more entries than the list shows, so say what the move would touch before it is confirmed.
   $effect(() => {
     const asset = open && target && "assetId" in target ? target : undefined;
-    const book = chosen?.id;
+    const book = chosen;
     const seq = ++previewSeq;
     if (!asset || !book) {
       preview = { state: "idle" };
@@ -111,8 +111,12 @@
         body: moveRequest(chosen.id, target),
       });
     } catch (err) {
-      const failure = moveFailure(err);
-      if (failure.field) errors = { [failure.field]: failure.message };
+      const failure = moveFailure(err, chosen);
+      if (failure.field) {
+        // The field says it; the banner under the form only points there instead of saying it twice.
+        errors = { [failure.field]: failure.message };
+        return m.form_check_fields();
+      }
       return failure.message;
     }
     await onmoved(result, chosen.name);

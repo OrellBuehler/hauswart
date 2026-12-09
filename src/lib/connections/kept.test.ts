@@ -6,6 +6,7 @@ import {
   categoryRows,
   keptBookOptions,
   isArchivedBook,
+  isGroupChoice,
   keptConfigOf,
   keptErrorMessage,
   keptSaveError,
@@ -341,12 +342,37 @@ describe("keptBookOptions", () => {
     ).toEqual(["Standard", "Wohnung", "Haushalt", "Alt (archiviert)"]);
   });
 
+  it("leaves group books out: the bank's transactions name the household's members only", () => {
+    const withGroup = [
+      ...books,
+      book({ id: "g1", name: "Skiweekend", isDefault: false, group: true }),
+    ];
+    expect(
+      keptBookOptions(withGroup, "", "Standard").map((o) => o.value),
+    ).toEqual(["", "b1", "b2"]);
+    // chosen before it became a group book: it stays visible, marked, so the select never shows another book
+    expect(
+      keptBookOptions(withGroup, "g1", "Standard").map((o) => o.label),
+    ).toEqual(["Standard", "Wohnung", "Haushalt", "Skiweekend (Gruppe)"]);
+  });
+
   it("stands in for a book that no longer exists", () => {
     const options = keptBookOptions(books, "gone", "Standard");
     expect(options.at(-1)).toEqual({
       value: "gone",
       label: "Buch nicht mehr vorhanden",
     });
+  });
+
+  it("knows a chosen book that is a group book by now, so the settings can say it takes nothing", () => {
+    const withGroup = [
+      ...books,
+      book({ id: "g1", name: "Skiweekend", isDefault: false, group: true }),
+    ];
+    expect(isGroupChoice(withGroup, "g1")).toBe(true);
+    expect(isGroupChoice(withGroup, "b1")).toBe(false);
+    expect(isGroupChoice(withGroup, "")).toBe(false);
+    expect(isGroupChoice(withGroup, "gone")).toBe(false);
   });
 
   it("knows an archived book, so the settings can warn that it takes nothing", () => {

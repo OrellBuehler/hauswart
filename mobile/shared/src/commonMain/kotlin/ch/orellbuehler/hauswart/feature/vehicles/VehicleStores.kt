@@ -10,7 +10,7 @@ import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.costs.defaultBook
-import ch.orellbuehler.hauswart.feature.costs.openBooks
+import ch.orellbuehler.hauswart.feature.costs.openOrdinaryBooks
 import ch.orellbuehler.hauswart.i18n.tr
 
 private suspend fun loadBooks(app: HauswartApp): List<CostBook> =
@@ -208,7 +208,7 @@ class VehicleEditStore(
                     books =
                         choices.filter { c ->
                             c.value.isEmpty() ||
-                                openBooks(books).any { b -> b.id == c.value } ||
+                                openOrdinaryBooks(books).any { b -> b.id == c.value } ||
                                 c.value == vehicle.costBookId
                         },
                 )

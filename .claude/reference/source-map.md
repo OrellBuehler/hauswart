@@ -71,6 +71,11 @@ src/lib/server/costs/            cost entries: split.ts (frozen shares, exact am
                                  + runner.ts (the parser process: kernel limits, its own watchdog thread, the server's watchdog), cells.ts, headers.ts
                                  (layouts, proposal), categories.ts, persons.ts (split math), rows.ts, import.ts (the service), bulk.ts (booking many
                                  entries exactly as insertCost does)
+                                 people.ts (person ids, rosters of ordinary and group books, `notInGroupBook`), payers.ts (several payers: stored rows, scaling,
+                                 validation), conversion.ts (the frozen conversion of an entry or payment: resolve, carry), spend.ts (what counts in the household
+                                 currency in SQL and JS, group books' member parts), parties.ts (`parties` and `suggestedTransfers` rows), participants.ts
+                                 (`PUT /cost-books/{id}/participants`: apply, 409 with counts), exchange-rates.ts (`GET /costs/exchange-rates`); see "Several payers,
+                                 other currencies and people outside the household"
 vendor/                          vendored dependencies with their provenance (SheetJS; see vendor/README.md)
 src/lib/server/ai-tasks/         the receipt queue: ai-tasks.ts (upload, list, count, complete, dismiss, claim, delete), booking.ts (booking for a task and the lease: a leaf
                                  module the cost service imports), preview.ts (the task's file sized for an assistant);
@@ -145,6 +150,7 @@ src/lib/server/migration-copy.ts the `VACUUM INTO` copy written next to a databa
 src/lib/server/schema.ts         Drizzle schema — one file, every table has created_at/updated_at
 src/lib/server/crypto.ts         AES-256-GCM for stored secrets (HAUSWART_SECRET_KEY)
 src/lib/money.ts                 minor-unit money type, parsing/formatting, ownership shares
+src/lib/costs/exchange.ts        client-safe: exact conversion of an amount into the household currency with a typed rate (BigInt), implied rate, `householdAmount`
 src/lib/costs/                   client-safe: recurrence.ts (the rule of a recurring cost, pure), budget.ts (budget periods and usage, pure), match.ts (the
                                  matching rule of a transaction and an entry, pure), names.ts (`nameKey`, how names of tags and books are compared); client-safe UI logic of the costs pages: books.ts (book choice, icons), book-memory.ts, filters.ts, form.ts (draft ->
                                  request bodies), balances.ts (wording), settlements.ts (drafts, bodies, filters), load.ts, quick.ts (category ranking,
@@ -152,10 +158,15 @@ src/lib/costs/                   client-safe: recurrence.ts (the rule of a recur
                                  (view, display, form), recurrences.ts (rule wording, preview, drafts, bodies), recurrence-controls.svelte.ts (pause, resume, book now),
                                  matches.ts (what the form asks the bank for), shares.ts (percent shares: parse, check, preview), custom-split.ts (the custom
                                  split typed in percent or as amounts: switching, rest, spread, view; the apps' CustomSplit.kt rules), import-form.ts (the
-                                 import page's form -> `options`, echoed mapping + overrides, column edits, questions, refusals), import-labels.ts (labels of
+                                 import page's form -> `options`, echoed mapping + overrides, column edits, questions, refusals), people.ts (the one person-id space:
+                                 members and people outside the household, `peopleOf`, `personRef`), payers.ts (several payers: inputs, status, requests, the PATCH echo rule),
+                                 exchange-form.ts (rate / amount charged: view, requests, prefill), entry-display.ts (payers line, conversion line, no-rate), spend.ts (what the
+                                 household spent: conversion and the members' part of a group book), book-people.ts (the people section of the book form: draft, checks, requests,
+                                 the 409 of people who cannot be left out), book-change.ts (what a form keeps when its book changes), move.ts (move dialog wording), import-labels.ts (labels of
                                  every import enum and refusal), import-queue.ts (`LatestOnly`: one request at a time, latest answer only, the budget wait),
                                  import-page.ts (the import page's decisions: stale, why booking is off, which refusals clear, sheets offered, issue counts, done wording with the years); see "Costs in the web app", "Quick entry, receipts and the review flag in the
-                                 web app", "Tags, budgets, recurring costs and bank matching in the web app", "The custom split typed as amounts" and
+                                 web app", "Tags, budgets, recurring costs and bank matching in the web app", "The custom split typed as amounts",
+                                 "Payers, parts, other currencies and people outside the household in the web app" and
                                  "Importing a spreadsheet"
 src/lib/components/costs/import/ the import page's parts: file, overview (sheet, header row), header picker, mapping, defaults, unmatched texts, summary,
                                  issues, rows (one `ImportRow` each), done; the page is src/routes/(app)/costs/import

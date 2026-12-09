@@ -24,7 +24,10 @@ All three are household data (no per-person scoping), reads need `read`, writes 
   both (a CHECK; 400 on `bookId` when it names neither), `period` `month|year`, `amountMinor` > 0, `currency` = the household's when it was set (the status counts
   entries in the budget's own currency), `active`. One budget per book, category and period (409; three partial unique indexes, because a missing book or category is its
   own kind); deleting a book deletes its budgets. **Status**: for every _active_ budget the entries that count as an expense (refunds netted) of its scope in the
-  month `year`/`month` or the whole year (`year` and `month` each default to today in the household zone), `spentMinor`, `entryCount`, `remainingMinor`, `percentUsed`
+  month `year`/`month` or the whole year (`year` and `month` each default to today in the household zone). **What an entry counts as**: its own amount when it
+  is in the budget's currency, else its frozen conversion into that currency (`amountIn` / `countsIn`); an entry in another currency without one is left out (and
+  not in `entryCount`). An entry of a group book (people outside the household) counts by **what the household's members bear of it** (`groupBookSpend`, the
+  converted parts for a converted entry; an entry the members bear nothing of is not counted), never by its whole amount. The status gives `spentMinor`, `entryCount`, `remainingMinor`, `percentUsed`
   (rounded down, 0 while the net is zero or negative) and `state` `ok|warning|exceeded` from 80 % / 100 % worked out on the amounts, not on the rounded percentage.
   **Not built**: a notification at 80 and 100 %. `generateNotifications` is task-centric, and a new kind needs entries in `NOTIFICATION_KINDS` and the title keys, four
   messages (notification and push, both languages), the Home Assistant renderer (`TITLES`, `LEVELS`) and the icon and tone maps of the notification list; the status

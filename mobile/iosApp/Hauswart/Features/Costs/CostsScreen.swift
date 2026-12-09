@@ -13,6 +13,9 @@ struct CostsScreen: View {
     @State private var creating = false
     @State private var moving = false
     @State private var pick: MovePick? = nil
+    @State private var editingPending = false
+    @State private var pendingId = ""
+    @State private var confirmingDiscard = false
 
     init(reviewAll: Bool = false) {
         self.reviewAll = reviewAll
@@ -78,6 +81,17 @@ struct CostsScreen: View {
             .sheet(isPresented: $creating) {
                 CostEditScreen(id: nil, bookArg: bookArg, assetId: nil)
             }
+            .sheet(isPresented: $editingPending) {
+                CostEditScreen(id: nil, bookArg: nil, assetId: nil, outboxId: pendingId)
+            }
+            .confirmationDialog(tr("m_outbox_discard_title"), isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                Button(tr("m_outbox_discard"), role: .destructive) {
+                    model.store.discardPending(id: pendingId)
+                }
+                Button(tr("common_cancel"), role: .cancel) {}
+            } message: {
+                Text(tr("m_outbox_discard_text"))
+            }
             .sheet(isPresented: $moving) {
                 if let pick {
                     MoveCostsSheet(pick: pick) { text in
@@ -129,6 +143,25 @@ struct CostsScreen: View {
 
     private func list(_ state: CostsListState) -> some View {
         List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
+            if !state.pending.isEmpty || state.pendingWarning != nil {
+                PendingSection(
+                    state: state,
+                    store: model.store,
+                    onEdit: { id in
+                        pendingId = id
+                        editingPending = true
+                    },
+                    onDiscard: { id in
+                        pendingId = id
+                        confirmingDiscard = true
+                    }
+                )
+            }
             if state.showSwitcher && !reviewAll {
                 Section {
                     BookChips(options: bookChoices(state.books), selected: state.bookId) { id in

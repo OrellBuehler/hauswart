@@ -41,6 +41,28 @@ function readersWithoutColumns(path: string, text: string): string[] {
   return out;
 }
 
+/** Every `.from(costEntryPayers)` whose select does not take `payerColumns`, as `path:line`. */
+function payerReadersWithoutColumns(path: string, text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/\.from\(\s*costEntryPayers\s*\)/g)) {
+    const select = selectBefore(text, m.index);
+    if (select === null || !/\bpayerColumns\b/.test(select)) {
+      out.push(`${path}:${text.slice(0, m.index).split("\n").length}`);
+    }
+  }
+  return out;
+}
+
+describe("readers of the payers", () => {
+  it("select payerColumns, so every reader sees a payer's person the way payers.ts reads it (a member or an outside person)", () => {
+    expect(
+      files
+        .filter((f) => f.path !== "src/lib/server/schema.ts")
+        .flatMap((f) => payerReadersWithoutColumns(f.path, f.text)),
+    ).toEqual([]);
+  });
+});
+
 describe("readers of the frozen shares", () => {
   it("select shareColumns, so none of them splits a split entered as amounts by its basis points", () => {
     expect(
@@ -65,6 +87,23 @@ describe("readers of the frozen shares", () => {
     ].join("\n");
     expect(readersWithoutColumns("bad.ts", bad)).toEqual(["bad.ts:3"]);
     expect(readersWithoutColumns("good.ts", good)).toEqual([]);
+  });
+
+  it("tells a reader of the payers that picks its own columns from one that takes payerColumns", () => {
+    const bad = [
+      "const rows = db",
+      "  .select({ entryId: costEntryPayers.entryId })",
+      "  .from(costEntryPayers)",
+      "  .all();",
+    ].join("\n");
+    const good = [
+      "const rows = db",
+      "  .select({ ...payerColumns, name: users.username })",
+      "  .from(costEntryPayers)",
+      "  .all();",
+    ].join("\n");
+    expect(payerReadersWithoutColumns("bad.ts", bad)).toEqual(["bad.ts:3"]);
+    expect(payerReadersWithoutColumns("good.ts", good)).toEqual([]);
   });
 
   it("do not read the table in raw SQL", () => {

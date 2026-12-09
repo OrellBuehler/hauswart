@@ -7,6 +7,7 @@
   import {
     balanceState,
     crossBookNote,
+    transfersOf,
     viewerLine,
     type BalanceTone,
   } from "#lib/costs/balances.ts";
@@ -56,7 +57,7 @@
     {/if}
     {#if status === "open"}
       <SuggestedPayments
-        payments={balances.suggestedPayments}
+        payments={transfersOf(balances)}
         currency={balances.currency}
       />
     {:else if status === "square"}

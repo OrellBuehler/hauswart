@@ -1,12 +1,12 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { COST_DEDUCTIBLE, type CostCategory } from "#lib/api/enums.ts";
 import type { CostsSummary, DashboardCosts } from "#lib/api/schemas/costs.ts";
 import {
   assets,
   costBooks,
   costEntries,
+  costEntryPayers,
   costEntryShares,
-  users,
 } from "#lib/server/db.ts";
 import { compareIds } from "#lib/money.ts";
 import { getHousehold } from "#lib/server/household/household.ts";
@@ -14,7 +14,11 @@ import type { ServiceContext } from "#lib/server/service.ts";
 import { clockAt } from "#lib/server/tasks/evaluator.ts";
 import { getCostBookRow } from "./books";
 import { hasTag, yearRange } from "./costs";
-import { bookEntry, newLedger, personBalances } from "./ledger";
+import { bookEntry, householdSpend, newLedger, personBalances } from "./ledger";
+import { payerColumns, payersByEntry } from "./payers";
+import { legacyPeople, partiesOf, partyRows, transferRows } from "./parties";
+import { groupBookIds, loadRoster, notInGroupBook } from "./people";
+import { amountIn, countsIn, groupBookSpend, ledgerEntryOf } from "./spend";
 import { shareColumns, sharesByEntry } from "./split";
 import { getCostTagRow } from "./tags";
 
@@ -109,9 +113,12 @@ export function costsSummary(
   const entries = ctx.db
     .select({
       id: costEntries.id,
+      bookId: costEntries.bookId,
       date: costEntries.date,
       amountMinor: costEntries.amountMinor,
       currency: costEntries.currency,
+      baseAmountMinor: costEntries.baseAmountMinor,
+      baseCurrency: costEntries.baseCurrency,
       category: costEntries.category,
       assetId: costEntries.assetId,
       assetName: assets.name,
@@ -136,15 +143,18 @@ export function costsSummary(
       .all(),
   );
 
-  const people = ctx.db
-    .select({
-      id: users.id,
-      name: sql<
-        string | null
-      >`coalesce(${users.displayName}, ${users.username})`,
-    })
-    .from(users)
-    .all();
+  const payers = payersByEntry(
+    ctx.db
+      .select(payerColumns)
+      .from(costEntryPayers)
+      .innerJoin(costEntries, eq(costEntries.id, costEntryPayers.entryId))
+      .where(inYear)
+      .all(),
+  );
+  // The books of a group (people outside the household) have balances of their own: the year of the household leaves
+  // them out of who owes whom, but what its members bear of them is part of what the year cost.
+  const groups = groupBookIds(ctx);
+  const roster = loadRoster(ctx, filter.bookId ?? null);
   const ledger = newLedger();
 
   const categories = new Map<string, Tally>();
@@ -159,36 +169,46 @@ export function costsSummary(
 
   for (const e of entries) {
     if (e.reviewNeeded) reviewNeeded++;
-    if (e.currency !== currency) {
+    const entry = ledgerEntryOf(e, currency);
+    if (entry === null) {
       otherCurrency++;
       continue;
     }
-    if (e.countsAsExpense) {
-      expense += e.amountMinor;
-      bump(categories, e.category, e.amountMinor);
-      bump(months, e.date.slice(0, 7), e.amountMinor);
-      if (e.taxRelevant) bump(deductibles, e.deductible, e.amountMinor);
-      if (e.assetId) {
-        bump(assetTallies, e.assetId, e.amountMinor);
-        assetNames.set(e.assetId, e.assetName ?? "");
+    const inGroup = groups.has(e.bookId);
+    const spend = householdSpend(entry, shares.get(e.id) ?? [], inGroup);
+    // What the household's members bear nothing of is not the household's entry.
+    if (!(inGroup && spend === 0)) {
+      if (e.countsAsExpense) {
+        expense += spend;
+        bump(categories, e.category, spend);
+        bump(months, e.date.slice(0, 7), spend);
+        if (e.taxRelevant) bump(deductibles, e.deductible, spend);
+        if (e.assetId) {
+          bump(assetTallies, e.assetId, spend);
+          assetNames.set(e.assetId, e.assetName ?? "");
+        }
+      } else {
+        equity += spend;
       }
-    } else {
-      equity += e.amountMinor;
     }
-    bookEntry(ledger, e, shares.get(e.id) ?? []);
+    if (inGroup === roster.group) {
+      bookEntry(ledger, entry, shares.get(e.id) ?? [], payers.get(e.id));
+    }
   }
 
-  const peopleRows = personBalances(
-    ledger,
-    people.map((p) => ({ id: p.id, name: p.name })),
-  ).map(({ userId, userName, paidMinor, shareMinor, balanceMinor }) => ({
-    userId,
-    userName,
-    paidMinor,
-    shareMinor,
-    balanceMinor,
-  }));
-  const nameOf = new Map(peopleRows.map((p) => [p.userId, p.userName]));
+  const involved = (id: string) => ledger.paid.has(id) || ledger.share.has(id);
+  const rows = personBalances(ledger, partiesOf(roster, involved));
+  const peopleRows = legacyPeople(rows).map(
+    ({ userId, userName, paidMinor, shareMinor, balanceMinor }) => ({
+      userId,
+      userName,
+      paidMinor,
+      shareMinor,
+      balanceMinor,
+    }),
+  );
+  const nameOf = new Map(rows.map((p) => [p.userId, p.userName]));
+  const transfers = settle(rows);
 
   return {
     year,
@@ -224,13 +244,18 @@ export function costsSummary(
       return t ? [{ deductible, ...t }] : [];
     }),
     people: peopleRows,
-    settlement: settle(peopleRows).map((t) => ({
-      fromUserId: t.fromUserId,
-      fromName: nameOf.get(t.fromUserId) ?? null,
-      toUserId: t.toUserId,
-      toName: nameOf.get(t.toUserId) ?? null,
-      amountMinor: t.amountMinor,
-    })),
+    settlement: roster.group
+      ? []
+      : transfers.map((t) => ({
+          fromUserId: t.fromUserId,
+          fromName: nameOf.get(t.fromUserId) ?? null,
+          toUserId: t.toUserId,
+          toName: nameOf.get(t.toUserId) ?? null,
+          amountMinor: t.amountMinor,
+        })),
+    group: roster.group,
+    parties: partyRows(rows),
+    suggestedTransfers: transferRows(transfers, rows),
     unassignedPayerCount: ledger.unassigned,
     reviewNeededCount: reviewNeeded,
   };
@@ -247,14 +272,31 @@ export function costsYearToDate(
   const year = Number(clockAt(ctx.now).today.slice(0, 4));
   const { currency } = getHousehold(ctx);
   const { from, to } = yearRange(year);
-  const expense = and(
+  const inYear = and(
     sql`${costEntries.date} >= ${from}`,
     sql`${costEntries.date} <= ${to}`,
-    eq(costEntries.currency, currency),
     eq(costEntries.countsAsExpense, true),
   );
-  const total = sql<number>`sum(${costEntries.amountMinor})`;
-  const byBook = ctx.db
+  // Entries of ordinary books are summed in SQL; the books of a group add what the household's members bear of them.
+  const expense = and(
+    inYear,
+    countsIn(costEntries, currency),
+    notInGroupBook("cost_entries.book_id"),
+  );
+  const total = sql<number>`sum(${amountIn(costEntries, currency)})`;
+  const groupSpend = groupBookSpend(ctx.db, currency, inYear);
+  const books = new Map<
+    string,
+    {
+      bookId: string;
+      bookName: string;
+      taxRelevant: boolean;
+      archived: boolean;
+      totalMinor: number;
+      count: number;
+    }
+  >();
+  for (const b of ctx.db
     .select({
       bookId: costBooks.id,
       bookName: costBooks.name,
@@ -267,20 +309,51 @@ export function costsYearToDate(
     .innerJoin(costBooks, eq(costBooks.id, costEntries.bookId))
     .where(expense)
     .groupBy(costBooks.id)
-    .all()
-    .map((b) => ({
+    .all()) {
+    books.set(b.bookId, {
       bookId: b.bookId,
       bookName: b.bookName,
       taxRelevant: b.taxRelevant,
       archived: b.archivedAt !== null,
       totalMinor: Number(b.totalMinor),
       count: Number(b.count),
-    }))
-    .sort(
-      (a, b) =>
-        b.totalMinor - a.totalMinor || a.bookName.localeCompare(b.bookName),
-    );
-  const byCategory = ctx.db
+    });
+  }
+  if (groupSpend.length > 0) {
+    const groupBooks = ctx.db
+      .select({
+        id: costBooks.id,
+        name: costBooks.name,
+        taxRelevant: costBooks.taxRelevant,
+        archivedAt: costBooks.archivedAt,
+      })
+      .from(costBooks)
+      .where(
+        inArray(costBooks.id, [...new Set(groupSpend.map((g) => g.bookId))]),
+      )
+      .all();
+    for (const g of groupSpend) {
+      const book = groupBooks.find((b) => b.id === g.bookId);
+      if (!book) continue;
+      const tally = books.get(book.id) ?? {
+        bookId: book.id,
+        bookName: book.name,
+        taxRelevant: book.taxRelevant,
+        archived: book.archivedAt !== null,
+        totalMinor: 0,
+        count: 0,
+      };
+      tally.totalMinor += g.spendMinor;
+      tally.count += 1;
+      books.set(book.id, tally);
+    }
+  }
+  const byBook = [...books.values()].sort(
+    (a, b) =>
+      b.totalMinor - a.totalMinor || a.bookName.localeCompare(b.bookName),
+  );
+  const categories = new Map<CostCategory, Tally>();
+  for (const c of ctx.db
     .select({
       category: costEntries.category,
       totalMinor: total,
@@ -289,12 +362,20 @@ export function costsYearToDate(
     .from(costEntries)
     .where(expense)
     .groupBy(costEntries.category)
-    .all()
-    .map((c) => ({
-      category: c.category,
+    .all()) {
+    categories.set(c.category, {
       totalMinor: Number(c.totalMinor),
       count: Number(c.count),
-    }))
+    });
+  }
+  for (const g of groupSpend) {
+    const tally = categories.get(g.category) ?? { totalMinor: 0, count: 0 };
+    tally.totalMinor += g.spendMinor;
+    tally.count += 1;
+    categories.set(g.category, tally);
+  }
+  const byCategory = [...categories]
+    .map(([category, t]) => ({ category, ...t }))
     .sort(
       (a, b) =>
         b.totalMinor - a.totalMinor || a.category.localeCompare(b.category),

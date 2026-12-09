@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "#lib/api/errors.ts";
+import type { CostBook } from "#lib/api/schemas/cost-books.ts";
 import {
   costImportColumnsInputSchema,
   costImportOptionsSchema,
@@ -17,6 +18,7 @@ import {
   columnChoice,
   effectiveMapping,
   fileProblem,
+  importBook,
   importFailure,
   importOptions,
   importQuestions,
@@ -128,6 +130,41 @@ function result(over: Partial<CostImportResult> = {}): CostImportResult {
     ...over,
   });
 }
+
+describe("the book rows without a book go to", () => {
+  const book = (over: Partial<CostBook>): CostBook => ({
+    id: "b1",
+    name: "Wohnung",
+    slug: "wohnung",
+    icon: null,
+    defaultSplitMode: "ownership",
+    taxRelevant: false,
+    archivedAt: null,
+    sortOrder: 0,
+    isDefault: false,
+    entryCount: 0,
+    settlementCount: 0,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    ...over,
+  });
+  const home = book({ id: "b1", isDefault: true });
+  const other = book({ id: "b2", name: "Auto" });
+  const trip = book({ id: "g1", name: "Skiweekend", group: true });
+
+  it("is the book the address names, else the default book", () => {
+    expect(importBook([home, other], "b2")?.id).toBe("b2");
+    expect(importBook([home, other], null)?.id).toBe("b1");
+    expect(importBook([home, other], "gone")?.id).toBe("b1");
+  });
+
+  it("is never a group book: a spreadsheet names household members only and the server refuses one", () => {
+    expect(importBook([home, trip], "g1")?.id).toBe("b1");
+    const groupDefault = book({ id: "g2", group: true, isDefault: true });
+    expect(importBook([groupDefault, other], null)?.id).toBe("b2");
+    expect(importBook([groupDefault], null)).toBeUndefined();
+  });
+});
 
 describe("the fields a column can hold", () => {
   it("are the columns of the options, persons aside", () => {

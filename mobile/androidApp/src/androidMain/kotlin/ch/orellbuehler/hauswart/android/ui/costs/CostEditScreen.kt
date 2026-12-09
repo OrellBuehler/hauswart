@@ -29,6 +29,8 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MoneyField
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
@@ -39,15 +41,20 @@ import ch.orellbuehler.hauswart.feature.costs.CostOption
 import ch.orellbuehler.hauswart.feature.costs.bookOfArg
 import ch.orellbuehler.hauswart.i18n.tr
 
-/** Books an entry ([id] null) or edits one. [bookArg] is a book id or `all`; [assetId] ties a new entry to a device. */
+/**
+ * Books an entry ([id] null) or edits one. [bookArg] is a book id or `all`; [assetId] ties a new entry to a device. With
+ * [outboxId] it changes an entry that was made without the server and has not been sent yet.
+ */
 @Composable
 fun CostEditScreen(
     nav: NavController,
     id: String?,
     bookArg: String?,
     assetId: String?,
+    outboxId: String? = null,
 ) {
-    val store = rememberStore(key = id ?: "new") { CostEditStore(it, id, bookOfArg(bookArg)?.ifEmpty { null }, assetId) }
+    val store =
+        rememberStore(key = outboxId ?: id ?: "new") { CostEditStore(it, id, bookOfArg(bookArg)?.ifEmpty { null }, assetId, outboxId) }
     val state = store.collect()
     val initial = state.initial
     val loadError = state.loadError
@@ -57,12 +64,13 @@ fun CostEditScreen(
     LaunchedEffect(form?.amount, form?.refund, form?.currency, form?.date) { form?.let(store::matchesFor) }
 
     AppScaffold(
-        title = tr(if (state.isNew) "cost_new" else "cost_edit_title"),
+        title = tr(if (state.isNew && outboxId == null) "cost_new" else "cost_edit_title"),
         onBack = { nav.popBackStack() },
-        bottomBar = { if (form != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
+        bottomBar = { if (form != null && !state.queued) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
     ) { padding ->
         val current = form
         when {
+            state.queued -> QueuedNotice(tr("m_outbox_queued_cost"), onClose = { nav.popBackStack() }, modifier = Modifier.padding(padding))
             current != null -> {
                 val view = store.view(current)
                 val errors = state.fieldErrors
@@ -70,6 +78,7 @@ fun CostEditScreen(
                     Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(ScreenPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    state.offlineText?.let { OfflineNote(it) }
                     FormSection(tr("cost_form_basics")) {
                         if (state.books.size > 1) {
                             ChoiceField(
@@ -79,6 +88,9 @@ fun CostEditScreen(
                                 onChange = { form = store.withBook(current, it) },
                                 error = errors["bookId"],
                             )
+                            state.bookNote?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                         TextField(
                             label = tr("cost_title"),
@@ -128,20 +140,47 @@ fun CostEditScreen(
                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    FormSection(tr("cost_form_payment")) {
-                        ChoiceField(
-                            label = tr("cost_paid_by"),
-                            value = current.paidByUserId,
-                            options = listOf("" to tr("cost_payer_none")) + state.people.map { it.id to it.name },
-                            onChange = { form = current.copy(paidByUserId = it) },
-                            error = errors["paidByUserId"],
-                        )
-                        if (current.paidByUserId.isEmpty()) {
-                            Text(
-                                tr("cost_payer_missing_hint"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    view.conversion?.let { conversion ->
+                        FormSection(tr("m_conversion_title", "currency" to conversion.householdCurrency)) {
+                            ConversionEditor(
+                                conversion = conversion,
+                                onRate = { form = store.withRate(current, it) },
+                                onConverted = { form = store.withConvertedAmount(current, it) },
+                                onClear = { form = store.clearConversion(current) },
                             )
+                        }
+                    }
+                    FormSection(tr("cost_form_payment")) {
+                        val payers = view.payers
+                        if (payers != null) {
+                            SwitchField(
+                                label = tr("m_payers_several"),
+                                checked = current.severalPayers,
+                                onChange = { form = store.withSeveralPayers(current, it) },
+                            )
+                        }
+                        if (payers != null && payers.several) {
+                            PayersEditor(
+                                payers = payers,
+                                error = state.payerError,
+                                onAmount = { personId, text -> form = store.withPayerAmount(current, personId, text) },
+                                onRest = { form = store.takePayerRest(current, it) },
+                            )
+                        } else {
+                            ChoiceField(
+                                label = tr("cost_paid_by"),
+                                value = current.paidByUserId,
+                                options = listOf("" to tr("cost_payer_none")) + state.people.map { it.id to it.label },
+                                onChange = { form = current.copy(paidByUserId = it) },
+                                error = state.payerError,
+                            )
+                            if (current.paidByUserId.isEmpty()) {
+                                Text(
+                                    tr("cost_payer_missing_hint"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         ChoiceField(
                             label = tr("cost_split"),
@@ -165,10 +204,10 @@ fun CostEditScreen(
                                         checked = person.id in current.participants,
                                         onCheckedChange = { form = store.toggleParticipant(current, person.id) },
                                     )
-                                    Text(person.name, maxLines = 1)
+                                    Text(person.label, maxLines = 1)
                                 }
                             }
-                            errors["participantIds"]?.let { InlineError(it) }
+                            state.participantsError?.let { InlineError(it) }
                         }
                         view.customSplit?.let { split ->
                             CustomSplitEditor(

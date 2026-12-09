@@ -1,19 +1,19 @@
-import {
-  COST_CUSTOM_SPLIT_BY,
-  type CostCustomSplitBy,
-} from "#lib/api/enums.ts";
+import { COST_CUSTOM_SPLIT_BY } from "#lib/api/enums.ts";
 import { MAX_COST_MINOR, SHARE_BPS_TOTAL } from "#lib/api/schemas/costs.ts";
-import { currencySchema } from "#lib/api/schemas/household.ts";
 import { formatPercent } from "#lib/format.ts";
-import { formatMoney } from "#lib/format-money.ts";
-import {
-  allocate,
-  compareIds,
-  currencyExponent,
-  minor,
-  toDecimalString,
-} from "#lib/money.ts";
+import { allocate, compareIds, minor } from "#lib/money.ts";
 import { m } from "#lib/paraglide/messages.js";
+import {
+  amountInput,
+  amountUnreadable,
+  exponentOf,
+  magnitudeOf,
+  moneyText,
+  readAmount,
+  readAmounts,
+  trimAmount,
+  type PersonAmount,
+} from "./amount-text";
 import {
   equalShares,
   parseShares,
@@ -25,13 +25,20 @@ import {
 
 /*
  * The custom split typed in percent or as each person's amount: the same rules as the apps' CustomSplit.kt
- * (mobile/shared/.../feature/costsplit), with the same cases in the tests.
+ * (mobile/shared/.../feature/costsplit), with the same cases in the tests. A third way, parts ("2 : 1"), is a shortcut of
+ * the web form: it is worked out into amounts and sent as `shareAmounts`, so the server stores nothing but percent or
+ * amount (`CostCustomSplitBy`).
  */
 
-export type SplitBy = CostCustomSplitBy;
+/** The ways a custom split is typed: the two the server stores, and parts, which are turned into amounts. */
+export const SPLIT_WAYS = [...COST_CUSTOM_SPLIT_BY, "parts"] as const;
+export type SplitBy = (typeof SPLIT_WAYS)[number];
 
 /** One person's exact part: a positive magnitude in minor units, also for a refund. */
-export type ShareAmountItem = { userId: string; amountMinor: number };
+export type ShareAmountItem = PersonAmount;
+
+/** The most parts one person can take; far more than any real split needs, and small enough for exact arithmetic. */
+export const MAX_PARTS = 1_000_000;
 
 /**
  * What the person typed for a custom split. Both ways keep their own texts. `typedIn` is the way the person last typed
@@ -45,6 +52,8 @@ export type CustomSplitInputs = {
   percents: Record<string, string>;
   /** Amounts as typed per user id (magnitudes). */
   amounts: Record<string, string>;
+  /** Parts as typed per user id: whole numbers, blank or 0 bears nothing. */
+  parts?: Record<string, string>;
   typedIn: SplitBy | "";
 };
 
@@ -58,57 +67,7 @@ export type SplitContext = {
 export type SplitStatus = { tone: "ok" | "bad"; text: string };
 
 const isSplitBy = (value: string): value is SplitBy =>
-  (COST_CUSTOM_SPLIT_BY as readonly string[]).includes(value);
-
-const validCurrency = (currency: string) =>
-  currencySchema.safeParse(currency).success;
-
-/** Decimals of the currency; two while the code is still being typed. */
-function exponentOf(currency: string): number {
-  return validCurrency(currency) ? currencyExponent(currency) : 2;
-}
-
-function moneyText(value: number, currency: string): string {
-  return validCurrency(currency)
-    ? formatMoney(value, currency)
-    : toDecimalString(minor(value), 2);
-}
-
-/** The text of an amount a person edits: "1234.50". */
-function amountInput(value: number, currency: string): string {
-  return toDecimalString(minor(value), exponentOf(currency));
-}
-
-/** "12." and "12," are read as typed so far: the whole number. */
-function trimAmount(text: string): string {
-  return text.trim().replace(/[.,]$/, "");
-}
-
-/**
- * The amount in minor units, or null when the text is not one of this currency. As in the app (`Money.parse`), up to 15
- * digits before the point are read, so a part over the cap is reported as too large rather than unreadable; such a value
- * comes back as one minor unit over `MAX_COST_MINOR`.
- */
-function readAmount(text: string, currency: string): number | null {
-  const decimals = exponentOf(currency);
-  const match = /^([+-])?(\d+)(?:[.,](\d+))?$/.exec(
-    text.trim().replace(/[\s'’]/g, ""),
-  );
-  if (!match) return null;
-  const [, sign, whole = "", fraction = ""] = match;
-  if (fraction.length > decimals || whole.length > 15) return null;
-  const value =
-    BigInt(whole) * 10n ** BigInt(decimals) +
-    BigInt(fraction.padEnd(decimals, "0") || "0");
-  const magnitude =
-    value > BigInt(MAX_COST_MINOR) ? MAX_COST_MINOR + 1 : Number(value);
-  return sign === "-" ? -magnitude : magnitude;
-}
-
-function magnitudeOf(amountMinor: number | undefined): number | undefined {
-  if (amountMinor === undefined || amountMinor === 0) return undefined;
-  return Math.abs(amountMinor);
-}
+  (SPLIT_WAYS as readonly string[]).includes(value);
 
 export type CheckedAmounts = {
   items: ShareAmountItem[];
@@ -127,27 +86,15 @@ export function checkShareAmounts(
   amountMinor: number | undefined,
   currency: string,
 ): CheckedAmounts {
-  const items: ShareAmountItem[] = [];
-  let invalid = false;
-  let negative = false;
-  let tooLarge = false;
-  for (const userId of userIds) {
-    const text = trimAmount(amounts[userId] ?? "");
-    if (text === "") continue;
-    const value = readAmount(text, currency);
-    if (value === null) invalid = true;
-    else if (value < 0) negative = true;
-    else if (value > MAX_COST_MINOR) tooLarge = true;
-    else if (value > 0) items.push({ userId, amountMinor: value });
-  }
-  const totalMinor = items.reduce((sum, item) => sum + item.amountMinor, 0);
+  const read = readAmounts(amounts, userIds, currency);
+  const { items, totalMinor } = read;
   const targetMinor = magnitudeOf(amountMinor);
   let error: string | undefined;
-  if (invalid) {
+  if (read.invalid) {
     error = m.cost_amount_invalid({ decimals: exponentOf(currency) });
-  } else if (negative) {
+  } else if (read.negative) {
     error = m.cost_share_amounts_negative();
-  } else if (tooLarge) {
+  } else if (read.tooLarge) {
     error = m.cost_amount_too_large({
       max: moneyText(MAX_COST_MINOR, currency),
     });
@@ -163,7 +110,7 @@ export function checkShareAmounts(
     items,
     totalMinor,
     targetMinor,
-    invalid: invalid || negative || tooLarge,
+    invalid: read.invalid || read.negative || read.tooLarge,
     error,
   };
 }
@@ -309,6 +256,192 @@ function exactPercents(
     : undefined;
 }
 
+export type CheckedParts = {
+  /** Each person's parts as a whole number, the people with something only, in the order asked for. */
+  parts: { userId: string; parts: number }[];
+  totalParts: number;
+  /** A text is not a whole number or is too large. */
+  invalid: boolean;
+  /** What these parts come to of the amount, to the cent (the people with nothing left out); empty while the amount is not known. */
+  items: ShareAmountItem[];
+  /** The absolute amount the parts divide; undefined while the amount is not known. */
+  targetMinor: number | undefined;
+  error: string | undefined;
+};
+
+/**
+ * `target` divided in proportion to the parts, to the cent: the people in id order (`compareIds`, like the server) and the
+ * largest remainder, so what is left over goes to the biggest fractions and the earlier id on a tie. A person whose part
+ * comes to nothing is left out (the server takes positive amounts only).
+ */
+export function partsToAmounts(
+  parts: readonly { userId: string; parts: number }[],
+  target: number,
+): ShareAmountItem[] {
+  const sorted = [...parts].sort((a, b) => compareIds(a.userId, b.userId));
+  if (sorted.length === 0) return [];
+  const shares = allocate(
+    minor(target),
+    sorted.map((part) => part.parts),
+  );
+  const byId = new Map(sorted.map((part, i) => [part.userId, shares[i] ?? 0]));
+  return parts.flatMap((part) => {
+    const amountMinor = byId.get(part.userId) ?? 0;
+    return amountMinor > 0 ? [{ userId: part.userId, amountMinor }] : [];
+  });
+}
+
+/** Reads the parts of the given people, in that order: whole numbers, blank and 0 bear nothing. */
+export function checkParts(
+  texts: Record<string, string>,
+  userIds: readonly string[],
+  amountMinor: number | undefined,
+): CheckedParts {
+  const parts: CheckedParts["parts"] = [];
+  let invalid = false;
+  for (const userId of userIds) {
+    const text = (texts[userId] ?? "").trim();
+    if (text === "") continue;
+    if (!/^\d{1,7}$/.test(text) || Number(text) > MAX_PARTS) {
+      invalid = true;
+      continue;
+    }
+    if (Number(text) > 0) parts.push({ userId, parts: Number(text) });
+  }
+  const totalParts = parts.reduce((sum, part) => sum + part.parts, 0);
+  const targetMinor = magnitudeOf(amountMinor);
+  const error = invalid
+    ? m.cost_share_parts_invalid()
+    : parts.length === 0
+      ? m.cost_shares_empty()
+      : undefined;
+  return {
+    parts,
+    totalParts,
+    invalid,
+    items:
+      !error && targetMinor !== undefined
+        ? partsToAmounts(parts, targetMinor)
+        : [],
+    targetMinor,
+    error,
+  };
+}
+
+/** The most a part may be to be offered as the start of a split in parts (3 : 2 is a start, 3333 : 6667 is not). */
+const MAX_SEED_PART = 100;
+
+function gcd(a: number, b: number): number {
+  return b === 0 ? a : gcd(b, a % b);
+}
+
+/** Small whole numbers in the proportion of `values`, or undefined when they do not reduce to anything readable. */
+export function reducedParts(values: readonly number[]): number[] | undefined {
+  const divisor = values.reduce(gcd, 0);
+  if (divisor === 0) return undefined;
+  const reduced = values.map((value) => value / divisor);
+  return Math.max(...reduced) <= MAX_SEED_PART ? reduced : undefined;
+}
+
+/**
+ * The parts to start from when the person switches to parts: the proportion of what the split says now (percentages or
+ * amounts) where that reduces to small numbers (60 % / 40 % is 3 : 2, 42.50 / 57.50 is 17 : 23), else everybody one.
+ */
+function seededParts(
+  inputs: CustomSplitInputs,
+  ctx: SplitContext,
+): Record<string, string> {
+  const shown = normalized(inputs, ctx);
+  let weights: { userId: string; weight: number }[] = [];
+  if (shown.splitBy === "amount") {
+    const read = readAmounts(shown.amounts, ctx.userIds, ctx.currency);
+    if (!read.invalid && !read.negative && !read.tooLarge) {
+      weights = read.items.map((i) => ({
+        userId: i.userId,
+        weight: i.amountMinor,
+      }));
+    }
+  } else {
+    const parsed = parseShares(shown.percents, ctx.userIds);
+    if (parsed.invalid.length === 0) {
+      weights = parsed.items.map((i) => ({
+        userId: i.userId,
+        weight: i.shareBps,
+      }));
+    }
+  }
+  const reduced = reducedParts(weights.map((w) => w.weight));
+  if (!reduced) return equalParts(ctx.userIds);
+  const byId = new Map(weights.map((w, i) => [w.userId, reduced[i] as number]));
+  return Object.fromEntries(
+    ctx.userIds.map((id) => [id, byId.has(id) ? String(byId.get(id)) : ""]),
+  );
+}
+
+/**
+ * The parts the person typed before leaving parts, while the amounts typed since still come to exactly what they give: the
+ * way back to parts shows the parts that made them (2 : 1) and not a new proportion worked out from the amounts.
+ */
+function partsStillTrue(
+  inputs: CustomSplitInputs,
+  ctx: SplitContext,
+): Record<string, string> | undefined {
+  const target = magnitudeOf(ctx.amountMinor);
+  if (!inputs.parts || inputs.typedIn !== "amount" || target === undefined) {
+    return undefined;
+  }
+  const typed = checkParts(inputs.parts, ctx.userIds, ctx.amountMinor);
+  const amounts = checkShareAmounts(
+    inputs.amounts,
+    ctx.userIds,
+    target,
+    ctx.currency,
+  );
+  if (typed.error || amounts.error) return undefined;
+  const same =
+    typed.items.length === amounts.items.length &&
+    typed.items.every(
+      (item) =>
+        amounts.items.find((other) => other.userId === item.userId)
+          ?.amountMinor === item.amountMinor,
+    );
+  return same ? inputs.parts : undefined;
+}
+
+/** One part for everybody. */
+function equalParts(userIds: readonly string[]): Record<string, string> {
+  return Object.fromEntries(userIds.map((id) => [id, "1"]));
+}
+
+/**
+ * What leaving parts for another way starts from: parts the person typed are worked out into amounts (they are the exact
+ * split they stand for), parts that were only a start change nothing (the way the person typed before is still theirs).
+ */
+function leavingParts(
+  inputs: CustomSplitInputs,
+  ctx: SplitContext,
+): CustomSplitInputs {
+  if (inputs.typedIn === "parts") {
+    const checked = checkParts(
+      inputs.parts ?? {},
+      ctx.userIds,
+      ctx.amountMinor,
+    );
+    if (!checked.error && checked.items.length > 0) {
+      return {
+        ...inputs,
+        splitBy: "amount",
+        amounts: amountInputsOf(checked.items, ctx.userIds, ctx.currency),
+        typedIn: "amount",
+      };
+    }
+  }
+  return {
+    ...inputs,
+    splitBy: inputs.typedIn === "amount" ? "amount" : "percent",
+  };
+}
+
 /** The inputs as they are shown: in amount mode, amounts nobody typed follow the percentages and so the entry's amount. */
 export function normalized(
   inputs: CustomSplitInputs,
@@ -327,6 +460,13 @@ export function withInput(
   ctx: SplitContext,
 ): CustomSplitInputs {
   const shown = normalized(inputs, ctx);
+  if (shown.splitBy === "parts") {
+    return {
+      ...shown,
+      parts: { ...shown.parts, [userId]: text },
+      typedIn: "parts",
+    };
+  }
   return shown.splitBy === "amount"
     ? {
         ...shown,
@@ -341,9 +481,10 @@ export function withInput(
 }
 
 /**
- * The inputs after switching between percent and amount. The target way is refilled from the other one unless the person
- * typed into the target last, and only where that books exactly the same parts: percent to amount always (with an amount
- * to divide), amount to percent only when every part comes back to the cent.
+ * The inputs after switching between percent, amount and parts. The target way is refilled from the other one unless the
+ * person typed into the target last, and only where that books exactly the same parts: percent to amount always (with an
+ * amount to divide), amount to percent only when every part comes back to the cent. Parts the person typed leave as the
+ * amounts they come to (`leavingParts`); parts are entered with a start taken from the split as it stands (`seededParts`).
  */
 export function switchedTo(
   inputs: CustomSplitInputs,
@@ -351,6 +492,20 @@ export function switchedTo(
   ctx: SplitContext,
 ): CustomSplitInputs {
   if (splitBy === inputs.splitBy || !isSplitBy(splitBy)) return inputs;
+  if (inputs.splitBy === "parts") {
+    return switchedTo(leavingParts(inputs, ctx), splitBy, ctx);
+  }
+  if (splitBy === "parts") {
+    const shown = normalized(inputs, ctx);
+    return {
+      ...shown,
+      splitBy,
+      parts:
+        inputs.typedIn === "parts"
+          ? shown.parts
+          : (partsStillTrue(inputs, ctx) ?? seededParts(inputs, ctx)),
+    };
+  }
   const switched: CustomSplitInputs = { ...normalized(inputs, ctx), splitBy };
   if (inputs.typedIn === splitBy) return switched;
   if (splitBy === "amount") {
@@ -378,6 +533,9 @@ export function spread(
   inputs: CustomSplitInputs,
   ctx: SplitContext,
 ): CustomSplitInputs {
+  if (inputs.splitBy === "parts") {
+    return { ...inputs, parts: equalParts(ctx.userIds), typedIn: "parts" };
+  }
   if (inputs.splitBy !== "amount") {
     return {
       ...inputs,
@@ -443,6 +601,23 @@ export function checkedAmountsOf(
   inputs: CustomSplitInputs,
   ctx: SplitContext,
 ): CheckedAmounts {
+  if (inputs.splitBy === "parts") {
+    const checked = checkParts(
+      inputs.parts ?? {},
+      ctx.userIds,
+      ctx.amountMinor,
+    );
+    return {
+      items: checked.items,
+      totalMinor: checked.items.reduce(
+        (sum, item) => sum + item.amountMinor,
+        0,
+      ),
+      targetMinor: checked.targetMinor,
+      invalid: checked.invalid,
+      error: checked.error,
+    };
+  }
   return checkShareAmounts(
     normalized(inputs, ctx).amounts,
     ctx.userIds,
@@ -456,7 +631,7 @@ export function customSplitError(
   inputs: CustomSplitInputs,
   ctx: SplitContext,
 ): { field: "shares" | "shareAmounts"; message: string } | undefined {
-  if (inputs.splitBy === "amount") {
+  if (inputs.splitBy === "amount" || inputs.splitBy === "parts") {
     const error = checkedAmountsOf(inputs, ctx).error;
     return error ? { field: "shareAmounts", message: error } : undefined;
   }
@@ -464,20 +639,12 @@ export function customSplitError(
   return error ? { field: "shares", message: error } : undefined;
 }
 
-/** An amount text that bears something but cannot be booked: not an amount, negative or over the cap. */
-function amountUnreadable(text: string, currency: string): boolean {
-  const trimmed = trimAmount(text);
-  if (trimmed === "") return false;
-  const value = readAmount(trimmed, currency);
-  return value === null || value < 0 || value > MAX_COST_MINOR;
-}
-
 /** Whether the person typed amounts that the percentages on screen do not book exactly (they stay under "amount"). */
 function amountsLostInPercent(
   inputs: CustomSplitInputs,
   ctx: SplitContext,
 ): boolean {
-  if (inputs.splitBy === "amount" || inputs.typedIn !== "amount") return false;
+  if (inputs.splitBy !== "percent" || inputs.typedIn !== "amount") return false;
   const target = magnitudeOf(ctx.amountMinor);
   if (target === undefined) return false;
   const checked = checkShareAmounts(
@@ -501,6 +668,7 @@ export type CustomSplitField = {
 export type CustomSplitView = {
   splitBy: SplitBy;
   byAmount: boolean;
+  byParts: boolean;
   fields: CustomSplitField[];
   status: SplitStatus | undefined;
   /** The split can be saved as it stands. */
@@ -510,7 +678,19 @@ export type CustomSplitView = {
   note: boolean;
   /** In amount mode, once the parts add up: the basis points each part stands for. */
   bps: Map<string, number>;
+  /** In parts mode, once the amount is known: what each person's parts come to, to the cent. */
+  previews: Map<string, number>;
 };
+
+/** "Summe: 3 Anteile", or what is wrong with the parts. */
+function partsStatus(checked: CheckedParts): SplitStatus {
+  return checked.error
+    ? { tone: "bad", text: checked.error }
+    : {
+        tone: "ok",
+        text: m.cost_share_parts_total({ count: checked.totalParts }),
+      };
+}
 
 /** Everything the split editor shows for the inputs as they stand. */
 export function customSplitView(
@@ -519,9 +699,27 @@ export function customSplitView(
 ): CustomSplitView {
   const inputs = normalized(split, ctx);
   const byAmount = inputs.splitBy === "amount";
-  const values = byAmount ? inputs.amounts : inputs.percents;
+  const byParts = inputs.splitBy === "parts";
+  const values = byAmount
+    ? inputs.amounts
+    : byParts
+      ? (inputs.parts ?? {})
+      : inputs.percents;
   const unreadablePercents = new Set(
-    byAmount ? [] : parseShares(inputs.percents, ctx.userIds).invalid,
+    byAmount || byParts
+      ? []
+      : parseShares(inputs.percents, ctx.userIds).invalid,
+  );
+  const checkedParts = byParts
+    ? checkParts(inputs.parts ?? {}, ctx.userIds, ctx.amountMinor)
+    : undefined;
+  const unreadableParts = new Set(
+    byParts
+      ? ctx.userIds.filter((id) => {
+          const text = (values[id] ?? "").trim();
+          return text !== "" && !/^\d{1,7}$/.test(text);
+        })
+      : [],
   );
   const fields = ctx.userIds.map((userId) => {
     const value = values[userId] ?? "";
@@ -530,14 +728,23 @@ export function customSplitView(
       value,
       invalid: byAmount
         ? amountUnreadable(value, ctx.currency)
-        : unreadablePercents.has(userId),
+        : byParts
+          ? unreadableParts.has(userId) || Number(value) > MAX_PARTS
+          : unreadablePercents.has(userId),
       restMinor: restFor(inputs, userId, ctx),
     };
   });
   let status: SplitStatus | undefined;
   let ok: boolean;
   let bps = new Map<string, number>();
-  if (byAmount) {
+  let previews = new Map<string, number>();
+  if (checkedParts) {
+    status = partsStatus(checkedParts);
+    ok = !checkedParts.error && checkedParts.targetMinor !== undefined;
+    previews = new Map(
+      checkedParts.items.map((item) => [item.userId, item.amountMinor]),
+    );
+  } else if (byAmount) {
     const checked = checkShareAmounts(
       inputs.amounts,
       ctx.userIds,
@@ -558,11 +765,13 @@ export function customSplitView(
   return {
     splitBy: inputs.splitBy,
     byAmount,
+    byParts,
     fields,
     status,
     ok,
     canSpread: !byAmount || magnitudeOf(ctx.amountMinor) !== undefined,
     note: amountsLostInPercent(inputs, ctx),
     bps,
+    previews,
   };
 }

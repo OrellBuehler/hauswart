@@ -8,7 +8,7 @@ import { endpoints } from "../../../src/lib/api/registry";
 import type { InsurancePolicy } from "../../../src/lib/api/schemas/insurance";
 import { changes, idOf, need } from "../changes";
 import { moreHint, plural } from "../format";
-import { clearable, date, oneOf, text } from "../input";
+import { clearable, date, int, oneOf, text } from "../input";
 import { defineTool } from "../tool";
 import { attachmentRows } from "./attachments";
 import { resolveContact, resolvePolicy } from "./resolve";
@@ -44,7 +44,7 @@ export const listInsurancePolicies = defineTool({
     type: z.enum(INSURANCE_TYPES).optional(),
     q: z.string().trim().optional(),
     archived: z.boolean().optional(),
-    limit: z.number().int().default(50),
+    limit: int.default(50),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {
@@ -104,7 +104,7 @@ export const getInsurancePolicy = defineTool({
   },
 });
 
-const minorAmount = z.number().int();
+const minorAmount = int;
 
 export const saveInsurancePolicy = defineTool({
   name: "save_insurance_policy",
@@ -125,7 +125,7 @@ export const saveInsurancePolicy = defineTool({
     startDate: date.optional(),
     endDate: date.nullable().optional(),
     renewal: z.enum(INSURANCE_RENEWALS).optional(),
-    cancellationNoticeMonths: z.number().int().nullable().optional(),
+    cancellationNoticeMonths: int.nullable().optional(),
     assistancePhone: clearable,
     showOnEmergency: z.boolean().optional(),
     notes: clearable,

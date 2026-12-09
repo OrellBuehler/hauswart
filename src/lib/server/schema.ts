@@ -1879,6 +1879,14 @@ export const costEntries = sqliteTable(
       onDelete: "set null",
     }),
     recurrenceDate: text("recurrence_date"),
+    /**
+     * The rate the amount was converted with, as it was entered (household units per 1 unit of `currency`, "0.9432"); null
+     * without a conversion. Frozen with `baseAmountMinor`: a later rate never rewrites it.
+     */
+    exchangeRate: text("exchange_rate"),
+    /** What the entry came to in `baseCurrency` (the household's at the time), signed like `amountMinor`; null without a conversion. */
+    baseAmountMinor: integer("base_amount_minor").$type<Minor>(),
+    baseCurrency: text("base_currency"),
     ...timestamps,
   },
   (t) => [
@@ -2062,10 +2070,52 @@ export const costRecurrences = sqliteTable(
 );
 
 /**
+ * The people of a cost book that is a group book (a trip, a gift): household members who take part and people outside the
+ * household, who have a name and no account. A book without rows is an ordinary book where every household member takes
+ * part. Exactly one of `userId` (a member) and `name` (an outside person) is set. Money rows (`cost_entry_shares`,
+ * `cost_entry_payers`, `settlements`) point at the row of an outside person (`participant_id`); a member is always
+ * referenced by `user_id`, so a household member is the same person in every book. Domain data shared by the household.
+ */
+export const costBookParticipants = sqliteTable(
+  "cost_book_participants",
+  {
+    id: id(),
+    bookId: text("book_id")
+      .notNull()
+      .references(() => costBooks.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    name: text("name"),
+    /** Archived people take no new entries; what they bore, paid or settled still counts. */
+    archivedAt: integer("archived_at", { mode: "timestamp_ms" }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    index("cost_book_participants_book_idx").on(t.bookId, t.sortOrder),
+    uniqueIndex("cost_book_participants_user_idx")
+      .on(t.bookId, t.userId)
+      .where(sql`${t.userId} is not null`),
+    uniqueIndex("cost_book_participants_name_idx")
+      .on(t.bookId, sql`lower(${t.name})`)
+      .where(sql`${t.name} is not null`),
+    index("cost_book_participants_user_id_idx").on(t.userId),
+    check(
+      "cost_book_participants_one_kind",
+      sql`(${t.userId} is null) <> (${t.name} is null)`,
+    ),
+    check(
+      "cost_book_participants_name_length",
+      sql`${t.name} is null or length(${t.name}) between 1 and 60`,
+    ),
+  ],
+);
+
+/**
  * Each person's share of an entry in basis points (sum 10000), frozen when the entry is split, so later ownership changes
  * never rewrite history. A custom split entered as amounts also keeps each person's exact part in `share_minor` (a
  * magnitude in minor units of the entry's currency, the rows adding up to the absolute amount); it is null for every other
- * split and is cleared when the amount changes.
+ * split and is cleared when the amount changes. The person is a household member (`user_id`) or, in a group book, an
+ * outside person (`participant_id`): exactly one.
  */
 export const costEntryShares = sqliteTable(
   "cost_entry_shares",
@@ -2073,21 +2123,75 @@ export const costEntryShares = sqliteTable(
     entryId: text("entry_id")
       .notNull()
       .references(() => costEntries.id, { onDelete: "cascade" }),
-    userId: text("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    participantId: text("participant_id").references(
+      () => costBookParticipants.id,
+      { onDelete: "restrict" },
+    ),
     shareBps: integer("share_bps").notNull(),
     shareMinor: integer("share_minor").$type<Minor>(),
   },
   (t) => [
-    primaryKey({ columns: [t.entryId, t.userId] }),
+    uniqueIndex("cost_entry_shares_entry_user_idx")
+      .on(t.entryId, t.userId)
+      .where(sql`${t.userId} is not null`),
+    uniqueIndex("cost_entry_shares_entry_participant_idx")
+      .on(t.entryId, t.participantId)
+      .where(sql`${t.participantId} is not null`),
+    // The two unique indexes above are partial, so SQLite cannot answer `where entry_id = ?` (reading an entry's shares, the
+    // cascade of deleting an entry) from them: without this one it scans the table.
+    index("cost_entry_shares_entry_id_idx").on(t.entryId),
     index("cost_entry_shares_user_id_idx").on(t.userId),
+    index("cost_entry_shares_participant_id_idx").on(t.participantId),
+    check(
+      "cost_entry_shares_one_person",
+      sql`(${t.userId} is null) <> (${t.participantId} is null)`,
+    ),
+  ],
+);
+
+/**
+ * Who paid an entry when it was not one household member alone: several payers, or an outside person of a group book. Each
+ * row is what that person paid, a positive magnitude in minor units of the entry's currency; the rows add up to the
+ * absolute amount of the entry. An entry paid by one household member has no rows here: `cost_entries.paid_by_user_id` says
+ * it (and with rows it is the member who paid most, or null when no member did, so older readers still see a payer).
+ */
+export const costEntryPayers = sqliteTable(
+  "cost_entry_payers",
+  {
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => costEntries.id, { onDelete: "cascade" }),
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    participantId: text("participant_id").references(
+      () => costBookParticipants.id,
+      { onDelete: "restrict" },
+    ),
+    amountMinor: integer("amount_minor").notNull().$type<Minor>(),
+  },
+  (t) => [
+    uniqueIndex("cost_entry_payers_entry_user_idx")
+      .on(t.entryId, t.userId)
+      .where(sql`${t.userId} is not null`),
+    uniqueIndex("cost_entry_payers_entry_participant_idx")
+      .on(t.entryId, t.participantId)
+      .where(sql`${t.participantId} is not null`),
+    index("cost_entry_payers_entry_id_idx").on(t.entryId),
+    index("cost_entry_payers_user_id_idx").on(t.userId),
+    index("cost_entry_payers_participant_id_idx").on(t.participantId),
+    check("cost_entry_payers_amount_positive", sql`${t.amountMinor} > 0`),
+    check(
+      "cost_entry_payers_one_person",
+      sql`(${t.userId} is null) <> (${t.participantId} is null)`,
+    ),
   ],
 );
 
 /**
  * A payment between two people that squares what they owe each other ("Ben paid Anna 50"). Not a cost: it is in no
- * expense total, it only moves the balances. `bookId` null settles across all books. Domain data shared by the household.
+ * expense total, it only moves the balances. `bookId` null settles across all books. Each side is a household member
+ * (`*_user_id`) or an outside person of a group book (`*_participant_id`), exactly one; a payment that names an outside
+ * person names the book. Domain data shared by the household.
  */
 export const settlements = sqliteTable(
   "settlements",
@@ -2097,15 +2201,28 @@ export const settlements = sqliteTable(
       onDelete: "restrict",
     }),
     /** Who handed the money over. */
-    fromUserId: text("from_user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "restrict" }),
+    fromUserId: text("from_user_id").references(() => users.id, {
+      onDelete: "restrict",
+    }),
+    fromParticipantId: text("from_participant_id").references(
+      () => costBookParticipants.id,
+      { onDelete: "restrict" },
+    ),
     /** Who received it. */
-    toUserId: text("to_user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "restrict" }),
+    toUserId: text("to_user_id").references(() => users.id, {
+      onDelete: "restrict",
+    }),
+    toParticipantId: text("to_participant_id").references(
+      () => costBookParticipants.id,
+      { onDelete: "restrict" },
+    ),
     amountMinor: integer("amount_minor").notNull().$type<Minor>(),
     currency: text("currency").notNull(),
+    /** The rate the payment was converted with, as entered; null without a conversion (see `cost_entries`). */
+    exchangeRate: text("exchange_rate"),
+    /** What the payment came to in `baseCurrency`, positive; null without a conversion. */
+    baseAmountMinor: integer("base_amount_minor").$type<Minor>(),
+    baseCurrency: text("base_currency"),
     date: text("date").notNull(),
     note: text("note"),
     createdBy: text("created_by").references(() => users.id, {
@@ -2123,8 +2240,25 @@ export const settlements = sqliteTable(
     index("settlements_book_id_idx").on(t.bookId),
     index("settlements_from_user_idx").on(t.fromUserId),
     index("settlements_to_user_idx").on(t.toUserId),
+    index("settlements_from_participant_idx").on(t.fromParticipantId),
+    index("settlements_to_participant_idx").on(t.toParticipantId),
     check("settlements_amount_positive", sql`${t.amountMinor} > 0`),
-    check("settlements_two_people", sql`${t.fromUserId} <> ${t.toUserId}`),
+    check(
+      "settlements_one_from",
+      sql`(${t.fromUserId} is null) <> (${t.fromParticipantId} is null)`,
+    ),
+    check(
+      "settlements_one_to",
+      sql`(${t.toUserId} is null) <> (${t.toParticipantId} is null)`,
+    ),
+    check(
+      "settlements_two_people",
+      sql`coalesce(${t.fromUserId}, ${t.fromParticipantId}) <> coalesce(${t.toUserId}, ${t.toParticipantId})`,
+    ),
+    check(
+      "settlements_outside_in_a_book",
+      sql`(${t.fromParticipantId} is null and ${t.toParticipantId} is null) or ${t.bookId} is not null`,
+    ),
   ],
 );
 

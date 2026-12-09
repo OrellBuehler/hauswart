@@ -1071,7 +1071,11 @@ export function interpretRow(
         paidByUserId: plan.payer,
         splitMode: request.splitMode ?? "none",
         participantIds: request.participantIds ?? null,
-        shareAmounts: request.shareAmounts ?? null,
+        shareAmounts:
+          request.shareAmounts?.map((a) => ({
+            userId: a.userId as string,
+            amountMinor: a.amountMinor,
+          })) ?? null,
         parts: shown,
         countsAsExpense:
           request.countsAsExpense ?? COST_CATEGORY_COUNTS_AS_EXPENSE[category],

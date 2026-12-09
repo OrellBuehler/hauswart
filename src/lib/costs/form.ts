@@ -1,7 +1,6 @@
 import {
   COST_CATEGORY_COUNTS_AS_EXPENSE,
   type CostCategory,
-  type CostCustomSplitBy,
   type CostDeductible,
   type CostSplitMode,
 } from "#lib/api/enums.ts";
@@ -34,8 +33,27 @@ import {
   customSplitError,
   type CustomSplitInputs,
   type ShareAmountItem,
+  type SplitBy,
   type SplitContext,
 } from "./custom-split";
+import {
+  emptyExchange,
+  exchangeCreate,
+  exchangeUpdate,
+  exchangeView,
+  storedExchange,
+  type ExchangeDraft,
+} from "./exchange-form";
+import {
+  checkPayers,
+  emptyPayerInputs,
+  inputsOfPayers,
+  payerCreate,
+  payerUpdate,
+  type PayerInputs,
+  type PayerMode,
+} from "./payers";
+import { bearersOf, payersOf, personRef } from "./people";
 import {
   equalShares,
   sharePreview,
@@ -73,20 +91,32 @@ export type CostDraft = {
   serviceLogId: string;
   payee: string;
   notes: string;
+  /** The person who paid all of it (a person id: a member's user id or the id of a person outside the household); empty for nobody. */
   paidByUserId: string;
+  /** One payer (`paidByUserId`), or an amount per person (`payers`). */
+  payerMode: PayerMode;
+  /** The amounts of several payers as typed. */
+  payers: PayerInputs;
+  /** The amount in another currency: the rate or what the bank charged in the household currency. */
+  exchange: ExchangeDraft;
   splitMode: CostSplitMode;
   /** The person chose the split by hand, so picking another book no longer changes it. */
   splitTouched: boolean;
-  /** Who shares an equal split (user ids); everybody unless the person narrows it. */
+  /** Who shares an equal split (person ids); everybody unless the person narrows it. */
   participants: string[];
-  /** Percent as typed, per user id. Blank or 0 means the person bears nothing. */
+  /** Percent as typed, per person id. Blank or 0 means the person bears nothing. */
   shares: Record<string, string>;
-  /** Whether a custom split is typed in percent (`shares`) or as each person's amount (`shareAmounts`). */
-  customSplitBy: CostCustomSplitBy;
-  /** Amounts as typed (magnitudes, also for a refund), per user id. Blank or 0 means the person bears nothing. */
+  /**
+   * How a custom split is typed: in percent (`shares`), as each person's amount (`shareAmounts`) or in parts (`shareParts`,
+   * worked out into amounts). A split in parts is sent as amounts, so an entry reopens in amount mode.
+   */
+  customSplitBy: SplitBy;
+  /** Amounts as typed (magnitudes, also for a refund), per person id. Blank or 0 means the person bears nothing. */
   shareAmounts: Record<string, string>;
-  /** The way of the custom split the person typed into last ("" for none): those texts stay, the other way follows. */
-  sharesTypedIn: CostCustomSplitBy | "";
+  /** Parts as typed (whole numbers), per person id. Blank or 0 means the person bears nothing. */
+  shareParts: Record<string, string>;
+  /** The way of the custom split the person typed into last ("" for none): those texts stay, the other ways follow. */
+  sharesTypedIn: SplitBy | "";
   countsAsExpense: boolean;
   /** The switch was set by hand (or the stored value differs from the category's default). */
   countsTouched: boolean;
@@ -144,10 +174,17 @@ export function withBook(
   };
 }
 
+/** The book a new entry starts in: the one asked for while it takes entries, else the default book. */
+export function startingBook(
+  books: readonly CostBook[],
+  bookId?: string | undefined,
+): CostBook | undefined {
+  return openBooks(books).find((b) => b.id === bookId) ?? defaultBook(books);
+}
+
 export function newDraft(defaults: NewDraftDefaults): CostDraft {
   const books = defaults.books ?? [];
-  const wanted = openBooks(books).find((b) => b.id === defaults.bookId);
-  const book = wanted ?? defaultBook(books);
+  const book = startingBook(books, defaults.bookId);
   return {
     bookId: book?.id ?? "",
     title: "",
@@ -163,12 +200,16 @@ export function newDraft(defaults: NewDraftDefaults): CostDraft {
     payee: "",
     notes: "",
     paidByUserId: defaults.paidByUserId,
+    payerMode: "one",
+    payers: emptyPayerInputs(),
+    exchange: emptyExchange(),
     splitMode: book?.defaultSplitMode ?? "ownership",
     splitTouched: false,
     participants: [...defaults.userIds],
     shares: equalShares(defaults.userIds),
     customSplitBy: "percent",
     shareAmounts: {},
+    shareParts: {},
     sharesTypedIn: "",
     countsAsExpense: COST_CATEGORY_COUNTS_AS_EXPENSE.other,
     countsTouched: false,
@@ -178,15 +219,34 @@ export function newDraft(defaults: NewDraftDefaults): CostDraft {
   };
 }
 
+/** The id of the person a bearer or payer row names: the member's user id, or the participant id of somebody outside. */
+function rowId(row: {
+  userId: string | null;
+  participantId: string | null;
+}): string {
+  return row.participantId ?? row.userId ?? "";
+}
+
+/** The shares of an entry as person-id keyed basis points: everybody who bears something, people outside the household too. */
+export function entryShareItems(
+  entry: Pick<CostEntry, "bearers" | "shares">,
+): CostShareItem[] {
+  return bearersOf(entry).map((bearer) => ({
+    userId: rowId(bearer),
+    shareBps: bearer.shareBps,
+  }));
+}
+
 /** The people an equal split is among: those that carry a share of it; everybody for any other split. */
 export function entryParticipants(
-  entry: Pick<CostEntry, "splitMode" | "shares">,
+  entry: Pick<CostEntry, "splitMode" | "shares" | "bearers">,
   userIds: readonly string[],
 ): string[] {
-  if (entry.splitMode !== "equal" || entry.shares.length === 0) {
+  const bearers = bearersOf(entry);
+  if (entry.splitMode !== "equal" || bearers.length === 0) {
     return [...userIds];
   }
-  const sharing = new Set(entry.shares.map((share) => share.userId));
+  const sharing = new Set(bearers.map(rowId));
   return userIds.filter((id) => sharing.has(id));
 }
 
@@ -199,19 +259,35 @@ export function splitByAmount(
 
 /** The stored parts of an entry as positive magnitudes (what `shareAmounts` takes). */
 export function storedAmounts(
-  entry: Pick<CostEntry, "shares">,
+  entry: Pick<CostEntry, "shares" | "bearers">,
 ): ShareAmountItem[] {
-  return entry.shares.map((share) => ({
-    userId: share.userId,
-    amountMinor: Math.abs(share.amountMinor),
+  return bearersOf(entry).map((bearer) => ({
+    userId: rowId(bearer),
+    amountMinor: Math.abs(bearer.amountMinor),
+  }));
+}
+
+/** Who paid what, as the form keys it: a person id and the magnitude. */
+export function entryPayerRows(
+  entry: Pick<
+    CostEntry,
+    "payers" | "paidByUserId" | "paidByName" | "amountMinor"
+  >,
+): { id: string; amountMinor: number }[] {
+  return payersOf(entry).map((payer) => ({
+    id: rowId(payer),
+    amountMinor: Math.abs(payer.amountMinor),
   }));
 }
 
 export function draftFromEntry(
   entry: CostEntry,
   userIds: readonly string[],
+  household?: string,
 ): CostDraft {
   const byAmount = splitByAmount(entry);
+  const payerRows = entryPayerRows(entry);
+  const several = payerRows.length > 1;
   return {
     bookId: entry.bookId,
     title: entry.title,
@@ -229,18 +305,25 @@ export function draftFromEntry(
     serviceLogId: entry.serviceLogId ?? "",
     payee: entry.payee ?? "",
     notes: entry.notes ?? "",
-    paidByUserId: entry.paidByUserId ?? "",
+    paidByUserId: several ? "" : (payerRows[0]?.id ?? ""),
+    payerMode: several ? "several" : "one",
+    payers: several ? inputsOfPayers(payerRows) : emptyPayerInputs(),
+    exchange:
+      household && entry.currency !== household
+        ? storedExchange(entry, household)
+        : emptyExchange(),
     splitMode: entry.splitMode,
     splitTouched: true,
     participants: entryParticipants(entry, userIds),
     shares:
-      entry.shares.length > 0
-        ? sharesToInputs(entry.shares, userIds)
+      bearersOf(entry).length > 0
+        ? sharesToInputs(entryShareItems(entry), userIds)
         : equalShares(userIds),
     customSplitBy: byAmount ? "amount" : "percent",
     shareAmounts: byAmount
       ? amountInputsOf(storedAmounts(entry), userIds, entry.currency)
       : {},
+    shareParts: {},
     sharesTypedIn:
       entry.splitMode !== "custom" ? "" : byAmount ? "amount" : "percent",
     countsAsExpense: entry.countsAsExpense,
@@ -309,11 +392,13 @@ export function equalPreview(
 type Checked = {
   errors: Record<string, string>;
   amountMinor: number | undefined;
-  /** The custom split in percent, checked (empty for any other split and for a split by amount). */
+  /** The custom split in percent, checked (empty for any other split and for a split by amount or parts). */
   shares: CostShareItem[];
-  /** The custom split as amounts, checked (empty unless the split is custom and typed as amounts). */
+  /** The custom split as amounts, checked: typed as amounts, or worked out from parts (empty for any other split). */
   amounts: ShareAmountItem[];
   participants: string[];
+  /** Several payers, checked (empty for one payer). */
+  payerRows: ShareAmountItem[];
 };
 
 /** The custom split of the draft as the split rules take it. */
@@ -322,6 +407,7 @@ export function customSplitOf(draft: CostDraft): CustomSplitInputs {
     splitBy: draft.customSplitBy,
     percents: draft.shares,
     amounts: draft.shareAmounts,
+    parts: draft.shareParts,
     typedIn: draft.sharesTypedIn,
   };
 }
@@ -336,18 +422,38 @@ export function withCustomSplit(
     customSplitBy: split.splitBy,
     shares: split.percents,
     shareAmounts: split.amounts,
+    shareParts: split.parts ?? draft.shareParts,
     sharesTypedIn: split.typedIn,
   };
 }
 
-/** Whether the draft's split is custom and typed as amounts. */
+/** Whether the draft's split is custom and goes as amounts: typed as amounts, or in parts (worked out into amounts). */
 export function draftByAmount(
   draft: Pick<CostDraft, "splitMode" | "customSplitBy">,
 ): boolean {
-  return draft.splitMode === "custom" && draft.customSplitBy === "amount";
+  return (
+    draft.splitMode === "custom" &&
+    (draft.customSplitBy === "amount" || draft.customSplitBy === "parts")
+  );
 }
 
-function check(draft: CostDraft, userIds: readonly string[]): Checked {
+/** What the form needs to know besides the draft, for the people outside the household and the household currency. */
+export type BuildOptions = {
+  /** The ids among `userIds` that are people outside the household (a group book). */
+  outside?: ReadonlySet<string>;
+  /** The ids among `userIds` that are archived: they stay on an entry that has them, but are no longer part of "everybody". */
+  archived?: ReadonlySet<string>;
+  /** The household currency; without it no conversion is built. */
+  household?: string;
+};
+
+const NO_PEOPLE: ReadonlySet<string> = new Set();
+
+function check(
+  draft: CostDraft,
+  userIds: readonly string[],
+  options: BuildOptions = {},
+): Checked {
   const errors: Record<string, string> = {};
   if (!draft.title.trim()) errors.title = m.field_required();
   if (!currencySchema.safeParse(draft.currency).success) {
@@ -377,12 +483,31 @@ function check(draft: CostDraft, userIds: readonly string[]): Checked {
   if (draft.splitMode === "equal" && participants.length === 0) {
     errors.participantIds = m.cost_for_whom_none();
   }
+  let payerRows: ShareAmountItem[] = [];
+  if (draft.payerMode === "several") {
+    const checked = checkPayers(draft.payers, {
+      amountMinor: amount.ok ? amount.amountMinor : undefined,
+      ids: userIds,
+      currency: draft.currency,
+    });
+    if (checked.error) errors.payers = checked.error;
+    payerRows = checked.items;
+  }
+  if (options.household) {
+    const view = exchangeView(draft.exchange, {
+      amountMinor: amount.ok ? amount.amountMinor : undefined,
+      currency: draft.currency,
+      household: options.household,
+    });
+    Object.assign(errors, view.errors);
+  }
   return {
     errors,
     amountMinor: amount.ok ? amount.amountMinor : undefined,
     shares,
     amounts,
     participants,
+    payerRows,
   };
 }
 
@@ -403,6 +528,52 @@ export function narrowedParticipants(
   return participants.length > 0 && participants.length < userIds.length
     ? [...participants]
     : undefined;
+}
+
+/**
+ * The people an equal split is narrowed to as the request names them: members in `participantIds`, people outside the
+ * household in `outsideParticipantIds` (only the lists that have somebody; the server takes exactly the people named).
+ * Nothing when everybody is ticked (and so everybody who joins later).
+ */
+export function narrowedPeople(
+  participants: readonly string[],
+  userIds: readonly string[],
+  outside: ReadonlySet<string> = NO_PEOPLE,
+  archived: ReadonlySet<string> = NO_PEOPLE,
+): { participantIds?: string[]; outsideParticipantIds?: string[] } | undefined {
+  // Everybody means everybody who is not archived: an archived person on the entry has to be named.
+  const named = participants.some((id) => archived.has(id));
+  if (!named && narrowedParticipants(participants, userIds) === undefined) {
+    return undefined;
+  }
+  const members = participants.filter((id) => !outside.has(id));
+  const others = participants.filter((id) => outside.has(id));
+  return {
+    ...(members.length > 0 ? { participantIds: members } : {}),
+    ...(others.length > 0 ? { outsideParticipantIds: others } : {}),
+  };
+}
+
+/** The shares as a request names the people: a member by `userId`, somebody outside the household by `participantId`. */
+export function wireShares(
+  shares: readonly CostShareItem[],
+  outside: ReadonlySet<string> = NO_PEOPLE,
+) {
+  return shares.map(({ userId, shareBps }) => ({
+    ...personRef(userId, outside),
+    shareBps,
+  }));
+}
+
+/** The exact parts as a request names the people. */
+export function wireAmounts(
+  amounts: readonly ShareAmountItem[],
+  outside: ReadonlySet<string> = NO_PEOPLE,
+) {
+  return amounts.map(({ userId, amountMinor }) => ({
+    ...personRef(userId, outside),
+    amountMinor,
+  }));
 }
 
 function sameIds(a: readonly string[], b: readonly string[]): boolean {
@@ -443,18 +614,25 @@ export function buildCreateBody(
   draft: CostDraft,
   userIds: readonly string[],
   books: readonly CostBook[] = [],
+  options: BuildOptions = {},
 ): BuiltBody<CreateCostRequest> {
-  const { errors, amountMinor, shares, amounts, participants } = check(
-    draft,
-    userIds,
-  );
+  const { errors, amountMinor, shares, amounts, participants, payerRows } =
+    check(draft, userIds, options);
   if (amountMinor === undefined || Object.keys(errors).length > 0) {
     return { body: undefined, errors };
   }
+  const outside = options.outside ?? NO_PEOPLE;
   const narrowed =
     draft.splitMode === "equal"
-      ? narrowedParticipants(participants, userIds)
+      ? narrowedPeople(participants, userIds, outside, options.archived)
       : undefined;
+  const conversion = options.household
+    ? exchangeCreate(draft.exchange, {
+        amountMinor,
+        currency: draft.currency,
+        household: options.household,
+      })
+    : undefined;
   const body = {
     ...(draft.bookId ? { bookId: draft.bookId } : {}),
     date: draft.date,
@@ -468,15 +646,22 @@ export function buildCreateBody(
     serviceLogId: draft.serviceLogId || null,
     payee: nullable(draft.payee),
     notes: nullable(draft.notes),
-    paidByUserId: draft.paidByUserId || null,
+    ...payerCreate({
+      mode: draft.payerMode,
+      paidBy: draft.paidByUserId,
+      rows: payerRows,
+      outside,
+      amountMinor,
+    }),
+    ...(conversion ?? {}),
     splitMode: draft.splitMode,
     // A custom split goes as one of the two, never both: the server refuses that.
     ...(draft.splitMode === "custom"
       ? draftByAmount(draft)
-        ? { shareAmounts: amounts }
-        : { shares }
+        ? { shareAmounts: wireAmounts(amounts, outside) }
+        : { shares: wireShares(shares, outside) }
       : {}),
-    ...(narrowed ? { participantIds: narrowed } : {}),
+    ...(narrowed ?? {}),
     countsAsExpense: draft.countsAsExpense,
     // A book that is not tax relevant refuses a tax class, whatever the form held before the book was changed.
     deductible: taxClassApplies(draft, books) ? draft.deductible : "unknown",
@@ -560,12 +745,20 @@ function sameAmounts(
   return items.every((item) => byUser.get(item.userId) === item.amountMinor);
 }
 
+/** The people an entry has as bearers, whoever the book has now (a book change may have taken some of them away). */
+function bearerIds(entry: Pick<CostEntry, "bearers" | "shares">): string[] {
+  return bearersOf(entry).map(rowId);
+}
+
 /**
  * The part of a PATCH that changes an entry's split into the draft's (`splitPatch`, with a custom split typed in either
- * way). Exact parts (`shareAmounts`) go when the split becomes one by amount, when the parts differ from the stored ones,
- * and whenever the size of the amount changed while in amount mode: without new parts the server would drop the exact
- * ones and split the new amount by the frozen percentages. Percentages (`shares`) go when the entry was stored by amount
- * and the form is in percent, or the basis points differ. A sign flip of the same size sends nothing about the split.
+ * way, and people outside the household named by `participantId`). Exact parts (`shareAmounts`) go when the split becomes
+ * one by amount, when the parts differ from the stored ones, and whenever the size of the amount changed while in amount
+ * mode: without new parts the server would drop the exact ones and split the new amount by the frozen percentages.
+ * Percentages (`shares`) go when the entry was stored by amount and the form is in percent, or the basis points differ. A
+ * sign flip of the same size sends nothing about the split. An equal split goes again when the people ticked are not the
+ * people the entry has: that includes the people a new book does not have, who are no longer ticked, so a move into it
+ * says who bears the entry now (else the server refuses the move).
  */
 export function entrySplitPatch(input: {
   draft: Pick<CostDraft, "splitMode" | "customSplitBy">;
@@ -577,42 +770,62 @@ export function entrySplitPatch(input: {
   amountMinor: number;
   entry: Pick<
     CostEntry,
-    "splitMode" | "customSplitBy" | "shares" | "amountMinor"
+    "splitMode" | "customSplitBy" | "shares" | "bearers" | "amountMinor"
   >;
+  outside?: ReadonlySet<string>;
+  archived?: ReadonlySet<string>;
 }): {
   splitMode?: CostSplitMode;
-  shares?: CostShareItem[];
-  shareAmounts?: ShareAmountItem[];
+  shares?: ReturnType<typeof wireShares>;
+  shareAmounts?: ReturnType<typeof wireAmounts>;
   participantIds?: string[];
+  outsideParticipantIds?: string[];
 } {
   const { draft, shares, amounts, participants, userIds, entry } = input;
+  const outside = input.outside ?? NO_PEOPLE;
   const byAmount = draftByAmount(draft);
+  const narrowed = () =>
+    draft.splitMode === "equal"
+      ? narrowedPeople(participants, userIds, outside, input.archived)
+      : undefined;
   if (draft.splitMode !== entry.splitMode) {
     if (byAmount) {
-      return { splitMode: "custom", shareAmounts: [...amounts] };
+      return {
+        splitMode: "custom",
+        shareAmounts: wireAmounts(amounts, outside),
+      };
     }
-  } else if (draft.splitMode === "custom") {
+    return {
+      splitMode: draft.splitMode,
+      ...(draft.splitMode === "custom"
+        ? { shares: wireShares(shares, outside) }
+        : {}),
+      ...(narrowed() ?? {}),
+    };
+  }
+  if (draft.splitMode === "custom") {
     const storedByAmount = splitByAmount(entry);
     if (byAmount) {
       const changed =
         !storedByAmount ||
         Math.abs(input.amountMinor) !== Math.abs(entry.amountMinor) ||
         !sameAmounts(amounts, storedAmounts(entry));
-      return changed ? { shareAmounts: [...amounts] } : {};
+      return changed ? { shareAmounts: wireAmounts(amounts, outside) } : {};
     }
-    if (storedByAmount) return { shares: [...shares] };
+    if (storedByAmount || !sameShares(shares, entryShareItems(entry))) {
+      return { shares: wireShares(shares, outside) };
+    }
+    return {};
   }
-  return splitPatch({
-    splitMode: draft.splitMode,
-    shares,
-    participants,
-    userIds,
-    current: {
-      splitMode: entry.splitMode,
-      shares: entry.shares,
-      participants: entryParticipants(entry, userIds),
-    },
-  });
+  if (draft.splitMode === "equal") {
+    const stored = bearerIds(entry);
+    const current = stored.length > 0 ? stored : [...userIds];
+    // An equal split is divided again among the people now ticked; without a list that is everybody.
+    if (!sameIds(participants, current)) {
+      return { splitMode: "equal", ...(narrowed() ?? {}) };
+    }
+  }
+  return {};
 }
 
 /**
@@ -627,18 +840,21 @@ export function buildUpdateBody(
   entry: CostEntry,
   userIds: readonly string[],
   books: readonly CostBook[] = [],
+  options: BuildOptions = {},
 ): BuiltBody<UpdateCostRequest> {
-  const { errors, amountMinor, shares, amounts, participants } = check(
-    draft,
-    userIds,
-  );
+  const { errors, amountMinor, shares, amounts, participants, payerRows } =
+    check(draft, userIds, options);
   if (amountMinor === undefined || Object.keys(errors).length > 0) {
     return { body: undefined, errors };
   }
+  const outside = options.outside ?? NO_PEOPLE;
   const patch: Record<string, unknown> = {};
   const title = draft.title.trim();
   // A fuel log entry owns the date, amount, currency and device of the entry it booked: they stay with it.
   const owned = Boolean(entry.fuelLogId);
+  // The amount and currency the entry will have.
+  const nextAmount = owned ? entry.amountMinor : amountMinor;
+  const nextCurrency = owned ? entry.currency : draft.currency;
   if (draft.bookId && draft.bookId !== entry.bookId) {
     patch.bookId = draft.bookId;
   }
@@ -667,9 +883,20 @@ export function buildUpdateBody(
     patch.payee = nullable(draft.payee);
   if (nullable(draft.notes) !== entry.notes)
     patch.notes = nullable(draft.notes);
-  if ((draft.paidByUserId || null) !== entry.paidByUserId) {
-    patch.paidByUserId = draft.paidByUserId || null;
-  }
+  Object.assign(
+    patch,
+    payerUpdate(
+      {
+        mode: draft.payerMode,
+        paidBy: draft.paidByUserId,
+        rows: payerRows,
+        outside,
+        // A fuel log entry keeps its amount, so the payers are measured against the stored one.
+        amountMinor: nextAmount,
+      },
+      entryPayerRows(entry),
+    ),
+  );
   Object.assign(
     patch,
     entrySplitPatch({
@@ -678,11 +905,31 @@ export function buildUpdateBody(
       amounts,
       participants,
       userIds,
-      // A fuel log entry keeps its amount, so its parts are measured against the stored one.
-      amountMinor: owned ? entry.amountMinor : amountMinor,
+      amountMinor: nextAmount,
       entry,
+      outside,
+      ...(options.archived ? { archived: options.archived } : {}),
     }),
   );
+  if (options.household) {
+    Object.assign(
+      patch,
+      exchangeUpdate(
+        draft.exchange,
+        {
+          amountMinor: nextAmount,
+          currency: nextCurrency,
+          household: options.household,
+        },
+        {
+          amountMinor: entry.amountMinor,
+          currency: entry.currency,
+          exchangeRate: entry.exchangeRate,
+          convertedAmountMinor: entry.convertedAmountMinor,
+        },
+      ) ?? {},
+    );
+  }
   // The server moves the flag along with a category change unless it is sent,
   // so a category change always carries what the person sees.
   if (

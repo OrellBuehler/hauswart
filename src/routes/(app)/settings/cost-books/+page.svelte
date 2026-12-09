@@ -9,6 +9,7 @@
   import PlusIcon from "@lucide/svelte/icons/plus";
   import StarIcon from "@lucide/svelte/icons/star";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
+  import UsersIcon from "@lucide/svelte/icons/users";
   import { refreshAll } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "svelte-sonner";
@@ -183,9 +184,19 @@
         {#if book.taxRelevant}
           <Badge variant="outline">{m.costbook_tax_badge()}</Badge>
         {/if}
+        {#if book.group}
+          <Badge variant="outline" title={m.costbook_people_own_hint()}>
+            <UsersIcon class="size-3" aria-hidden="true" />
+            {m.costbook_badge_group()}
+          </Badge>
+        {/if}
       </p>
       <p class="text-muted-foreground mt-0.5 text-xs text-pretty">
         {splitModeLabels[book.defaultSplitMode]()}
+        {#if book.group && book.participants}
+          <span aria-hidden="true">·</span>
+          {m.costbook_people_count({ count: book.participants.length })}
+        {/if}
         <span aria-hidden="true">·</span>
         {m.costbook_entry_count({ count: book.entryCount })}
         <span aria-hidden="true">·</span>
@@ -211,7 +222,7 @@
             <DropdownMenu.Item onclick={() => openEdit(book)}>
               <PencilIcon />{m.common_edit()}
             </DropdownMenu.Item>
-            {#if !book.archivedAt && !book.isDefault}
+            {#if !book.archivedAt && !book.isDefault && !book.group}
               <DropdownMenu.Item onclick={() => makeDefault(book)}>
                 <StarIcon />{m.costbook_make_default()}
               </DropdownMenu.Item>
@@ -321,6 +332,7 @@
   <BookFormDialog
     bind:open={formOpen}
     book={editing}
+    people={data.people}
     onsaved={invalidateAfterOverlay}
   />
   <ConfirmDialog

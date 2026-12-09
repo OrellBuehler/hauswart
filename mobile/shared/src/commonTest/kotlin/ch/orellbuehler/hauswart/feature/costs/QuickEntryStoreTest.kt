@@ -5,6 +5,7 @@ import ch.orellbuehler.hauswart.feature.costsplit.settle
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
+import ch.orellbuehler.hauswart.testing.awaitValue
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonArray
@@ -14,6 +15,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -22,8 +24,13 @@ class QuickEntryStoreTest {
     private val server = TestApp().also { it.signIn() }
     private val app = server.app
 
+    private val extra = mutableListOf<TestApp>()
+
     @AfterTest
-    fun tearDown() = server.close()
+    fun tearDown() {
+        extra.forEach { it.close() }
+        server.close()
+    }
 
     private suspend fun open(
         book: String? = null,
@@ -47,6 +54,34 @@ class QuickEntryStoreTest {
             assertEquals("", form.category)
             assertEquals("CHF", store.value.currency)
             assertEquals(listOf("b1", "b2"), store.value.books.map { it.id })
+            store.close()
+        }
+
+    @Test
+    fun aGroupBookIsNotOfferedByTheQuickEntry() =
+        runTest {
+            server.costsPeopleHousehold()
+            server.on("GET", "/api/v1/costs/recent-categories", """{"entriesPerBook":100,"items":[]}""")
+            val store = QuickEntryStore(app, "g1")
+            val form = assertNotNull(store.await { it.initial != null }.initial)
+            assertEquals("b1", form.bookId)
+            assertEquals(listOf("b1", "b2"), store.value.books.map { it.id })
+            store.close()
+        }
+
+    @Test
+    fun withNothingButGroupBooksTheQuickEntrySaysWhy() =
+        runTest {
+            server.costsPeopleHousehold()
+            server.on(
+                "GET",
+                "/api/v1/cost-books",
+                page(costBook("g1", "Reise", isDefault = true, split = "equal", group = true, participants = GROUP_PEOPLE)),
+            )
+            server.on("GET", "/api/v1/costs/recent-categories", """{"entriesPerBook":100,"items":[]}""")
+            val store = QuickEntryStore(app, null)
+            val state = store.await { it.loadError != null }
+            assertEquals(tr("m_quick_group_only"), state.loadError?.message)
             store.close()
         }
 
@@ -234,26 +269,49 @@ class QuickEntryStoreTest {
         }
 
     @Test
-    fun aRetryAfterNoAnswerUsesTheSameKey() =
+    fun noAnswerQueuesTheEntryAndTheSendUsesItsKey() =
         runTest {
             val (store, form) = open()
             server.offline = true
-            val filled = form.copy(amount = "5", category = "gifts")
-            store.save(filled)
-            val failed = store.await { !it.saving && it.error != null }
-            assertEquals(tr("quick_error_network"), failed.error?.message)
+            store.save(form.copy(amount = "5", category = "gifts"))
+            val queued = store.await { it.queued }
+            assertNull(queued.error)
+            assertFalse(queued.saving)
+            assertNull(queued.savedId)
+            val item =
+                app.outbox.state.value.items
+                    .single()
 
             server.offline = false
             server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
-            store.save(filled)
-            store.await { it.savedId != null }
-            val keys =
-                server.requestsTo("POST", "/api/v1/costs").map {
-                    it.json
-                        .getValue("idempotencyKey")
-                        .jsonPrimitive.content
-                }
-            assertEquals(1, keys.size)
+            app.outbox.sendNow()
+            app.outbox.state
+                .awaitValue { it.items.isEmpty() }
+            val sent = server.requestsTo("POST", "/api/v1/costs")
+            assertEquals(1, sent.size)
+            assertEquals(
+                item.key,
+                sent
+                    .single()
+                    .json
+                    .getValue("idempotencyKey")
+                    .jsonPrimitive.content,
+            )
+            store.close()
+        }
+
+    @Test
+    fun anAnswerOfTheServerIsNotQueued() =
+        runTest {
+            val (store, form) = open()
+            server.onError("POST", "/api/v1/costs", HttpStatusCode.BadRequest, "validation_failed", "Ungueltig")
+            store.save(form.copy(amount = "5", category = "gifts"))
+            val state = store.await { !it.saving && it.error != null }
+            assertFalse(state.queued)
+            assertTrue(
+                app.outbox.state.value.items
+                    .isEmpty(),
+            )
             store.close()
         }
 
@@ -467,5 +525,85 @@ class QuickEntryStoreTest {
             assertNull(amount["shares"])
             assertEquals(1, amount.getValue("shareAmounts").jsonArray.size)
             second.close()
+        }
+
+    @Test
+    fun leavingTheScreenMidSendLeavesTheEntryOnTheDeviceUnderTheSameKey() =
+        runTest {
+            val (store, form) = open()
+            server.dropAnswers = true
+            server.latencyMillis = 200
+            store.save(form.copy(amount = "5", category = "gifts"))
+            val sent = server.awaitRequest("POST", "/api/v1/costs")
+            store.close()
+            app.outbox.state.awaitValue { it.items.size == 1 && it.sendingId == null }
+            val item =
+                app.outbox.state.value.items
+                    .single()
+            assertEquals(
+                sent.json
+                    .getValue("idempotencyKey")
+                    .jsonPrimitive.content,
+                item.key,
+            )
+
+            server.dropAnswers = false
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.OK)
+            app.outbox.sendNow()
+            app.outbox.state.awaitValue { it.items.isEmpty() }
+            assertEquals(
+                listOf(item.key, item.key),
+                server.requestsTo("POST", "/api/v1/costs").map {
+                    it.json
+                        .getValue("idempotencyKey")
+                        .jsonPrimitive.content
+                },
+            )
+        }
+
+    @Test
+    fun anEntrySentRightAwayShowsNoQueuedNoticeAndLeavesNothingBehind() =
+        runTest {
+            val (store, form) = open()
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            store.save(form.copy(amount = "5", category = "gifts"))
+            val state = store.await { it.savedId != null }
+            assertFalse(state.queued)
+            assertEquals("c9", state.savedId)
+            assertTrue(
+                app.outbox.state.value.items
+                    .isEmpty(),
+            )
+            store.close()
+        }
+
+    @Test
+    fun withoutAnOutboxANoAnswerShowsTheNetworkErrorAndTheRetryUsesTheSameKey() =
+        runTest {
+            val bare = TestApp(keepOffline = false).also { it.signIn() }
+            extra += bare
+            bare.costsHousehold()
+            bare.on("GET", "/api/v1/costs/recent-categories", """{"entriesPerBook":100,"items":[]}""")
+            val store = QuickEntryStore(bare.app, null)
+            val form = assertNotNull(store.await { it.initial != null }.initial).copy(amount = "5", category = "gifts")
+            bare.dropAnswers = true
+            store.save(form)
+            val failed = store.await { !it.saving && it.error != null }
+            assertFalse(failed.queued)
+            assertEquals(tr("quick_error_network"), failed.error?.message)
+
+            bare.dropAnswers = false
+            bare.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.OK)
+            store.save(form)
+            store.await { it.savedId != null }
+            val keys =
+                bare.requestsTo("POST", "/api/v1/costs").map {
+                    it.json
+                        .getValue("idempotencyKey")
+                        .jsonPrimitive.content
+                }
+            assertEquals(2, keys.size)
+            assertEquals(keys[0], keys[1])
+            store.close()
         }
 }

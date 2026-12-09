@@ -17,7 +17,7 @@ import { resolveContact, resolveTask } from "./resolve";
 import { completedAt } from "./tasks";
 
 const id = z.string();
-import { date } from "../input";
+import { date, int } from "../input";
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, {
   error: "Expected a time as HH:MM, 24 hours.",
 });
@@ -105,7 +105,7 @@ export const listAppointments = defineTool({
     task: refs.task.optional(),
     asset: refs.asset.optional(),
     contact: refs.contact.optional(),
-    limit: z.number().int().default(30),
+    limit: int.default(30),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {

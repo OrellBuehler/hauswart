@@ -35,12 +35,22 @@
     balanceState,
     balanceWording,
     crossBookNote,
+    partiesOf,
     personName,
+    transfersOf,
     viewerLine,
     type BalanceTone,
     type SuggestedPayment,
   } from "#lib/costs/balances.ts";
   import { rememberBook } from "#lib/costs/book-memory.ts";
+  import { conversionOf, lacksRate } from "#lib/costs/entry-display.ts";
+  import { bookParam } from "#lib/costs/books.ts";
+  import {
+    isGroupBook,
+    nameOfPerson,
+    peopleOf,
+    personLabel,
+  } from "#lib/costs/people.ts";
   import { MAX_YEAR, MIN_YEAR, yearOptions } from "#lib/costs/filters.ts";
   import {
     draftFromSuggestion,
@@ -63,6 +73,14 @@
   const canWrite = $derived(data.scopes.includes("costs:write"));
   const book = $derived(data.books.find((b) => b.id === filters.bookId));
   const crossBook = $derived(crossBookNote(balances));
+  const group = $derived(isGroupBook(book));
+  const parties = $derived(partiesOf(balances));
+  const transfers = $derived(transfersOf(balances));
+  /** The household's own view leaves group books out: they have balances of their own, linked from here. */
+  const groupBooks = $derived(
+    filters.bookId === "" ? data.books.filter(isGroupBook) : [],
+  );
+  const bookPeople = $derived(peopleOf(book, data.people));
   const status = $derived(balanceState(balances));
   const you = $derived(viewerLine(balances, data.user.id));
   const money = (value: number) => formatMoney(value, balances.currency);
@@ -162,11 +180,12 @@
   ]);
   const personChoices = $derived([
     { value: "", label: m.settlements_all_people() },
-    ...data.people.map((p) => ({ value: p.id, label: p.displayName })),
+    ...bookPeople.map((p) => ({ value: p.id, label: personLabel(p) })),
   ]);
-  const nameOf = (id: string) =>
-    data.people.find((p) => p.id === id)?.displayName ??
-    m.cost_person_unknown();
+  const nameOf = (id: string) => nameOfPerson(bookPeople, id);
+  /** A person from outside the household is marked, so a payment to "Carla" is not mistaken for a member's. */
+  const sideName = (name: string, outside: boolean | undefined) =>
+    outside ? `${name} (${m.cost_person_outside()})` : name;
 </script>
 
 <svelte:head>
@@ -207,9 +226,31 @@
     >
       <InfoIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span class="min-w-0 wrap-anywhere">
-        {crossBook
-          ? `${m.balances_scope_book_only({ name: book.name })} ${crossBook}`
-          : m.balances_scope_book({ name: book.name })}
+        {group
+          ? m.balances_scope_group({ name: book.name })
+          : crossBook
+            ? `${m.balances_scope_book_only({ name: book.name })} ${crossBook}`
+            : m.balances_scope_book({ name: book.name })}
+      </span>
+    </p>
+  {:else if groupBooks.length > 0}
+    <p
+      class="bg-muted/50 text-muted-foreground flex items-start gap-2 rounded-lg border px-3 py-2 text-sm text-pretty"
+    >
+      <InfoIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span class="min-w-0 wrap-anywhere">
+        {m.balances_group_books_note()}
+        {#each groupBooks as groupBook, index (groupBook.id)}
+          {#if index > 0},
+          {/if}<a
+            href={resolve(
+              `costs/balances?book=${encodeURIComponent(bookParam(groupBook.id))}`,
+            )}
+            class="text-foreground focus-visible:ring-ring/50 rounded font-medium underline underline-offset-4 outline-none focus-visible:ring-[3px]"
+          >
+            {groupBook.name}
+          </a>
+        {/each}
       </span>
     </p>
   {/if}
@@ -239,7 +280,7 @@
         </p>
       {:else}
         <ul class="divide-y rounded-xl border">
-          {#each balances.people as person (person.userId)}
+          {#each parties as person (person.id)}
             {@const wording = balanceWording(
               person.balanceMinor,
               balances.currency,
@@ -250,10 +291,13 @@
               >
                 <span class="flex min-w-0 items-center gap-2 font-medium">
                   <span class="wrap-anywhere">
-                    {personName(person.userName)}
+                    {personName(person.name)}
                   </span>
-                  {#if person.userId === data.user.id}
+                  {#if person.id === data.user.id}
                     <Badge variant="secondary">{m.balances_you_badge()}</Badge>
+                  {/if}
+                  {#if person.outside}
+                    <Badge variant="outline">{m.cost_person_outside()}</Badge>
                   {/if}
                 </span>
                 <span
@@ -340,7 +384,7 @@
       <Card.Content>
         {#if status === "open"}
           <SuggestedPayments
-            payments={balances.suggestedPayments}
+            payments={transfers}
             currency={balances.currency}
             onrecord={canWrite ? record : undefined}
           />
@@ -448,8 +492,15 @@
       {:else}
         <ul class="divide-y rounded-xl border">
           {#each data.settlements as settlement (settlement.id)}
-            {@const from = settlement.fromName ?? nameOf(settlement.fromUserId)}
-            {@const to = settlement.toName ?? nameOf(settlement.toUserId)}
+            {@const from = sideName(
+              settlement.fromName ?? nameOf(settlement.fromUserId),
+              settlement.fromOutside,
+            )}
+            {@const to = sideName(
+              settlement.toName ?? nameOf(settlement.toUserId),
+              settlement.toOutside,
+            )}
+            {@const converted = conversionOf(settlement, data.currency)}
             <li class="flex min-w-0 items-start gap-3 p-3 sm:px-4">
               <div class="min-w-0 flex-1">
                 <p class="text-sm font-medium wrap-anywhere">
@@ -464,11 +515,21 @@
                     {settlement.note}
                   {/if}
                 </p>
+                {#if lacksRate(settlement, data.currency)}
+                  <p class="text-warning mt-0.5 text-xs text-pretty">
+                    {m.cost_badge_no_rate()}
+                  </p>
+                {/if}
               </div>
               <span
                 class="shrink-0 pt-0.5 text-end text-sm font-semibold whitespace-nowrap tabular-nums"
               >
                 {formatMoney(settlement.amountMinor, settlement.currency)}
+                {#if converted}
+                  <span class="text-muted-foreground block text-xs font-normal">
+                    {formatMoney(converted.amountMinor, converted.currency)}
+                  </span>
+                {/if}
               </span>
               {#if canWrite}
                 <DropdownMenu.Root>
@@ -514,11 +575,14 @@
     {prefill}
     people={data.people}
     books={data.books}
+    rates={data.rates}
     defaults={{
       today: data.today,
       currency: balances.currency,
       bookId: filters.bookId,
-      fromUserId: data.user.id,
+      fromUserId: bookPeople.some((p) => p.id === data.user.id)
+        ? data.user.id
+        : "",
     }}
     onsaved={invalidateAfterOverlay}
   />
@@ -527,8 +591,14 @@
     title={m.settlement_delete_title()}
     description={deleting
       ? m.settlement_delete_description({
-          from: deleting.fromName ?? nameOf(deleting.fromUserId),
-          to: deleting.toName ?? nameOf(deleting.toUserId),
+          from: sideName(
+            deleting.fromName ?? nameOf(deleting.fromUserId),
+            deleting.fromOutside,
+          ),
+          to: sideName(
+            deleting.toName ?? nameOf(deleting.toUserId),
+            deleting.toOutside,
+          ),
           amount: formatMoney(deleting.amountMinor, deleting.currency),
         })
       : ""}

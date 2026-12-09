@@ -13,7 +13,9 @@ paths:
 # Costs and finance providers
 
 Importing entries from a spreadsheet (`POST /costs/import`, `costs/import/`) has its own file: see "Importing cost entries from a spreadsheet"
-(`costs-import.md`).
+(`costs-import.md`). Several payers on an entry, amounts in other currencies with a frozen conversion and people outside the household
+(group books) are in "Several payers, other currencies and people outside the household" (`costs-people-currency.md`); where a rule below
+says "members", "household currency only" or "the user who paid", that file says what changed.
 
 - **Cost entries** (`cost_entries`, domain data shared by the household): `bookId` (see "Cost books"), `date`, `title`,
   `amountMinor` (positive = expense, negative = refund, never 0) + `currency`, `category`
@@ -93,7 +95,8 @@ Importing entries from a spreadsheet (`POST /costs/import`, `costs/import/`) has
   compares the split it names: `splitMode` the mode, `shares` a split entered in percent with the same basis points per person, `shareAmounts`
   one entered as amounts with the same amount per person, `participantIds` the same people bearing the entry; a difference is the 409
   `idempotency_key_reused`, a retry that names no split gets the first entry (200) as before. The CSV has no per-person column, so
-  it is unchanged; the MCP `create_cost` offers no custom split at all (its `list_costs` rows show the exact parts); the finance inbox's
+  it is unchanged; the MCP `create_cost` and `update_cost` take `shares` as exact amounts per person (or parts the tool divides by largest
+  remainder into amounts) and send `shareAmounts`, never percentages (see `mcp.md`), and their `list_costs` rows show every bearer's part; the finance inbox's
   accept and the fuel log take `shares` only.
 - **Cost books** (`cost_books`, migration `0026`; `costs/books.ts`; `/cost-books`, reads `read`, writes `costs:write`): the
   ledgers entries are booked into. `name` (60, unique without regard to case, umlauts included: `nameKey`), `slug`, `icon` (a key the client maps),
@@ -109,9 +112,10 @@ Importing entries from a spreadsheet (`POST /costs/import`, `costs/import/`) has
   log's cost entry of a vehicle that remembers no book). Exactly one book that is not archived has the flag (a partial
   unique index and the service keep it so): `PATCH /cost-books/{id}` with `isDefault: true` (also on create) moves it in one
   transaction, `isDefault: false` on the default is a 409, an archived book that stays archived cannot get it (400 on
-  `isDefault`), archiving or deleting the default hands it to the first book that is still open, restoring a book does not
-  give it back and **reordering never moves it**. The last book that is not archived can be
-  neither archived nor deleted (409), so there always is one. A book with entries or payments cannot be deleted (409,
+  `isDefault`), archiving or deleting the default hands it to the first book that is still open and has no people outside the household,
+  restoring a book does not give it back and **reordering never moves it**. The last book that is not archived can be
+  neither archived nor deleted (409), so there always is one; so can the last open book without people of its own while group books are open
+  (409 `details.lastOrdinaryBook`): a group book is never the default (see `costs-people-currency.md`). A book with entries or payments cannot be deleted (409,
   `details.entryCount`/`settlementCount`): archive it, which closes it to new entries (400 on `bookId` when creating
   or moving into it; an entry may stay and be edited) while it still counts in the balances. **Tax class**:
   `deductible` other than `unknown` is a 400 on `deductible` in a book that is not tax relevant (the entry's own value
@@ -128,8 +132,9 @@ Importing entries from a spreadsheet (`POST /costs/import`, `costs/import/`) has
   the entries that move or would (null when none does), so a client can say "23 Einträge aus 2024–2026, 5 verlieren ihre
   Steuerklasse" before a move of a whole device is confirmed. Entries a fuel log entry booked may move too (their lock
   covers amount, currency, date and device only).
-- **Currency**: entries may be in any currency, but every total, the settlement and the dashboard
-  count the household currency only; `otherCurrencyCount` says how many entries were left out (the CSV
+- **Currency**: entries may be in any currency. Every total, the settlement, the balances and the dashboard count the household
+  currency: an entry or payment in another one counts by the conversion frozen with it (`exchangeRate`, `convertedAmountMinor`, see
+  "Several payers, other currencies and people outside the household"), else it is left out and `otherCurrencyCount` counts it (the CSV
   has them all).
 - **Summary** (`GET /costs/summary?year=&assetId=&bookId=`): `expenseTotalMinor` and the per category / month (always 12) /
   asset (top 10) / tax class breakdowns count entries with `countsAsExpense`; `equityTotalMinor` is the rest. With an
@@ -158,15 +163,18 @@ suggestedPaymentCount}`, the caller's own place across all books with recorded p
   `/settlements`, `GET /costs/balances`): a settlement is a payment between two members ("Ben paid Anna 50"):
   `fromUserId` differs from `toUserId` (both members, else 400 on the field), `amountMinor` is positive (also a CHECK),
   `currency` defaults to the household's, then `date`, `note`, and `bookId` (null = across all books; the book may be
-  archived, paying back a closed trip is the normal order). It is **not a cost**: no expense total counts it, it only
+  archived, paying back a closed trip is the normal order). A side may also be a person outside the household of a group book
+  (`fromParticipantId`, `toParticipantId`, with the group book in `bookId`), and a payment in another currency may carry a frozen
+  conversion (`exchangeRate` / `convertedAmountMinor`): see `costs-people-currency.md`. It is **not a cost**: no expense total counts it, it only
   moves the balances. Users cannot be deleted, so its user foreign keys are `RESTRICT`. `POST /settlements` takes an
   optional `idempotencyKey` (8 to 128 characters, migration `0027`, unique per person who records whatever credential
   they use): a retry returns the first payment with 200 instead of 201, the same key for different people, amount, currency
   or book is a 409 (date and note do not count), and the key is free again once the payment is deleted
   (`recordSettlement`). `GET /costs/balances` is all
   time: per member `paidMinor - shareMinor + sentMinor - receivedMinor` (`sentMinor` = payments handed over, a positive
-  balance = the others owe this person, zero-sum per currency), household currency only (`otherCurrencyCount` = entries
-  and payments left out, `unassignedPayerCount` as in the summary) and `suggestedPayments` from the same greedy `settle`
+  balance = the others owe this person, zero-sum per currency), household currency only (an entry or payment in another currency
+  counts by its frozen conversion; `otherCurrencyCount` = those without one, `unassignedPayerCount` as in the summary; a group book's
+  entries and payments are not part of the household's balances but have their own, see `costs-people-currency.md`) and `suggestedPayments` from the same greedy `settle`
   as the year summary. With `bookId`: that book's entries and its own payments (payments across all books cannot be
   attributed and stay out; `crossBookSettlements: {count, totalMinor}` says how many of them there are, household
   currency, null for the view of all books); with `all=true` or no parameter: every book, archived ones and payments
@@ -174,16 +182,19 @@ suggestedPaymentCount}`, the caller's own place across all books with recorded p
   (`bookEntry`, `bookSettlement`, `personBalances`) is the one place paid/share are added up, for the summary and the
   balances alike.
 - **CSV** (`GET /costs/export.csv?year=&bookId=&tagId=`, binary `text/csv`): UTF-8 with BOM, `;` separated, CRLF,
-  fixed English column names (`costs/csv.ts` `CSV_COLUMNS`; columns are only ever added at the end, `tags` is the
-  last, after `book`; the file of one book is named `hauswart-costs-<year>-<book slug>.csv`), amounts as plain decimals with a point, no
+  fixed English column names (`costs/csv.ts` `CSV_COLUMNS`; columns are only ever added at the end: `tags` follows `book`, then
+  `exchange_rate`, `amount_household` and `payers`; the file of one book is named `hauswart-costs-<year>-<book slug>.csv`), amounts as plain decimals with a point, no
   thousands separator and the currency's own precision (`-12.50`, `1500` for JPY) so they parse the same
   everywhere; text cells that start with `= + - @` tab or CR get an apostrophe (formula injection).
 - **Recent categories** (`GET /costs/recent-categories?bookId=`, scope `read`; `costs/recent-categories.ts`): how often each category was used by the newest
   100 entries of each book (`RECENT_CATEGORY_ENTRIES`, newest = the list's order, every entry, archived books too) as rows `{bookId, category, count}` per
   book in the order of the books, most used first; with `bookId` that book alone (404 when it does not exist). It is what the quick entry ranks its category
   chips by (`rankCategories` adds the counts) instead of reading a hundred whole entries.
-- **Defects and service log entries** carry `costs: {totalMinor, count}` (correlated subqueries in the
-  list select, household currency, refunds netted); their legacy `costEntryId` column is unused.
+- **Defects and service log entries** carry `costs: {totalMinor, count}` (household currency, refunds netted; `totalMinor` counts an entry in another
+  currency by its frozen conversion and leaves one without it out, `count` is every entry linked to it; their legacy `costEntryId` column is unused).
+  The sum is a correlated subquery in the list select (`costsOfSql`) plus, for the entries of group books, what the household's members bear of them
+  (`groupBookCostsOf`, one extra read per page, see `costs-people-currency.md`), so a defect whose only cost is in a group book shows that part, never a
+  count without a sum.
 - **The inbox** (`finance_suggestions`): what a finance provider offers one person - `cost`, `asset`, `bill_task` or
   `link` (see "Matching with entries made by hand") - with the status `pending|accepted|dismissed` and a payload shaped like the API's. It is
   **private to its owner**: the list, accept and dismiss only ever select `user_id = caller`, another

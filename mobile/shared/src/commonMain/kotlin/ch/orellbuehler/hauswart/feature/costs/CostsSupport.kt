@@ -57,6 +57,16 @@ internal fun HauswartApp.rememberBook(bookId: String) {
 /** Books that take new entries. */
 fun openBooks(books: List<CostBook>): List<CostBook> = books.filter { it.archivedAt == null }
 
+/**
+ * Books a form can book into that names members only (recurring costs, the finance inbox, the fuel log, receipts): a group
+ * book needs people outside the household and per-person parts these forms cannot give.
+ */
+fun openOrdinaryBooks(books: List<CostBook>): List<CostBook> = openBooks(books).filter { !isGroupBook(it) }
+
+/** The default book where it is an ordinary one, else the first ordinary book that takes entries. */
+fun defaultOrdinaryBook(books: List<CostBook>): CostBook? =
+    books.firstOrNull { it.isDefault && it.archivedAt == null && !isGroupBook(it) } ?: openOrdinaryBooks(books).firstOrNull()
+
 /** The book an entry without a choice goes to. */
 fun defaultBook(books: List<CostBook>): CostBook? = books.firstOrNull { it.isDefault } ?: openBooks(books).firstOrNull()
 
@@ -97,12 +107,33 @@ fun chooseQuickBook(
     return defaultBook(books)?.id ?: ""
 }
 
-/** One person of the household as the forms need them. */
+/**
+ * One person of a book as the forms need them: a household member, or a person outside the household of a group book
+ * ([outside]). [archived] people take no new entry; they are listed only where an entry has them already.
+ */
 data class PersonOption(
     val id: String,
     val name: String,
     val ownershipBps: Long,
-)
+    val outside: Boolean = false,
+    val archived: Boolean = false,
+) {
+    /** The name as it is shown next to a field: outside people and archived people are marked. */
+    val label: String get() = personLabel(name, outside, archived)
+}
+
+/** "Carla (extern)" for a person outside the household, "Carla (archiviert)" for one who takes no new entries. */
+fun personLabel(
+    name: String,
+    outside: Boolean,
+    archived: Boolean,
+): String =
+    when {
+        outside && archived -> tr("m_person_outside_archived", "name" to name)
+        outside -> tr("m_person_outside", "name" to name)
+        archived -> tr("cost_book_archived_option", "name" to name)
+        else -> name
+    }
 
 /** A book as the forms and the switcher show it. */
 data class BookOption(
@@ -112,6 +143,8 @@ data class BookOption(
     val archived: Boolean,
     val taxRelevant: Boolean,
     val defaultSplitMode: String,
+    /** A group book: shared by the people it lists, some of them outside the household. */
+    val group: Boolean = false,
 )
 
 fun bookOptionOf(book: CostBook): BookOption =
@@ -122,6 +155,7 @@ fun bookOptionOf(book: CostBook): BookOption =
         archived = book.archivedAt != null,
         taxRelevant = book.taxRelevant,
         defaultSplitMode = book.defaultSplitMode,
+        group = isGroupBook(book),
     )
 
 /** A tag as the forms show it. */

@@ -56,4 +56,34 @@ describe("cost flags", () => {
     expect(hasCostFlags({ ...plain, source: "finance_bill" })).toBe(true);
     expect(html({ source: "finance_bill" })).not.toContain("Zu prüfen");
   });
+
+  describe("an entry in another currency without a rate", () => {
+    const usd = {
+      ...plain,
+      currency: "USD",
+      convertedAmountMinor: null,
+      convertedCurrency: null,
+    };
+    const withHousehold = (cost: object, household = "CHF") =>
+      render(CostFlags as never, {
+        props: { cost, household } as never,
+      }).body;
+
+    it("is marked as not counting in the balances", () => {
+      expect(hasCostFlags(usd, "CHF")).toBe(true);
+      expect(withHousehold(usd)).toContain("zählt nicht mit");
+    });
+
+    it("is not marked when the page does not know the household currency, or the entry has a rate or none is needed", () => {
+      expect(hasCostFlags(usd)).toBe(false);
+      expect(hasCostFlags({ ...plain, currency: "CHF" }, "CHF")).toBe(false);
+      const rated = {
+        ...usd,
+        convertedAmountMinor: 1_700,
+        convertedCurrency: "CHF",
+      };
+      expect(hasCostFlags(rated, "CHF")).toBe(false);
+      expect(withHousehold(rated)).not.toContain("zählt nicht");
+    });
+  });
 });

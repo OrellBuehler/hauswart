@@ -22,6 +22,7 @@ import { isApiError } from "#lib/api/errors.ts";
 import type { CostBook } from "#lib/api/schemas/cost-books.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
+import { isGroupBook } from "./people";
 
 /** What the address says for "every book" (`?book=all`); a book is its id. */
 export const ALL_BOOKS = "all";
@@ -122,24 +123,73 @@ export function defaultBook(books: readonly CostBook[]): CostBook | undefined {
 }
 
 /**
- * The book a fuel fill goes to when nobody picks one: the vehicle's own book while that takes entries, else the default
- * book (what the server does without a `bookId`).
+ * The books that take entries and have no people of their own: where a booking that names household members only (a
+ * recurring cost, a fuel fill, the quick entry, a finance suggestion, a spreadsheet import) can go. A group book has its
+ * own people, so those places leave it out instead of sending something the server refuses.
+ */
+export function memberBooks<T extends Pick<CostBook, "archivedAt" | "group">>(
+  books: readonly T[],
+): T[] {
+  return openBooks(books).filter((book) => !isGroupBook(book));
+}
+
+/**
+ * Like `bookChoices`, but without group books (see `memberBooks`), except the one the record is in already: it stays in
+ * the list so the select can show it, and so the page can say that it cannot be chosen again.
+ */
+export function memberBookChoices<
+  T extends Pick<CostBook, "id" | "archivedAt" | "group">,
+>(books: readonly T[], currentId?: string | null): T[] {
+  return bookChoices(books, currentId).filter(
+    (book) => !isGroupBook(book) || book.id === currentId,
+  );
+}
+
+/**
+ * The book a booking for household members only goes to when nobody picks: the default book while it is an ordinary one,
+ * else the first open ordinary book (the server never makes a group book the default, but a flag from before that rule
+ * may be left on one).
+ */
+export function memberDefaultBook(
+  books: readonly CostBook[],
+): CostBook | undefined {
+  const fallback = defaultBook(books);
+  return fallback && !isGroupBook(fallback) ? fallback : memberBooks(books)[0];
+}
+
+/**
+ * The book a fuel fill goes to when nobody picks one: the vehicle's own book while that takes entries and is an ordinary
+ * one, else the default book (what the server does without a `bookId`; a group book as the default is skipped).
  */
 export function fuelBook(
   books: readonly CostBook[],
   vehicleBookId: string | null | undefined,
 ): CostBook | undefined {
   return (
-    openBooks(books).find((book) => book.id === vehicleBookId) ??
-    defaultBook(books)
+    memberBooks(books).find((book) => book.id === vehicleBookId) ??
+    memberDefaultBook(books)
   );
 }
 
 /**
  * The book to start from when a finance suggestion is accepted: the book the person's settings offered with it while
- * that takes entries, else the default book (what the server does when the request names none).
+ * that takes entries and is an ordinary one, else the default book (what the server does when the request names none).
  */
 export function acceptBook(
+  books: readonly CostBook[],
+  offeredBookId: string | null | undefined,
+): CostBook | undefined {
+  return (
+    memberBooks(books).find((book) => book.id === offeredBookId) ??
+    memberDefaultBook(books)
+  );
+}
+
+/**
+ * The book the server books an accepted suggestion into when the request names none: the book offered with it while that
+ * is open (a group book too), else the default book. The page names its own choice whenever it differs from this.
+ */
+export function acceptedWithoutBook(
   books: readonly CostBook[],
   offeredBookId: string | null | undefined,
 ): CostBook | undefined {
@@ -199,7 +249,16 @@ export function bookConflictMessage(
 ): string | undefined {
   if (!isApiError(err) || err.code !== "conflict") return undefined;
   const details = err.details as
-    { entryCount?: unknown; settlementCount?: unknown } | null | undefined;
+    | {
+        entryCount?: unknown;
+        settlementCount?: unknown;
+        lastOrdinaryBook?: unknown;
+      }
+    | null
+    | undefined;
+  if (details?.lastOrdinaryBook === true) {
+    return m.costbook_error_last_ordinary();
+  }
   const entries = details?.entryCount;
   const payments = details?.settlementCount;
   if (typeof entries === "number" && typeof payments === "number") {
@@ -213,16 +272,19 @@ export function bookConflictMessage(
 }
 
 /**
- * Why a book could not be made the default, in words: it was archived in the meantime (400 on `isDefault`), or the
- * default was asked to stop being it (409). `undefined` for any other error.
+ * Why a book could not be made the default, in words: it was archived in the meantime or has people of its own (a group
+ * book is never the default; both a 400 on `isDefault`), or the default was asked to stop being it (409). `undefined`
+ * for any other error.
  */
 export function bookDefaultMessage(
   err: unknown,
-  book: Pick<CostBook, "name">,
+  book: Pick<CostBook, "name" | "group">,
 ): string | undefined {
   if (!isApiError(err)) return undefined;
   if (err.code === "invalid_request" && "isDefault" in apiFieldErrors(err)) {
-    return m.costbook_error_default_archived({ name: book.name });
+    return isGroupBook(book)
+      ? m.costbook_error_default_group({ name: book.name })
+      : m.costbook_error_default_archived({ name: book.name });
   }
   if (err.code === "conflict") return m.costbook_error_default_conflict();
   return undefined;

@@ -4,6 +4,7 @@ import { endpoints } from "../../../src/lib/api/registry";
 import type { AssetNote } from "../../../src/lib/api/schemas/asset-notes";
 import { moreHint, plural } from "../format";
 import { defineTool } from "../tool";
+import { int } from "../input";
 
 const noteRow = (n: AssetNote) => ({
   id: n.id,
@@ -52,7 +53,7 @@ export const listAssetNotes = defineTool({
   input: {
     asset: z.string().describe("Asset id, name or (vehicles) plate"),
     status: z.enum(ASSET_NOTE_STATUS_FILTERS).default("open"),
-    limit: z.number().int().default(50),
+    limit: int.default(50),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {

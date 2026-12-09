@@ -31,7 +31,8 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { loadRememberedBook } from "#lib/costs/book-memory.ts";
-  import { openBooks } from "#lib/costs/books.ts";
+  import { memberBookChoices, memberBooks } from "#lib/costs/books.ts";
+  import { isGroupBook } from "#lib/costs/people.ts";
   import {
     parseDraftAmount,
     splitAfterBook,
@@ -54,6 +55,7 @@
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
   import { cn } from "#lib/utils.ts";
   import BookPicker from "./book-picker.svelte";
+  import GroupBooksNote from "./group-books-note.svelte";
   import RecurrencePreview from "./recurrence-preview.svelte";
   import SplitEditor from "./split-editor.svelte";
   import TagPicker from "./tag-picker.svelte";
@@ -99,7 +101,7 @@
               ? currentUserId
               : "",
             userIds,
-            books,
+            books: memberBooks(books),
             ...defaults,
           }),
     ),
@@ -110,10 +112,12 @@
   let pending = $state(false);
   let formEl = $state<HTMLFormElement | null>(null);
 
+  /** A recurring cost books for the household's members: a group book has people of its own and is not offered. */
   const selectableBooks = $derived(
-    books.filter(
-      (book) => book.archivedAt === null || book.id === recurrence?.bookId,
-    ),
+    memberBookChoices(books, recurrence?.bookId),
+  );
+  const inGroupBook = $derived(
+    isGroupBook(books.find((book) => book.id === draft.bookId)),
   );
   const taxApplies = $derived(taxClassApplies(draft, books));
   const amount = $derived(
@@ -193,7 +197,7 @@
     // The page the form opened from could not name a book; the one looked at last on the costs page is the next guess.
     if (recurrence || defaults.bookId) return;
     const remembered = loadRememberedBook(currentUserId);
-    const book = openBooks(books).find((b) => b.id === remembered);
+    const book = memberBooks(books).find((b) => b.id === remembered);
     if (book && book.id !== draft.bookId) pickBook(book.id);
   });
 
@@ -294,10 +298,16 @@
           id="rec-book"
           books={selectableBooks}
           bind:value={draft.bookId}
-          error={errors.bookId}
+          error={errors.bookId ??
+            (inGroupBook ? m.recurrence_book_became_group() : undefined)}
           onchange={pickBook}
         />
+      {:else if inGroupBook}
+        <p class="text-destructive text-xs text-pretty" role="alert">
+          {m.recurrence_book_became_group()}
+        </p>
       {/if}
+      <GroupBooksNote {books} class="-mt-3" />
 
       <Field id="rec-title" label={m.cost_title()} error={errors.title}>
         {#snippet children({ describedby, invalid })}
@@ -379,7 +389,7 @@
           class="text-muted-foreground -mt-2 text-xs text-pretty"
           aria-live="polite"
         >
-          {m.cost_currency_other_hint({ currency })}
+          {m.recurrence_currency_other_hint({ currency })}
         </p>
       {/if}
 

@@ -47,6 +47,13 @@
   import * as Tabs from "#lib/components/ui/tabs/index.js";
   import { rememberBook } from "#lib/costs/book-memory.ts";
   import { bookParam, openBooks } from "#lib/costs/books.ts";
+  import { isGroupBook, peopleOf, personLabel } from "#lib/costs/people.ts";
+  import {
+    conversionOf,
+    payerLine,
+    payerSummary,
+  } from "#lib/costs/entry-display.ts";
+  import { expensesShown as expensesOf } from "#lib/costs/spend.ts";
   import {
     MAX_YEAR,
     MIN_YEAR,
@@ -93,6 +100,8 @@
     endpointUrl(endpoints.costsExport, { query: costsExportQuery(filters) }),
   );
   const book = $derived(data.books.find((b) => b.id === filters.bookId));
+  /** A group book has people of its own: entries for it are made in the cost form, and it takes no import. */
+  const group = $derived(isGroupBook(book));
   const tag = $derived(data.tags.find((t) => t.id === filters.tagId));
   const csvHint = $derived(
     tag
@@ -123,19 +132,21 @@
       `costs/quick${filters.bookId ? `?book=${encodeURIComponent(filters.bookId)}` : ""}`,
     ),
   );
+  /** Where the round button and the empty state lead: the quick entry knows household members only, the form every person. */
+  const addHref = $derived(group ? newHref : quickHref);
   const balancesHref = $derived(
     resolve(
       `costs/balances?book=${encodeURIComponent(bookParam(filters.bookId))}`,
     ),
   );
+  /** The list of every book mixes group books in: their entries count by what the household's members bear. */
+  const groupBookIds = $derived(
+    new Set(data.books.filter((b) => isGroupBook(b)).map((b) => b.id)),
+  );
   const expensesShown = $derived(
-    data.costs.reduce(
-      (sum, c) =>
-        c.countsAsExpense && c.currency === data.currency
-          ? sum + c.amountMinor
-          : sum,
-      0,
-    ),
+    expensesOf(data.costs, data.currency, (entry) =>
+      groupBookIds.has(entry.bookId),
+    ).totalMinor,
   );
   /** The summary covers one device when the device filter is set. */
   const summaryAsset = $derived(
@@ -327,7 +338,10 @@
   ]);
   const payerOptions = $derived([
     all,
-    ...data.people.map((p) => ({ value: p.id, label: p.displayName })),
+    ...peopleOf(book, data.people).map((p) => ({
+      value: p.id,
+      label: personLabel(p),
+    })),
   ]);
   const assetOptions = $derived([
     all,
@@ -422,19 +436,21 @@
         {m.costs_csv({ year: filters.year })}
       </Button>
       {#if canWrite}
-        <Button href={importHref} variant="outline" size="lg">
-          <UploadIcon />
-          {m.costs_import_open()}
-        </Button>
-        <Button
-          href={quickHref}
-          variant="outline"
-          size="lg"
-          class="max-md:hidden"
-        >
-          <ZapIcon />
-          {m.costs_quick()}
-        </Button>
+        {#if !group}
+          <Button href={importHref} variant="outline" size="lg">
+            <UploadIcon />
+            {m.costs_import_open()}
+          </Button>
+          <Button
+            href={quickHref}
+            variant="outline"
+            size="lg"
+            class="max-md:hidden"
+          >
+            <ZapIcon />
+            {m.costs_quick()}
+          </Button>
+        {/if}
         <Button href={newHref} size="lg" class="max-md:hidden">
           <PlusIcon />
           {m.cost_new()}
@@ -656,6 +672,16 @@
           </p>
         {/if}
       </div>
+      {#if group}
+        <p class="text-muted-foreground -mt-2 text-xs text-pretty">
+          {m.costs_group_expenses_note()}
+          {m.costs_group_new_only()}
+        </p>
+      {:else if !book && data.costs.some( (cost) => groupBookIds.has(cost.bookId) )}
+        <p class="text-muted-foreground -mt-2 text-xs text-pretty">
+          {m.costs_group_expenses_note()}
+        </p>
+      {/if}
 
       {#if canMove && (data.costs.length > 0 || assetName)}
         <div class="flex flex-wrap items-center gap-2">
@@ -730,11 +756,13 @@
           >
             {#snippet actions()}
               {#if canWrite}
-                <Button href={quickHref}>
-                  <ZapIcon />
-                  {m.costs_quick()}
-                </Button>
-                <Button href={newHref} variant="outline">
+                {#if !group}
+                  <Button href={quickHref}>
+                    <ZapIcon />
+                    {m.costs_quick()}
+                  </Button>
+                {/if}
+                <Button href={newHref} variant={group ? "default" : "outline"}>
                   <PlusIcon />
                   {m.cost_new()}
                 </Button>
@@ -749,6 +777,7 @@
               <CostRow
                 {cost}
                 showBook={!filters.bookId}
+                household={data.currency}
                 {selecting}
                 selected={selected.has(cost.id)}
                 ontoggle={() => toggle(cost.id)}
@@ -828,7 +857,11 @@
                           .join(" · ")}
                       </span>
                     {/if}
-                    <CostFlags {cost} class="mt-1.5" />
+                    <CostFlags
+                      {cost}
+                      household={data.currency}
+                      class="mt-1.5"
+                    />
                     <TagChips tags={cost.tags} limit={4} class="mt-1.5" />
                   </Table.Cell>
                   <Table.Cell class="whitespace-normal">
@@ -837,16 +870,30 @@
                   <Table.Cell
                     class={cn(
                       "whitespace-normal",
-                      !cost.paidByName && "text-muted-foreground",
+                      payerLine(cost) === null &&
+                        payerSummary(cost) === null &&
+                        !cost.paidByName &&
+                        "text-muted-foreground",
                     )}
                   >
-                    {cost.paidByName ?? m.cost_payer_open()}
+                    {payerLine(cost) ??
+                      payerSummary(cost) ??
+                      cost.paidByName ??
+                      m.cost_payer_open()}
                   </Table.Cell>
                   <Table.Cell class="text-end font-medium">
                     <CostAmount
                       amountMinor={cost.amountMinor}
                       currency={cost.currency}
                     />
+                    {@const converted = conversionOf(cost, data.currency)}
+                    {#if converted}
+                      <span
+                        class="text-muted-foreground block text-xs font-normal whitespace-nowrap tabular-nums"
+                      >
+                        {formatMoney(converted.amountMinor, converted.currency)}
+                      </span>
+                    {/if}
                   </Table.Cell>
                   <Table.Cell class="w-12 text-end">
                     <CommentCount count={cost.commentCount} />
@@ -887,7 +934,7 @@
 
 {#if canWrite}
   {#if !selecting}
-    <Fab href={quickHref} label={m.quick_fab()} />
+    <Fab href={addHref} label={group ? m.cost_new() : m.quick_fab()} />
   {/if}
   <MoveCostsDialog
     bind:open={moveOpen}
@@ -900,6 +947,7 @@
   <BookFormDialog
     bind:open={bookFormOpen}
     book={undefined}
+    people={data.people}
     onsaved={bookCreated}
   />
 {/if}

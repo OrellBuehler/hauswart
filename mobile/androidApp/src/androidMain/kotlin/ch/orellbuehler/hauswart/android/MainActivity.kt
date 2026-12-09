@@ -30,9 +30,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        val reminders = (application as HauswartApplication).reminders
-        reminders.foreground = true
-        reminders.sync()
+        val application = application as HauswartApplication
+        application.reminders.foreground = true
+        application.reminders.sync()
+        application.app.outbox.sendNow()
     }
 
     override fun onStop() {

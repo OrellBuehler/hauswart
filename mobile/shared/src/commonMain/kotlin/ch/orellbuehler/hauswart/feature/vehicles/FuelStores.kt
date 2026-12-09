@@ -22,10 +22,10 @@ import ch.orellbuehler.hauswart.feature.costs.ShareBps
 import ch.orellbuehler.hauswart.feature.costs.cleanAmount
 import ch.orellbuehler.hauswart.feature.costs.cleanCurrency
 import ch.orellbuehler.hauswart.feature.costs.costSplitLabel
-import ch.orellbuehler.hauswart.feature.costs.defaultBook
+import ch.orellbuehler.hauswart.feature.costs.defaultOrdinaryBook
 import ch.orellbuehler.hauswart.feature.costs.equalShareInputs
 import ch.orellbuehler.hauswart.feature.costs.isCurrencyCode
-import ch.orellbuehler.hauswart.feature.costs.openBooks
+import ch.orellbuehler.hauswart.feature.costs.openOrdinaryBooks
 import ch.orellbuehler.hauswart.feature.costs.parseSharePercent
 import ch.orellbuehler.hauswart.feature.costs.shareToInput
 import ch.orellbuehler.hauswart.feature.tasks.parseOdometer
@@ -143,7 +143,7 @@ data class FuelFormView(
 private fun fuelBookOf(
     books: List<CostBook>,
     vehicleBookId: String?,
-): CostBook? = openBooks(books).firstOrNull { it.id == vehicleBookId } ?: defaultBook(books)
+): CostBook? = openOrdinaryBooks(books).firstOrNull { it.id == vehicleBookId } ?: defaultOrdinaryBook(books)
 
 /** The fuel log of a vehicle: consumption and price panels, the entries, and add, edit and delete. */
 class FuelLogStore(
@@ -253,7 +253,7 @@ class FuelLogStore(
                         } else {
                             tr("vehicle_odometer_none_hint")
                         },
-                    books = openBooks(books).map { b -> VehicleChoice(b.id, b.name) },
+                    books = openOrdinaryBooks(books).map { b -> VehicleChoice(b.id, b.name) },
                     people = household.members.map { m -> VehicleChoice(m.id, m.name) },
                 )
             }

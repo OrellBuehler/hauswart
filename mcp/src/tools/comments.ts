@@ -4,6 +4,7 @@ import { endpoints } from "../../../src/lib/api/registry";
 import type { Comment } from "../../../src/lib/api/schemas/comments";
 import { moreHint, plural } from "../format";
 import { defineTool } from "../tool";
+import { int } from "../input";
 
 const target = {
   entityType: z
@@ -33,7 +34,7 @@ export const listComments = defineTool({
   mode: "read",
   input: {
     ...target,
-    limit: z.number().int().default(50),
+    limit: int.default(50),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {

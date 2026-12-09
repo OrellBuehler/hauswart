@@ -18,7 +18,7 @@ import {
   plural,
   taskRow,
 } from "../format";
-import { oneOf } from "../input";
+import { int, oneOf } from "../input";
 import { defineTool } from "../tool";
 import { attachmentRows } from "./attachments";
 import { resolvePart } from "./resolve";
@@ -26,7 +26,7 @@ import { parseTrigger, triggerHelp, triggerInput } from "./trigger-docs";
 
 const id = z.string();
 import { date } from "../input";
-const limit = z.number().int().default(30);
+const limit = int.default(30);
 const cursor = z.string().optional();
 
 const taskId = id.describe("Task id, from list_tasks or list_upcoming");
@@ -446,7 +446,7 @@ export const listCompletions = defineTool({
     task: id.optional(),
     person: z.string().optional(),
     includeRevoked: z.boolean().optional(),
-    limit: z.number().int().optional(),
+    limit: int.optional(),
     cursor: z.string().optional(),
   },
   async handler({ task, person, includeRevoked, ...page }, ctx) {
@@ -482,9 +482,9 @@ export const savePreparation = defineTool({
     task: taskId,
     id: z.string().optional(),
     title: z.string().optional(),
-    leadDays: z.number().int().nullable().optional(),
+    leadDays: int.nullable().optional(),
     part: z.string().nullable().optional(),
-    qty: z.number().int().optional(),
+    qty: int.optional(),
     done: z.literal(true).optional(),
   },
   async handler({ task, id: prepId, part, done, ...rest }, ctx) {
