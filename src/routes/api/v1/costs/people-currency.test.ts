@@ -497,6 +497,38 @@ describe("costs API: several payers, other currencies and people outside the hou
       expect(all.items.map((s) => s.fromParticipantId)).toEqual([carla]);
     });
 
+    it("lists the payments of a person outside the household when asked for them by id, without includeOutside", async () => {
+      const { anna, call, group, carla, cost } = await weekend();
+      await cost({ amountMinor: 10000, paidByUserId: anna.id });
+      const pay = async (fromParticipantId: string, amountMinor: number) =>
+        (
+          await call("POST", "/api/v1/settlements", {
+            json: {
+              bookId: group.id,
+              fromParticipantId,
+              toUserId: anna.id,
+              amountMinor,
+            },
+          })
+        ).body as { id: string };
+      const first = await pay(carla, 1000);
+      const idsOf = async (query: string) =>
+        (
+          (await call("GET", `/api/v1/settlements${query}`)).body as {
+            items: { id: string }[];
+          }
+        ).items.map((s) => s.id);
+      expect(await idsOf(`?userId=${carla}`)).toEqual([first.id]);
+      // Anna's own payments with the outside person are still opt-in, as is the plain list.
+      expect(await idsOf(`?userId=${anna.id}`)).toEqual([]);
+      expect(await idsOf("")).toEqual([]);
+      // Somebody who asks for the outside person's payments and for no outside payments gets what they asked for.
+      expect(await idsOf(`?userId=${carla}&includeOutside=false`)).toEqual([]);
+      expect(await idsOf(`?userId=${carla}&includeOutside=true`)).toEqual([
+        first.id,
+      ]);
+    });
+
     it("counts only the household members' parts in the year's costs", async () => {
       const { anna, call, cost } = await weekend();
       await cost({ amountMinor: 10000, paidByUserId: anna.id });

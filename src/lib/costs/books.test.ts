@@ -3,6 +3,7 @@ import { ApiError } from "#lib/api/errors.ts";
 import type { CostBook } from "#lib/api/schemas/cost-books.ts";
 import {
   acceptBook,
+  acceptedWithoutBook,
   bookChoices,
   bookConflictMessage,
   bookDefaultMessage,
@@ -13,6 +14,9 @@ import {
   chooseBook,
   defaultBook,
   fuelBook,
+  memberBookChoices,
+  memberBooks,
+  memberDefaultBook,
   openBooks,
   parseBookParam,
   switcherBooks,
@@ -238,6 +242,16 @@ describe("bookConflictMessage", () => {
     expect(bookConflictMessage(err, target)).toContain("letzte");
   });
 
+  it("explains that the last book without people of its own stays while group books are open", () => {
+    const err = new ApiError("conflict", "x", {
+      status: 409,
+      details: { lastOrdinaryBook: true },
+    });
+    const text = bookConflictMessage(err, target) ?? "";
+    expect(text).toContain("ohne eigene Personen");
+    expect(text).toContain("Gruppenbuch");
+  });
+
   it("leaves every other error to the caller", () => {
     expect(
       bookConflictMessage(
@@ -260,6 +274,17 @@ describe("bookDefaultMessage", () => {
     const text = bookDefaultMessage(err, target) ?? "";
     expect(text).toContain("Ferien");
     expect(text).toContain("archiviert");
+  });
+
+  it("says a group book cannot be the default, where it is one", () => {
+    const err = new ApiError("invalid_request", "x", {
+      status: 400,
+      details: { body: { fieldErrors: { isDefault: ["x"] } } },
+    });
+    const text = bookDefaultMessage(err, { ...target, group: true }) ?? "";
+    expect(text).toContain("Ferien");
+    expect(text).toContain("Gruppenbuch");
+    expect(text).not.toContain("archiviert");
   });
 
   it("explains that the default cannot be switched off", () => {
@@ -325,5 +350,73 @@ describe("acceptBook", () => {
     expect(acceptBook(books, null)?.id).toBe("b1");
     expect(acceptBook(books, "b3")?.id).toBe("b1");
     expect(acceptBook(books, "gone")?.id).toBe("b1");
+  });
+});
+
+describe("books for household members only", () => {
+  const group = (over: Partial<CostBook> = {}) =>
+    book({
+      id: "g1",
+      name: "Skiweekend",
+      group: true,
+      defaultSplitMode: "equal",
+      ...over,
+    });
+  const mixed = [
+    book({ id: "b1", isDefault: false }),
+    group(),
+    book({ id: "b2", name: "Haushalt", defaultSplitMode: "equal" }),
+    group({ id: "g2", name: "Alt", archivedAt: "2026-06-01T00:00:00.000Z" }),
+  ];
+
+  it("leave out group books and archived ones", () => {
+    expect(memberBooks(mixed).map((b) => b.id)).toEqual(["b1", "b2"]);
+  });
+
+  it("offer the book a record is in already, even a group book, so it can be shown", () => {
+    expect(memberBookChoices(mixed).map((b) => b.id)).toEqual(["b1", "b2"]);
+    expect(memberBookChoices(mixed, "g1").map((b) => b.id)).toEqual([
+      "b1",
+      "g1",
+      "b2",
+    ]);
+  });
+
+  it("start from the default book while that is an ordinary one", () => {
+    const books = [book({ id: "b1" }), book({ id: "b2", isDefault: true })];
+    expect(memberDefaultBook(books)?.id).toBe("b2");
+  });
+
+  it("start from the first ordinary book when the default is a group book", () => {
+    const books = [group({ isDefault: true }), book({ id: "b2" })];
+    expect(defaultBook(books)?.id).toBe("g1");
+    expect(memberDefaultBook(books)?.id).toBe("b2");
+    expect(memberDefaultBook([group({ isDefault: true })])).toBeUndefined();
+  });
+
+  it("send a fuel fill to the vehicle's book only while it is an ordinary one", () => {
+    const books = [group({ isDefault: true }), book({ id: "b2" })];
+    expect(fuelBook(books, "g1")?.id).toBe("b2");
+    expect(fuelBook(books, "b2")?.id).toBe("b2");
+    expect(fuelBook(books, null)?.id).toBe("b2");
+  });
+
+  it("start an accepted suggestion in the offered book only while it is an ordinary one", () => {
+    const books = [group({ isDefault: true }), book({ id: "b2" })];
+    expect(acceptBook(books, "g1")?.id).toBe("b2");
+    expect(acceptBook(books, "b2")?.id).toBe("b2");
+  });
+
+  it("know where the server books a suggestion when the request names no book, so the page names it when it chose another", () => {
+    const books = [group({ isDefault: true }), book({ id: "b2" })];
+    // The offered book while it is open, even a group book; else the flagged default, even a group book.
+    expect(acceptedWithoutBook(books, "g1")?.id).toBe("g1");
+    expect(acceptedWithoutBook(books, "b2")?.id).toBe("b2");
+    expect(acceptedWithoutBook(books, null)?.id).toBe("g1");
+    const archived = [
+      group({ archivedAt: "2026-06-01T00:00:00.000Z" }),
+      book({ id: "b2", isDefault: true }),
+    ];
+    expect(acceptedWithoutBook(archived, "g1")?.id).toBe("b2");
   });
 });

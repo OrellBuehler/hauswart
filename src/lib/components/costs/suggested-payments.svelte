@@ -22,7 +22,7 @@
 </script>
 
 <ul class={cn("flex flex-col gap-3", className)}>
-  {#each payments as payment (`${payment.fromUserId}:${payment.toUserId}`)}
+  {#each payments as payment (`${payment.fromId}:${payment.toId}`)}
     {@const from = personName(payment.fromName)}
     {@const to = personName(payment.toName)}
     <li

@@ -13,7 +13,7 @@ import { moreHint, plural } from "../format";
 import { defineTool } from "../tool";
 import { resolveContact, resolveTask } from "./resolve";
 
-import { clearable, date, paging, text } from "../input";
+import { clearable, date, int, paging, text } from "../input";
 
 const hintRow = (h: Hint) => ({
   id: h.id,
@@ -65,7 +65,7 @@ export const listHints = defineTool({
   input: {
     asset: z.string().optional(),
     kind: z.enum(HINT_KINDS).optional(),
-    limit: z.number().int().default(50),
+    limit: int.default(50),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {
@@ -130,7 +130,7 @@ export const listWarranties = defineTool({
   mode: "read",
   input: {
     status: z.enum(WARRANTY_STATUSES).optional(),
-    limit: z.number().int().default(50),
+    limit: int.default(50),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {
@@ -185,7 +185,7 @@ export const updateServiceLog = defineTool({
     descriptionMd: text,
     contact: clearable,
     performedBy: clearable,
-    costMinor: z.number().int().nullable().optional(),
+    costMinor: int.nullable().optional(),
     odometer: z.number().nullable().optional(),
     resolvedNoteIds: z.array(z.string()).optional(),
   },

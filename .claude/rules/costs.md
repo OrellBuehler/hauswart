@@ -95,7 +95,8 @@ says "members", "household currency only" or "the user who paid", that file says
   compares the split it names: `splitMode` the mode, `shares` a split entered in percent with the same basis points per person, `shareAmounts`
   one entered as amounts with the same amount per person, `participantIds` the same people bearing the entry; a difference is the 409
   `idempotency_key_reused`, a retry that names no split gets the first entry (200) as before. The CSV has no per-person column, so
-  it is unchanged; the MCP `create_cost` offers no custom split at all (its `list_costs` rows show the exact parts); the finance inbox's
+  it is unchanged; the MCP `create_cost` and `update_cost` take `shares` as exact amounts per person (or parts the tool divides by largest
+  remainder into amounts) and send `shareAmounts`, never percentages (see `mcp.md`), and their `list_costs` rows show every bearer's part; the finance inbox's
   accept and the fuel log take `shares` only.
 - **Cost books** (`cost_books`, migration `0026`; `costs/books.ts`; `/cost-books`, reads `read`, writes `costs:write`): the
   ledgers entries are booked into. `name` (60, unique without regard to case, umlauts included: `nameKey`), `slug`, `icon` (a key the client maps),
@@ -111,9 +112,10 @@ says "members", "household currency only" or "the user who paid", that file says
   log's cost entry of a vehicle that remembers no book). Exactly one book that is not archived has the flag (a partial
   unique index and the service keep it so): `PATCH /cost-books/{id}` with `isDefault: true` (also on create) moves it in one
   transaction, `isDefault: false` on the default is a 409, an archived book that stays archived cannot get it (400 on
-  `isDefault`), archiving or deleting the default hands it to the first book that is still open, restoring a book does not
-  give it back and **reordering never moves it**. The last book that is not archived can be
-  neither archived nor deleted (409), so there always is one. A book with entries or payments cannot be deleted (409,
+  `isDefault`), archiving or deleting the default hands it to the first book that is still open and has no people outside the household,
+  restoring a book does not give it back and **reordering never moves it**. The last book that is not archived can be
+  neither archived nor deleted (409), so there always is one; so can the last open book without people of its own while group books are open
+  (409 `details.lastOrdinaryBook`): a group book is never the default (see `costs-people-currency.md`). A book with entries or payments cannot be deleted (409,
   `details.entryCount`/`settlementCount`): archive it, which closes it to new entries (400 on `bookId` when creating
   or moving into it; an entry may stay and be edited) while it still counts in the balances. **Tax class**:
   `deductible` other than `unknown` is a 400 on `deductible` in a book that is not tax relevant (the entry's own value
@@ -188,8 +190,11 @@ suggestedPaymentCount}`, the caller's own place across all books with recorded p
   100 entries of each book (`RECENT_CATEGORY_ENTRIES`, newest = the list's order, every entry, archived books too) as rows `{bookId, category, count}` per
   book in the order of the books, most used first; with `bookId` that book alone (404 when it does not exist). It is what the quick entry ranks its category
   chips by (`rankCategories` adds the counts) instead of reading a hundred whole entries.
-- **Defects and service log entries** carry `costs: {totalMinor, count}` (correlated subqueries in the
-  list select, household currency, refunds netted); their legacy `costEntryId` column is unused.
+- **Defects and service log entries** carry `costs: {totalMinor, count}` (household currency, refunds netted; `totalMinor` counts an entry in another
+  currency by its frozen conversion and leaves one without it out, `count` is every entry linked to it; their legacy `costEntryId` column is unused).
+  The sum is a correlated subquery in the list select (`costsOfSql`) plus, for the entries of group books, what the household's members bear of them
+  (`groupBookCostsOf`, one extra read per page, see `costs-people-currency.md`), so a defect whose only cost is in a group book shows that part, never a
+  count without a sum.
 - **The inbox** (`finance_suggestions`): what a finance provider offers one person - `cost`, `asset`, `bill_task` or
   `link` (see "Matching with entries made by hand") - with the status `pending|accepted|dismissed` and a payload shaped like the API's. It is
   **private to its owner**: the list, accept and dismiss only ever select `user_id = caller`, another

@@ -616,6 +616,35 @@ describe("group books: people outside the household", () => {
       expect(getCost(ctx(), ordinary.id).bookId).toBe(haushalt());
     });
 
+    it("says in the details of the 400 that it is the people (`code`), and how many entries, so a client can word it", async () => {
+      const { anna, bookId } = await weekend();
+      const stranger = await createTestUser({ displayName: "Eva" });
+      const a = entry({ bookId: haushalt(), paidByUserId: anna.id });
+      const b = entry({ bookId: haushalt(), paidByUserId: anna.id });
+      expect(a.shares.map((s) => s.userId)).toContain(stranger.id);
+      const detailsOf = (fn: () => unknown) => {
+        try {
+          fn();
+        } catch (err) {
+          return (err as { details?: Record<string, unknown> }).details ?? {};
+        }
+        throw new Error("expected a refusal");
+      };
+      expect(detailsOf(() => patch(a.id, { bookId }))).toMatchObject({
+        code: "book_people",
+        entryCount: 1,
+      });
+      expect(
+        detailsOf(() => moveCostsToBook(ctx(), { bookId, ids: [a.id, b.id] })),
+      ).toMatchObject({ code: "book_people", entryCount: 2 });
+      // A book that does not exist is not that: no code.
+      expect(
+        detailsOf(() =>
+          moveCostsToBook(ctx(), { bookId: "does-not-exist", ids: [a.id] }),
+        ),
+      ).not.toHaveProperty("code");
+    });
+
     it("moves an entry whose people all belong to the group book, both ways, and keeps its frozen shares", async () => {
       const { anna, ben, bookId } = await weekend();
       const c = entry({

@@ -18,6 +18,7 @@
   import { forgetIntegrations } from "#lib/connections/connection.ts";
   import {
     KEPT_LIMITS,
+    isGroupChoice,
     keptBookOptions,
     isArchivedBook,
     keptConfigOf,
@@ -30,7 +31,7 @@
     type KeptCategory,
     type KeptSettings,
   } from "#lib/connections/kept.ts";
-  import { defaultBook } from "#lib/costs/books.ts";
+  import { memberDefaultBook } from "#lib/costs/books.ts";
   import { categoryLabels } from "#lib/costs/labels.ts";
   import { m } from "#lib/paraglide/messages.js";
   import KeptCategoryMap from "./kept-category-map.svelte";
@@ -65,7 +66,7 @@
   let categoriesError = $state<string | undefined>();
   let loadSeq = 0;
 
-  const householdBook = $derived(defaultBook(books));
+  const householdBook = $derived(memberDefaultBook(books));
   const defaultBookOptions = $derived(
     keptBookOptions(
       books,
@@ -79,9 +80,21 @@
   );
 
   const defaultBookHint = $derived(
-    isArchivedBook(books, settings.defaultBookId)
-      ? `${m.integration_kept_default_book_hint()} ${m.integration_kept_book_archived_default()}`
-      : m.integration_kept_default_book_hint(),
+    [
+      m.integration_kept_default_book_hint(),
+      isArchivedBook(books, settings.defaultBookId)
+        ? m.integration_kept_book_archived_default()
+        : "",
+      isGroupChoice(books, settings.defaultBookId)
+        ? m.integration_kept_book_group_default({
+            name: householdBook?.name ?? "",
+          })
+        : books.some((book) => book.group && !book.archivedAt)
+          ? m.costbook_group_not_offered()
+          : "",
+    ]
+      .filter((text) => text !== "")
+      .join(" "),
   );
 
   const billCostOptions = $derived([

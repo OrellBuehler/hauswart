@@ -19,6 +19,12 @@ export interface Me {
   role: "admin" | "member";
 }
 
+/** A person of a cost entry: a household member (`id` is the user id) or, in a group book, somebody outside the household (the participant id). */
+export interface Person {
+  id: string;
+  outside: boolean;
+}
+
 export interface ToolContext {
   api: ApiClient;
   me: Me;
@@ -38,6 +44,13 @@ export interface ToolContext {
   resolveUser(ref: string): Promise<string>;
   /** A cost book by id, slug or name, archived ones included. */
   resolveBook(ref: string): Promise<CostBook>;
+  /** The book an entry without a book goes into. */
+  defaultBook(): Promise<CostBook>;
+  /**
+   * A person of `book` by `me`, id, name or username: in a group book one of its people (members and people outside
+   * the household), else a household member.
+   */
+  resolvePerson(ref: string, book?: CostBook): Promise<Person>;
   /** A cost tag by id or name (without regard to case). */
   resolveTag(ref: string): Promise<CostTag>;
 }
@@ -76,6 +89,19 @@ export function createContext(options: ContextOptions): ToolContext {
       (v) => v.vehicle?.plate && plateKey(v.vehicle.plate) === plate,
     );
     return hits.length > 0 ? hits : loose;
+  }
+
+  async function allBooks(): Promise<CostBook[]> {
+    const books: CostBook[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await api.call(endpoints.costBooksList, {
+        query: { cursor, limit: 200, includeArchived: "true" },
+      });
+      books.push(...page.items);
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor);
+    return books;
   }
 
   const ctx: ToolContext = {
@@ -158,15 +184,7 @@ export function createContext(options: ContextOptions): ToolContext {
     },
 
     async resolveBook(ref) {
-      const books: CostBook[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await api.call(endpoints.costBooksList, {
-          query: { cursor, limit: 200, includeArchived: "true" },
-        });
-        books.push(...page.items);
-        cursor = page.nextCursor ?? undefined;
-      } while (cursor);
+      const books = await allBooks();
       const hits = books.filter(
         (b) => b.id === ref || same(b.slug, ref) || same(b.name, ref),
       );
@@ -184,6 +202,13 @@ export function createContext(options: ContextOptions): ToolContext {
       );
     },
 
+    async defaultBook() {
+      const book = (await allBooks()).find((b) => b.isDefault);
+      if (!book)
+        throw new ToolError("not_found", "There is no default cost book.");
+      return book;
+    },
+
     async resolveTag(ref) {
       const { items: tags } = await api.call(endpoints.costTagsList);
       const hits = tags.filter((t) => t.id === ref || same(t.name, ref));
@@ -198,6 +223,37 @@ export function createContext(options: ContextOptions): ToolContext {
       throw new ToolError(
         "not_found",
         `No cost tag "${ref}". Known cost tags: ${tags.map((t) => t.name).join(", ") || "none"}.`,
+      );
+    },
+
+    async resolvePerson(ref, book) {
+      const people = book?.group ? (book.participants ?? []) : [];
+      if (people.length === 0) {
+        return { id: await ctx.resolveUser(ref), outside: false };
+      }
+      const label = (p: (typeof people)[number]) =>
+        `${p.name ?? p.id}${p.outside ? " (outside)" : ""}${p.archived ? " (archived)" : ""}`;
+      const byId = people.filter((p) => p.id === ref);
+      const hits = same("me", ref)
+        ? people.filter((p) => p.userId === me.id)
+        : byId.length > 0
+          ? byId
+          : people.filter((p) => same(p.name, ref));
+      if (hits.length === 1) {
+        return { id: hits[0].id, outside: hits[0].outside };
+      }
+      if (hits.length > 1) {
+        throw ambiguous(
+          "Person",
+          ref,
+          hits.map(
+            (p) => `${p.name} (${p.outside ? "outside" : "member"}, ${p.id})`,
+          ),
+        );
+      }
+      throw new ToolError(
+        "not_found",
+        `No person "${ref}" in the cost book "${book?.name}". People: ${people.map(label).join(", ")}.`,
       );
     },
 

@@ -17,7 +17,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { bookIconFor, openBooks } from "#lib/costs/books.ts";
+  import { bookIconFor, memberBooks } from "#lib/costs/books.ts";
   import {
     buildReceiptTaskBody,
     isKeyConflict,
@@ -31,6 +31,7 @@
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
   import { cn } from "#lib/utils.ts";
   import ChoiceChips from "./choice-chips.svelte";
+  import GroupBooksNote from "./group-books-note.svelte";
   import ReceiptPicker from "./receipt-picker.svelte";
 
   let {
@@ -66,7 +67,7 @@
     });
   });
 
-  const open = $derived(openBooks(books));
+  const open = $derived(memberBooks(books));
   const bookOptions = $derived([
     { value: OPEN, label: m.quick_receipt_book_open() },
     ...open.map((b) => ({
@@ -225,6 +226,7 @@
       </p>
     </div>
   {/if}
+  <GroupBooksNote {books} form />
 
   <div class="flex min-w-0 flex-col gap-2">
     <Label for="queue-asset">

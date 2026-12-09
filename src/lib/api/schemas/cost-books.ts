@@ -132,7 +132,7 @@ export type CostBookParticipantInput = z.output<
 /**
  * `slug` is derived from the name when omitted, `defaultSplitMode` is `ownership` (`equal` for a group book) , `taxRelevant`
  * false and the book goes to the end of the list. `isDefault: true` makes it the default book (the previous one stops
- * being it). `participants` makes it a group book from the start (see `PUT /cost-books/{id}/participants`; a person can
+ * being it; not together with `participants`: a group book is never the default, 400 on `isDefault`). `participants` makes it a group book from the start (see `PUT /cost-books/{id}/participants`; a person can
  * only be named by `userId` or `name` here, there is nobody to point at yet); a group book has no `ownership` split
  * (400 on `defaultSplitMode`).
  */
@@ -152,7 +152,7 @@ export type CreateCostBookRequest = z.output<
 
 /**
  * `archived` archives or restores. `isDefault: true` makes the book the default (the previous default stops being it
- * in the same step; 400 on `isDefault` for an archived book that stays archived); `false` is a 409 for the default
+ * in the same step; 400 on `isDefault` for an archived book that stays archived and for a group book); `false` is a 409 for the default
  * book itself, since there is always exactly one: make another book the default instead.
  */
 export const updateCostBookRequestSchema = atLeastOne(

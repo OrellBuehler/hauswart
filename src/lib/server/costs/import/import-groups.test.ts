@@ -81,8 +81,9 @@ describe("importing into a book with people outside the household", () => {
     });
   });
 
-  it("refuses a group book as the default book without naming another one", async () => {
+  it("never books into a group book that still carries the legacy default flag", async () => {
     const { group, run } = await world();
+    // A book given people before the default was kept ordinary: the flag stays on it in the database.
     test.db.$client.run("update cost_books set is_default = 0");
     test.db.$client.run("update cost_books set is_default = 1 where id = ?", [
       group.id,
@@ -91,15 +92,13 @@ describe("importing into a book with people outside the household", () => {
       ["Datum", "Titel", "Betrag"],
       ["2026-01-02", "Skipass", "100"],
     ]);
-    expect(refusal(() => run(bytes))).toMatchObject({
-      code: "mapping_invalid",
-      details: { field: "defaults.bookId" },
-    });
-    // Any other open book as the default of the sheet books as usual.
-    const haushalt = listCostBooks(ctx(), {}, { limit: 50 }).items.find(
-      (b) => b.name === "Haushalt",
+    const result = run(bytes);
+    const standard = listCostBooks(ctx(), {}, { limit: 50 }).items.find(
+      (b) => b.isDefault,
     )!;
-    const other = run(bytes, { defaults: { bookId: haushalt.id } });
-    expect(other.counts.invalid).toBe(0);
+    expect(standard.group).toBe(false);
+    expect(result.defaults.bookId).toBe(standard.id);
+    expect(result.defaults.bookId).not.toBe(group.id);
+    expect(result.counts.invalid).toBe(0);
   });
 });

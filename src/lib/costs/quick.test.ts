@@ -235,6 +235,19 @@ describe("the book a quick entry starts in", () => {
     expect(choose({ requested: null, lastUsed: null, books })).toBe("b1");
   });
 
+  it("never starts in a group book: its people are not the household's, which the quick entry knows", () => {
+    const trip = book({ id: "g1", group: true, isDefault: false });
+    expect(choose({ requested: "g1", books: [...books, trip] })).toBe("b1");
+    expect(
+      choose({ lastUsed: "g1", remembered: "b2", books: [...books, trip] }),
+    ).toBe("b2");
+    // The default book became a group book: the first ordinary one takes over.
+    const group = book({ id: "g2", group: true, isDefault: true });
+    expect(choose({ books: [group, home, solo] })).toBe("b2");
+    expect(choose({ requested: "g2", books: [group, home] })).toBe("b2");
+    expect(choose({ books: [group] })).toBe("");
+  });
+
   it("falls back to the first open book without a default, and to nothing without books", () => {
     expect(choose({ books: [book({ id: "x", isDefault: false }), home] })).toBe(
       "x",

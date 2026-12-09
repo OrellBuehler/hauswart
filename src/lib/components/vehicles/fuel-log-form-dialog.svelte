@@ -16,6 +16,7 @@
   import FormDialog from "#lib/components/app/form-dialog.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import BookPicker from "#lib/components/costs/book-picker.svelte";
+  import GroupBooksNote from "#lib/components/costs/group-books-note.svelte";
   import SplitEditor from "#lib/components/costs/split-editor.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
@@ -24,7 +25,7 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { resolve } from "$app/paths";
-  import { bookChoices, fuelBook } from "#lib/costs/books.ts";
+  import { fuelBook, memberBookChoices } from "#lib/costs/books.ts";
   import { splitAfterBook } from "#lib/costs/form.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { formatDay } from "#lib/format.ts";
@@ -107,7 +108,7 @@
     const value = readMoney(draft.amount, draft.currency);
     return typeof value === "number" && value > 0 ? value : undefined;
   });
-  const selectableBooks = $derived(bookChoices(books, log?.bookId));
+  const selectableBooks = $derived(memberBookChoices(books, log?.bookId));
   /** A fill that costs money has a cost entry and so a book; a free one has none to choose. */
   const showBook = $derived(
     selectableBooks.length > 1 &&
@@ -314,6 +315,7 @@
       error={errors.bookId}
       onchange={pickBook}
     />
+    <GroupBooksNote {books} class="-mt-3" />
   {/if}
 
   <Collapsible.Root bind:open={moreOpen} class="flex flex-col gap-5">

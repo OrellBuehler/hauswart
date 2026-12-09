@@ -2139,6 +2139,49 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
     expect(rows(db, "pragma foreign_key_check")).toEqual([]);
   });
 
+  it("keep the shares and payers of an entry reachable by the entry, on a fresh database and on one that stopped at 0035, so reading them and deleting an entry never scans the table", () => {
+    // 0035 swapped the primary key (entry_id, user_id) of cost_entry_shares for two PARTIAL unique indexes (and
+    // cost_entry_payers never had one). SQLite cannot use a partial index for `where entry_id = ?`, so the lookup and the
+    // foreign key cascade of a deleted entry scanned the whole table (4,000 entries: 74 ms before, 20 s after).
+    const plans = (db: DB, table: string) =>
+      [
+        { sql: `select * from ${table} where entry_id = ?`, params: ["a"] },
+        {
+          sql: `select * from ${table} where entry_id in (?, ?)`,
+          params: ["a", "b"],
+        },
+        { sql: `delete from ${table} where entry_id = ?`, params: ["a"] },
+      ].map(({ sql, params }) => ({
+        sql,
+        plan: rows(db, `explain query plan ${sql}`, ...params).map(
+          (r) => r.detail as string,
+        ),
+      }));
+    const upgraded = databaseAt("0035_cost_groups_currency_payers");
+    migrateDatabase(upgraded);
+    const fresh = emptyDatabase();
+    migrateDatabase(fresh);
+    for (const db of [fresh, upgraded]) {
+      for (const table of ["cost_entry_shares", "cost_entry_payers"]) {
+        for (const { sql, plan } of plans(db, table)) {
+          expect(plan.join(" | "), sql).toMatch(/USING (COVERING )?INDEX/);
+          expect(plan.join(" | "), sql).not.toMatch(/\bSCAN\b/);
+        }
+        // The index is a whole one: a partial index cannot answer the question.
+        const onEntry = rows(db, `pragma index_list(${table})`).filter(
+          (index) =>
+            index.partial === 0 &&
+            rows(db, `pragma index_info(${index.name as string})`)[0]?.name ===
+              "entry_id",
+        );
+        expect(
+          onEntry.map((index) => index.name),
+          table,
+        ).toEqual([`${table}_entry_id_idx`]);
+      }
+    }
+  });
+
   it("run again on a database that is up to date without changing it", () => {
     const db = databaseAt("0014_cost_document_link_cleanup");
     migrateDatabase(db);

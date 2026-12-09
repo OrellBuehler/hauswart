@@ -7,10 +7,12 @@ import {
 } from "#lib/api/schemas/costs.ts";
 import {
   moveFailure,
+  peopleMismatch,
   movePreview,
   moveRequest,
   moveSummary,
   pickAll,
+  splitMismatch,
   suggestedTarget,
   taxClassLost,
   yearsLabel,
@@ -243,6 +245,61 @@ describe("moveFailure", () => {
     const failure = moveFailure(invalid("bookId"));
     expect(failure.field).toBe("bookId");
     expect(failure.message).toContain("Buch");
+  });
+
+  it("says the entries name people the book does not have, with how many, when the server says so", () => {
+    const err = new ApiError("invalid_request", "x", {
+      status: 400,
+      details: {
+        body: { fieldErrors: { bookId: ["x"] } },
+        code: "book_people",
+        entryCount: 3,
+      },
+    });
+    expect(peopleMismatch(err)).toBe(3);
+    const failure = moveFailure(err, { name: "Skiweekend" });
+    expect(failure.field).toBe("bookId");
+    expect(failure.message).toContain("3");
+    expect(failure.message).toContain("Skiweekend");
+    expect(failure.message).not.toBe(moveFailure(invalid("bookId")).message);
+  });
+
+  it("says a group book has no ownership split, with how many entries have one, when the server says so", () => {
+    const err = new ApiError("invalid_request", "x", {
+      status: 400,
+      details: {
+        body: { fieldErrors: { bookId: ["x"] } },
+        code: "book_split",
+        entryCount: 2,
+      },
+    });
+    expect(splitMismatch(err)).toBe(2);
+    expect(peopleMismatch(err)).toBeNull();
+    const failure = moveFailure(err, { name: "Skiweekend" });
+    expect(failure.field).toBe("bookId");
+    expect(failure.message).toContain("2");
+    expect(failure.message).toContain("Skiweekend");
+    expect(failure.message).not.toBe(moveFailure(invalid("bookId")).message);
+    expect(failure.message).not.toBe(
+      moveFailure(
+        new ApiError("invalid_request", "x", {
+          status: 400,
+          details: {
+            body: { fieldErrors: { bookId: ["x"] } },
+            code: "book_people",
+            entryCount: 2,
+          },
+        }),
+        { name: "Skiweekend" },
+      ).message,
+    );
+  });
+
+  it("does not mistake a closed book for a mismatch", () => {
+    expect(peopleMismatch(invalid("bookId"))).toBeNull();
+    expect(peopleMismatch(new Error("x"))).toBeNull();
+    expect(splitMismatch(invalid("bookId"))).toBeNull();
+    expect(splitMismatch(new Error("x"))).toBeNull();
   });
 
   it("says an entry or device that is gone is the problem", () => {

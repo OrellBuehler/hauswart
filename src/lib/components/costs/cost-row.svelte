@@ -3,7 +3,13 @@
   import type { CostEntry } from "#lib/api/schemas/costs.ts";
   import CommentCount from "#lib/components/comments/comment-count.svelte";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+  import {
+    conversionOf,
+    payerLine,
+    payerSummary,
+  } from "#lib/costs/entry-display.ts";
   import { categoryLabels } from "#lib/costs/labels.ts";
+  import { formatMoney } from "#lib/format-money.ts";
   import { formatDay } from "#lib/format.ts";
   import { m } from "#lib/paraglide/messages.js";
   import CostAmount from "./cost-amount.svelte";
@@ -14,11 +20,14 @@
   let {
     cost,
     showBook = false,
+    household,
     selecting = false,
     selected = false,
     ontoggle,
   }: {
     cost: CostEntry;
+    /** The household currency: names what an entry in another currency came to, and marks one without a rate. */
+    household?: string | undefined;
     /** Names the book: useful where entries of several books are listed together. */
     showBook?: boolean;
     /** The list is being picked from: the row is ticked instead of opened. */
@@ -32,6 +41,8 @@
       .filter(Boolean)
       .join(" · "),
   );
+  const converted = $derived(household ? conversionOf(cost, household) : null);
+  const paidByLine = $derived(payerLine(cost));
   const place = $derived(
     [showBook ? cost.bookName : "", cost.assetName, cost.roomName]
       .filter(Boolean)
@@ -53,6 +64,11 @@
           {place}
         </span>
       {/if}
+      {#if paidByLine}
+        <span class="text-muted-foreground block text-xs break-words">
+          {m.cost_paid_by()}: {paidByLine}
+        </span>
+      {/if}
       <TagChips tags={cost.tags} class="mt-1.5" />
     </span>
     <span class="shrink-0 text-end">
@@ -61,14 +77,23 @@
         currency={cost.currency}
         class="block text-sm font-medium"
       />
+      {#if converted}
+        <span
+          class="text-muted-foreground block text-xs whitespace-nowrap tabular-nums"
+        >
+          {formatMoney(converted.amountMinor, converted.currency)}
+        </span>
+      {/if}
       <span class="text-muted-foreground block max-w-28 truncate text-xs">
-        {cost.paidByName ?? m.cost_payer_open()}
+        {paidByLine
+          ? m.cost_payers_several()
+          : (payerSummary(cost) ?? cost.paidByName ?? m.cost_payer_open())}
       </span>
     </span>
   </span>
-  {#if hasCostFlags(cost) || cost.commentCount > 0}
+  {#if hasCostFlags(cost, household) || cost.commentCount > 0}
     <span class="flex flex-wrap items-center justify-between gap-2">
-      <CostFlags {cost} />
+      <CostFlags {cost} {household} />
       <CommentCount count={cost.commentCount} class="ms-auto" />
     </span>
   {/if}

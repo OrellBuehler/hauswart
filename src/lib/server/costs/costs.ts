@@ -60,6 +60,7 @@ import { decodeCursor, pageOf } from "#lib/server/pagination.ts";
 import {
   conflict,
   invalidField,
+  invalidFieldWith,
   isUniqueViolation,
   notFound,
   type ServiceContext,
@@ -80,6 +81,7 @@ import {
   resolveConversion,
 } from "./conversion";
 import { convertParts } from "./ledger";
+import { bookSplitRefusal } from "./move";
 import { columnsOf, loadRoster, type Roster } from "./people";
 import {
   hasPayerRows,
@@ -252,15 +254,19 @@ function peopleOf(db: DB, rows: readonly CostRow[]): Map<string, Reading> {
     .all();
   const sharesBy = sharesByEntry(storedShares);
   const payersBy = payersByEntry(storedPayers);
+  // The payers as the entry has them: its rows, else the member of `paid_by_user_id`, who has no row and may bear nothing.
+  const payersOfRow = new Map(
+    rows.map((row) => [row.id, payersOf(row, payersBy.get(row.id))]),
+  );
   const names = namesOf(
     db,
     [...sharesBy.values()].flat(),
-    [...payersBy.values()].flat(),
+    [...payersOfRow.values()].flat(),
   );
   for (const row of rows) {
     const shares = sharesBy.get(row.id) ?? [];
     const parts = amountsFor(row.amountMinor, shares);
-    const payers = payersOf(row, payersBy.get(row.id));
+    const payers = payersOfRow.get(row.id) ?? [];
     const sign = row.amountMinor < 0 ? -1 : 1;
     const base = row.baseAmountMinor;
     const sharesConverted =
@@ -1248,10 +1254,16 @@ export function updateCost(
       return !person || person.outside !== outsideIds.has(id);
     });
     if (unfit) {
-      throw invalidField(
+      throw invalidFieldWith(
         "bookId",
         "The entry names people who are not part of that cost book",
+        { code: "book_people", entryCount: 1 },
       );
+    }
+    // A group book has no ownership split: an entry that keeps one is refused (a request that sets another split in the
+    // same PATCH is fine; naming `ownership` itself was refused above, on `splitMode`).
+    if (roster.group && (splitMode ?? current.splitMode) === "ownership") {
+      throw bookSplitRefusal(1);
     }
   }
 

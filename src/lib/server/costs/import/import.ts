@@ -580,7 +580,7 @@ export function buildImport(
     if (!fallback) {
       throw invalidMapping(
         "defaults.bookId",
-        "The default cost book has people outside the household and takes no import: choose another book",
+        "The default cost book is not available for the import: choose another book",
       );
     }
     defaultBook = fallback;

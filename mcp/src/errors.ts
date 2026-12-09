@@ -1,4 +1,5 @@
 import { ApiError, type ErrorCode } from "../../src/lib/api/errors";
+import { plural } from "./format";
 
 /** A failure the model can act on; becomes an MCP tool error with the API error code. */
 export class ToolError extends Error {
@@ -16,11 +17,30 @@ interface FlatErrors {
   fieldErrors?: Record<string, string[]>;
 }
 
-/** `{body: {formErrors, fieldErrors}}` (the API's 400 details) as `body.title: Too small; ...`. */
+interface PersonInvolvement {
+  name?: string | null;
+  entryCount?: number;
+  settlementCount?: number;
+}
+
+/** `Carla (3 entries, 1 payment)`: what a person is part of in a cost book (the 409 of a cost book's people). */
+function describePerson(p: PersonInvolvement): string {
+  const parts = [
+    p.entryCount ? plural(p.entryCount, "entry", "entries") : "",
+    p.settlementCount ? plural(p.settlementCount, "payment") : "",
+  ].filter(Boolean);
+  return `${p.name ?? "Somebody"}${parts.length ? ` (${parts.join(", ")})` : ""}`;
+}
+
+/** `{body: {formErrors, fieldErrors}}` (the API's 400 details) as `body.title: Too small; ...`; a 409's `people` as a list. */
 function describeDetails(details: unknown): string {
   if (!details || typeof details !== "object") return "";
   const lines: string[] = [];
   for (const [source, flat] of Object.entries(details)) {
+    if (source === "people" && Array.isArray(flat)) {
+      lines.push(`people: ${flat.map(describePerson).join(", ")}`);
+      continue;
+    }
     const { formErrors = [], fieldErrors = {} } = (flat ?? {}) as FlatErrors;
     for (const message of formErrors) lines.push(`${source}: ${message}`);
     for (const [field, messages] of Object.entries(fieldErrors)) {

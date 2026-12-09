@@ -34,6 +34,7 @@
     books={data.books}
     tags={data.tags}
     financeConnected={data.financeConnected}
+    rates={data.rates}
     currency={data.currency}
     today={data.today}
     currentUserId={data.user.id}

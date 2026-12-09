@@ -26,7 +26,11 @@
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { acceptBook, openBooks } from "#lib/costs/books.ts";
+  import {
+    acceptBook,
+    acceptedWithoutBook,
+    memberBooks,
+  } from "#lib/costs/books.ts";
   import {
     chosenParticipants,
     equalShares,
@@ -40,6 +44,7 @@
   import { formatMoney } from "#lib/format-money.ts";
   import { m } from "#lib/paraglide/messages.js";
   import BookPicker from "./book-picker.svelte";
+  import GroupBooksNote from "./group-books-note.svelte";
   import SplitEditor from "./split-editor.svelte";
   import TagPicker from "./tag-picker.svelte";
 
@@ -120,7 +125,7 @@
     value: k,
     label: kindLabels[k](),
   }));
-  const selectableBooks = $derived(openBooks(books));
+  const selectableBooks = $derived(memberBooks(books));
   const book = $derived(books.find((b) => b.id === bookId));
   const taxApplies = $derived(book?.taxRelevant ?? true);
 
@@ -177,7 +182,7 @@
       if (paidByUserId !== defaultPayer)
         body.paidByUserId = paidByUserId || null;
       // Without a book the server takes the offered one (or the default book), which is where this dialog started.
-      if (bookId && bookId !== acceptBook(books, cost.bookId)?.id) {
+      if (bookId && bookId !== acceptedWithoutBook(books, cost.bookId)?.id) {
         body.bookId = bookId;
       }
       // Without a split the book's own applies.
@@ -324,6 +329,7 @@
         onchange={pickBook}
       />
     {/if}
+    <GroupBooksNote {books} class="-mt-3" />
     <div class="grid gap-5 sm:grid-cols-2">
       <Field id="accept-category" label={m.cost_category()}>
         {#snippet children({ describedby, invalid })}

@@ -1,31 +1,52 @@
 import { z } from "zod";
 import { endpoints } from "../../../src/lib/api/registry";
 import type { CostBalances } from "../../../src/lib/api/schemas/costs";
-import type { CostBook } from "../../../src/lib/api/schemas/cost-books";
+import type {
+  CostBook,
+  CostBookParticipantInput,
+} from "../../../src/lib/api/schemas/cost-books";
 import type { Settlement } from "../../../src/lib/api/schemas/settlements";
-import { changes, idOf, need } from "../changes";
+import { changes, need } from "../changes";
+import type { ToolContext } from "../context";
 import { ToolError } from "../errors";
 import { moreHint, plural } from "../format";
 import { defineTool } from "../tool";
-import { date, paging } from "../input";
+import { date, int, paging } from "../input";
 import { money, toMinor } from "./costs";
+import {
+  conversionOf,
+  convertedText,
+  counts,
+  outsideNames,
+  partyRow,
+  personLabel,
+  transferRow,
+} from "./cost-split";
 
-const bookRow = (b: CostBook) => ({
-  id: b.id,
-  name: b.name,
-  defaultSplit: b.defaultSplitMode,
-  taxRelevant: b.taxRelevant ? true : null,
-  isDefault: b.isDefault ? true : null,
-  archived: b.archivedAt !== null ? true : null,
-  entries: b.entryCount,
-  payments: b.settlementCount,
-});
+const bookRow = (b: CostBook) => {
+  const people = b.group ? (b.participants ?? []) : [];
+  const closed = people.filter((p) => p.archived).map((p) => p.name);
+  return {
+    id: b.id,
+    name: b.name,
+    defaultSplit: b.defaultSplitMode,
+    taxRelevant: b.taxRelevant ? true : null,
+    isDefault: b.isDefault ? true : null,
+    archived: b.archivedAt !== null ? true : null,
+    group: people.length ? true : null,
+    people: people.length ? people.map((p) => p.name) : null,
+    outside: outsideNames(people),
+    archivedPeople: closed.length ? closed : null,
+    entries: b.entryCount,
+    payments: b.settlementCount,
+  };
+};
 
 export const listCostBooks = defineTool({
   name: "list_cost_books",
   title: "List cost books",
   description:
-    "The books cost entries are booked into (for example the apartment, everyday household spending, the car, a trip). Each has a default split for entries that name none, a flag for whether the tax class (deductible) applies to its entries, and the number of entries and recorded payments. The default book is where create_cost books without a book. Archived books are left out unless includeArchived is true.",
+    "The books cost entries are booked into (for example the apartment, everyday household spending, the car, a trip). Each has a default split for entries that name none, a flag for whether the tax class (deductible) applies to its entries, and the number of entries and recorded payments. The default book is where create_cost books without a book. A group book lists its people, outside the household or not (outside, archivedPeople). Archived books are left out unless includeArchived is true.",
   mode: "read",
   input: { includeArchived: z.boolean().default(false) },
   async handler({ includeArchived }, ctx) {
@@ -43,24 +64,34 @@ export const listCostBooks = defineTool({
   },
 });
 
+/** The people of a view and the payments that would square them: a group book's own, else the household's members. */
+function viewOf(b: CostBalances) {
+  const group = Boolean(b.group && b.parties && b.suggestedTransfers);
+  return {
+    group,
+    parties: group ? (b.parties ?? []) : null,
+    transfers: group ? (b.suggestedTransfers ?? []) : b.suggestedPayments,
+  };
+}
+
 function balancesData(b: CostBalances) {
   const m = (n: number) => money(n, b.currency);
+  const { group, parties, transfers } = viewOf(b);
   return {
     scope: b.book?.name ?? "all books",
     currency: b.currency,
-    people: b.people.map((p) => ({
-      person: p.userName ?? p.userId,
-      paid: m(p.paidMinor),
-      share: m(p.shareMinor),
-      paymentsMade: p.sentMinor ? m(p.sentMinor) : null,
-      paymentsReceived: p.receivedMinor ? m(p.receivedMinor) : null,
-      balance: m(p.balanceMinor),
-    })),
-    suggestedPayments: b.suggestedPayments.map((t) => ({
-      from: t.fromName ?? t.fromUserId,
-      to: t.toName ?? t.toUserId,
-      amount: m(t.amountMinor),
-    })),
+    group: group ? true : null,
+    people: parties
+      ? parties.map((p) => partyRow(p, m))
+      : b.people.map((p) => ({
+          person: p.userName ?? p.userId,
+          paid: m(p.paidMinor),
+          share: m(p.shareMinor),
+          paymentsMade: p.sentMinor ? m(p.sentMinor) : null,
+          paymentsReceived: p.receivedMinor ? m(p.receivedMinor) : null,
+          balance: m(p.balanceMinor),
+        })),
+    suggestedPayments: transfers.map((t) => transferRow(t, m)),
     otherCurrencyEntries: b.otherCurrencyCount || null,
     splitEntriesWithoutPayer: b.unassignedPayerCount || null,
     paymentsAcrossAllBooksLeftOut: b.crossBookSettlements?.count
@@ -72,40 +103,82 @@ function balancesData(b: CostBalances) {
   };
 }
 
-const owes = (b: CostBalances) =>
-  b.suggestedPayments.length
-    ? b.suggestedPayments
-        .map(
-          (t) =>
-            `${t.fromName ?? t.fromUserId} owes ${t.toName ?? t.toUserId} ${money(t.amountMinor, b.currency)}`,
-        )
+const owes = (b: CostBalances) => {
+  const { transfers } = viewOf(b);
+  return transfers.length
+    ? transfers
+        .map((t) => {
+          const row = transferRow(t, (n) => money(n, b.currency));
+          return `${row.from} owes ${row.to} ${row.amount}`;
+        })
         .join(", ")
     : "everybody is square";
+};
 
 export const getBalances = defineTool({
   name: "get_balances",
   title: "Who owes whom",
   description:
-    "The running balance of every household member over all time: what each person paid, their share of what was split, the payments they made and received (record_settlement), and the balance (positive = the others owe this person), plus the fewest payments that would square everybody. Covers every book together, or one book with book (name or id; payments recorded across all books are then left out, and paymentsAcrossAllBooksLeftOut says how many). Only the household currency counts. The per-year settlement in cost_summary is separate and does not include recorded payments.",
+    "The running balance of every household member over all time: what each person paid, their share of what was split, the payments they made and received (record_settlement), and the balance (positive = the others owe this person), plus the fewest payments that would square everybody. Covers every book together (group books have balances of their own and are left out), or one book with book (name or id; payments recorded across all books are then left out, paymentsAcrossAllBooksLeftOut says how many). A group book's people include those outside the household. Only the household currency counts: an amount in another currency by its exchange rate, otherCurrencyEntries counts those without one. The per-year settlement in cost_summary is separate and does not include recorded payments.",
   mode: "read",
   input: { book: z.string().optional() },
   async handler({ book }, ctx) {
     const b = book ? await ctx.resolveBook(book) : undefined;
-    const balances = await ctx.api.call(endpoints.costsBalances, {
-      query: b ? { bookId: b.id } : { all: "true" },
-    });
+    const [balances, books] = await Promise.all([
+      ctx.api.call(endpoints.costsBalances, {
+        query: b ? { bookId: b.id } : { all: "true" },
+      }),
+      b
+        ? undefined
+        : ctx.api.call(endpoints.costBooksList, {
+            query: { includeArchived: "true", limit: 200 },
+          }),
+    ]);
+    const groups = (books?.items ?? []).filter((x) => x.group);
     return {
       summary: `${balances.book?.name ?? "All books"}: ${owes(balances)}.`,
-      data: balancesData(balances),
+      data: {
+        ...balancesData(balances),
+        note: groups.length
+          ? `Group books have balances of their own and are not included here: ${groups.map((x) => x.name).join(", ")} (ask with book).`
+          : null,
+      },
     };
   },
+});
+
+const invalid = (message: string) => new ToolError("invalid_request", message);
+
+const noRate = (home: string, s: Settlement) =>
+  counts(home, s)
+    ? ""
+    : " It is in another currency without an exchange rate, so it moves no balance until one is set (exchangeRate or convertedAmount; whoami shows the last rates).";
+
+const settlementRow = (s: Settlement, home: string) => ({
+  id: s.id,
+  date: s.date,
+  from: s.fromName ?? s.fromUserId,
+  to: s.toName ?? s.toUserId,
+  amount: money(s.amountMinor, s.currency),
+  exchangeRate: s.exchangeRate,
+  converted:
+    s.convertedAmountMinor == null
+      ? null
+      : money(s.convertedAmountMinor, s.convertedCurrency ?? home),
+  noRate: counts(home, s) ? null : true,
+  outside: outsideNames([
+    { name: s.fromName, outside: s.fromOutside === true },
+    { name: s.toName, outside: s.toOutside === true },
+  ]),
+  book: s.bookName,
+  note: s.note,
 });
 
 export const recordSettlement = defineTool({
   name: "record_settlement",
   title: "Record a payment between two people",
   description:
-    "Records that one household member paid another to square what they owe each other (\"Ben paid Anna 45.00\"). It is not a cost: it counts in no expense total and only moves the balances. from defaults to the token's user, to is required (names, ids or 'me'); amount is a positive decimal such as '45.00' in the household currency unless currency is given. book (name or id, archived books allowed) ties the payment to one book, without it the payment settles across all books. date defaults to today. Look at get_balances first to see what is open; this answers with what is still open afterwards.",
+    "Records that one person paid another to square what they owe each other (\"Ben paid Anna 45.00\"). It is not a cost: it counts in no expense total and only moves the balances. from defaults to the token's user, to is required (names, ids or 'me'; somebody outside the household needs book, a group book with them in it). amount is a positive decimal such as '45.00' in the household currency unless currency is given, then add exchangeRate or convertedAmount as in create_cost, else it moves no balance. book (name or id, archived books allowed) ties the payment to one book, without it the payment settles across all books. date defaults to today. Look at get_balances first to see what is open; this answers with what is still open afterwards.",
   mode: "create",
   scopes: ["costs:write"],
   input: {
@@ -118,24 +191,49 @@ export const recordSettlement = defineTool({
       .string()
       .regex(/^[A-Z]{3}$/)
       .optional(),
+    exchangeRate: z.string().optional(),
+    convertedAmount: z.string().optional(),
     note: z.string().optional(),
   },
-  async handler({ to, from, amount, book, date, currency, note }, ctx) {
-    const amountMinor = toMinor(amount, currency ?? ctx.household.currency);
-    if (amountMinor <= 0) {
-      throw new ToolError("invalid_request", "The amount must be positive");
+  async handler(
+    {
+      to,
+      from,
+      amount,
+      book,
+      date,
+      currency,
+      exchangeRate,
+      convertedAmount,
+      note,
+    },
+    ctx,
+  ) {
+    const home = ctx.household.currency;
+    const unit = currency ?? home;
+    const amountMinor = toMinor(amount, unit);
+    if (amountMinor <= 0) throw invalid("The amount must be positive");
+    const conversion = conversionOf(ctx, exchangeRate, convertedAmount);
+    if (unit === home && (exchangeRate ?? convertedAmount) !== undefined) {
+      throw invalid(
+        `exchangeRate and convertedAmount are for a payment in another currency than ${home}: pass currency.`,
+      );
     }
-    const [toId, fromId, b] = await Promise.all([
-      ctx.resolveUser(to),
-      from ? ctx.resolveUser(from) : ctx.me.id,
-      book ? ctx.resolveBook(book) : undefined,
+    const b = book ? await ctx.resolveBook(book) : undefined;
+    const [receiver, payer] = await Promise.all([
+      ctx.resolvePerson(to, b),
+      ctx.resolvePerson(from ?? "me", b),
     ]);
     const s = await ctx.api.call(endpoints.settlementsCreate, {
       body: {
-        fromUserId: fromId,
-        toUserId: toId,
+        fromUserId: payer.outside ? undefined : payer.id,
+        fromParticipantId: payer.outside ? payer.id : undefined,
+        toUserId: receiver.outside ? undefined : receiver.id,
+        toParticipantId: receiver.outside ? receiver.id : undefined,
         amountMinor,
         currency,
+        exchangeRate: conversion.exchangeRate ?? undefined,
+        convertedAmountMinor: conversion.convertedAmountMinor ?? undefined,
         date,
         note,
         bookId: b?.id ?? null,
@@ -146,59 +244,41 @@ export const recordSettlement = defineTool({
       query: b ? { bookId: b.id } : { all: "true" },
     });
     return {
-      summary: `Recorded: ${s.fromName ?? s.fromUserId} paid ${s.toName ?? s.toUserId} ${money(s.amountMinor, s.currency)}. Now ${owes(after)}.`,
+      summary: `Recorded: ${s.fromName ?? s.fromUserId} paid ${s.toName ?? s.toUserId} ${money(s.amountMinor, s.currency)}${convertedText(s, home)}. Now ${owes(after)}.${noRate(home, s)}`,
       data: {
-        id: s.id,
-        from: s.fromName ?? s.fromUserId,
-        to: s.toName ?? s.toUserId,
-        amount: money(s.amountMinor, s.currency),
-        date: s.date,
-        book: s.bookName,
-        note: s.note,
-        stillOpen: after.suggestedPayments.map((t) => ({
-          from: t.fromName ?? t.fromUserId,
-          to: t.toName ?? t.toUserId,
-          amount: money(t.amountMinor, after.currency),
-        })),
+        ...settlementRow(s, home),
+        stillOpen: viewOf(after).transfers.map((t) =>
+          transferRow(t, (n) => money(n, after.currency)),
+        ),
       },
     };
   },
-});
-
-const settlementRow = (s: Settlement) => ({
-  id: s.id,
-  date: s.date,
-  from: s.fromName ?? s.fromUserId,
-  to: s.toName ?? s.toUserId,
-  amount: money(s.amountMinor, s.currency),
-  book: s.bookName,
-  note: s.note,
 });
 
 export const listSettlements = defineTool({
   name: "list_settlements",
   title: "List recorded payments",
   description:
-    "The payments recorded between household members (record_settlement), newest first. Filter by book (name or id; payments across all books are then left out), year and person (me, a name or id: made or received).",
+    "The payments recorded between people (record_settlement), newest first. Filter by book (name or id; payments across all books are then left out), year and person (me, a name or id: made or received).",
   mode: "read",
   input: {
     book: z.string().optional(),
-    year: z.number().int().optional(),
+    year: int.optional(),
     person: z.string().optional(),
     ...paging,
   },
   async handler({ book, person, ...rest }, ctx) {
-    const [bookId, userId] = await Promise.all([
-      idOf(book, ctx.resolveBook),
-      person ? ctx.resolveUser(person) : undefined,
-    ]);
+    const b = book ? await ctx.resolveBook(book) : undefined;
+    const p = person ? await ctx.resolvePerson(person, b) : undefined;
     const page = await ctx.api.call(endpoints.settlementsList, {
-      query: { ...rest, bookId: bookId ?? undefined, userId },
+      query: { ...rest, bookId: b?.id, userId: p?.id, includeOutside: "true" },
     });
     return {
       summary: `${plural(page.items.length, "payment")}.${moreHint(page.nextCursor)}`,
       data: {
-        payments: page.items.map(settlementRow),
+        payments: page.items.map((s) =>
+          settlementRow(s, ctx.household.currency),
+        ),
         nextCursor: page.nextCursor,
       },
     };
@@ -209,7 +289,7 @@ export const updateSettlement = defineTool({
   name: "update_settlement",
   title: "Correct a recorded payment",
   description:
-    "Corrects a recorded payment (id from list_settlements); only the fields passed change. Fields as in record_settlement; book: null makes it settle across all books, note: null clears the note.",
+    "Corrects a recorded payment (id from list_settlements); only the fields passed change. Fields as in record_settlement; book: null makes it settle across all books, note and exchangeRate: null clear them.",
   mode: "update",
   scopes: ["costs:write"],
   input: {
@@ -218,52 +298,140 @@ export const updateSettlement = defineTool({
     to: z.string().optional(),
     amount: z.string().optional(),
     currency: z.string().optional(),
+    exchangeRate: z.string().nullable().optional(),
+    convertedAmount: z.string().optional(),
     date: date.optional(),
     book: z.string().nullable().optional(),
     note: z.string().nullable().optional(),
   },
-  async handler({ id, from, to, amount, currency, date, book, note }, ctx) {
-    const [fromUserId, toUserId, bookId] = await Promise.all([
-      from ? ctx.resolveUser(from) : undefined,
-      to ? ctx.resolveUser(to) : undefined,
-      idOf(book, ctx.resolveBook),
+  async handler(
+    {
+      id,
+      from,
+      to,
+      amount,
+      currency,
+      exchangeRate,
+      convertedAmount,
+      date,
+      book,
+      note,
+    },
+    ctx,
+  ) {
+    const home = ctx.household.currency;
+    const conversion = conversionOf(ctx, exchangeRate, convertedAmount);
+    let payment: Promise<Settlement> | undefined;
+    const current = () =>
+      (payment ??= ctx.api.call(endpoints.settlementsGet, { params: { id } }));
+    const target =
+      typeof book === "string"
+        ? await ctx.resolveBook(book)
+        : book === undefined && (from || to)
+          ? await current().then((s) =>
+              s.bookId
+                ? ctx.api.call(endpoints.costBooksGet, {
+                    params: { id: s.bookId },
+                  })
+                : undefined,
+            )
+          : undefined;
+    const [payer, receiver] = await Promise.all([
+      from ? ctx.resolvePerson(from, target) : undefined,
+      to ? ctx.resolvePerson(to, target) : undefined,
     ]);
     let amountMinor: number | undefined;
     if (amount !== undefined) {
-      amountMinor = toMinor(
-        amount,
-        currency ??
-          (await ctx.api.call(endpoints.settlementsGet, { params: { id } }))
-            .currency,
-      );
-      if (amountMinor <= 0) {
-        throw new ToolError("invalid_request", "The amount must be positive");
-      }
+      amountMinor = toMinor(amount, currency ?? (await current()).currency);
+      if (amountMinor <= 0) throw invalid("The amount must be positive");
     }
     const s = await ctx.api.call(endpoints.settlementsUpdate, {
       params: { id },
       body: changes({
-        fromUserId,
-        toUserId,
+        fromUserId: payer && !payer.outside ? payer.id : undefined,
+        fromParticipantId: payer?.outside ? payer.id : undefined,
+        toUserId: receiver && !receiver.outside ? receiver.id : undefined,
+        toParticipantId: receiver?.outside ? receiver.id : undefined,
         amountMinor,
         currency,
+        ...conversion,
         date,
-        bookId,
+        bookId: book === null ? null : target && book ? target.id : undefined,
         note,
       }),
     });
     return {
-      summary: `Saved: ${s.fromName ?? s.fromUserId} paid ${s.toName ?? s.toUserId} ${money(s.amountMinor, s.currency)} on ${s.date}.`,
-      data: settlementRow(s),
+      summary: `Saved: ${s.fromName ?? s.fromUserId} paid ${s.toName ?? s.toUserId} ${money(s.amountMinor, s.currency)}${convertedText(s, home)} on ${s.date}.${noRate(home, s)}`,
+      data: settlementRow(s, home),
     };
   },
 });
+
+type Role = "member" | "outside" | "archived" | "removed";
+
+/**
+ * The people of a book after `roles` are applied to the ones it has (a book that is not a group has every member): as
+ * `PUT /cost-books/{id}/participants` takes them, the ones that stay in their order and the new ones after them. For a
+ * new book (nobody yet) only members and outside people can be named.
+ */
+async function participantsAfter(
+  ctx: ToolContext,
+  book: CostBook | undefined,
+  roles: Record<string, Role>,
+): Promise<CostBookParticipantInput[]> {
+  const kept = (book?.participants ?? []).map((p) => ({
+    ...p,
+    removed: false,
+  }));
+  const added: CostBookParticipantInput[] = [];
+  const same = (a: string | null, b: string) =>
+    a?.trim().toLowerCase() === b.trim().toLowerCase();
+  for (const [ref, role] of Object.entries(roles)) {
+    const hit = kept.find((p) => p.id === ref || same(p.name, ref));
+    if (role === "archived" || role === "removed") {
+      if (!hit) {
+        throw new ToolError(
+          "not_found",
+          `"${ref}" is not in ${book ? `the cost book "${book.name}"` : "this new book"}, so it cannot be ${role}. People: ${kept.map(personLabel).join(", ") || "none"}.`,
+        );
+      }
+      if (role === "removed") hit.removed = true;
+      else hit.archived = true;
+    } else if (hit) {
+      if (hit.outside !== (role === "outside")) {
+        throw invalid(
+          `"${ref}" is ${hit.outside ? "somebody outside the household" : "a household member"}: give the role ${hit.outside ? "outside" : "member"}.`,
+        );
+      }
+      hit.archived = false;
+      hit.removed = false;
+    } else if (role === "member") {
+      const userId = await ctx.resolveUser(ref);
+      const known = kept.find((p) => p.userId === userId);
+      if (known) {
+        known.archived = false;
+        known.removed = false;
+      } else added.push({ userId });
+    } else {
+      added.push({ name: ref.trim() });
+    }
+  }
+  return [
+    ...kept
+      .filter((p) => !p.removed)
+      .map((p) => ({
+        ...(p.outside ? { participantId: p.id } : { userId: p.id }),
+        archived: p.archived || undefined,
+      })),
+    ...added,
+  ];
+}
 
 export const saveCostBook = defineTool({
   name: "save_cost_book",
   title: "Create or change a cost book",
   description:
-    "Without book creates a cost book (name required); with book (name or id) changes only the fields passed. defaultSplit is the split of entries that name none, taxRelevant lets entries carry a tax class, isDefault: true makes it the book create_cost uses without a book, archived closes it to new entries (its entries still count) or reopens it.",
+    "Without book creates a cost book (name required); with book (name or id) changes only the fields passed. defaultSplit is the split of entries that name none, taxRelevant lets entries carry a tax class, isDefault: true makes it the book create_cost uses without a book, archived closes it to new entries (its entries still count) or reopens it. people {name: role} makes a group book of those it names (two at least, never split 'ownership', balances of its own): member (a household member), outside (somebody outside the household, added when new), archived (takes no new entries, stays in what they are part of), removed (refused while they are part of entries or payments). People not named stay.",
   mode: "create",
   scopes: ["costs:write"],
   input: {
@@ -273,17 +441,44 @@ export const saveCostBook = defineTool({
     taxRelevant: z.boolean().optional(),
     isDefault: z.boolean().optional(),
     archived: z.boolean().optional(),
+    people: z
+      .record(z.string(), z.enum(["member", "outside", "archived", "removed"]))
+      .optional(),
   },
-  async handler({ book, defaultSplit, archived, ...rest }, ctx) {
+  async handler({ book, defaultSplit, archived, people, ...rest }, ctx) {
     const fields = { ...rest, defaultSplitMode: defaultSplit };
-    const saved = book
-      ? await ctx.api.call(endpoints.costBooksUpdate, {
-          params: { id: (await ctx.resolveBook(book)).id },
-          body: changes({ ...fields, archived }),
-        })
-      : await ctx.api.call(endpoints.costBooksCreate, {
-          body: { ...fields, name: need(rest.name, "name", "a cost book") },
+    let saved: CostBook;
+    if (book) {
+      const current = await ctx.resolveBook(book);
+      const patch = { ...fields, archived };
+      changes({ ...patch, people });
+      const list = people
+        ? await participantsAfter(ctx, current, people)
+        : undefined;
+      saved = current;
+      if (list) {
+        saved = await ctx.api.call(endpoints.costBooksParticipantsPut, {
+          params: { id: current.id },
+          body: { participants: list },
         });
+      }
+      if (Object.values(patch).some((v) => v !== undefined)) {
+        saved = await ctx.api.call(endpoints.costBooksUpdate, {
+          params: { id: current.id },
+          body: patch,
+        });
+      }
+    } else {
+      saved = await ctx.api.call(endpoints.costBooksCreate, {
+        body: {
+          ...fields,
+          name: need(rest.name, "name", "a cost book"),
+          participants: people
+            ? await participantsAfter(ctx, undefined, people)
+            : undefined,
+        },
+      });
+    }
     return {
       summary: `${book ? "Saved" : "Created"} the cost book "${saved.name}".`,
       data: bookRow(saved),

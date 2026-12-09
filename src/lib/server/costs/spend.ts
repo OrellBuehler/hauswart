@@ -79,6 +79,8 @@ export interface GroupEntrySpend {
   date: string;
   category: CostCategory;
   assetId: string | null;
+  defectId: string | null;
+  serviceLogId: string | null;
   countsAsExpense: boolean;
   deductible: CostDeductible;
   /** What the household's members bear of it in `currency`, signed like the entry; never 0. */
@@ -108,6 +110,8 @@ export function groupBookSpend(
       date: costEntries.date,
       category: costEntries.category,
       assetId: costEntries.assetId,
+      defectId: costEntries.defectId,
+      serviceLogId: costEntries.serviceLogId,
       countsAsExpense: costEntries.countsAsExpense,
       deductible: costEntries.deductible,
       amountMinor: costEntries.amountMinor,
@@ -142,6 +146,8 @@ export function groupBookSpend(
             date: r.date,
             category: r.category,
             assetId: r.assetId,
+            defectId: r.defectId,
+            serviceLogId: r.serviceLogId,
             countsAsExpense: r.countsAsExpense,
             deductible: r.deductible,
             spendMinor: spend,

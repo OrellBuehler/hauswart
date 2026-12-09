@@ -40,7 +40,13 @@ import {
   resolveConversion,
 } from "./conversion";
 import { yearRange } from "./costs";
-import { columnsOf, loadRoster, requirePerson, type PersonRef } from "./people";
+import {
+  columnsOf,
+  loadRoster,
+  notInGroupBook,
+  requirePerson,
+  type PersonRef,
+} from "./people";
 
 type Db = Pick<ServiceContext, "db">;
 
@@ -121,7 +127,10 @@ const cursorSchema = z.object({
 
 /**
  * Newest first by date, then by when it was entered; keyset pages on (date, createdAt, rowid). A `bookId` that names no
- * book is a 404 like everywhere else a book is read, never an empty list.
+ * book is a 404 like everywhere else a book is read, never an empty list. Without `bookId` the list is the one that
+ * explains the household-wide balance: the payments of group books (people outside the household) are left out, between
+ * members too, unless `includeOutside=true` asks for everything; with the `bookId` of a group book its payments between
+ * members are listed and those with outside people need `includeOutside=true`.
  */
 export function listSettlements(
   ctx: Db,
@@ -143,8 +152,21 @@ export function listSettlements(
   }
   if (filter.from) where.push(sql`${settlements.date} >= ${filter.from}`);
   if (filter.to) where.push(sql`${settlements.date} <= ${filter.to}`);
+  let outsideAsked = false;
   if (filter.userId) {
     const who = filter.userId === "me" ? viewerId : filter.userId;
+    // Asking for the payments of a person outside the household is asking for payments with outside people.
+    outsideAsked =
+      ctx.db
+        .select({ id: costBookParticipants.id })
+        .from(costBookParticipants)
+        .where(
+          and(
+            eq(costBookParticipants.id, who),
+            sql`${costBookParticipants.name} is not null`,
+          ),
+        )
+        .get() !== undefined;
     where.push(
       or(
         eq(settlements.fromUserId, who),
@@ -154,11 +176,16 @@ export function listSettlements(
       ) as SQL,
     );
   }
-  // An app from before group books would meet an id it does not know: payments with outside people are opt-in.
-  if (!filter.includeOutside) {
+  // The list next to the household's balance, which leaves group books out (`costBalances`): payments with outside people
+  // are opt-in, and without a `bookId` so are all the payments of a group book, between members too. A `userId` that is an
+  // outside person's id asks for them, unless the request says `includeOutside=false` in so many words; `bookId` names a
+  // group book's payments between members, `includeOutside=true` all of them. An app from before group books would
+  // otherwise meet an id it does not know, and payments it cannot add to any balance it shows.
+  if (!(filter.includeOutside ?? outsideAsked)) {
     where.push(
       sql`${settlements.fromParticipantId} is null and ${settlements.toParticipantId} is null`,
     );
+    if (!filter.bookId) where.push(notInGroupBook("settlements.book_id"));
   }
   if (page.cursor) {
     const at = decodeCursor(page.cursor, cursorSchema);

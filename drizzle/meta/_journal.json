@@ -253,6 +253,13 @@
       "when": 1796771964148,
       "tag": "0035_cost_groups_currency_payers",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1796779963764,
+      "tag": "0036_cost_entry_people_indexes",
+      "breakpoints": true
     }
   ]
 }

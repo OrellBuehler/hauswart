@@ -5,8 +5,99 @@ import type {
 import { formatMoney } from "#lib/format-money.ts";
 import { m } from "#lib/paraglide/messages.js";
 
-export type BalancePerson = CostBalances["people"][number];
-export type SuggestedPayment = CostBalances["suggestedPayments"][number];
+/**
+ * One person's place, members and (in a group book) people outside the household alike: `id` is the member's user id or the
+ * participant id, so one code path serves every view.
+ */
+export type BalanceParty = {
+  id: string;
+  name: string | null;
+  outside: boolean;
+  paidMinor: number;
+  shareMinor: number;
+  sentMinor: number;
+  receivedMinor: number;
+  balanceMinor: number;
+};
+
+/** A payment that would square the balances: who hands money to whom, by person id. */
+export type SuggestedPayment = {
+  fromId: string;
+  fromName: string | null;
+  fromOutside: boolean;
+  toId: string;
+  toName: string | null;
+  toOutside: boolean;
+  amountMinor: number;
+};
+
+type PartiesSource = Pick<CostBalances, "people"> &
+  Partial<Pick<CostBalances, "parties">>;
+type TransfersSource = Pick<CostBalances, "suggestedPayments"> &
+  Partial<Pick<CostBalances, "suggestedTransfers">>;
+
+/**
+ * Everybody of the view. A server that has group books lists `parties` (members and people outside the household); an older
+ * one only the members as `people`.
+ */
+export function partiesOf(balances: PartiesSource): BalanceParty[] {
+  if (balances.parties) {
+    return balances.parties.map((party) => ({
+      id: party.participantId ?? party.userId ?? "",
+      name: party.name,
+      outside: party.outside,
+      paidMinor: party.paidMinor,
+      shareMinor: party.shareMinor,
+      sentMinor: party.sentMinor,
+      receivedMinor: party.receivedMinor,
+      balanceMinor: party.balanceMinor,
+    }));
+  }
+  return balances.people.map((person) => ({
+    id: person.userId,
+    name: person.userName,
+    outside: false,
+    paidMinor: person.paidMinor,
+    shareMinor: person.shareMinor,
+    sentMinor: person.sentMinor,
+    receivedMinor: person.receivedMinor,
+    balanceMinor: person.balanceMinor,
+  }));
+}
+
+/**
+ * The payments that would square the view. In a group book `suggestedPayments` is empty by design (a payment between two
+ * members would not square what outsiders owe), so `suggestedTransfers` is the one to read wherever the server has it.
+ */
+export function transfersOf(balances: TransfersSource): SuggestedPayment[] {
+  if (balances.suggestedTransfers) {
+    return balances.suggestedTransfers.map((transfer) => ({
+      fromId: transfer.fromParticipantId ?? transfer.fromUserId ?? "",
+      fromName: transfer.fromName,
+      fromOutside: transfer.fromOutside,
+      toId: transfer.toParticipantId ?? transfer.toUserId ?? "",
+      toName: transfer.toName,
+      toOutside: transfer.toOutside,
+      amountMinor: transfer.amountMinor,
+    }));
+  }
+  return balances.suggestedPayments.map((payment) => ({
+    fromId: payment.fromUserId,
+    fromName: payment.fromName,
+    fromOutside: false,
+    toId: payment.toUserId,
+    toName: payment.toName,
+    toOutside: false,
+    amountMinor: payment.amountMinor,
+  }));
+}
+
+/** Payments between household members as the API lists them (`suggestedPayments`), in the shape the screens share. */
+export function memberPayments(
+  payments: CostBalances["suggestedPayments"],
+): SuggestedPayment[] {
+  return transfersOf({ suggestedPayments: payments });
+}
 
 /** Where a person stands: the others owe them (`credit`), they owe the others (`debit`) or neither. */
 export type BalanceTone = "credit" | "debit" | "even";
@@ -69,10 +160,8 @@ export function paymentSentence(
 }
 
 /** Whether anything was ever paid, shared or settled, so that "all square" means something. */
-export function hasBalanceData(
-  balances: Pick<CostBalances, "people">,
-): boolean {
-  return balances.people.some(
+export function hasBalanceData(balances: PartiesSource): boolean {
+  return partiesOf(balances).some(
     (p) =>
       p.paidMinor !== 0 ||
       p.shareMinor !== 0 ||
@@ -83,18 +172,18 @@ export function hasBalanceData(
 
 /** `empty`: nothing to settle yet, `square`: everything is even, `open`: somebody owes somebody. */
 export function balanceState(
-  balances: Pick<CostBalances, "people" | "suggestedPayments">,
+  balances: PartiesSource & TransfersSource,
 ): "empty" | "square" | "open" {
-  if (balances.suggestedPayments.length > 0) return "open";
+  if (transfersOf(balances).length > 0) return "open";
   return hasBalanceData(balances) ? "square" : "empty";
 }
 
 /** The viewer's own line, or `undefined` when they are not among the people (cannot happen for a member). */
 export function personOf(
-  balances: Pick<CostBalances, "people">,
+  balances: PartiesSource,
   userId: string,
-): BalancePerson | undefined {
-  return balances.people.find((p) => p.userId === userId);
+): BalanceParty | undefined {
+  return partiesOf(balances).find((p) => p.id === userId);
 }
 
 /**
@@ -102,7 +191,7 @@ export function personOf(
  * among the people (cannot happen for a member).
  */
 export function viewerLine(
-  balances: Pick<CostBalances, "people" | "suggestedPayments" | "currency">,
+  balances: PartiesSource & TransfersSource & Pick<CostBalances, "currency">,
   userId: string,
 ): { tone: BalanceTone; text: string } | null {
   const person = personOf(balances, userId);

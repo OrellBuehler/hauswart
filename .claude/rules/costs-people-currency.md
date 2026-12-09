@@ -1,7 +1,7 @@
 ---
 paths:
   - "src/lib/server/costs/{people,payers,conversion,participants,parties,spend,exchange-rates,entry-payers,entry-conversion,group-books}*.ts"
-  - "src/lib/server/costs/{ledger,books,move,balances,summary,settlements}*.ts"
+  - "src/lib/server/costs/{ledger,books,move,balances,summary,settlements,totals}*.ts"
   - "src/lib/costs/exchange*.ts"
   - "src/lib/api/schemas/{costs,cost-books,settlements}.ts"
   - "src/lib/server/api/handlers/{costs,cost-books,settlements}.ts"
@@ -12,7 +12,7 @@ paths:
 
 # Several payers, other currencies and people outside the household
 
-Three additions to the costs, all in migration `0035` (issues #42, #41, #40), all **additive on the wire** (released apps keep working, see
+Three additions to the costs, all in migration `0035` (issues #42, #41, #40; `0036` only adds the indexes on `entry_id` of the shares and the payers, see "Tables"), all **additive on the wire** (released apps keep working, see
 "Old clients"). The ledger rules of `costs.md` ("Split math", "Settlements and balances") still hold; this file says what changed in them.
 
 ## One id space for people
@@ -106,14 +106,30 @@ entryCount, settlementCount}`**; list them (archived, if they take nothing new).
 - **Only people of the book may be named** (`requirePerson` in `people.ts`): a payer, bearer, participant or payment side the book does not have
   is a 400 on the field that named it (`paidByUserId`, `paidByParticipantId`, `payers`, `shares`, `shareAmounts`, `participantIds`,
   `outsideParticipantIds`), an archived person is refused on a new entry (an entry that has them already keeps them when it is edited), an
-  outside person in an ordinary book is refused too. The default book of a household stays ordinary unless the person makes it a group book.
+  outside person in an ordinary book is refused too.
+- **The default book is never a group book** (`defaultCostBook` is where an entry without `bookId`, an accepted finance suggestion, a recurring
+  cost or an import without `defaults.bookId` goes, and those are member-only requests that cannot name an outside person): `isDefault: true` on
+  a group book is a 400 on `isDefault` (`POST /cost-books` with `participants`, and `PATCH`); `PUT /cost-books/{id}/participants` with
+  people on the **default** book is a 409 with `details.isDefault: true` (make another book the default first; an empty list on a book that
+  is not a group book is still fine); archiving or deleting the default hands the flag to the first open **ordinary** book (`firstOpenOrdinary`,
+  by `ordering`), never to a group book, so the last open book without people of its own cannot be archived or deleted while group books are
+  open (409 `details.lastOrdinaryBook: true`, beside the old 409 for the last open book of all). A legacy flag on a group book (a book given
+  people before this rule) is ignored: `flaggedDefault` requires an ordinary book and `currentDefault` falls back to the first open ordinary
+  one, so an entry never lands in a group book by accident. With no open ordinary book left (an archived household) `defaultCostBook` is a 400
+  on `bookId`: create or restore a book without people outside the household.
 - **Moving entries** (`PATCH bookId`, `POST /costs/move-to-book`, also `dryRun`): an entry that names somebody the target book does not have
   (a member the group book lacks, an outside person of another book: outside people belong to the book they were added to) cannot move: 400 on
-  `bookId` with the number of such entries (`entriesWithOtherPeople` in `move.ts`), nothing moves. Frozen shares and payers stay.
+  `bookId` with the number of such entries (`entriesWithOtherPeople` in `move.ts`), nothing moves. **So cannot an entry split by `ownership` into a
+  group book**, which has no such split (`entriesSplitByOwnership`): the same 400 on `bookId`, counted the same way in a bulk move and its `dryRun`; a
+  PATCH that moves it may send another `splitMode` in the same request (`equal` among the people named, `custom`, `none`) and then goes through; a bulk
+  move has to be preceded by changing the split of those entries. **Both refusals say which they are**: `error.details.code` `book_people` or
+  `book_split` and `details.entryCount` (`bookSplitRefusal`; the people are checked first, so an entry with both problems reads `book_people` until that
+  is fixed; the English message is no contract). A book that does not exist or is archived has no code. Frozen shares and payers stay. An entry that was
+  `ownership` before its book became a group book keeps that mode and its frozen member shares (history); only a new split cannot be `ownership`.
 - **Balances are the group's own**: `costBalances` for a group book's `bookId` answers `group: true`, `parties` (everybody with
   `paidMinor`, `shareMinor`, `sentMinor`, `receivedMinor`, `balanceMinor`; an archived person only while they have something in the book) and
-  `suggestedTransfers` (`settle` over all parties: the fewest payments between any two people, each side `{userId | participantId, name,
-outside}`). The old fields keep their meaning for old clients: `people` lists the members of the book only, `suggestedPayments` is empty
+  `suggestedTransfers` (`settle` over all parties: a short list of payments between any two people, each side `{userId | participantId, name,
+outside}`; `settle` is greedy, the largest debtor pays the largest creditor, so it squares everybody in at most one payment fewer than there are people but is not always the smallest possible list). The old fields keep their meaning for old clients: `people` lists the members of the book only, `suggestedPayments` is empty
   (a payment between two members would not square what outsiders owe). `GET /costs/summary?bookId=` has `parties` and `suggestedTransfers`
   too, `people` members only, `settlement` empty. **Everything household-wide leaves group books out** (SQL `notInGroupBook` /
   `groupBookIds`): `GET /costs/balances` without a book or with `all=true`, `dashboardBalances`, the household year's `people` and
@@ -121,17 +137,29 @@ outside}`). The old fields keep their meaning for old clients: `people` lists th
 - **Expenses count the household's part**: what the household's members bear of a group book's entry is the household's expense
   (`householdSpend` in `ledger.ts`, the one place; an entry that is not split is the household's alone; the converted amount if there is a
   conversion): `GET /costs/summary` (all books and with the group's `bookId`), `costsYearToDate` and `byBook`, budgets, vehicle statistics
-  (`groupBookSpend` in `spend.ts` reads the shares and adds them to the SQL totals). **`costsOfSql` (defect and service log cost sums) leaves a
-  group entry out of the sum and still counts it** (a correlated subquery cannot read the shares).
+  (`groupBookSpend` in `spend.ts` reads the shares and adds them to the SQL totals). **The cost sums on defects and service log entries**: `costsOfSql`
+  (a correlated subquery in the list select) cannot read the shares, so its `total` leaves a group entry out and its `count` counts every linked entry
+  as it always did (also one in another currency without a conversion, which has no amount to add); the readers add what the members bear of the
+  group entries (`groupBookCostsOf` in `totals.ts`: one read for the page, `groupBookSpend` keyed by `defectId` / `serviceLogId`), so a defect whose only
+  cost is in a group book shows the members' part with `count: 1`, never a count without a sum. **`otherCurrencyCount` of the vehicle statistics counts
+  a group book's entry in another currency without a conversion too** (like the summary and the balances do); `costsYearToDate` and the budgets have no
+  such counter.
 - **Payments**: `POST /settlements` takes `fromParticipantId` / `toParticipantId` instead of `fromUserId` / `toUserId` (exactly one per side,
   `settlements.ts` `checkParties`). A person outside the household needs the group book in `bookId` (400 on `bookId` without one; in a book
   that does not have the person, 400 on `fromParticipantId`/`toParticipantId`), both sides must belong to the book (400 on the field; archived
   people may still be paid), and a CHECK keeps outside people out of payments across all books. The answer has `fromParticipantId`,
   `toParticipantId`, `fromOutside`, `toOutside`; **`fromUserId` / `toUserId` always hold the person id** (the participant id for an outside
-  person), so the schema stays non-null for old clients. **`GET /settlements` leaves payments with an outside person out unless
-  `includeOutside=true`**; `userId` may be a participant id. PATCH can replace a side with either form.
+  person), so the schema stays non-null for old clients. **`GET /settlements` is the list next to the balance** (`listSettlements`): without
+  `bookId` it leaves **every payment recorded in a group book** out, between two members too (`notInGroupBook("settlements.book_id")`), as
+  `costBalances` without a book does, so the list adds up to the household's `people[].sentMinor` / `receivedMinor`; payments with an outside person
+  are out unless `includeOutside=true`. With the `bookId` of a group book its payments between members are listed and those with outside people need
+  `includeOutside=true`. `includeOutside=true` without a `bookId` lists everything (the MCP tool `list_settlements` always sends it); `false` in so
+  many words keeps the household's list. `userId` may be a participant id, which asks for the payments with outside people (`includeOutside` is then
+  true, unless the request sends `includeOutside=false` itself). One payment is still read by its id (`GET /settlements/{id}`) wherever it was
+  recorded. Not affected: `crossBookSettlements` (payments across all books only, so never a group book's) and the CSV export (entries only, no
+  payments). PATCH can replace a side with either form.
 - **Import**: a group book takes no import (named in a sheet it is `unknown_book`, as `defaults.bookId` it is `mapping_invalid`; the default
-  book being a group book without another named is the same refusal; payments there are never rows). The row codes are unchanged: a new enum
+  book is never a group book, so an import without `defaults.bookId` always has an ordinary one; payments there are never rows). The row codes are unchanged: a new enum
   value would break released apps. Recurring costs, the fuel log and the finance inbox stay member-only requests; booking one into a group book
   is checked like any entry (a template with `ownership` fails there, a payer or bearer who is not in the book fails).
 
@@ -141,23 +169,33 @@ Released apps keep talking to newer servers. What they read and send stays valid
 `paidByUserId` is always the member who paid most (or the single payer); `people` and `suggestedPayments` keep their meaning; settlements
 keep non-null `fromUserId` / `toUserId`; every new response field is `.optional()` in the schema; new request fields are optional. What an
 old client cannot do: edit a group-book entry's people. A `shares` it sends back replaces the split with members only (it is a `shares`
-request like any other). The generated Kotlin client keeps its names: the item types of `shares` and `shareAmounts` keep the order
+request like any other), and so does `participantIds` without `outsideParticipantIds` (an equal split among those members: an outside person who
+bore the entry stops bearing it; an old app sends the split only when its person changed it, never with the other fields). `outsideParticipantIds`
+has at least one person (`minItems` 1), so the web app and the MCP tools say "no outside people" by leaving the list out. The generated Kotlin client keeps its names: the item types of `shares` and `shareAmounts` keep the order
 `userId, shareBps | amountMinor, participantId` (the schemas list `payers` after `shareAmounts` so the shared item class keeps the old name).
+
+## Tables
+
+`cost_entry_shares` and `cost_entry_payers` have two **partial** unique indexes (member, outside person), which SQLite cannot use for `where entry_id = ?`: reading an
+entry's people and the foreign key cascade of deleting an entry scanned the table (4,000 entries: 74 ms before `0035`, 20 s after it). Migration `0036` adds
+`cost_entry_shares_entry_id_idx` and `cost_entry_payers_entry_id_idx`; `migrations.test.ts` pins the query plan (an index, no `SCAN`) on a fresh database and
+on one that stopped at `0035`. A new table of the entry's people needs a whole index on `entry_id` too.
 
 ## Tests
 
 `payers.test.ts`, `entry-payers.test.ts` (payers through the service), `lib/costs/exchange.test.ts` and `entry-conversion.test.ts`
 (conversion math and PATCH rules, settlements, exchange rates), `group-books.test.ts` (rosters, 409, moves, balances, payments),
-`spend.test.ts` (budgets, defect sums, vehicle stats), `import/import-groups.test.ts`, `migrations.test.ts` (0035 with rows: shares and
-payments keep their members, CHECKs and unique indexes of the rebuilt tables), `routes/api/v1/costs/people-currency.test.ts` (the three "done
+`spend.test.ts` (budgets, the cost sums of defects and service log entries, vehicle stats), `group-books-moves.test.ts` (moving `ownership` entries into a group book), `import/import-groups.test.ts`, `migrations.test.ts` (0035 with rows: shares and
+payments keep their members, CHECKs and unique indexes of the rebuilt tables; 0036: the query plans), `routes/api/v1/costs/people-currency.test.ts` (the three "done
 when" scenarios through the API, scopes, 400 and 409 shapes).
+`group-books-defaults.test.ts` (the default is never a group book), `group-books-payments.test.ts` (the payments list next to the household's balance).
 `split-guard.test.ts` also fails on a reader of `cost_entry_payers` that does not select `payerColumns`.
 
 ## Not built (on purpose)
 
 - A rate source on the internet; rates of other days; converting the import, recurring costs, the fuel log or the finance inbox.
-- A group book in the household's balances or a person outside the household with a login; a cross-book view of outside people; moving a
+- A group book as the default book, in the household's balances or in the household's payments list, or a person outside the household with a login; a cross-book view of outside people; moving a
   person between books (they belong to the book they were added to).
 - `parts` (a percent shortcut for several payers): a client computes `payers` from it.
 - A new import row code for group books or other currencies.
-- MCP tools for payers, conversions and group books (the existing tools keep their member-only fields).
+- Group books for finance, fuel and recurring costs through MCP (they stay members only), renaming an outside person there and `byParts` for payers. The MCP tools for payers, exact shares or parts, a rate and people outside the household exist (`create_cost`, `update_cost`, `save_cost_book`, `get_balances`, `record_settlement`, ...): see `.claude/rules/mcp.md`.

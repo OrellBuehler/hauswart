@@ -154,7 +154,9 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   `lib/vehicles/stats.ts`): `distance` and `distanceByMonth` from the odometer readings (a stretch between two readings
   counts evenly for the days after the first up to the second, so a mid-month reading splits the stretch; nothing before
   the first or after the last reading; a reading lower than the one before adds nothing), `costs` (the vehicle's cost
-  entries that count as an expense, household currency only, by category, `otherCurrencyCount` for the rest),
+  entries that count as an expense, in the household currency: an entry in another currency counts by the conversion frozen with it, a group book's entry by
+  what the household's members bear of it, both by category; `otherCurrencyCount` is the entries of another currency **without** a conversion, a group
+  book's included, which are in no total),
   `costPerDistanceMinor`, `consumption` per unit (average weighted by distance and the last ten, over the stretches closed
   in the period), `priceTrend` (last 24 fills), the mounted `tireSet` and `nextTasks` (at most five, from
   `getUpcomingTasks(ctx, {assetId})`, the dashboard's selector). `GET /costs/summary` takes `assetId` too: everything in

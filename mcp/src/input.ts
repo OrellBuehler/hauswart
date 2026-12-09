@@ -26,9 +26,18 @@ export function oneOf<const T extends readonly string[]>(values: T) {
     );
 }
 
+/**
+ * A whole number. Checked like `z.number().int()`, but written as a plain `{type: integer}`: zod adds the bounds of a safe
+ * integer (56 characters) to every one, and a client hands all of it to the model.
+ */
+export const int = z
+  .number()
+  .int()
+  .meta({ minimum: undefined, maximum: undefined });
+
 /** A page of a list, without the bounds the API checks itself. */
 export const paging = {
-  limit: z.number().int().optional(),
+  limit: int.optional(),
   cursor: z.string().optional(),
 };
 
@@ -36,3 +45,9 @@ export const paging = {
 export const text = z.string().optional();
 /** A text field or reference of a change that `null` clears. */
 export const clearable = z.string().nullable().optional();
+
+/**
+ * `{name: value}`, a value for each person or key: the keys are free text, so the schema is a bare object and the
+ * tool checks the values (a record or an enum in the schema is repeated in every tool that takes one).
+ */
+export const byName = z.looseObject({});

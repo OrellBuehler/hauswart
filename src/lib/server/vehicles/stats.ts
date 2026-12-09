@@ -141,7 +141,12 @@ export async function vehicleStats(
     amountMinor: g.spendMinor,
   }));
   for (const entry of entries) {
-    if (groups.has(entry.bookId)) continue;
+    // A group book's entry was counted above by what the members bear; one in another currency without a conversion has
+    // no amount in the household currency to take a part of, so it is one of the rows `otherCurrencyCount` counts.
+    if (groups.has(entry.bookId)) {
+      if (householdAmount(entry, currency) === null) otherCurrency += 1;
+      continue;
+    }
     const amountMinor = householdAmount(entry, currency);
     if (amountMinor === null) {
       otherCurrency += 1;

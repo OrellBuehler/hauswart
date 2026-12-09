@@ -73,11 +73,14 @@ export const listSettlementsQuerySchema = paginationQuerySchema.extend({
   year: year.optional(),
   from: dateSchema.optional(),
   to: dateSchema.optional(),
-  /** Payments this person made or received: a user id, `me`, or the id of a person outside the household. */
+  /** Payments this person made or received: a user id, `me`, or the id of a person outside the household (which asks for the payments with outside people, see `includeOutside`). */
   userId: idSchema.optional(),
   /**
    * Payments from or to a person outside the household (group books) are left out unless this is true: an app from before
-   * group books does not know them. A client that shows group books sends `true`.
+   * group books does not know them. A client that shows group books sends `true`. A `userId` that is the id of a person
+   * outside the household asks for them too, unless this is `false`. Without `bookId`, `true` also lists the payments
+   * between household members that were recorded in a group book, which the list otherwise leaves out because the
+   * household's balance does too.
    */
   includeOutside: queryBooleanSchema.optional(),
 });

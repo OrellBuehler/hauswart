@@ -21,7 +21,7 @@ import {
 import type { CostBook } from "#lib/api/schemas/cost-books.ts";
 import { apiErrorMessage } from "#lib/error-message.ts";
 import { m } from "#lib/paraglide/messages.js";
-import { defaultBook, openBooks, parseBookParam } from "./books";
+import { memberBooks, memberDefaultBook, parseBookParam } from "./books";
 import { importErrorMessages } from "./import-labels";
 
 /** The options as the request takes them (JSON text in the `options` part). */
@@ -54,14 +54,18 @@ export type ImportMapping = {
 
 export type TextCount = { text: string; count: number };
 
-/** The book rows without a book of their own go to: the open book the address names, else the default book. */
+/**
+ * The book rows without a book of their own go to: the open book the address names, else the default book. Never a group
+ * book: a sheet names household members only, and the server refuses it there.
+ */
 export function importBook(
   books: readonly CostBook[],
   param: string | null,
 ): CostBook | undefined {
   const wanted = parseBookParam(param);
   return (
-    openBooks(books).find((book) => book.id === wanted) ?? defaultBook(books)
+    memberBooks(books).find((book) => book.id === wanted) ??
+    memberDefaultBook(books)
   );
 }
 

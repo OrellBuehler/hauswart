@@ -24,7 +24,7 @@
     type KeptCategory,
     type KeptSettings,
   } from "#lib/connections/kept.ts";
-  import { defaultBook } from "#lib/costs/books.ts";
+  import { memberDefaultBook } from "#lib/costs/books.ts";
   import { categoryLabels } from "#lib/costs/labels.ts";
   import { m } from "#lib/paraglide/messages.js";
 
@@ -61,7 +61,7 @@
   /** The book a category without a book of its own goes to: the connection's default, else the household's. */
   const fallbackBookName = $derived(
     books.find((book) => book.id === settings.defaultBookId)?.name ??
-      defaultBook(books)?.name ??
+      memberDefaultBook(books)?.name ??
       "",
   );
   const inheritLabel = $derived(

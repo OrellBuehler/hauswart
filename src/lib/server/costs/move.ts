@@ -1,4 +1,5 @@
 import { and, count, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import type { ApiError } from "#lib/api/errors.ts";
 import type {
   MoveCostsToBookRequest,
   MoveCostsToBookResult,
@@ -10,7 +11,11 @@ import {
   costEntryShares,
   type DB,
 } from "#lib/server/db.ts";
-import { invalidField, type ServiceContext } from "#lib/server/service.ts";
+import {
+  invalidField,
+  invalidFieldWith,
+  type ServiceContext,
+} from "#lib/server/service.ts";
 import { requireOpenCostBook } from "./books";
 import { loadRoster, type Roster } from "./people";
 import { payerColumns } from "./payers";
@@ -68,6 +73,38 @@ export function entriesWithOtherPeople(
 }
 
 /**
+ * How many of the entries in `scope` are split by ownership shares, which the book `roster` belongs to cannot have when it
+ * is a group book: the people outside the household own nothing of the apartment, so the split weighs nobody (0 for an
+ * ordinary book). Such an entry cannot move there until its split is another one.
+ */
+export function entriesSplitByOwnership(
+  db: DB,
+  scope: SQL,
+  roster: Roster,
+): number {
+  if (!roster.group) return 0;
+  return (
+    db
+      .select({ n: count() })
+      .from(costEntries)
+      .where(and(scope, eq(costEntries.splitMode, "ownership")))
+      .get()?.n ?? 0
+  );
+}
+
+/**
+ * The 400 on `bookId` for `count` entries split by ownership shares that were to move into a group book, with
+ * `details.code` `book_split` and `details.entryCount` so a client can word it ("change the split of 3 entries first").
+ */
+export function bookSplitRefusal(count: number): ApiError {
+  return invalidFieldWith(
+    "bookId",
+    `${count} of the cost entries are split by ownership shares, which a cost book with people outside the household does not have: give them another split first`,
+    { code: "book_split", entryCount: count },
+  );
+}
+
+/**
  * Moves cost entries into another book, all or nothing: the entries in `ids`, or every entry of the device `assetId`.
  * Only the ledger changes. The split, the payer and the frozen shares stay, so what each person bears stays too; the
  * entry now counts in the other book's summary, balances and CSV. An entry booked by a fuel log entry may move, since
@@ -75,8 +112,10 @@ export function entriesWithOtherPeople(
  * other than `unknown` is reset (`deductibleReset`), as a move through `updateCost` does it.
  *
  * Throws a 400 on `bookId` for a book that does not exist or is archived and for one whose people are not those of
- * the entries (an entry that names somebody the target book does not have, see `entriesWithOtherPeople`; nothing moves),
- * on `ids` for an id that does not exist (and nothing moves) and on `assetId` for a device that does not exist.
+ * the entries (an entry that names somebody the target book does not have, see `entriesWithOtherPeople`, `details.code`
+ * `book_people`; nothing moves), or, when it is a group book, for entries split by ownership shares (`entriesSplitByOwnership`,
+ * `details.code` `book_split`; the people are checked first), on `ids` for an id that does not exist (and nothing moves)
+ * and on `assetId` for a device that does not exist.
  *
  * With `dryRun` it does everything except write: the same checks, the same counts, and `years` (the first and last year
  * of the entries that would move), so a person can see what a move of a whole device touches before confirming it.
@@ -117,17 +156,25 @@ export function moveCostsToBook(
     let deductibleReset = 0;
     let years: MoveCostsToBookResult["years"] = null;
     if (moving > 0) {
+      const roster = loadRoster({ db: tx as unknown as DB }, book.id);
       const foreign = entriesWithOtherPeople(
         tx as unknown as DB,
         elsewhere,
-        loadRoster({ db: tx as unknown as DB }, book.id),
+        roster,
       );
       if (foreign > 0) {
-        throw invalidField(
+        throw invalidFieldWith(
           "bookId",
           `${foreign} of the cost entries name people who are not part of that cost book`,
+          { code: "book_people", entryCount: foreign },
         );
       }
+      const owned = entriesSplitByOwnership(
+        tx as unknown as DB,
+        elsewhere,
+        roster,
+      );
+      if (owned > 0) throw bookSplitRefusal(owned);
       const span = tx
         .select({
           first: sql<string>`min(substr(${costEntries.date}, 1, 4))`,

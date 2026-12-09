@@ -10,7 +10,9 @@ import {
   balancesQuery,
   loadCostBooks,
   loadHouseholdToday,
+  tryLoadExchangeRates,
 } from "#lib/costs/load.ts";
+import { isGroupBook } from "#lib/costs/people.ts";
 
 import {
   parseSettlementFilters,
@@ -49,7 +51,11 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
     redirect(307, `${url.pathname}${settlementFilterQuery(filters)}`);
   }
 
-  const [balances, settlements, latest] = await Promise.all([
+  // A group book's payments name people outside the household, which the list leaves out unless asked.
+  const includeOutside = isGroupBook(
+    books.find((book) => book.id === filters.bookId),
+  );
+  const [balances, settlements, latest, rates] = await Promise.all([
     orFail(
       client.call(endpoints.costsBalances, {
         query: balancesQuery(filters.bookId),
@@ -59,16 +65,22 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
     orFail(
       fetchAll((cursor) =>
         client.call(endpoints.settlementsList, {
-          query: settlementsQuery(filters, cursor),
+          query: settlementsQuery(filters, cursor, includeOutside),
         }),
       ),
       redirectTo,
     ),
     // Whether anything was ever recorded, whatever the list is narrowed to.
     orFail(
-      client.call(endpoints.settlementsList, { query: { limit: 1 } }),
+      client.call(endpoints.settlementsList, {
+        query: {
+          limit: 1,
+          ...(includeOutside ? { includeOutside: "true" as const } : {}),
+        },
+      }),
       redirectTo,
     ),
+    tryLoadExchangeRates(client, redirectTo),
   ]);
   return {
     books,
@@ -79,6 +91,7 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
     bookExplicit: param !== null,
     balances,
     settlements,
+    rates,
     anySettlement: latest.items.length > 0,
   };
 };

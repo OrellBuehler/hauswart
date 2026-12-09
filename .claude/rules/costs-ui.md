@@ -146,3 +146,42 @@ paths:
   "Wiederkehrend" badge links to its recurring cost on the detail page. **Bank matching**: `FinanceMatches` (cost form, quick entry) asks `GET /finance/matches` 400 ms after amount, currency and date are
   valid (`matchQuery`), only for a person with a working finance connection (`tryLoadFinanceConnected`); the chosen transaction goes along as `financeSuggestionId` and is released when the entry stops fitting
   it (`matchFits`) or the server refuses it (`tieRefused`), which asks again and says why. In the inbox a `link` suggestion shows the transaction and the matching entry; "Nicht verknüpfen" dismisses it.
+- **Payers, parts, other currencies and people outside the household in the web app** (the contract is `costs-people-currency.md`):
+  **One person-id space.** A person is a household member (`userId`) or somebody outside the household of a group book (`participantId`), and
+  the wire shapes carry `userId` / `participantId` / `outside`, never an `id` (read `participantId ?? userId`). `lib/costs/people.ts`: `peopleOf(book, directory)`
+  lists the book's `participants` for a group book (archived ones last, not choosable for a new entry, kept on an entry that has them) and the
+  directory in its own order for every other book; `personRef` names one by exactly one of the two; `personLabel` and the "extern" mark show who is
+  outside; remainders and ties stay with `compareIds`, `localeCompare` only orders what is shown (`byAmount`). Picking another book in a form runs
+  `reconcilePeople` (`book-change.ts`): what still fits is kept (payers, bearers, participants), the rest is dropped and a note names who, and an
+  ownership split becomes an equal one for a group book. **The server's default book is a book without people of its own** (a group book is never the
+  default; a 400 on `isDefault` and `bookDefaultMessage`, no "Als Standard festlegen" for a group book, a 409 `lastOrdinaryBook` worded by `bookConflictMessage`,
+  a 409 `isDefault` on the participants worded by `defaultBookConflict`), so a form that sends no `bookId` is right only while its choice is the server's
+  (`acceptedWithoutBook` names the book whenever it differs).
+  **Several payers** (`payers.ts`, `PayersEditor`): the payer select ends in "Mehrere"; then one amount per person that must add up to the entry
+  (`payersStatus`, "Rest übernehmen", `payerView`), sent as `payers` (a magnitude per row, also for a refund); one payer sends `paidByUserId` or
+  `paidByParticipantId`. A PATCH sends nothing while the payers are as the entry has them (`payerUpdate`): an echoed `paidByUserId` is "no change" to
+  the server while the entry has payer rows, so one person who is to become the only payer of such an entry goes as `payers` with one row, and
+  "nobody" as `paidByUserId: null`; the rows are sent again when the size of the amount changed while they are several. The list, cards and detail
+  page name them (`payerSummary`, `payerLine`: "Anna CHF 60.00, Ben CHF 40.00", "Mehrere Zahler"), largest first.
+  **Parts** ("2 : 1") are a third way under `custom` besides percent and amount (`SPLIT_WAYS` in `custom-split.ts`): whole numbers per person (blank or 0 bears
+  nothing, at most `MAX_PARTS` each), turned into exact amounts to the cent by the same largest remainder (`CheckedParts`, ids in `compareIds` order) and
+  sent as `shareAmounts`, never as a third kind of request; the field of each person shows what the parts come to. Entries read back as `amount`.
+  **Other currencies** (`exchange-form.ts`, `ExchangeFields`, `entry-display.ts`): a currency other than the household's shows "Umrechnung in CHF" with a rate
+  or the amount charged (one gives the other, what was typed last is sent: `exchangeRate` or `convertedAmountMinor`, never both), prefilled from the last rate the household
+  used (`GET /costs/exchange-rates`, `lastRate`; a failed read leaves the fields empty, never blocks), "Ohne Kurs" is allowed and says the entry does not count.
+  Such an entry shows "EUR 100.00 · CHF 94.33" (`conversionLine`) and, without a conversion (`lacksRate`), the badge "zählt nicht in den Salden" (`CostFlags`), on its detail
+  page an alert with "Kurs ergänzen" to the edit form; a conversion into another currency than the household's does not count (the server's rule). The
+  summary's "Ausgaben in der Ansicht" is `expensesShown` (`spend.ts`): the conversion where there is one, entries without one counted apart, and for the entries of a
+  group book only what the household's members bear (`householdPart`, per entry on the list of every book). The Saldo page and `SettlementDialog` take the same
+  fields for a payment (`payment` words them for a payment, "die Zahlung zählt im Saldo mit").
+  **Group books** (`book-people.ts`, `BookPeopleEditor` in `BookFormDialog`): under "Personen" a book is for "Alle im Haushalt" or has "Eigene Personen": members to tick, people from outside to
+  add (Enter adds without saving the dialog; a name typed and not added refuses the save, `pending`), rename, remove, and, for a book that is a group book already, archive or
+  restore. Saving a book that was an ordinary one or has other people sends `PUT /cost-books/{id}/participants` first (a first step that worked is not repeated when the
+  second fails), then the PATCH. A 409 names the people who have entries or payments and cannot be left out and offers "Stattdessen archivieren" (`archiveConflicting`).
+  A group book shows "Gruppe" in the switcher, the list and the pickers, its balances come from `parties` and `suggestedTransfers` (`/costs/balances?book=<id>`: "extern" marks, "Als bezahlt erfassen" with
+  an outside person goes with `bookId`), payments with outside people are listed with `includeOutside=true`, and the household's views (all books, dashboard) leave it
+  out of the balances with one line that links to it (`balances_group_books_note`). **Places that name household members only offer no group book and say so
+  once** (`GroupBooksNote`, `memberBooks`, `memberBookChoices`, `memberDefaultBook`): the quick entry and the quick receipt, recurring costs, the fuel log, the vehicle's book,
+  the finance inbox's accept dialog, the spreadsheet import (`importBook`) and the Kept book settings (`keptBookOptions`); entries for a group book are made in the cost form.
+  Moving entries into a group book is refused with a 400 `bookId` whose `details.code` is `book_people` (an entry names somebody the book does not have) or `book_split` (an
+  entry split by ownership), worded by `moveFailure` with the number of entries (`entryCount`).

@@ -2,6 +2,7 @@
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
   import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
+  import CircleAlertIcon from "@lucide/svelte/icons/circle-alert";
   import EyeIcon from "@lucide/svelte/icons/eye";
   import FuelIcon from "@lucide/svelte/icons/fuel";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
@@ -25,6 +26,11 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { apiErrorMessage } from "#lib/error-message.ts";
+  import {
+    byAmount,
+    conversionOf,
+    lacksRate,
+  } from "#lib/costs/entry-display.ts";
   import { fuelLogOfConflict } from "#lib/costs/fuel-owner.ts";
   import {
     categoryIcons,
@@ -36,6 +42,7 @@
   import { formatDateTime, formatDay, formatPercent } from "#lib/format.ts";
   import { formatMoney } from "#lib/format-money.ts";
   import { assetHref, roomHref } from "#lib/links.ts";
+  import { bearersOf, payersOf } from "#lib/costs/people.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { fuelLogHref } from "#lib/vehicles/links.ts";
   import { cn } from "#lib/utils.ts";
@@ -46,6 +53,10 @@
   const cost = $derived(data.cost);
   const canWrite = $derived(data.scopes.includes("costs:write"));
   const CategoryIcon = $derived(categoryIcons[cost.category]);
+  const converted = $derived(conversionOf(cost, data.currency));
+  const noRate = $derived(lacksRate(cost, data.currency));
+  const payers = $derived(byAmount(payersOf(cost)));
+  const bearers = $derived(byAmount(bearersOf(cost)));
   const providerUrl = $derived(
     cost.providerUrl && /^https?:\/\//i.test(cost.providerUrl)
       ? cost.providerUrl
@@ -131,8 +142,17 @@
           currency={cost.currency}
           class="text-2xl font-semibold"
         />
+        {#if converted}
+          <span
+            class="text-muted-foreground text-lg whitespace-nowrap tabular-nums"
+            title={m.cost_converted_label()}
+          >
+            · {formatMoney(converted.amountMinor, converted.currency)}
+          </span>
+        {/if}
         <CostFlags
           {cost}
+          household={data.currency}
           recurrenceHref={cost.recurrenceId
             ? resolve(
                 `costs/recurring/${encodeURIComponent(cost.recurrenceId)}`,
@@ -185,6 +205,31 @@
     {/if}
   </header>
 
+  {#if noRate}
+    <Alert.Root class="border-warning/40 bg-warning/5">
+      <CircleAlertIcon class="text-warning" />
+      <Alert.Title class="text-warning">{m.cost_no_rate_title()}</Alert.Title>
+      <Alert.Description>
+        <p class="text-pretty">
+          {m.cost_no_rate_body({
+            currency: cost.currency,
+            household: data.currency,
+          })}
+        </p>
+        {#if canWrite}
+          <Button
+            size="lg"
+            variant="outline"
+            class="mt-3 self-start"
+            href={resolve(`costs/${cost.id}/edit`)}
+          >
+            <PencilIcon />{m.cost_no_rate_action()}
+          </Button>
+        {/if}
+      </Alert.Description>
+    </Alert.Root>
+  {/if}
+
   {#if cost.reviewNeeded}
     <Alert.Root class="border-warning/40 bg-warning/5">
       <EyeIcon class="text-warning" />
@@ -235,9 +280,52 @@
           <div class="min-w-0">
             <dt class="text-muted-foreground text-xs">{m.cost_paid_by()}</dt>
             <dd class="mt-0.5 wrap-anywhere">
-              {cost.paidByName ?? m.cost_payer_open()}
+              {#if payers.length === 0}
+                {m.cost_payer_open()}
+              {:else if payers.length === 1}
+                {payers[0].name ?? cost.paidByName ?? m.cost_person_unknown()}
+                {#if payers[0].outside}
+                  <span class="text-muted-foreground text-xs">
+                    {m.cost_person_outside()}
+                  </span>
+                {/if}
+              {:else}
+                <ul class="flex flex-col gap-0.5">
+                  {#each payers as payer (payer.userId ?? payer.participantId)}
+                    <li class="flex items-baseline justify-between gap-3">
+                      <span class="min-w-0">
+                        {payer.name ?? m.cost_person_unknown()}
+                        {#if payer.outside}
+                          <span class="text-muted-foreground text-xs">
+                            {m.cost_person_outside()}
+                          </span>
+                        {/if}
+                      </span>
+                      <span class="shrink-0 whitespace-nowrap tabular-nums">
+                        {formatMoney(payer.amountMinor, cost.currency)}
+                      </span>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
             </dd>
           </div>
+          {#if cost.exchangeRate && converted}
+            <div class="min-w-0">
+              <dt class="text-muted-foreground text-xs">
+                {m.cost_converted_label()}
+              </dt>
+              <dd class="mt-0.5 wrap-anywhere tabular-nums">
+                {m.cost_converted_rate({
+                  amount: formatMoney(
+                    converted.amountMinor,
+                    converted.currency,
+                  ),
+                  rate: cost.exchangeRate,
+                })}
+              </dd>
+            </div>
+          {/if}
           <div class="min-w-0">
             <dt class="text-muted-foreground text-xs">{m.cost_payee()}</dt>
             <dd class="mt-0.5 wrap-anywhere">{cost.payee ?? "–"}</dd>
@@ -388,30 +476,45 @@
           </Card.Description>
         </Card.Header>
         <Card.Content>
-          {#if cost.shares.length === 0}
+          {#if bearers.length === 0}
             <p class="text-muted-foreground text-sm text-pretty">
               {m.cost_shares_none()}
             </p>
           {:else}
             <ul class="divide-y text-sm">
-              {#each cost.shares as share (share.userId)}
+              {#each bearers as bearer (bearer.userId ?? bearer.participantId)}
                 <li
                   class="flex items-baseline justify-between gap-3 py-2 first:pt-0 last:pb-0"
                 >
                   <span class="min-w-0 wrap-anywhere">
-                    {share.userName ?? m.cost_person_unknown()}
+                    {bearer.name ?? m.cost_person_unknown()}
+                    {#if bearer.outside}
+                      <span class="text-muted-foreground text-xs">
+                        {m.cost_person_outside()}
+                      </span>
+                    {/if}
                     <span
                       class="text-muted-foreground ms-1 text-xs tabular-nums"
                     >
                       {m.cost_percent({
-                        value: formatPercent(share.shareBps),
+                        value: formatPercent(bearer.shareBps),
                       })}
                     </span>
                   </span>
                   <span
-                    class="shrink-0 font-medium whitespace-nowrap tabular-nums"
+                    class="shrink-0 text-end font-medium whitespace-nowrap tabular-nums"
                   >
-                    {formatMoney(share.amountMinor, cost.currency)}
+                    {formatMoney(bearer.amountMinor, cost.currency)}
+                    {#if bearer.convertedAmountMinor !== null && converted}
+                      <span
+                        class="text-muted-foreground block text-xs font-normal"
+                      >
+                        {formatMoney(
+                          bearer.convertedAmountMinor,
+                          converted.currency,
+                        )}
+                      </span>
+                    {/if}
                   </span>
                 </li>
               {/each}

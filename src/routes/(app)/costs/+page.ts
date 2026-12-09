@@ -12,6 +12,7 @@ import {
   costsSummaryQuery,
   narrowsBeyondBook,
   parseCostFilters,
+  withKnownPayer,
   withKnownTag,
 } from "#lib/costs/filters.ts";
 import {
@@ -45,12 +46,15 @@ export const load: PageLoad = async ({ fetch, url, parent }) => {
   });
   if (browser && choice.staleMemory) forgetBook(user.id);
   // A tag that was deleted since the link was made would be a 404 on every call below: it is left out.
-  const filters = withKnownTag(
-    {
-      ...parseCostFilters(url.searchParams, defaultYear),
-      bookId: choice.bookId,
-    },
-    tags,
+  const filters = withKnownPayer(
+    withKnownTag(
+      {
+        ...parseCostFilters(url.searchParams, defaultYear),
+        bookId: choice.bookId,
+      },
+      tags,
+    ),
+    books.find((book) => book.id === choice.bookId),
   );
   if (choice.fromMemory) {
     // The book the person looked at last becomes the address, so the page can be shared and Back leads here.

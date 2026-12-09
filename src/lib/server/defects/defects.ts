@@ -22,7 +22,11 @@ import {
 import { removeOwnedAttachments } from "#lib/server/attachments/attachments.ts";
 import { allCommentsOf, type Viewer } from "#lib/server/comments/comments.ts";
 import { commentCountSql } from "#lib/server/comments/counts.ts";
-import { costsOfSql, type CostsOf } from "#lib/server/costs/totals.ts";
+import {
+  costsOfSql,
+  groupBookCostsOf,
+  type CostsOf,
+} from "#lib/server/costs/totals.ts";
 import { getHousehold } from "#lib/server/household/household.ts";
 import { paginateArray } from "#lib/server/pagination.ts";
 import {
@@ -79,14 +83,21 @@ type Joined = {
   costTotal: number;
   costCount: number;
 };
-const toRecord = (j: Joined): DefectRecord => ({
+/** `groupCosts`: what the members bear of the defect's entries in group books (`groupBookCostsOf`), not part of the SQL sum. */
+const toRecord = (
+  j: Joined,
+  groupCosts: ReadonlyMap<string, number>,
+): DefectRecord => ({
   ...j.defect,
   roomName: j.roomName,
   assetName: j.assetName,
   responsibleContactName: j.contactName,
   reminderTaskId: j.reminderTaskId,
   commentCount: Number(j.commentCount),
-  costs: { totalMinor: Number(j.costTotal), count: Number(j.costCount) },
+  costs: {
+    totalMinor: Number(j.costTotal) + (groupCosts.get(j.defect.id) ?? 0),
+    count: Number(j.costCount),
+  },
 });
 
 function escapeLike(value: string): string {
@@ -139,10 +150,11 @@ export function selectAllDefects(
   ctx: Db,
   filter: DefectFilter,
 ): DefectRecord[] {
+  const groupCosts = groupBookCostsOf(ctx.db, "defectId");
   return selectDefects(ctx.db)
     .where(whereOf(filter))
     .all()
-    .map(toRecord)
+    .map((j) => toRecord(j, groupCosts))
     .sort(compareDefects);
 }
 
@@ -157,7 +169,7 @@ export function listDefects(
 export function getDefect(ctx: Db, id: string): DefectRecord {
   const row = selectDefects(ctx.db).where(eq(defects.id, id)).get();
   if (!row) throw notFound("Defect");
-  return toRecord(row);
+  return toRecord(row, groupBookCostsOf(ctx.db, "defectId", [id]));
 }
 
 export interface DefectEventRecord {

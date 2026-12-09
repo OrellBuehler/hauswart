@@ -14,11 +14,12 @@ import { ToolError } from "../errors";
 import { moreHint, plural } from "../format";
 import { defineTool } from "../tool";
 import { attachmentRows } from "./attachments";
+import { int } from "../input";
 
 const slug = z
   .string()
   .describe("Page slug, from list_pages or search (the part after /docs/)");
-const limit = z.number().int().default(30);
+const limit = int.default(30);
 const cursor = z.string().optional();
 const ref = (what: string) => z.string().describe(what);
 
@@ -55,7 +56,7 @@ export const search = defineTool({
   input: {
     q: z.string().trim().describe("Words to look for"),
     type: z.enum(SEARCH_HIT_TYPES).optional(),
-    limit: z.number().int().default(20),
+    limit: int.default(20),
   },
   async handler(args, ctx) {
     const { items } = await ctx.api.call(endpoints.search, { query: args });
@@ -143,7 +144,7 @@ export const getPage = defineTool({
   input: {
     slug,
     history: z.boolean().optional(),
-    revision: z.number().int().optional(),
+    revision: int.optional(),
   },
   async handler({ slug, history, revision }, ctx) {
     if (revision !== undefined) {
@@ -290,7 +291,7 @@ export const restorePageRevision = defineTool({
     "Makes an earlier revision of a page (get_page with history: true) the current one. It is saved as a new revision, so nothing is lost.",
   mode: "update",
   scopes: ["docs:write"],
-  input: { slug, revision: z.number().int() },
+  input: { slug, revision: int },
   async handler({ slug, revision }, ctx) {
     const page = await ctx.api.call(endpoints.pageRevisionsRestore, {
       params: { slug, rev: revision },

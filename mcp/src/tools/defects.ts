@@ -11,7 +11,7 @@ import { defineTool } from "../tool";
 import { attachmentRows } from "./attachments";
 import { resolveContact } from "./resolve";
 
-import { clearable, date, text } from "../input";
+import { clearable, date, int, text } from "../input";
 const defectId = z.string().describe("Defect id, from list_defects");
 
 const defectRow = (d: Defect) => ({
@@ -63,7 +63,7 @@ export const listDefects = defineTool({
     room: z.string().optional(),
     asset: z.string().optional(),
     q: z.string().trim().optional(),
-    limit: z.number().int().default(30),
+    limit: int.default(30),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {

@@ -16,6 +16,7 @@ import { ToolError } from "../errors";
 import { moreHint, plural } from "../format";
 import { defineTool } from "../tool";
 import { resolveContact, resolvePart, resolvePolicy } from "./resolve";
+import { int } from "../input";
 
 const PROVIDER = DOCUMENT_PROVIDERS[0];
 
@@ -179,7 +180,7 @@ export const searchDocuments = defineTool({
       .optional()
       .describe("Correspondent name or id"),
     linked: z.boolean().optional(),
-    limit: z.number().int().default(25),
+    limit: int.default(25),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {
@@ -250,7 +251,7 @@ export const listDocumentLinks = defineTool({
     ownerType: ownerTarget.ownerType.optional(),
     owner: ownerTarget.owner.optional(),
     documentId: documentId.optional(),
-    limit: z.number().int().default(50),
+    limit: int.default(50),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {

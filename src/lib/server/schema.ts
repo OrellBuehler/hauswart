@@ -2138,6 +2138,9 @@ export const costEntryShares = sqliteTable(
     uniqueIndex("cost_entry_shares_entry_participant_idx")
       .on(t.entryId, t.participantId)
       .where(sql`${t.participantId} is not null`),
+    // The two unique indexes above are partial, so SQLite cannot answer `where entry_id = ?` (reading an entry's shares, the
+    // cascade of deleting an entry) from them: without this one it scans the table.
+    index("cost_entry_shares_entry_id_idx").on(t.entryId),
     index("cost_entry_shares_user_id_idx").on(t.userId),
     index("cost_entry_shares_participant_id_idx").on(t.participantId),
     check(
@@ -2173,6 +2176,7 @@ export const costEntryPayers = sqliteTable(
     uniqueIndex("cost_entry_payers_entry_participant_idx")
       .on(t.entryId, t.participantId)
       .where(sql`${t.participantId} is not null`),
+    index("cost_entry_payers_entry_id_idx").on(t.entryId),
     index("cost_entry_payers_user_id_idx").on(t.userId),
     index("cost_entry_payers_participant_id_idx").on(t.participantId),
     check("cost_entry_payers_amount_positive", sql`${t.amountMinor} > 0`),

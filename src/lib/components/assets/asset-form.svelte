@@ -19,6 +19,7 @@
   import { kindLabels } from "#lib/assets/kinds.ts";
   import { vehicleSetupHref } from "#lib/assets/links.ts";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import GroupBooksNote from "#lib/components/costs/group-books-note.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
@@ -28,7 +29,12 @@
   import FieldSelect from "#lib/components/tasks/option-select.svelte";
   import { Switch } from "#lib/components/ui/switch/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
-  import { bookChoices, defaultBook } from "#lib/costs/books.ts";
+  import {
+    defaultBook,
+    memberBookChoices,
+    memberDefaultBook,
+  } from "#lib/costs/books.ts";
+  import { isGroupBook } from "#lib/costs/people.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { vehicleChoices } from "#lib/garage/accessories.ts";
   import { garageHref, garageListHref } from "#lib/garage/links.ts";
@@ -151,14 +157,16 @@
       label: fuelLabels[value](),
     })),
   ]);
+  /** Fuel fills name the household's members only, so a vehicle's book is an ordinary one, never a group book. */
+  const fillBook = $derived(memberDefaultBook(books));
   const bookOptions = $derived([
     {
       value: "",
-      label: defaultBook(books)
-        ? m.vehicle_cost_book_default({ name: defaultBook(books)?.name ?? "" })
+      label: fillBook
+        ? m.vehicle_cost_book_default({ name: fillBook.name })
         : m.vehicle_cost_book_default_plain(),
     },
-    ...bookChoices(books, vehicle?.costBookId).map((book) => ({
+    ...memberBookChoices(books, vehicle?.costBookId).map((book) => ({
       value: book.id,
       label: book.archivedAt
         ? m.cost_book_archived_option({ name: book.name })
@@ -758,7 +766,9 @@
           <Field
             id="vehicle-cost-book"
             label={m.vehicle_cost_book()}
-            hint={m.vehicle_cost_book_hint()}
+            hint={isGroupBook(defaultBook(books)) && fillBook
+              ? `${m.vehicle_cost_book_hint()} ${m.costbook_group_default_note({ name: fillBook.name })}`
+              : m.vehicle_cost_book_hint()}
             class="sm:col-span-2"
             error={vehicleErrors.costBookId}
           >
@@ -773,6 +783,7 @@
               />
             {/snippet}
           </Field>
+          <GroupBooksNote {books} class="-mt-3 sm:col-span-2" />
           <Field
             id="vehicle-notes"
             label={m.vehicle_notes()}

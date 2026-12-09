@@ -11,9 +11,12 @@ import {
   dashboardBalanceState,
   dashboardYouLine,
   hasBalanceData,
+  memberPayments,
+  partiesOf,
   paymentSentence,
   personName,
   personOf,
+  transfersOf,
   viewerLine,
   youWording,
 } from "./balances";
@@ -252,5 +255,170 @@ describe("the dashboard's balances", () => {
     );
     expect(plain(debit?.text ?? "")).toBe("Du schuldest CHF 12.50");
     expect(dashboardYouLine(slice())?.tone).toBe("even");
+  });
+});
+
+describe("a group book's parties and transfers", () => {
+  const party = (
+    over: Partial<NonNullable<CostBalances["parties"]>[number]> = {},
+  ): NonNullable<CostBalances["parties"]>[number] => ({
+    userId: "u1",
+    participantId: null,
+    name: "Anna",
+    outside: false,
+    paidMinor: 0,
+    shareMinor: 0,
+    sentMinor: 0,
+    receivedMinor: 0,
+    balanceMinor: 0,
+    ...over,
+  });
+  const transfer = (
+    over: Partial<NonNullable<CostBalances["suggestedTransfers"]>[number]> = {},
+  ): NonNullable<CostBalances["suggestedTransfers"]>[number] => ({
+    fromUserId: null,
+    fromParticipantId: "x1",
+    fromName: "Carla",
+    fromOutside: true,
+    toUserId: "u1",
+    toParticipantId: null,
+    toName: "Anna",
+    toOutside: false,
+    amountMinor: 2500,
+    ...over,
+  });
+  const group = (): Pick<
+    CostBalances,
+    | "people"
+    | "parties"
+    | "suggestedPayments"
+    | "suggestedTransfers"
+    | "currency"
+  > => ({
+    currency: "CHF",
+    people: [
+      person("u1", { balanceMinor: 2500, paidMinor: 5000, shareMinor: 2500 }),
+    ],
+    parties: [
+      party({
+        userId: "u1",
+        paidMinor: 5000,
+        shareMinor: 2500,
+        balanceMinor: 2500,
+      }),
+      party({
+        userId: null,
+        participantId: "x1",
+        name: "Carla",
+        outside: true,
+        shareMinor: 2500,
+        balanceMinor: -2500,
+      }),
+    ],
+    suggestedPayments: [],
+    suggestedTransfers: [transfer()],
+  });
+
+  it("lists everybody by person id, outside people marked", () => {
+    expect(partiesOf(group()).map((p) => [p.id, p.name, p.outside])).toEqual([
+      ["u1", "Anna", false],
+      ["x1", "Carla", true],
+    ]);
+  });
+
+  it("lists only the members from a server that has no parties", () => {
+    const parties = partiesOf({ people: [person("a"), person("b")] });
+    expect(parties.map((p) => [p.id, p.name, p.outside])).toEqual([
+      ["a", "a", false],
+      ["b", "b", false],
+    ]);
+  });
+
+  it("reads the transfers, since a group book has no suggested payments", () => {
+    expect(transfersOf(group())).toEqual([
+      {
+        fromId: "x1",
+        fromName: "Carla",
+        fromOutside: true,
+        toId: "u1",
+        toName: "Anna",
+        toOutside: false,
+        amountMinor: 2500,
+      },
+    ]);
+  });
+
+  it("reads suggested payments where the server has no transfers", () => {
+    expect(
+      transfersOf({
+        suggestedPayments: [
+          {
+            fromUserId: "b",
+            fromName: "Ben",
+            toUserId: "a",
+            toName: "Anna",
+            amountMinor: 700,
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        fromId: "b",
+        fromName: "Ben",
+        fromOutside: false,
+        toId: "a",
+        toName: "Anna",
+        toOutside: false,
+        amountMinor: 700,
+      },
+    ]);
+    expect(
+      memberPayments([
+        {
+          fromUserId: "b",
+          fromName: "Ben",
+          toUserId: "a",
+          toName: "Anna",
+          amountMinor: 700,
+        },
+      ]),
+    ).toHaveLength(1);
+  });
+
+  it("is open although suggestedPayments is empty, because the transfers are not", () => {
+    expect(balanceState(group())).toBe("open");
+  });
+
+  it("is square with history and no transfers, empty without", () => {
+    const square = { ...group(), suggestedTransfers: [] };
+    expect(balanceState(square)).toBe("square");
+    expect(
+      balanceState({
+        people: [],
+        parties: [party(), party({ userId: "u2" })],
+        suggestedPayments: [],
+        suggestedTransfers: [],
+      }),
+    ).toBe("empty");
+  });
+
+  it("finds the viewer among the parties, and says nothing when they are not part of the group", () => {
+    expect(personOf(group(), "u1")?.balanceMinor).toBe(2500);
+    expect(plain(viewerLine(group(), "u1")?.text ?? "")).toBe(
+      "Du bekommst CHF 25.00",
+    );
+    expect(viewerLine(group(), "u9")).toBeNull();
+  });
+
+  it("counts history by an outside person alone", () => {
+    expect(
+      hasBalanceData({
+        people: [person("u1")],
+        parties: [
+          party(),
+          party({ userId: null, participantId: "x1", sentMinor: 1 }),
+        ],
+      }),
+    ).toBe(true);
   });
 });

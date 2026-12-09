@@ -6,7 +6,7 @@ import { orFail } from "#lib/api/load.ts";
 import { endpoints } from "#lib/api/registry.ts";
 import type { CostBook } from "#lib/api/schemas/cost-books.ts";
 import type { CostTag } from "#lib/api/schemas/cost-tags.ts";
-import type { CostBalances } from "#lib/api/schemas/costs.ts";
+import type { CostBalances, ExchangeRates } from "#lib/api/schemas/costs.ts";
 import type { Household } from "#lib/api/schemas/household.ts";
 import { todayIn } from "#lib/dates.ts";
 import { loadDirectory, loadPlaces } from "#lib/tasks/load.ts";
@@ -63,6 +63,26 @@ export async function tryLoadBalances(
       redirect(303, `/login?redirectTo=${encodeURIComponent(redirectTo)}`);
     }
     console.warn("balances unavailable", err.code, err.status);
+    return null;
+  }
+}
+
+/**
+ * The rates the household converted foreign amounts with, to prefill a form. It is only a convenience, so when it cannot be
+ * read the form opens without (`null`, logged by code). A signed-out session still goes to the login page.
+ */
+export async function tryLoadExchangeRates(
+  client: ApiClient,
+  redirectTo: string,
+): Promise<ExchangeRates | null> {
+  try {
+    return await client.call(endpoints.costsExchangeRates);
+  } catch (err) {
+    if (!isApiError(err)) throw err;
+    if (err.status === 401) {
+      redirect(303, `/login?redirectTo=${encodeURIComponent(redirectTo)}`);
+    }
+    console.warn("exchange rates unavailable", err.code, err.status);
     return null;
   }
 }

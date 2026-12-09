@@ -107,6 +107,31 @@ describe("several payers on a cost entry", () => {
     expect(balances()).toEqual({ Anna: 0, Ben: 0 });
   });
 
+  it("names a member who paid all of it and bears nothing of it (the payer is the column, no row, no share)", async () => {
+    const { anna, ben } = await pair();
+    const notSplit = entry({ paidByUserId: anna.id, splitMode: "none" });
+    expect(notSplit.payers).toMatchObject([
+      { userId: anna.id, userName: "Anna", amountMinor: 10000 },
+    ]);
+    // Anna paid, Ben alone bears it.
+    const forBen = entry({
+      paidByUserId: anna.id,
+      splitMode: "equal",
+      participantIds: [ben.id],
+    });
+    expect(forBen.shares.map((s) => s.userName)).toEqual(["Ben"]);
+    expect(forBen.payers).toMatchObject([
+      { userId: anna.id, userName: "Anna", amountMinor: 10000 },
+    ]);
+    // The same in a list, which reads the names of all its entries together.
+    const listed = listCosts(ctx(), {}, { limit: 50 }, anna.id).items;
+    for (const c of [notSplit, forBen]) {
+      expect(listed.find((l) => l.id === c.id)!.payers).toMatchObject([
+        { userName: "Anna" },
+      ]);
+    }
+  });
+
   it("names the member who paid most in the column, the earlier id on a tie", async () => {
     const { anna, ben } = await pair();
     const [first, second] = [anna, ben].sort((a, b) => (a.id < b.id ? -1 : 1));

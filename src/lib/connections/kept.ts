@@ -3,7 +3,7 @@ import { COST_CATEGORIES, type CostCategory } from "#lib/api/enums.ts";
 import { isApiError } from "#lib/api/errors.ts";
 import type { CostBook } from "#lib/api/schemas/cost-books.ts";
 import type { financeCategorySchema } from "#lib/api/schemas/finance.ts";
-import { bookChoices } from "#lib/costs/books.ts";
+import { memberBookChoices } from "#lib/costs/books.ts";
 import { apiErrorMessage } from "#lib/error-message.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { hostOf, integrationErrorMessage } from "./errors";
@@ -199,8 +199,9 @@ export function withDefaultBook(
 
 /**
  * The choices for a book in the connection's settings: "none" first (the default applies), the books that take
- * entries, the book chosen already even when it is archived, and a stand-in for one that no longer exists, so the
- * select never shows a choice that is not in the settings.
+ * entries and have no people of their own (a group book is not offered), the book chosen already even when it is
+ * archived or became a group book, and a stand-in for one that no longer exists, so the select never shows a choice that
+ * is not in the settings.
  */
 export function keptBookOptions(
   books: readonly CostBook[],
@@ -209,11 +210,13 @@ export function keptBookOptions(
 ): { value: string; label: string }[] {
   const options = [
     { value: "", label: noneLabel },
-    ...bookChoices(books, currentId).map((book) => ({
+    ...memberBookChoices(books, currentId).map((book) => ({
       value: book.id,
       label: book.archivedAt
         ? m.cost_book_archived_option({ name: book.name })
-        : book.name,
+        : book.group
+          ? m.cost_book_group_option({ name: book.name })
+          : book.name,
     })),
   ];
   if (currentId !== "" && !books.some((book) => book.id === currentId)) {
@@ -228,6 +231,11 @@ export function isArchivedBook(
   id: string,
 ): boolean {
   return id !== "" && books.some((b) => b.id === id && b.archivedAt !== null);
+}
+
+/** Whether the book chosen is a group book by now: it has people of its own, so suggestions are not booked into it. */
+export function isGroupChoice(books: readonly CostBook[], id: string): boolean {
+  return id !== "" && books.some((b) => b.id === id && b.group === true);
 }
 
 export function withAutoAccept(

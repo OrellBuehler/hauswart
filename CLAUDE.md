@@ -115,7 +115,7 @@ it means the file about that subject.
 - `costs-import-parser.md`: reading an uploaded spreadsheet: the parser process and its limits, the rebuilt xlsx and xls, the caps, the vendored SheetJS, residual risks
 - `finance-matching.md`: matching bank transactions with entries made by hand (`link` suggestions, `GET /finance/matches`)
 - `kept.md`: the Kept adapter: connection settings, sync, books, back-links
-- `costs-ui.md`: the costs pages: books in the address, balances, moving entries, quick entry, receipts page, review flag, tags, budgets, recurring costs, bank matching
+- `costs-ui.md`: the costs pages: books in the address, balances, moving entries, quick entry, receipts page, review flag, tags, budgets, recurring costs, bank matching, several payers, parts, other currencies and group books in the forms and on the balances page
 - `receipt-queue.md`: `ai_tasks`: upload, booking for a task, complete, dismiss, idempotency, the lease, the preview, its MCP tools
 - `documents.md`: the per-person document provider (Paperless-ngx): seam, cache and sync, links, files, warranty dates, suggestions, pushing, note write-back
 - `docs-attachments-search-backup.md`: documentation pages and renderings, attachments and the file store, binary and multipart endpoints, the FTS5 search index, backup

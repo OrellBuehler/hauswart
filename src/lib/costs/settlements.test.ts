@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Settlement } from "#lib/api/schemas/settlements.ts";
+import { withConverted, withRate } from "./exchange-form";
 import {
   buildSettlementBody,
   buildSettlementUpdate,
@@ -51,7 +52,7 @@ describe("a suggestion as a settlement draft", () => {
   it("prefills who pays whom, the exact amount, today and the household currency", () => {
     expect(
       draftFromSuggestion(
-        { fromUserId: "u2", toUserId: "u1", amountMinor: 1250 },
+        { fromId: "u2", toId: "u1", amountMinor: 1250 },
         defaults,
       ),
     ).toEqual({
@@ -62,13 +63,14 @@ describe("a suggestion as a settlement draft", () => {
       date: "2026-10-07",
       bookId: "",
       note: "",
+      exchange: { rate: "", converted: "", by: "" },
     });
   });
 
   it("settles in the book on screen", () => {
     expect(
       draftFromSuggestion(
-        { fromUserId: "u2", toUserId: "u1", amountMinor: 5 },
+        { fromId: "u2", toId: "u1", amountMinor: 5 },
         { ...defaults, bookId: "b2" },
       ),
     ).toMatchObject({ bookId: "b2", amount: "0.05" });
@@ -77,7 +79,7 @@ describe("a suggestion as a settlement draft", () => {
   it("keeps the precision of a currency without minor units", () => {
     expect(
       draftFromSuggestion(
-        { fromUserId: "u2", toUserId: "u1", amountMinor: 1500 },
+        { fromId: "u2", toId: "u1", amountMinor: 1500 },
         { ...defaults, currency: "JPY" },
       ).amount,
     ).toBe("1500");
@@ -86,7 +88,7 @@ describe("a suggestion as a settlement draft", () => {
   it("builds the request the suggestion stands for, untouched", () => {
     const built = buildSettlementBody(
       draftFromSuggestion(
-        { fromUserId: "u2", toUserId: "u1", amountMinor: 1250 },
+        { fromId: "u2", toId: "u1", amountMinor: 1250 },
         defaults,
       ),
     );
@@ -277,5 +279,151 @@ describe("settlement filters", () => {
       year: 2025,
       userId: "u1",
     });
+  });
+});
+
+describe("payments with people outside the household", () => {
+  const outside = new Set(["x1"]);
+  const group = (over: Partial<SettlementDraft> = {}) =>
+    draft({ bookId: "g1", fromUserId: "x1", toUserId: "u1", ...over });
+
+  it("names the side from outside by participantId and a member by userId", () => {
+    const { body, errors } = buildSettlementBody(group(), { outside });
+    expect(errors).toEqual({});
+    expect(body).toMatchObject({
+      bookId: "g1",
+      fromParticipantId: "x1",
+      toUserId: "u1",
+    });
+    expect(body).not.toHaveProperty("fromUserId");
+    expect(body).not.toHaveProperty("toParticipantId");
+  });
+
+  it("works both ways round", () => {
+    const { body } = buildSettlementBody(
+      group({ fromUserId: "u1", toUserId: "x1" }),
+      { outside },
+    );
+    expect(body).toMatchObject({ fromUserId: "u1", toParticipantId: "x1" });
+  });
+
+  it("needs the group book: a payment across all books cannot have them", () => {
+    const { body, errors } = buildSettlementBody(group({ bookId: "" }), {
+      outside,
+    });
+    expect(body).toBeUndefined();
+    expect(errors.bookId).toBeTruthy();
+  });
+
+  it("is a payment between members as before without the options", () => {
+    const { body } = buildSettlementBody(draft());
+    expect(body).toMatchObject({ fromUserId: "u2", toUserId: "u1" });
+  });
+
+  it("starts from a suggestion between two people of a group", () => {
+    expect(
+      draftFromSuggestion(
+        { fromId: "x1", toId: "u1", amountMinor: 2000 },
+        { ...defaults, bookId: "g1" },
+      ),
+    ).toMatchObject({ fromUserId: "x1", toUserId: "u1", bookId: "g1" });
+  });
+
+  it("reads a payment with somebody from outside as the person ids it holds", () => {
+    const stored = settlement({
+      bookId: "g1",
+      fromUserId: "x1",
+      fromParticipantId: "x1",
+      fromOutside: true,
+    });
+    expect(draftFromSettlement(stored)).toMatchObject({ fromUserId: "x1" });
+    // Nothing changed: nothing is sent, even though the person is named by another field.
+    expect(
+      buildSettlementUpdate(draftFromSettlement(stored), stored, { outside })
+        .body,
+    ).toEqual({});
+  });
+
+  it("replaces a side with the field of its kind when the person changes it", () => {
+    const stored = settlement({
+      bookId: "g1",
+      fromUserId: "u2",
+      toUserId: "u1",
+    });
+    const next = draftFromSettlement(stored);
+    expect(
+      buildSettlementUpdate({ ...next, fromUserId: "x1" }, stored, { outside })
+        .body,
+    ).toEqual({ fromParticipantId: "x1" });
+    expect(
+      buildSettlementUpdate({ ...next, toUserId: "u3" }, stored, { outside })
+        .body,
+    ).toEqual({ toUserId: "u3" });
+  });
+
+  it("asks for the payments of a group book with includeOutside, never otherwise", () => {
+    const filters = parseSettlementFilters(new URLSearchParams("book=g1"));
+    expect(settlementsQuery(filters)).not.toHaveProperty("includeOutside");
+    expect(settlementsQuery(filters, undefined, true)).toMatchObject({
+      bookId: "g1",
+      includeOutside: "true",
+    });
+  });
+});
+
+describe("a payment in another currency", () => {
+  const options = { household: "CHF" };
+  const eur = (over: Partial<SettlementDraft> = {}) =>
+    draft({ currency: "EUR", amount: "100", ...over });
+
+  it("carries the rate or the converted amount, whichever was typed last", () => {
+    expect(
+      buildSettlementBody(eur({ exchange: withRate("0.9432") }), options).body,
+    ).toMatchObject({ exchangeRate: "0.9432" });
+    const converted = buildSettlementBody(
+      eur({ exchange: withConverted("94.00") }),
+      options,
+    ).body;
+    expect(converted).toMatchObject({ convertedAmountMinor: 9400 });
+    expect(converted).not.toHaveProperty("exchangeRate");
+  });
+
+  it("carries none without one, and none for the household's own currency", () => {
+    expect(buildSettlementBody(eur(), options).body).not.toHaveProperty(
+      "exchangeRate",
+    );
+    expect(
+      buildSettlementBody(draft({ exchange: withRate("0.9432") }), options)
+        .body,
+    ).not.toHaveProperty("exchangeRate");
+  });
+
+  it("names the field of a rate that cannot be", () => {
+    const { body, errors } = buildSettlementBody(
+      eur({ exchange: withRate("zero") }),
+      options,
+    );
+    expect(body).toBeUndefined();
+    expect(errors.exchangeRate).toBeTruthy();
+  });
+
+  it("shows the conversion a payment has and sends nothing for it as it is", () => {
+    const stored = settlement({
+      currency: "EUR",
+      amountMinor: 10000,
+      exchangeRate: "0.9432",
+      convertedAmountMinor: 9432,
+      convertedCurrency: "CHF",
+    });
+    const next = draftFromSettlement(stored, "CHF");
+    expect(next.exchange.rate).toBe("0.9432");
+    expect(buildSettlementUpdate(next, stored, options).body).toEqual({});
+    expect(
+      buildSettlementUpdate(
+        { ...next, exchange: withRate("") },
+        stored,
+        options,
+      ).body,
+    ).toEqual({ exchangeRate: null });
   });
 });

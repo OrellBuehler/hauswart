@@ -25,7 +25,7 @@
     loadRememberedBook,
     rememberQuickBook,
   } from "#lib/costs/book-memory.ts";
-  import { bookIconFor, openBooks } from "#lib/costs/books.ts";
+  import { bookIconFor, memberBooks } from "#lib/costs/books.ts";
   import { categoryIcons, categoryLabels } from "#lib/costs/labels.ts";
   import { parseDraftAmount } from "#lib/costs/form.ts";
   import { matchQuery, tieFailure, tieRefused } from "#lib/costs/matches.ts";
@@ -58,6 +58,7 @@
   import { cn } from "#lib/utils.ts";
   import ChoiceChips from "./choice-chips.svelte";
   import FinanceMatches from "./finance-matches.svelte";
+  import GroupBooksNote from "./group-books-note.svelte";
   import ReceiptPicker from "./receipt-picker.svelte";
   import TagPicker from "./tag-picker.svelte";
 
@@ -134,7 +135,7 @@
   /** Counts up when the bank transactions are to be asked for again (the chosen one was refused). */
   let matchRefresh = $state(0);
 
-  const open = $derived(openBooks(books));
+  const open = $derived(memberBooks(books));
   const book = $derived(books.find((b) => b.id === draft.bookId));
   const ranked = $derived(
     rankCategories(history, {
@@ -555,6 +556,7 @@
         {/if}
       </div>
     {/if}
+    <GroupBooksNote {books} form />
 
     <div class="flex min-w-0 flex-col gap-2">
       <span id="quick-category-label" class="text-sm leading-none font-medium">

@@ -12,6 +12,7 @@
   import {
     dashboardBalanceState,
     dashboardYouLine,
+    memberPayments,
     type BalanceTone,
   } from "#lib/costs/balances.ts";
   import { budgetAlertText } from "#lib/costs/budgets.ts";
@@ -88,7 +89,7 @@
       {:else if status === "open"}
         <SuggestedPayments
           class="text-sm"
-          payments={balances.suggestedPayments}
+          payments={memberPayments(balances.suggestedPayments)}
           currency={balances.currency}
         />
         {#if morePayments > 0}

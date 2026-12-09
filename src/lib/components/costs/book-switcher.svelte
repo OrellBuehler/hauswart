@@ -79,6 +79,11 @@
         >
           <Icon class="size-4 shrink-0" aria-hidden="true" />
           <span class="truncate">{book.name}</span>
+          {#if book.group}
+            <span class="text-xs font-normal opacity-70">
+              {m.costbook_badge_group()}
+            </span>
+          {/if}
           {#if book.archivedAt}
             <span class="text-xs font-normal opacity-70">
               {m.costbook_archived_badge()}

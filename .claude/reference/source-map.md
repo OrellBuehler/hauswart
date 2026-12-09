@@ -158,10 +158,15 @@ src/lib/costs/                   client-safe: recurrence.ts (the rule of a recur
                                  (view, display, form), recurrences.ts (rule wording, preview, drafts, bodies), recurrence-controls.svelte.ts (pause, resume, book now),
                                  matches.ts (what the form asks the bank for), shares.ts (percent shares: parse, check, preview), custom-split.ts (the custom
                                  split typed in percent or as amounts: switching, rest, spread, view; the apps' CustomSplit.kt rules), import-form.ts (the
-                                 import page's form -> `options`, echoed mapping + overrides, column edits, questions, refusals), import-labels.ts (labels of
+                                 import page's form -> `options`, echoed mapping + overrides, column edits, questions, refusals), people.ts (the one person-id space:
+                                 members and people outside the household, `peopleOf`, `personRef`), payers.ts (several payers: inputs, status, requests, the PATCH echo rule),
+                                 exchange-form.ts (rate / amount charged: view, requests, prefill), entry-display.ts (payers line, conversion line, no-rate), spend.ts (what the
+                                 household spent: conversion and the members' part of a group book), book-people.ts (the people section of the book form: draft, checks, requests,
+                                 the 409 of people who cannot be left out), book-change.ts (what a form keeps when its book changes), move.ts (move dialog wording), import-labels.ts (labels of
                                  every import enum and refusal), import-queue.ts (`LatestOnly`: one request at a time, latest answer only, the budget wait),
                                  import-page.ts (the import page's decisions: stale, why booking is off, which refusals clear, sheets offered, issue counts, done wording with the years); see "Costs in the web app", "Quick entry, receipts and the review flag in the
-                                 web app", "Tags, budgets, recurring costs and bank matching in the web app", "The custom split typed as amounts" and
+                                 web app", "Tags, budgets, recurring costs and bank matching in the web app", "The custom split typed as amounts",
+                                 "Payers, parts, other currencies and people outside the household in the web app" and
                                  "Importing a spreadsheet"
 src/lib/components/costs/import/ the import page's parts: file, overview (sheet, header row), header picker, mapping, defaults, unmatched texts, summary,
                                  issues, rows (one `ImportRow` each), done; the page is src/routes/(app)/costs/import

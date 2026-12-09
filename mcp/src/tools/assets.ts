@@ -8,7 +8,7 @@ import { assetRow, moreHint, plural, taskRow } from "../format";
 import { defineTool } from "../tool";
 import { resolveVehicle, vehicleRef } from "./vehicles";
 
-import { clearable as clearableText, date, text } from "../input";
+import { clearable as clearableText, date, int, text } from "../input";
 const assetRef = z
   .string()
   .describe("Asset id, name or (vehicles) plate, from list_assets");
@@ -96,7 +96,7 @@ export const saveRoom = defineTool({
     room: text,
     name: text,
     notes: clearableText,
-    sortOrder: z.number().int().optional(),
+    sortOrder: int.optional(),
   },
   async handler({ room, ...fields }, ctx) {
     const saved = room
@@ -131,7 +131,7 @@ export const listAssets = defineTool({
     vehicle: fields.vehicle.optional(),
     q: z.string().trim().optional(),
     includeArchived: z.boolean().default(false),
-    limit: z.number().int().default(50),
+    limit: int.default(50),
     cursor: z.string().optional(),
   },
   async handler(args, ctx) {
