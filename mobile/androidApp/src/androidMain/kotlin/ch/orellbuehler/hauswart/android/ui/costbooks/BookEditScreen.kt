@@ -76,14 +76,23 @@ fun BookEditScreen(
                         options = listOf("" to tr("m_costbooks_icon_none")) + state.icons.map { it.value to it.label },
                         onChange = { form = current.copy(icon = it) },
                     )
+                    val view = store.view(current)
+                    view.people?.let { people ->
+                        BookPeopleSection(
+                            people = people,
+                            form = current,
+                            store = store,
+                            onForm = { form = it },
+                        )
+                    }
                     ChoiceField(
                         label = tr("costbook_default_split"),
                         value = current.defaultSplitMode,
-                        options = state.splits.map { it.value to it.label },
+                        options = view.splits.map { it.value to it.label },
                         onChange = { form = current.copy(defaultSplitMode = it) },
                     )
                     Text(
-                        store.splitHint(current.defaultSplitMode),
+                        view.splitHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

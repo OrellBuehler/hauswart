@@ -11,6 +11,7 @@ import ch.orellbuehler.hauswart.offline.KIND_RECEIPT
 import ch.orellbuehler.hauswart.offline.OutboxItem
 import ch.orellbuehler.hauswart.offline.OutboxState
 import ch.orellbuehler.hauswart.offline.STATUS_REJECTED
+import ch.orellbuehler.hauswart.offline.rejectionTextOf
 import kotlinx.serialization.SerializationException
 
 /**
@@ -41,12 +42,12 @@ internal fun pendingRowOf(
     item: OutboxItem,
     state: OutboxState,
 ): PendingRowView {
-    val sending = state.sendingId == item.id
+    val sending = item.id in state.sending
     val rejected = item.status == STATUS_REJECTED
     val status =
         when {
             sending -> tr("m_outbox_sending")
-            rejected -> tr("m_outbox_rejected", "message" to item.rejection?.message.orEmpty())
+            rejected -> tr("m_outbox_rejected", "message" to rejectionTextOf(item))
             state.unreachable -> tr("m_outbox_pending_unreachable")
             else -> tr("m_outbox_pending")
         }

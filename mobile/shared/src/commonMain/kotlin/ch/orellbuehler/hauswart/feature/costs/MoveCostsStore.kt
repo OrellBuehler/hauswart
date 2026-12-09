@@ -8,6 +8,9 @@ import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 data class MoveCostsState(
     val loading: Boolean = true,
@@ -87,11 +90,27 @@ class MoveCostsStore(
         val fields = e.fields
         when {
             e.code == "invalid_request" && "bookId" in fields ->
-                update { it.copy(moving = false, bookError = tr("costs_move_book_closed"), error = null) }
+                update { it.copy(moving = false, bookError = bookRefusal(e), error = null) }
             e.code == "invalid_request" && "ids" in fields ->
                 update { it.copy(moving = false, error = UiError(tr("costs_move_ids_gone"), e.code)) }
             else -> update { it.copy(moving = false, error = e) }
         }
+    }
+
+    /**
+     * The book is closed or gone, or (`details.code`) the entries name people it does not have (`book_people`), or are split by
+     * ownership shares, which a group book has none of (`book_split`): the number of such entries is `details.entryCount`.
+     */
+    private fun bookRefusal(e: UiError): String {
+        val key =
+            when (e.detailCode) {
+                "book_people" -> "costs_move_book_people"
+                "book_split" -> "costs_move_book_split"
+                else -> return tr("costs_move_book_closed")
+            }
+        val count = ((e.details as? JsonObject)?.get("entryCount") as? JsonPrimitive)?.longOrNull ?: 1L
+        val name = books.firstOrNull { it.id == current.bookId }?.name ?: ""
+        return tr(key, "count" to count, "book" to name)
     }
 
     private fun taxNoteFor(bookId: String): String? {

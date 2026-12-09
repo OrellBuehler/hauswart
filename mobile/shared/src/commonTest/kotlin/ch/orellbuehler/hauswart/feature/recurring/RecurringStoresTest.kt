@@ -1,5 +1,7 @@
 package ch.orellbuehler.hauswart.feature.recurring
 
+import ch.orellbuehler.hauswart.feature.costs.GROUP_PEOPLE
+import ch.orellbuehler.hauswart.feature.costs.HOUSEHOLD_PEOPLE
 import ch.orellbuehler.hauswart.feature.costs.costBook
 import ch.orellbuehler.hauswart.feature.costs.costEntry
 import ch.orellbuehler.hauswart.feature.costs.page
@@ -208,6 +210,29 @@ class RecurringStoresTest {
                     .toString(),
                 form.dayOfMonth,
             )
+            settle()
+            store.close()
+        }
+
+    @Test
+    fun aGroupBookIsNeverOfferedToARecurringCost() =
+        runTest {
+            users()
+            server.on(
+                "GET",
+                "/api/v1/cost-books",
+                page(
+                    costBook("g1", "Reise", isDefault = true, split = "equal", group = true, participants = GROUP_PEOPLE),
+                    costBook("b1", "Haushalt", group = false, participants = HOUSEHOLD_PEOPLE),
+                ),
+            )
+            server.on("GET", "/api/v1/cost-tags", """{"items":[]}""")
+            server.on("GET", "/api/v1/assets", page())
+            server.on("GET", "/api/v1/rooms", page())
+            val store = RecurringEditStore(app, null, "g1")
+            val state = store.await { it.initial != null }
+            assertEquals("b1", assertNotNull(state.initial).bookId)
+            assertEquals(listOf("b1"), state.books.map { it.id })
             settle()
             store.close()
         }

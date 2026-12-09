@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -118,6 +121,14 @@ class HauswartApp(
 
     init {
         I18n.locale = settings.load(LOCALE) ?: session.user?.locale ?: device.language
+        // What a session that ended by itself left in the outbox goes out as soon as the same person is back.
+        background.launch {
+            session.state
+                .map { it.signedIn }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { if (it && outbox.sendOnSignIn) outbox.sendNow() }
+        }
     }
 
     private val _locale = MutableStateFlow(I18n.locale)
@@ -136,18 +147,24 @@ class HauswartApp(
 
     internal fun settingsLocaleUnset(): Boolean = settings.load(LOCALE) == null
 
-    /** Revokes the device token on the server (best effort) and forgets it. */
-    suspend fun signOut() {
+    /**
+     * Revokes the device token on the server (best effort) and forgets it. With [discardUnsent] (the person signs out and was
+     * asked) what the outbox holds is deleted too; without it ("sign in again") the entries stay on the device and are sent
+     * once the same person is signed in to the same server again.
+     */
+    suspend fun signOut(discardUnsent: Boolean = true) {
         runCatching { api.auth.authRevokeToken() }
-        signedOut()
+        signedOut(discardUnsent)
     }
 
-    internal fun signedOut() {
+    /** The session is over. A refused token ends it too, and that must not cost anybody the entries that were never sent. */
+    internal fun signedOut(discardUnsent: Boolean = false) {
         session.signOut()
         household.clear()
+        outbox.release()
         background.launch {
             modelCache.clear()
-            outbox.clear()
+            if (discardUnsent) outbox.clear()
             offline.clear()
         }
     }

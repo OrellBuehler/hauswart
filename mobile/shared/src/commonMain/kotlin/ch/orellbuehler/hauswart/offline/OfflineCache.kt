@@ -60,7 +60,7 @@ internal class OfflineCache(
         val file = fileOf(key) ?: return null
         return lock.withLock {
             withContext(Dispatchers.IO) {
-                val bytes = OfflineFiles.read(file) ?: return@withContext null
+                val bytes = OfflineFiles.bytes(file) ?: return@withContext null
                 val parsed =
                     try {
                         json.decodeFromString(CacheFile.serializer(serializer), bytes.decodeToString())

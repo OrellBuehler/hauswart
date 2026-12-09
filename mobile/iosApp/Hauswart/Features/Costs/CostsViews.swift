@@ -241,7 +241,16 @@ struct CustomSplitEditor: View {
                 if split.byAmount {
                     MoneyEntry(label: field.label, text: valueBinding(field), currency: split.currency)
                 } else {
-                    TextEntry(label: field.label, text: valueBinding(field), keyboard: .decimalPad)
+                    TextEntry(
+                        label: field.label,
+                        text: valueBinding(field),
+                        keyboard: split.byParts ? .numberPad : .decimalPad
+                    )
+                }
+                if let shown = field.shownAmount {
+                    Text(shown)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 if let rest = field.restLabel {
                     Button(rest) { onRest(field.userId) }

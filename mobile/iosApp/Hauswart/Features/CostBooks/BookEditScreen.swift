@@ -7,6 +7,8 @@ struct BookFields {
     var icon = ""
     var defaultSplitMode = "ownership"
     var taxRelevant = false
+    var ownPeople = false
+    var people: [BookPersonForm] = []
 
     init() {}
 
@@ -15,10 +17,19 @@ struct BookFields {
         icon = form.icon
         defaultSplitMode = form.defaultSplitMode
         taxRelevant = form.taxRelevant
+        ownPeople = form.ownPeople
+        people = form.people
     }
 
     var kotlin: BookForm {
-        BookForm(name: name, icon: icon, defaultSplitMode: defaultSplitMode, taxRelevant: taxRelevant)
+        BookForm(
+            name: name,
+            icon: icon,
+            defaultSplitMode: defaultSplitMode,
+            taxRelevant: taxRelevant,
+            ownPeople: ownPeople,
+            people: people
+        )
     }
 }
 
@@ -68,44 +79,73 @@ struct BookEditScreen: View {
         } else if !loaded {
             LoadingView()
         } else {
-            Form {
-                if state.error != nil {
-                    Section {
-                        ErrorBanner(error: state.error)
+            form(state)
+        }
+    }
+
+    private func form(_ state: BookEditState) -> some View {
+        let view = model.store.view(form: fields.kotlin)
+        return Form {
+            if state.error != nil {
+                Section {
+                    ErrorBanner(error: state.error)
+                }
+            }
+            Section {
+                TextEntry(
+                    label: tr("costbook_name"),
+                    text: $fields.name,
+                    error: state.fieldErrors["name"],
+                    capitalization: .words
+                )
+                Picker(tr("costbook_icon"), selection: $fields.icon) {
+                    Text(tr("m_costbooks_icon_none")).tag("")
+                    ForEach(state.icons, id: \.value) { icon in
+                        Text(icon.label).tag(icon.value)
                     }
                 }
-                Section {
-                    TextEntry(
-                        label: tr("costbook_name"),
-                        text: $fields.name,
-                        error: state.fieldErrors["name"],
-                        capitalization: .words
-                    )
-                    Picker(tr("costbook_icon"), selection: $fields.icon) {
-                        Text(tr("m_costbooks_icon_none")).tag("")
-                        ForEach(state.icons, id: \.value) { icon in
-                            Text(icon.label).tag(icon.value)
+            } footer: {
+                Text(tr(state.isNew ? "costbook_create_description" : "costbook_edit_description"))
+            }
+            if let people = view.people {
+                BookPeopleSection(
+                    people: people,
+                    onOwn: { fields = BookFields(model.store.setOwnPeople(form: fields.kotlin, own: $0)) },
+                    onToggleMember: { fields = BookFields(model.store.toggleMember(form: fields.kotlin, userId: $0)) },
+                    onArchive: { key, archived in
+                        fields = BookFields(
+                            model.store.setPersonArchived(form: fields.kotlin, key: key, archived: archived)
+                        )
+                    },
+                    onRemove: { fields = BookFields(model.store.removePerson(form: fields.kotlin, key: $0)) },
+                    onRename: { key, name in
+                        fields = BookFields(model.store.renameOutside(form: fields.kotlin, key: key, name: name))
+                    },
+                    onAdd: { name in
+                        let problem = model.store.nameProblem(form: fields.kotlin, name: name)
+                        if problem == nil {
+                            fields = BookFields(model.store.addOutside(form: fields.kotlin, name: name))
                         }
+                        return problem
+                    },
+                    onArchiveConflicting: { fields = BookFields(model.store.archiveConflicting(form: fields.kotlin)) }
+                )
+            }
+            Section {
+                Picker(tr("costbook_default_split"), selection: $fields.defaultSplitMode) {
+                    ForEach(view.splits, id: \.value) { split in
+                        Text(split.label).tag(split.value)
                     }
-                } footer: {
-                    Text(tr(state.isNew ? "costbook_create_description" : "costbook_edit_description"))
                 }
-                Section {
-                    Picker(tr("costbook_default_split"), selection: $fields.defaultSplitMode) {
-                        ForEach(state.splits, id: \.value) { split in
-                            Text(split.label).tag(split.value)
-                        }
-                    }
-                } footer: {
-                    Text(model.store.splitHint(mode: fields.defaultSplitMode))
-                }
-                Section {
-                    ToggleEntry(
-                        label: tr("costbook_tax_relevant"),
-                        isOn: $fields.taxRelevant,
-                        hint: tr("costbook_tax_relevant_hint")
-                    )
-                }
+            } footer: {
+                Text(view.splitHint)
+            }
+            Section {
+                ToggleEntry(
+                    label: tr("costbook_tax_relevant"),
+                    isOn: $fields.taxRelevant,
+                    hint: tr("costbook_tax_relevant_hint")
+                )
             }
         }
     }

@@ -148,7 +148,7 @@ struct CostsScreen: View {
                     OfflineNote(text: text)
                 }
             }
-            if !state.pending.isEmpty {
+            if !state.pending.isEmpty || state.pendingWarning != nil {
                 PendingSection(
                     state: state,
                     store: model.store,

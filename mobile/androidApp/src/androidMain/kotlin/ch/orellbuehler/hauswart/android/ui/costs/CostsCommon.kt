@@ -169,8 +169,11 @@ fun CustomSplitEditor(
                     label = field.label,
                     value = field.value,
                     onChange = { onValue(field.userId, it) },
-                    keyboardType = KeyboardType.Decimal,
+                    keyboardType = if (split.byParts) KeyboardType.Number else KeyboardType.Decimal,
                 )
+            }
+            field.shownAmount?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             field.restLabel?.let { label ->
                 TextButton(onClick = { onRest(field.userId) }) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }

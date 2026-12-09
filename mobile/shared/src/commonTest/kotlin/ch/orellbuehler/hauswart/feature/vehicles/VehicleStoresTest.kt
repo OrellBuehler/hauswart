@@ -1,5 +1,7 @@
 package ch.orellbuehler.hauswart.feature.vehicles
 
+import ch.orellbuehler.hauswart.feature.costs.GROUP_PEOPLE
+import ch.orellbuehler.hauswart.feature.costs.costBook
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
@@ -81,6 +83,27 @@ class VehicleStoresTest {
             assertEquals(tr("cost_book_archived_option", "name" to "Alt"), state.books.last().label)
             assertEquals("", state.fuelTypes.first().value)
             store.close()
+        }
+
+    @Test
+    fun aGroupBookIsOfferedForAVehicleOnlyWhileItHasIt() =
+        runTest {
+            val books =
+                page(
+                    bookJson("b1", "Auto", isDefault = true),
+                    costBook("g1", "Reise", split = "equal", group = true, participants = GROUP_PEOPLE),
+                )
+            server.vehicleBasics(vehicleJson())
+            server.on("GET", "/api/v1/cost-books", books)
+            val store = VehicleEditStore(app, "a1")
+            assertEquals(listOf("", "b1"), store.await { !it.loading }.books.map { it.value })
+            store.close()
+
+            server.vehicleBasics(vehicleJson(costBookId = "g1"))
+            server.on("GET", "/api/v1/cost-books", books)
+            val kept = VehicleEditStore(app, "a1")
+            assertEquals(listOf("", "b1", "g1"), kept.await { !it.loading }.books.map { it.value })
+            kept.close()
         }
 
     @Test

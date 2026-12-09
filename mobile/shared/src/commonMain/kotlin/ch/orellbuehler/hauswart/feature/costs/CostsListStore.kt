@@ -14,6 +14,8 @@ import ch.orellbuehler.hauswart.feature.dashboard.TONE_DUE
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_MUTED
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OK
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Change
+import ch.orellbuehler.hauswart.offline.OutboxWarning
 import ch.orellbuehler.hauswart.offline.STATUS_PENDING
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -129,6 +131,8 @@ data class CostsListState(
     val pending: List<PendingRowView> = emptyList(),
     /** "2 Einträge sind noch nicht gesendet." while something waits to be sent; null otherwise. */
     val pendingNote: String? = null,
+    /** One line when the outbox could not be read or a file of it was set aside; null otherwise. */
+    val pendingWarning: String? = null,
     /** Something can be sent right now (nothing is on its way, and an item waits). */
     val canSendNow: Boolean = false,
     /** "Offline. Stand: vor 2 Stunden" while what is shown is the last answer the device kept; null otherwise. */
@@ -189,13 +193,19 @@ class CostsListStore(
     /** Sends a rejected item again, as it is. */
     fun retryPending(id: String) {
         scope.launch {
-            if (app.outbox.retry(id)) app.outbox.sendNow()
+            when (app.outbox.retry(id)) {
+                Change.Done -> app.outbox.sendNow()
+                Change.WriteFailed -> update { it.copy(notice = tr("m_outbox_write_failed")) }
+                Change.Gone -> Unit
+            }
         }
     }
 
     /** Throws a waiting or rejected item away for good; the screen asks first. */
     fun discardPending(id: String) {
-        scope.launch { app.outbox.discard(id) }
+        scope.launch {
+            if (app.outbox.discard(id) == Change.WriteFailed) update { it.copy(notice = tr("m_outbox_write_failed")) }
+        }
     }
 
     private fun showPending() {
@@ -206,7 +216,13 @@ class CostsListStore(
             it.copy(
                 pending = rows,
                 pendingNote = if (rows.isEmpty() || waiting == 0) null else tr("m_outbox_banner", "count" to waiting),
-                canSendNow = waiting > 0 && outbox.sendingId == null,
+                pendingWarning =
+                    when (outbox.warning.takeUnless { reviewAll }) {
+                        OutboxWarning.SetAside -> tr("m_outbox_warning_aside")
+                        OutboxWarning.ReadFailed -> tr("m_outbox_warning_read")
+                        null -> null
+                    },
+                canSendNow = waiting > 0 && outbox.sending.isEmpty(),
             )
         }
     }
@@ -368,12 +384,24 @@ class CostsListStore(
                         reviewCount = summary.reviewNeededCount.toInt(),
                         title = books.firstOrNull { b -> b.id == bookId }?.name ?: tr("costbook_all"),
                         categories = costCategoryOptions(),
-                        payers = app.household.members.map { m -> CostOption(m.id, m.name) },
+                        payers = payerChoices(books.firstOrNull { b -> b.id == bookId }),
                         offlineText = reads.hint(),
                     )
                 }
                 show()
             }
+    }
+
+    /** Who the list can be narrowed to by payer: the members, or everybody of the group book on screen, those outside marked. */
+    private fun payerChoices(book: CostBook?): List<CostOption> {
+        if (!isGroupBook(book)) return app.household.members.map { m -> CostOption(m.id, m.name) }
+        val everybody =
+            book
+                ?.participants
+                .orEmpty()
+                .map { it.personId() }
+                .toSet()
+        return peopleOfBook(book, app.household.members, everybody).map { CostOption(it.id, it.label) }
     }
 
     private fun loadReview() {
@@ -412,7 +440,7 @@ class CostsListStore(
         val needle = state.query.trim().lowercase()
         return entries.filter { e ->
             (state.category.isEmpty() || e.category == state.category) &&
-                (state.paidBy.isEmpty() || e.paidByUserId == state.paidBy) &&
+                (state.paidBy.isEmpty() || payersOf(e).any { it.personId == state.paidBy }) &&
                 (!state.reviewOnly || e.reviewNeeded) &&
                 (needle.isEmpty() || listOfNotNull(e.title, e.payee, e.notes).any { it.lowercase().contains(needle) })
         }
@@ -432,12 +460,12 @@ class CostsListStore(
                 .entries
                 .sortedByDescending { it.key }
                 .map { (month, rows) ->
-                    val expenses = rows.filter { it.countsAsExpense && it.currency == currency }.sumOf { it.amountMinor }
+                    val expenses = rows.filter { it.countsAsExpense }.sumOf { householdPartOf(it, currency) ?: 0L }
                     CostMonthGroup(
                         key = month,
                         title = costMonthTitle(rows.first().date),
                         total = Money.format(expenses, currency),
-                        rows = rows.map { rowView(it, withBook, it.id in picked) },
+                        rows = rows.map { rowView(it, withBook, it.id in picked, currency) },
                     )
                 }
         update {
@@ -475,7 +503,7 @@ class CostsListStore(
         val state = balanceState(balances)
         return CostBalanceView(
             you = viewerLine(balances, app.session.user?.id),
-            payments = balances.suggestedPayments.take(PAYMENTS_SHOWN).map { paymentSentence(it, balances.currency) },
+            payments = transfersOf(balances).take(PAYMENTS_SHOWN).map { transferSentence(it, balances.currency) },
             status =
                 when (state) {
                     BALANCE_SQUARE -> tr("balances_square")
@@ -496,6 +524,7 @@ internal fun rowView(
     entry: CostEntry,
     withBook: Boolean,
     selected: Boolean = false,
+    household: String = "",
 ): CostRowView {
     val badges = mutableListOf<CostBadge>()
     if (entry.reviewNeeded) badges += CostBadge(tr("cost_badge_review"), TONE_DUE)
@@ -506,14 +535,24 @@ internal fun rowView(
         "manual" -> {}
         else -> badges += CostBadge(tr("cost_badge_imported"), TONE_MUTED)
     }
+    val converted = entry.convertedAmountMinor?.let { Money.format(it, entry.convertedCurrency ?: household) }
+    if (household.isNotEmpty() && entry.currency != household && converted == null && entry.payers != null) {
+        badges += CostBadge(tr("m_cost_badge_no_rate"), TONE_MUTED)
+    }
     return CostRowView(
         id = entry.id,
         title = entry.title,
-        meta = listOfNotNull(Dates.short(entry.date), costCategoryLabel(entry.category), entry.payee).joinToString(" · "),
+        meta =
+            listOfNotNull(
+                Dates.short(entry.date),
+                costCategoryLabel(entry.category),
+                entry.payee,
+                converted?.let { tr("m_cost_converted_short", "amount" to it) },
+            ).joinToString(" · "),
         place = listOfNotNull(entry.bookName.takeIf { withBook }, entry.assetName, entry.roomName).joinToString(" · "),
         amount = Money.format(entry.amountMinor, entry.currency),
         refund = entry.amountMinor < 0,
-        payer = entry.paidByName ?: tr("cost_payer_open"),
+        payer = payersText(entry),
         badges = badges,
         tags = entry.tags.map { TagView(it.id, it.name, it.color) },
         commentCount = entry.commentCount.toInt(),

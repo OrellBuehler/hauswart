@@ -1008,4 +1008,40 @@ class CostEditStoreTest {
             assertEquals(listOf("b1", "b2"), state.books.map { it.id })
             store.close()
         }
+
+    @Test
+    fun leavingTheFormMidSendLeavesTheEntryOnTheDeviceUnderTheSameKey() =
+        runTest {
+            val (store, form) = newStore()
+            server.dropAnswers = true
+            server.latencyMillis = 200
+            store.save(form.copy(title = "Velo-Service", amount = "12.50", category = "maintenance"))
+            val sent = server.awaitRequest("POST", "/api/v1/costs")
+            store.close()
+            app.outbox.state.awaitValue { it.items.size == 1 && it.sendingId == null }
+            assertEquals(
+                sent.json
+                    .getValue("idempotencyKey")
+                    .jsonPrimitive.content,
+                app.outbox.state.value.items
+                    .single()
+                    .key,
+            )
+        }
+
+    @Test
+    fun anEntrySentRightAwayShowsNoQueuedNotice() =
+        runTest {
+            val (store, form) = newStore()
+            server.on("POST", "/api/v1/costs", costEntry("c9"), HttpStatusCode.Created)
+            store.save(form.copy(title = "Velo-Service", amount = "12.50", category = "maintenance"))
+            val state = store.await { it.savedId != null }
+            assertFalse(state.queued)
+            assertEquals("c9", state.savedId)
+            assertTrue(
+                app.outbox.state.value.items
+                    .isEmpty(),
+            )
+            store.close()
+        }
 }

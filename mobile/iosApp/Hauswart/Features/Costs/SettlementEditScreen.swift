@@ -10,6 +10,10 @@ struct SettlementFields {
     var date = ""
     var bookId = ""
     var note = ""
+    var exchangeRate = ""
+    var convertedAmount = ""
+    var conversionTypedIn = ""
+    var conversionTouched = false
 
     init() {}
 
@@ -21,6 +25,10 @@ struct SettlementFields {
         date = form.date
         bookId = form.bookId
         note = form.note
+        exchangeRate = form.exchangeRate
+        convertedAmount = form.convertedAmount
+        conversionTypedIn = form.conversionTypedIn
+        conversionTouched = form.conversionTouched
     }
 
     var kotlin: SettlementForm {
@@ -31,7 +39,11 @@ struct SettlementFields {
             currency: currency,
             date: date,
             bookId: bookId,
-            note: note
+            note: note,
+            exchangeRate: exchangeRate,
+            convertedAmount: convertedAmount,
+            conversionTypedIn: conversionTypedIn,
+            conversionTouched: conversionTouched
         )
     }
 }
@@ -100,6 +112,7 @@ struct SettlementEditScreen: View {
 
     private func form(_ state: SettlementEditState) -> some View {
         let errors = state.fieldErrors
+        let view = model.store.view(form: fields.kotlin)
         let people = state.people.map { Choice(value: $0.value, label: $0.label) }
         return Form {
             if state.error != nil {
@@ -108,6 +121,17 @@ struct SettlementEditScreen: View {
                 }
             }
             Section {
+                ChoiceEntry(
+                    label: tr("cost_book"),
+                    selection: bookBinding,
+                    options: state.books.map { Choice(value: $0.value, label: $0.label) }
+                )
+                FieldError(text: errors["bookId"])
+                if let note = state.bookNote {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 ChoiceEntry(label: tr("settlement_from"), selection: $fields.fromUserId, options: people)
                 FieldError(text: errors["fromUserId"])
                 Button {
@@ -133,17 +157,32 @@ struct SettlementEditScreen: View {
                     capitalization: .characters
                 )
                 DateEntry(label: tr("cost_date"), value: $fields.date, error: errors["date"], clearable: false)
-                ChoiceEntry(
-                    label: tr("cost_book"),
-                    selection: $fields.bookId,
-                    options: state.books.map { Choice(value: $0.value, label: $0.label) }
-                )
-                FieldError(text: errors["bookId"])
                 TextEntry(label: tr("settlement_note"), text: $fields.note, error: errors["note"])
             } footer: {
                 Text(tr("settlement_book_hint"))
             }
+            if let conversion = view.conversion {
+                Section {
+                    ConversionEditor(
+                        conversion: conversion,
+                        onRate: { fields = SettlementFields(model.store.withRate(form: fields.kotlin, text: $0)) },
+                        onConverted: {
+                            fields = SettlementFields(model.store.withConvertedAmount(form: fields.kotlin, text: $0))
+                        },
+                        onClear: { fields = SettlementFields(model.store.clearConversion(form: fields.kotlin)) }
+                    )
+                } header: {
+                    FormHeading(text: tr("m_conversion_title", ["currency": conversion.householdCurrency]))
+                }
+            }
         }
+    }
+
+    private var bookBinding: Binding<String> {
+        Binding(
+            get: { fields.bookId },
+            set: { fields = SettlementFields(model.store.withBook(form: fields.kotlin, bookId: $0)) }
+        )
     }
 
     private var currencyBinding: Binding<String> {

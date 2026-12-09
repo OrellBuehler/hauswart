@@ -20,13 +20,17 @@ fun chosenParticipants(
     people: List<PersonOption>,
 ): List<String> = people.map { it.id }.filter { it in participants }
 
-/** The people to send for an equal split: null for everybody (the server's own default) or nobody. */
+/**
+ * The people to send for an equal split: null for everybody (the server's own default: everybody who is not archived) or
+ * nobody. A person who is archived but part of the entry stays in the list, because the default would drop them.
+ */
 fun narrowedParticipants(
     participants: List<String>,
     people: List<PersonOption>,
 ): List<String>? {
     val chosen = chosenParticipants(participants, people)
-    return if (chosen.isNotEmpty() && chosen.size < people.size) chosen else null
+    val everybody = people.filter { !it.archived }.map { it.id }.toSet()
+    return if (chosen.isNotEmpty() && chosen.toSet() != everybody) chosen else null
 }
 
 /** Reads the percent texts of a custom split; people with a blank or zero text bear nothing. */
@@ -85,7 +89,7 @@ fun splitPreview(
         val bps = shares.first { it.userId == userId }.shareBps
         ShareLine(
             userId = userId,
-            name = people.firstOrNull { it.id == userId }?.name ?: tr("cost_person_unknown"),
+            name = people.firstOrNull { it.id == userId }?.label ?: tr("cost_person_unknown"),
             percent = tr("cost_percent", "value" to shareToInput(bps)),
             amount = Money.format(part, currency),
         )

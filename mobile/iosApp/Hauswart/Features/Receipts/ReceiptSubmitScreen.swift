@@ -173,6 +173,7 @@ struct ReceiptSubmitScreen: View {
                 } label: {
                     Label(state.fileName == nil ? tr("quick_receipt_file") : tr("m_receipts_replace"), systemImage: "camera.viewfinder")
                 }
+                .disabled(state.saving)
                 if let name = state.fileName {
                     HStack {
                         Text(name)
@@ -186,6 +187,7 @@ struct ReceiptSubmitScreen: View {
                     }
                     Button(tr("quick_receipt_remove"), role: .destructive) { model.store.clearFile() }
                         .buttonStyle(.borderless)
+                        .disabled(state.saving)
                 } else {
                     Text(tr("m_receipts_file_none"))
                         .font(.footnote)

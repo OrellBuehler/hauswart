@@ -56,12 +56,12 @@ class SessionNoticeStore(
         }
     }
 
-    /** Ends the session now (the token is revoked on the server); the app shows the sign-in screen. */
+    /** Ends the session now (the token is revoked on the server); the app shows the sign-in screen. Entries not sent yet stay on the device. */
     fun signInAgain() {
         if (current.signingOut) return
         update { it.copy(signingOut = true) }
         launch({ update { it.copy(signingOut = false) } }) {
-            app.signOut()
+            app.signOut(discardUnsent = false)
         }
     }
 

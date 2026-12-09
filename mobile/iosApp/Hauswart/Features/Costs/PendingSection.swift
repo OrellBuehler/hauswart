@@ -11,6 +11,11 @@ struct PendingSection: View {
 
     var body: some View {
         Section {
+            if let warning = state.pendingWarning {
+                Text(warning)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+            }
             if let note = state.pendingNote {
                 Text(note)
                     .font(.footnote)

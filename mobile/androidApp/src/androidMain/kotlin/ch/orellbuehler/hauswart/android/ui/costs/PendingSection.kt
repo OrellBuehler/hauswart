@@ -45,10 +45,13 @@ internal fun LazyListScope.pendingItems(
     store: CostsListStore,
     onEdit: (String) -> Unit,
 ) {
-    if (state.pending.isEmpty()) return
+    if (state.pending.isEmpty() && state.pendingWarning == null) return
     item(key = "pending-head") {
         Column(Modifier.padding(horizontal = ScreenPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle(tr("m_outbox_title"))
+            state.pendingWarning?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
             state.pendingNote?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

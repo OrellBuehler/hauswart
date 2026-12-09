@@ -1,10 +1,14 @@
 package ch.orellbuehler.hauswart.feature.costs
 
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.generated.Asset
 import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.CostEntry
+import ch.orellbuehler.hauswart.api.generated.ExchangeRates
 import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.offline.OfflineReads
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.builtins.ListSerializer
 
 /**
@@ -16,6 +20,7 @@ internal const val BOOKS_OPEN_KEY = "costs.books.open"
 internal const val RECENT_KEY = "costs.recent"
 internal const val TAGS_KEY = "costs.tags"
 internal const val ASSETS_KEY = "assets.all"
+internal const val RATES_KEY = "costs.rates"
 
 internal val BOOKS_SERIALIZER = ListSerializer(CostBook.serializer())
 internal val ENTRIES_SERIALIZER = ListSerializer(CostEntry.serializer())
@@ -61,3 +66,26 @@ internal suspend fun fetchAllAssets(app: HauswartApp): List<Asset> =
         val page = app.api.assets.assetsList(cursor = cursor, limit = 200)
         page.items to page.nextCursor
     }
+
+/**
+ * The rates the household used last, to prefill a conversion; null when they cannot be read, and the person types the rate
+ * then (the form works without).
+ */
+internal suspend fun fetchRates(
+    app: HauswartApp,
+    reads: OfflineReads,
+): ExchangeRates? =
+    try {
+        reads.read(RATES_KEY, ExchangeRates.serializer()) { app.api.costs.costsExchangeRates() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ApiException) {
+        null
+    }
+
+/** The rate per foreign currency of [table], when it is into the household currency [household]; none otherwise. */
+internal fun ratesOf(
+    table: ExchangeRates?,
+    household: String,
+): Map<String, String> =
+    if (table != null && table.baseCurrency == household) table.items.associate { it.currency to it.rate } else emptyMap()

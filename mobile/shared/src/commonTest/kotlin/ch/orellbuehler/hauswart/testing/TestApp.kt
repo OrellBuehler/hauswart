@@ -9,6 +9,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
@@ -53,6 +54,10 @@ class TestApp(
     val secure: MemoryStore = MemoryStore(),
     /** The folder the app keeps the outbox and the offline cache in; removed by [close]. A second app on the same one is a restart. */
     val offlineDirectory: Path = Path(SystemTemporaryDirectory, "hauswart-offline-${Random.nextLong().toULong()}"),
+    /** False: the app has no folder for offline use at all, so nothing can be queued. */
+    keepOffline: Boolean = true,
+    /** Installs the client's request timeout, for tests about a request that gets no answer in time (with [latencyMillis]). */
+    clientTimeoutMillis: Long? = null,
 ) {
     // The mock engine answers on another thread (one at a time), so both collections are replaced
     // as a whole instead of mutated: a test may read them at any moment.
@@ -67,6 +72,10 @@ class TestApp(
     /** How long the mock server takes to answer, for tests about what happens while a request is in flight. */
     @Volatile
     var latencyMillis = 0L
+
+    /** While true the mock server receives and records each request, then the connection breaks before the answer arrives. */
+    @Volatile
+    var dropAnswers = false
 
     @Volatile
     private var replies = emptyMap<String, Pair<HttpStatusCode, String>>()
@@ -123,13 +132,19 @@ class TestApp(
                                     ?: replies["${request.method.value} $path"]
                                     ?: (HttpStatusCode.NotFound to """{"error":{"code":"not_found","message":"Not found"}}""")
                             if (latencyMillis > 0) delay(latencyMillis)
+                            check(!dropAnswers) { "connection reset" }
                             respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
                         }
                     },
-                ),
+                ) {
+                    if (clientTimeoutMillis != null) install(HttpTimeout) { requestTimeoutMillis = clientTimeoutMillis }
+                },
             modelDirectory = modelDirectory.toString(),
-            offlineDirectory = offlineDirectory.toString(),
-        ).also { it.outbox.autoRetry = false }
+            offlineDirectory = if (keepOffline) offlineDirectory.toString() else null,
+        ).also {
+            it.outbox.autoRetry = false
+            it.outbox.sendOnSignIn = false
+        }
 
     /** Answers `METHOD path` (without the query) with [body] and [status]. */
     fun on(

@@ -1,5 +1,7 @@
 package ch.orellbuehler.hauswart.feature.vehicles
 
+import ch.orellbuehler.hauswart.feature.costs.GROUP_PEOPLE
+import ch.orellbuehler.hauswart.feature.costs.costBook
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
@@ -25,8 +27,12 @@ class FuelStoreTest {
     @AfterTest
     fun tearDown() = server.close()
 
-    private suspend fun store(vehicle: String = vehicleJson(costBookId = "b2")): FuelLogStore {
+    private suspend fun store(
+        vehicle: String = vehicleJson(costBookId = "b2"),
+        books: String? = null,
+    ): FuelLogStore {
         server.vehicleBasics(vehicle)
+        books?.let { server.on("GET", "/api/v1/cost-books", it) }
         server.on("GET", "/api/v1/assets/a1/vehicle/stats", statsJson())
         server.on(
             "GET",
@@ -105,6 +111,18 @@ class FuelStoreTest {
             store.save(null, custom)
             assertEquals(tr("cost_shares_sum", "total" to "60"), store.await { it.fieldErrors["shares"] != null }.fieldErrors["shares"])
             assertEquals(tr("cost_shares_missing", "percent" to "40"), store.view(custom, null).sharesStatus)
+            store.close()
+        }
+
+    @Test
+    fun aGroupBookIsNeitherOfferedNorTheStartOfAFill() =
+        runTest {
+            val group = costBook("g1", "Reise", split = "equal", isDefault = true, group = true, participants = GROUP_PEOPLE)
+            val store = store(vehicleJson(costBookId = "g1"), page(group, bookJson("b1", "Auto"), bookJson("b2", "Haushalt")))
+            assertEquals(listOf("b1", "b2"), store.value.books.map { it.value })
+            val form = store.blankForm()
+            assertEquals("b1", form.bookId)
+            assertEquals("ownership", form.splitMode)
             store.close()
         }
 

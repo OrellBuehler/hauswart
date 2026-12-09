@@ -8,6 +8,7 @@ import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.costsplit.SPLIT_BY_AMOUNT
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlin.math.abs
 
 /** A label and its value on the detail screen; [linkKind] (`asset`, `room`, `defect`) and [linkId] make it a link. */
 data class CostFact(
@@ -111,17 +112,40 @@ class CostDetailStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             val household = app.household.get()
             val entry = app.api.costs.costsGet(id)
-            update { it.copy(loading = false, cost = detailView(entry, household.timezone)) }
+            update { it.copy(loading = false, cost = detailView(entry, household.timezone, household.currency)) }
+        }
+    }
+
+    private fun payersFact(entry: CostEntry): String {
+        val payers = payersOf(entry)
+        if (entry.payers == null || payers.size < 2) return payersText(entry)
+        return payers.joinToString("\n") { "${partyName(it.name, it.outside)}: ${Money.format(abs(it.amountMinor), entry.currency)}" }
+    }
+
+    /** The conversion into the household currency, or what an entry in another currency without one means for the balances. */
+    private fun conversionFact(
+        entry: CostEntry,
+        household: String,
+    ): CostFact? {
+        val line =
+            conversionLine(entry.amountMinor, entry.currency, entry.convertedAmountMinor, entry.convertedCurrency, entry.exchangeRate)
+        return when {
+            line != null -> CostFact(tr("m_cost_converted"), line)
+            entry.payers != null && entry.currency != household ->
+                CostFact(tr("m_cost_converted"), tr("m_cost_not_converted_detail", "currency" to household))
+            else -> null
         }
     }
 
     private fun detailView(
         entry: CostEntry,
         timeZone: String,
+        household: String,
     ): CostDetailView {
         val facts = mutableListOf<CostFact>()
         facts += CostFact(tr("cost_book"), entry.bookName)
-        facts += CostFact(tr("cost_paid_by"), entry.paidByName ?: tr("cost_payer_open"))
+        facts += CostFact(tr("cost_paid_by"), payersFact(entry))
+        conversionFact(entry, household)?.let { facts += it }
         entry.payee?.let { facts += CostFact(tr("cost_payee"), it) }
         entry.assetName?.let { facts += CostFact(tr("cost_asset"), it, "asset", entry.assetId) }
         entry.roomName?.let { facts += CostFact(tr("cost_room"), it, "room", entry.roomId) }
@@ -181,15 +205,15 @@ class CostDetailStore(
                     costSplitLabel(entry.splitMode)
                 },
             shares =
-                entry.shares.map {
+                bearersOf(entry).map {
                     ShareLine(
-                        userId = it.userId,
-                        name = it.userName ?: tr("cost_person_unknown"),
+                        userId = it.personId,
+                        name = partyName(it.name, it.outside),
                         percent = tr("cost_percent", "value" to shareToInput(it.shareBps)),
                         amount = Money.format(it.amountMinor, entry.currency),
                     )
                 },
-            sharesNote = if (entry.shares.isEmpty()) tr("cost_shares_none") else tr("cost_shares_frozen"),
+            sharesNote = if (bearersOf(entry).isEmpty()) tr("cost_shares_none") else tr("cost_shares_frozen"),
             notes = entry.notes?.takeIf { it.isNotBlank() },
             reviewNeeded = entry.reviewNeeded,
             fuelOwned = entry.fuelLogId != null,

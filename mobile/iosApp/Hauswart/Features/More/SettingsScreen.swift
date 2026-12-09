@@ -67,6 +67,26 @@ struct SettingsScreen: View {
         } message: {
             Text(tr("m_settings_signout_text"))
         }
+        .alert(
+            tr("m_settings_signout_title"),
+            isPresented: unsentWarningShown
+        ) {
+            Button(tr("m_settings_signout_discard"), role: .destructive) {
+                model.store.signOutAnyway()
+            }
+            Button(tr("common_cancel"), role: .cancel) {}
+        } message: {
+            Text(model.state.unsentWarning ?? "")
+        }
+    }
+
+    private var unsentWarningShown: Binding<Bool> {
+        Binding(
+            get: { model.state.unsentWarning != nil },
+            set: { shown in
+                if !shown { model.store.keepSignedIn() }
+            }
+        )
     }
 
     private var language: Binding<String> {

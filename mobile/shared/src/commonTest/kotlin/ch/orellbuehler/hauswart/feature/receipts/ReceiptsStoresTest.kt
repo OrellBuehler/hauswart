@@ -1,5 +1,7 @@
 package ch.orellbuehler.hauswart.feature.receipts
 
+import ch.orellbuehler.hauswart.feature.costs.GROUP_PEOPLE
+import ch.orellbuehler.hauswart.feature.costs.HOUSEHOLD_PEOPLE
 import ch.orellbuehler.hauswart.feature.costs.costBook
 import ch.orellbuehler.hauswart.feature.costs.page
 import ch.orellbuehler.hauswart.feature.costsplit.settle
@@ -19,6 +21,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -147,6 +150,26 @@ class ReceiptsStoresTest {
         }
 
     @Test
+    fun aGroupBookIsNotOfferedForAReceipt() =
+        runTest {
+            server.on(
+                "GET",
+                "/api/v1/cost-books",
+                page(
+                    costBook("g1", "Reise", split = "equal", isDefault = true, group = true, participants = GROUP_PEOPLE),
+                    costBook("b1", "Haushalt", group = false, participants = HOUSEHOLD_PEOPLE),
+                    costBook("b2", "Auto", group = false, participants = HOUSEHOLD_PEOPLE),
+                ),
+            )
+            server.on("GET", "/api/v1/assets", page())
+            val store = ReceiptSubmitStore(app)
+            val loaded = store.await { !it.loading }
+            assertEquals(listOf("", "b1", "b2"), loaded.books.map { it.value })
+            settle()
+            store.close()
+        }
+
+    @Test
     fun aReceiptNeedsAFileAndRefusesHeic() =
         runTest {
             server.on("GET", "/api/v1/cost-books", page(costBook("b1", "Haushalt"), costBook("b2", "Auto")))
@@ -246,6 +269,47 @@ class ReceiptsStoresTest {
             assertEquals(1, sent.size)
             assertTrue(item.key in sent.single().body)
             settle()
+            store.close()
+        }
+
+    @Test
+    fun theUploadCarriesTheFilePickedWhenSavingStartedAndPickingOrRemovingMeanwhileDoesNothing() =
+        runTest {
+            server.on("GET", "/api/v1/cost-books", page(costBook("b1", "Haushalt")))
+            server.on("GET", "/api/v1/assets", page())
+            server.on("POST", "/api/v1/ai-tasks", task("t7"), HttpStatusCode.Created)
+            server.latencyMillis = 300
+            val store = ReceiptSubmitStore(app)
+            store.await { !it.loading }
+            store.pickFile("erste.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+            store.submit(ReceiptForm())
+            store.await { it.saving }
+            store.pickFile("zweite.jpg", "image/jpeg", byteArrayOf(4, 5, 6))
+            store.clearFile()
+            assertEquals("erste.jpg", store.value.fileName)
+            val sent = server.awaitRequest("POST", "/api/v1/ai-tasks")
+            assertTrue("erste.jpg" in sent.body)
+            assertFalse("zweite.jpg" in sent.body)
+            store.await { it.createdId != null }
+            store.close()
+        }
+
+    @Test
+    fun aReceiptWhoseAnswerWasLostIsQueuedUnderTheKeyOfTheAttempt() =
+        runTest {
+            server.on("GET", "/api/v1/cost-books", page(costBook("b1", "Haushalt")))
+            server.on("GET", "/api/v1/assets", page())
+            val store = ReceiptSubmitStore(app)
+            store.await { !it.loading }
+            store.pickFile("beleg.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+            server.dropAnswers = true
+            store.submit(ReceiptForm())
+            store.await { it.queued }
+            val item =
+                app.outbox.state.value.items
+                    .single()
+            val attempt = server.requestsTo("POST", "/api/v1/ai-tasks").single()
+            assertTrue(item.key in attempt.body)
             store.close()
         }
 }

@@ -1,5 +1,8 @@
 package ch.orellbuehler.hauswart.feature.inbox
 
+import ch.orellbuehler.hauswart.feature.costs.GROUP_PEOPLE
+import ch.orellbuehler.hauswart.feature.costs.HOUSEHOLD_PEOPLE
+import ch.orellbuehler.hauswart.feature.costs.costBook
 import ch.orellbuehler.hauswart.feature.costs.page
 import ch.orellbuehler.hauswart.feature.costsplit.settle
 import ch.orellbuehler.hauswart.i18n.tr
@@ -240,6 +243,26 @@ class InboxStoreTest {
             """{"suggestion":${cost("s1", assetId)},"entity":{"type":"cost","id":"e9"}}""",
         )
     }
+
+    @Test
+    fun aGroupBookIsNeitherOfferedNorChosenWhenAcceptingASuggestion() =
+        runTest {
+            answerAcceptForm(assetId = null)
+            server.on(
+                "GET",
+                "/api/v1/cost-books",
+                page(
+                    costBook("g1", "Reise", isDefault = true, split = "equal", group = true, participants = GROUP_PEOPLE),
+                    costBook("b1", "Haushalt", group = false, participants = HOUSEHOLD_PEOPLE),
+                ),
+            )
+            val store = SuggestionAcceptStore(app, "s1")
+            val state = store.await { it.initial != null }
+            assertEquals("b1", assertNotNull(state.initial).bookId)
+            assertEquals(listOf("b1"), state.books.map { it.id })
+            settle()
+            store.close()
+        }
 
     @Test
     fun choosingNoDeviceSendsAnExplicitNull() =

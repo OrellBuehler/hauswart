@@ -26,6 +26,7 @@ import ch.orellbuehler.hauswart.feature.costsplit.switchedTo
 import ch.orellbuehler.hauswart.feature.costsplit.withInput
 import ch.orellbuehler.hauswart.feature.costsplit.withRest
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Submitted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -452,23 +453,34 @@ class QuickEntryStore(
                     idempotencyKey = key,
                     financeSuggestionId = tie.ifEmpty { null },
                 )
-            val saved =
-                try {
-                    app.api.costs.costsCreate(request)
-                } catch (e: ApiException) {
-                    // No answer: the entry may or may not have arrived. It waits on the device with the same key, so that sending it again books it once.
-                    if (e.isUnreachable && app.outbox.addCost(request, key) != null) {
+            // The entry is written to the device first and sent from there (see Outbox.submitCost): leaving the screen or the
+            // system ending the app mid-send loses nothing, and the same key makes a send that is repeated book it once.
+            val savedId =
+                when (val submitted = app.outbox.submitCost(request, key)) {
+                    is Submitted.Sent -> submitted.id
+                    Submitted.Queued -> {
                         if (form.bookId.isNotEmpty()) app.settings.save(QUICK_BOOK_MEMORY, form.bookId)
                         key = newIdempotencyKey()
                         update { it.copy(saving = false, queued = true) }
                         return@launch
                     }
-                    throw e
+                    is Submitted.Refused -> {
+                        app.outbox.discard(submitted.itemId)
+                        throw submitted.error
+                    }
+                    Submitted.Full -> {
+                        update { it.copy(saving = false, error = UiError(tr("m_outbox_full"), "outbox_full")) }
+                        return@launch
+                    }
+                    Submitted.NotKept ->
+                        app.api.costs
+                            .costsCreate(request)
+                            .id
                 }
             if (form.bookId.isNotEmpty()) app.settings.save(QUICK_BOOK_MEMORY, form.bookId)
             key = newIdempotencyKey()
             app.changed("costs")
-            update { it.copy(saving = false, savedId = saved.id) }
+            update { it.copy(saving = false, savedId = savedId) }
         }
     }
 
@@ -541,7 +553,11 @@ class QuickEntryStore(
                     Triple(bookList.await(), recent.await(), connected.await())
                 }
             bank.eligible = connected
-            books = bookList
+            books = bookList.filter { !isGroupBook(it) }
+            if (openBooks(books).isEmpty() && bookList.any { isGroupBook(it) }) {
+                update { it.copy(loading = false, loadError = UiError(tr("m_quick_group_only"), "invalid_request")) }
+                return@launch
+            }
             people = household.members.map { PersonOption(it.id, it.name, it.ownershipBps) }
             history = recent
             val userIds = people.map { it.id }

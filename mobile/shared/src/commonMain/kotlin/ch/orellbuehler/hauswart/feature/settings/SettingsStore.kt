@@ -6,6 +6,7 @@ import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.connect.sessionExpiryOf
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.OutboxWarning
 
 data class LanguageOption(
     val code: String,
@@ -25,6 +26,8 @@ data class SettingsState(
     val language: String,
     val languages: List<LanguageOption>,
     val signingOut: Boolean = false,
+    /** "2 entries are not sent yet. Signing out discards them." once sending them did not work; the screen asks whether to sign out anyway. */
+    val unsentWarning: String? = null,
     /** The sub-screens: notifications, reminders, household, integrations, calendar. */
     val entries: List<SettingsEntry> = emptyList(),
     /** What only the web app can do, as rows that open the browser. */
@@ -70,13 +73,38 @@ class SettingsStore(
         }
     }
 
-    /** Revokes the device token and returns to the sign-in; the app switches screens by itself. */
+    /**
+     * Sends what waits in the outbox, then revokes the device token and returns to the sign-in; the app switches screens by itself.
+     * When entries are still not sent, nothing happens but [SettingsState.unsentWarning]: the screen asks, and [signOutAnyway] goes on.
+     */
     fun signOut() {
         if (current.signingOut) return
-        update { it.copy(signingOut = true) }
+        update { it.copy(signingOut = true, unsentWarning = null, error = null) }
+        launch({ e -> update { it.copy(signingOut = false, error = e) } }) {
+            app.outbox.flush()
+            val outbox = app.outbox.state.value
+            val unsent = outbox.items.size
+            if (unsent > 0 || outbox.warning == OutboxWarning.ReadFailed) {
+                val text = if (unsent > 0) tr("m_settings_signout_unsent", "count" to unsent) else tr("m_settings_signout_unsent_unknown")
+                update { it.copy(signingOut = false, unsentWarning = text) }
+                return@launch
+            }
+            app.signOut()
+        }
+    }
+
+    /** Signs out although entries are not sent yet: they are deleted. */
+    fun signOutAnyway() {
+        if (current.signingOut) return
+        update { it.copy(signingOut = true, unsentWarning = null) }
         launch({ e -> update { it.copy(signingOut = false, error = e) } }) {
             app.signOut()
         }
+    }
+
+    /** The person decided to stay signed in. */
+    fun keepSignedIn() {
+        update { it.copy(unsentWarning = null) }
     }
 
     private fun load() {

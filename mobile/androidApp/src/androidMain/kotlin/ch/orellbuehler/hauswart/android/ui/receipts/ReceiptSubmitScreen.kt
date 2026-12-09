@@ -163,7 +163,7 @@ fun ReceiptSubmitScreen(nav: NavController) {
                     )
                     Text(tr("quick_receipt_file"), style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = {
+                        FilledTonalButton(enabled = !state.saving, onClick = {
                             val target = context.newCaptureTarget()
                             capture = target.first.path
                             noCamera = false
@@ -178,11 +178,12 @@ fun ReceiptSubmitScreen(nav: NavController) {
                             Text(tr("quick_receipt_camera"), Modifier.padding(start = 8.dp), maxLines = 1)
                         }
                         FilledTonalButton(
+                            enabled = !state.saving,
                             onClick = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         ) {
                             Icon(Icons.Outlined.PhotoLibrary, contentDescription = tr("m_attach_from_library"))
                         }
-                        FilledTonalButton(onClick = { pickFile.launch(arrayOf("application/pdf", "image/*")) }) {
+                        FilledTonalButton(enabled = !state.saving, onClick = { pickFile.launch(arrayOf("application/pdf", "image/*")) }) {
                             Icon(Icons.Outlined.InsertDriveFile, contentDescription = tr("attach_choose_file"))
                         }
                     }
@@ -195,7 +196,7 @@ fun ReceiptSubmitScreen(nav: NavController) {
                     state.fileWarning?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                     state.fieldErrors["file"]?.let { if (it != state.fileProblem) InlineError(it) }
                     if (state.fileName != null) {
-                        TextButton(onClick = store::clearFile) { Text(tr("quick_receipt_remove"), maxLines = 1) }
+                        TextButton(onClick = store::clearFile, enabled = !state.saving) { Text(tr("quick_receipt_remove"), maxLines = 1) }
                     }
                     TextField(
                         label = tr("quick_receipt_note"),

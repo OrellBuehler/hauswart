@@ -88,6 +88,9 @@ fun CostEditScreen(
                                 onChange = { form = store.withBook(current, it) },
                                 error = errors["bookId"],
                             )
+                            state.bookNote?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
                         TextField(
                             label = tr("cost_title"),
@@ -137,20 +140,47 @@ fun CostEditScreen(
                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    FormSection(tr("cost_form_payment")) {
-                        ChoiceField(
-                            label = tr("cost_paid_by"),
-                            value = current.paidByUserId,
-                            options = listOf("" to tr("cost_payer_none")) + state.people.map { it.id to it.name },
-                            onChange = { form = current.copy(paidByUserId = it) },
-                            error = errors["paidByUserId"],
-                        )
-                        if (current.paidByUserId.isEmpty()) {
-                            Text(
-                                tr("cost_payer_missing_hint"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    view.conversion?.let { conversion ->
+                        FormSection(tr("m_conversion_title", "currency" to conversion.householdCurrency)) {
+                            ConversionEditor(
+                                conversion = conversion,
+                                onRate = { form = store.withRate(current, it) },
+                                onConverted = { form = store.withConvertedAmount(current, it) },
+                                onClear = { form = store.clearConversion(current) },
                             )
+                        }
+                    }
+                    FormSection(tr("cost_form_payment")) {
+                        val payers = view.payers
+                        if (payers != null) {
+                            SwitchField(
+                                label = tr("m_payers_several"),
+                                checked = current.severalPayers,
+                                onChange = { form = store.withSeveralPayers(current, it) },
+                            )
+                        }
+                        if (payers != null && payers.several) {
+                            PayersEditor(
+                                payers = payers,
+                                error = state.payerError,
+                                onAmount = { personId, text -> form = store.withPayerAmount(current, personId, text) },
+                                onRest = { form = store.takePayerRest(current, it) },
+                            )
+                        } else {
+                            ChoiceField(
+                                label = tr("cost_paid_by"),
+                                value = current.paidByUserId,
+                                options = listOf("" to tr("cost_payer_none")) + state.people.map { it.id to it.label },
+                                onChange = { form = current.copy(paidByUserId = it) },
+                                error = state.payerError,
+                            )
+                            if (current.paidByUserId.isEmpty()) {
+                                Text(
+                                    tr("cost_payer_missing_hint"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         ChoiceField(
                             label = tr("cost_split"),
@@ -174,10 +204,10 @@ fun CostEditScreen(
                                         checked = person.id in current.participants,
                                         onCheckedChange = { form = store.toggleParticipant(current, person.id) },
                                     )
-                                    Text(person.name, maxLines = 1)
+                                    Text(person.label, maxLines = 1)
                                 }
                             }
-                            errors["participantIds"]?.let { InlineError(it) }
+                            state.participantsError?.let { InlineError(it) }
                         }
                         view.customSplit?.let { split ->
                             CustomSplitEditor(

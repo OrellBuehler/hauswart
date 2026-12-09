@@ -18,5 +18,14 @@
   "m_outbox_queued_receipt": "The receipt is saved on this device. It is sent as soon as the server can be reached again.",
   "m_outbox_gone": "This entry has been sent or discarded in the meantime.",
   "m_outbox_file_missing": "The photo is missing on this device. Discard the receipt and take it again.",
-  "m_outbox_unknown_kind": "This entry comes from a newer version of the app and cannot be sent here."
+  "m_outbox_unknown_kind": "This entry comes from a newer version of the app and cannot be sent here.",
+  "m_outbox_write_failed": "The device did not accept the change. Nothing was changed; try again.",
+  "m_outbox_full": "Too many entries are waiting to be sent. Send or discard some of them first.",
+  "m_outbox_edit_not_applied": "The first version of this entry was booked, but the change could not be applied to it. Send it again, or look at the entry in the list.",
+  "m_outbox_edited_key_reused": "An earlier version of this entry may already be booked. Check the list before you send it again.",
+  "m_outbox_warning_aside": "Some unsent entries could not be read (another version of the app wrote them) and were set aside on this device.",
+  "m_outbox_warning_read": "The unsent entries cannot be read from this device just now. They are still there; the app tries again.",
+  "m_settings_signout_unsent": "{count, plural, one {1 entry is not sent yet. Signing out discards it.} other {{count} entries are not sent yet. Signing out discards them.}}",
+  "m_settings_signout_unsent_unknown": "Entries that are not sent yet could not be read. Signing out discards them.",
+  "m_settings_signout_discard": "Sign out and discard"
 }

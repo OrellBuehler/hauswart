@@ -36,6 +36,11 @@ class BinaryBody(
     val contentType: String?,
 )
 
+class Answer<R>(
+    val status: Int,
+    val value: R,
+)
+
 class UploadFile(
     val fieldName: String,
     val fileName: String,
@@ -68,6 +73,19 @@ class ApiHttp(
         body: B,
         response: KSerializer<R>,
     ): R = decode(send(method, path, query, JSON.encodeToString(bodySerializer, body)), response)
+
+    /** Like [json] with a body, and tells the HTTP status of the answer too (the server answers 200 to the repeat of an idempotent create, 201 to the first). */
+    suspend fun <B, R> jsonWithStatus(
+        method: String,
+        path: String,
+        query: List<Pair<String, Any?>>,
+        bodySerializer: KSerializer<B>,
+        body: B,
+        response: KSerializer<R>,
+    ): Answer<R> {
+        val answer = send(method, path, query, JSON.encodeToString(bodySerializer, body))
+        return Answer(answer.status.value, decode(answer, response))
+    }
 
     suspend fun empty(
         method: String,
@@ -178,7 +196,8 @@ class ApiHttp(
         if (response.status.value in 200..299) return response
         val failure = failureOf(response)
         // A late refusal of a token that was replaced meanwhile (the person signed in again) must not end the new session.
-        if (failure.code == "unauthenticated" && bearer != null && token() == bearer) onUnauthenticated()
+        // Only the server's own refusal ends the session: a proxy's bare 401 says nothing about the token.
+        if (failure.fromServer && failure.code == "unauthenticated" && bearer != null && token() == bearer) onUnauthenticated()
         throw failure
     }
 
@@ -187,11 +206,12 @@ class ApiHttp(
         val text = runCatching { response.bodyAsText() }.getOrDefault("")
         val error =
             runCatching { (JSON.parseToJsonElement(text) as? JsonObject)?.get("error") as? JsonObject }.getOrNull()
-        val code = (error?.get("code") as? JsonPrimitive)?.content ?: fallbackCode(status)
+        val serverCode = (error?.get("code") as? JsonPrimitive)?.content
+        val code = serverCode ?: fallbackCode(status)
         val message = (error?.get("message") as? JsonPrimitive)?.content ?: "HTTP $status"
         val details: JsonElement? = error?.get("details")
         val retryAfter = response.headers[HttpHeaders.RetryAfter]?.toLongOrNull()
-        return ApiException(status, code, message, details, retryAfter)
+        return ApiException(status, code, message, details, retryAfter, fromServer = serverCode != null)
     }
 
     private fun fallbackCode(status: Int): String =
@@ -213,11 +233,25 @@ class ApiHttp(
         return try {
             JSON.decodeFromString(serializer, text)
         } catch (e: SerializationException) {
-            throw ApiException(response.status.value, ApiException.INVALID_RESPONSE, "Unexpected response", cause = e)
+            throw invalid(response, text, e)
         } catch (e: IllegalArgumentException) {
-            throw ApiException(response.status.value, ApiException.INVALID_RESPONSE, "Unexpected response", cause = e)
+            throw invalid(response, text, e)
         }
     }
+
+    /** A body that is no JSON at all (a login page of a hotel network) did not come from the server; JSON of another shape did. */
+    private fun invalid(
+        response: HttpResponse,
+        text: String,
+        cause: Exception,
+    ): ApiException =
+        ApiException(
+            response.status.value,
+            ApiException.INVALID_RESPONSE,
+            "Unexpected response",
+            fromServer = runCatching { JSON.parseToJsonElement(text) }.isSuccess,
+            cause = cause,
+        )
 
     private suspend fun <T> guarded(block: suspend () -> T): T =
         try {

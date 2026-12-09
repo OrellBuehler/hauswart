@@ -1,7 +1,6 @@
 package ch.orellbuehler.hauswart.feature.receipts
 
 import ch.orellbuehler.hauswart.HauswartApp
-import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.costs.ASSETS_KEY
@@ -12,7 +11,7 @@ import ch.orellbuehler.hauswart.feature.costs.CostOption
 import ch.orellbuehler.hauswart.feature.costs.fetchAllAssets
 import ch.orellbuehler.hauswart.feature.costs.fetchOpenBooks
 import ch.orellbuehler.hauswart.feature.costs.newIdempotencyKey
-import ch.orellbuehler.hauswart.feature.costs.openBooks
+import ch.orellbuehler.hauswart.feature.costs.openOrdinaryBooks
 import ch.orellbuehler.hauswart.feature.files.MAX_UPLOAD_BYTES
 import ch.orellbuehler.hauswart.feature.files.UPLOAD_MIME_TYPES
 import ch.orellbuehler.hauswart.feature.files.decodeBase64
@@ -21,6 +20,7 @@ import ch.orellbuehler.hauswart.feature.files.formatBytes
 import ch.orellbuehler.hauswart.feature.files.isHeicMime
 import ch.orellbuehler.hauswart.feature.files.isPdfMime
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Submitted
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -88,6 +88,7 @@ class ReceiptSubmitStore(
         mime: String?,
         bytes: ByteArray,
     ) {
+        if (current.saving) return
         val type = fileMime(mime, name)
         this.name = name
         this.mime = type
@@ -131,6 +132,7 @@ class ReceiptSubmitStore(
 
     /** A file that is too large to be read at all (the apps check the size a picker states before reading it). */
     fun rejectTooLarge(name: String) {
+        if (current.saving) return
         this.name = name
         this.bytes = ByteArray(0)
         update { it.copy(fileName = name, fileSizeText = null, fileProblem = tr("attach_error_too_large"), fileWarning = null) }
@@ -148,11 +150,13 @@ class ReceiptSubmitStore(
 
     /** The picked file could not be read. */
     fun rejectUnreadable() {
+        if (current.saving) return
         bytes = ByteArray(0)
         update { it.copy(fileName = null, fileSizeText = null, fileProblem = tr("m_attach_cannot_read"), fileWarning = null) }
     }
 
     fun clearFile() {
+        if (current.saving) return
         bytes = ByteArray(0)
         name = ""
         update { it.copy(fileName = null, fileSizeText = null, fileProblem = null, fileWarning = null) }
@@ -172,24 +176,35 @@ class ReceiptSubmitStore(
             return
         }
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap(), noAnswer = false) }
+        // What is sent is what was picked now: the screen may pick or remove a file while the send is on its way.
+        val sendName = name
+        val sendMime = mime
+        val sendBytes = bytes
+        val sendKey = key
+        val note = form.note.trim()
         // In the app's scope: leaving the screen must not cancel the upload.
         launchIn(app.background, { e -> failed(e) }) {
-            val task =
-                try {
-                    uploadReceipt(app, name, mime, bytes, form.note.trim(), form.bookId, form.assetId, key)
-                } catch (e: ApiException) {
-                    // No answer: the photo may or may not have arrived. It waits on the device with the same key, so that sending it again queues it once.
-                    if (e.isUnreachable &&
-                        app.outbox.addReceipt(name, mime, bytes, form.note.trim(), form.bookId, form.assetId, key) != null
-                    ) {
-                        key = newIdempotencyKey()
+            // Written to the device first and sent from there (see Outbox.submitReceipt); the same key makes a repeat queue it once.
+            val taskId =
+                when (val submitted = app.outbox.submitReceipt(sendName, sendMime, sendBytes, note, form.bookId, form.assetId, sendKey)) {
+                    is Submitted.Sent -> submitted.id
+                    Submitted.Queued -> {
+                        if (key == sendKey) key = newIdempotencyKey()
                         update { it.copy(saving = false, queued = true) }
                         return@launchIn
                     }
-                    throw e
+                    is Submitted.Refused -> {
+                        app.outbox.discard(submitted.itemId)
+                        throw submitted.error
+                    }
+                    Submitted.Full -> {
+                        update { it.copy(saving = false, error = tr("m_outbox_full")) }
+                        return@launchIn
+                    }
+                    Submitted.NotKept -> uploadReceipt(app, sendName, sendMime, sendBytes, note, form.bookId, form.assetId, sendKey).id
                 }
-            key = newIdempotencyKey()
-            update { it.copy(saving = false, createdId = task.id) }
+            if (key == sendKey) key = newIdempotencyKey()
+            update { it.copy(saving = false, createdId = taskId) }
             app.changed("costs")
         }
     }
@@ -247,7 +262,7 @@ class ReceiptSubmitStore(
                     val assetList = async { reads.read(ASSETS_KEY, ASSETS_SERIALIZER) { fetchAllAssets(app) } }
                     bookList.await() to assetList.await()
                 }
-            val open = openBooks(books)
+            val open = openOrdinaryBooks(books)
             update {
                 it.copy(
                     loading = false,

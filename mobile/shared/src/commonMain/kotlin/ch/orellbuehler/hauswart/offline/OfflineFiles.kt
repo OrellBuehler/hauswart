@@ -6,17 +6,35 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.readByteArray
 
+/** What reading a file came to: there is none, here is what it holds, or it could not be read (and may well be there). */
+internal sealed interface FileRead {
+    data object Absent : FileRead
+
+    class Bytes(
+        val bytes: ByteArray,
+    ) : FileRead
+
+    data object Failed : FileRead
+}
+
 /** What the outbox and the read cache need of the file system: whole files, written next to themselves and moved into place. */
 internal object OfflineFiles {
     const val PART = ".part"
 
-    /** The bytes of [path], or null when there is no such file or it cannot be read. */
-    fun read(path: Path): ByteArray? =
+    /** What [path] holds. A file that cannot be read now is [FileRead.Failed], not [FileRead.Absent]: nothing may be deleted on its account. */
+    fun read(path: Path): FileRead =
         try {
-            if (SystemFileSystem.exists(path)) SystemFileSystem.source(path).buffered().use { it.readByteArray() } else null
+            if (SystemFileSystem.exists(path)) {
+                FileRead.Bytes(SystemFileSystem.source(path).buffered().use { it.readByteArray() })
+            } else {
+                FileRead.Absent
+            }
         } catch (e: IOException) {
-            null
+            FileRead.Failed
         }
+
+    /** The bytes of [path], or null when there is no such file or it cannot be read. */
+    fun bytes(path: Path): ByteArray? = (read(path) as? FileRead.Bytes)?.bytes
 
     /** Writes [bytes] as [path] in one move, so a crash leaves the old file or the new one; false when it did not work. */
     fun write(
@@ -30,10 +48,12 @@ internal object OfflineFiles {
             SystemFileSystem.atomicMove(temporary, path)
             true
         } catch (e: IOException) {
-            SystemFileSystem.delete(temporary, mustExist = false)
+            delete(temporary)
             false
         }
     }
+
+    fun exists(path: Path): Boolean = SystemFileSystem.exists(path)
 
     fun delete(path: Path) {
         try {

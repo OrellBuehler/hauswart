@@ -25,6 +25,13 @@ struct CostFields {
     var countsTouched = false
     var deductible = "unknown"
     var tagIds: [String] = []
+    var severalPayers = false
+    var payerAmounts: [String: String] = [:]
+    var exchangeRate = ""
+    var convertedAmount = ""
+    var conversionTypedIn = ""
+    var conversionTouched = false
+    var shareParts: [String: String] = [:]
 
     init() {}
 
@@ -51,6 +58,13 @@ struct CostFields {
         countsTouched = form.countsTouched
         deductible = form.deductible
         tagIds = form.tagIds
+        severalPayers = form.severalPayers
+        payerAmounts = form.payerAmounts
+        exchangeRate = form.exchangeRate
+        convertedAmount = form.convertedAmount
+        conversionTypedIn = form.conversionTypedIn
+        conversionTouched = form.conversionTouched
+        shareParts = form.shareParts
     }
 
     var kotlin: CostForm {
@@ -76,7 +90,14 @@ struct CostFields {
             countsAsExpense: countsAsExpense,
             countsTouched: countsTouched,
             deductible: deductible,
-            tagIds: tagIds
+            tagIds: tagIds,
+            severalPayers: severalPayers,
+            payerAmounts: payerAmounts,
+            exchangeRate: exchangeRate,
+            convertedAmount: convertedAmount,
+            conversionTypedIn: conversionTypedIn,
+            conversionTouched: conversionTouched,
+            shareParts: shareParts
         )
     }
 }
@@ -173,6 +194,12 @@ struct CostEditScreen: View {
                             Text(book.name).tag(book.id)
                         }
                     }
+                    FieldError(text: errors["bookId"])
+                    if let note = state.bookNote {
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 TextEntry(label: tr("cost_title"), text: $fields.title, error: errors["title"])
                 MoneyEntry(
@@ -206,17 +233,48 @@ struct CostEditScreen: View {
             } header: {
                 FormHeading(text: tr("cost_form_basics"))
             }
-            Section {
-                Picker(tr("cost_paid_by"), selection: $fields.paidByUserId) {
-                    Text(tr("cost_payer_none")).tag("")
-                    ForEach(state.people, id: \.id) { person in
-                        Text(person.name).tag(person.id)
-                    }
+            if let conversion = view.conversion {
+                Section {
+                    ConversionEditor(
+                        conversion: conversion,
+                        onRate: { fields = CostFields(model.store.withRate(form: fields.kotlin, text: $0)) },
+                        onConverted: {
+                            fields = CostFields(model.store.withConvertedAmount(form: fields.kotlin, text: $0))
+                        },
+                        onClear: { fields = CostFields(model.store.clearConversion(form: fields.kotlin)) }
+                    )
+                } header: {
+                    FormHeading(text: tr("m_conversion_title", ["currency": conversion.householdCurrency]))
                 }
-                if fields.paidByUserId.isEmpty {
-                    Text(tr("cost_payer_missing_hint"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+            }
+            Section {
+                if view.payers != nil {
+                    Toggle(tr("m_payers_several"), isOn: severalPayersBinding)
+                }
+                if let payers = view.payers, payers.several {
+                    PayersEditor(
+                        payers: payers,
+                        error: state.payerError,
+                        onAmount: { personId, text in
+                            fields = CostFields(
+                                model.store.withPayerAmount(form: fields.kotlin, userId: personId, text: text)
+                            )
+                        },
+                        onRest: { fields = CostFields(model.store.takePayerRest(form: fields.kotlin, userId: $0)) }
+                    )
+                } else {
+                    Picker(tr("cost_paid_by"), selection: $fields.paidByUserId) {
+                        Text(tr("cost_payer_none")).tag("")
+                        ForEach(state.people, id: \.id) { person in
+                            Text(person.label).tag(person.id)
+                        }
+                    }
+                    FieldError(text: state.payerError)
+                    if fields.paidByUserId.isEmpty {
+                        Text(tr("cost_payer_missing_hint"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Picker(tr("cost_split"), selection: splitBinding) {
                     ForEach(state.splitModes, id: \.value) { mode in
@@ -230,9 +288,9 @@ struct CostEditScreen: View {
                 }
                 if view.showParticipants {
                     ForEach(state.people, id: \.id) { person in
-                        Toggle(person.name, isOn: participantBinding(person.id))
+                        Toggle(person.label, isOn: participantBinding(person.id))
                     }
-                    FieldError(text: errors["participantIds"])
+                    FieldError(text: state.participantsError)
                 }
                 if let split = view.customSplit {
                     CustomSplitEditor(
@@ -318,6 +376,13 @@ struct CostEditScreen: View {
         Binding(
             get: { fields.currency },
             set: { fields = CostFields(model.store.withCurrency(form: fields.kotlin, text: $0)) }
+        )
+    }
+
+    private var severalPayersBinding: Binding<Bool> {
+        Binding(
+            get: { fields.severalPayers },
+            set: { fields = CostFields(model.store.withSeveralPayers(form: fields.kotlin, several: $0)) }
         )
     }
 
