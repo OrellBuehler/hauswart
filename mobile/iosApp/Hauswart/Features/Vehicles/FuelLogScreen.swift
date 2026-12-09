@@ -87,15 +87,16 @@ struct FuelLogScreen: View {
                     }
                     if state.rows.isEmpty {
                         EmptyStateView(title: tr("fuel_empty_title"), message: tr("fuel_empty_body"), systemImage: "fuelpump")
-                    }
-                    CardSection(title: "") {
-                        ForEach(state.rows, id: \.id) { row in
-                            fuelRow(row)
-                            Divider()
-                        }
-                        if state.hasMore {
-                            Button(tr("common_load_more")) { model.store.loadMore() }
-                                .disabled(state.loadingMore)
+                    } else {
+                        CardSection(title: "") {
+                            ForEach(state.rows, id: \.id) { row in
+                                fuelRow(row)
+                                Divider()
+                            }
+                            if state.hasMore {
+                                Button(tr("common_load_more")) { model.store.loadMore() }
+                                    .disabled(state.loadingMore)
+                            }
                         }
                     }
                 }
