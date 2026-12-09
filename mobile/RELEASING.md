@@ -2,8 +2,9 @@
 
 The Android and iOS apps are released separately from the server. Server releases are tagged
 `v<version>` and build the Docker image (`docker.yml`); mobile releases are tagged
-`mobile-v<version>` and run `.github/workflows/mobile-release.yml`. The two version numbers are
-independent, and `docker.yml` ignores releases whose tag starts with `mobile-v`.
+`mobile-v<version>` and run `.github/workflows/mobile-release.yml`; `docker.yml` ignores releases
+whose tag starts with `mobile-v`. The apps carry the server's version (`version` in `package.json`):
+a mobile release is tagged with the number of the server release it belongs to.
 
 ## Release steps
 
@@ -31,9 +32,17 @@ the iOS build number and is folded into the Android `versionCode`, so a re-run a
 it.
 
 **Retrying one platform.** Re-running failed jobs uses the workflow file from the tag. To retry with
-a fix from `main`, start `Mobile Release` from the Actions tab with the input `version` (`1.2.0`)
-and `platforms` (`android` or `ios`, default `both`). The tag must already exist; the workflow
-builds the branch it was started from.
+a fix from `main`, start `Mobile Release` from the Actions tab with the input `version` (`1.2.0`;
+empty takes the version in `package.json`) and `platforms` (`android` or `ios`, default `both`).
+The workflow builds the branch it was started from. With Android in the run the tag must already
+exist.
+
+**TestFlight only.** A run with `platforms` = `ios` needs no tag and creates no GitHub release, so
+nothing reaches Google Play and no APK is published:
+
+```bash
+gh workflow run mobile-release.yml --ref main -f platforms=ios
+```
 
 **Missing secrets never fail the run.** Each store step is skipped with a notice in the run summary
 when its secrets are not set:
