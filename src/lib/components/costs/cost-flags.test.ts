@@ -71,7 +71,7 @@ describe("cost flags", () => {
 
     it("is marked as not counting in the balances", () => {
       expect(hasCostFlags(usd, "CHF")).toBe(true);
-      expect(withHousehold(usd)).toContain("zählt nicht in den Salden");
+      expect(withHousehold(usd)).toContain("zählt nicht mit");
     });
 
     it("is not marked when the page does not know the household currency, or the entry has a rate or none is needed", () => {

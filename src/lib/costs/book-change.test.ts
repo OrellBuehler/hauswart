@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { newDraft, type CostDraft } from "./form";
-import { emptyPayerInputs, severalFrom } from "./payers";
+import {
+  checkPayers,
+  emptyPayerInputs,
+  inputsOfPayers,
+  severalFrom,
+} from "./payers";
 import { reconcilePeople } from "./book-change";
 import type { CostPerson } from "./people";
 
@@ -79,6 +84,17 @@ describe("the payer", () => {
     expect(result.dropped).toEqual(["u2"]);
   });
 
+  it("is not handed to the person editing an existing entry: nobody pays it until they choose, and the note names who was dropped", () => {
+    const result = move(
+      draft({ paidByUserId: "u2" }),
+      household,
+      [anna, carla],
+      { isNew: false, fallbackPayer: "u1" },
+    );
+    expect(result.draft.paidByUserId).toBe("");
+    expect(result.dropped).toEqual(["u2"]);
+  });
+
   it("falls back to nobody when the fallback is not in the book either", () => {
     const result = move(
       draft({ paidByUserId: "u2" }),
@@ -125,6 +141,48 @@ describe("the payer", () => {
     expect(result.dropped).toEqual(["u2"]);
   });
 
+  it("does not hand the rest to a payer who stays when the amounts of an entry were not typed over: they stay as they were and the status asks", () => {
+    const result = move(
+      draft({
+        amount: "100.01",
+        payerMode: "several",
+        payers: inputsOfPayers([
+          { id: "u1", amountMinor: 6_001 },
+          { id: "u2", amountMinor: 4_000 },
+        ]),
+      }),
+      household,
+      [anna, carla],
+      { isNew: false },
+    );
+    expect(result.dropped).toEqual(["u2"]);
+    const checked = checkPayers(result.draft.payers, {
+      amountMinor: 10_001,
+      ids: ["u1", "x1"],
+      currency: "CHF",
+    });
+    expect(checked.totalMinor).toBe(6_001);
+    expect(checked.error).toBeDefined();
+  });
+
+  it("keeps the amounts that follow the entry while nobody of them is dropped", () => {
+    const result = move(
+      draft({
+        amount: "100.01",
+        payerMode: "several",
+        payers: inputsOfPayers([
+          { id: "u1", amountMinor: 6_001 },
+          { id: "u2", amountMinor: 4_000 },
+        ]),
+      }),
+      household,
+      [anna, ben, carla],
+      { isNew: false },
+    );
+    expect(result.dropped).toEqual([]);
+    expect(result.draft.payers.typed).toBe(false);
+  });
+
   it("does not name a payer with nothing typed for them", () => {
     const result = move(
       draft({
@@ -159,6 +217,42 @@ describe("an equal split", () => {
     );
     expect(result.draft.participants).toEqual(["u1"]);
     expect(result.dropped).toEqual(["x1"]);
+  });
+});
+
+describe("an existing entry that is split equally", () => {
+  const four = [anna, ben, carla, { id: "x3", displayName: "Eva" }];
+
+  it("does not make the people of the new book bear a household entry: it keeps who bore it", () => {
+    const result = move(
+      draft({ splitMode: "equal", participants: ["u1", "u2"] }),
+      household,
+      four,
+      { isNew: false },
+    );
+    expect(result.draft.participants).toEqual(["u1", "u2"]);
+    expect(result.dropped).toEqual([]);
+  });
+
+  it("keeps those of the old people who are in the new book and names the others", () => {
+    const result = move(
+      draft({ splitMode: "equal", participants: ["u1", "u2"] }),
+      household,
+      [anna, carla],
+      { isNew: false },
+    );
+    expect(result.draft.participants).toEqual(["u1"]);
+    expect(result.dropped).toEqual(["u2"]);
+  });
+
+  it("is a new entry's choice to make among everybody of the new book", () => {
+    const result = move(
+      draft({ splitMode: "equal", participants: ["u1", "u2"] }),
+      household,
+      four,
+      { isNew: true },
+    );
+    expect(result.draft.participants).toEqual(["u1", "u2", "x1", "x3"]);
   });
 });
 
@@ -221,6 +315,18 @@ describe("a group book has no split by ownership", () => {
     expect(result.ownershipLost).toBe(true);
     expect(result.draft.splitMode).toBe("equal");
     expect(result.draft.participants).toEqual(["u1", "x1"]);
+  });
+
+  it("keeps the members who bore an existing entry, and no person from outside bears it", () => {
+    const result = move(
+      draft({ splitMode: "ownership", participants: ["u1", "u2"] }),
+      household,
+      [anna, ben, carla],
+      { isNew: false },
+    );
+    expect(result.ownershipLost).toBe(true);
+    expect(result.draft.splitMode).toBe("equal");
+    expect(result.draft.participants).toEqual(["u1", "u2"]);
   });
 
   it("is no loss for an ordinary book", () => {

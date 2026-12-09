@@ -10,6 +10,7 @@ import type { Room } from "../../src/lib/api/schemas/rooms";
 import { todayIn } from "../../src/lib/dates";
 import { plateKey } from "../../src/lib/vehicles/plate";
 import { ToolError } from "./errors";
+import { sameName as same } from "./names";
 import { searchText } from "./search-text";
 
 export interface Me {
@@ -64,10 +65,12 @@ export interface ContextOptions {
   newKey?: () => string;
 }
 
-const same = (a: string | null | undefined, b: string) =>
-  a?.trim().toLowerCase() === b.trim().toLowerCase();
-
-function ambiguous(kind: string, ref: string, names: string[]): ToolError {
+/** The refusal for a name that fits several: it lists them with their ids. */
+export function ambiguous(
+  kind: string,
+  ref: string,
+  names: string[],
+): ToolError {
   return new ToolError(
     "invalid_request",
     `${kind} "${ref}" is ambiguous; use the id. Candidates: ${names.join(", ")}`,

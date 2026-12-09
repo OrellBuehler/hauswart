@@ -92,8 +92,6 @@ data class CostForm(
     val convertedAmount: String = "",
     /** Which of the two the person typed last: `rate`, `amount` or "" for no conversion. */
     val conversionTypedIn: String = "",
-    /** The person has been at the conversion fields, so a remembered rate is not offered again. */
-    val conversionTouched: Boolean = false,
     /** Parts as typed per person id for a custom split by parts. */
     val shareParts: Map<String, String> = emptyMap(),
 )
@@ -360,14 +358,13 @@ class CostEditStore(
 
     fun clearConversion(form: CostForm): CostForm = form.withConversion(form.conversion().cleared())
 
-    private fun CostForm.conversion() = ConversionInputs(exchangeRate, convertedAmount, conversionTypedIn, conversionTouched)
+    private fun CostForm.conversion() = ConversionInputs(exchangeRate, convertedAmount, conversionTypedIn)
 
     private fun CostForm.withConversion(inputs: ConversionInputs) =
         copy(
             exchangeRate = inputs.rate,
             convertedAmount = inputs.converted,
             conversionTypedIn = inputs.typedIn,
-            conversionTouched = inputs.touched,
         )
 
     private fun conversionFor(currency: String): ConversionInputs {
@@ -1060,12 +1057,11 @@ class CostEditStore(
         val payers = request.payers
         val conversion =
             when {
-                request.exchangeRate != null -> ConversionInputs(rate = request.exchangeRate, typedIn = CONVERT_BY_RATE, touched = true)
+                request.exchangeRate != null -> ConversionInputs(rate = request.exchangeRate, typedIn = CONVERT_BY_RATE)
                 request.convertedAmountMinor != null ->
                     ConversionInputs(
                         converted = Money.toInput(request.convertedAmountMinor, currency),
                         typedIn = CONVERT_BY_AMOUNT,
-                        touched = true,
                     )
                 else -> ConversionInputs()
             }

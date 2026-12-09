@@ -236,6 +236,14 @@ export const costSummary = defineTool({
 
 const invalid = (message: string) => new ToolError("invalid_request", message);
 
+/** `byParts` counts the parts of `shares`; next to payers alone it would change nothing, so it is refused, not ignored. */
+const refuseByPartsWithoutShares = (shares: unknown) => {
+  if (shares) return;
+  throw invalid(
+    "byParts says that shares are parts ({Anna: 2, Ben: 1}): give shares with it. payers are amounts, never parts.",
+  );
+};
+
 /** `Booked`/`Saved`, the amount and what it came to in the household currency, and a warning when it counts in nothing. */
 const savedLine = (verb: string, c: CostEntry, home: string, tail = "") =>
   `${verb} ${money(c.amountMinor, c.currency)}${convertedText(c, home)} "${c.title}" (${c.category}) in ${c.bookName}${tail}.${counts(home, c) ? "" : ` ${NO_RATE}`}`;
@@ -306,6 +314,7 @@ export const createCost = defineTool({
         "shares make the split custom: leave out split and participants.",
       );
     }
+    if (byParts) refuseByPartsWithoutShares(shares);
     const conversion = conversionOf(ctx, exchangeRate, convertedAmount);
     if (unit === home && (exchangeRate ?? convertedAmount) !== undefined) {
       throw invalid(
@@ -393,7 +402,7 @@ export const updateCost = defineTool({
     payers: byName.optional(),
     book: z.string().optional(),
     split: z.enum(["ownership", "equal", "none"]).optional(),
-    participants: z.array(z.string()).optional(),
+    participants: z.array(z.string()).min(1).max(20).optional(),
     shares: byName.optional(),
     byParts: z.boolean().optional(),
     tags: z.array(z.string()).optional(),
@@ -412,6 +421,7 @@ export const updateCost = defineTool({
         "shares make the split custom: leave out split and participants.",
       );
     }
+    if (args.byParts) refuseByPartsWithoutShares(args.shares);
     const conversion = conversionOf(
       ctx,
       args.exchangeRate,

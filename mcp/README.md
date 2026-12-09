@@ -245,7 +245,7 @@ them. Without `book` a name is a household member, or a person of the default bo
 of entries or payments cannot be removed (the error lists them and their counts); archive them instead. `get_balances` of a group
 book answers with its own people and payments; the answer over all books leaves group books out and says so in a `note`. An entry
 can have several payers (`payers: {"Anna": "60.00", "Ben": "40.00"}`, adding up to the amount), be split by exact amounts
-(`shares: {"Anna": "42.50", "Ben": "57.50"}`) or by parts (`shares: {"Anna": 2, "Ben": 1}` with `byParts: true`), and be in another
+(`shares: {"Anna": "42.50", "Ben": "57.50"}`) or by parts (`shares: {"Anna": 2, "Ben": 1}` with `byParts: true`, which needs `shares`), and be in another
 currency (`currency`, then `exchangeRate` or `convertedAmount` in the household currency): `whoami` shows the rates last used. An
 amount in another currency with no conversion counts in no balance or total; the answers of the tools say so (`noRate`).
 

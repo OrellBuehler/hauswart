@@ -141,7 +141,8 @@ paths:
   (`itemsForPeriod`), each with a bar, the state as a word and an icon (never colour alone), what is left or the overspend, and a link to the entries it measured (`budgetEntriesQuery`). The dashboard's
   costs card adds one line when a budget is almost used up or exceeded (from `dashboard.budgetAlerts`, no call of its own; nothing when it is null). **Recurring costs**: `/costs/recurring` (active, paused, finished), `/[id]` (rhythm,
   next three dates - `RecurrenceUpcoming`, which for a paused one lists none and says it goes on from the next date when resumed -, template) and `/new`, `/[id]/edit` with `RecurrenceForm` (the entry's draft without date plus the rule; `splitPatch` is shared with the entry form; the payer defaults to the person).
-  `RecurrenceControls` runs pause, resume and "Jetzt buchen" (enabled only for a due booking, `isDue`: the API never books ahead). `ruleWording` words the rule, `clampNote` explains month-end clamping, and
+  A recurring cost in another currency than the household's says, with its own text (`recurrence_currency_other_hint`: there is no rate on the rule), that the entries it books count in the
+  totals and the balances only once a rate is entered on the entry. `RecurrenceControls` runs pause, resume and "Jetzt buchen" (enabled only for a due booking, `isDue`: the API never books ahead). `ruleWording` words the rule, `clampNote` explains month-end clamping, and
   `RecurrencePreview` adds the next three dates and, while saving books something, "Bucht sofort n Einträge seit ..." (`immediateBookings`, at most `RECURRENCE_BOOKING_CAP` = 120 per run). An entry's
   "Wiederkehrend" badge links to its recurring cost on the detail page. **Bank matching**: `FinanceMatches` (cost form, quick entry) asks `GET /finance/matches` 400 ms after amount, currency and date are
   valid (`matchQuery`), only for a person with a working finance connection (`tryLoadFinanceConnected`); the chosen transaction goes along as `financeSuggestionId` and is released when the entry stops fitting
@@ -151,9 +152,16 @@ paths:
   the wire shapes carry `userId` / `participantId` / `outside`, never an `id` (read `participantId ?? userId`). `lib/costs/people.ts`: `peopleOf(book, directory)`
   lists the book's `participants` for a group book (archived ones last, not choosable for a new entry, kept on an entry that has them) and the
   directory in its own order for every other book; `personRef` names one by exactly one of the two; `personLabel` and the "extern" mark show who is
-  outside; remainders and ties stay with `compareIds`, `localeCompare` only orders what is shown (`byAmount`). Picking another book in a form runs
+  outside; remainders and ties stay with `compareIds`, `localeCompare` only orders what is shown (`byAmount`, in the page's language, never the host's). Picking another book in a form runs
   `reconcilePeople` (`book-change.ts`): what still fits is kept (payers, bearers, participants), the rest is dropped and a note names who, and an
-  ownership split becomes an equal one for a group book. **The server's default book is a book without people of its own** (a group book is never the
+  ownership split becomes an equal one for a group book. **A new entry and an existing one differ.** A new entry that was for everybody is for everybody of
+  the new book, and the person writing it pays if the old payer is not there. An existing entry never grows or hands its payment over by a change of
+  book: the people of the new book who bore it still bear it (people outside the household do not suddenly bear part of a household entry, also when it
+  moves out of ownership), a payer the new book lacks leaves the entry with nobody paying (`paidByUserId` empty, the note names who was dropped), and
+  several payers keep the amounts they were showing (a payer dropped from amounts nobody typed freezes the shown ones as typed, so the rest does not swell
+  to the whole amount): the status line then says what is missing and the person decides. Names of people and books are compared by `nameKey`
+  (`names.ts`, trimmed, NFC, German lower case), also in the book form's people (`book-people.ts`), so a name with a combining accent meets the server's rule
+  before the server's 400. **The server's default book is a book without people of its own** (a group book is never the
   default; a 400 on `isDefault` and `bookDefaultMessage`, no "Als Standard festlegen" for a group book, a 409 `lastOrdinaryBook` worded by `bookConflictMessage`,
   a 409 `isDefault` on the participants worded by `defaultBookConflict`), so a form that sends no `bookId` is right only while its choice is the server's
   (`acceptedWithoutBook` names the book whenever it differs).
@@ -169,7 +177,7 @@ paths:
   **Other currencies** (`exchange-form.ts`, `ExchangeFields`, `entry-display.ts`): a currency other than the household's shows "Umrechnung in CHF" with a rate
   or the amount charged (one gives the other, what was typed last is sent: `exchangeRate` or `convertedAmountMinor`, never both), prefilled from the last rate the household
   used (`GET /costs/exchange-rates`, `lastRate`; a failed read leaves the fields empty, never blocks), "Ohne Kurs" is allowed and says the entry does not count.
-  Such an entry shows "EUR 100.00 · CHF 94.33" (`conversionLine`) and, without a conversion (`lacksRate`), the badge "zählt nicht in den Salden" (`CostFlags`), on its detail
+  Such an entry shows "EUR 100.00 · CHF 94.33" (`conversionLine`) and, without a conversion (`lacksRate`), the badge "zählt nicht mit" (`CostFlags`; it is missing from the totals and the balances alike), on its detail
   page an alert with "Kurs ergänzen" to the edit form; a conversion into another currency than the household's does not count (the server's rule). The
   summary's "Ausgaben in der Ansicht" is `expensesShown` (`spend.ts`): the conversion where there is one, entries without one counted apart, and for the entries of a
   group book only what the household's members bear (`householdPart`, per entry on the list of every book). The Saldo page and `SettlementDialog` take the same

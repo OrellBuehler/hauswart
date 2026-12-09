@@ -36,7 +36,6 @@ class ConversionTest {
         assertEquals("", amount.rate)
         assertEquals("", none.withRate("").typedIn)
         assertEquals("", none.withConverted("  ").typedIn)
-        assertTrue(none.withRate("").touched)
     }
 
     @Test
@@ -63,15 +62,14 @@ class ConversionTest {
     }
 
     @Test
-    fun aRememberedRateIsOnlyOfferedUntilThePersonTouchesTheFields() {
+    fun aRememberedRateIsOfferedAndCanBeCleared() {
         val offered = none.prefilled("0.93")
         assertEquals(CONVERT_BY_RATE, offered.typedIn)
-        assertFalse(offered.touched)
         assertEquals(none, none.prefilled(null))
         assertEquals(none, none.prefilled("nonsense"))
         val cleared = offered.cleared()
         assertEquals("", cleared.typedIn)
-        assertTrue(cleared.touched)
+        assertEquals("", cleared.rate)
     }
 
     @Test

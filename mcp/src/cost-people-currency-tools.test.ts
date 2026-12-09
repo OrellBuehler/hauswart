@@ -241,6 +241,73 @@ describe("several payers, exact shares and conversions", () => {
       expect(people.text).toContain("leave out split and participants");
     });
 
+    it("refuses byParts without shares instead of ignoring it", async () => {
+      const { call, ok } = await mcp.connect({ scopes: [...ALL] });
+      const alone = await call("create_cost", {
+        ...base,
+        amount: "100",
+        byParts: true,
+      });
+      expect(alone.isError).toBe(true);
+      expect(alone.text).toContain("[invalid_request]");
+      expect(alone.text).toContain("byParts");
+      const withPayers = await call("create_cost", {
+        ...base,
+        amount: "100",
+        payers: { Anna: "60", Ben: "40" },
+        byParts: true,
+      });
+      expect(withPayers.isError).toBe(true);
+      expect(withPayers.text).toContain("byParts");
+      expect(withPayers.text).toContain("payers are amounts");
+      const cost = await ok("create_cost", { ...base, amount: "100" });
+      const change = await call("update_cost", { id: cost.id, byParts: true });
+      expect(change.isError).toBe(true);
+      expect(change.text).toContain("[invalid_request]");
+      expect(change.text).toContain("byParts");
+      const changePayers = await call("update_cost", {
+        id: cost.id,
+        payers: { Anna: "60", Ben: "40" },
+        byParts: true,
+      });
+      expect(changePayers.isError).toBe(true);
+      expect(changePayers.text).toContain("byParts");
+      const untouched = (await ok("list_costs", {})).costs[0];
+      expect(untouched.payers).toBeUndefined();
+    });
+
+    it("keeps byParts for shares next to payers", async () => {
+      const { ok } = await mcp.connect({ scopes: [...ALL] });
+      const cost = await ok("create_cost", {
+        ...base,
+        amount: "100",
+        payers: { Anna: "60", Ben: "40" },
+        shares: { Anna: "1", Ben: "3" },
+        byParts: true,
+      });
+      expect([...cost.shares].sort()).toEqual([
+        "Anna: 25.00 CHF",
+        "Ben: 75.00 CHF",
+      ]);
+    });
+
+    it("refuses an empty list of participants when changing an entry", async () => {
+      const { call, ok } = await mcp.connect({ scopes: [...ALL] });
+      const cost = await ok("create_cost", {
+        ...base,
+        amount: "100",
+        participants: ["Anna"],
+      });
+      const reply = await call("update_cost", {
+        id: cost.id,
+        participants: [],
+      });
+      expect(reply.isError).toBe(true);
+      expect(reply.text).toContain("participants");
+      const again = (await ok("list_costs", {})).costs[0];
+      expect(again.shares).toEqual(["Anna: 100.00 CHF"]);
+    });
+
     it("changes the split of an entry to exact amounts and by parts", async () => {
       const { ok } = await mcp.connect({ scopes: [...ALL] });
       const cost = await ok("create_cost", { ...base, amount: "100" });

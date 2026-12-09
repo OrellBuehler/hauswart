@@ -14,14 +14,12 @@ const val CONVERT_BY_AMOUNT = "amount"
 /**
  * What the person typed to convert an entry or a payment in another currency into the household currency. Only the field typed
  * last ([typedIn]) is kept; the other one is worked out from it and the amount wherever it is shown (so it follows a change of
- * the amount), exactly as the server freezes it. [touched] says the person has been at the fields (also by clearing them), so a rate
- * remembered from an earlier entry is not offered again.
+ * the amount), exactly as the server freezes it.
  */
 internal data class ConversionInputs(
     val rate: String = "",
     val converted: String = "",
     val typedIn: String = "",
-    val touched: Boolean = false,
 )
 
 /** A rate as typed: a comma counts as the point, blanks around it do not count. */
@@ -29,13 +27,13 @@ internal fun cleanRateText(text: String): String = text.trim().replace(',', '.')
 
 internal fun ConversionInputs.withRate(text: String): ConversionInputs {
     val rate = cleanRateText(text)
-    return ConversionInputs(rate = rate, converted = "", typedIn = if (rate.isEmpty()) "" else CONVERT_BY_RATE, touched = true)
+    return ConversionInputs(rate = rate, converted = "", typedIn = if (rate.isEmpty()) "" else CONVERT_BY_RATE)
 }
 
 internal fun ConversionInputs.withConverted(text: String): ConversionInputs =
-    ConversionInputs(rate = "", converted = text, typedIn = if (cleanAmount(text).isEmpty()) "" else CONVERT_BY_AMOUNT, touched = true)
+    ConversionInputs(rate = "", converted = text, typedIn = if (cleanAmount(text).isEmpty()) "" else CONVERT_BY_AMOUNT)
 
-internal fun ConversionInputs.cleared(): ConversionInputs = ConversionInputs(touched = true)
+internal fun ConversionInputs.cleared(): ConversionInputs = ConversionInputs()
 
 /** The rate offered for [currency] before the person typed anything: what the household used last, when it is into the same currency. */
 internal fun ConversionInputs.prefilled(rate: String?): ConversionInputs =

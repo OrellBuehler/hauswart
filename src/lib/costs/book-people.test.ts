@@ -149,6 +149,16 @@ describe("editing the people", () => {
     expect(nameProblem(draft, "Dario")).toBeUndefined();
   });
 
+  it("takes a name typed with a combining accent for the composed one, as the server does", () => {
+    const composed = "\u00dcnal";
+    const decomposed = "U\u0308nal";
+    expect(composed).not.toBe(decomposed);
+    const draft = addOutside(base(), composed);
+    expect(nameProblem(draft, decomposed)).toBe("duplicate");
+    expect(nameProblem(draft, "\u00fcnal")).toBe("duplicate");
+    expect(addOutside(draft, decomposed)).toBe(draft);
+  });
+
   it("lets a person keep their own name when renamed", () => {
     const draft = addOutside(base(), "Carla");
     const key = draft.people.at(-1)!.key;

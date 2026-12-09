@@ -322,7 +322,10 @@ and the calls that fetch them whole), `feature/costs/PendingEntries.kt` (the row
   `idempotency_key_reused` makes the edited item take a new one. An item that was edited **after an attempt** (`attempted`, then `edited`)
   may have been booked in its first version: when the repeat is answered with 200 the server compared amount, currency, category, title,
   book, date, payers, split and conversion and ignored the rest, so the sender sends `PATCH /costs/{id}` with the fields it ignored
-  (`payee`, `notes`, `assetId`, `tagIds`, `countsAsExpense`, `deductible`; a cleared one as `null` or `[]`); if that fails the item is
+  (`payee`, `notes`, `assetId`, `tagIds`, `countsAsExpense`, `deductible`; a cleared one as `null` or `[]`) and with what the request leaves
+  out of conversion, payers and split (`replayFix`, `CostReplay.kt`: no conversion is `exchangeRate: null`, no payer `paidByUserId: null`, an equal
+  split naming nobody `splitMode: equal` while the entry has fewer people than the book; an answer or a people list that cannot be read, or a bearer
+  the book does not have, refuses the item with the "earlier version may be booked" text instead of guessing); if the patch fails the item is
   refused with "the change could not be applied". A 409 `idempotency_key_reused` of an edited item says "an earlier version may already be
   booked, check the list" (nothing smarter: guessing would risk a duplicate). A 201 needs no patch.
 - **Sending.** `Outbox.sendNow()`: in the order the items were made, one at a time, in `app.background`, stopping at the first

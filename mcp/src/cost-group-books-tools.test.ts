@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { endpoints } from "../../src/lib/api/registry";
 import { useMcp } from "./test-harness";
 
 const ALL = ["read", "write", "costs:write"] as const;
@@ -396,6 +397,179 @@ describe("group cost book tools", () => {
         to: "Carla",
         amount: "50.00 CHF",
       });
+    });
+  });
+
+  describe("save_cost_book keeps what it was not asked to change", () => {
+    async function ordinary() {
+      const c = await mcp.connect({ scopes: [...ALL] });
+      const cash = await c.ok("save_cost_book", { name: "Cash" });
+      return { ...c, cash };
+    }
+
+    it("treats an empty people as not given", async () => {
+      const { ok, call } = await ordinary();
+      const alone = await call("save_cost_book", {
+        book: "Cash",
+        people: {},
+      });
+      expect(alone.isError).toBe(true);
+      expect(alone.text).toContain("Nothing to change");
+      const renamed = await ok("save_cost_book", {
+        book: "Cash",
+        name: "Pocket money",
+        people: {},
+      });
+      expect(renamed.name).toBe("Pocket money");
+      expect(renamed.group).toBeUndefined();
+      expect(renamed.people).toBeUndefined();
+      const listed = (await ok("list_cost_books")).books.find(
+        (b: { name: string }) => b.name === "Pocket money",
+      );
+      expect(listed.group).toBeUndefined();
+    });
+
+    it("creates an ordinary book when people is empty", async () => {
+      const { ok } = await ordinary();
+      const created = await ok("save_cost_book", {
+        name: "Petty cash",
+        people: {},
+      });
+      expect(created.name).toBe("Petty cash");
+      expect(created.group).toBeUndefined();
+    });
+
+    it("refuses what a group book cannot be before it changes the people", async () => {
+      const { ok, call } = await connectWithTrip();
+      for (const extra of [
+        { isDefault: true },
+        { defaultSplit: "ownership" },
+      ]) {
+        const reply = await call("save_cost_book", {
+          book: "Trip",
+          people: { Eva: "outside" },
+          ...extra,
+        });
+        expect(reply.isError).toBe(true);
+        expect(reply.text).toContain("[invalid_request]");
+        expect(reply.text).toContain("group book");
+      }
+      const unchanged = (await ok("list_cost_books")).books.find(
+        (b: { name: string }) => b.name === "Trip",
+      );
+      expect(unchanged.people).toEqual(["Anna", "Ben", "Carla", "Dario"]);
+    });
+
+    it("says that the people were changed when the rest is refused", async () => {
+      const { ok, call } = await connectWithTrip();
+      await ok("save_cost_book", { name: "Cash" });
+      const reply = await call("save_cost_book", {
+        book: "Trip",
+        name: "Cash",
+        people: { Eva: "outside" },
+      });
+      expect(reply.isError).toBe(true);
+      expect(reply.text).toContain("[conflict]");
+      expect(reply.text).toContain("people of the cost book");
+      expect(reply.text).toContain("already changed");
+      const now = (await ok("list_cost_books")).books.find(
+        (b: { name: string }) => b.name === "Trip",
+      );
+      expect(now.people).toContain("Eva");
+    });
+  });
+
+  describe("names of people", () => {
+    async function withTwin() {
+      const c = await connectWithTrip();
+      const api = c.server.context.api;
+      const current = await api.call(endpoints.costBooksGet, {
+        params: { id: c.book.id },
+      });
+      const twin = await api.call(endpoints.costBooksParticipantsPut, {
+        params: { id: c.book.id },
+        body: {
+          participants: [
+            ...(current.participants ?? []).map((p) =>
+              p.outside ? { participantId: p.id } : { userId: p.id },
+            ),
+            { name: "Ben" },
+          ],
+        },
+      });
+      const outsideBen = (twin.participants ?? []).find(
+        (p) => p.outside && p.name === "Ben",
+      );
+      return { ...c, outsideBenId: outsideBen?.id as string };
+    }
+
+    it("asks which one when a member and a person outside share a name", async () => {
+      const { call, ok, outsideBenId } = await withTwin();
+      const reply = await call("save_cost_book", {
+        book: "Trip",
+        people: { Ben: "removed" },
+      });
+      expect(reply.isError).toBe(true);
+      expect(reply.text).toContain("ambiguous");
+      expect(reply.text).toContain("use the id");
+      expect(reply.text).toContain(`Ben (outside, ${outsideBenId})`);
+      expect(reply.text).toContain("Ben (member,");
+      const stillThere = (await ok("list_cost_books")).books.find(
+        (b: { name: string }) => b.name === "Trip",
+      );
+      expect(stillThere.people.filter((n: string) => n === "Ben")).toHaveLength(
+        2,
+      );
+      const byId = await ok("save_cost_book", {
+        book: "Trip",
+        people: { [outsideBenId]: "removed" },
+      });
+      expect(byId.people).toEqual(["Anna", "Ben", "Carla", "Dario"]);
+      expect(byId.outside).toEqual(["Carla", "Dario"]);
+    });
+
+    it("takes the role to tell a member from a person outside of the same name", async () => {
+      const { ok, outsideBenId } = await withTwin();
+      const closed = await ok("save_cost_book", {
+        book: "Trip",
+        people: { [outsideBenId]: "archived" },
+      });
+      expect(closed.archivedPeople).toEqual(["Ben"]);
+      const open = await ok("save_cost_book", {
+        book: "Trip",
+        people: { Ben: "outside" },
+      });
+      expect(open.archivedPeople).toBeUndefined();
+      expect(open.people.filter((n: string) => n === "Ben")).toHaveLength(2);
+    });
+
+    it("matches a name written with a combining accent and in other case", async () => {
+      const { ok, call } = await mcp.connect({ scopes: [...ALL] });
+      await ok("save_cost_book", {
+        name: "Fest",
+        people: { Anna: "member", Ben: "member", "\u00dcnal": "outside" },
+      });
+      const paid = await call("create_cost", {
+        title: "Taxi",
+        amount: "20",
+        category: "transport",
+        book: "Fest",
+        paidBy: "U\u0308nal",
+      });
+      expect(paid.isError).toBe(false);
+      expect(paid.json.paidBy).toBe("\u00dcnal");
+      const upper = await ok("save_cost_book", {
+        book: "Fest",
+        people: { "\u00dcNAL": "archived" },
+      });
+      expect(upper.archivedPeople).toEqual(["\u00dcnal"]);
+      const gone = await call("save_cost_book", {
+        book: "Fest",
+        people: { "U\u0308nal": "removed" },
+      });
+      expect(gone.isError).toBe(true);
+      expect(gone.text).toContain("[conflict]");
+      expect(gone.text).toContain("\u00dcnal (1 entry)");
     });
   });
 

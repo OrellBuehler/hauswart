@@ -7,6 +7,7 @@ import {
 } from "#lib/api/schemas/cost-books.ts";
 import type { DirectoryUser } from "#lib/api/schemas/users.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { nameKey } from "./names";
 
 /*
  * The people section of the book form: a book is either for everybody in the household (the default) or a group book with
@@ -97,8 +98,6 @@ export function toggleMember(
     ? { ...draft, people: draft.people.filter((p) => p.userId !== userId) }
     : { ...draft, people: [...draft.people, memberRow(userId)] };
 }
-
-const nameKey = (name: string) => name.trim().toLocaleLowerCase();
 
 /** The people from outside, in the order given. */
 export function outsideRows(draft: BookPeopleDraft): BookPersonDraft[] {

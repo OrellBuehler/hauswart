@@ -1,6 +1,7 @@
 import type { CostEntry } from "#lib/api/schemas/costs.ts";
 import { formatMoney } from "#lib/format-money.ts";
 import { m } from "#lib/paraglide/messages.js";
+import { getLocale } from "#lib/paraglide/runtime.js";
 import { payersOf } from "./people";
 
 type Money = Pick<CostEntry, "amountMinor" | "currency">;
@@ -48,16 +49,16 @@ export function conversionLine(
 }
 
 /**
- * People with an amount, the biggest part first and by name among equals: how a person reads who paid or bears what. The API
- * lists them in id order (which settles remainders and means nothing to a reader).
+ * People with an amount, the biggest part first and by name among equals (in the language of the page): how a person reads
+ * who paid or bears what. The API lists them in id order (which settles remainders and means nothing to a reader).
  */
 export function byAmount<
   T extends { amountMinor: number; name: string | null },
->(rows: readonly T[]): T[] {
+>(rows: readonly T[], locale: string = getLocale()): T[] {
   return [...rows].sort(
     (a, b) =>
       Math.abs(b.amountMinor) - Math.abs(a.amountMinor) ||
-      (a.name ?? "").localeCompare(b.name ?? ""),
+      (a.name ?? "").localeCompare(b.name ?? "", locale),
   );
 }
 

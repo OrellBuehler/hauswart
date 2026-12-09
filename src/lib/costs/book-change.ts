@@ -1,6 +1,11 @@
-import type { CostDraft } from "./form";
+import { parseDraftAmount, type CostDraft } from "./form";
 import { equalShares } from "./shares";
-import { emptyPayerInputs, type PayerInputs } from "./payers";
+import {
+  emptyPayerInputs,
+  shownPayerTexts,
+  type PayerContext,
+  type PayerInputs,
+} from "./payers";
 import type { CostPerson } from "./people";
 
 /*
@@ -26,8 +31,17 @@ function keepKeys<T>(record: Record<string, T>, keep: ReadonlySet<string>) {
   );
 }
 
-/** The payer inputs without the people the new book does not have; the ids that held an amount come back as `lost`. */
-function payersIn(inputs: PayerInputs, keep: ReadonlySet<string>) {
+/**
+ * The payer inputs without the people the new book does not have; the ids that held an amount come back as `lost`. Amounts
+ * nobody typed follow the entry's amount in the proportions of the seed: with a payer gone they would swell what the others
+ * paid (60.01 + 40.00 would become 100.01 for the one who stays), so they stay as they are shown, as typed, and the status
+ * line asks for what is missing.
+ */
+function payersIn(
+  inputs: PayerInputs,
+  keep: ReadonlySet<string>,
+  ctx: PayerContext,
+) {
   const lost = [
     ...Object.keys(inputs.texts).filter(
       (id) => !keep.has(id) && !zeroText(inputs.texts[id]),
@@ -36,11 +50,13 @@ function payersIn(inputs: PayerInputs, keep: ReadonlySet<string>) {
       (id) => !keep.has(id) && (inputs.seed[id] ?? 0) > 0,
     ),
   ];
+  const frozen = lost.length > 0 && !inputs.typed;
+  const texts = frozen ? shownPayerTexts(inputs, ctx) : inputs.texts;
   return {
     inputs: {
       ...emptyPayerInputs(),
-      texts: keepKeys(inputs.texts, keep),
-      typed: inputs.typed,
+      texts: keepKeys(texts, keep),
+      typed: inputs.typed || frozen,
       seed: keepKeys(inputs.seed, keep),
     },
     lost,
@@ -54,7 +70,7 @@ export type PeopleChangeInput = {
   to: readonly CostPerson[];
   /** The new book is a group book: no split by ownership. */
   group: boolean;
-  /** Who pays when the payer is not in the new book: the person adding the entry if they are, else nobody. */
+  /** Who pays a new entry when its payer is not in the new book: the person adding it if they are, else nobody. An existing entry is never handed to the person editing it. */
   fallbackPayer: string;
   /** A new entry (not yet saved): an untouched equal split follows the new book's people. */
   isNew: boolean;
@@ -77,22 +93,30 @@ export function reconcilePeople(
   let paidByUserId = draft.paidByUserId;
   if (draft.payerMode === "one" && paidByUserId && !keep.has(paidByUserId)) {
     drop([paidByUserId]);
-    paidByUserId = keep.has(input.fallbackPayer) ? input.fallbackPayer : "";
+    paidByUserId =
+      input.isNew && keep.has(input.fallbackPayer) ? input.fallbackPayer : "";
   }
   let payers = draft.payers;
   if (draft.payerMode === "several") {
-    const next = payersIn(draft.payers, keep);
+    const amount = parseDraftAmount(draft.amount, draft.refund, draft.currency);
+    const next = payersIn(draft.payers, keep, {
+      amountMinor: amount.ok ? amount.amountMinor : undefined,
+      ids: input.from.map((p) => p.id),
+      currency: draft.currency,
+    });
     drop(next.lost);
     payers = next.inputs;
   }
 
-  // An equal split that was among everybody of the old book is among everybody of the new one; a narrowed one keeps who is still there.
+  // A new entry's equal split among everybody of the old book is among everybody of the new one. An entry that exists is
+  // not made anybody else's business: it keeps who bore it and is in the new book (people from outside never bear it by
+  // the move alone), and a narrowed split of a new entry keeps who is still there likewise.
   const everybody =
+    input.isNew &&
     fromActive.length > 0 &&
     fromActive.every((id) => draft.participants.includes(id));
-  let participants = everybody
-    ? [...toActive]
-    : draft.participants.filter((id) => keep.has(id));
+  const stillThere = draft.participants.filter((id) => keep.has(id));
+  let participants = everybody ? [...toActive] : stillThere;
   if (draft.splitMode === "equal") {
     drop(draft.participants.filter((id) => !keep.has(id)));
   }
@@ -112,7 +136,7 @@ export function reconcilePeople(
   const untouched = input.isNew && draft.sharesTypedIn === "";
   const shares = untouched ? equalShares(toIds) : keepKeys(draft.shares, keep);
   const ownershipLost = input.group && draft.splitMode === "ownership";
-  if (ownershipLost) participants = [...toActive];
+  if (ownershipLost) participants = input.isNew ? [...toActive] : stillThere;
 
   return {
     draft: {

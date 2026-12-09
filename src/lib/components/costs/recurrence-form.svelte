@@ -389,7 +389,7 @@
           class="text-muted-foreground -mt-2 text-xs text-pretty"
           aria-live="polite"
         >
-          {m.cost_currency_other_hint({ currency })}
+          {m.recurrence_currency_other_hint({ currency })}
         </p>
       {/if}
 

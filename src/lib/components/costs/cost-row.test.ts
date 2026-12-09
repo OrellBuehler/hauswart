@@ -138,7 +138,7 @@ describe("CostRow", () => {
       const body = html({ cost: eur, household: "CHF" });
       expect(body).toContain("100.00");
       expect(body).toContain("94.33");
-      expect(body).not.toContain("zählt nicht in den Salden");
+      expect(body).not.toContain("zählt nicht mit");
     });
 
     it("says an entry without a rate does not count in the balances", () => {
@@ -146,7 +146,7 @@ describe("CostRow", () => {
         cost: { ...eur, convertedAmountMinor: null, convertedCurrency: null },
         household: "CHF",
       });
-      expect(body).toContain("zählt nicht in den Salden");
+      expect(body).toContain("zählt nicht mit");
       expect(body).not.toContain("94.33");
     });
 
@@ -154,7 +154,7 @@ describe("CostRow", () => {
       const body = html({
         cost: { ...eur, convertedAmountMinor: null, convertedCurrency: null },
       });
-      expect(body).not.toContain("zählt nicht in den Salden");
+      expect(body).not.toContain("zählt nicht mit");
     });
   });
 });

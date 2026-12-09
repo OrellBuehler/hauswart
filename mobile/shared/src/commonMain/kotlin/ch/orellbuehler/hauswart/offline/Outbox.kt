@@ -3,10 +3,17 @@ package ch.orellbuehler.hauswart.offline
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.ApiHttp
+import ch.orellbuehler.hauswart.api.generated.CostEntry
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
+import ch.orellbuehler.hauswart.api.generated.CostsUpdateRequest
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.uiErrorOf
+import ch.orellbuehler.hauswart.feature.costs.fetchAllBooks
 import ch.orellbuehler.hauswart.feature.costs.newIdempotencyKey
+import ch.orellbuehler.hauswart.feature.costs.peopleOfBook
+import ch.orellbuehler.hauswart.feature.costs.replayFix
+import ch.orellbuehler.hauswart.feature.costs.replayNeedsHousehold
+import ch.orellbuehler.hauswart.feature.costs.replayNeedsPeople
 import ch.orellbuehler.hauswart.feature.files.nowMillis
 import ch.orellbuehler.hauswart.feature.receipts.postReceipt
 import ch.orellbuehler.hauswart.feature.receipts.receiptErrorText
@@ -27,6 +34,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -530,14 +538,19 @@ class Outbox internal constructor(
         mutableState.first { it.sending.isEmpty() }
     }
 
-    /** The session ended without the person's say (a refused token, "sign in again"): forget what is in memory, keep the files. */
-    internal fun release() {
-        generation++
-        retryJob?.cancel()
-        retryJob = null
-        retries = 0
-        loadedFor = null
-        mutableState.value = OutboxState()
+    /**
+     * The session ended without the person's say (a refused token, "sign in again"): forget what is in memory, keep the files.
+     * Under the lock like [clear], so that it does not cut into a change that is half made or a load that is on its way.
+     */
+    internal suspend fun release() {
+        lock.withLock {
+            generation++
+            retryJob?.cancel()
+            retryJob = null
+            retries = 0
+            loadedFor = null
+            mutableState.value = OutboxState()
+        }
     }
 
     /** Forgets everything, on the device too, for a person who signed out and was asked. A send that is on its way ends without a trace. */
@@ -703,15 +716,19 @@ class Outbox internal constructor(
             (answer.value["id"] as? JsonPrimitive)?.contentOrNull
                 ?: throw ApiException(answer.status, ApiException.INVALID_RESPONSE, "No entry")
         // 200 is the answer to a repeat: the server had the first version already, and notes, payee, tags and the like are not
-        // part of what it compares, so a change of only those would be lost without this.
+        // part of what it compares (nor are payers, split and conversion the request leaves out), so a change of only those
+        // would be lost without this. What cannot be said safely is refused, never dropped as sent.
         if (item.edited && answer.status == REPLAYED) {
             try {
+                val patch =
+                    replayPatch(item, answer.value)
+                        ?: return Outcome.Rejected(Rejection("conflict", KEY_REUSED, "", nowIso()), null)
                 app.http.json(
                     "PATCH",
                     "/api/v1/costs/${ApiHttp.segment(id)}",
                     emptyList(),
                     JsonObject.serializer(),
-                    editOf(item),
+                    patch,
                     JsonObject.serializer(),
                 )
             } catch (e: ApiException) {
@@ -720,6 +737,43 @@ class Outbox internal constructor(
             }
         }
         return Outcome.Sent(id)
+    }
+
+    /**
+     * The `PATCH /costs/{id}` that makes the entry the server answered a repeat with ([answer]) what the edited [item] says: the fields
+     * the server does not compare ([editOf]) and what the request leaves out of payers, split and conversion ([replayFix]). Null when
+     * that cannot be said safely: the answer or the request cannot be read, or the people of the entry do not fit the book.
+     */
+    private suspend fun replayPatch(
+        item: OutboxItem,
+        answer: JsonObject,
+    ): JsonObject? {
+        val request = decodeOrNull(CostsCreateRequest.serializer(), JsonObject(item.request.orEmpty())) ?: return null
+        val saved = decodeOrNull(CostEntry.serializer(), answer) ?: return null
+        val household = if (replayNeedsHousehold(saved)) app.household.get().currency else null
+        val everybody = if (replayNeedsPeople(request, saved)) everybodyOf(saved.bookId) else null
+        val fix = replayFix(request, saved, household, everybody) ?: return null
+        val fields = ApiHttp.JSON.encodeToJsonElement(CostsUpdateRequest.serializer(), fix) as? JsonObject ?: return null
+        return JsonObject(editOf(item) + fields)
+    }
+
+    private fun <T> decodeOrNull(
+        serializer: KSerializer<T>,
+        element: JsonElement,
+    ): T? =
+        try {
+            ApiHttp.JSON.decodeFromJsonElement(serializer, element)
+        } catch (e: SerializationException) {
+            null
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+
+    /** Everybody who can bear an entry of the book now (those who are not archived); null when the book is not there. */
+    private suspend fun everybodyOf(bookId: String): Set<String>? {
+        val members = app.household.get().members
+        val book = fetchAllBooks(app).firstOrNull { it.id == bookId } ?: return null
+        return peopleOfBook(book, members).map { it.id }.toSet()
     }
 
     /** The fields of the request that the server does not compare on a repeat, as a `PATCH /costs/{id}` that overwrites them. */

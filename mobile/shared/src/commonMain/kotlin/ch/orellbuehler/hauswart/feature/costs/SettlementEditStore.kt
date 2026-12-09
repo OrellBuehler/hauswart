@@ -34,7 +34,6 @@ data class SettlementForm(
     val convertedAmount: String = "",
     /** Which of the two the person typed last: `rate`, `amount` or "" for no conversion. */
     val conversionTypedIn: String = "",
-    val conversionTouched: Boolean = false,
 )
 
 /** What the form shows next to the fields. */
@@ -177,14 +176,13 @@ class SettlementEditStore(
         )
     }
 
-    private fun SettlementForm.conversion() = ConversionInputs(exchangeRate, convertedAmount, conversionTypedIn, conversionTouched)
+    private fun SettlementForm.conversion() = ConversionInputs(exchangeRate, convertedAmount, conversionTypedIn)
 
     private fun SettlementForm.withConversion(inputs: ConversionInputs) =
         copy(
             exchangeRate = inputs.rate,
             convertedAmount = inputs.converted,
             conversionTypedIn = inputs.typedIn,
-            conversionTouched = inputs.touched,
         )
 
     private fun conversionOf(saved: Settlement): ConversionInputs {

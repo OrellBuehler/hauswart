@@ -396,7 +396,7 @@ class CostEditPeopleTest {
             val euros = store.withCurrency(form.copy(title = "Hotel", amount = "100"), "EUR")
             val cleared = store.clearConversion(euros)
             assertEquals("", cleared.exchangeRate)
-            assertTrue(cleared.conversionTouched)
+            assertEquals("", cleared.conversionTypedIn)
             val view = assertNotNull(store.view(cleared).conversion)
             assertFalse(view.canClear)
             assertEquals("", view.rate)

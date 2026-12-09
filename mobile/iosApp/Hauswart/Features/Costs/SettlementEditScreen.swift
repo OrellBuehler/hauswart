@@ -13,7 +13,6 @@ struct SettlementFields {
     var exchangeRate = ""
     var convertedAmount = ""
     var conversionTypedIn = ""
-    var conversionTouched = false
 
     init() {}
 
@@ -28,7 +27,6 @@ struct SettlementFields {
         exchangeRate = form.exchangeRate
         convertedAmount = form.convertedAmount
         conversionTypedIn = form.conversionTypedIn
-        conversionTouched = form.conversionTouched
     }
 
     var kotlin: SettlementForm {
@@ -42,8 +40,7 @@ struct SettlementFields {
             note: note,
             exchangeRate: exchangeRate,
             convertedAmount: convertedAmount,
-            conversionTypedIn: conversionTypedIn,
-            conversionTouched: conversionTouched
+            conversionTypedIn: conversionTypedIn
         )
     }
 }

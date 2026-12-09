@@ -6,10 +6,12 @@ import type {
   CostBookParticipantInput,
 } from "../../../src/lib/api/schemas/cost-books";
 import type { Settlement } from "../../../src/lib/api/schemas/settlements";
+import { ApiError } from "../../../src/lib/api/errors";
 import { changes, need } from "../changes";
-import type { ToolContext } from "../context";
-import { ToolError } from "../errors";
+import { ambiguous, type ToolContext } from "../context";
+import { describeError, ToolError } from "../errors";
 import { moreHint, plural } from "../format";
+import { sameName } from "../names";
 import { defineTool } from "../tool";
 import { date, int, paging } from "../input";
 import { money, toMinor } from "./costs";
@@ -372,7 +374,8 @@ type Role = "member" | "outside" | "archived" | "removed";
 /**
  * The people of a book after `roles` are applied to the ones it has (a book that is not a group has every member): as
  * `PUT /cost-books/{id}/participants` takes them, the ones that stay in their order and the new ones after them. For a
- * new book (nobody yet) only members and outside people can be named.
+ * new book (nobody yet) only members and outside people can be named. A name that fits a member and a person outside
+ * the household (the book may have both) is ambiguous unless the role says which one is meant; the id always does.
  */
 async function participantsAfter(
   ctx: ToolContext,
@@ -384,10 +387,24 @@ async function participantsAfter(
     removed: false,
   }));
   const added: CostBookParticipantInput[] = [];
-  const same = (a: string | null, b: string) =>
-    a?.trim().toLowerCase() === b.trim().toLowerCase();
   for (const [ref, role] of Object.entries(roles)) {
-    const hit = kept.find((p) => p.id === ref || same(p.name, ref));
+    const byId = kept.filter((p) => p.id === ref);
+    let hits =
+      byId.length > 0 ? byId : kept.filter((p) => sameName(p.name, ref));
+    if (hits.length > 1 && (role === "member" || role === "outside")) {
+      const fitting = hits.filter((p) => p.outside === (role === "outside"));
+      if (fitting.length > 0) hits = fitting;
+    }
+    if (hits.length > 1) {
+      throw ambiguous(
+        "Person",
+        ref,
+        hits.map(
+          (p) => `${p.name} (${p.outside ? "outside" : "member"}, ${p.id})`,
+        ),
+      );
+    }
+    const hit = hits[0];
     if (role === "archived" || role === "removed") {
       if (!hit) {
         throw new ToolError(
@@ -431,7 +448,7 @@ export const saveCostBook = defineTool({
   name: "save_cost_book",
   title: "Create or change a cost book",
   description:
-    "Without book creates a cost book (name required); with book (name or id) changes only the fields passed. defaultSplit is the split of entries that name none, taxRelevant lets entries carry a tax class, isDefault: true makes it the book create_cost uses without a book, archived closes it to new entries (its entries still count) or reopens it. people {name: role} makes a group book of those it names (two at least, never split 'ownership', balances of its own): member (a household member), outside (somebody outside the household, added when new), archived (takes no new entries, stays in what they are part of), removed (refused while they are part of entries or payments). People not named stay.",
+    "Without book creates a cost book (name required); with book (name or id) changes only the fields passed. defaultSplit is the split of entries that name none, taxRelevant lets entries carry a tax class, isDefault: true makes it the book create_cost uses without a book, archived closes it to new entries (its entries still count) or reopens it. people {name: role} makes a group book of those it names (two at least, never split 'ownership', balances of its own): member (a household member), outside (somebody outside the household, added when new), archived (takes no new entries, stays in what they are part of), removed (refused while they are part of entries or payments). People not named stay, so an empty people changes nothing.",
   mode: "create",
   scopes: ["costs:write"],
   input: {
@@ -445,8 +462,16 @@ export const saveCostBook = defineTool({
       .record(z.string(), z.enum(["member", "outside", "archived", "removed"]))
       .optional(),
   },
-  async handler({ book, defaultSplit, archived, people, ...rest }, ctx) {
+  async handler({ book, defaultSplit, archived, people: roles, ...rest }, ctx) {
+    // An empty people names nobody: it is not a request to change them (the list of everybody would make a group book).
+    const people = roles && Object.keys(roles).length > 0 ? roles : undefined;
     const fields = { ...rest, defaultSplitMode: defaultSplit };
+    if (people && (rest.isDefault === true || defaultSplit === "ownership")) {
+      // The people come first and make a group book, which refuses both: say so before anything is changed.
+      throw invalid(
+        "A book with people of its own is a group book: it is never the default book and never splits by ownership. Leave out isDefault: true and defaultSplit: 'ownership', or leave out people.",
+      );
+    }
     let saved: CostBook;
     if (book) {
       const current = await ctx.resolveBook(book);
@@ -463,10 +488,21 @@ export const saveCostBook = defineTool({
         });
       }
       if (Object.values(patch).some((v) => v !== undefined)) {
-        saved = await ctx.api.call(endpoints.costBooksUpdate, {
-          params: { id: current.id },
-          body: patch,
-        });
+        try {
+          saved = await ctx.api.call(endpoints.costBooksUpdate, {
+            params: { id: current.id },
+            body: patch,
+          });
+        } catch (err) {
+          if (!list || !(err instanceof ApiError || err instanceof ToolError)) {
+            throw err;
+          }
+          // The people are saved already and a request cannot be taken back: say so instead of leaving it a surprise.
+          throw new ToolError(
+            err.code,
+            `${describeError(err).message} The people of the cost book "${current.name}" were already changed; the other fields were not.`,
+          );
+        }
       }
     } else {
       saved = await ctx.api.call(endpoints.costBooksCreate, {

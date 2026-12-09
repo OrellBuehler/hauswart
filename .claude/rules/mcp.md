@@ -55,12 +55,15 @@ tsconfig also includes `mcp/**` so `bun run check` type-checks it. The app impor
   book says how many payments across all books it leaves out (`paymentsAcrossAllBooksLeftOut`).
   **People, payers and conversions** (`costs-people-currency.md`; `tools/cost-split.ts`, `tools/amounts.ts`): a person is given by name, id or
   `me` and resolved by `ctx.resolvePerson(ref, book)` (`context.ts`) to `{id, outside}`: in a group book among that book's people
-  (archived ones too; one hit wins, several are `ambiguous`, none is `not_found` with `People: Anna, Carla (outside), ...`), else
+  (archived ones too; one hit wins, several are `ambiguous`, none is `not_found` with `People: Anna, Carla (outside), ...`; names are
+  compared by `nameKey` of `mcp/src/names.ts`: trimmed, NFC, lower case by German rules - a mirror of `src/lib/costs/names.ts`, which
+  the boundary test keeps out of `mcp/`, held to it by `names.test.ts`), else
   among the household's members (`resolveUser`); without `book` a name is a member, except that `create_cost` and `update_cost` look at
   the default book (`ctx.defaultBook()`) when they name people but no book. `create_cost` and `update_cost` take `payers`
   (`{person: amount}`, positive decimals adding up to the amount, also for a refund; not with `paidBy`), `shares` (the same for what
   each bears: exact amounts, or parts with `byParts` split by largest remainder; they make the split `custom`, so not with `split` or
-  `participants`), `exchangeRate` or `convertedAmount` (not both; only for another currency than the household's; `null` clears the
+  `participants`; `byParts: true` without `shares` is `invalid_request`, not ignored - `payers` are always amounts), `participants`
+  is `1..20` names on `create_cost` and `update_cost` alike (an empty list is refused, it would re-split among everybody), `exchangeRate` or `convertedAmount` (not both; only for another currency than the household's; `null` clears the
   rate on `update_cost` and `update_settlement`) and name people outside the household as `paidBy` or in `participants`
   (`paidByParticipantId`, `outsideParticipantIds`). The wire has one person-id space with `userId` or `participantId`, so the
   tools send `{userId}` or `{participantId}` by `Person.outside` (`named`, `paidByOf`, `narrowedTo`). A change of only the amount is
@@ -71,7 +74,11 @@ tsconfig also includes `mcp/**` so `bun run check` type-checks it. The app impor
   `save_cost_book` takes `people` `{name: member|outside|archived|removed}`: on a new book it is `participants` of `POST /cost-books`,
   on a change the result is worked out from the book's current people and sent whole (`PUT /cost-books/{id}/participants`) before
   the `PATCH`; the 409 for removing somebody who is part of entries or payments is a readable error (`errors.ts` reads
-  `details.people`). `list_cost_books` shows a group book's `people`, `outside` and `archivedPeople`. `get_balances` and
+  `details.people`). An empty `people` is not given (the list of everybody would make an ordinary book a group book; with nothing else
+  passed it is "Nothing to change"). A name that fits a member and a person outside the household of the same book is `ambiguous`
+  (the candidates with their ids) unless the role `member` or `outside` says which, or the id is given. `people` next to
+  `isDefault: true` or `defaultSplit: 'ownership'` is `invalid_request` before anything is sent (a group book is neither); when
+  the `PATCH` is still refused after the people were saved (a name taken), the error says the people were already changed. `list_cost_books` shows a group book's `people`, `outside` and `archivedPeople`. `get_balances` and
   `cost_summary` of a group book use the API's `parties` / `suggestedTransfers`; the answer over all books gets a `note` naming the
   group books only when there are any. `record_settlement`, `update_settlement` and `list_settlements` (sends
   `includeOutside=true`) take people outside the household with `book` and a conversion for a payment in another currency.

@@ -30,7 +30,6 @@ struct CostFields {
     var exchangeRate = ""
     var convertedAmount = ""
     var conversionTypedIn = ""
-    var conversionTouched = false
     var shareParts: [String: String] = [:]
 
     init() {}
@@ -63,7 +62,6 @@ struct CostFields {
         exchangeRate = form.exchangeRate
         convertedAmount = form.convertedAmount
         conversionTypedIn = form.conversionTypedIn
-        conversionTouched = form.conversionTouched
         shareParts = form.shareParts
     }
 
@@ -96,7 +94,6 @@ struct CostFields {
             exchangeRate: exchangeRate,
             convertedAmount: convertedAmount,
             conversionTypedIn: conversionTypedIn,
-            conversionTouched: conversionTouched,
             shareParts: shareParts
         )
     }

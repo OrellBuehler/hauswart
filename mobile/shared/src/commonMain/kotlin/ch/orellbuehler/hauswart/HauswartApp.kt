@@ -161,8 +161,8 @@ class HauswartApp(
     internal fun signedOut(discardUnsent: Boolean = false) {
         session.signOut()
         household.clear()
-        outbox.release()
         background.launch {
+            outbox.release()
             modelCache.clear()
             if (discardUnsent) outbox.clear()
             offline.clear()

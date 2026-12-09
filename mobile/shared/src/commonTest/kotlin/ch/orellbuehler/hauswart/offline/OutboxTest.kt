@@ -1,9 +1,15 @@
 package ch.orellbuehler.hauswart.offline
 
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
+import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestShareAmountsItem
 import ch.orellbuehler.hauswart.api.generated.User
+import ch.orellbuehler.hauswart.feature.costs.costBook
 import ch.orellbuehler.hauswart.feature.costs.costEntry
+import ch.orellbuehler.hauswart.feature.costs.entryParty
 import ch.orellbuehler.hauswart.feature.costs.newIdempotencyKey
+import ch.orellbuehler.hauswart.feature.costs.page
+import ch.orellbuehler.hauswart.feature.costs.participant
+import ch.orellbuehler.hauswart.feature.costs.participants
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.awaitValue
@@ -1161,9 +1167,10 @@ class OutboxTest {
         title: String,
         key: String,
         notes: String? = null,
+        first: CostsCreateRequest = request(title, notes = notes),
     ): OutboxItem {
         server.dropAnswers = true
-        val result = outbox.submitCost(request(title, notes = notes), key)
+        val result = outbox.submitCost(first, key)
         server.dropAnswers = false
         assertEquals(Submitted.Queued, result)
         val item =
@@ -1199,6 +1206,202 @@ class OutboxTest {
             assertEquals(JsonNull, patch.getValue("assetId"))
             assertNull(patch["title"])
             assertNull(patch["amountMinor"])
+        }
+
+    private fun threeShares(vararg ids: String) =
+        ids.joinToString(",", "[", "]") { """{"userId":"$it","userName":"$it","shareBps":3333,"amountMinor":167}""" }
+
+    private fun threePeopleBook() {
+        server.household()
+        server.on(
+            "GET",
+            "/api/v1/cost-books",
+            page(
+                costBook(
+                    "b1",
+                    "Haushalt",
+                    participants = participants(participant("u1", "Anna"), participant("u2", "Ben"), participant("u3", "Cleo")),
+                ),
+            ),
+        )
+    }
+
+    private suspend fun sentAfterEdit(
+        first: CostsCreateRequest,
+        second: CostsCreateRequest,
+        saved: String,
+        key: String,
+    ): OutboxItem {
+        val item = attemptedButNeverAnswered("eins", key, first = first)
+        assertEquals(Change.Done, outbox.replaceCost(item.id, second))
+        server.on("POST", "/api/v1/costs", saved, HttpStatusCode.OK)
+        server.on("PATCH", "/api/v1/costs/c1", costEntry("c1"))
+        outbox.sendNow()
+        outbox.state.awaitValue { it.items.isEmpty() || it.items.singleOrNull()?.status == STATUS_REJECTED }
+        return item
+    }
+
+    private fun patchSent() = server.requestsTo("PATCH", "/api/v1/costs/c1").single().json
+
+    @Test
+    fun aConversionTakenAwayAfterAnAttemptIsClearedOnTheEntryTheAttemptBooked() =
+        runTest {
+            server.household()
+            val booked =
+                costEntry(
+                    "c1",
+                    amountMinor = 500,
+                    currency = "EUR",
+                    exchangeRate = "0.95",
+                    convertedAmountMinor = 475,
+                    convertedCurrency = "CHF",
+                )
+            sentAfterEdit(
+                request("eins").copy(currency = "EUR", exchangeRate = "0.95"),
+                request("eins", notes = "neu").copy(currency = "EUR"),
+                booked,
+                "edit-key-0010",
+            )
+            assertTrue(
+                outbox.state.value.items
+                    .isEmpty(),
+            )
+            val patch = patchSent()
+            assertEquals(JsonNull, patch.getValue("exchangeRate"))
+            assertEquals("neu", patch.getValue("notes").jsonPrimitive.content)
+            assertNull(patch["paidByUserId"])
+            assertNull(patch["splitMode"])
+        }
+
+    @Test
+    fun severalPayersTakenBackToNobodyAfterAnAttemptAreClearedOnTheEntry() =
+        runTest {
+            val booked = costEntry("c1", amountMinor = 500, payers = "[${entryParty("u1", "Anna", 300)},${entryParty("u2", "Ben", 200)}]")
+            val several =
+                listOf(
+                    CostsCreateRequestShareAmountsItem(userId = "u1", amountMinor = 300),
+                    CostsCreateRequestShareAmountsItem(userId = "u2", amountMinor = 200),
+                )
+            sentAfterEdit(
+                request("eins").copy(paidByUserId = null, payers = several),
+                request("eins", notes = "neu").copy(paidByUserId = null),
+                booked,
+                "edit-key-0011",
+            )
+            assertTrue(
+                outbox.state.value.items
+                    .isEmpty(),
+            )
+            assertEquals(JsonNull, patchSent().getValue("paidByUserId"))
+            assertTrue(server.requestsTo("GET", "/api/v1/household").isEmpty())
+        }
+
+    @Test
+    fun narrowedPeopleTakenBackToEverybodyAfterAnAttemptAreEverybodyOnTheEntry() =
+        runTest {
+            threePeopleBook()
+            sentAfterEdit(
+                request("eins"),
+                request("eins", notes = "neu").copy(participantIds = null),
+                costEntry("c1", amountMinor = 500, shares = threeShares("u1", "u2")),
+                "edit-key-0012",
+            )
+            assertTrue(
+                outbox.state.value.items
+                    .isEmpty(),
+            )
+            val patch = patchSent()
+            assertEquals("equal", patch.getValue("splitMode").jsonPrimitive.content)
+            assertNull(patch["participantIds"])
+            assertNull(patch["exchangeRate"])
+        }
+
+    @Test
+    fun anEntryEverybodyAlreadyBearsGetsNoSplitChangeFromAnEditThatNamesNobody() =
+        runTest {
+            threePeopleBook()
+            sentAfterEdit(
+                request("eins"),
+                request("eins", notes = "neu").copy(participantIds = null),
+                costEntry("c1", amountMinor = 500, shares = threeShares("u1", "u2", "u3")),
+                "edit-key-0013",
+            )
+            assertTrue(
+                outbox.state.value.items
+                    .isEmpty(),
+            )
+            assertNull(patchSent()["splitMode"])
+        }
+
+    @Test
+    fun aChangeOfOnlyNotesSendsTheSmallPatchAndAsksForNothingElse() =
+        runTest {
+            sentAfterEdit(
+                request("eins", notes = "alt"),
+                request("eins", notes = "neu"),
+                costEntry("c1", amountMinor = 500),
+                "edit-key-0014",
+            )
+            assertTrue(
+                outbox.state.value.items
+                    .isEmpty(),
+            )
+            assertEquals(setOf("notes", "payee", "assetId", "tagIds"), patchSent().keys - setOf("countsAsExpense", "deductible"))
+            assertTrue(server.requestsTo("GET", "/api/v1/household").isEmpty())
+            assertTrue(server.requestsTo("GET", "/api/v1/cost-books").isEmpty())
+        }
+
+    @Test
+    fun aDifferenceThatCannotBeSaidSafelyKeepsTheItemRefusedAndSendsNoPatch() =
+        runTest {
+            threePeopleBook()
+            sentAfterEdit(
+                request("eins"),
+                request("eins", notes = "neu").copy(participantIds = null),
+                costEntry("c1", amountMinor = 500, shares = threeShares("u1", "u9")),
+                "edit-key-0015",
+            )
+            val refused =
+                outbox.state.value.items
+                    .single()
+            assertEquals(STATUS_REJECTED, refused.status)
+            assertEquals(tr("m_outbox_edited_key_reused"), rejectionTextOf(refused))
+            assertTrue(server.requestsTo("PATCH", "/api/v1/costs/c1").isEmpty())
+        }
+
+    @Test
+    fun anAnswerThatCannotBeReadIsNotTakenForTheEntryTheItemWanted() =
+        runTest {
+            sentAfterEdit(request("eins"), request("eins", notes = "neu"), """{"id":"c1"}""", "edit-key-0016")
+            val refused =
+                outbox.state.value.items
+                    .single()
+            assertEquals(STATUS_REJECTED, refused.status)
+            assertEquals(tr("m_outbox_edited_key_reused"), rejectionTextOf(refused))
+            assertTrue(server.requestsTo("PATCH", "/api/v1/costs/c1").isEmpty())
+        }
+
+    @Test
+    fun peopleThatCannotBeReadAreNotGuessedAndTheItemCanBeSentAgainLater() =
+        runTest {
+            val item =
+                sentAfterEdit(
+                    request("eins"),
+                    request("eins", notes = "neu").copy(participantIds = null),
+                    costEntry("c1", amountMinor = 500, shares = threeShares("u1", "u2")),
+                    "edit-key-0017",
+                )
+            val refused =
+                outbox.state.value.items
+                    .single()
+            assertEquals(EDIT_NOT_APPLIED, refused.rejection?.code)
+            assertTrue(server.requestsTo("PATCH", "/api/v1/costs/c1").isEmpty())
+
+            threePeopleBook()
+            assertEquals(Change.Done, outbox.retry(item.id))
+            outbox.sendNow()
+            outbox.state.awaitValue { it.items.isEmpty() }
+            assertEquals("equal", patchSent().getValue("splitMode").jsonPrimitive.content)
         }
 
     @Test

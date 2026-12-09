@@ -92,6 +92,22 @@ describe("who paid, in a line", () => {
     ).toEqual(["Ben", "Anna"]);
   });
 
+  it("orders names that are equal in amount by the language of the page, not the host's", () => {
+    const rows = [
+      { name: "\u00c5sa", amountMinor: 1_000 },
+      { name: "Zoe", amountMinor: 1_000 },
+    ];
+    // A Swedish page puts "Å" after "Z", a German one with "A".
+    expect(byAmount(rows, "sv").map((r) => r.name)).toEqual([
+      "Zoe",
+      "\u00c5sa",
+    ]);
+    expect(byAmount(rows, "de").map((r) => r.name)).toEqual([
+      "\u00c5sa",
+      "Zoe",
+    ]);
+  });
+
   it("has no line for one payer", () => {
     expect(
       payerLine(entry({ payers: [payer("u1", "Anna", 10_000)] })),
