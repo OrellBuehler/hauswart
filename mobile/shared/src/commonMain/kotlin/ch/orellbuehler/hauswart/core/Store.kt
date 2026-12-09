@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.core
 
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.TOPIC_RECONNECTED
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -70,14 +71,35 @@ abstract class Store<S : Any>(
             }
         }
 
-    /** Calls [block] whenever one of [topics] is reported through [HauswartApp.changed]. */
+    private class Reaction(
+        val topics: Set<String>,
+        val reconnect: Boolean,
+        val block: () -> Unit,
+    )
+
+    private val reactions = mutableListOf<Reaction>()
+
+    /**
+     * Calls [block] whenever one of [topics] is reported through [HauswartApp.changed], and, unless [reconnect] is false, when
+     * the server answers again after it could not be reached ([TOPIC_RECONNECTED]): a reload block then shows fresh data
+     * without the person doing anything. A block must therefore be safe to run at any time: a reload that keeps what the
+     * person typed (stores of forms do not register one), not a step of a flow; pass `reconnect = false` for one that is not
+     * a reload. One collector serves all blocks of a store, and each runs once per report.
+     */
     protected fun onChange(
         app: HauswartApp,
         vararg topics: String,
+        reconnect: Boolean = true,
         block: () -> Unit,
     ) {
+        reactions += Reaction(topics.toSet(), reconnect, block)
+        if (reactions.size > 1) return
         scope.launch {
-            app.changes.collect { if (it in topics) block() }
+            app.changes.collect { topic ->
+                reactions.toList().forEach { r ->
+                    if (topic in r.topics || (topic == TOPIC_RECONNECTED && r.reconnect)) r.block()
+                }
+            }
         }
     }
 

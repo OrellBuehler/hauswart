@@ -56,14 +56,17 @@ class HauswartApplication : Application() {
         sendWhenConnected()
     }
 
-    /** What waits in the outbox is sent whenever the device gets a connection (and once now, if it has one). */
+    /** What waits in the outbox is sent, and screens that could not reach the server are asked to load again, whenever the device gets a connection (and once now, if it has one). */
     private fun sendWhenConnected() {
         val manager = getSystemService(ConnectivityManager::class.java) ?: return
         try {
             manager.registerDefaultNetworkCallback(
                 object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) {
-                        scope.launch { app.outbox.sendNow() }
+                        scope.launch {
+                            app.outbox.sendNow()
+                            app.connectionMayBeBack()
+                        }
                     }
                 },
             )

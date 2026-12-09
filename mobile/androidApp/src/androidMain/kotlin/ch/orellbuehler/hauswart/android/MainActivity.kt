@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
         application.reminders.foreground = true
         application.reminders.sync()
         application.app.outbox.sendNow()
+        application.app.connectionMayBeBack()
     }
 
     override fun onStop() {

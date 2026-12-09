@@ -8,6 +8,7 @@
   "m_contact_sync_limited": "hauswart has only limited access to the contacts. The contacts are written, but the list \"hauswart\" needs full access.",
   "m_contact_sync_list_missing": "The account this phone stores new contacts in has no lists. The contacts were written without a list.",
   "m_contact_sync_write_failed": "The contacts could not be written to the phone. hauswart tries again the next time you open it.",
+  "m_contact_sync_choose_all": "Choose all",
   "m_contact_sync_now": "Sync now",
   "m_contact_sync_remove_all": "Remove all from phone",
   "m_contact_sync_remove_all_title": "Remove all from phone?",

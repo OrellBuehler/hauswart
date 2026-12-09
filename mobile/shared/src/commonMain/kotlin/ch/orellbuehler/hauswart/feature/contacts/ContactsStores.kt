@@ -121,7 +121,7 @@ class ContactDetailStore(
 
     init {
         onChange(app, "contacts") { if (!current.deleted) load() }
-        onChange(app, TOPIC_CONTACT_SYNC) { showPhone() }
+        onChange(app, TOPIC_CONTACT_SYNC, reconnect = false) { showPhone() }
         load()
     }
 

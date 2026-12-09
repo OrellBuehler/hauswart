@@ -62,6 +62,11 @@ iosApp/Hauswart/
   names) or `savedId`.
 - **After a write call `app.changed("<topic>")`** and let stores that show the data reload with
   `onChange(app, "<topic>") { load() }`. Topics are the plural domain names (list in `HauswartApp`).
+- **`onChange` also runs on the reserved topic `TOPIC_RECONNECTED`** (the server answered again after a request that got no answer,
+  see "Offline"), so a block must be a reload that is safe at any time and keeps what the person typed. A block that is not a reload
+  passes `reconnect = false` (`ContactDetailStore.showPhone`, `PhoneContactsStore.show`). Stores of forms register no `onChange`, so
+  a reconnect never touches a form. One collector serves all blocks of a store; two blocks that both reload would load twice, so
+  register one.
 - **The generated client:** enums are strings (allowed values in the KDoc and in `X.FIELD_VALUES`), a
   newer server may send values this build does not know, so always have an `else`. A class name can
   be surprising when two schemas have the same shape; trust the function signature. Unions with a
@@ -100,7 +105,7 @@ planned on the device from the server's data; there is no push service).
   on the server. `PhoneContactSync` plans, `iosApp/.../ContactSync/PhoneContacts.swift` is the only code
   that touches the address book and reports back with `applied` or `failed`. A failed request plans
   nothing, so it never deletes; signing out leaves the entries (a session also ends when the device
-  token runs out). Notes are not written: iOS wants a special entitlement for that field. Android would
+  token runs out). The settings screen has "Alle auswählen" (`chooseAll`) next to the switch of each contact. Notes are not written: iOS wants a special entitlement for that field. Android would
   need its own writer (an account with a sync adapter) for the same plan.
 - Garage (`feature/garage`, Android `ui/garage/`, iOS `Features/Garage/`): vehicles are not in the inventory; the asset route forwards a
   vehicle to the car screen (Android navigates and pops, iOS swaps the view inside `AssetDetailScreen`). The car screen is the
@@ -359,6 +364,14 @@ and the calls that fetch them whole), `feature/costs/PendingEntries.kt` (the row
   anyone else deletes them unread when the outbox loads. **Signing out in the settings** first sends what waits (`Outbox.flush`); when
   entries remain (or the outbox could not be read) the store asks "N entries are not sent yet. Signing out discards them"
   (`SettingsState.unsentWarning`, `signOutAnyway`, `keepSignedIn`; an alert on both platforms) and only then `clear()`s the files.
+- **Reconnecting.** `ConnectionWatch` (`HauswartApp.connection`, fed by `ApiHttp`, the only place that sees every request) is set when
+  a request gets no answer (`isUnreachable`, same test as above) and cleared by the next answer of the server itself: a 2xx that
+  decoded, or an error with the server's envelope (a proxy's or firewall's page neither sets nor clears it). Clearing reports
+  `TOPIC_RECONNECTED` once through `app.changes`, so tab roots and screens deeper in a stack, which only reload on topics, load
+  again by themselves (and show no "Offline. Stand" hint). A send of the outbox clears it too. The network being up is no proof;
+  the platforms call `app.connectionMayBeBack()` when the system reports a connection (Android `registerDefaultNetworkCallback`,
+  iOS `NWPathMonitor` via `OutboxRunner.syncNow`) and when the app comes forward (`MainActivity.onStart`, `RootView.syncNow`): with the
+  flag set it makes one read (`household.refresh()`), otherwise nothing. No timer: a probe that fails waits for the next report.
 - **The read cache.** `OfflineReads` (one per load of a screen): each answer of the server is kept as `<offlineDirectory>/cache/<key>.json` (`version`,
   `owner`, `savedAt`, `data`); when the server is unreachable the last one is read instead, and once one read found no server the others of that load
   go straight to the device (no timeout each). The screen shows "Offline. Stand: ..." (`offlineText`). Kept: the household and members, cost books, entries per
@@ -393,6 +406,9 @@ Not testable without a phone; check before a release that ships offline entries.
 - A wrong proxy (a 401 or 502 without the server's JSON in front of the server): items stay waiting, the person is not signed out.
 - Receipt form while saving: the camera, library and file buttons and "Entfernen" are disabled; the upload carries the picked file.
 - Offline, open the costs list, balances and the entry form after they were open online once: they show the last data with the "Offline. Stand" line.
+- Offline, open the dashboard and the tasks tab (they show the error or the "Offline. Stand" line), switch the connection back on, come back
+  to the tab: fresh data, no hint, without a pull to refresh. Also with a screen further down the stack, and after the app was in the
+  background while the connection changed. On a network that only reaches the server through a VPN: nothing reloads before the VPN is up.
 - iOS only: the folder is excluded from the iCloud backup, `NWPathMonitor` reports a path after the connection returns, the sheet's notice
   closes the sheet. Swift for this feature is compiled only by CI.
 

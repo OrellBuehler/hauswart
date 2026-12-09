@@ -57,6 +57,7 @@ class ApiHttp(
     private val baseUrl: () -> String?,
     private val token: () -> String?,
     private val onUnauthenticated: () -> Unit,
+    private val connection: ConnectionWatch = ConnectionWatch {},
 ) {
     suspend fun <R> json(
         method: String,
@@ -93,6 +94,7 @@ class ApiHttp(
         query: List<Pair<String, Any?>>,
     ) {
         send(method, path, query, null)
+        connection.reached()
     }
 
     suspend fun <B> empty(
@@ -103,6 +105,7 @@ class ApiHttp(
         body: B,
     ) {
         send(method, path, query, JSON.encodeToString(bodySerializer, body))
+        connection.reached()
     }
 
     /**
@@ -116,6 +119,7 @@ class ApiHttp(
         maxBytes: Long? = null,
     ): BinaryBody {
         val response = send(method, path, query, null, LONG_TRANSFER_MS)
+        connection.reached()
         return guarded {
             val type = response.contentType()?.toString()
             if (maxBytes == null) return@guarded BinaryBody(response.readRawBytes(), type)
@@ -195,6 +199,7 @@ class ApiHttp(
             }
         if (response.status.value in 200..299) return response
         val failure = failureOf(response)
+        connection.seen(failure)
         // A late refusal of a token that was replaced meanwhile (the person signed in again) must not end the new session.
         // Only the server's own refusal ends the session: a proxy's bare 401 says nothing about the token.
         if (failure.fromServer && failure.code == "unauthenticated" && bearer != null && token() == bearer) onUnauthenticated()
@@ -231,7 +236,7 @@ class ApiHttp(
     ): R {
         val text = guarded { response.bodyAsText() }
         return try {
-            JSON.decodeFromString(serializer, text)
+            JSON.decodeFromString(serializer, text).also { connection.reached() }
         } catch (e: SerializationException) {
             throw invalid(response, text, e)
         } catch (e: IllegalArgumentException) {
@@ -251,7 +256,7 @@ class ApiHttp(
             "Unexpected response",
             fromServer = runCatching { JSON.parseToJsonElement(text) }.isSuccess,
             cause = cause,
-        )
+        ).also { connection.seen(it) }
 
     private suspend fun <T> guarded(block: suspend () -> T): T =
         try {
@@ -261,6 +266,7 @@ class ApiHttp(
         } catch (e: ApiException) {
             throw e
         } catch (e: Exception) {
+            connection.lost()
             throw ApiException(0, ApiException.NETWORK, e.message ?: "Network error", cause = e)
         }
 

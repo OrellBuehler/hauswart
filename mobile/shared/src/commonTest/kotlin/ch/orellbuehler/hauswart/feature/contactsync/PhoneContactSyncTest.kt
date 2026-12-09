@@ -272,6 +272,42 @@ class PhoneContactSyncTest {
         }
 
     @Test
+    fun chooseAllTakesEveryContactThatCanBeWrittenAndKeepsTheChosen() =
+        runTest {
+            contacts(
+                contact("c1", "Muster AG"),
+                contact("c2", "Other AG"),
+                contact("c3", "Ohne Nummer", phone = null),
+            )
+            prefs.saveChosen(setOf("c9"))
+            val store = PhoneContactsStore(app)
+            assertTrue(store.await { !it.loading && it.choices.isNotEmpty() }.canChooseAll)
+
+            store.chooseAll()
+
+            val state = store.await { it.chosenCount == 2 }
+            assertEquals(listOf(true, false, true), state.choices.map { it.chosen })
+            assertFalse(state.canChooseAll)
+            assertEquals(setOf("c1", "c2", "c9"), prefs.chosen())
+            store.close()
+        }
+
+    @Test
+    fun chooseAllIsOfferedOnlyWhileAPossibleContactIsLeft() =
+        runTest {
+            contacts(contact("c1", "Muster AG"), contact("c3", "Ohne Nummer", phone = null))
+            val store = PhoneContactsStore(app)
+            assertTrue(store.await { !it.loading && it.choices.isNotEmpty() }.canChooseAll)
+
+            store.setChosen("c1", true)
+            assertFalse(store.await { it.chosenCount == 1 }.canChooseAll)
+
+            store.chooseNone()
+            assertTrue(store.await { it.chosenCount == 0 }.canChooseAll)
+            store.close()
+        }
+
+    @Test
     fun aContactWithoutPhoneAndEmailHasNoSwitch() =
         runTest {
             server.on("GET", "/api/v1/contacts/c1", contact("c1", "Muster AG", phone = null).dropLast(1) + ""","assets":[]}""")
