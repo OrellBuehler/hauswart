@@ -121,21 +121,23 @@ fun FuelLogScreen(
                                 action = { TextButton(onClick = { open(null) }) { Text(tr("fuel_add")) } },
                             )
                         }
-                        SectionCard {
-                            state.rows.forEach { row ->
-                                FuelRowItem(
-                                    row,
-                                    onEdit = { open(row.id) },
-                                    onDelete = { deleting = row },
-                                    onOpenCost = row.costEntryId?.let { id -> { nav.navigate(Routes.cost(id)) } },
-                                )
-                            }
-                            if (state.hasMore) {
-                                TextButton(
-                                    onClick = store::loadMore,
-                                    enabled = !state.loadingMore,
-                                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                                ) { Text(tr("common_load_more")) }
+                        if (state.rows.isNotEmpty()) {
+                            SectionCard {
+                                state.rows.forEach { row ->
+                                    FuelRowItem(
+                                        row,
+                                        onEdit = { open(row.id) },
+                                        onDelete = { deleting = row },
+                                        onOpenCost = row.costEntryId?.let { id -> { nav.navigate(Routes.cost(id)) } },
+                                    )
+                                }
+                                if (state.hasMore) {
+                                    TextButton(
+                                        onClick = store::loadMore,
+                                        enabled = !state.loadingMore,
+                                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                                    ) { Text(tr("common_load_more")) }
+                                }
                             }
                         }
                     }

@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart
 
 import ch.orellbuehler.hauswart.api.ApiHttp
+import ch.orellbuehler.hauswart.api.ConnectionWatch
 import ch.orellbuehler.hauswart.api.generated.HauswartApi
 import ch.orellbuehler.hauswart.api.generated.Household
 import ch.orellbuehler.hauswart.api.generated.UsersDirectoryResponse
@@ -15,6 +16,7 @@ import ch.orellbuehler.hauswart.platform.KeyValueStore
 import ch.orellbuehler.hauswart.session.Session
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +35,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+
+/** Reserved topic: the server answered again after a request that got no answer. Every store that uses `onChange` also runs its block on it. */
+const val TOPIC_RECONNECTED = "reconnected"
 
 /**
  * The root object of the shared module: one per process. Stores take it as their only
@@ -67,12 +72,16 @@ class HauswartApp(
     ) : this(secure, settings, device, defaultClient(), modelDirectory, offlineDirectory)
 
     val session: Session = Session(secure, settings)
+
+    /** Whether the server answered the last request; its first answer after none reports [TOPIC_RECONNECTED] through [changes]. */
+    val connection: ConnectionWatch = ConnectionWatch { changed(TOPIC_RECONNECTED) }
     val http: ApiHttp =
         ApiHttp(
             client = client,
             baseUrl = { session.serverUrl },
             token = { session.token },
             onUnauthenticated = { signedOut() },
+            connection = connection,
         )
     val api: HauswartApi = HauswartApi(http)
     val household: HouseholdContext = HouseholdContext(this)
@@ -113,10 +122,35 @@ class HauswartApp(
     /**
      * Tells every open screen that data of [topics] changed, e.g. `changed("contacts")` after a
      * contact was saved. Topics are the plural domain names: tasks, appointments, assets, rooms,
-     * contacts, defects, parts, costs, docs, documents, insurance, vehicles, notifications.
+     * contacts, defects, parts, costs, docs, documents, insurance, vehicles, notifications. [TOPIC_RECONNECTED] is reserved
+     * for [connection]: stores reload on it through [ch.orellbuehler.hauswart.core.Store.onChange].
      */
     fun changed(vararg topics: String) {
         topics.forEach { _changes.tryEmit(it) }
+    }
+
+    private val probing = MutableStateFlow(false)
+
+    /**
+     * The platform reports a connection, or the app came forward. When the last request to the server got no answer, one
+     * cheap authenticated read finds out whether it can be reached again; its answer clears the flag and reports
+     * [TOPIC_RECONNECTED] (see [ConnectionWatch]). Does nothing otherwise, and while a probe is on its way. A failed probe
+     * leaves the flag set: the next report of the platform tries again.
+     */
+    fun connectionMayBeBack() {
+        if (!connection.unreachable || !session.state.value.signedIn) return
+        if (!probing.compareAndSet(expect = false, update = true)) return
+        background.launch {
+            try {
+                household.refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // No answer or an error answer: [connection] has noted which, and nothing else depends on this read.
+            } finally {
+                probing.value = false
+            }
+        }
     }
 
     init {

@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.8.0
+
+Still early development. **Back up `/data` before you upgrade**; two new database migrations run at
+start, and one of them rebuilds the tables of the cost shares and the payments.
+
+### Added
+
+- **Cost books with their own people.** A cost book can list who takes part in it, including people
+  without an account, by name. Such a book has its own balance and stays out of the household's; the
+  household's totals count only its members' parts of the book's entries. It cannot be the default book.
+- **Other currencies.** An entry or a payment in another currency carries a rate or the converted
+  amount, frozen when it is booked, and counts in balances, summaries and budgets by the converted
+  amount. The rate is typed in and prefilled with the one used last (`GET /costs/exchange-rates`).
+- **Several payers and parts.** An entry can name several payers with their amounts, and a split can be
+  typed as parts (2 : 1).
+- **Mobile apps: costs without a connection.** New cost entries and receipts are saved on the phone
+  first and sent when the server answers, each only once. The costs, books and balances loaded last stay
+  readable. Unsent entries survive a session that ends by itself; signing out warns before it discards
+  them. Sending needs the app open.
+- All of it is in the web app, the mobile apps, the REST API and the MCP tools.
+
+- **Mobile apps: fresh data after the connection is back.** Screens that were open while the server
+  could not be reached load again by themselves once it answers, without a pull to refresh.
+- **iOS: all contacts into the phone at once.** The phone contacts screen has "Choose all" next to the
+  switch per contact.
+
+### Fixed
+
+- **Importing a Splid export.** An entry Splid has no date for (a dash in the date column) takes the day
+  it was created, and says so in the preview, instead of being refused. The column can be chosen in the
+  mapping like any other. A dash is no longer listed as an unknown category.
+
+### Changed
+
+- Recurring costs, the fuel log, the finance inbox and the spreadsheet import take no book with its own
+  people and no conversion.
+- A mobile app older than this release that edits the split of an entry in a book with its own people
+  replaces it with household members only.
+- The mobile apps carry the server's version number from now on.
+- Dependencies are updated.
+
 ## 0.7.0
 
 Still early development. **Back up `/data` before you upgrade**; no database migration runs at start.

@@ -761,6 +761,7 @@ export const COST_IMPORT_ROW_CODES = [
   // warnings
   "imported_differently",
   "title_from_payee",
+  "date_from_created",
   "title_truncated",
   "payee_truncated",
   "notes_truncated",
@@ -783,6 +784,7 @@ export type CostImportRowCode = (typeof COST_IMPORT_ROW_CODES)[number];
 /** The field of a row an error or warning is about. */
 export const COST_IMPORT_FIELDS = [
   "date",
+  "createdOn",
   "title",
   "amount",
   "currency",

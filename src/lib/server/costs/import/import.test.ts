@@ -523,6 +523,80 @@ describe("importing a spreadsheet: mapping and rows", () => {
       );
     });
 
+    it("Splid's export as it is: a row without a date takes the day it was created, a dash is no category", async () => {
+      const { anna, ben, run } = await world();
+      const result = run(
+        xlsBytes([
+          {
+            name: "Summary",
+            rows: [
+              ["Gruppe"],
+              ["Created with Splid (splid.app)"],
+              [
+                "Title",
+                "Amount",
+                "Currency",
+                "By",
+                "Date",
+                "Created On",
+                "Category",
+                "Anna",
+                null,
+                "Ben",
+              ],
+              [
+                "Brot",
+                9,
+                "CHF",
+                "Anna",
+                "–",
+                "09.04.2026",
+                "–",
+                9,
+                -4.5,
+                null,
+                -4.5,
+              ],
+              [
+                "Hotel",
+                300,
+                "CHF",
+                "Ben",
+                "01.04.2026",
+                "12.04.2026",
+                "–",
+                null,
+                -150,
+                300,
+                -150,
+              ],
+              ["Kino", 20, "CHF", "Anna", "–", "–", "–", 20, -10, null, -10],
+            ],
+          },
+        ]),
+      );
+      expect(result.layout).toBe("splid");
+      expect(result.mapping.columns).toMatchObject({ date: 4, createdOn: 5 });
+      expect(result.unmatched.categories).toEqual([]);
+      const bread = rowOf(result, 4);
+      expect(codes(bread)).toEqual({
+        errors: [],
+        warnings: ["date_from_created"],
+      });
+      expect(bread.entries[0]).toMatchObject({
+        date: "2026-04-09",
+        paidByUserId: anna.id,
+        amountMinor: 900,
+      });
+      const hotel = rowOf(result, 5);
+      expect(codes(hotel)).toEqual({ errors: [], warnings: [] });
+      expect(hotel.entries[0]).toMatchObject({
+        date: "2026-04-01",
+        paidByUserId: ben.id,
+      });
+      expect(codes(rowOf(result, 6)).errors).toEqual(["missing_value"]);
+    });
+
     it("paid and share (Splid): one payer, several payers, a payment and one that only looks like one", async () => {
       const { anna, ben, run } = await world();
       const chris = await createTestUser({ displayName: "Chris" });

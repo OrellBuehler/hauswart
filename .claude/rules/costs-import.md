@@ -73,9 +73,10 @@ no pattern runs over long text) has its own file: see "Reading an uploaded sprea
 - **Layouts** (`layout` in the answer): `hauswart_csv` (the first 16 `CSV_COLUMNS` exactly; every column mapped, book and tags too; the columns the export added after `tags` - `exchange_rate`, `amount_household`, `payers` - are not read),
   `splitwise` (`Date, Description, Category, Cost, Currency` or the German five, then one balance-change column per member: `net`),
   `tricount` (`Paid by X` / `Paid for X`, German `Bezahlt von X` / `Bezahlt für X`: `paid_and_share`), `splid` (`Titel, Betrag, Währung,
-Von, Datum` and `Erstellt am`; **nothing public documents Splid's sheet, this is unconfirmed**: per-member columns as `X bezahlt`/`X Anteil`,
-  names over bare labels in the row above or below, or else two columns per member after the base columns, paid then share, the name on the
-  first), `generic` (fields by the German and English aliases of `FIELD_ALIASES`; columns named exactly after a member are that member's
+Von, Datum` and `Erstellt am`, English `Title, Amount, Currency, By, Date, Created On, Category`; read from a real export of December 2026:
+  two title lines above the header, then two columns per member after the base columns, paid then share with the shares written negative,
+  the name on the first; an entry without a date has `–` in `Date` and in `Category`. Other shapes it may have had are still read: per-member
+  columns as `X bezahlt`/`X Anteil`, names over bare labels in the row above or below), `generic` (fields by the German and English aliases of `FIELD_ALIASES`; columns named exactly after a member are that member's
   share; `X bezahlt` counts only when X is a member). Per-person names match a member's display name or user name without regard to case
   (`personMap` first; text over 256 characters matches nobody); a person column of a known layout whose name matches nobody belongs to
   a non-member (`userId: null`).
@@ -105,6 +106,9 @@ category | bookId | userId}`, `text` as the request gave it, the later of two en
   cost), or numbers but no date, title or payee (in a workbook; a CSV's values are text). A row titled with a total word that has a date and
   an amount (`2026-05-03;Total;30.00`, maybe the sum of the rows above) is a row, booked, with the warning `looks_like_total`. More than 5000
   data rows is `too_many_rows` (never cut).
+- A field cell that holds only a dash (`-`, `–`, `—`) is empty (not the people's columns).
+- **Date**: the `date` column; where it is empty the `createdOn` column (`Erstellt am`, `Created On`, `Created`, `Created at`: a mapping
+  field like the others) with the warning `date_from_created`; a row with neither is `missing_value`.
 - Fields: currency (column, else the amount's own, else the default), book, amount, date, title (cut to 200 with `title_truncated`; empty
   takes the payee with `title_from_payee`, else `missing_value`), payee (`COST_PAYEE_MAX`, 200, with `payee_truncated`), notes (4000), category, payer, recipient, tags (split at `,`/`;`,
   once each, at most 10 (`too_many_tags`) of at most 40 characters (`tag_invalid`); unknown names are created gray when booking, listed in

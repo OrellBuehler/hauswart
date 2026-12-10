@@ -30,6 +30,8 @@ data class PhoneContactsState(
     val error: UiError? = null,
     val choices: List<PhoneContactChoice> = emptyList(),
     val chosenCount: Int = 0,
+    /** At least one contact that can be written is not chosen yet. */
+    val canChooseAll: Boolean = false,
     /** Contacts are chosen but the system blocks the address book: the person has to allow it in the system settings. */
     val accessBlocked: Boolean = false,
     /** The system lets the app write contacts but not keep them in a list. */
@@ -50,7 +52,7 @@ class PhoneContactsStore(
 
     init {
         onChange(app, "contacts") { load() }
-        onChange(app, TOPIC_CONTACT_SYNC, TOPIC_CONTACT_SYNC_DONE) { show() }
+        onChange(app, TOPIC_CONTACT_SYNC, TOPIC_CONTACT_SYNC_DONE, reconnect = false) { show() }
         load()
     }
 
@@ -69,6 +71,13 @@ class PhoneContactsStore(
         value: Boolean,
     ) {
         prefs.setChosen(id, value)
+        app.changed(TOPIC_CONTACT_SYNC)
+    }
+
+    /** Chooses every contact that can be written, next to those already chosen. */
+    fun chooseAll() {
+        val possible = all.filter { canBeOnPhone(it.phone, it.email) }.map { it.id }
+        prefs.saveChosen(prefs.chosen() + possible)
         app.changed(TOPIC_CONTACT_SYNC)
     }
 
@@ -114,6 +123,7 @@ class PhoneContactsStore(
             it.copy(
                 choices = choices,
                 chosenCount = count,
+                canChooseAll = choices.any { c -> c.possible && !c.chosen },
                 accessBlocked = count > 0 && access == PHONE_ACCESS_DENIED,
                 accessLimited = count > 0 && access == PHONE_ACCESS_LIMITED,
                 listMissing = access == PHONE_ACCESS_GRANTED && prefs.links().isNotEmpty() && prefs.listId() == null,

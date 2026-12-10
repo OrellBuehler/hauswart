@@ -84,7 +84,8 @@ describe("header texts", () => {
     ["Tags", "tags"],
     ["Typ", "kind"],
     ["Buch", "book"],
-    ["Erstellt am", null],
+    ["Erstellt am", "createdOn"],
+    ["Created On", "createdOn"],
     ["Anna", null],
   ] as const)("%s names %s", (header, field) => {
     expect(fieldOfHeader(header)).toBe(field);
@@ -186,6 +187,7 @@ describe("proposeMapping", () => {
     expect(proposal.layout).toBe("hauswart_csv");
     expect(proposal.columns).toEqual({
       date: 0,
+      createdOn: null,
       title: 1,
       amount: 2,
       currency: 3,

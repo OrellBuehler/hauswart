@@ -14,9 +14,11 @@ on:
       - "mobile-v*"
   workflow_dispatch:
     inputs:
+      # Empty takes the server's version from package.json, which is the number
+      # the iOS app carries.
       version:
-        description: "Release version (e.g. 1.0.0)"
-        required: true
+        description: "Release version (e.g. 1.0.0); empty = the version in package.json"
+        required: false
         type: string
       # Lets one platform be retried on its own. Re-running a release's failed
       # jobs uses the workflow file from the tag, so picking up a fix on main
@@ -58,6 +60,13 @@ jobs:
       ios: ${{ steps.store.outputs.ios }}
 
     steps:
+      - name: Checkout package.json
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: package.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Determine version
         id: version
         env:
@@ -67,8 +76,10 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = "push" ]; then
             RAW="$REF_NAME"
-          else
+          elif [ -n "$INPUT_VERSION" ]; then
             RAW="$INPUT_VERSION"
+          else
+            RAW="$(jq -r .version package.json)"
           fi
           VERSION="${RAW#mobile-v}"
           VERSION="${VERSION#v}"
@@ -81,7 +92,9 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=mobile-v$VERSION" >> "$GITHUB_OUTPUT"
 
+      # The release holds the APK, so a run for iOS alone needs neither it nor the tag.
       - name: Ensure the GitHub release exists
+        if: github.event_name != 'workflow_dispatch' || inputs.platforms != 'ios'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

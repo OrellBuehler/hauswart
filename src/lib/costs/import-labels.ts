@@ -56,6 +56,7 @@ export const importFormatLabels: Record<CostImportFormat, () => string> = {
 
 export const importFieldLabels: Record<CostImportField, () => string> = {
   date: () => m.cost_date(),
+  createdOn: () => m.costs_import_field_created_on(),
   title: () => m.cost_title(),
   amount: () => m.cost_amount(),
   currency: () => m.cost_currency(),
@@ -165,6 +166,7 @@ export const importRowCodeLabels: Record<CostImportRowCode, () => string> = {
   imported_partially: () => m.costs_import_row_imported_partially(),
   imported_differently: () => m.costs_import_row_imported_differently(),
   title_from_payee: () => m.costs_import_row_title_from_payee(),
+  date_from_created: () => m.costs_import_row_date_from_created(),
   title_truncated: () =>
     m.costs_import_row_title_truncated({ max: COST_TITLE_MAX }),
   payee_truncated: () =>

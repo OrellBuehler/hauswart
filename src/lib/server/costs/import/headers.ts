@@ -28,6 +28,7 @@ export interface PersonsMapping {
 
 export const COLUMN_FIELDS: readonly ColumnField[] = [
   "date",
+  "createdOn",
   "title",
   "amount",
   "currency",
@@ -115,6 +116,7 @@ const FIELD_ALIASES: Record<ColumnField, readonly string[]> = {
     "wann",
     "when",
   ],
+  createdOn: ["erstellt am", "erstellt", "created on", "created at", "created"],
   title: [
     "titel",
     "title",
@@ -266,12 +268,6 @@ const SPLID_BASE = [
   ["title", "amount", "currency", "by", "date"],
   ["title", "amount", "currency", "paid by", "date"],
 ];
-const SPLID_CREATED = new Set([
-  "erstellt am",
-  "created",
-  "created at",
-  "erstellt",
-]);
 
 /** The text of a header cell (anything that is not text reads as its value). */
 function headerText(cell: Cell | undefined): string {
@@ -476,7 +472,6 @@ export function proposeMapping(input: {
   let lastBase = -1;
   if (splid) {
     normalized.forEach((h, c) => {
-      if (SPLID_CREATED.has(h)) used.add(c);
       if (used.has(c)) lastBase = Math.max(lastBase, c);
     });
   }

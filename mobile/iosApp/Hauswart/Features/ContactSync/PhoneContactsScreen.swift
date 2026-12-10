@@ -43,6 +43,11 @@ struct PhoneContactsScreen: View {
                     Text(tr("contacts_empty_title"))
                         .foregroundStyle(.secondary)
                 }
+                if state.canChooseAll {
+                    Button(tr("m_contact_sync_choose_all")) {
+                        model.store.chooseAll()
+                    }
+                }
                 ForEach(state.choices, id: \.id) { choice in
                     ToggleEntry(
                         label: choice.name,

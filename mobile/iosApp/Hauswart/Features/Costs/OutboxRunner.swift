@@ -24,8 +24,9 @@ enum OutboxRunner {
         monitor = watcher
     }
 
-    /// Tries to send what waits, now.
+    /// Tries to send what waits, now, and lets screens that could not reach the server load again once it answers.
     static func syncNow() {
         AppEnv.app.outbox.sendNow()
+        AppEnv.app.connectionMayBeBack()
     }
 }
