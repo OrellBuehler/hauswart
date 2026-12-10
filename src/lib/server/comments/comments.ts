@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, gt, isNull, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import type { CommentEntityType, UserLocale } from "#lib/api/enums.ts";
 import { comments, users } from "#lib/server/db.ts";
@@ -12,6 +12,7 @@ import {
   notFound,
   type ServiceContext,
 } from "#lib/server/service.ts";
+import { renderCommentBody } from "./render";
 import { commentableOf } from "./registry";
 
 type Now = Pick<ServiceContext, "db" | "now">;
@@ -28,6 +29,8 @@ export interface CommentRecord {
   entityId: string;
   author: { id: string; displayName: string } | null;
   bodyMd: string;
+  /** Sanitised HTML of `bodyMd` (`render.ts`); empty for a deleted comment. */
+  bodyHtml: string;
   createdAt: Date;
   editedAt: Date | null;
   deleted: boolean;
@@ -53,6 +56,7 @@ const selectComments = (db: Now["db"]) =>
 function toRecord(
   { comment, authorName }: Joined,
   viewer: Viewer,
+  bodyHtml: string,
 ): CommentRecord {
   const deleted = comment.deletedAt !== null;
   const isAuthor = comment.userId !== null && comment.userId === viewer.id;
@@ -65,12 +69,56 @@ function toRecord(
         ? null
         : { id: comment.userId, displayName: authorName ?? "" },
     bodyMd: deleted ? "" : comment.bodyMd,
+    bodyHtml: deleted ? "" : bodyHtml,
     createdAt: comment.createdAt,
     editedAt: comment.editedAt,
     deleted,
     canEdit: isAuthor && !deleted,
     canDelete: (isAuthor || viewer.role === "admin") && !deleted,
   };
+}
+
+/**
+ * The HTML of a comment: the stored one, or for a row from before the column existed (or one
+ * whose rendering was unavailable) a fresh rendering, stored for the next read. The write only
+ * lands while the row is still as it was read (not edited, not deleted, still without HTML), so a
+ * slow rendering never overwrites a newer body, and it leaves `updatedAt` alone.
+ */
+async function htmlOf(ctx: Pick<Now, "db">, comment: Row): Promise<string> {
+  if (comment.deletedAt !== null) return "";
+  if (comment.bodyHtml !== null) return comment.bodyHtml;
+  const rendered = await renderCommentBody(comment.bodyMd);
+  if (rendered.final) {
+    ctx.db
+      .update(comments)
+      .set({ bodyHtml: rendered.html, updatedAt: comment.updatedAt })
+      .where(
+        and(
+          eq(comments.id, comment.id),
+          isNull(comments.bodyHtml),
+          isNull(comments.deletedAt),
+          eq(comments.bodyMd, comment.bodyMd),
+        ),
+      )
+      .run();
+  }
+  return rendered.html;
+}
+
+/**
+ * Records for rows, rendering the ones without HTML one after another: a job at a time keeps a
+ * long thread from filling the markdown queue (each job costs about half a millisecond).
+ */
+async function toRecords(
+  ctx: Pick<Now, "db">,
+  rows: Joined[],
+  viewer: Viewer,
+): Promise<CommentRecord[]> {
+  const records: CommentRecord[] = [];
+  for (const row of rows) {
+    records.push(toRecord(row, viewer, await htmlOf(ctx, row.comment)));
+  }
+  return records;
 }
 
 function assertEntity(
@@ -86,7 +134,7 @@ function assertEntity(
 const cursorSchema = z.object({ t: z.number().int(), r: z.number().int() });
 
 /** Oldest first, deleted comments included (empty); keyset pages on (createdAt, id). */
-export function listComments(
+export async function listComments(
   ctx: Now,
   viewer: Viewer,
   target: { entityType: CommentEntityType; entityId: string },
@@ -119,25 +167,25 @@ export function listComments(
     r: r.rowid,
   }));
   return {
-    items: paged.items.map((r) => toRecord(r, viewer)),
+    items: await toRecords(ctx, paged.items, viewer),
     nextCursor: paged.nextCursor,
   };
 }
 
 /** Every comment of one entity, oldest first (for timelines and exports). */
-export function allCommentsOf(
+export async function allCommentsOf(
   ctx: Pick<Now, "db">,
   viewer: Viewer,
   entityType: CommentEntityType,
   entityId: string,
-): CommentRecord[] {
-  return selectComments(ctx.db)
+): Promise<CommentRecord[]> {
+  const rows = selectComments(ctx.db)
     .where(
       and(eq(comments.entityType, entityType), eq(comments.entityId, entityId)),
     )
     .orderBy(asc(comments.createdAt), asc(sql`${comments}.rowid`))
-    .all()
-    .map((r) => toRecord(r, viewer));
+    .all();
+  return toRecords(ctx, rows, viewer);
 }
 
 function getRow(ctx: Pick<Now, "db">, id: string): Joined {
@@ -151,6 +199,11 @@ export async function createComment(
   viewer: Viewer,
   input: { entityType: CommentEntityType; entityId: string; bodyMd: string },
 ): Promise<CommentRecord> {
+  // An unknown entity is a 404 before a rendering is spent on it ...
+  assertEntity(ctx.db, input.entityType, input.entityId);
+  const rendered = await renderCommentBody(input.bodyMd);
+  // ... and checked again right before the insert, with nothing awaited in between: the entity
+  // may have been deleted (with its comments) while the text was rendered.
   const commentable = assertEntity(ctx.db, input.entityType, input.entityId);
   const row = ctx.db
     .insert(comments)
@@ -159,11 +212,12 @@ export async function createComment(
       entityId: input.entityId,
       userId: viewer.id,
       bodyMd: input.bodyMd,
+      bodyHtml: rendered.final ? rendered.html : null,
       createdAt: new Date(ctx.now),
     })
     .returning({ id: comments.id })
     .get();
-  const record = toRecord(getRow(ctx, row.id), viewer);
+  const record = toRecord(getRow(ctx, row.id), viewer, rendered.html);
   await notifyAbout(ctx, record, commentable, viewer);
   return record;
 }
@@ -215,12 +269,12 @@ async function notifyAbout(
   }
 }
 
-export function updateComment(
+export async function updateComment(
   ctx: Now,
   viewer: Viewer,
   id: string,
   bodyMd: string,
-): CommentRecord {
+): Promise<CommentRecord> {
   const current = getRow(ctx, id);
   if (current.comment.userId !== viewer.id) {
     throw forbidden("Only the author may edit a comment");
@@ -228,12 +282,22 @@ export function updateComment(
   if (current.comment.deletedAt) {
     throw conflict("A deleted comment cannot be edited");
   }
-  ctx.db
+  const rendered = await renderCommentBody(bodyMd);
+  // Body and HTML change together, and not for a comment that was deleted while it was rendered.
+  const written = ctx.db
     .update(comments)
-    .set({ bodyMd, editedAt: new Date(ctx.now) })
-    .where(eq(comments.id, id))
-    .run();
-  return toRecord(getRow(ctx, id), viewer);
+    .set({
+      bodyMd,
+      bodyHtml: rendered.final ? rendered.html : null,
+      editedAt: new Date(ctx.now),
+    })
+    .where(and(eq(comments.id, id), isNull(comments.deletedAt)))
+    .returning({ id: comments.id })
+    .all();
+  if (written.length === 0) {
+    throw conflict("A deleted comment cannot be edited");
+  }
+  return toRecord(getRow(ctx, id), viewer, rendered.html);
 }
 
 /** Soft delete: the row stays so the thread keeps its order, the text is erased. Twice is fine. */
@@ -245,7 +309,7 @@ export function deleteComment(ctx: Now, viewer: Viewer, id: string): void {
   if (current.comment.deletedAt) return;
   ctx.db
     .update(comments)
-    .set({ deletedAt: new Date(ctx.now), bodyMd: "" })
+    .set({ deletedAt: new Date(ctx.now), bodyMd: "", bodyHtml: "" })
     .where(eq(comments.id, id))
     .run();
 }

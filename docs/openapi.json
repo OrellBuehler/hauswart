@@ -55173,6 +55173,9 @@
               "bodyMd": {
                 "type": "string"
               },
+              "bodyHtml": {
+                "type": "string"
+              },
               "editedAt": {
                 "anyOf": [
                   {
@@ -55195,6 +55198,7 @@
               "userId",
               "userName",
               "bodyMd",
+              "bodyHtml",
               "editedAt",
               "deleted"
             ],
@@ -55836,6 +55840,9 @@
           "bodyMd": {
             "type": "string"
           },
+          "bodyHtml": {
+            "type": "string"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -55867,6 +55874,7 @@
           "entityId",
           "author",
           "bodyMd",
+          "bodyHtml",
           "createdAt",
           "editedAt",
           "deleted",

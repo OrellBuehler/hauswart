@@ -446,26 +446,28 @@ export type TimelineItem =
       userId: string | null;
       userName: string | null;
       bodyMd: string;
+      bodyHtml: string;
       editedAt: Date | null;
       deleted: boolean;
     };
 
 /** Events and comments of one defect, oldest first (events before comments at the same instant). */
-export function getTimeline(
+export async function getTimeline(
   ctx: Pick<ServiceContext, "db" | "now">,
   viewer: Viewer,
   id: string,
-): TimelineItem[] {
+): Promise<TimelineItem[]> {
   getDefect(ctx, id);
   const items: TimelineItem[] = [
     ...eventsOf(ctx, id).map((e) => ({ kind: "event" as const, ...e })),
-    ...allCommentsOf(ctx, viewer, "defect", id).map((c) => ({
+    ...(await allCommentsOf(ctx, viewer, "defect", id)).map((c) => ({
       kind: "comment" as const,
       id: c.id,
       at: c.createdAt,
       userId: c.author?.id ?? null,
       userName: c.author?.displayName ?? null,
       bodyMd: c.bodyMd,
+      bodyHtml: c.bodyHtml,
       editedAt: c.editedAt,
       deleted: c.deleted,
     })),

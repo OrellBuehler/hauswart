@@ -53,13 +53,24 @@ function formatDate(date: string | null, locale: UserLocale): string {
   }).format(new Date(`${date}T00:00:00.000Z`));
 }
 
-/** Markdown reads fine as plain text once the markers are gone. */
+/**
+ * Markdown reads fine as plain text once the markers are gone. Only paired marks go (an opener
+ * followed by text, a closer after it, on one line and within 1000 characters, which keeps the time
+ * linear; an underscore or asterisk inside a word stays), so `snake_case`, the `_` in an address and
+ * `2 * 3` come out as typed.
+ */
 export function plainText(markdown: string): string {
   return markdown
     .replace(/```[^\n]*\n?/g, "")
     .replace(/^\s{0,3}#{1,6}\s+/gm, "")
     .replace(/!?\[([^\]]*)\]\(([^)]*)\)/g, "$1 ($2)")
-    .replace(/(\*\*|__|\*|_|`|~~)/g, "")
+    .replace(/(\*\*|__)(?=\S)([^\n]{0,1000}?\S)\1/g, "$2")
+    .replace(
+      /(?<![\w*_])([*_])(?=[^\s*_])([^\n*_]*?[^\s*_])\1(?![\w*_])/g,
+      "$2",
+    )
+    .replace(/~~(?=\S)([^\n]{0,1000}?\S)~~/g, "$1")
+    .replace(/`([^`\n]+)`/g, "$1")
     .replace(/^\s*>\s?/gm, "")
     .trim();
 }
@@ -171,8 +182,13 @@ export async function exportDefectsPdf(
         ]
       : [];
 
+  // One defect after the other: a comment still without HTML is rendered (and stored) on the way.
+  const timelines = new Map<string, TimelineItem[]>();
+  for (const d of rows) {
+    timelines.set(d.id, await getTimeline(ctx, viewer, d.id));
+  }
   const details: PdfContent[] = rows.flatMap((d) => {
-    const timeline = getTimeline(ctx, viewer, d.id);
+    const timeline = timelines.get(d.id)!;
     const deadline = d.deadlineDate
       ? d.deadlineSource === "handover"
         ? m.defect_pdf_deadline_from_handover(

@@ -2,7 +2,7 @@
 
 ## 0.8.0
 
-Still early development. **Back up `/data` before you upgrade**; two new database migrations run at
+Still early development. **Back up `/data` before you upgrade**; three new database migrations run at
 start, and one of them rebuilds the tables of the cost shares and the payments.
 
 ### Added
@@ -20,6 +20,11 @@ start, and one of them rebuilds the tables of the cost shares and the payments.
   readable. Unsent entries survive a session that ends by itself; signing out warns before it discards
   them. Sending needs the app open.
 - All of it is in the web app, the mobile apps, the REST API and the MCP tools.
+
+- **Comments in Markdown.** Comments show bold, lists, links, code, quotes and tables instead of the
+  raw text, on every page with comments and in the defect timeline. The text is rendered and sanitised
+  on the server; the API returns it as `bodyHtml` next to `bodyMd`. Comments written before render on
+  first read. The mobile apps still show the plain text.
 
 - **Mobile apps: fresh data after the connection is back.** Screens that were open while the server
   could not be reached load again by themselves once it answers, without a pull to refresh.

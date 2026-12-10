@@ -1100,6 +1100,12 @@ export const comments = sqliteTable(
       onDelete: "set null",
     }),
     bodyMd: text("body_md").notNull(),
+    /**
+     * Sanitised HTML of `bodyMd` (`comments/render.ts`), written with the body. Null for rows from
+     * before the column existed and when the renderer was unavailable: the next read renders it.
+     * Empty for a deleted comment.
+     */
+    bodyHtml: text("body_html"),
     editedAt: integer("edited_at", { mode: "timestamp_ms" }),
     /** Soft delete: the row stays so the thread keeps its order; the body is cleared. */
     deletedAt: integer("deleted_at", { mode: "timestamp_ms" }),

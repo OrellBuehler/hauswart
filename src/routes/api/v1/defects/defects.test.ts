@@ -31,7 +31,13 @@ type Detail = Defect & {
   }[];
 };
 type Timeline = {
-  items: { kind: string; type?: string; bodyMd: string; deleted?: boolean }[];
+  items: {
+    kind: string;
+    type?: string;
+    bodyMd: string;
+    bodyHtml?: string;
+    deleted?: boolean;
+  }[];
 };
 
 describe("defects API", () => {
@@ -418,7 +424,11 @@ describe("defects API", () => {
     });
     const c = (
       await call("POST", "/api/v1/comments", {
-        json: { entityType: "defect", entityId: d.id, bodyMd: "Foto folgt" },
+        json: {
+          entityType: "defect",
+          entityId: d.id,
+          bodyMd: "Foto **folgt**\nbald",
+        },
       })
     ).body as { id: string };
     const gone = (
@@ -438,9 +448,16 @@ describe("defects API", () => {
     ).toEqual([
       ["event", "created", false],
       ["event", "correspondence", false],
-      ["comment", "Foto folgt", false],
+      ["comment", "Foto **folgt**\nbald", false],
       ["comment", "", true],
     ]);
+    expect(
+      items.filter((i) => i.kind === "comment").map((i) => i.bodyHtml),
+    ).toEqual(["<p>Foto <strong>folgt</strong><br />bald</p>\n", ""]);
+    // Notes on events are not comments: they stay Markdown source only.
+    expect(
+      items.filter((i) => i.kind === "event").some((i) => "bodyHtml" in i),
+    ).toBe(false);
     expect(
       ((await call("GET", `/api/v1/defects/${d.id}`)).body as Defect)
         .commentCount,

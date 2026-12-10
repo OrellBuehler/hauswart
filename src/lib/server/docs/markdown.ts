@@ -8,6 +8,7 @@ import {
   plainTextOfSegments,
   renderSegments,
   type Heading,
+  type MarkdownProfile,
 } from "./markdown-core";
 import { RENDER_TIMEOUT_MS, runMarkdownJob } from "./markdown-runner";
 
@@ -16,9 +17,11 @@ export {
   MAX_NESTING_DEPTH,
   MAX_SYNC_MARKDOWN_BYTES,
   MarkdownError,
+  escapeHtml,
   slugify,
   type Heading,
   type MarkdownErrorCode,
+  type MarkdownProfile,
 } from "./markdown-core";
 export { RENDER_TIMEOUT_MS } from "./markdown-runner";
 
@@ -26,6 +29,8 @@ export type MarkdownAudience = "member" | "guest";
 
 export interface RenderMarkdownOptions {
   audience: MarkdownAudience;
+  /** `page` (default) for documents, `comment` for short notes, see `renderMarkdown`. */
+  profile?: MarkdownProfile;
   includeSecrets?: boolean;
   resolveAttachmentUrl?: (id: string) => string | null;
   resolvePageUrl?: (slug: string) => string | null;
@@ -267,7 +272,57 @@ function resolveInternal(
   return undefined;
 }
 
-function buildSanitizer(nonce: string, resolvers: Resolvers) {
+const PAGE_TAGS = [
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "p",
+  "br",
+  "ul",
+  "ol",
+  "li",
+  "code",
+  "pre",
+  "blockquote",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td",
+  "a",
+  "img",
+  "hr",
+  "strong",
+  "em",
+  "del",
+  "input",
+  "details",
+  "summary",
+];
+
+/** What a comment can contain: no headings, images or details, they are not produced for it either. */
+const COMMENT_EXCLUDED_TAGS = new Set([
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "img",
+  "details",
+  "summary",
+]);
+const COMMENT_TAGS = PAGE_TAGS.filter((tag) => !COMMENT_EXCLUDED_TAGS.has(tag));
+
+function buildSanitizer(
+  nonce: string,
+  resolvers: Resolvers,
+  profile: MarkdownProfile,
+) {
   const idPrefix = `hw-${nonce}-`;
   const headingTransform = (
     tagName: string,
@@ -282,37 +337,7 @@ function buildSanitizer(nonce: string, resolvers: Resolvers) {
   };
 
   const options: sanitizeHtml.IOptions = {
-    allowedTags: [
-      "h1",
-      "h2",
-      "h3",
-      "h4",
-      "h5",
-      "h6",
-      "p",
-      "br",
-      "ul",
-      "ol",
-      "li",
-      "code",
-      "pre",
-      "blockquote",
-      "table",
-      "thead",
-      "tbody",
-      "tr",
-      "th",
-      "td",
-      "a",
-      "img",
-      "hr",
-      "strong",
-      "em",
-      "del",
-      "input",
-      "details",
-      "summary",
-    ],
+    allowedTags: profile === "comment" ? COMMENT_TAGS : PAGE_TAGS,
     allowedAttributes: {
       h1: ["id"],
       h2: ["id"],
@@ -456,13 +481,24 @@ function assemble(
 }
 
 function prepareRender(md: string, options: RenderMarkdownOptions) {
-  const segments = splitBlocks(md, isShown(options));
+  const profile = options.profile ?? "page";
+  // A comment is one text: `:::` lines are typed text there, with no secret and no callout.
+  const segments: Segment[] =
+    profile === "comment"
+      ? md.trim().length > 0
+        ? [{ kind: "md", text: md.replace(/\r\n?/g, "\n") }]
+        : []
+      : splitBlocks(md, isShown(options));
   const nonce = crypto.randomUUID().replace(/-/g, "");
-  const sanitize = buildSanitizer(nonce, {
-    attachment: (id) => options.resolveAttachmentUrl?.(id) ?? null,
-    page: (slug) => options.resolvePageUrl?.(slug) ?? null,
-  });
-  return { segments, nonce, texts: collectTexts(segments), sanitize };
+  const sanitize = buildSanitizer(
+    nonce,
+    {
+      attachment: (id) => options.resolveAttachmentUrl?.(id) ?? null,
+      page: (slug) => options.resolvePageUrl?.(slug) ?? null,
+    },
+    profile,
+  );
+  return { segments, nonce, profile, texts: collectTexts(segments), sanitize };
 }
 
 function joinPlainText(parts: string[], options: PlainTextOptions): string {
@@ -490,6 +526,13 @@ function joinPlainText(parts: string[], options: PlainTextOptions): string {
  *   beginning of a line (up to 3 spaces); unknown `:::name` blocks are transparent. Reference-style
  *   link definitions are scoped to the segment between block markers.
  * - Heading ids are generated here (`h-` + `slugify`); ids written by authors are discarded.
+ * - `profile: "comment"` is for a short note (a comment): the whole text is one markdown segment
+ *   (`:::` lines are typed text, no secret, no callout, so `audience` does not matter), a single
+ *   line break is a `<br>`, raw html is shown as text, a heading is a bold paragraph (no level, no
+ *   id: it cannot clash with the page around it), an image is a link to its address (reading a
+ *   comment loads nothing from outside), and only `p br ul ol li code pre blockquote table thead
+ *   tbody tr th td a hr strong em del input` come out. Bare urls, `www.` and mail addresses become
+ *   links, `[[slug]]` follows `resolvePageUrl`, `attachment:` is not resolved unless a resolver says so.
  * - Parsing cost: marked is quadratic on some inputs (unmatched emphasis delimiters) and
  *   recursive on nested quotes and lists. Lines nested deeper than `MAX_NESTING_DEPTH` levels
  *   are rendered as plain paragraph text (their first marker is escaped); a segment that still
@@ -504,8 +547,11 @@ export function renderMarkdown(
   options: RenderMarkdownOptions,
 ): string {
   checkSize(md, MAX_SYNC_MARKDOWN_BYTES);
-  const { segments, nonce, texts, sanitize } = prepareRender(md, options);
-  return assemble(segments, renderSegments(texts, nonce), sanitize);
+  const { segments, nonce, profile, texts, sanitize } = prepareRender(
+    md,
+    options,
+  );
+  return assemble(segments, renderSegments(texts, nonce, profile), sanitize);
 }
 
 /**
@@ -520,10 +566,13 @@ export async function renderMarkdownAsync(
   options: RenderMarkdownOptions & AsyncOptions,
 ): Promise<string> {
   checkSize(md, MAX_MARKDOWN_BYTES);
-  const { segments, nonce, texts, sanitize } = prepareRender(md, options);
+  const { segments, nonce, profile, texts, sanitize } = prepareRender(
+    md,
+    options,
+  );
   if (texts.length === 0) return assemble(segments, [], sanitize);
   const htmls = await runMarkdownJob<string[]>(
-    { op: "render", segments: texts, nonce },
+    { op: "render", segments: texts, nonce, profile },
     options.timeoutMs ?? RENDER_TIMEOUT_MS,
   );
   return assemble(segments, htmls, sanitize);

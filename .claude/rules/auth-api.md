@@ -81,7 +81,11 @@ application/json` (`multipart/form-data` for multipart endpoints), else 403 `csr
   `too_complex`; sanitising and secret stripping stay on the main thread). The sync functions only
   take up to 2 KB. `bun run build` also bundles the worker to `build/server/markdown.worker.js`.
   Secret blocks fail closed for guests: any `:::secret…` line (any indentation, fence or html
-  state) hides the rest of its block.
+  state) hides the rest of its block. `profile: "comment"` (job field `profile`, used by `comments/render.ts`) is for short
+  notes: the whole text is one segment (`:::` lines are plain text, no secrets or callouts), single line breaks are `<br>`,
+  raw html is escaped text, a heading is a bold paragraph without level or id, an image is a link (reading a comment loads
+  nothing from outside), and the sanitiser's tag list has no headings, images or details. `renderMarkdown` and
+  `renderMarkdownAsync` default to `page`, which is unchanged.
 - **Response validation** against the endpoint's schema runs outside production only.
 - **Public paths** (`src/lib/server/auth/routing.ts`): `/login`, `/setup`, `/api/health`,
   `/api/v1/health`, `/api/v1/openapi.json`, `/api/v1/setup`, `/api/v1/auth/login`,

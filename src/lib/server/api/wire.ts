@@ -759,6 +759,7 @@ export function wireTimelineItem(
     userId: item.userId,
     userName: item.userName,
     bodyMd: item.bodyMd,
+    bodyHtml: item.bodyHtml,
     editedAt: iso(item.editedAt),
     deleted: item.deleted,
   };
@@ -789,6 +790,7 @@ export function wireComment(c: CommentRecord): z.input<typeof commentSchema> {
     entityId: c.entityId,
     author: c.author,
     bodyMd: c.bodyMd,
+    bodyHtml: c.bodyHtml,
     createdAt: toIso(c.createdAt),
     editedAt: iso(c.editedAt),
     deleted: c.deleted,

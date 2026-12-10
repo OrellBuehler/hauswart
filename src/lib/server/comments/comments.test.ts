@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { createAsset, deleteAsset } from "#lib/server/assets/assets.ts";
 import { createContact, deleteContact } from "#lib/server/contacts/contacts.ts";
@@ -13,7 +13,8 @@ import {
   getPage,
   listPages,
 } from "#lib/server/docs/pages.ts";
-import { notifications } from "#lib/server/db.ts";
+import { comments, notifications } from "#lib/server/db.ts";
+import * as markdown from "#lib/server/docs/markdown.ts";
 import {
   registerNotificationChannel,
   type DeliverableNotification,
@@ -43,7 +44,10 @@ import { createHintRequestSchema } from "#lib/api/schemas/hints.ts";
 import { createPartRequestSchema } from "#lib/api/schemas/parts.ts";
 import { createServiceLogRequestSchema } from "#lib/api/schemas/service-log.ts";
 
-afterEach(() => shutdownMarkdownWorkers());
+afterEach(() => {
+  vi.restoreAllMocks();
+  shutdownMarkdownWorkers();
+});
 
 describe("comments", () => {
   const test = useTestDB();
@@ -75,7 +79,7 @@ describe("comments", () => {
       ...target,
       bodyMd: "Zweiter **fett**",
     });
-    const { items } = listComments(ctx(), viewerOf(anna), target, page);
+    const { items } = await listComments(ctx(), viewerOf(anna), target, page);
     expect(items.map((c) => c.bodyMd)).toEqual(["Erster", "Zweiter **fett**"]);
     expect(items[0]).toMatchObject({
       entityType: "task",
@@ -93,7 +97,7 @@ describe("comments", () => {
     for (const n of ["1", "2", "3"])
       await createComment(ctx(), viewerOf(anna), { ...target, bodyMd: n });
     expect(
-      listComments(ctx(), viewerOf(anna), target, page).items.map(
+      (await listComments(ctx(), viewerOf(anna), target, page)).items.map(
         (c) => c.bodyMd,
       ),
     ).toEqual(["1", "2", "3"]);
@@ -105,8 +109,10 @@ describe("comments", () => {
     const target = { entityType: "task" as const, entityId: task.id };
     for (const n of ["1", "2", "3"])
       await createComment(ctx(), viewerOf(anna), { ...target, bodyMd: n });
-    const first = listComments(ctx(), viewerOf(anna), target, { limit: 2 });
-    const second = listComments(ctx(), viewerOf(anna), target, {
+    const first = await listComments(ctx(), viewerOf(anna), target, {
+      limit: 2,
+    });
+    const second = await listComments(ctx(), viewerOf(anna), target, {
       limit: 2,
       cursor: first.nextCursor!,
     });
@@ -125,14 +131,18 @@ describe("comments", () => {
       bodyMd: "a",
     });
     expect(
-      listComments(
-        ctx(),
-        viewerOf(anna),
-        { entityType: "task", entityId: b.id },
-        page,
+      (
+        await listComments(
+          ctx(),
+          viewerOf(anna),
+          { entityType: "task", entityId: b.id },
+          page,
+        )
       ).items,
     ).toEqual([]);
-    expect(allCommentsOf(ctx(), viewerOf(anna), "task", a.id)).toHaveLength(1);
+    expect(
+      await allCommentsOf(ctx(), viewerOf(anna), "task", a.id),
+    ).toHaveLength(1);
   });
 
   it("answers 404 for an unknown entity and for a type nobody registered", async () => {
@@ -144,14 +154,14 @@ describe("comments", () => {
         bodyMd: "x",
       }),
     ).rejects.toThrow(/not found/i);
-    expect(() =>
+    await expect(
       listComments(
         ctx(),
         viewerOf(anna),
         { entityType: "defect", entityId: "nope" },
         page,
       ),
-    ).toThrow(/not found/i);
+    ).rejects.toThrow(/not found/i);
     const original = commentableOf("doc_page")!;
     registerCommentable("doc_page", original)();
     try {
@@ -202,7 +212,7 @@ describe("comments", () => {
         viewerOf(anna),
         { entityType: "task", entityId: task.id, bodyMd: "alt" },
       );
-      const edited = updateComment(
+      const edited = await updateComment(
         ctx(at("2026-06-20", "09:00")),
         viewerOf(anna),
         c.id,
@@ -213,15 +223,15 @@ describe("comments", () => {
         editedAt: new Date(at("2026-06-20", "09:00")),
         canEdit: true,
       });
-      expect(() => updateComment(ctx(), viewerOf(ben), c.id, "x")).toThrow(
-        /author/,
-      );
-      expect(() => updateComment(ctx(), viewerOf(root), c.id, "x")).toThrow(
-        /author/,
-      );
-      expect(() => updateComment(ctx(), viewerOf(anna), "nope", "x")).toThrow(
-        /not found/i,
-      );
+      await expect(
+        updateComment(ctx(), viewerOf(ben), c.id, "x"),
+      ).rejects.toThrow(/author/);
+      await expect(
+        updateComment(ctx(), viewerOf(root), c.id, "x"),
+      ).rejects.toThrow(/author/);
+      await expect(
+        updateComment(ctx(), viewerOf(anna), "nope", "x"),
+      ).rejects.toThrow(/not found/i);
     });
 
     it("tells the viewer what they may do", async () => {
@@ -229,13 +239,13 @@ describe("comments", () => {
       const task = await makeTask(ctx());
       const target = { entityType: "task" as const, entityId: task.id };
       await createComment(ctx(), viewerOf(anna), { ...target, bodyMd: "x" });
-      const flags = (v: Viewer) => {
-        const [c] = listComments(ctx(), v, target, page).items;
+      const flags = async (v: Viewer) => {
+        const [c] = (await listComments(ctx(), v, target, page)).items;
         return [c.canEdit, c.canDelete];
       };
-      expect(flags(viewerOf(anna))).toEqual([true, true]);
-      expect(flags(viewerOf(ben))).toEqual([false, false]);
-      expect(flags(viewerOf(root))).toEqual([false, true]);
+      expect(await flags(viewerOf(anna))).toEqual([true, true]);
+      expect(await flags(viewerOf(ben))).toEqual([false, false]);
+      expect(await flags(viewerOf(root))).toEqual([false, true]);
     });
   });
 
@@ -258,7 +268,7 @@ describe("comments", () => {
         bodyMd: "drei",
       });
       deleteComment(ctx(), viewerOf(anna), second.id);
-      const { items } = listComments(ctx(), viewerOf(anna), target, page);
+      const { items } = await listComments(ctx(), viewerOf(anna), target, page);
       expect(items.map((c) => [c.bodyMd, c.deleted])).toEqual([
         ["eins", false],
         ["", true],
@@ -285,7 +295,7 @@ describe("comments", () => {
       deleteComment(ctx(), viewerOf(anna), c1.id);
       deleteComment(ctx(), viewerOf(root), c2.id);
       expect(
-        listComments(ctx(), viewerOf(anna), target, page).items.every(
+        (await listComments(ctx(), viewerOf(anna), target, page)).items.every(
           (c) => c.deleted,
         ),
       ).toBe(true);
@@ -304,9 +314,9 @@ describe("comments", () => {
       });
       deleteComment(ctx(), viewerOf(anna), c.id);
       deleteComment(ctx(), viewerOf(anna), c.id);
-      expect(() => updateComment(ctx(), viewerOf(anna), c.id, "y")).toThrow(
-        /deleted/,
-      );
+      await expect(
+        updateComment(ctx(), viewerOf(anna), c.id, "y"),
+      ).rejects.toThrow(/deleted/);
     });
 
     it("an author whose account is gone shows as unknown and only admins may delete", async () => {
@@ -319,11 +329,13 @@ describe("comments", () => {
       });
       const { users } = await import("#lib/server/db.ts");
       test.db.delete(users).where(eq(users.id, anna.id)).run();
-      const [item] = listComments(
-        ctx(),
-        viewerOf(root),
-        { entityType: "task", entityId: task.id },
-        page,
+      const [item] = (
+        await listComments(
+          ctx(),
+          viewerOf(root),
+          { entityType: "task", entityId: task.id },
+          page,
+        )
       ).items;
       expect(item).toMatchObject({
         id: c.id,
@@ -535,6 +547,430 @@ describe("comments", () => {
     });
   });
 
+  describe("rendered body", () => {
+    const target = (taskId: string) => ({
+      entityType: "task" as const,
+      entityId: taskId,
+    });
+    const rowOf = (id: string) =>
+      test.db.select().from(comments).where(eq(comments.id, id)).get()!;
+    /** A comment as it was stored before the `body_html` column existed. */
+    const oldRow = (taskId: string, userId: string, bodyMd: string, at = 1) =>
+      test.db
+        .insert(comments)
+        .values({
+          entityType: "task",
+          entityId: taskId,
+          userId,
+          bodyMd,
+          createdAt: new Date(at),
+          updatedAt: new Date(at),
+        })
+        .returning({ id: comments.id })
+        .get().id;
+
+    it("renders and stores the html when a comment is created", async () => {
+      const { anna } = await everyone();
+      const task = await makeTask(ctx());
+      const c = await createComment(ctx(), viewerOf(anna), {
+        ...target(task.id),
+        bodyMd: "**fett**\nund - eine Zeile\n\n- a\n- b",
+      });
+      expect(c.bodyHtml).toContain("<strong>fett</strong><br />und");
+      expect(c.bodyHtml).toContain("<li>b</li>");
+      expect(rowOf(c.id).bodyHtml).toBe(c.bodyHtml);
+      expect(
+        (await listComments(ctx(), viewerOf(anna), target(task.id), page))
+          .items[0]!.bodyHtml,
+      ).toBe(c.bodyHtml);
+    });
+
+    it("never lets raw html or a script link through", async () => {
+      const { anna } = await everyone();
+      const task = await makeTask(ctx());
+      const c = await createComment(ctx(), viewerOf(anna), {
+        ...target(task.id),
+        bodyMd:
+          '<script>alert(1)</script> <img src=x onerror="alert(1)"> [x](javascript:alert(1))',
+      });
+      expect(c.bodyHtml).not.toMatch(/<(script|img)/);
+      expect(c.bodyHtml).not.toContain("href=");
+      expect(c.bodyMd).toContain("<script>");
+    });
+
+    it("renders the new text again when the body is edited", async () => {
+      const { anna } = await everyone();
+      const task = await makeTask(ctx());
+      const c = await createComment(ctx(), viewerOf(anna), {
+        ...target(task.id),
+        bodyMd: "alt",
+      });
+      const edited = await updateComment(
+        ctx(at("2026-06-20", "09:00")),
+        viewerOf(anna),
+        c.id,
+        "**neu**",
+      );
+      expect(edited.bodyHtml).toBe("<p><strong>neu</strong></p>\n");
+      expect(rowOf(c.id).bodyHtml).toBe("<p><strong>neu</strong></p>\n");
+    });
+
+    it("renders a comment from before the column existed on read and stores it", async () => {
+      const { anna } = await everyone();
+      const task = await makeTask(ctx());
+      const id = oldRow(task.id, anna.id, "alt **fett**", 1234);
+      expect(rowOf(id).bodyHtml).toBeNull();
+      const { items } = await listComments(
+        ctx(),
+        viewerOf(anna),
+        target(task.id),
+        page,
+      );
+      expect(items[0]!.bodyHtml).toBe("<p>alt <strong>fett</strong></p>\n");
+      expect(rowOf(id).bodyHtml).toBe("<p>alt <strong>fett</strong></p>\n");
+      expect(rowOf(id).updatedAt).toEqual(new Date(1234));
+    });
+
+    it("renders old comments for timelines and exports as well", async () => {
+      const { anna } = await everyone();
+      const task = await makeTask(ctx());
+      const id = oldRow(task.id, anna.id, "*kursiv*");
+      const [item] = await allCommentsOf(
+        ctx(),
+        viewerOf(anna),
+        "task",
+        task.id,
+      );
+      expect(item!.bodyHtml).toBe("<p><em>kursiv</em></p>\n");
+      expect(rowOf(id).bodyHtml).toBe("<p><em>kursiv</em></p>\n");
+    });
+
+    it("renders a stored comment only once", async () => {
+      const { anna } = await everyone();
+      const task = await makeTask(ctx());
+      oldRow(task.id, anna.id, "a");
+      const spy = vi.spyOn(markdown, "renderMarkdownAsync");
+      await listComments(ctx(), viewerOf(anna), target(task.id), page);
+      await listComments(ctx(), viewerOf(anna), target(task.id), page);
+      await allCommentsOf(ctx(), viewerOf(anna), "task", task.id);
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it("renders a whole page of old comments, each in its own job, and stores them all", async () => {
+      const { anna } = await everyone();
+      const task = await makeTask(ctx());
+      for (let i = 0; i < 50; i += 1) {
+        oldRow(
+          task.id,
+          anna.id,
+          `Eintrag **${i}**\n- Punkt https://example.org/${i}`,
+          i + 1,
+        );
+      }
+      const { items } = await listComments(
+        ctx(),
+        viewerOf(anna),
+        target(task.id),
+        { limit: 50 },
+      );
+      expect(items).toHaveLength(50);
+      expect(items[49]!.bodyHtml).toContain("<strong>49</strong>");
+      expect(items[49]!.bodyHtml).toContain('href="https://example.org/49"');
+      expect(
+        test.db
+          .select()
+          .from(comments)
+          .all()
+          .every((row) => row.bodyHtml !== null),
+      ).toBe(true);
+    });
+
+    it("has no html for a deleted comment, new or old, and renders nothing for it", async () => {
+      const { anna } = await everyone();
+      const task = await makeTask(ctx());
+      const c = await createComment(ctx(), viewerOf(anna), {
+        ...target(task.id),
+        bodyMd: "geheim **text**",
+      });
+      deleteComment(ctx(), viewerOf(anna), c.id);
+      expect(rowOf(c.id)).toMatchObject({ bodyMd: "", bodyHtml: "" });
+      const olderDeleted = oldRow(task.id, anna.id, "", 5);
+      test.db
+        .update(comments)
+        .set({ deletedAt: new Date(6) })
+        .where(eq(comments.id, olderDeleted))
+        .run();
+      const spy = vi.spyOn(markdown, "renderMarkdownAsync");
+      const { items } = await listComments(
+        ctx(),
+        viewerOf(anna),
+        target(task.id),
+        page,
+      );
+      expect(items.map((i) => [i.deleted, i.bodyMd, i.bodyHtml])).toEqual([
+        [true, "", ""],
+        [true, "", ""],
+      ]);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it("never shows the text of a deleted comment through a stale html cache", async () => {
+      const { anna } = await everyone();
+      const task = await makeTask(ctx());
+      const c = await createComment(ctx(), viewerOf(anna), {
+        ...target(task.id),
+        bodyMd: "geheim",
+      });
+      test.db
+        .update(comments)
+        .set({ deletedAt: new Date(), bodyMd: "", bodyHtml: "<p>geheim</p>" })
+        .where(eq(comments.id, c.id))
+        .run();
+      const { items } = await listComments(
+        ctx(),
+        viewerOf(anna),
+        target(task.id),
+        page,
+      );
+      expect(items[0]).toMatchObject({ deleted: true, bodyHtml: "" });
+    });
+
+    describe("when a text cannot be rendered", () => {
+      beforeEach(() => {
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+      });
+
+      const tooComplex = () =>
+        vi
+          .spyOn(markdown, "renderMarkdownAsync")
+          .mockRejectedValue(new markdown.MarkdownError("too_complex"));
+
+      it("shows escaped plain text with its line breaks and stores that for good", async () => {
+        const { anna } = await everyone();
+        const task = await makeTask(ctx());
+        const id = oldRow(
+          task.id,
+          anna.id,
+          'Zeile <b>eins</b>\nZeile "zwei" & **drei**\n\n<script>alert(1)</script>',
+        );
+        const spy = tooComplex();
+        const first = await listComments(
+          ctx(),
+          viewerOf(anna),
+          target(task.id),
+          page,
+        );
+        expect(first.items[0]!.bodyHtml).toBe(
+          "<p>Zeile &lt;b&gt;eins&lt;/b&gt;<br />Zeile &quot;zwei&quot; &amp; **drei**</p>\n" +
+            "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>\n",
+        );
+        expect(rowOf(id).bodyHtml).toBe(first.items[0]!.bodyHtml);
+        await listComments(ctx(), viewerOf(anna), target(task.id), page);
+        expect(spy).toHaveBeenCalledTimes(1);
+        // The log says what happened, not what was written.
+        expect(vi.mocked(console.warn).mock.calls).toEqual([
+          [
+            JSON.stringify({
+              event: "comments.render_fallback",
+              code: "too_complex",
+            }),
+          ],
+        ]);
+      });
+
+      it("still saves a new comment and an edit, with the plain text as html", async () => {
+        const { anna } = await everyone();
+        const task = await makeTask(ctx());
+        const c = await createComment(ctx(), viewerOf(anna), {
+          ...target(task.id),
+          bodyMd: "a\nb",
+        });
+        tooComplex();
+        const created = await createComment(ctx(), viewerOf(anna), {
+          ...target(task.id),
+          bodyMd: "<i>x</i>\ny",
+        });
+        expect(created.bodyHtml).toBe("<p>&lt;i&gt;x&lt;/i&gt;<br />y</p>\n");
+        expect(rowOf(created.id).bodyHtml).toBe(created.bodyHtml);
+        const edited = await updateComment(
+          ctx(),
+          viewerOf(anna),
+          c.id,
+          "z & z",
+        );
+        expect(edited.bodyHtml).toBe("<p>z &amp; z</p>\n");
+        expect(rowOf(c.id)).toMatchObject({
+          bodyMd: "z & z",
+          bodyHtml: "<p>z &amp; z</p>\n",
+        });
+      });
+
+      it("does not store a stand-in while the renderer is unavailable, and renders on the next read", async () => {
+        const { anna } = await everyone();
+        const task = await makeTask(ctx());
+        const id = oldRow(task.id, anna.id, "**fett**\nzwei");
+        const spy = vi
+          .spyOn(markdown, "renderMarkdownAsync")
+          .mockRejectedValueOnce(new markdown.MarkdownError("unavailable"));
+        const first = await listComments(
+          ctx(),
+          viewerOf(anna),
+          target(task.id),
+          page,
+        );
+        expect(first.items[0]!.bodyHtml).toBe("<p>**fett**<br />zwei</p>\n");
+        expect(rowOf(id).bodyHtml).toBeNull();
+        const second = await listComments(
+          ctx(),
+          viewerOf(anna),
+          target(task.id),
+          page,
+        );
+        expect(second.items[0]!.bodyHtml).toBe(
+          "<p><strong>fett</strong><br />zwei</p>\n",
+        );
+        expect(rowOf(id).bodyHtml).toBe(second.items[0]!.bodyHtml);
+        expect(spy).toHaveBeenCalledTimes(2);
+      });
+
+      it("a new comment is saved without html when the renderer is unavailable", async () => {
+        const { anna } = await everyone();
+        const task = await makeTask(ctx());
+        vi.spyOn(markdown, "renderMarkdownAsync").mockRejectedValueOnce(
+          new markdown.MarkdownError("unavailable"),
+        );
+        const c = await createComment(ctx(), viewerOf(anna), {
+          ...target(task.id),
+          bodyMd: "x <y>",
+        });
+        expect(c.bodyHtml).toBe("<p>x &lt;y&gt;</p>\n");
+        expect(rowOf(c.id).bodyHtml).toBeNull();
+      });
+
+      it("an unexpected error in the renderer is logged and answered with plain text too", async () => {
+        const { anna } = await everyone();
+        const task = await makeTask(ctx());
+        const id = oldRow(task.id, anna.id, "a <b>");
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        vi.spyOn(markdown, "renderMarkdownAsync").mockRejectedValueOnce(
+          new TypeError("boom"),
+        );
+        const { items } = await listComments(
+          ctx(),
+          viewerOf(anna),
+          target(task.id),
+          page,
+        );
+        expect(items[0]!.bodyHtml).toBe("<p>a &lt;b&gt;</p>\n");
+        expect(rowOf(id).bodyHtml).toBeNull();
+        expect(warn).toHaveBeenCalledOnce();
+        expect(String(warn.mock.calls[0]![0])).toContain(
+          "comments.render_fallback",
+        );
+        expect(String(warn.mock.calls[0]![0])).not.toContain("a <b>");
+      });
+    });
+
+    describe("while something else changes the comment", () => {
+      it("does not overwrite a body edited while the old row was being rendered", async () => {
+        const { anna } = await everyone();
+        const task = await makeTask(ctx());
+        const id = oldRow(task.id, anna.id, "alt");
+        const original = markdown.renderMarkdownAsync;
+        vi.spyOn(markdown, "renderMarkdownAsync").mockImplementationOnce(
+          async (md, options) => {
+            test.db
+              .update(comments)
+              .set({ bodyMd: "neu", bodyHtml: "<p>neu</p>\n" })
+              .where(eq(comments.id, id))
+              .run();
+            return original(md, options);
+          },
+        );
+        await listComments(ctx(), viewerOf(anna), target(task.id), page);
+        expect(rowOf(id)).toMatchObject({
+          bodyMd: "neu",
+          bodyHtml: "<p>neu</p>\n",
+        });
+      });
+
+      it("does not bring a comment back that was deleted while it was being rendered", async () => {
+        const { anna } = await everyone();
+        const task = await makeTask(ctx());
+        const c = await createComment(ctx(), viewerOf(anna), {
+          ...target(task.id),
+          bodyMd: "alt",
+        });
+        const original = markdown.renderMarkdownAsync;
+        vi.spyOn(markdown, "renderMarkdownAsync").mockImplementationOnce(
+          async (md, options) => {
+            deleteComment(ctx(), viewerOf(anna), c.id);
+            return original(md, options);
+          },
+        );
+        await expect(
+          updateComment(ctx(), viewerOf(anna), c.id, "neu"),
+        ).rejects.toThrow(/deleted/);
+        expect(rowOf(c.id)).toMatchObject({ bodyMd: "", bodyHtml: "" });
+      });
+
+      it("creates nothing when the entity was deleted while the text was rendered", async () => {
+        const { anna } = await everyone();
+        const task = await makeTask(ctx());
+        const original = markdown.renderMarkdownAsync;
+        vi.spyOn(markdown, "renderMarkdownAsync").mockImplementationOnce(
+          async (md, options) => {
+            deleteTask(ctx(), task.id);
+            return original(md, options);
+          },
+        );
+        await expect(
+          createComment(ctx(), viewerOf(anna), {
+            ...target(task.id),
+            bodyMd: "x",
+          }),
+        ).rejects.toThrow(/not found/i);
+        expect(test.db.select().from(comments).all()).toEqual([]);
+      });
+    });
+
+    it("an unknown entity is still a 404 and an edit by someone else still a 403, before anything is rendered", async () => {
+      const { anna, ben } = await everyone();
+      const task = await makeTask(ctx());
+      const c = await createComment(ctx(), viewerOf(anna), {
+        ...target(task.id),
+        bodyMd: "x",
+      });
+      const spy = vi.spyOn(markdown, "renderMarkdownAsync");
+      await expect(
+        createComment(ctx(), viewerOf(anna), {
+          entityType: "task",
+          entityId: "nope",
+          bodyMd: "x",
+        }),
+      ).rejects.toThrow(/not found/i);
+      await expect(
+        updateComment(ctx(), viewerOf(ben), c.id, "y"),
+      ).rejects.toThrow(/author/);
+      await expect(
+        updateComment(ctx(), viewerOf(anna), "nope", "y"),
+      ).rejects.toThrow(/not found/i);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it("links [[page]] to the documentation page", async () => {
+      const { anna } = await everyone();
+      const task = await makeTask(ctx());
+      const c = await createComment(ctx(), viewerOf(anna), {
+        ...target(task.id),
+        bodyMd: "siehe [[Heizung entlüften]]",
+      });
+      expect(c.bodyHtml).toContain(
+        '<a href="/docs/heizung-entlueften">Heizung entlüften</a>',
+      );
+    });
+  });
+
   describe("notifications", () => {
     const rows = () => test.db.select().from(notifications).all();
 
@@ -691,7 +1127,7 @@ describe("comments", () => {
       });
       await createComment(ctx(), viewerOf(anna), { ...target, bodyMd: "2" });
       expect(rows()).toHaveLength(4);
-      updateComment(ctx(), viewerOf(anna), c.id, "1b");
+      await updateComment(ctx(), viewerOf(anna), c.id, "1b");
       deleteComment(ctx(), viewerOf(anna), c.id);
       expect(rows()).toHaveLength(4);
     });

@@ -8,12 +8,12 @@ import {
 import type { Handler } from "../bind";
 import { wireComment } from "../wire";
 
-export const list: Handler<typeof endpoints.commentsList> = ({
+export const list: Handler<typeof endpoints.commentsList> = async ({
   ctx,
   query,
 }) => {
   const { cursor, limit, entityType, entityId } = query;
-  const page = listComments(
+  const page = await listComments(
     ctx,
     { id: ctx.user.id, role: ctx.user.role },
     { entityType, entityId },
@@ -30,13 +30,13 @@ export const create: Handler<typeof endpoints.commentsCreate> = async ({
     await createComment(ctx, { id: ctx.user.id, role: ctx.user.role }, body),
   );
 
-export const update: Handler<typeof endpoints.commentsUpdate> = ({
+export const update: Handler<typeof endpoints.commentsUpdate> = async ({
   ctx,
   params,
   body,
 }) =>
   wireComment(
-    updateComment(
+    await updateComment(
       ctx,
       { id: ctx.user.id, role: ctx.user.role },
       params.id,

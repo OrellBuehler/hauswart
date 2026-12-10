@@ -480,7 +480,7 @@ describe("defects", () => {
       await createComment(ctx(at("2026-06-15", "09:00")), viewer, {
         entityType: "defect",
         entityId: d.id,
-        bodyMd: "Foto folgt",
+        bodyMd: "Foto **folgt**",
       });
       addEvent(
         ctx(at("2026-06-15", "10:00")),
@@ -500,7 +500,7 @@ describe("defects", () => {
         { status: "reported" },
         user.id,
       );
-      const items = getTimeline(ctx(), viewer, d.id);
+      const items = await getTimeline(ctx(), viewer, d.id);
       expect(
         items.map((i) => [
           i.kind,
@@ -508,14 +508,21 @@ describe("defects", () => {
         ]),
       ).toEqual([
         ["event", "created"],
-        ["comment", "Foto folgt"],
+        ["comment", "Foto **folgt**"],
         ["event", "correspondence"],
         ["comment", "deleted"],
         ["event", "status"],
       ]);
       const deleted = items[3];
       expect(deleted.kind === "comment" && deleted.bodyMd).toBe("");
-      expect(() => getTimeline(ctx(), viewer, "nope")).toThrow(/not found/i);
+      expect(deleted.kind === "comment" && deleted.bodyHtml).toBe("");
+      const first = items[1];
+      expect(first.kind === "comment" && first.bodyHtml).toBe(
+        "<p>Foto <strong>folgt</strong></p>\n",
+      );
+      await expect(getTimeline(ctx(), viewer, "nope")).rejects.toThrow(
+        /not found/i,
+      );
     });
 
     it("lists an event before a comment written at the same instant", async () => {
@@ -527,10 +534,9 @@ describe("defects", () => {
         entityId: d.id,
         bodyMd: "x",
       });
-      expect(getTimeline(ctx(), viewer, d.id).map((i) => i.kind)).toEqual([
-        "event",
-        "comment",
-      ]);
+      expect(
+        (await getTimeline(ctx(), viewer, d.id)).map((i) => i.kind),
+      ).toEqual(["event", "comment"]);
     });
   });
 
