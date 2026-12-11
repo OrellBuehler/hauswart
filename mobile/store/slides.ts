@@ -128,3 +128,25 @@ export const feature = {
     de: "Wartung für deinen Haushalt, auf deinem eigenen Server",
   } satisfies Localized,
 };
+
+/**
+ * The two images of the App Store's "Header and Search Results": the header carries only the name and
+ * `header` between phones, the search results image the name, `headline` and `subline` next to them.
+ */
+export const appStore = {
+  header: {
+    en: "Your household, on *your own server*",
+    de: "Dein Haushalt, auf *deinem eigenen Server*",
+  } satisfies Localized,
+  headline: {
+    en: "Your home, *under control*",
+    de: "Dein Zuhause *im Griff*",
+  } satisfies Localized,
+  subline: {
+    en: "Tasks, devices, defects and shared costs",
+    de: "Aufgaben, Geräte, Mängel und geteilte Kosten",
+  } satisfies Localized,
+  /** Header: left outer, left inner, right inner, right outer. Search results: front, back. */
+  headerScreens: ["costs", "dashboard", "tasks", "vehicle"],
+  searchScreens: ["dashboard", "tasks"],
+};
