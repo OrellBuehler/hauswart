@@ -69,8 +69,11 @@ tab) takes the screenshots for both stores, in English and German, light and one
 4. `mobile/store/render.ts` turns them into the images for the listings, the artifact `store-assets`:
    every slide of `mobile/store/slides.ts` with its headline and the screen in a phone frame
    (`ios-6.9/<language>/`, 1320 x 2868, and `play-phone/<language>/`, 1080 x 1920) and the feature
-   graphic of Google Play (`play-feature/<language>.png`, 1024 x 500). Upload them to the store
-   listings by hand.
+   graphic of Google Play (`play-feature/<language>.png`, 1024 x 500), and the two images of the App
+   Store's "Header and Search Results" (`app-store/<language>/header.png`, 3840 x 1646, and
+   `search.png`, 3840 x 2560; their texts are `appStore` in `slides.ts`). All are PNGs without an alpha
+   channel, which App Store Connect requires. Upload them to the store listings by hand or with the
+   App Store Connect API.
 
 To add a screen, add a line to `screens.txt`; when it shows a single entry, add its address to
 `links` in `scripts/demo.ts`. To show it in the stores, add a slide with its headline in both

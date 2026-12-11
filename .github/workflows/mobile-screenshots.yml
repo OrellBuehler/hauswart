@@ -213,7 +213,8 @@ jobs:
           if-no-files-found: error
 
   # The images for the store listings: every slide of mobile/store/slides.ts with its headline and
-  # the screen in a phone frame, and the feature graphic of Google Play.
+  # the screen in a phone frame, the feature graphic of Google Play and the App Store's header and
+  # search results images.
   assets:
     needs: [ios, android]
     runs-on: ubuntu-latest
