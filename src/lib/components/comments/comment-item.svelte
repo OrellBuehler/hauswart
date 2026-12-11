@@ -197,7 +197,7 @@
         </div>
       </form>
     {:else}
-      <CommentHtml html={comment.bodyHtml} class="mt-1" />
+      <CommentHtml html={comment.bodyHtml ?? ""} class="mt-1" />
     {/if}
   </div>
 </div>

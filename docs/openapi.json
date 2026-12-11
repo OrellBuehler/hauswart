@@ -55198,7 +55198,6 @@
               "userId",
               "userName",
               "bodyMd",
-              "bodyHtml",
               "editedAt",
               "deleted"
             ],
@@ -55874,7 +55873,6 @@
           "entityId",
           "author",
           "bodyMd",
-          "bodyHtml",
           "createdAt",
           "editedAt",
           "deleted",

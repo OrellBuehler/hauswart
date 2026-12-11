@@ -49,6 +49,7 @@ paths:
   a snippet (`notification_comment` has author and title), comments are not in the search index or the iCal feed, guests
   never see them, the defect PDF strips the marks with its own `plainText`, MCP returns `bodyMd` only.
   The web shows `bodyHtml` through `components/comments/comment-html.svelte` (`prose-hw prose-hw-compact`); the composer
-  and the edit box stay plain Markdown textareas. The mobile apps still show `bodyMd`.
+  and the edit box stay plain Markdown textareas. The mobile apps still show `bodyMd`. `bodyHtml` is optional in the
+  schema (always sent) so the generated Kotlin model still reads comments from servers before 0.8.0.
 - **Hint reactions** (`signalReactionSchema`, type `signal_change`) are stored with the hint
   (`GET /hints?reactive=true`) and executed by `signals/reactions.ts`, see `signals-integrations.md`.

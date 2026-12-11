@@ -26,8 +26,9 @@ export const commentSchema = z
      * heading is a bold paragraph, an image a link, raw HTML is escaped text); `a` carries
      * `href`, `title`, `target` and `rel`, `input` is a disabled task-list checkbox, `ol` may carry `start`,
      * `th` and `td` `align`, `code` a `language-*` class. A single line break in the text is a `br`.
+     * Always sent by this server; optional only because servers before 0.8.0 do not have it.
      */
-    bodyHtml: z.string(),
+    bodyHtml: z.string().optional(),
     createdAt: isoTimestampSchema,
     editedAt: isoTimestampSchema.nullable(),
     /** The comment was removed; the thread keeps its place for it. */

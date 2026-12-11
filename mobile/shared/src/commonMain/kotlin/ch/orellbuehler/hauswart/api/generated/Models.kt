@@ -2356,7 +2356,7 @@ sealed class DefectTimelineItem {
         val userId: String?,
         val userName: String?,
         val bodyMd: String,
-        val bodyHtml: String,
+        val bodyHtml: String? = null,
         /** date-time */
         val editedAt: String?,
         val deleted: Boolean,
@@ -2522,7 +2522,7 @@ data class Comment(
     val entityId: String,
     val author: CommentAuthor?,
     val bodyMd: String,
-    val bodyHtml: String,
+    val bodyHtml: String? = null,
     /** date-time */
     val createdAt: String,
     /** date-time */
