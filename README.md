@@ -1,17 +1,139 @@
+<div align="center">
+
+<img src="static/icons/icon-512.png" alt="hauswart app icon" width="112" height="112">
+
 # hauswart
 
-[![hauswart dashboard](docs/assets/shots/dashboard-light.webp)](https://orellbuehler.github.io/hauswart/)
+### Keep the apartment running, even when you are not home.
 
-**Website: <https://orellbuehler.github.io/hauswart/>** (screenshots show synthetic demo data)
+Self-hosted apartment management for **one household**: recurring maintenance with proof of who did
+what, devices and warranties, defects, spare parts, costs, documentation, and a REST API and MCP
+server on top. One container, one SQLite file, no cloud.
 
-Self-hosted apartment management for a household: recurring maintenance tasks with completion
-tracking, documentation, a device inventory, defects, spare parts, contacts and costs.
-Integrations (Home Assistant, Paperless-ngx, Kept) are optional adapters, never requirements.
+**[Website](https://orellbuehler.github.io/hauswart/) · [Run it with Docker](#run-with-docker) · [Changelog](CHANGELOG.md) · [REST API](docs/openapi.json) · [MCP server](mcp/README.md)**
 
-**Status: early development (0.8.0).** The core works (tasks, devices, defects, documentation, spare
-parts, costs, iCal feeds, guest links, Home Assistant, Paperless-ngx, Kept, REST API, MCP server), but
-this is not a stable release: expect breaking changes between versions, keep backups of `/data`, and read
-the [changelog](CHANGELOG.md) before every update. The interface is in German (default) and English.
+[![Release](https://img.shields.io/github/v/release/OrellBuehler/hauswart?style=flat-square&color=0f9d8a)](https://github.com/OrellBuehler/hauswart/releases)
+[![Quality](https://img.shields.io/github/actions/workflow/status/OrellBuehler/hauswart/quality.yml?branch=main&style=flat-square&label=quality)](https://github.com/OrellBuehler/hauswart/actions/workflows/quality.yml)
+[![Security](https://img.shields.io/github/actions/workflow/status/OrellBuehler/hauswart/security.yml?branch=main&style=flat-square&label=security)](https://github.com/OrellBuehler/hauswart/actions/workflows/security.yml)
+[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-lightgrey?style=flat-square)](LICENSE)
+[![Docker](https://img.shields.io/badge/docker-ghcr.io-2496ed?style=flat-square&logo=docker&logoColor=white)](https://github.com/OrellBuehler/hauswart/pkgs/container/hauswart)
+[![Apps](<https://img.shields.io/badge/apps-Android%20%C2%B7%20iOS%20(testing)-3ddc84?style=flat-square>)](#mobile-apps)
+
+<a href="https://orellbuehler.github.io/hauswart/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/shots/dashboard-dark.webp">
+    <img src="docs/assets/shots/dashboard-light.webp" alt="The hauswart dashboard with overdue and upcoming tasks" width="820">
+  </picture>
+</a>
+
+<sub>Screenshots show the German interface with synthetic demo data.</sub>
+
+</div>
+
+---
+
+## Status
+
+**Early development (0.8.0).** The core works (tasks, devices, defects, documentation, spare parts,
+costs, insurance, appointments, iCal feeds, guest links, Home Assistant, Paperless-ngx, Kept, REST API,
+MCP server, mobile apps), but this is not a stable release: expect breaking changes between versions,
+keep backups of `/data`, and read the [changelog](CHANGELOG.md) before every update. The interface is
+in German (default) and English.
+
+## Try it
+
+|                       |                                                                                                                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 🐳 **Docker**         | One `docker run` below, then open <http://localhost:3000>. The first start asks you to create the administrator account.                                                        |
+| 🏠 **Demo household** | On an empty server, `bun scripts/demo.ts --url http://localhost:3000 --locale en` creates an invented household (two people, apartment, costs, defects) and prints its sign-in. |
+| 🌐 **Website**        | [orellbuehler.github.io/hauswart](https://orellbuehler.github.io/hauswart/) shows the screens with demo data, in German and English.                                            |
+| 📱 **Phone**          | Install the web app from your browser (PWA), or see [Mobile apps](#mobile-apps) for the native Android and iOS apps.                                                            |
+
+## What makes it different
+
+**One household, not a SaaS.** Everything lives on your server in a single container with a SQLite
+file. All domain data is shared by the household's members, so everybody sees the same tasks and knows
+who did what; only sessions, API tokens, integration connections and preferences belong to one person.
+
+**Maintenance with proof.** A task has a rhythm that fits the apartment (fixed intervals, calendar
+rules, seasons, counters such as operating hours, sensor states) and a completion is a record with
+date, person and note. Preparations order the spare filter ahead of time, and cleaning duties rotate
+fairly by effort.
+
+**REST first, with OpenAPI.** All logic sits behind a versioned JSON API under `/api/v1`, described
+in [`docs/openapi.json`](docs/openapi.json). The web app, the native apps, Home Assistant and the MCP
+server are all clients of that same API, with scoped tokens.
+
+**Your assistant can run it.** hauswart serves an MCP server at `/api/v1/mcp` (over 100 tools): ask
+Claude or any MCP client what is due, have it book a receipt, log a fuel fill or write the steps of a
+task from a device's manual.
+
+**Handover-ready.** A documentation wiki, an emergency and stand-in sheet as PDF, and guest links with
+PIN and expiry (no sign-in, no JavaScript) let somebody else take over for a week.
+
+**Integrations are optional adapters.** Home Assistant, Paperless-ngx and Kept add readings, documents
+and bank transactions. Nothing in the core depends on them.
+
+**Native apps.** Android (Jetpack Compose) and iOS (SwiftUI) on a shared Kotlin core, with costs that
+can be entered without a connection.
+
+## Features
+
+|                         |                                                                                                                                                                                                            |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tasks**               | Fixed intervals, calendar rules, minimum frequency, counters, state conditions, one-off dates, warranty and bill triggers; preparations, rotation between people, snooze, skip and undo within seven days  |
+| **Dashboard**           | Overdue, today, this week, later; in-app notifications per stage, a daily digest, per-person preferences and quiet hours                                                                                   |
+| **Inventory**           | Devices, plants and fixtures with photos, rooms, QR codes that open a device on a phone (print one or a sheet per room), care hints, a service log, a warranty overview                                    |
+| **Garage and vehicles** | A section for the household's cars: odometer, fuel log and statistics, tire sets, accessories as linked devices, task templates, an uploaded 3D model                                                      |
+| **Defects**             | Status workflow, a deadline counted from the handover with a reminder task, a timeline, comments and a PDF export                                                                                          |
+| **Spare parts**         | Stock, orders and an "order now" list that accounts for lead time; completing a task books used parts out of stock                                                                                         |
+| **Costs**               | Cost books, splits, balances and settle-up, other currencies, several payers, tags, budgets, recurring costs, a receipt queue, spreadsheet import (including Splid), CSV export, people without an account |
+| **Insurance**           | Policies with a cancellation deadline and a reminder task; they appear on the emergency sheet                                                                                                              |
+| **Appointments**        | Timed or all-day, attached to tasks, devices and contacts; can complete a task; pushed into a connected calendar                                                                                           |
+| **Documentation**       | Markdown wiki with revisions, backlinks and secret blocks, attachments on most entries, steps with pictures for tasks, full-text search (Ctrl+K)                                                           |
+| **Contacts**            | People and companies with a role per device                                                                                                                                                                |
+| **Sharing**             | iCal feeds, an emergency sheet as PDF, guest links with PIN, expiry and a choice of sections                                                                                                               |
+| **Integrations**        | Home Assistant (readings, auto-complete, push with a "Done" button, calendar), Paperless-ngx (documents per person), Kept (finance inbox and bank matching)                                                |
+| **Interfaces**          | REST API with OpenAPI, MCP server, installable PWA, native Android and iOS apps                                                                                                                            |
+| **Languages**           | German (default) and English                                                                                                                                                                               |
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    API["hauswart server (Bun + SvelteKit)<br/>REST /api/v1 · Zod-validated · OpenAPI"]
+    DB[("SQLite + files<br/>/data")]
+
+    subgraph Clients
+        direction TB
+        W["Web app / PWA"]
+        A["Android app"]
+        I["iOS app"]
+        C["Claude / any MCP client"]
+    end
+
+    subgraph Adapters["Optional adapters"]
+        direction TB
+        HA["Home Assistant"]
+        PL["Paperless-ngx"]
+        KP["Kept"]
+    end
+
+    G["Guests, iCal subscribers"]
+
+    W -- "REST" --> API
+    A -- "REST + device token" --> API
+    I -- "REST + device token" --> API
+    C -- "/api/v1/mcp" --> API
+    G -- "/g, /api/public" --> API
+    API --> DB
+    API <--> HA
+    API <--> PL
+    API <--> KP
+```
+
+The Zod schemas are the single source of truth: they produce the API validation, the TypeScript types
+and `docs/openapi.json`, and from that file the Kotlin client of the mobile apps.
 
 ## Run with Docker
 
@@ -142,10 +264,6 @@ docker build -t hauswart --build-arg APP_VERSION=dev .
 | `XFF_DEPTH`                 | none                    | Number of trusted proxies for `ADDRESS_HEADER`.                                                             |
 
 See [.env.example](.env.example).
-
-Set `HAUSWART_SETUP_TOKEN` when the instance is reachable before you have created the first
-account: anyone who can open `/setup` first would otherwise become the administrator. The setup
-page then asks for the token; it has no effect once an administrator exists.
 
 ## Integrations
 
@@ -278,7 +396,8 @@ which also has the scopes and the tool list.
 ## Mobile apps
 
 Native apps for Android and iOS live in [`mobile/`](mobile/) (Kotlin Multiplatform: shared logic,
-Jetpack Compose and SwiftUI on top). At first start the app asks for the address of your hauswart
+Jetpack Compose and SwiftUI on top). They are in testing and not yet in the public stores: iOS builds go
+to TestFlight, Android builds to a closed test on Google Play. At first start the app asks for the address of your hauswart
 server, then signs in with your user name and password and keeps a device token (listed under
 Settings, Devices in the web app, where it can be revoked). The apps cover the same areas as the web
 app and remind you of due tasks and appointments with local notifications; nothing passes through a
