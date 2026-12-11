@@ -19,7 +19,7 @@ const scope = globalThis as unknown as {
 function run(job: MarkdownJob): unknown {
   switch (job.op) {
     case "render":
-      return renderSegments(job.segments, job.nonce);
+      return renderSegments(job.segments, job.nonce, job.profile);
     case "text":
       return plainTextOfSegments(job.segments);
     case "headings":

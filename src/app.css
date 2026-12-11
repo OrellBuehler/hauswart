@@ -606,3 +606,25 @@
     color: hsl(var(--warning));
   }
 }
+
+/* Comments: the same vocabulary at the size of the text around them. */
+.prose-hw.prose-hw-compact {
+  font-size: 0.875rem;
+  line-height: 1.6;
+
+  p,
+  ul,
+  ol,
+  blockquote,
+  pre,
+  table {
+    margin: 0.5em 0;
+  }
+  hr {
+    margin: 1em 0;
+  }
+  pre,
+  table {
+    font-size: 0.8125rem;
+  }
+}

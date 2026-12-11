@@ -55173,6 +55173,9 @@
               "bodyMd": {
                 "type": "string"
               },
+              "bodyHtml": {
+                "type": "string"
+              },
               "editedAt": {
                 "anyOf": [
                   {
@@ -55834,6 +55837,9 @@
             ]
           },
           "bodyMd": {
+            "type": "string"
+          },
+          "bodyHtml": {
             "type": "string"
           },
           "createdAt": {

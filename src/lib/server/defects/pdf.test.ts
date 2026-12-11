@@ -154,4 +154,37 @@ describe("defect pdf", () => {
     );
     expect(plainText("> Zitat\n```js\nlet a\n```")).toBe("Zitat\nlet a");
   });
+
+  it.each([
+    ["**fett** und __auch__", "fett und auch"],
+    ["*kursiv* und _auch_ und ***beides***", "kursiv und auch und beides"],
+    ["~~weg~~ und `code` und ~~`beides`~~", "weg und code und beides"],
+    ["(*in Klammern*) und _am Ende_.", "(in Klammern) und am Ende."],
+    ["**fett *und* kursiv**", "fett und kursiv"],
+    ["- **Punkt:** Text\n- zweiter", "- Punkt: Text\n- zweiter"],
+  ])("strips paired marks: %j", (markdown, expected) => {
+    expect(plainText(markdown)).toBe(expected);
+  });
+
+  it.each([
+    "snake_case_name",
+    "https://example.org/a_b_c/datei_neu.pdf?x=1&y=_2",
+    "2 * 3 = 6 und 5*4*3",
+    "a_b und c_d",
+    "nur ein * Stern, nur ein _ Strich, ein ` Backtick",
+  ])("keeps what is not markup: %j", (text) => {
+    expect(plainText(text)).toBe(text);
+  });
+
+  it("does not take long on a long run of markers", () => {
+    const started = performance.now();
+    for (const text of [
+      "*_a ".repeat(2500),
+      "**a ".repeat(2500),
+      "_a ".repeat(3300),
+    ]) {
+      plainText(text);
+    }
+    expect(performance.now() - started).toBeLessThan(500);
+  });
 });

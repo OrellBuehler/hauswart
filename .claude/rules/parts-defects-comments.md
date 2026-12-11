@@ -34,5 +34,22 @@ paths:
   comment notifies the other involved members (`notification_comment`). Tasks, assets, defects, hints,
   service log entries, pages, cost entries, insurance policies and appointments carry `commentCount`; cost entries (trigger in
   migration `0013`), insurance policies (`/insurance/<id>`, trigger in `0018`) and appointments (`/appointments/<id>`, trigger in `0023`) are commentable too.
+- **Comment HTML** (`comments.body_html`, migration `0037`): `bodyMd` is the source, `bodyHtml` the sanitised rendering the
+  clients show (comment DTO and timeline comment items; defect event notes, hints and descriptions stay source only).
+  `comments/render.ts` renders with `profile: "comment"` of the markdown renderer (see `auth-api.md`), member audience,
+  `[[slug]]` to `/docs/<slug>`. Create and edit render first (async, through the worker) and write body and HTML in one
+  statement; create checks the entity again right before the insert, edit only lands while the comment is not deleted.
+  A row without HTML (older than the column, or the renderer was unavailable) is rendered on read, one job after the
+  other (`listComments`, `allCommentsOf` and `getTimeline` are async: about 0.5 ms a comment, 50 old ones ~30-80 ms) and
+  stored by a write that only lands while the row is unchanged (still null, same `bodyMd`, not deleted; `updatedAt`
+  stays). A text that cannot be rendered answers `plainCommentHtml` (escaped paragraphs, `<br />`), never an error: stored
+  when `too_complex` (deterministic, or every read would spend the 2 s limit again), not stored when the renderer was
+  unavailable or failed unexpectedly; `comments.render_fallback` logs the code only. Delete clears `bodyHtml`. A change to
+  the comment profile or its sanitiser needs a migration that sets `body_html` to null. Plain text: no notification carries
+  a snippet (`notification_comment` has author and title), comments are not in the search index or the iCal feed, guests
+  never see them, the defect PDF strips the marks with its own `plainText`, MCP returns `bodyMd` only.
+  The web shows `bodyHtml` through `components/comments/comment-html.svelte` (`prose-hw prose-hw-compact`); the composer
+  and the edit box stay plain Markdown textareas. The mobile apps still show `bodyMd`. `bodyHtml` is optional in the
+  schema (always sent) so the generated Kotlin model still reads comments from servers before 0.8.0.
 - **Hint reactions** (`signalReactionSchema`, type `signal_change`) are stored with the hint
   (`GET /hints?reactive=true`) and executed by `signals/reactions.ts`, see `signals-integrations.md`.

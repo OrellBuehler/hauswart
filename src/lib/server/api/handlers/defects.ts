@@ -58,14 +58,12 @@ export const addCorrespondence: Handler<typeof endpoints.defectsAddEvent> = ({
   body,
 }) => wireDefectEvent(addEvent(ctx, params.id, body, ctx.user.id));
 
-export const timeline: Handler<typeof endpoints.defectsTimeline> = ({
+export const timeline: Handler<typeof endpoints.defectsTimeline> = async ({
   ctx,
   params,
 }) => ({
-  items: getTimeline(
-    ctx,
-    { id: ctx.user.id, role: ctx.user.role },
-    params.id,
+  items: (
+    await getTimeline(ctx, { id: ctx.user.id, role: ctx.user.role }, params.id)
   ).map(wireTimelineItem),
 });
 

@@ -417,6 +417,16 @@ describe("contacts", () => {
 describe("comments", () => {
   const mcp = useMcp();
 
+  it("says that a comment is Markdown and shown rendered", async () => {
+    const { client } = await mcp.connect({ scopes: [...ALL] });
+    const { tools } = await client.listTools();
+    const describe = (name: string) =>
+      tools.find((tool) => tool.name === name)?.description ?? "";
+    expect(describe("add_comment")).toMatch(/Markdown.*rendered/);
+    expect(describe("add_comment")).toContain("raw HTML is shown as text");
+    expect(describe("list_comments")).toContain("Markdown source");
+  });
+
   it("comments on a task and a page and lists the thread", async () => {
     const { ok, call, day } = await mcp.connect({ scopes: [...ALL] });
     const task = await ok("create_task", {
@@ -441,6 +451,8 @@ describe("comments", () => {
       { by: "Anna", text: "First **note**" },
       { text: "Second" },
     ]);
+    // The assistant gets the Markdown it wrote, not the HTML the app shows.
+    expect(JSON.stringify(thread)).not.toMatch(/bodyHtml|<strong>/);
 
     const page = await ok("create_page", { title: "House rules" });
     await ok("add_comment", {

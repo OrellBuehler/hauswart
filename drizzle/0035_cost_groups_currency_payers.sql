@@ -4,7 +4,8 @@
 -- (a share is a member's `user_id` or an outside person's `participant_id`, so the primary key (entry, user) becomes two
 -- unique indexes) and `settlements` (each side is a member or an outside person). drizzle-kit writes the copy with every
 -- column of the new table, including the ones the old table does not have, and the `"date" desc` index without its
--- quoting; both are fixed by hand here. Every old row keeps its member: the new columns stay null. Nothing else is rebuilt:
+-- quoting, and qualifies the columns in the CHECK constraints with the temporary table's name, which an older SQLite
+-- (macOS's own) cannot rename; all three are fixed by hand here. Every old row keeps its member: the new columns stay null. Nothing else is rebuilt:
 -- `cost_entries` only gains nullable columns.
 CREATE TABLE `cost_book_participants` (
 	`id` text PRIMARY KEY NOT NULL,
@@ -66,11 +67,11 @@ CREATE TABLE `__new_settlements` (
 	FOREIGN KEY (`to_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE restrict,
 	FOREIGN KEY (`to_participant_id`) REFERENCES `cost_book_participants`(`id`) ON UPDATE no action ON DELETE restrict,
 	FOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null,
-	CONSTRAINT "settlements_amount_positive" CHECK("__new_settlements"."amount_minor" > 0),
-	CONSTRAINT "settlements_one_from" CHECK(("__new_settlements"."from_user_id" is null) <> ("__new_settlements"."from_participant_id" is null)),
-	CONSTRAINT "settlements_one_to" CHECK(("__new_settlements"."to_user_id" is null) <> ("__new_settlements"."to_participant_id" is null)),
-	CONSTRAINT "settlements_two_people" CHECK(coalesce("__new_settlements"."from_user_id", "__new_settlements"."from_participant_id") <> coalesce("__new_settlements"."to_user_id", "__new_settlements"."to_participant_id")),
-	CONSTRAINT "settlements_outside_in_a_book" CHECK(("__new_settlements"."from_participant_id" is null and "__new_settlements"."to_participant_id" is null) or "__new_settlements"."book_id" is not null)
+	CONSTRAINT "settlements_amount_positive" CHECK("amount_minor" > 0),
+	CONSTRAINT "settlements_one_from" CHECK(("from_user_id" is null) <> ("from_participant_id" is null)),
+	CONSTRAINT "settlements_one_to" CHECK(("to_user_id" is null) <> ("to_participant_id" is null)),
+	CONSTRAINT "settlements_two_people" CHECK(coalesce("from_user_id", "from_participant_id") <> coalesce("to_user_id", "to_participant_id")),
+	CONSTRAINT "settlements_outside_in_a_book" CHECK(("from_participant_id" is null and "to_participant_id" is null) or "book_id" is not null)
 );
 --> statement-breakpoint
 INSERT INTO `__new_settlements`("id", "book_id", "from_user_id", "to_user_id", "amount_minor", "currency", "date", "note", "created_by", "idempotency_key", "created_at", "updated_at") SELECT "id", "book_id", "from_user_id", "to_user_id", "amount_minor", "currency", "date", "note", "created_by", "idempotency_key", "created_at", "updated_at" FROM `settlements`;--> statement-breakpoint
@@ -93,7 +94,7 @@ CREATE TABLE `__new_cost_entry_shares` (
 	FOREIGN KEY (`entry_id`) REFERENCES `cost_entries`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`participant_id`) REFERENCES `cost_book_participants`(`id`) ON UPDATE no action ON DELETE restrict,
-	CONSTRAINT "cost_entry_shares_one_person" CHECK(("__new_cost_entry_shares"."user_id" is null) <> ("__new_cost_entry_shares"."participant_id" is null))
+	CONSTRAINT "cost_entry_shares_one_person" CHECK(("user_id" is null) <> ("participant_id" is null))
 );
 --> statement-breakpoint
 INSERT INTO `__new_cost_entry_shares`("entry_id", "user_id", "share_bps", "share_minor") SELECT "entry_id", "user_id", "share_bps", "share_minor" FROM `cost_entry_shares`;--> statement-breakpoint

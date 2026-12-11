@@ -16,7 +16,7 @@
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { formatDateTime, formatRelativeInstant } from "#lib/format.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import CommentBody from "./comment-body.svelte";
+  import CommentHtml from "./comment-html.svelte";
 
   let {
     comment,
@@ -89,6 +89,7 @@
     await onchanged({
       ...comment,
       bodyMd: "",
+      bodyHtml: "",
       deleted: true,
       canEdit: false,
       canDelete: false,
@@ -196,7 +197,7 @@
         </div>
       </form>
     {:else}
-      <CommentBody text={comment.bodyMd} class="mt-1" />
+      <CommentHtml html={comment.bodyHtml ?? ""} class="mt-1" />
     {/if}
   </div>
 </div>

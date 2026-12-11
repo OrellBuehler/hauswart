@@ -13,7 +13,12 @@ Fills an empty server with an invented household: two people, the example seed
 (seed/example.<locale>.json), finished tasks, contacts, defects, parts, costs
 and an appointment. The server must have no user yet. Prints (and with --out
 writes) the sign-in and the addresses of a few entries as JSON; the store
-screenshots of the mobile apps are taken from it (mobile/scripts/screenshots).`;
+screenshots of the mobile apps are taken from it (mobile/scripts/screenshots).
+
+Environment:
+  HAUSWART_SETUP_TOKEN    the server's setup token, when it was started with one
+  HAUSWART_DEMO_PASSWORD  the password of both people instead of the published one
+                          (then left out of the output)`;
 
 export const DEMO_USERNAME = "demo";
 export const DEMO_PASSWORD = "demo-household-only";
@@ -152,6 +157,9 @@ if (values.locale !== "de" && values.locale !== "en")
 const baseUrl = values.url.replace(/\/+$/, "");
 const locale: Locale = values.locale;
 const t = TEXTS[locale];
+const setupToken = process.env.HAUSWART_SETUP_TOKEN || undefined;
+const ownPassword = process.env.HAUSWART_DEMO_PASSWORD;
+const password = ownPassword || DEMO_PASSWORD;
 
 let cookie = "";
 const sessionFetch: typeof fetch = async (input, init) => {
@@ -174,15 +182,16 @@ async function run() {
     body: {
       username: DEMO_USERNAME,
       displayName: t.first,
-      password: DEMO_PASSWORD,
+      password,
       locale,
+      setupToken,
     },
   });
   const { user: second } = await session.call(endpoints.usersCreate, {
     body: {
       username: "demo2",
       displayName: t.second,
-      password: DEMO_PASSWORD,
+      password,
       locale,
     },
   });
@@ -390,7 +399,8 @@ async function run() {
     url: baseUrl,
     locale,
     username: DEMO_USERNAME,
-    password: DEMO_PASSWORD,
+    // A password of one's own is never printed.
+    ...(ownPassword ? {} : { password: DEMO_PASSWORD }),
     // Addresses as the web app has them; the mobile apps open the same ones.
     links: {
       home: "/",

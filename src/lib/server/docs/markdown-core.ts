@@ -31,8 +31,19 @@ export const MAX_SYNC_MARKDOWN_BYTES = 2 * 1024;
 /** Deepest blockquote/list nesting that is parsed; deeper segments are shown as plain text. */
 export const MAX_NESTING_DEPTH = 20;
 
+/**
+ * How a text is read: a `page` is a document (headings with ids, `:::` blocks, raw html within the
+ * sanitizer's allow-list); a `comment` is a short note (see `renderMarkdown`).
+ */
+export type MarkdownProfile = "page" | "comment";
+
 export type MarkdownJob =
-  | { op: "render"; segments: string[]; nonce: string }
+  | {
+      op: "render";
+      segments: string[];
+      nonce: string;
+      profile?: MarkdownProfile;
+    }
   | { op: "text"; segments: string[] }
   | { op: "headings"; segments: string[] };
 
@@ -170,13 +181,16 @@ export function decodeEntities(value: string): string {
   );
 }
 
-export function newMarked(headings?: {
-  nonce: string;
-  counter: SlugCounter;
-}): Marked {
+export function newMarked(
+  headings?: {
+    nonce: string;
+    counter: SlugCounter;
+  },
+  profile: MarkdownProfile = "page",
+): Marked {
   const instance = new Marked({
     gfm: true,
-    breaks: false,
+    breaks: profile === "comment",
     extensions: [
       {
         ...wikiLinkExtension,
@@ -187,7 +201,37 @@ export function newMarked(headings?: {
       },
     ],
   });
-  if (headings) {
+  if (profile === "comment") {
+    instance.use({
+      renderer: {
+        // Raw html is text in a comment, not markup: shown as typed (`Filter <G4>`), never passed on.
+        html(tok) {
+          const text = escapeHtml(tok.text);
+          return tok.block
+            ? `<p>${text.trim().replace(/\n/g, "<br>")}</p>\n`
+            : text;
+        },
+        // Reading a comment must not load anything from outside (an assistant can be tricked into
+        // writing an image address that carries data): an image is a link to it.
+        image(tok) {
+          const label =
+            decodeEntities(inlinePlainText(tok.tokens)).trim() || tok.href;
+          return this.link({
+            type: "link",
+            raw: tok.raw,
+            href: tok.href,
+            title: tok.title,
+            text: label,
+            tokens: [{ type: "text", raw: label, text: label }],
+          });
+        },
+        // A comment has no outline of its own: a heading is a bold line, with no level and no id.
+        heading(tok) {
+          return `<p><strong>${this.parser.parseInline(tok.tokens)}</strong></p>\n`;
+        },
+      },
+    });
+  } else if (headings) {
     instance.use({
       renderer: {
         heading(tok) {
@@ -325,8 +369,12 @@ function guarded<T>(
 }
 
 /** Unsanitized html for each markdown segment, heading ids numbered across all segments. */
-export function renderSegments(texts: string[], nonce: string): string[] {
-  const marked = newMarked({ nonce, counter: new SlugCounter() });
+export function renderSegments(
+  texts: string[],
+  nonce: string,
+  profile: MarkdownProfile = "page",
+): string[] {
+  const marked = newMarked({ nonce, counter: new SlugCounter() }, profile);
   return texts.map((text) =>
     guarded(
       text,

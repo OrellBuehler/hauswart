@@ -49,6 +49,7 @@
           ? { id: item.userId, displayName: item.userName ?? "" }
           : null,
         bodyMd: item.bodyMd,
+        bodyHtml: item.bodyHtml,
         createdAt: item.at,
         editedAt: item.editedAt,
         deleted: item.deleted,

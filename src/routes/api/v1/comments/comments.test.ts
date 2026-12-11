@@ -13,6 +13,7 @@ type Comment = {
   entityId: string;
   author: { id: string; displayName: string } | null;
   bodyMd: string;
+  bodyHtml: string;
   createdAt: string;
   editedAt: string | null;
   deleted: boolean;
@@ -90,6 +91,98 @@ describe("comments API", () => {
       canDelete: true,
     });
     expect((r.body as Comment).createdAt).toMatch(/Z$/);
+  });
+
+  describe("rendered body", () => {
+    it("hands out sanitised html next to the markdown, on create, list and edit", async () => {
+      const { callAnna, callBen, task } = await setup();
+      const created = (
+        await post(
+          callAnna,
+          "task",
+          task.id,
+          "**fett**\nzweite Zeile https://example.org/a.\n\n- eins\n- zwei",
+        )
+      ).body as Comment;
+      expect(created.bodyMd).toContain("**fett**");
+      expect(created.bodyHtml).toContain(
+        "<strong>fett</strong><br />zweite Zeile",
+      );
+      expect(created.bodyHtml).toContain(
+        '<a href="https://example.org/a" target="_blank" rel="noopener noreferrer nofollow">https://example.org/a</a>.',
+      );
+      expect(created.bodyHtml).toContain("<li>zwei</li>");
+      expect(
+        (await list(callBen, "task", task.id)).items.map((c) => c.bodyHtml),
+      ).toEqual([created.bodyHtml]);
+      const edited = (
+        await callAnna("PATCH", `/api/v1/comments/${created.id}`, {
+          json: { bodyMd: "*neu*" },
+        })
+      ).body as Comment;
+      expect(edited.bodyHtml).toBe("<p><em>neu</em></p>\n");
+      expect((await list(callBen, "task", task.id)).items[0]!.bodyHtml).toBe(
+        "<p><em>neu</em></p>\n",
+      );
+    });
+
+    it("never carries raw html, a script link or an image from outside", async () => {
+      const { callAnna, task } = await setup();
+      const c = (
+        await post(
+          callAnna,
+          "task",
+          task.id,
+          '<img src=x onerror="alert(1)"><script>alert(1)</script> [a](javascript:alert(1)) ![b](https://example.org/p.png)',
+        )
+      ).body as Comment;
+      expect(c.bodyHtml).not.toMatch(/<(img|script)/);
+      expect(c.bodyHtml).not.toContain("javascript:");
+      expect(c.bodyHtml).toContain('<a href="https://example.org/p.png"');
+    });
+
+    it("is empty for a deleted comment", async () => {
+      const { callAnna, task } = await setup();
+      const c = (await post(callAnna, "task", task.id, "**x**"))
+        .body as Comment;
+      await callAnna("DELETE", `/api/v1/comments/${c.id}`);
+      expect(
+        (await list(callAnna, "task", task.id)).items.map((i) => [
+          i.deleted,
+          i.bodyMd,
+          i.bodyHtml,
+        ]),
+      ).toEqual([[true, "", ""]]);
+    });
+
+    it("renders a comment that was stored without html when it is read, and stores it", async () => {
+      const { anna, callAnna, task } = await setup();
+      const { getDB, comments } = await import("#lib/server/db.ts");
+      const { eq } = await import("drizzle-orm");
+      const old = getDB()
+        .insert(comments)
+        .values({
+          entityType: "task",
+          entityId: task.id,
+          userId: anna.id,
+          bodyMd: "alt **fett**",
+        })
+        .returning({ id: comments.id })
+        .get();
+      expect((await list(callAnna, "task", task.id)).items[0]!.bodyHtml).toBe(
+        "<p>alt <strong>fett</strong></p>\n",
+      );
+      expect(
+        getDB().select().from(comments).where(eq(comments.id, old.id)).get()!
+          .bodyHtml,
+      ).toBe("<p>alt <strong>fett</strong></p>\n");
+    });
+
+    it("answers a text that is too long for a comment with 400, as before", async () => {
+      const { callAnna, task } = await setup();
+      const r = await post(callAnna, "task", task.id, "x".repeat(10_001));
+      expect([r.res.status, errorCode(r)]).toEqual([400, "invalid_request"]);
+    });
   });
 
   it("lists oldest first with cursor pagination", async () => {

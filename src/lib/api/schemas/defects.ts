@@ -217,6 +217,8 @@ const timelineCommentSchema = z.object({
   userName: z.string().nullable(),
   /** Empty for a deleted comment. */
   bodyMd: z.string(),
+  /** `bodyMd` rendered and sanitised, as in `Comment`; empty for a deleted comment. Missing before 0.8.0. */
+  bodyHtml: z.string().optional(),
   editedAt: isoTimestampSchema.nullable(),
   deleted: z.boolean(),
 });

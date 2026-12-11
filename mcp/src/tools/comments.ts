@@ -30,7 +30,7 @@ export const listComments = defineTool({
   name: "list_comments",
   title: "List comments",
   description:
-    "The comment thread of one task, defect, asset, room, part, contact, service log entry, care hint, documentation page, cost entry or insurance policy, oldest first. The `commentCount` on those records tells which have one.",
+    "The comment thread of one task, defect, asset, room, part, contact, service log entry, care hint, documentation page, cost entry or insurance policy, oldest first. `text` is the comment's Markdown source. The `commentCount` on those records tells which have one.",
   mode: "read",
   input: {
     ...target,
@@ -53,7 +53,7 @@ export const addComment = defineTool({
   name: "add_comment",
   title: "Add a comment",
   description:
-    "Writes a comment (markdown, at most 10 000 characters) on a task, defect, asset, room, part, contact, service log entry, care hint, documentation page, cost entry, insurance policy or appointment, as the token's user. The other involved household members get a notification, so comment only when it is worth their attention.",
+    "Writes a comment on a task, defect, asset, room, part, contact, service log entry, care hint, documentation page, cost entry, insurance policy or appointment, as the token's user. `bodyMd` is Markdown (at most 10 000 characters) and the app shows it rendered: **bold**, lists and links work, a single line break stays one, raw HTML is shown as text. The other involved household members get a notification, so comment only when it is worth their attention.",
   mode: "create",
   input: {
     ...target,
