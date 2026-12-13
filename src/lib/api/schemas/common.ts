@@ -1,12 +1,36 @@
 import { z } from "zod";
+import {
+  MAX_DATE,
+  MIN_DATE,
+  isSupportedDate,
+  isSupportedInstant,
+} from "../../dates";
 import { ERROR_CODES } from "../errors";
 import { SCOPES } from "../scopes";
 
 /** Instants on the wire: UTC ISO 8601 with milliseconds (`2026-01-31T09:15:00.000Z`). */
 export const isoTimestampSchema = z.iso.datetime();
 
-/** Calendar dates on the wire: `YYYY-MM-DD` in the household time zone. */
+/** Instants a request may carry: on a supported date (`isSupportedInstant`). */
+export const inputTimestampSchema = isoTimestampSchema.refine(
+  (value) => isSupportedInstant(Date.parse(value)),
+  { error: `Must be between ${MIN_DATE} and ${MAX_DATE}.`, abort: true },
+);
+
+/**
+ * Calendar dates on the wire: `YYYY-MM-DD` in the household time zone. For responses; a request takes
+ * `inputDateSchema`.
+ */
 export const dateSchema = z.iso.date();
+
+/**
+ * Calendar dates a request may carry (bodies and query strings): `YYYY-MM-DD` between `MIN_DATE` and
+ * `MAX_DATE`. A stored date can lie outside, so responses keep `dateSchema`.
+ */
+export const inputDateSchema = z.stringFormat("date", isSupportedDate, {
+  error: `Expected a date (YYYY-MM-DD) between ${MIN_DATE} and ${MAX_DATE}.`,
+  abort: true,
+});
 
 export const idSchema = z.string().min(1).max(64);
 

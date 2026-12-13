@@ -220,7 +220,7 @@ describe("fuel log tools", () => {
     ["too many decimals", { amount: "1.234" }, "Too many decimal places"],
     ["a negative amount", { amount: "-5" }, "body.amountMinor"],
     ["a quantity of 0", { quantity: 0 }, "quantity"],
-    ["a date in the future", { date: "2999-01-01" }, "body.date"],
+    ["a date in the future", { date: "2199-01-01" }, "body.date"],
   ])("refuses %s", async (_name, over, text) => {
     const { call, vehicle } = await connect();
     await vehicle();

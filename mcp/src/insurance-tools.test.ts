@@ -142,6 +142,34 @@ describe("insurance policy tools", () => {
     );
   });
 
+  it("refuses a date outside 1900 to 2200 and saves nothing", async () => {
+    const { call, ok, policy } = await world();
+    const kept = await policy({ title: "Reise" });
+    for (const dates of [
+      { startDate: "0001-01-01", endDate: "0001-01-15" },
+      { startDate: "0000-06-01" },
+      { startDate: "2026-01-01", endDate: "9999-12-31" },
+    ]) {
+      const created = await call("save_insurance_policy", {
+        title: "x",
+        premiumMinor: 1,
+        cancellationNoticeMonths: 1,
+        ...dates,
+      });
+      expect(created.isError, JSON.stringify(dates)).toBe(true);
+      expect(created.text).toContain("1900-01-01 to 2200-12-31");
+      const changed = await call("save_insurance_policy", {
+        policy: kept.id,
+        ...dates,
+      });
+      expect(changed.isError, JSON.stringify(dates)).toBe(true);
+    }
+    const list = await ok("list_insurance_policies");
+    expect(list.policies.map((p: { title: string }) => p.title)).toEqual([
+      "Reise",
+    ]);
+  });
+
   it("refuses a blank policy and says what to give", async () => {
     const { call, policy } = await world();
     await policy({ title: "Hausrat" });

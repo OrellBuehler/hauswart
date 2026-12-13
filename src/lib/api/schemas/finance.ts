@@ -7,6 +7,7 @@ import {
 import {
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   nullableText,
   paginated,
@@ -188,7 +189,7 @@ export const financeMatchesQuerySchema = z.object({
     .int()
     .refine((v) => v !== 0, { error: "The amount must not be zero." }),
   currency: currencySchema.optional(),
-  date: dateSchema,
+  date: inputDateSchema,
 });
 export type FinanceMatchesQuery = z.output<typeof financeMatchesQuerySchema>;
 

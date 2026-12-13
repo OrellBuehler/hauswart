@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { DUE_KINDS, PREPARATION_STATES, TASK_CATEGORIES } from "../enums";
-import { dateSchema, isoTimestampSchema } from "./common";
+import { dateSchema, inputDateSchema, isoTimestampSchema } from "./common";
 import { dashboardBudgetAlertsSchema } from "./cost-budgets";
 import { dashboardBalancesSchema, dashboardCostsSchema } from "./costs";
 import { defectSeveritySchema, defectStatusSchema } from "./defects";
@@ -146,8 +146,8 @@ export const groupStatsSchema = z
   .meta({ id: "GroupStats" });
 
 export const statsQuerySchema = z.object({
-  from: dateSchema.optional(),
-  to: dateSchema.optional(),
+  from: inputDateSchema.optional(),
+  to: inputDateSchema.optional(),
 });
 
 /** `byUser` is keyed by user id (`_unassigned` for completions without one), `byCategory` by task category. */

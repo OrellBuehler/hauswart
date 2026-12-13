@@ -10,7 +10,7 @@ import {
 } from "#lib/server/appointments/appointments.ts";
 import { createAsset } from "#lib/server/assets/assets.ts";
 import { changeStatus, createDefect } from "#lib/server/defects/defects.ts";
-import { assets, taskState, tasks } from "#lib/server/db.ts";
+import { assets, defects, taskState, tasks } from "#lib/server/db.ts";
 import { updateHousehold } from "#lib/server/household/household.ts";
 import { createRoom } from "#lib/server/rooms/rooms.ts";
 import {
@@ -1068,5 +1068,71 @@ describe("calendar feed content", () => {
       const uids = parsed.events.slice(0, 2).map((e) => e.uid);
       expect(uids).toEqual([...uids].sort());
     });
+  });
+
+  it("leaves out what is stored with a date no request can write and keeps the rest", async () => {
+    const user = await createTestUser();
+    await makeTask(ctx(), {
+      title: "Filter",
+      trigger: everyDays(30, "2026-06-20"),
+    });
+    const early = await makeTask(ctx(), {
+      title: "Jahr null",
+      trigger: { v: 1, type: "one_off", date: "2026-06-21" },
+    });
+    await createPreparation(ctx(), early.id, {
+      title: "Bestellen",
+      kind: "generic",
+      leadDays: 3,
+      qty: 1,
+    });
+    test.db
+      .update(taskState)
+      .set({ dueDate: "0000-01-01" })
+      .where(eq(taskState.taskId, early.id))
+      .run();
+    createAppointment(
+      ctx(),
+      { title: "Kaminfeger", allDay: true, startDate: "2026-06-22" },
+      null,
+    );
+    createAppointment(
+      ctx(),
+      { title: "Ganz spät", allDay: true, startDate: "9999-12-31" },
+      null,
+    );
+    createAppointment(
+      ctx(),
+      {
+        title: "Letzte Stunde",
+        startsAt: Date.parse("9999-12-31T23:30:00.000Z"),
+      },
+      null,
+    );
+    const defect = await createDefect(
+      ctx(),
+      createDefectRequestSchema.parse({
+        title: "Riss in der Wand",
+        deadlineDate: "2026-07-01",
+      }),
+      null,
+    );
+    test.db
+      .update(defects)
+      .set({ deadlineDate: "0000-01-01" })
+      .where(eq(defects.id, defect.id))
+      .run();
+    const old = createAsset(
+      ctx(),
+      createAssetRequestSchema.parse({ name: "Altgerät" }),
+    );
+    test.db
+      .update(assets)
+      .set({ warrantyUntil: "0000-06-01" })
+      .where(eq(assets.id, old.id))
+      .run();
+
+    const { parsed } = await feedFor(user.id);
+    expect(titles(parsed.events)).toEqual(["Filter", "Kaminfeger"]);
   });
 });

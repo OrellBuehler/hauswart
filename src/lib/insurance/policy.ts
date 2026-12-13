@@ -2,7 +2,7 @@ import type {
   InsurancePremiumPeriod,
   InsuranceRenewal,
 } from "#lib/api/enums.ts";
-import { addMonths, monthEnd } from "#lib/dates.ts";
+import { addMonths, isSupportedDate, monthEnd } from "#lib/dates.ts";
 
 /** How many premium payments make a year. */
 export const PERIODS_PER_YEAR: Record<InsurancePremiumPeriod, number> = {
@@ -39,12 +39,16 @@ export interface CancellationTerms {
  * and the notice period are known: otherwise there is no deadline (null). It is derived from the
  * stored terms every time, so it cannot disagree with them; after an automatic renewal the end date
  * is moved to the end of the next term and the deadline follows.
+ *
+ * A stored end date outside the dates a request may carry (`isSupportedDate`) has no deadline either:
+ * the months cannot be counted back from every such date.
  */
 export function cancellationDeadline(terms: CancellationTerms): string | null {
   if (
     terms.renewal !== "auto" ||
     terms.endDate === null ||
-    terms.cancellationNoticeMonths === null
+    terms.cancellationNoticeMonths === null ||
+    !isSupportedDate(terms.endDate)
   ) {
     return null;
   }

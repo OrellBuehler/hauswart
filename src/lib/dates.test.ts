@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_DATE,
+  MIN_DATE,
   addDays,
   addMonths,
   addYears,
@@ -13,6 +15,8 @@ import {
   isoWeek,
   isoWeekEnd,
   isoWeekStart,
+  isSupportedDate,
+  isSupportedInstant,
   isValidDate,
   localDateOf,
   localTimeOf,
@@ -66,6 +70,45 @@ describe("isValidDate / parseDate / formatDate", () => {
     expect(() => formatDate(2026, 2, 30)).toThrow(RangeError);
     expect(() => formatDate(10000, 1, 1)).toThrow(RangeError);
     expect(() => daysInMonth(2026, 13)).toThrow(RangeError);
+  });
+});
+
+describe("isSupportedDate / isSupportedInstant", () => {
+  it.each([
+    [MIN_DATE, true],
+    [MAX_DATE, true],
+    ["2026-06-15", true],
+    ["1899-12-31", false],
+    ["2201-01-01", false],
+    ["0000-06-01", false],
+    ["0001-01-01", false],
+    ["9999-12-31", false],
+    ["2026-02-30", false],
+    ["tomorrow", false],
+  ])("isSupportedDate(%s) = %s", (input, expected) => {
+    expect(isSupportedDate(input)).toBe(expected);
+  });
+
+  it.each([
+    ["1900-01-01T00:00:00.000Z", true],
+    ["2200-12-31T23:59:59.999Z", true],
+    ["1899-12-31T23:59:59.999Z", false],
+    ["2201-01-01T00:00:00.000Z", false],
+    ["9999-12-31T23:30:00.000Z", false],
+  ])("isSupportedInstant(%s) = %s", (input, expected) => {
+    expect(isSupportedInstant(utc(input))).toBe(expected);
+  });
+
+  it("leaves room for the date math done on a supported date", () => {
+    for (const date of [MIN_DATE, MAX_DATE]) {
+      for (const sign of [-1, 1]) {
+        expect(isValidDate(addDays(date, sign * 3660))).toBe(true);
+        expect(isValidDate(addMonths(date, sign * 1200))).toBe(true);
+        expect(isValidDate(addYears(date, sign * 100))).toBe(true);
+      }
+      expect(Number.isFinite(zonedTimeToInstant(date, "00:00", ZH))).toBe(true);
+      expect(localDateOf(ZH, zonedTimeToInstant(date, "12:00", ZH))).toBe(date);
+    }
   });
 });
 

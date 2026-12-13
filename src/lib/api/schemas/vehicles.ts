@@ -8,6 +8,7 @@ import {
 import {
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   nullableText,
   paginated,
@@ -105,7 +106,7 @@ export const putVehicleRequestSchema = z.strictObject({
   plate: nullableText(32).optional(),
   vin: nullableText(32).optional(),
   registrationNumber: nullableText(32).optional(),
-  firstRegistration: dateSchema.nullable().optional(),
+  firstRegistration: inputDateSchema.nullable().optional(),
   fuelType: vehicleFuelTypeSchema.nullable().optional(),
   tireSizeSummer: nullableText(64).optional(),
   tireSizeWinter: nullableText(64).optional(),
@@ -143,7 +144,7 @@ export const listOdometerResponseSchema = paginated(odometerReadingSchema);
  */
 export const recordOdometerRequestSchema = z.strictObject({
   /** Defaults to today; never in the future. */
-  date: dateSchema.optional(),
+  date: inputDateSchema.optional(),
   value: odometerValueSchema,
   note: nullableText(500).optional(),
   force: z.boolean().optional(),

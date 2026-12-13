@@ -31,6 +31,25 @@ export function isValidDate(value: string): boolean {
   );
 }
 
+/**
+ * The dates a request may carry. Date math on them (a day, some months or years more or less) stays
+ * far from the years 1 and 9999, where `formatDate` stops.
+ */
+export const MIN_DATE = "1900-01-01";
+export const MAX_DATE = "2200-12-31";
+
+export function isSupportedDate(value: string): boolean {
+  return isValidDate(value) && value >= MIN_DATE && value <= MAX_DATE;
+}
+
+/** Whether an instant (ms since epoch) falls on a supported date in UTC. */
+export function isSupportedInstant(instantMs: number): boolean {
+  return (
+    instantMs >= dayNumber(MIN_DATE) * DAY_MS &&
+    instantMs < (dayNumber(MAX_DATE) + 1) * DAY_MS
+  );
+}
+
 export function parseDate(value: string): ParsedDate {
   if (!isValidDate(value)) {
     throw new RangeError(`Not a valid YYYY-MM-DD date: "${value}"`);

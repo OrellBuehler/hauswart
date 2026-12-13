@@ -1,5 +1,7 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { cancellationDeadline } from "#lib/insurance/policy.ts";
+import { insurancePolicies } from "#lib/server/db.ts";
 import { createCaller, errorCode } from "#lib/testing/api.ts";
 import {
   createTestToken,
@@ -33,7 +35,7 @@ type Policy = {
 type List = { items: Policy[]; nextCursor: string | null };
 
 describe("insurance policies API", () => {
-  useTestDB();
+  const test = useTestDB();
   useTestFilesDir();
 
   async function setup() {
@@ -221,6 +223,126 @@ describe("insurance policies API", () => {
     expect(
       errorCode(await call("GET", "/api/v1/insurance-policies?type=pet")),
     ).toBe("invalid_request");
+  });
+
+  it("refuses dates outside 1900 to 2200 and stores nothing", async () => {
+    const { call, policy } = await setup();
+    const p = await policy();
+    for (const dates of [
+      { startDate: "0001-01-01", endDate: "0001-01-15" },
+      { startDate: "0000-06-01" },
+      { startDate: "1899-12-31" },
+      { startDate: "2026-01-01", endDate: "2201-01-01" },
+      { startDate: "2026-01-01", endDate: "9999-12-31" },
+    ]) {
+      const created = await call("POST", "/api/v1/insurance-policies", {
+        json: {
+          title: "x",
+          premiumMinor: 1,
+          cancellationNoticeMonths: 1,
+          ...dates,
+        },
+      });
+      expect(
+        [created.res.status, errorCode(created)],
+        JSON.stringify(dates),
+      ).toEqual([400, "invalid_request"]);
+      const patched = await call(
+        "PATCH",
+        `/api/v1/insurance-policies/${p.id}`,
+        { json: dates },
+      );
+      expect(
+        [patched.res.status, errorCode(patched)],
+        JSON.stringify(dates),
+      ).toEqual([400, "invalid_request"]);
+    }
+    const list = (await call("GET", "/api/v1/insurance-policies")).body as List;
+    expect(list.items).toEqual([p]);
+  });
+
+  it("takes the first and the last supported date and lists them", async () => {
+    const { call, policy } = await setup();
+    const first = await policy({
+      title: "Erste",
+      startDate: "1900-01-01",
+      endDate: "1900-01-01",
+      cancellationNoticeMonths: 120,
+    });
+    const last = await policy({
+      title: "Letzte",
+      startDate: "2200-12-31",
+      endDate: "2200-12-31",
+      cancellationNoticeMonths: 0,
+    });
+    expect(first.cancellationDeadline).toBe("1890-01-01");
+    expect(last.cancellationDeadline).toBe("2200-12-31");
+    const list = await call("GET", "/api/v1/insurance-policies");
+    expect(list.res.status).toBe(200);
+    expect((list.body as List).items.map((p) => p.title)).toEqual([
+      "Erste",
+      "Letzte",
+    ]);
+  });
+
+  it("still lists, reads, changes and deletes a policy stored with a date no request can write", async () => {
+    const { call, policy } = await setup();
+    const fine = await policy({
+      title: "Hausrat",
+      endDate: "2026-12-31",
+      cancellationNoticeMonths: 3,
+    });
+    for (const [title, endDate] of [
+      ["Jahr eins", "0001-01-15"],
+      ["Jahr null", "0000-06-30"],
+      ["Ganz spät", "9999-12-31"],
+    ]) {
+      const stored = await policy({
+        title,
+        endDate: "2026-12-31",
+        cancellationNoticeMonths: 1,
+      });
+      test.db
+        .update(insurancePolicies)
+        .set({ startDate: "0001-01-01", endDate })
+        .where(eq(insurancePolicies.id, stored.id))
+        .run();
+    }
+
+    const list = await call("GET", "/api/v1/insurance-policies");
+    expect(list.res.status).toBe(200);
+    const items = (list.body as List).items;
+    expect(items.map((p) => [p.title, p.cancellationDeadline])).toEqual([
+      ["Hausrat", fine.cancellationDeadline],
+      ["Ganz spät", null],
+      ["Jahr eins", null],
+      ["Jahr null", null],
+    ]);
+
+    const old = items[2];
+    const read = await call("GET", `/api/v1/insurance-policies/${old.id}`);
+    expect(read.res.status).toBe(200);
+    expect(read.body).toMatchObject({ endDate: "0001-01-15" });
+    const renamed = await call(
+      "PATCH",
+      `/api/v1/insurance-policies/${old.id}`,
+      {
+        json: { notes: "Datum prüfen" },
+      },
+    );
+    expect(renamed.res.status).toBe(200);
+    const fixed = await call("PATCH", `/api/v1/insurance-policies/${old.id}`, {
+      json: { startDate: "2026-01-01", endDate: "2026-12-31" },
+    });
+    expect(fixed.body).toMatchObject({ cancellationDeadline: "2026-11-30" });
+    for (const p of [items[1], items[3]]) {
+      expect(
+        (await call("DELETE", `/api/v1/insurance-policies/${p.id}`)).res.status,
+      ).toBe(204);
+    }
+    expect(
+      ((await call("GET", "/api/v1/insurance-policies")).body as List).items,
+    ).toHaveLength(2);
   });
 
   it("lists with filters for the covered asset, the type and archived", async () => {

@@ -118,4 +118,26 @@ describe("cancellationDeadline", () => {
   ])("is null for %s", (_name, over) => {
     expect(cancellationDeadline(terms(over))).toBeNull();
   });
+
+  it.each([
+    "0000-06-30",
+    "0001-01-15",
+    "1899-12-31",
+    "2201-01-01",
+    "9999-12-31",
+  ])(
+    "is null for a stored end date of %s, which no request can write",
+    (endDate) => {
+      expect(cancellationDeadline(terms({ endDate }))).toBeNull();
+    },
+  );
+
+  it.each([
+    ["1900-01-01", "1890-01-01"],
+    ["2200-12-31", "2190-12-31"],
+  ])("counts 120 months back from %s", (endDate, expected) => {
+    expect(
+      cancellationDeadline(terms({ endDate, cancellationNoticeMonths: 120 })),
+    ).toBe(expected);
+  });
 });

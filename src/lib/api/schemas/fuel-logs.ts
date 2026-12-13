@@ -4,6 +4,7 @@ import {
   atLeastOne,
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   nullableText,
   paginated,
@@ -78,7 +79,7 @@ export const listFuelLogsResponseSchema = paginated(fuelLogSchema);
  * `paidByUserId`, `splitMode`, `shares` and `bookId` mean nothing for it (a bad `bookId` is still refused).
  */
 export const createFuelLogRequestSchema = z.strictObject({
-  date: dateSchema.optional(),
+  date: inputDateSchema.optional(),
   odometer: odometerValueSchema,
   quantity: quantitySchema,
   unit: fuelUnitSchema.optional(),
@@ -107,7 +108,7 @@ export type CreateFuelLogRequest = z.output<typeof createFuelLogRequestSchema>;
  */
 export const updateFuelLogRequestSchema = atLeastOne(
   z.strictObject({
-    date: dateSchema.optional(),
+    date: inputDateSchema.optional(),
     odometer: odometerValueSchema.optional(),
     quantity: quantitySchema.optional(),
     unit: fuelUnitSchema.optional(),

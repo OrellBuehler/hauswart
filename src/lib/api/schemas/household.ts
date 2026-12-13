@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { normalizeHostEntry } from "#lib/hosts.ts";
-import { atLeastOne, dateSchema, isoTimestampSchema } from "./common";
+import {
+  atLeastOne,
+  dateSchema,
+  inputDateSchema,
+  isoTimestampSchema,
+} from "./common";
 
 export const DEFAULT_DUE_SOON_DAYS = 7;
 export const DEFAULT_DIGEST_TIME = "08:00";
@@ -77,7 +82,7 @@ export const updateHouseholdRequestSchema = atLeastOne(
   z.strictObject({
     name: z.string().trim().min(1).max(100).optional(),
     currency: currencySchema.optional(),
-    handoverDate: dateSchema.nullable().optional(),
+    handoverDate: inputDateSchema.nullable().optional(),
     settings: z
       .strictObject({
         dueSoonDays: z.number().int().min(0).max(60).optional(),

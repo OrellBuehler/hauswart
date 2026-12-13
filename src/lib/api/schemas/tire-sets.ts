@@ -5,6 +5,7 @@ import {
   atLeastOne,
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   nullableText,
   paginated,
@@ -102,7 +103,7 @@ const setFields = {
   dot: dotSchema,
   storageLocation: nullableText(200),
   storageContactId: idSchema.nullable(),
-  purchasedOn: dateSchema.nullable(),
+  purchasedOn: inputDateSchema.nullable(),
   notes: nullableText(5000),
 };
 
@@ -117,7 +118,7 @@ export const createTireSetRequestSchema = z.strictObject({
   size: setFields.size.optional(),
   dot: setFields.dot.optional(),
   treadDepthMm: treadDepthSchema.optional(),
-  treadMeasuredOn: dateSchema.optional(),
+  treadMeasuredOn: inputDateSchema.optional(),
   storageLocation: setFields.storageLocation.optional(),
   storageContactId: setFields.storageContactId.optional(),
   purchasedOn: setFields.purchasedOn.optional(),
@@ -147,13 +148,13 @@ export type UpdateTireSetRequest = z.output<typeof updateTireSetRequestSchema>;
 
 /** `date` defaults to today and is never in the future. With an `odometer` the vehicle gets that reading (source `tire_change`). */
 export const mountTireSetRequestSchema = z.strictObject({
-  date: dateSchema.optional(),
+  date: inputDateSchema.optional(),
   odometer: odometerValueSchema.optional(),
 });
 export type MountTireSetRequest = z.output<typeof mountTireSetRequestSchema>;
 
 export const measureTreadRequestSchema = z.strictObject({
-  date: dateSchema.optional(),
+  date: inputDateSchema.optional(),
   treadDepthMm: treadDepthSchema,
   odometer: odometerValueSchema.optional(),
 });

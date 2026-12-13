@@ -1,15 +1,14 @@
 import { z } from "zod";
-
-const isoDate = z.iso.date();
+import { MAX_DATE, MIN_DATE, isSupportedDate } from "../../src/lib/dates";
 
 /**
- * A calendar date. Checked like `z.iso.date()`, but written into the tool's schema as a plain
- * string with `format: date`: the pattern zod writes for a date is 290 characters, in every tool
+ * A calendar date. Checked like the API's `inputDateSchema`, but written into the tool's schema as a
+ * plain string with `format: date`: the pattern zod writes for a date is 290 characters, in every tool
  * for every date field, and a client hands all of it to the model.
  */
 export const date = z
   .string()
-  .refine((value) => isoDate.safeParse(value).success, "Use YYYY-MM-DD")
+  .refine(isSupportedDate, `Use YYYY-MM-DD, ${MIN_DATE} to ${MAX_DATE}`)
   .meta({ format: "date" });
 
 /**

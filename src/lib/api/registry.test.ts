@@ -7,7 +7,7 @@ import {
   endpoints,
   pathParamNames,
 } from "./registry";
-import { emptySchema, idParamsSchema } from "./schemas/common";
+import { emptySchema, idParamsSchema, inputDateSchema } from "./schemas/common";
 import type { CallInput } from "./client";
 
 describe("registry", () => {
@@ -329,6 +329,54 @@ describe("registry", () => {
         "POST /api/v1/ai-tasks/{id}/dismiss both",
       ].sort(),
     );
+  });
+});
+
+describe("calendar dates in requests", () => {
+  /** Every calendar date field of a request schema that takes `value`, by its path in the schema. */
+  function datesAccepting(schema: z.ZodType, value: string): string[] {
+    const found: string[] = [];
+    z.toJSONSchema(schema, {
+      io: "input",
+      override: ({ zodSchema, jsonSchema, path }) => {
+        if (
+          jsonSchema.format === "date" &&
+          z.safeParse(zodSchema, value).success
+        ) {
+          found.push(path.join("."));
+        }
+      },
+    });
+    return found;
+  }
+
+  it.each([
+    "0000-06-01",
+    "0001-01-01",
+    "1899-12-31",
+    "2201-01-01",
+    "9999-12-31",
+  ])("no endpoint takes %s in a body or a query string", (value) => {
+    const open = endpointList.flatMap((e) =>
+      [e.query, e.body].flatMap((schema) =>
+        schema
+          ? datesAccepting(schema, value).map((path) => `${e.id} ${path}`)
+          : [],
+      ),
+    );
+    expect(open).toEqual([]);
+  });
+
+  it("finds the calendar dates of a schema", () => {
+    const schema = z.object({
+      day: z.iso.date().optional(),
+      days: z.array(z.object({ day: z.iso.date().nullable() })),
+    });
+    expect(datesAccepting(schema, "9999-12-31")).not.toEqual([]);
+    expect(datesAccepting(schema, "not a date")).toEqual([]);
+    const bounded = z.object({ day: inputDateSchema.optional() });
+    expect(datesAccepting(bounded, "2026-06-15")).not.toEqual([]);
+    expect(datesAccepting(bounded, "9999-12-31")).toEqual([]);
   });
 });
 

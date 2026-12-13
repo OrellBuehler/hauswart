@@ -36,6 +36,10 @@ export function warrantyStatus(
   return { status: "valid", daysLeft };
 }
 
+/**
+ * Every active asset with a warranty, the one that ends first on top. An asset whose stored date is
+ * not a calendar date is left out and logged (requests can no longer write one).
+ */
 export function allWarranties(
   ctx: Pick<ServiceContext, "db" | "now">,
 ): WarrantyRecord[] {
@@ -53,24 +57,38 @@ export function allWarranties(
     .leftJoin(rooms, eq(rooms.id, assets.roomId))
     .where(and(...where))
     .all()
-    .map(({ asset, roomName }): WarrantyRecord => {
+    .flatMap(({ asset, roomName }): WarrantyRecord[] => {
       const effectiveUntil = (
         asset.warrantyUntil && asset.warrantyExtendedUntil
           ? maxDate(asset.warrantyUntil, asset.warrantyExtendedUntil)
           : (asset.warrantyUntil ?? asset.warrantyExtendedUntil)
       ) as string;
-      return {
-        assetId: asset.id,
-        assetName: asset.name,
-        roomName,
-        manufacturer: asset.manufacturer,
-        model: asset.model,
-        purchaseDate: asset.purchaseDate,
-        warrantyUntil: asset.warrantyUntil,
-        warrantyExtendedUntil: asset.warrantyExtendedUntil,
-        effectiveUntil,
-        ...warrantyStatus(effectiveUntil, today),
-      };
+      try {
+        return [
+          {
+            assetId: asset.id,
+            assetName: asset.name,
+            roomName,
+            manufacturer: asset.manufacturer,
+            model: asset.model,
+            purchaseDate: asset.purchaseDate,
+            warrantyUntil: asset.warrantyUntil,
+            warrantyExtendedUntil: asset.warrantyExtendedUntil,
+            effectiveUntil,
+            ...warrantyStatus(effectiveUntil, today),
+          },
+        ];
+      } catch (err) {
+        if (!(err instanceof RangeError)) throw err;
+        console.error(
+          JSON.stringify({
+            event: "warranties.list_skipped",
+            assetId: asset.id,
+            name: err.name,
+          }),
+        );
+        return [];
+      }
     })
     .sort(
       (a, b) =>

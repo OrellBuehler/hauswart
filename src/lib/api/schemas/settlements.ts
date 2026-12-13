@@ -4,6 +4,7 @@ import {
   queryBooleanSchema,
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   nullableText,
   paginated,
@@ -71,8 +72,8 @@ export const listSettlementsQuerySchema = paginationQuerySchema.extend({
   /** Only the payments of this book (payments across all books are not listed then). */
   bookId: idSchema.optional(),
   year: year.optional(),
-  from: dateSchema.optional(),
-  to: dateSchema.optional(),
+  from: inputDateSchema.optional(),
+  to: inputDateSchema.optional(),
   /** Payments this person made or received: a user id, `me`, or the id of a person outside the household (which asks for the payments with outside people, see `includeOutside`). */
   userId: idSchema.optional(),
   /**
@@ -95,7 +96,7 @@ const fields = {
   toParticipantId: idSchema,
   amountMinor: settlementAmountSchema,
   currency: currencySchema,
-  date: dateSchema,
+  date: inputDateSchema,
   note: nullableText(SETTLEMENT_NOTE_MAX),
 };
 

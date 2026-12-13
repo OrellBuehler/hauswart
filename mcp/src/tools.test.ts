@@ -386,6 +386,30 @@ describe("trigger validation", () => {
     expect(r.text).toContain('Example: {"type":"interval"');
   });
 
+  it("refuses a trigger date outside 1900 to 2200 and creates nothing", async () => {
+    const { call, ok } = await mcp.connect();
+    for (const trigger of [
+      { type: "one_off", date: "0001-01-05" },
+      { type: "one_off", date: "9999-12-31" },
+      {
+        type: "interval",
+        every: 3,
+        unit: "month",
+        anchor: "completion",
+        startDate: "0001-01-01",
+      },
+    ]) {
+      for (const r of [
+        await call("create_task", { title: "x", trigger }),
+        await call("preview_trigger", { trigger }),
+      ]) {
+        expect(r.isError, JSON.stringify(trigger)).toBe(true);
+        expect(r.text).toContain("between 1900-01-01 and 2200-12-31");
+      }
+    }
+    expect((await ok("list_tasks")).tasks).toEqual([]);
+  });
+
   it("reports cross-field rules of the engine", async () => {
     const { call, day } = await mcp.connect();
     const r = await call("preview_trigger", {
