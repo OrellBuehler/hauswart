@@ -406,7 +406,7 @@ describe("Markdown notes and descriptions", () => {
     const { call } = await setup();
     const room = (
       await call("POST", "/api/v1/rooms", {
-        json: { name: "Keller", notes: "<b>laut</b>\nzweite Zeile" },
+        json: { name: "Keller", notes: "**laut** <b>x</b>\nzweite Zeile" },
       })
     ).body as Json;
     clearNoteCache();
@@ -417,15 +417,59 @@ describe("Markdown notes and descriptions", () => {
     const res = await call("GET", `/api/v1/rooms/${room.id}`);
     expect(res.res.status).toBe(200);
     expect((res.body as Json).notesHtml).toBe(
-      "<p>&lt;b&gt;laut&lt;/b&gt;<br />zweite Zeile</p>\n",
+      "<p>**laut** &lt;b&gt;x&lt;/b&gt;<br />zweite Zeile</p>\n",
     );
-    expect((res.body as Json).notes).toBe("<b>laut</b>\nzweite Zeile");
+    expect((res.body as Json).notes).toBe("**laut** <b>x</b>\nzweite Zeile");
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
     const again = (await call("GET", `/api/v1/rooms/${room.id}`)).body as Json;
     expect(again.notesHtml).toBe(
-      "<p>&lt;b&gt;laut&lt;/b&gt;<br />zweite Zeile</p>\n",
+      "<p><strong>laut</strong> &lt;b&gt;x&lt;/b&gt;<br />zweite Zeile</p>\n",
     );
+    expect(again.notesHtml).toContain("<strong>");
+  });
+
+  it("answers a list with plain text for the notes after one that is too complex, and renders them in the next request", async () => {
+    const { call } = await setup();
+    const assetId = (
+      await call("POST", "/api/v1/assets", {
+        json: { name: "Notizen-Gerät", kind: "device" },
+      })
+    ).body as Json;
+    for (const body of ["**erste**", "langsam", "**dritte**"]) {
+      await call("POST", `/api/v1/assets/${assetId.id}/notes`, {
+        json: { body },
+      });
+    }
+    clearNoteCache();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const spy = vi
+      .spyOn(markdown, "renderMarkdownAsync")
+      .mockImplementation(async (md) => {
+        if (md === "langsam") throw new markdown.MarkdownError("too_complex");
+        return `<p>gerendert ${md}</p>\n`;
+      });
+    const listed = (
+      await call("GET", `/api/v1/assets/${assetId.id}/notes?status=all`)
+    ).body as { items: Json[] };
+    const byBody = Object.fromEntries(
+      listed.items.map((note) => [note.body, note.bodyHtml]),
+    );
+    expect(byBody).toEqual({
+      "**dritte**": "<p>gerendert **dritte**</p>\n",
+      langsam: "<p>langsam</p>\n",
+      "**erste**": "<p>**erste**</p>\n",
+    });
+    expect(spy).toHaveBeenCalledTimes(2);
+    spy.mockRestore();
+    const again = (
+      await call("GET", `/api/v1/assets/${assetId.id}/notes?status=all`)
+    ).body as { items: Json[] };
+    expect(again.items.map((note) => note.bodyHtml)).toEqual([
+      "<p>gerendert **dritte**</p>\n",
+      "<p>langsam</p>\n",
+      "<p><strong>erste</strong></p>\n",
+    ]);
   });
 
   it("renders a text once for repeated reads", async () => {

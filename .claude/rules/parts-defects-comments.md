@@ -69,10 +69,16 @@ paths:
   **Cache**: `noteHtml(md)` keeps a rendering in a bounded in-process LRU (`NOTE_CACHE_MAX_ENTRIES` 2000, `NOTE_CACHE_MAX_BYTES` 8 MiB)
   keyed by the sha256 of the source text. A rendering is a function of the text alone, so an edited text has a new key and nothing
   can be stale; a change to the profile or sanitiser needs no migration (a restart empties the cache); only a final rendering is kept
-  (a success or `too_complex` / `too_large`, never the stand-in of an unavailable renderer). A cold note costs one worker job.
+  (a success, `too_complex`, `too_large` or too long, never the stand-in of an unavailable renderer). A cold note costs one worker job.
+  **Limits that protect the worker**: a text over `NOTE_RENDER_MAX_CHARS` (20,000 characters; the fields allow up to 50,000) is not
+  given to the renderer, it is answered as `plainNoteHtml` (logged once as `markdown.render_fallback` `too_long`, kept like any final
+  answer). The notes of one request share a verdict (`AsyncLocalStorage`, opened by `inTurn` and by `withNoteHtml`): once one ends
+  `too_complex` (the 2 s limit), every text of that request that is not in the cache yet is answered as the stand-in without a worker
+  job and is not kept, so a pathological note costs one slot and the next request tries the others again; a cached text is still
+  answered with its rendering. `unavailable` does not stop a request.
   Rendering never fails a request: any failure answers `plainNoteHtml` (logged by code as `markdown.render_fallback`). The web
   falls back to the plain text (`whitespace-pre-line`) when a server sent no HTML. **Left plain on purpose**: hint bodies (guests see
-  them, other renderers), the emergency page, PDFs and guest pages, completion, odometer, stock and settlement notes, receipt queue
+  them, other renderers), the emergency PDF and the guest pages (the member emergency page shows the contacts' `notesHtml`), completion, odometer, stock and settlement notes, receipt queue
   notes, an asset's `waterNotes`, `light` and `species`, task step `body` (`task-steps.md`), the global `GET /service-log`, and the
   `events` of `GET /defects/{id}` (the timeline has the HTML). Notes never reach the iCal feed or a synced calendar. **Forms**: every
   textarea of these fields says `common_markdown_hint` under it (no preview); `appointment_notes_hint` stays for the mobile apps.

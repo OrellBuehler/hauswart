@@ -42,6 +42,6 @@ paths:
   item no longer selects, the menu does not close and the page stays locked. Items that use `onSelect` are fine (the
   check comes before it runs).
 - **Notes and descriptions** show through `NoteText` (`components/markdown/note-text.svelte`: `html`, `text` as the fallback, `muted`; a
-  `prose-hw prose-hw-compact` block, so a Tailwind text colour or size on it loses: use `muted` or the `!` modifier, and never put
+  `prose-hw prose-hw-compact` block (no margin above its first or below its last child, so it sits flush in a dense row), so a Tailwind text colour or size on it loses: use `muted` or the `!` modifier, and never put
   `whitespace-pre-line` on a wrapper). Their textareas carry the shared hint `common_markdown_hint` (a `Field` `hint`, or a
   `text-muted-foreground text-xs` paragraph with `aria-describedby`), without a live preview.

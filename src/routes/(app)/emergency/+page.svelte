@@ -16,6 +16,7 @@
   import PageHeader from "#lib/components/app/page-header.svelte";
   import DocProse from "#lib/components/docs/doc-prose.svelte";
   import HintCallout from "#lib/components/hints/hint-callout.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
@@ -109,11 +110,12 @@
                 </p>
               {/if}
               {#if contact.notes}
-                <p
-                  class="text-muted-foreground mt-1 text-sm wrap-anywhere whitespace-pre-line"
-                >
-                  {contact.notes}
-                </p>
+                <NoteText
+                  muted
+                  class="mt-1"
+                  html={contact.notesHtml}
+                  text={contact.notes}
+                />
               {/if}
             </div>
             {#if contact.phone}

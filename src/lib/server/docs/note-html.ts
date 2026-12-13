@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import {
   escapeHtml,
@@ -7,6 +8,9 @@ import {
 import { memberPageUrl } from "#lib/server/docs/render.ts";
 import { slugify } from "#lib/server/slug.ts";
 
+/** Longer texts are shown as plain paragraphs without asking the renderer. */
+export const NOTE_RENDER_MAX_CHARS = 20_000;
+
 export interface RenderedNote {
   html: string;
   /**
@@ -15,6 +19,8 @@ export interface RenderedNote {
    * is final, otherwise every read would spend the worker's time limit on it again.
    */
   final: boolean;
+  /** The reason a stand-in was answered, left out for a real rendering. */
+  code?: string;
 }
 
 /**
@@ -39,9 +45,15 @@ export function plainNoteHtml(md: string): string {
  * Sanitised HTML of a short Markdown text (the `comment` profile of the markdown renderer, member
  * audience: comments and notes are never shown to guests), through the worker like pages. A text
  * that cannot be rendered stays readable: any failure answers with `plainNoteHtml`, logged by its
- * code only.
+ * code only. A text over `NOTE_RENDER_MAX_CHARS` is not even tried.
  */
 export async function renderNote(md: string): Promise<RenderedNote> {
+  if (md.length > NOTE_RENDER_MAX_CHARS) {
+    console.warn(
+      JSON.stringify({ event: "markdown.render_fallback", code: "too_long" }),
+    );
+    return { html: plainNoteHtml(md), final: true, code: "too_long" };
+  }
   try {
     const html = await renderMarkdownAsync(md, {
       audience: "member",
@@ -60,6 +72,7 @@ export async function renderNote(md: string): Promise<RenderedNote> {
     return {
       html: plainNoteHtml(md),
       final: code === "too_complex" || code === "too_large",
+      code,
     };
   }
 }
@@ -68,6 +81,9 @@ export const NOTE_CACHE_MAX_ENTRIES = 2000;
 export const NOTE_CACHE_MAX_BYTES = 8 * 1024 * 1024;
 
 const cache = new Map<string, string>();
+const requests = new AsyncLocalStorage<{ gaveUp: boolean }>();
+const inRequest = <R>(fn: () => Promise<R>): Promise<R> =>
+  requests.getStore() ? fn() : requests.run({ gaveUp: false }, fn);
 let cachedBytes = 0;
 
 const keyOf = (md: string) => createHash("sha256").update(md).digest("base64");
@@ -115,6 +131,11 @@ export function clearNoteCache(): void {
  * the same note is rendered once per process and an edited text simply has a new key. Only a
  * final rendering is kept (never the stand-in of a renderer that was unavailable). Nothing is
  * stored in the database, so a change to the renderer or its sanitiser needs no migration.
+ *
+ * Inside `inTurn` and `withNoteHtml` the notes of one request share a verdict: once one ends
+ * `too_complex` (the worker's time limit), a text that is not in the cache yet is answered as the
+ * stand-in without a worker job and is not kept, so a pathological note costs one slot, not one
+ * per note of the list. The next request tries again.
  */
 export async function noteHtml(
   md: string | null | undefined,
@@ -127,7 +148,10 @@ export async function noteHtml(
     cache.set(key, hit);
     return hit;
   }
+  const request = requests.getStore();
+  if (request?.gaveUp) return plainNoteHtml(md);
   const rendered = await renderNote(md);
+  if (rendered.code === "too_complex" && request) request.gaveUp = true;
   if (rendered.final) remember(key, rendered.html);
   return rendered.html;
 }
@@ -142,22 +166,27 @@ export async function withNoteHtml<
   F extends Record<string, string | null | undefined>,
 >(record: T, texts: F): Promise<T & { [K in keyof F]?: string }> {
   const out = { ...record } as Record<string, unknown>;
-  for (const [key, text] of Object.entries(texts)) {
-    const html = await noteHtml(text);
-    if (html !== undefined) out[key] = html;
-  }
+  await inRequest(async () => {
+    for (const [key, text] of Object.entries(texts)) {
+      const html = await noteHtml(text);
+      if (html !== undefined) out[key] = html;
+    }
+  });
   return out as T & { [K in keyof F]?: string };
 }
 
 /**
  * Runs `fn` for the items one after the other: a note needs a worker job on a cold cache, and a
- * long list started all at once would fill the markdown queue.
+ * long list started all at once would fill the markdown queue. The items share the verdict of
+ * `noteHtml`.
  */
-export async function inTurn<T, R>(
+export function inTurn<T, R>(
   items: readonly T[],
   fn: (item: T) => Promise<R>,
 ): Promise<R[]> {
-  const results: R[] = [];
-  for (const item of items) results.push(await fn(item));
-  return results;
+  return inRequest(async () => {
+    const results: R[] = [];
+    for (const item of items) results.push(await fn(item));
+    return results;
+  });
 }

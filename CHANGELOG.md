@@ -5,8 +5,8 @@
 ### Added
 
 - **Notes and descriptions in Markdown.** The free texts of insurance policies, cost entries and
-  recurring costs, devices, plants and vehicles, vehicle details, tire sets, fuel logs, contacts, rooms,
-  spare parts, appointments, tasks, defects (description, resolution and the notes of their timeline),
+  recurring costs, devices, plants and vehicles, vehicle details, tire sets, fuel logs, contacts (also on
+  the emergency page), rooms, spare parts, appointments, tasks, defects (description, resolution and the notes of their timeline),
   service log entries and device notes show bold, lists, links, code and quotes like comments do, on the
   detail pages and in the lists that show the text. The server renders and sanitises them (raw HTML is
   shown as text) and the API returns the result next to the source as `notesHtml`, `descriptionHtml`,

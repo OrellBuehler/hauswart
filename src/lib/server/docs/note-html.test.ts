@@ -11,12 +11,14 @@ import * as markdown from "#lib/server/docs/markdown.ts";
 import { shutdownMarkdownWorkers } from "#lib/server/docs/markdown-runner.ts";
 import {
   NOTE_CACHE_MAX_ENTRIES,
+  NOTE_RENDER_MAX_CHARS,
   clearNoteCache,
   inTurn,
   noteCacheSize,
   noteHtml,
   plainNoteHtml,
   renderNote,
+  withNoteHtml,
 } from "./note-html";
 
 afterEach(() => vi.restoreAllMocks());
@@ -88,6 +90,7 @@ describe("renderNote", () => {
       expect(await renderNote("a <b>\nc")).toEqual({
         html: "<p>a &lt;b&gt;<br />c</p>\n",
         final,
+        code,
       });
     },
   );
@@ -100,10 +103,51 @@ describe("renderNote", () => {
     expect(await renderNote("geheim")).toEqual({
       html: "<p>geheim</p>\n",
       final: false,
+      code: "RangeError",
     });
     expect(warn).toHaveBeenCalledWith(
       JSON.stringify({ event: "markdown.render_fallback", code: "RangeError" }),
     );
+  });
+});
+
+describe("a text over the length limit", () => {
+  it("is not given to the renderer at all", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const spy = vi.spyOn(markdown, "renderMarkdownAsync");
+    const md = `**a**\n${"_a".repeat(NOTE_RENDER_MAX_CHARS / 2)}`;
+    expect(md.length).toBeGreaterThan(NOTE_RENDER_MAX_CHARS);
+    const rendered = await renderNote(md);
+    expect(spy).not.toHaveBeenCalled();
+    expect(rendered).toEqual({
+      html: plainNoteHtml(md),
+      final: true,
+      code: "too_long",
+    });
+    expect(rendered.html).toContain("**a**<br />");
+    expect(warn).toHaveBeenCalledWith(
+      JSON.stringify({ event: "markdown.render_fallback", code: "too_long" }),
+    );
+  });
+
+  it("is rendered up to the limit", async () => {
+    const spy = vi.spyOn(markdown, "renderMarkdownAsync");
+    const md = `**a** ${"b".repeat(NOTE_RENDER_MAX_CHARS - 6)}`;
+    expect(md.length).toBe(NOTE_RENDER_MAX_CHARS);
+    expect((await renderNote(md)).html).toContain("<strong>a</strong>");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("is kept like any final answer, so the log line and the work are not repeated", async () => {
+    clearNoteCache();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const md = "x".repeat(NOTE_RENDER_MAX_CHARS + 1);
+    const first = await noteHtml(md);
+    expect(first).toBe(plainNoteHtml(md));
+    expect(noteCacheSize()).toBe(1);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(await noteHtml(md)).toBe(first);
+    expect(console.warn).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -175,6 +219,93 @@ describe("noteHtml", () => {
     expect(await noteHtml("text")).toBe("<p>text</p>\n");
   });
 
+  describe("when one note of a request is too complex", () => {
+    const complexFirst = () =>
+      vi
+        .spyOn(markdown, "renderMarkdownAsync")
+        .mockImplementation(async (md) => {
+          if (md === "slow") throw new markdown.MarkdownError("too_complex");
+          return `<p>${md}</p>`;
+        });
+
+    it("answers the rest of a list as plain text without asking the renderer and without keeping it", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const spy = complexFirst();
+      const out = await inTurn(["a", "slow", "**b**", "c <i>"], (md) =>
+        noteHtml(md),
+      );
+      expect(out).toEqual([
+        "<p>a</p>",
+        "<p>slow</p>\n",
+        "<p>**b**</p>\n",
+        "<p>c &lt;i&gt;</p>\n",
+      ]);
+      expect(spy.mock.calls.map((call) => call[0])).toEqual(["a", "slow"]);
+      expect(noteCacheSize()).toBe(2);
+    });
+
+    it("still answers a text that is in the cache with its rendering", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const spy = complexFirst();
+      await noteHtml("**b**");
+      const out = await inTurn(["slow", "**b**"], (md) => noteHtml(md));
+      expect(out[1]).toBe("<p>**b**</p>");
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it("tries again in the next request", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const spy = complexFirst();
+      await inTurn(["slow", "b"], (md) => noteHtml(md));
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(await noteHtml("b")).toBe("<p>b</p>");
+      expect(spy).toHaveBeenCalledTimes(2);
+      expect(noteCacheSize()).toBe(2);
+    });
+
+    it("also ends the record's other texts", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const spy = complexFirst();
+      const record = await withNoteHtml(
+        { id: 1 },
+        { descriptionHtml: "slow", resolutionHtml: "done" },
+      );
+      expect(record).toEqual({
+        id: 1,
+        descriptionHtml: "<p>slow</p>\n",
+        resolutionHtml: "<p>done</p>\n",
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it("is shared by the records of a list, each with its own withNoteHtml", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const spy = complexFirst();
+      const rows = await inTurn(["slow", "x", "y"], (md) =>
+        withNoteHtml({ md }, { notesHtml: md }),
+      );
+      expect(rows.map((row) => row.notesHtml)).toEqual([
+        "<p>slow</p>\n",
+        "<p>x</p>\n",
+        "<p>y</p>\n",
+      ]);
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not stop for a renderer that is only unavailable", async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const spy = vi
+        .spyOn(markdown, "renderMarkdownAsync")
+        .mockRejectedValueOnce(new markdown.MarkdownError("unavailable"))
+        .mockResolvedValue("<p>ok</p>");
+      expect(await inTurn(["a", "b"], (md) => noteHtml(md))).toEqual([
+        "<p>a</p>\n",
+        "<p>ok</p>",
+      ]);
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("is bounded: the oldest rendering goes first, a read keeps one alive", async () => {
     const spy = vi
       .spyOn(markdown, "renderMarkdownAsync")
@@ -189,6 +320,43 @@ describe("noteHtml", () => {
     await noteHtml("keep");
     expect(spy).not.toHaveBeenCalled();
     await noteHtml("note 0");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("is bounded in bytes too: a third rendering of about 3 MiB pushes out the oldest", async () => {
+    const spy = vi
+      .spyOn(markdown, "renderMarkdownAsync")
+      .mockImplementation(async (md) => `${md}${"x".repeat(1_500_000)}`);
+    await noteHtml("one");
+    expect(noteCacheSize()).toBe(1);
+    await noteHtml("two");
+    expect(noteCacheSize()).toBe(2);
+    await noteHtml("three");
+    expect(noteCacheSize()).toBe(2);
+    spy.mockClear();
+    await noteHtml("three");
+    await noteHtml("two");
+    expect(spy).not.toHaveBeenCalled();
+    await noteHtml("one");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes room by dropping the oldest renderings for one large one", async () => {
+    const spy = vi
+      .spyOn(markdown, "renderMarkdownAsync")
+      .mockImplementation(async (md) =>
+        md === "large" ? "x".repeat(3_900_000) : `${md}${"y".repeat(10_000)}`,
+      );
+    for (let i = 0; i < 40; i += 1) await noteHtml(`small ${i}`);
+    expect(noteCacheSize()).toBe(40);
+    await noteHtml("large");
+    expect(noteCacheSize()).toBeGreaterThan(1);
+    expect(noteCacheSize()).toBeLessThan(40);
+    spy.mockClear();
+    await noteHtml("large");
+    await noteHtml("small 39");
+    expect(spy).not.toHaveBeenCalled();
+    await noteHtml("small 0");
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
