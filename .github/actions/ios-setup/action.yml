@@ -71,17 +71,18 @@ runs:
         distribution: temurin
         java-version: 17
 
-    - name: Cache Gradle and Kotlin/Native dependencies
+    # Saves the Gradle user home per job, and only on main; pull requests and tags read it.
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+    # The Kotlin/Native toolchain lives outside the Gradle user home.
+    - name: Cache the Kotlin/Native toolchain
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
-        path: |
-          ~/.gradle/caches
-          ~/.gradle/wrapper
-          ~/.gradle/build-cache
-          ~/.konan
-        key: gradle-ios-${{ runner.os }}-${{ hashFiles('mobile/**/*.gradle*', 'mobile/gradle/libs.versions.toml', 'mobile/**/gradle-wrapper.properties') }}
+        path: ~/.konan
+        key: konan-${{ runner.os }}-${{ hashFiles('mobile/gradle/libs.versions.toml') }}
         restore-keys: |
-          gradle-ios-${{ runner.os }}-
+          konan-${{ runner.os }}-
 
     - name: Cache Homebrew packages
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
