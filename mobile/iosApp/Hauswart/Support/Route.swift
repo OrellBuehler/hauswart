@@ -194,5 +194,19 @@ struct RouteStack<Root: View>: View {
                     destination(for: route)
                 }
         }
+        .environment(\.pushRoute, { route in path.append(route) })
+    }
+}
+
+private struct PushRouteKey: EnvironmentKey {
+    static let defaultValue: ((Route) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    /// Pushes a screen on the `RouteStack` the view is in; nil outside one. Text that links to a page of the app (a Markdown
+    /// text) uses it.
+    var pushRoute: ((Route) -> Void)? {
+        get { self[PushRouteKey.self] }
+        set { self[PushRouteKey.self] = newValue }
     }
 }

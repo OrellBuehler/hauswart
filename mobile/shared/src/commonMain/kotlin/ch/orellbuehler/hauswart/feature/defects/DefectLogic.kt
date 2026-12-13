@@ -248,7 +248,8 @@ data class DefectEventRow(
     val toLabel: String?,
     val fromTone: String,
     val toTone: String,
-    val body: List<TextSegment>,
+    /** The comment's Markdown source; empty for none. */
+    val body: String,
     /** The reference of a letter (a tracking number or a link), as text with links. */
     val reference: List<TextSegment>,
 )
@@ -280,7 +281,7 @@ fun defectEventRow(
         toLabel = event.toStatus?.let(::defectStatusLabel),
         fromTone = event.fromStatus?.let(::defectStatusTone) ?: TONE_MUTED,
         toTone = event.toStatus?.let(::defectStatusTone) ?: TONE_MUTED,
-        body = if (event.bodyMd.isBlank()) emptyList() else linkify(event.bodyMd),
+        body = event.bodyMd.takeIf { it.isNotBlank() }.orEmpty(),
         reference = event.externalRef?.takeIf { it.isNotBlank() }?.let(::linkify) ?: emptyList(),
     )
 
@@ -311,8 +312,10 @@ data class DefectView(
     val assetId: String?,
     val assetName: String?,
     val facts: List<DefectFact>,
-    val body: List<TextSegment>,
-    val resolution: List<TextSegment>,
+    /** The description's Markdown source; empty for none. */
+    val body: String,
+    /** The resolution's Markdown source; empty for none. */
+    val resolution: String,
     /** The task that reminds of the deadline, while there is one. */
     val reminderTaskId: String?,
     val actions: List<DefectAction>,
@@ -361,8 +364,8 @@ fun defectView(
         assetId = defect.assetId,
         assetName = defect.assetName,
         facts = facts,
-        body = if (defect.descriptionMd.isBlank()) emptyList() else linkify(defect.descriptionMd),
-        resolution = if (defect.resolutionMd.isBlank()) emptyList() else linkify(defect.resolutionMd),
+        body = defect.descriptionMd.takeIf { it.isNotBlank() }.orEmpty(),
+        resolution = defect.resolutionMd.takeIf { it.isNotBlank() }.orEmpty(),
         reminderTaskId = defect.reminderTaskId,
         actions = defectActions(defect.status),
         timeline = defect.events.sortedBy { it.at }.map { defectEventRow(it, timeZone) },

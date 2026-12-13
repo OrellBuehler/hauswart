@@ -119,8 +119,7 @@ struct CommentsSection: View {
             } else if editingId == row.id {
                 editor(row, state)
             } else {
-                Text(attributed(row))
-                    .font(.subheadline)
+                MarkdownText(row.body, style: .subheadline)
             }
         }
     }
@@ -167,17 +166,5 @@ struct CommentsSection: View {
                 .disabled(state.adding || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
-    }
-
-    private func attributed(_ row: CommentRow) -> AttributedString {
-        var result = AttributedString()
-        for segment in row.segments {
-            var part = AttributedString(segment.text)
-            if let href = segment.href, let url = URL(string: href) {
-                part.link = url
-            }
-            result.append(part)
-        }
-        return result
     }
 }

@@ -177,8 +177,7 @@ struct FuelLogScreen: View {
                         .foregroundStyle(.secondary)
                 }
                 if let notes = row.notes {
-                    Text(notes)
-                        .font(.caption)
+                    MarkdownText(notes, style: .caption)
                         .foregroundStyle(.secondary)
                 }
             }

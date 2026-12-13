@@ -195,8 +195,7 @@ struct TireSetsScreen: View {
                 VehicleFactRow(fact: fact)
             }
             if let notes = row.notes {
-                Text(notes)
-                    .font(.footnote)
+                MarkdownText(notes, style: .footnote)
                     .foregroundStyle(.secondary)
             }
             if row.canMount || row.canMeasure {

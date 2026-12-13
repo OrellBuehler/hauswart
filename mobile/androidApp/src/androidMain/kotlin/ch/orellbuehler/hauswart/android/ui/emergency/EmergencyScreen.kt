@@ -40,6 +40,7 @@ import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
@@ -104,7 +105,7 @@ fun EmergencyScreen(nav: NavController) {
                                             style = MaterialTheme.typography.titleMedium,
                                         )
                                         if (c.company.isNotEmpty()) Text(c.company, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        if (c.notes.isNotEmpty()) Text(c.notes, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (c.notes.isNotEmpty()) MarkdownText(c.notes, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (c.phone.isNotEmpty()) {
                                             CallButton(
                                                 c.phone,
@@ -189,7 +190,7 @@ fun EmergencyScreen(nav: NavController) {
                                                         modifier = Modifier.weight(1f),
                                                     )
                                                 }
-                                                if (h.body.isNotEmpty()) Text(h.body, style = MaterialTheme.typography.bodyMedium)
+                                                if (h.body.isNotEmpty()) MarkdownText(h.body, style = MaterialTheme.typography.bodyMedium)
                                             }
                                         }
                                     }

@@ -205,7 +205,8 @@ private fun FuelRowItem(
     var menu by remember { mutableStateOf(false) }
     ListRow(
         title = row.dateText,
-        subtitle = listOfNotNull(row.place, row.quantityLine, row.stretchLine, row.notes).joinToString("\n"),
+        subtitle = listOfNotNull(row.place, row.quantityLine, row.stretchLine).joinToString("\n"),
+        notes = row.notes,
         subtitleLines = 4,
         leading = { RowIcon(Icons.Outlined.LocalGasStation) },
         trailing = {

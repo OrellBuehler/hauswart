@@ -111,8 +111,7 @@ struct DefectEventView: View {
                 }
             }
             if !event.body.isEmpty {
-                Text(defectLinkedText(event.body))
-                    .font(.subheadline)
+                MarkdownText(event.body, style: .subheadline)
             }
             if !event.reference.isEmpty {
                 (Text(tr("defect_event_reference") + ": ") + Text(defectLinkedText(event.reference)))
