@@ -17,6 +17,7 @@ import {
   createSettlement,
   deleteSettlement,
   getSettlement,
+  mayRecordRequest,
   recordSettlement,
   updateSettlement,
   type SettlementCaller,
@@ -384,6 +385,33 @@ describe("who may record, change and delete a payment", () => {
       expect(canEditSettlement(outside, asCaller(ben))).toBe(true);
     });
   });
+  describe("mayRecordRequest", () => {
+    it("asks the rule of recordSettlement about the request's receiver, without throwing", async () => {
+      const { anna, ben, carl, boss, trip, carla } = await household();
+      const request = (over: Fields) =>
+        createSettlementRequestSchema.parse({ amountMinor: 8000, ...over });
+      const toAnna = request(owed(anna, ben));
+      expect(mayRecordRequest(asCaller(anna), toAnna)).toBe(true);
+      expect(mayRecordRequest(asCaller(ben), toAnna)).toBe(false);
+      expect(mayRecordRequest(asCaller(carl), toAnna)).toBe(false);
+      expect(mayRecordRequest(asCaller(boss), toAnna)).toBe(true);
+      const toCarla = request({
+        bookId: trip.id,
+        fromUserId: ben.id,
+        toParticipantId: carla,
+      });
+      expect(mayRecordRequest(asCaller(ben), toCarla)).toBe(true);
+      expect(mayRecordRequest(asCaller(carl), toCarla)).toBe(true);
+      const fromCarla = request({
+        bookId: trip.id,
+        fromParticipantId: carla,
+        toUserId: ben.id,
+      });
+      expect(mayRecordRequest(asCaller(ben), fromCarla)).toBe(true);
+      expect(mayRecordRequest(asCaller(carl), fromCarla)).toBe(false);
+    });
+  });
+
   describe("canRecord on the suggested payments", () => {
     const cost = (over: Fields) =>
       createCost(

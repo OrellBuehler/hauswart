@@ -12,7 +12,9 @@
   with its own people) can be recorded by any member, and an administrator can record, change and
   delete every payment. Suggested payments carry `canRecord` and recorded payments `canEdit` so a client
   needs no guess; an older server leaves them out and the apps then offer everything as before. Payments
-  that are already recorded stay as they are, and the spreadsheet import still books its payments.
+  that are already recorded stay as they are. The spreadsheet import follows the same rule: a payment row
+  a member may not record is left out, in the preview as well as when booking (`payments_skipped`), and an
+  administrator can still import every payment.
 
 ## 0.8.0
 

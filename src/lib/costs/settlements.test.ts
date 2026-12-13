@@ -6,6 +6,7 @@ import { withConverted, withRate } from "./exchange-form";
 import {
   buildSettlementBody,
   buildSettlementUpdate,
+  canSwapParties,
   draftFromSettlement,
   draftFromSuggestion,
   canEditPayment,
@@ -244,6 +245,55 @@ describe("swapParties", () => {
       toUserId: "u2",
       amount: "50",
     });
+  });
+});
+
+describe("canSwapParties", () => {
+  const member = { id: "u1", role: "member" as const };
+  const admin = { id: "u9", role: "admin" as const };
+
+  it("lets a member swap into a payment they receive", () => {
+    expect(
+      canSwapParties(draft({ fromUserId: "u1", toUserId: "u2" }), {
+        caller: member,
+      }),
+    ).toBe(true);
+  });
+
+  it("does not let a member hand the receiving to another member", () => {
+    expect(canSwapParties(draft(), { caller: member })).toBe(false);
+  });
+
+  it("lets a member swap to somebody outside the household, whom any member may record for", () => {
+    expect(
+      canSwapParties(draft({ fromUserId: "p1", toUserId: "u1" }), {
+        caller: member,
+        outside: new Set(["p1"]),
+      }),
+    ).toBe(true);
+    expect(
+      canSwapParties(draft({ fromUserId: "p1", toUserId: "u1" }), {
+        caller: member,
+        outside: new Set(),
+      }),
+    ).toBe(false);
+  });
+
+  it("is open to an administrator, without a caller and while nobody has paid", () => {
+    expect(canSwapParties(draft(), { caller: admin })).toBe(true);
+    expect(canSwapParties(draft())).toBe(true);
+    expect(
+      canSwapParties(draft({ fromUserId: "", toUserId: "u1" }), {
+        caller: member,
+      }),
+    ).toBe(true);
+  });
+
+  it("never traps a member: swapping twice comes back", () => {
+    const start = draft({ fromUserId: "", toUserId: "u1" });
+    const swapped = swapParties(start);
+    expect(canSwapParties(swapped, { caller: member })).toBe(true);
+    expect(swapParties(swapped)).toEqual(start);
   });
 });
 

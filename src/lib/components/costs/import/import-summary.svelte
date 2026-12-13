@@ -118,7 +118,11 @@
     ].filter((note) => note !== null) as string[],
   );
   /** The switch for payments is offered while the sheet has some (or they are left out already). */
-  const hasPayments = $derived(counts.payments > 0 || form.payments === "skip");
+  const hasPayments = $derived(
+    counts.payments > 0 ||
+      counts.skippedBy.payments_skipped > 0 ||
+      form.payments === "skip",
+  );
 </script>
 
 <Card.Root>

@@ -179,9 +179,10 @@ suggestedPaymentCount}`, the caller's own place across all books with recorded p
   now always the caller); `updateSettlement` and `deleteSettlement` read the payment (404 first), check it as it is (`canEditSettlement`) and, for a PATCH, check
   the payment **as it would be after the change** once the 400s on people and book have passed, so the receiver cannot hand a payment to somebody else's name
   (only an administrator, or a move to a person outside the household, may). `createSettlement` is the unchecked primitive (tests, seeds, other services);
-  nothing but the three functions above reaches it from a request. The **spreadsheet import** books its payments through `insertSettlementsInBulk` and is not
-  the "mark as paid" action, so it is not checked (it needs `costs:write` like any import); the finance inbox, bill tasks, recurring costs, the fuel log and
-  the seed and demo scripts create no payments. Reading is unchanged: every member sees every payment. **Hints for clients** (additive, optional, an older
+  nothing but the three functions above reaches it from a request. The **spreadsheet import** books its payments through `insertSettlementsInBulk`, which is as unchecked as
+  `createSettlement`, so it applies the rule itself in its row planning (`mayRecordRequest`, `costs-import.md`, "Payments between two people"): the payment rows
+  the caller may not record are left out as `payments_skipped`, in the preview too, and an administrator imports every payment; the finance inbox, bill tasks,
+  recurring costs, the fuel log and the seed and demo scripts create no payments. Reading is unchanged: every member sees every payment. **Hints for clients** (additive, optional, an older
   server leaves them out and a client reads absent as allowed): `canEdit` on every payment (`wireSettlement`; GET, list, create, update), `canRecord` on every
   `suggestedPayments` row and every `suggestedTransfers` row of `GET /costs/balances` and on the dashboard's `balances.suggestedPayments`
   (`costBalances(ctx, filter, viewer)`, `dashboardBalances(ctx, userId, role)`; without a viewer the field is left out, `GET /costs/summary` never carries it).

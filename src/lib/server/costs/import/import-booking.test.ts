@@ -53,7 +53,7 @@ describe("booking an imported spreadsheet", () => {
         bytes: bytes.length,
         options: costImportOptionsSchema.parse(options),
         today: TODAY,
-        userId,
+        caller: { id: userId, role: "admin" },
       });
     return { anna, ben, book, run };
   }
@@ -994,7 +994,7 @@ describe("booking an imported spreadsheet", () => {
         bytes: bytes.length,
         options: costImportOptionsSchema.parse(options),
         today: TODAY,
-        userId: anna.id,
+        caller: { id: anna.id, role: "admin" },
       });
     const preview = run({});
     expect(preview.layout).toBe("hauswart_csv");

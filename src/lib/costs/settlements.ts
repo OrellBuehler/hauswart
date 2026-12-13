@@ -136,6 +136,22 @@ export function swapParties(draft: SettlementDraft): SettlementDraft {
   };
 }
 
+/**
+ * Whether turning the payment around leaves one the caller may record: the one who paid becomes the receiver, so a member
+ * may only swap while that is themselves or somebody outside the household (an administrator always may). Open while
+ * nobody has paid yet or without a caller, as the builders are.
+ */
+export function canSwapParties(
+  draft: SettlementDraft,
+  options: Pick<SettlementOptions, "caller" | "outside"> = {},
+): boolean {
+  if (!options.caller || !draft.fromUserId) return true;
+  return mayRecordPayment(options.caller, {
+    id: draft.fromUserId,
+    outside: options.outside?.has(draft.fromUserId) ?? false,
+  });
+}
+
 /** A payment is always positive: who paid whom says the direction, so a minus sign is an error here. */
 export function parseSettlementAmount(
   amount: string,

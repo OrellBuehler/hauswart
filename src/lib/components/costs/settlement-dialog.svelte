@@ -30,6 +30,7 @@
   import {
     buildSettlementBody,
     buildSettlementUpdate,
+    canSwapParties,
     draftFromSettlement,
     emptySettlementDraft,
     isReceiverOnlyRefusal,
@@ -163,6 +164,8 @@
     caller,
   });
 
+  const swappable = $derived(canSwapParties(draft, options));
+
   async function submit(): Promise<string | void> {
     errors = {};
     const built = settlement
@@ -252,6 +255,7 @@
       class="mt-[1.625rem] max-sm:mt-0 max-sm:rotate-90 max-sm:justify-self-center"
       aria-label={m.settlement_swap()}
       title={m.settlement_swap()}
+      disabled={!swappable}
       onclick={() => (draft = swapParties(draft))}
     >
       <ArrowLeftRightIcon />

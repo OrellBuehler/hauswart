@@ -175,7 +175,7 @@ export const importSheet: Handler<typeof endpoints.costsImport> = async ({
       options: body.options ?? costImportOptionsSchema.parse({}),
       today: ctx.today,
     },
-    ctx.user.id,
+    ctx.user,
   );
 };
 

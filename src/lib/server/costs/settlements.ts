@@ -271,6 +271,25 @@ const sideRef = (side: SideRequest): PersonRef =>
 const sideField = (side: "from" | "to", person: PersonRef) =>
   `${side}${person.outside ? "ParticipantId" : "UserId"}`;
 
+type ReceiverRequest = Pick<
+  CreateSettlementRequest,
+  "toUserId" | "toParticipantId"
+>;
+
+const receiverOf = (input: ReceiverRequest): PersonRef =>
+  sideRef({ userId: input.toUserId, participantId: input.toParticipantId });
+
+/**
+ * Whether `caller` may record the payment a request describes: the rule of `recordSettlement` as a question, for the
+ * spreadsheet import, which leaves out the rows the person may not record instead of refusing the file.
+ */
+export function mayRecordRequest(
+  caller: SettlementCaller,
+  input: ReceiverRequest,
+): boolean {
+  return mayRecordPayment(caller, receiverOf(input));
+}
+
 /**
  * Checks the two people of a payment against the book it is in: members must exist (and take part, in a group book),
  * outside people must belong to the group book (`bookId`, 400 on it when there is none or it is no group book), the
@@ -404,10 +423,7 @@ export function recordSettlement(
   input: CreateSettlementRequest,
   caller: SettlementCaller,
 ): { settlement: SettlementRecord; replayed: boolean } {
-  requireReceiver(
-    caller,
-    sideRef({ userId: input.toUserId, participantId: input.toParticipantId }),
-  );
+  requireReceiver(caller, receiverOf(input));
   const createdBy = caller.id;
   const key = input.idempotencyKey;
   const replay = () => {
