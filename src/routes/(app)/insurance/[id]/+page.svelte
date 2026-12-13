@@ -19,6 +19,7 @@
   import Comments from "#lib/components/comments/comments.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
   import DeadlineHint from "#lib/components/insurance/deadline-hint.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -363,9 +364,7 @@
             <Card.Title class="text-base">{m.insurance_notes()}</Card.Title>
           </Card.Header>
           <Card.Content>
-            <p class="text-sm wrap-anywhere whitespace-pre-line">
-              {policy.notes}
-            </p>
+            <NoteText html={policy.notesHtml} text={policy.notes} />
           </Card.Content>
         </Card.Root>
       {/if}

@@ -11,6 +11,7 @@ import {
   type AppointmentRecord,
 } from "#lib/server/appointments/appointments.ts";
 import { completeAppointment } from "#lib/server/appointments/complete.ts";
+import { withNoteHtml } from "#lib/server/docs/note-html.ts";
 import type { Handler } from "../bind";
 import { wireCompletion } from "../wire";
 import { completionSourceFor, wireTaskFor } from "./tasks";
@@ -47,6 +48,9 @@ export function wireAppointment(
   };
 }
 
+const detailOf = (a: AppointmentRecord) =>
+  withNoteHtml(wireAppointment(a), { notesHtml: a.notes });
+
 export const list: Handler<typeof endpoints.appointmentsList> = ({
   ctx,
   query,
@@ -63,7 +67,7 @@ export const create: Handler<typeof endpoints.appointmentsCreate> = ({
   ctx,
   body,
 }) =>
-  wireAppointment(
+  detailOf(
     createAppointment(
       ctx,
       {
@@ -78,14 +82,14 @@ export const create: Handler<typeof endpoints.appointmentsCreate> = ({
 export const get: Handler<typeof endpoints.appointmentsGet> = ({
   ctx,
   params,
-}) => wireAppointment(getAppointment(ctx, params.id));
+}) => detailOf(getAppointment(ctx, params.id));
 
 export const update: Handler<typeof endpoints.appointmentsUpdate> = ({
   ctx,
   params,
   body,
 }) =>
-  wireAppointment(
+  detailOf(
     updateAppointment(ctx, params.id, {
       ...body,
       startsAt: instant(body.startsAt),
@@ -113,7 +117,7 @@ export const complete: Handler<typeof endpoints.appointmentsComplete> = async ({
     completedAt: instant(body.completedAt),
   });
   return {
-    appointment: wireAppointment(result.appointment),
+    appointment: await detailOf(result.appointment),
     completion: result.completion ? wireCompletion(result.completion) : null,
     task: result.task ? wireTaskFor(ctx)(result.task) : null,
     replayed: result.replayed,

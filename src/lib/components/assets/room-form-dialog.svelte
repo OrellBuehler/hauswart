@@ -138,11 +138,18 @@
         </Label>
         <Textarea
           id="room-notes"
+          aria-describedby="room-notes-hint"
           rows={3}
           maxlength={10000}
           placeholder={m.rooms_notes_placeholder()}
           bind:value={notes}
         />
+        <p
+          id="room-notes-hint"
+          class="text-muted-foreground text-xs text-pretty"
+        >
+          {m.common_markdown_hint()}
+        </p>
       </div>
       <details class="group rounded-lg border px-3 py-2">
         <summary

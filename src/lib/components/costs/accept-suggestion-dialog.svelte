@@ -416,7 +416,12 @@
 
     <TagPicker id="accept-tags" {tags} bind:value={tagIds} creatable />
 
-    <Field id="accept-notes" label={m.cost_notes()} optional>
+    <Field
+      id="accept-notes"
+      hint={m.common_markdown_hint()}
+      label={m.cost_notes()}
+      optional
+    >
       {#snippet children({ describedby, invalid })}
         <Textarea
           id="accept-notes"

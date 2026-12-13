@@ -16,6 +16,7 @@
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import EmptyState from "#lib/components/app/empty-state.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
@@ -144,11 +145,12 @@
                 {entry.title}
               </h3>
               {#if entry.descriptionMd.trim()}
-                <p
-                  class="text-muted-foreground mt-0.5 text-sm break-words whitespace-pre-line"
-                >
-                  {entry.descriptionMd}
-                </p>
+                <NoteText
+                  muted
+                  class="mt-0.5"
+                  html={entry.descriptionHtml}
+                  text={entry.descriptionMd}
+                />
               {/if}
               {#if entry.contactName || entry.costMinor !== null || (odometerUnit && entry.odometer !== null)}
                 <p

@@ -95,7 +95,7 @@ export const saveRoom = defineTool({
   input: {
     room: text,
     name: text,
-    notes: clearableText,
+    notes: clearableText.describe("Markdown"),
     sortOrder: int.optional(),
   },
   async handler({ room, ...fields }, ctx) {

@@ -1,4 +1,5 @@
 import type { endpoints } from "#lib/api/registry.ts";
+import { withNoteHtml } from "#lib/server/docs/note-html.ts";
 import {
   linkAssetPart,
   linkTaskPart,
@@ -29,6 +30,9 @@ import {
   wireTaskPart,
 } from "../wire";
 
+const withHtml = (part: Parameters<typeof wirePart>[0]) =>
+  withNoteHtml(wirePart(part), { notesHtml: part.notes });
+
 export const list: Handler<typeof endpoints.partsList> = ({ ctx, query }) => {
   const { cursor, limit, ...filter } = query;
   const page = listParts(ctx, filter, { cursor, limit });
@@ -36,20 +40,22 @@ export const list: Handler<typeof endpoints.partsList> = ({ ctx, query }) => {
 };
 
 export const create: Handler<typeof endpoints.partsCreate> = ({ ctx, body }) =>
-  wirePart(createPart(ctx, body, ctx.user.id));
+  withHtml(createPart(ctx, body, ctx.user.id));
 
 export const orderNow: Handler<typeof endpoints.partsOrderNow> = ({ ctx }) => ({
   items: listOrderNow(ctx).map(wireOrderNow),
 });
 
-export const get: Handler<typeof endpoints.partsGet> = ({ ctx, params }) =>
-  wirePartDetail(getPartDetail(ctx, params.id));
+export const get: Handler<typeof endpoints.partsGet> = ({ ctx, params }) => {
+  const detail = getPartDetail(ctx, params.id);
+  return withNoteHtml(wirePartDetail(detail), { notesHtml: detail.notes });
+};
 
 export const update: Handler<typeof endpoints.partsUpdate> = ({
   ctx,
   params,
   body,
-}) => wirePart(updatePart(ctx, params.id, body));
+}) => withHtml(updatePart(ctx, params.id, body));
 
 export const remove: Handler<typeof endpoints.partsDelete> = ({
   ctx,

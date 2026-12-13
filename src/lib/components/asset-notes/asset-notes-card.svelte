@@ -263,6 +263,7 @@
         </Label>
         <Textarea
           id="asset-note-new"
+          aria-describedby="asset-note-new-hint"
           rows={2}
           maxlength={ASSET_NOTE_MAX_LENGTH}
           placeholder={m.asset_notes_add_placeholder()}
@@ -270,6 +271,12 @@
           bind:value={body}
           onkeydown={addKeydown}
         />
+        <p
+          id="asset-note-new-hint"
+          class="text-muted-foreground text-xs text-pretty"
+        >
+          {m.common_markdown_hint()}
+        </p>
         <div class="flex items-center justify-between gap-3">
           <p
             class={cn(
@@ -422,10 +429,17 @@
     </Label>
     <Textarea
       id="asset-note-edit"
+      aria-describedby="asset-note-edit-hint"
       rows={4}
       maxlength={ASSET_NOTE_MAX_LENGTH}
       bind:value={editBody}
     />
+    <p
+      id="asset-note-edit-hint"
+      class="text-muted-foreground text-xs text-pretty"
+    >
+      {m.common_markdown_hint()}
+    </p>
   </div>
 </FormDialog>
 

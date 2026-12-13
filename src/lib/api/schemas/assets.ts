@@ -10,6 +10,7 @@ import {
   paginationQuerySchema,
   queryBooleanSchema,
   slugSchema,
+  markdownHtmlSchema,
 } from "./common";
 import { vehicleSummarySchema } from "./vehicles";
 
@@ -47,6 +48,7 @@ export const assetSchema = z
     warrantySource: z.enum(WARRANTY_SOURCES),
     showOnEmergency: z.boolean(),
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     species: z.string().nullable(),
     light: z.string().nullable(),
     waterNotes: z.string().nullable(),

@@ -55,3 +55,5 @@ All three are household data (no per-person scoping), reads need `read`, writes 
   **Not built**: a template split as amounts (`shareAmounts`, see "Split math"). The template takes `shares` in basis points only (`shareAmounts` is an unknown
   field there, a 400), and its entries are booked with those basis points, never with exact amounts, so they read `customSplitBy: percent`. An entry a recurring cost
   booked may still be given `shareAmounts` with `PATCH /costs/{id}`; that changes the entry, not the template.
+- **Notes as Markdown**: the `notes` of a recurring cost are answered as `notesHtml` by the single record (`GET`, create, `PATCH`); the
+  entries it books copy the source text; see "Notes and descriptions as Markdown" in `parts-defects-comments.md`.

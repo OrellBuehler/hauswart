@@ -5,6 +5,7 @@ import {
   isoTimestampSchema,
   paginated,
   paginationQuerySchema,
+  markdownHtmlSchema,
 } from "./common";
 import { defectSchema } from "./defects";
 
@@ -19,6 +20,7 @@ export const assetNoteSchema = z
     assetId: z.string(),
     assetName: z.string(),
     body: z.string(),
+    bodyHtml: markdownHtmlSchema,
     status: assetNoteStatusSchema,
     resolvedAt: isoTimestampSchema.nullable(),
     /** Who resolved it; null while open, or when the person no longer exists. */
