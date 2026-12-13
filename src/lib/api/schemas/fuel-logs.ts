@@ -8,6 +8,7 @@ import {
   nullableText,
   paginated,
   paginationQuerySchema,
+  markdownHtmlSchema,
 } from "./common";
 import {
   MAX_COST_MINOR,
@@ -42,6 +43,7 @@ export const fuelLogSchema = z
     missedPrevious: z.boolean(),
     station: z.string().nullable(),
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     /** The cost entry (category fuel) this fill booked; null for a free charge or after the entry was deleted. */
     costEntryId: z.string().nullable(),
     /** The cost book of that cost entry (`GET /cost-books`); null while there is no cost entry. */

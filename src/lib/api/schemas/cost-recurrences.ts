@@ -6,6 +6,7 @@ import {
   idSchema,
   isoTimestampSchema,
   queryBooleanSchema,
+  markdownHtmlSchema,
 } from "./common";
 import { costTagRefSchema } from "./cost-tags";
 import {
@@ -44,6 +45,7 @@ export const costRecurrenceSchema = z
     roomName: z.string().nullable(),
     payee: z.string().nullable(),
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     paidByUserId: z.string().nullable(),
     paidByName: z.string().nullable(),
     splitMode: costSplitModeSchema,

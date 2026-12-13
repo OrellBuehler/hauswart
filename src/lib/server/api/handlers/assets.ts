@@ -7,8 +7,12 @@ import {
   listAssets,
   updateAsset,
 } from "#lib/server/assets/assets.ts";
+import { withNoteHtml } from "#lib/server/docs/note-html.ts";
 import type { Handler } from "../bind";
 import { wireAsset } from "../wire";
+
+const detailOf = (asset: Parameters<typeof wireAsset>[0]) =>
+  withNoteHtml(wireAsset(asset), { notesHtml: asset.notes });
 
 export const list: Handler<typeof endpoints.assetsList> = ({ ctx, query }) => {
   const { cursor, limit, ...filter } = query;
@@ -17,19 +21,19 @@ export const list: Handler<typeof endpoints.assetsList> = ({ ctx, query }) => {
 };
 
 export const create: Handler<typeof endpoints.assetsCreate> = ({ ctx, body }) =>
-  wireAsset(createAsset(ctx, body));
+  detailOf(createAsset(ctx, body));
 
 export const get: Handler<typeof endpoints.assetsGet> = ({ ctx, params }) =>
-  wireAsset(getAsset(ctx, params.id));
+  detailOf(getAsset(ctx, params.id));
 
 export const byQr: Handler<typeof endpoints.assetsByQr> = ({ ctx, params }) =>
-  wireAsset(getAssetByQr(ctx, params.qrSlug));
+  detailOf(getAssetByQr(ctx, params.qrSlug));
 
 export const update: Handler<typeof endpoints.assetsUpdate> = ({
   ctx,
   params,
   body,
-}) => wireAsset(updateAsset(ctx, params.id, body));
+}) => detailOf(updateAsset(ctx, params.id, body));
 
 export const remove: Handler<typeof endpoints.assetsDelete> = ({
   ctx,

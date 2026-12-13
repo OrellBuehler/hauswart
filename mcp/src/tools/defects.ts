@@ -127,7 +127,7 @@ export const createDefect = defineTool({
   mode: "create",
   input: {
     title: z.string().trim(),
-    descriptionMd: z.string().optional(),
+    descriptionMd: z.string().optional().describe("Markdown"),
     severity: z.enum(DEFECT_SEVERITIES).optional(),
     room: z.string().optional(),
     asset: z.string().optional(),
@@ -173,7 +173,7 @@ export const setDefectStatus = defineTool({
   input: {
     id: defectId,
     status: z.enum(DEFECT_STATUSES),
-    note: z.string().trim().optional(),
+    note: z.string().trim().optional().describe("Markdown"),
     reportedOn: date.optional(),
     fixedOn: date.optional(),
   },
@@ -198,7 +198,7 @@ export const updateDefect = defineTool({
   input: {
     id: defectId,
     title: text,
-    descriptionMd: text,
+    descriptionMd: text.describe("Markdown"),
     severity: z.enum(DEFECT_SEVERITIES).optional(),
     room: clearable,
     asset: clearable,
@@ -208,7 +208,7 @@ export const updateDefect = defineTool({
     responsibleContact: clearable,
     deadlineDate: date.nullable().optional(),
     fixedOn: date.nullable().optional(),
-    resolutionMd: text,
+    resolutionMd: text.describe("Markdown"),
   },
   async handler({ id, room, asset, responsibleContact, ...rest }, ctx) {
     const [roomId, assetId, responsibleContactId] = await Promise.all([

@@ -12,7 +12,7 @@ import {
   notFound,
   type ServiceContext,
 } from "#lib/server/service.ts";
-import { renderCommentBody } from "./render";
+import { renderNote } from "#lib/server/docs/note-html.ts";
 import { commentableOf } from "./registry";
 
 type Now = Pick<ServiceContext, "db" | "now">;
@@ -87,7 +87,7 @@ function toRecord(
 async function htmlOf(ctx: Pick<Now, "db">, comment: Row): Promise<string> {
   if (comment.deletedAt !== null) return "";
   if (comment.bodyHtml !== null) return comment.bodyHtml;
-  const rendered = await renderCommentBody(comment.bodyMd);
+  const rendered = await renderNote(comment.bodyMd);
   if (rendered.final) {
     ctx.db
       .update(comments)
@@ -201,7 +201,7 @@ export async function createComment(
 ): Promise<CommentRecord> {
   // An unknown entity is a 404 before a rendering is spent on it ...
   assertEntity(ctx.db, input.entityType, input.entityId);
-  const rendered = await renderCommentBody(input.bodyMd);
+  const rendered = await renderNote(input.bodyMd);
   // ... and checked again right before the insert, with nothing awaited in between: the entity
   // may have been deleted (with its comments) while the text was rendered.
   const commentable = assertEntity(ctx.db, input.entityType, input.entityId);
@@ -282,7 +282,7 @@ export async function updateComment(
   if (current.comment.deletedAt) {
     throw conflict("A deleted comment cannot be edited");
   }
-  const rendered = await renderCommentBody(bodyMd);
+  const rendered = await renderNote(bodyMd);
   // Body and HTML change together, and not for a comment that was deleted while it was rendered.
   const written = ctx.db
     .update(comments)

@@ -75,3 +75,6 @@ paths:
   and fuel logs are not seeded: a set has no key to find it again by, and a fill books a cost entry (`costs:write`). A task may carry `steps: [{title, body?}]` (written when the task has none, replaced by place only with `--update`; see `task-steps.md`).
 - **Steps** (`task_steps`, `PUT /tasks/{id}/steps`, `stepCount` on every task DTO, `hasSteps`) say how to do a task, with pictures and a source; they never
   change the task row (`updatedAt` stays, no re-evaluation). Everything about them is in `task-steps.md`.
+- **Description as Markdown**: `descriptionMd` is Markdown; `GET /tasks/{id}`, create and `PATCH` answer `descriptionHtml` (comment
+  profile, cached in process, absent when blank); the lists, `complete`, `skip` and `snooze` do not. Step `body` stays plain text;
+  see "Notes and descriptions as Markdown" in `parts-defects-comments.md`.

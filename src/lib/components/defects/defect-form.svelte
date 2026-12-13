@@ -253,6 +253,7 @@
       </Field>
       <Field
         id="defect-description"
+        hint={m.common_markdown_hint()}
         label={m.defect_description()}
         optional
         error={errors.descriptionMd}

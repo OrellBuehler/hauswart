@@ -1,4 +1,5 @@
 import type { endpoints } from "#lib/api/registry.ts";
+import { inTurn, withNoteHtml } from "#lib/server/docs/note-html.ts";
 import { refreshOdometerReaders } from "#lib/server/vehicles/odometer.ts";
 import {
   createTireSet,
@@ -12,7 +13,15 @@ import {
 import type { Handler } from "../bind";
 import { wireTireSet, wireTireSetDetail } from "../wire";
 
-export const list: Handler<typeof endpoints.tireSetsList> = ({
+const withHtml = (set: Parameters<typeof wireTireSet>[0], today: string) =>
+  withNoteHtml(wireTireSet(set, today), { notesHtml: set.notes });
+
+const detailOf = (
+  set: Parameters<typeof wireTireSetDetail>[0],
+  today: string,
+) => withNoteHtml(wireTireSetDetail(set, today), { notesHtml: set.notes });
+
+export const list: Handler<typeof endpoints.tireSetsList> = async ({
   ctx,
   params,
   query,
@@ -25,7 +34,7 @@ export const list: Handler<typeof endpoints.tireSetsList> = ({
     { cursor, limit },
   );
   return {
-    items: page.items.map((s) => wireTireSet(s, ctx.today)),
+    items: await inTurn(page.items, (s) => withHtml(s, ctx.today)),
     nextCursor: page.nextCursor,
   };
 };
@@ -34,16 +43,16 @@ export const create: Handler<typeof endpoints.tireSetsCreate> = ({
   ctx,
   params,
   body,
-}) => wireTireSetDetail(createTireSet(ctx, params.id, body), ctx.today);
+}) => detailOf(createTireSet(ctx, params.id, body), ctx.today);
 
 export const get: Handler<typeof endpoints.tireSetsGet> = ({ ctx, params }) =>
-  wireTireSetDetail(getTireSet(ctx, params.id), ctx.today);
+  detailOf(getTireSet(ctx, params.id), ctx.today);
 
 export const update: Handler<typeof endpoints.tireSetsUpdate> = ({
   ctx,
   params,
   body,
-}) => wireTireSetDetail(updateTireSet(ctx, params.id, body), ctx.today);
+}) => detailOf(updateTireSet(ctx, params.id, body), ctx.today);
 
 export const remove: Handler<typeof endpoints.tireSetsDelete> = async ({
   ctx,
@@ -63,7 +72,7 @@ export const mount: Handler<typeof endpoints.tireSetsMount> = async ({
 }) => {
   const set = mountTireSet(ctx, params.id, params.setId, body, ctx.user.id);
   if (body.odometer !== undefined) await refreshOdometerReaders(ctx, params.id);
-  return wireTireSetDetail(set, ctx.today);
+  return detailOf(set, ctx.today);
 };
 
 export const tread: Handler<typeof endpoints.tireSetsTread> = async ({
@@ -75,5 +84,5 @@ export const tread: Handler<typeof endpoints.tireSetsTread> = async ({
   if (body.odometer !== undefined) {
     await refreshOdometerReaders(ctx, set.assetId);
   }
-  return wireTireSetDetail(set, ctx.today);
+  return detailOf(set, ctx.today);
 };

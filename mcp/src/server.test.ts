@@ -220,6 +220,51 @@ describe("tool registration", () => {
     }
   });
 
+  it("says that the notes and descriptions the tools write are Markdown", async () => {
+    const { client } = await mcp.connect({
+      scopes: ["read", "write", "docs:write", "costs:write"],
+    });
+    const { tools } = await client.listTools();
+    const fields: Record<string, string[]> = {
+      save_insurance_policy: ["notes"],
+      create_cost: ["notes"],
+      update_cost: ["notes"],
+      save_cost_recurrence: ["notes"],
+      accept_finance_suggestion: ["notes"],
+      save_contact: ["notes"],
+      create_task: ["description"],
+      update_task: ["description"],
+      create_defect: ["descriptionMd"],
+      update_defect: ["descriptionMd", "resolutionMd"],
+      set_defect_status: ["note"],
+      save_room: ["notes"],
+      save_part: ["notes"],
+      create_appointment: ["notes"],
+      update_appointment: ["notes"],
+      add_service_log: ["descriptionMd"],
+      update_service_log: ["descriptionMd"],
+      add_fuel_log: ["notes"],
+      update_fuel_log: ["notes"],
+      add_tire_set: ["notes"],
+      update_tire_set: ["notes"],
+      create_asset: ["notes"],
+      update_asset: ["notes"],
+      add_asset_note: ["text"],
+      set_vehicle_details: ["notes"],
+    };
+    for (const [name, names] of Object.entries(fields)) {
+      const tool = tools.find((t) => t.name === name);
+      expect(tool, name).toBeDefined();
+      const properties = tool?.inputSchema.properties ?? {};
+      for (const field of names) {
+        expect(
+          JSON.stringify(properties[field] ?? "").toLowerCase(),
+          `${name}.${field}`,
+        ).toContain("markdown");
+      }
+    }
+  });
+
   it("keeps the tool list within its context budget", async () => {
     const { client } = await mcp.connect({
       scopes: ["read", "write", "docs:write", "costs:write"],

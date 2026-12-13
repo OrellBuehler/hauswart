@@ -19,6 +19,7 @@
   import AppointmentsCard from "#lib/components/appointments/appointments-card.svelte";
   import ContactActions from "#lib/components/contacts/contact-actions.svelte";
   import ContactFormDialog from "#lib/components/contacts/contact-form-dialog.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
@@ -215,9 +216,7 @@
               <h3 class="text-muted-foreground mb-1.5 text-sm">
                 {m.contact_notes()}
               </h3>
-              <p class="text-sm wrap-anywhere whitespace-pre-line">
-                {contact.notes}
-              </p>
+              <NoteText html={contact.notesHtml} text={contact.notes} />
             </div>
           {/if}
         </Card.Content>

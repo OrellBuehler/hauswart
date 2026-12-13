@@ -18,6 +18,7 @@
   import RecurrenceStatus from "#lib/components/costs/recurrence-status.svelte";
   import RecurrenceUpcoming from "#lib/components/costs/recurrence-upcoming.svelte";
   import TagChips from "#lib/components/costs/tag-chips.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import {
@@ -352,9 +353,11 @@
         {#if recurrence.notes}
           <div class={cn("mt-5 border-t pt-4")}>
             <p class="text-muted-foreground text-xs">{m.cost_notes()}</p>
-            <p class="mt-0.5 text-sm wrap-anywhere whitespace-pre-line">
-              {recurrence.notes}
-            </p>
+            <NoteText
+              class="mt-0.5"
+              html={recurrence.notesHtml}
+              text={recurrence.notes}
+            />
           </div>
         {/if}
       </Card.Content>

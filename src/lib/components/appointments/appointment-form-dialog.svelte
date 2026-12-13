@@ -467,7 +467,7 @@
     id="appointment-notes"
     label={m.appointment_notes_label()}
     optional
-    hint={m.appointment_notes_hint()}
+    hint={m.common_markdown_hint()}
     error={errors.notes}
   >
     {#snippet children({ describedby, invalid })}

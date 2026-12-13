@@ -26,6 +26,7 @@
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import EmptyState from "#lib/components/app/empty-state.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import AssetPartDialog from "#lib/components/parts/asset-part-dialog.svelte";
   import OrderedBadge from "#lib/components/parts/ordered-badge.svelte";
   import OrderedDialog from "#lib/components/parts/ordered-dialog.svelte";
@@ -509,9 +510,7 @@
               <h3 class="text-muted-foreground mb-1.5 text-sm">
                 {m.part_notes()}
               </h3>
-              <p class="text-sm wrap-anywhere whitespace-pre-line">
-                {part.notes}
-              </p>
+              <NoteText html={part.notesHtml} text={part.notes} />
             </div>
           {/if}
         </Card.Content>

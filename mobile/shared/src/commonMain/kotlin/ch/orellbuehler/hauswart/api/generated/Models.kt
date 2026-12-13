@@ -118,6 +118,7 @@ data class Room(
     val icon: String?,
     val sortOrder: Long,
     val notes: String?,
+    val notesHtml: String? = null,
     /** date-time */
     val createdAt: String,
     /** date-time */
@@ -169,6 +170,7 @@ data class Asset(
     val warrantySource: String,
     val showOnEmergency: Boolean,
     val notes: String?,
+    val notesHtml: String? = null,
     val species: String?,
     val light: String?,
     val waterNotes: String?,
@@ -215,6 +217,7 @@ data class Task(
     val id: String,
     val title: String,
     val descriptionMd: String,
+    val descriptionHtml: String? = null,
     /** cleaning | maintenance | filter | plant | waste | inspection | payment | order | warranty | defect | other */
     val category: String,
     /** low | normal | high */
@@ -555,6 +558,7 @@ data class TaskDetail(
     val id: String,
     val title: String,
     val descriptionMd: String,
+    val descriptionHtml: String? = null,
     /** cleaning | maintenance | filter | plant | waste | inspection | payment | order | warranty | defect | other */
     val category: String,
     /** low | normal | high */
@@ -743,6 +747,7 @@ data class ServiceLogEntry(
     val kind: String,
     val title: String,
     val descriptionMd: String,
+    val descriptionHtml: String? = null,
     val contactId: String?,
     val contactName: String?,
     val completionId: String?,
@@ -1092,6 +1097,7 @@ data class Contact(
     val url: String?,
     val address: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val emergency: Boolean,
     val guestVisible: Boolean,
     val sortOrder: Long,
@@ -1132,6 +1138,7 @@ data class ContactDetail(
     val url: String?,
     val address: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val emergency: Boolean,
     val guestVisible: Boolean,
     val sortOrder: Long,
@@ -1180,6 +1187,7 @@ data class Part(
     val orderedQty: Long,
     val lowStock: Boolean,
     val notes: String?,
+    val notesHtml: String? = null,
     /** date-time */
     val archivedAt: String?,
     /** date-time */
@@ -1219,6 +1227,7 @@ data class PartDetail(
     val orderedQty: Long,
     val lowStock: Boolean,
     val notes: String?,
+    val notesHtml: String? = null,
     /** date-time */
     val archivedAt: String?,
     /** date-time */
@@ -1280,6 +1289,7 @@ data class Vehicle(
     /** km | mi */
     val odometerUnit: String,
     val notes: String?,
+    val notesHtml: String? = null,
     val costBookId: String?,
     val odometer: OdometerSummary?,
     val model: VehicleModelSummary? = null,
@@ -1402,6 +1412,7 @@ data class TireSet(
     /** date-time */
     val retiredAt: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val distance: Double?,
     /** km | mi */
     val odometerUnit: String,
@@ -1457,6 +1468,7 @@ data class FuelLog(
     val missedPrevious: Boolean,
     val station: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val costEntryId: String?,
     val bookId: String?,
     val bookName: String?,
@@ -1503,6 +1515,7 @@ data class TireSetDetail(
     /** date-time */
     val retiredAt: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val distance: Double?,
     /** km | mi */
     val odometerUnit: String,
@@ -1581,6 +1594,7 @@ data class CostEntry(
     val serviceLogTitle: String?,
     val payee: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val paidByUserId: String?,
     val paidByName: String?,
     val paidByParticipantId: String? = null,
@@ -1960,6 +1974,7 @@ data class CostRecurrence(
     val roomName: String?,
     val payee: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val paidByUserId: String?,
     val paidByName: String?,
     /** ownership | equal | custom | none */
@@ -2211,6 +2226,7 @@ data class Defect(
     val number: Long,
     val title: String,
     val descriptionMd: String,
+    val descriptionHtml: String? = null,
     /** open | reported | in_progress | fixed | rejected */
     val status: String,
     /** low | medium | high */
@@ -2233,6 +2249,7 @@ data class Defect(
     /** date */
     val fixedOn: String?,
     val resolutionMd: String,
+    val resolutionHtml: String? = null,
     val costEntryId: String?,
     val costs: CostsOf,
     val reminderTaskId: String?,
@@ -2256,6 +2273,7 @@ data class DefectDetail(
     val number: Long,
     val title: String,
     val descriptionMd: String,
+    val descriptionHtml: String? = null,
     /** open | reported | in_progress | fixed | rejected */
     val status: String,
     /** low | medium | high */
@@ -2278,6 +2296,7 @@ data class DefectDetail(
     /** date */
     val fixedOn: String?,
     val resolutionMd: String,
+    val resolutionHtml: String? = null,
     val costEntryId: String?,
     val costs: CostsOf,
     val reminderTaskId: String?,
@@ -2338,6 +2357,7 @@ sealed class DefectTimelineItem {
         /** open | reported | in_progress | fixed | rejected */
         val toStatus: String?,
         val bodyMd: String,
+        val bodyHtml: String? = null,
         val externalRef: String?,
     ) : DefectTimelineItem() {
         companion object {
@@ -2393,6 +2413,7 @@ data class InsurancePolicy(
     val assistancePhone: String?,
     val showOnEmergency: Boolean,
     val notes: String?,
+    val notesHtml: String? = null,
     val assets: List<InsurancePolicyAsset>,
     val reminderTaskId: String?,
     val commentCount: Long,
@@ -2428,6 +2449,7 @@ data class AssetNote(
     val assetId: String,
     val assetName: String,
     val body: String,
+    val bodyHtml: String? = null,
     /** open | resolved */
     val status: String,
     /** date-time */
@@ -2453,6 +2475,7 @@ data class Appointment(
     val id: String,
     val title: String,
     val notes: String?,
+    val notesHtml: String? = null,
     val location: String?,
     val allDay: Boolean,
     /** date-time */
