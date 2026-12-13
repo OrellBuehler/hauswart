@@ -146,8 +146,8 @@ nothing depends on how the server renders). Documentation pages are the exceptio
 
 - **Where.** Comments (every `CommentsSection`, the defect timeline), the description, resolution and event bodies of a defect, the
   description of a task, the notes of costs, recurring costs, insurance policies, devices, vehicles, rooms, parts, contacts (also in
-  the emergency view), appointments, tire sets and fuel-log entries, the body of hints and asset notes, the description of service-log
-  entries. Not Markdown: titles and other single lines, task steps, completion and odometer notes, receipt and finance-inbox notes,
+  the emergency view), appointments, tire sets and fuel-log entries, the body of asset notes, the description of service-log
+  entries. Not Markdown: hint bodies (the web prints them as plain text), titles and other single lines, task steps, completion and odometer notes, receipt and finance-inbox notes,
   the reference of a defect letter (`event.reference` stays plain text with `linkify`).
 - **Libraries.** Android: `com.mikepenz:multiplatform-markdown-renderer-m3` 0.46.0 (`markdown-renderer` in the version catalog; parser
   `org.jetbrains:markdown`, GFM; no image loader is a dependency). iOS: MarkdownUI (`gonzalezreal/swift-markdown-ui`) 2.4.1, an exact
@@ -157,9 +157,12 @@ nothing depends on how the server renders). Documentation pages are the exceptio
 - **One reading for both (shared).** `feature/markdown/Markdown.kt`: `markdownForDisplay(source)` gives the text the web's comment
   profile would show: raw HTML is text (`Filter <G4>` stays as typed, `<https://...>` and `<me@example.org>` stay links), an image is a
   link to its address with the alt text as label (nothing is loaded from outside), `[[slug]]` and `[[slug|label]]` link to
-  `/docs/<slug>`, lines nested deeper than `MARKDOWN_MAX_NESTING` lose their first marker, code (fenced, indented, spans) is untouched.
-  A single line break is a line break and a heading is a bold line of body size (set in each app's theme). A change to this file
-  changes both apps; the cases are in `MarkdownTest`.
+  `/docs/<slug>`, lines nested deeper than `MARKDOWN_MAX_NESTING` lose their first marker, a text with more than `MARKDOWN_MAX_EMPHASIS`
+  emphasis characters (`*`, `_`, `~`) outside code shows them as typed (bounds the inline nesting), code (fenced, indented, spans, also
+  in a quote) is untouched.
+  A single line break is a line break and a heading is a bold line of body size (set in each app's theme). Android shows HTML entities (`&amp;`)
+  literally while iOS and the web decode them. `slugOf` covers only the listed accented letters, so a `[[page]]` link with other
+  diacritics may not resolve. A change to this file changes both apps; the cases are in `MarkdownTest`.
 - **Links.** `classifyMarkdownLink` (a path of the app counts as a link of the documentation address) hands the address to
   `classifyDocLink`, so a tap does what it does in a documentation page: a screen of the app, an attachment (`MarkdownLinkStore`
   fetches it, the app shows it with the system viewer), an `http`, `https`, `mailto` or `tel` address in the system, anything else

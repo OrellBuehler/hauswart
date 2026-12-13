@@ -190,7 +190,7 @@ fun EmergencyScreen(nav: NavController) {
                                                         modifier = Modifier.weight(1f),
                                                     )
                                                 }
-                                                if (h.body.isNotEmpty()) MarkdownText(h.body, style = MaterialTheme.typography.bodyMedium)
+                                                if (h.body.isNotEmpty()) Text(h.body, style = MaterialTheme.typography.bodyMedium)
                                             }
                                         }
                                     }

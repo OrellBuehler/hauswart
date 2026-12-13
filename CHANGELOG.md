@@ -27,7 +27,7 @@ start, and one of them rebuilds the tables of the cost shares and the payments.
   first read.
 - **Mobile apps: Markdown in free text.** The apps show comments and the notes and descriptions of
   tasks, defects, costs, recurring costs, insurance policies, devices, rooms, parts, contacts,
-  appointments, tire sets, the fuel log, the service log and hints as formatted text: bold, lists,
+  appointments, tire sets, the fuel log and the service log as formatted text: bold, lists,
   links, code, quotes and tables. Raw HTML stays text and images are not loaded. A link to a page of the
   app opens it in the app, a file of the app opens in the system viewer.
 

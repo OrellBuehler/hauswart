@@ -7,6 +7,9 @@ import ch.orellbuehler.hauswart.feature.docs.classifyDocLink
 /** Blockquote and list levels that are kept; a line nested deeper is shown as plain text (the web allows 20). */
 const val MARKDOWN_MAX_NESTING = 12
 
+/** Emphasis characters (`*`, `_`, `~`) outside code that a text may hold; a text with more shows them as typed, so inline nesting stays shallow. */
+const val MARKDOWN_MAX_EMPHASIS = 300
+
 private const val MAX_SLUG = 64
 
 /** How far the text of an image or the address behind it is looked for, so a hostile line of `![` cannot take quadratic time. */
@@ -21,7 +24,8 @@ private const val MAX_LINK_SPAN = 2000
  * - An image is a link to its address (alt text as the label), so reading a note loads nothing from outside.
  * - `[[slug]]` and `[[slug|label]]` link to the documentation page.
  * - Lines nested deeper than [MARKDOWN_MAX_NESTING] lose their first marker, so a hostile text cannot
- *   overflow the stack of the parser.
+ *   overflow the stack of the parser. A text with more than [MARKDOWN_MAX_EMPHASIS] emphasis characters
+ *   outside code shows them as typed, for the same reason.
  *
  * Fenced code, indented code and code spans are left alone. Single line breaks and the look of headings are
  * the renderers' business (both apps show a line break as a line break and a heading as a bold line).
@@ -34,6 +38,20 @@ fun markdownForDisplay(source: String): String {
             .trimEnd()
             .split('\n')
             .dropWhile { it.isBlank() }
+    val first = render(lines, Emphasis(escape = false))
+    if (first.second <= MARKDOWN_MAX_EMPHASIS) return first.first
+    return render(lines, Emphasis(escape = true)).first
+}
+
+private class Emphasis(
+    val escape: Boolean,
+    var count: Int = 0,
+)
+
+private fun render(
+    lines: List<String>,
+    emphasis: Emphasis,
+): Pair<String, Int> {
     val out = ArrayList<String>(lines.size)
     var fence: Fence? = null
     var previousBlank = true
@@ -41,13 +59,19 @@ fun markdownForDisplay(source: String): String {
     for (raw in lines) {
         val open = fence
         if (open != null) {
-            out += raw
-            if (closesFence(raw, open)) fence = null
-            continue
+            val quoteless = withoutQuote(raw)
+            if (open.quoted && quoteless == null) {
+                fence = null
+            } else {
+                out += raw
+                if (closesFence(quoteless ?: raw, open)) fence = null
+                continue
+            }
         }
-        val opening = openingFence(raw)
+        val quoteless = withoutQuote(raw)
+        val opening = openingFence(quoteless ?: raw)
         if (opening != null) {
-            fence = opening
+            fence = Fence(opening.char, opening.length, quoteless != null)
             out += raw
             previousBlank = false
             inIndentedCode = false
@@ -61,9 +85,9 @@ fun markdownForDisplay(source: String): String {
         }
         inIndentedCode = indentOf(raw) >= 4 && (previousBlank || inIndentedCode)
         previousBlank = false
-        out += if (inIndentedCode) raw else escapeLine(limitNesting(raw))
+        out += if (inIndentedCode) raw else escapeLine(limitNesting(raw), emphasis)
     }
-    return out.joinToString("\n")
+    return out.joinToString("\n") to emphasis.count
 }
 
 /**
@@ -76,6 +100,7 @@ fun classifyMarkdownLink(
     serverUrl: String?,
 ): DocLinkTarget {
     val text = url.trim()
+    if (text.startsWith("www.", ignoreCase = true)) return classifyDocLink("https://$text", serverUrl)
     val resolved = if (text.startsWith("/") && !text.startsWith("//")) DOC_BASE_URL.trimEnd('/') + text else text
     return classifyDocLink(resolved, serverUrl)
 }
@@ -83,7 +108,23 @@ fun classifyMarkdownLink(
 private class Fence(
     val char: Char,
     val length: Int,
+    val quoted: Boolean = false,
 )
+
+/** [line] without its blockquote markers (`>` with up to three spaces before and one after, repeated); null when it has none. */
+private fun withoutQuote(line: String): String? {
+    var i = 0
+    var quoted = false
+    while (true) {
+        var j = i
+        while (j < line.length && j - i < 3 && line[j] == ' ') j++
+        if (j >= line.length || line[j] != '>') break
+        quoted = true
+        i = j + 1
+        if (i < line.length && line[i] == ' ') i++
+    }
+    return if (quoted) line.substring(i) else null
+}
 
 private fun indentOf(line: String): Int {
     var columns = 0
@@ -185,7 +226,10 @@ private val wikiLink = Regex("\\[\\[([^\\[\\]\\n|]{1,200}?)(?:\\|([^\\[\\]\\n]{1
 private fun startsHtml(c: Char) = c in 'A'..'Z' || c in 'a'..'z' || c == '/' || c == '!' || c == '?'
 
 /** The line with raw HTML escaped, images turned into links and wiki links resolved; code spans and escapes are kept as they are. */
-private fun escapeLine(line: String): String {
+private fun escapeLine(
+    line: String,
+    emphasis: Emphasis,
+): String {
     val out = StringBuilder(line.length + 8)
     var i = 0
     while (i < line.length) {
@@ -263,6 +307,16 @@ private fun escapeLine(line: String): String {
                     out.append(c)
                     i++
                 }
+            }
+            c == '*' || c == '_' || c == '~' -> {
+                emphasis.count++
+                val marker =
+                    c == '*' &&
+                        (i + 1 >= line.length || isBlankChar(line[i + 1])) &&
+                        line.substring(0, i).all { it == '>' || isBlankChar(it) }
+                if (emphasis.escape && !marker) out.append('\\')
+                out.append(c)
+                i++
             }
             else -> {
                 out.append(c)

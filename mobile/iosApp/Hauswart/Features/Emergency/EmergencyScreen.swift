@@ -168,7 +168,8 @@ struct EmergencyScreen: View {
                             .font(.subheadline.weight(.semibold))
                     }
                     if !hint.body.isEmpty {
-                        MarkdownText(hint.body, style: .subheadline)
+                        Text(hint.body)
+                            .font(.subheadline)
                     }
                 }
             }

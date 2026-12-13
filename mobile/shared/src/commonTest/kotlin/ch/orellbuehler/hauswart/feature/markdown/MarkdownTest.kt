@@ -34,6 +34,34 @@ class MarkdownTest {
     }
 
     @Test
+    fun aTextWithManyEmphasisCharactersShowsThemAsTyped() {
+        check("\\*a ".repeat(2000) + "a\\* ".repeat(1999) + "a\\*", "*a ".repeat(2000) + "a* ".repeat(1999) + "a*")
+        val flood = "*a ".repeat(MARKDOWN_MAX_EMPHASIS + 1)
+        check("${"\\*a ".repeat(MARKDOWN_MAX_EMPHASIS + 1)}\n\n* \\*f\\* \\_c\\_ \\~d\\~", "$flood\n\n* *f* _c_ ~d~")
+    }
+
+    @Test
+    fun aNormalNoteWithEmphasisIsUntouched() {
+        val note = "**Note**: _check_ the ~~old~~ filter\n\n* one\n* two\n\n" + "*x* ".repeat(50)
+        check(note.trimEnd(), note)
+    }
+
+    @Test
+    fun codeIsNotEscapedInATextWithManyEmphasisCharacters() {
+        val flood = "*a ".repeat(MARKDOWN_MAX_EMPHASIS + 1)
+        val escaped = "\\*a ".repeat(MARKDOWN_MAX_EMPHASIS + 1)
+        check("$escaped\n`*x*`\n```\n*y* _z_\n```\n\n    *w*", "$flood\n`*x*`\n```\n*y* _z_\n```\n\n    *w*")
+        check("$escaped\n> ```\n> *y*\n> ```", "$flood\n> ```\n> *y*\n> ```")
+    }
+
+    @Test
+    fun aFenceInsideAQuoteKeepsItsContentAsTyped() {
+        check("> ```\n> <div>x</div>\n> ```", "> ```\n> <div>x</div>\n> ```")
+        check(">> ```\n>> <b>y</b>\n>> ```\n\\<i>after", ">> ```\n>> <b>y</b>\n>> ```\n<i>after")
+        check("> ```\n> <b>y</b>\n\\<i>left the quote", "> ```\n> <b>y</b>\n<i>left the quote")
+    }
+
+    @Test
     fun lineEndingsAreNormalisedAndLeadingBlankLinesDropped() {
         check("one\ntwo\nthree", "\n\none\r\ntwo\rthree\n\n")
     }
@@ -163,6 +191,8 @@ class MarkdownTest {
             Case("mailto:help@example.org", DOC_LINK_EXTERNAL),
             Case("tel:+41000000000", DOC_LINK_EXTERNAL),
             Case("  https://example.org/padded  ", DOC_LINK_EXTERNAL, value = "https://example.org/padded"),
+            Case("www.example.org", DOC_LINK_EXTERNAL, value = "https://www.example.org"),
+            Case("WWW.example.org/a", DOC_LINK_EXTERNAL, value = "https://WWW.example.org/a"),
             Case("#section", DOC_LINK_ANCHOR),
             Case("//evil.example/docs/boiler", DOC_LINK_UNSUPPORTED),
             Case("javascript:alert(1)", DOC_LINK_UNSUPPORTED),

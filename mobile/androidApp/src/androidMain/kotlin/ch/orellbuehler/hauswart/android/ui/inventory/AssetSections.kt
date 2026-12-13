@@ -264,7 +264,7 @@ private fun HintRow(
             }
         }
         Text(hint.title, style = MaterialTheme.typography.titleSmall)
-        if (hint.body.isNotEmpty()) MarkdownText(hint.body, style = MaterialTheme.typography.bodyMedium)
+        if (hint.body.isNotEmpty()) Text(hint.body, style = MaterialTheme.typography.bodyMedium)
         if (hint.guestVisible) StatusChip(tr("hint_guest_badge"), icon = Icons.Outlined.Visibility)
         hint.reactionNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         OutlinedButton(onClick = onOpenTask) {
