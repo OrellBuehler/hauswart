@@ -480,7 +480,7 @@ export const tasks = sqliteTable(
       .default("none"),
     /**
      * The first of `assigneeUserIds`, kept so the foreign key and the single-assignee field of the API stay what they
-     * were. Written together with the list by the tasks service; never read on its own.
+     * were. Written together with the list by the tasks service; read only as the fallback when the list is empty.
      */
     assigneeUserId: text("assignee_user_id").references(() => users.id, {
       onDelete: "set null",

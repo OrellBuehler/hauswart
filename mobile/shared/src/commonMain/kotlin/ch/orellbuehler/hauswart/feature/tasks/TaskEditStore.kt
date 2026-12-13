@@ -304,6 +304,7 @@ class TaskEditStore(
             val grace = if (form.graceDays.isBlank()) 0L else parseWhole(form.graceDays) ?: 0L
             val soon = parseWhole(form.dueSoonDays)
             val assignees = if (form.assignMode == "fixed") form.assigneeUserIds else emptyList()
+            val assigneeList = assignees.takeIf { it.size > 1 || original?.assigneeUserIds != null }
             val rotation = if (form.assignMode == "rotate") form.rotationOrder else emptyList()
             val saved =
                 if (id == null) {
@@ -319,7 +320,7 @@ class TaskEditStore(
                             trigger = checkNotNull(trigger),
                             assignMode = form.assignMode,
                             assigneeUserId = assignees.firstOrNull(),
-                            assigneeUserIds = assignees,
+                            assigneeUserIds = assigneeList,
                             rotationOrder = rotation,
                             rotationStrategy = form.rotationStrategy,
                             notifyMode = form.notifyMode,
@@ -341,7 +342,7 @@ class TaskEditStore(
                             trigger = trigger,
                             assignMode = form.assignMode,
                             assigneeUserId = Patch.of(assignees.firstOrNull()),
-                            assigneeUserIds = assignees,
+                            assigneeUserIds = assigneeList,
                             rotationOrder = rotation,
                             rotationStrategy = form.rotationStrategy,
                             notifyMode = form.notifyMode,

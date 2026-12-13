@@ -343,4 +343,56 @@ class TaskEditStoreTest {
             assertEquals(listOf("u1"), form.assigneeUserIds)
             store.close()
         }
+
+    @Test
+    fun editingATaskFromAnOlderServerSendsNoList() =
+        runTest {
+            setup()
+            val old =
+                taskJson(
+                    "t1",
+                    "Wash windows",
+                ).replace(""""assignMode":"none","assigneeUserId":null""", """"assignMode":"fixed","assigneeUserId":"u1"""")
+            server.on("GET", "/api/v1/tasks/t1", detailJson(old))
+            server.on("PATCH", "/api/v1/tasks/t1", old)
+            server.on("PUT", "/api/v1/tasks/t1", old)
+            val store = store(id = "t1")
+            val form = assertNotNull(store.await { !it.loading }.initial)
+            store.save(form.withField("title", "Wash all windows"))
+            store.await { it.savedId != null }
+            val body = server.requests.last { it.path == "/api/v1/tasks/t1" && it.method != "GET" }.json
+            assertFalse(body.containsKey("assigneeUserIds"))
+            assertEquals("u1", body["assigneeUserId"]!!.jsonPrimitive.content)
+            store.close()
+        }
+
+    @Test
+    fun creatingForOnePersonSendsOnlyTheSingleField() =
+        runTest {
+            setup()
+            twoPeople()
+            server.on("POST", "/api/v1/tasks", taskJson("t9", "Wash windows", assignees = listOf("u2")), HttpStatusCode.Created)
+            val store = store()
+            val initial = assertNotNull(store.await { !it.loading }.initial)
+            store.save(initial.withField("title", "Wash windows").withField("assignMode", "fixed").toggleAssignee("u2"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("POST", "/api/v1/tasks").single().json
+            assertFalse(body.containsKey("assigneeUserIds"))
+            assertEquals("u2", body["assigneeUserId"]!!.jsonPrimitive.content)
+            store.close()
+        }
+
+    @Test
+    fun creatingWithoutAnyoneSendsNoList() =
+        runTest {
+            setup()
+            server.on("POST", "/api/v1/tasks", taskJson("t9", "Wash windows"), HttpStatusCode.Created)
+            val store = store()
+            val initial = assertNotNull(store.await { !it.loading }.initial)
+            store.save(initial.withField("title", "Wash windows"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("POST", "/api/v1/tasks").single().json
+            assertFalse(body.containsKey("assigneeUserIds"))
+            store.close()
+        }
 }

@@ -29,6 +29,7 @@ src/lib/server/attachments/      attachment rows, owner registry, orphan sweeper
 src/lib/server/search/           GET /search over the FTS5 index (`search_fts`, kept by triggers)
 src/lib/server/backup/           daily VACUUM INTO backup + incremental mirror of the files directory
 src/lib/dates.ts                 YYYY-MM-DD date math + time-zone helpers (client-safe)
+src/lib/tasks/assignees.ts       the people a task is the responsibility of, read from the API (list, else the single assignee; client-safe)
 src/lib/tasks/engine/            pure due-date engine (client-safe): evaluateTask, estimates, rotation, upcoming
 src/lib/server/service.ts        ServiceContext {db, now}, notFound/conflict/invalidField, isUniqueViolation
 src/lib/server/pagination.ts     opaque cursors: paginateArray (offset) and pageOf (keyset)
@@ -38,7 +39,8 @@ src/lib/server/rooms/            rooms CRUD, slugs; areas.ts takes the areas of 
 src/lib/server/assets/           assets (devices, plants, fixtures), slugs, QR slugs, archive, the vehicle an accessory belongs to
 src/lib/server/tasks/            tasks CRUD, previewTrigger, evaluator (task_state cache), signals (provider seam),
                                  completions (complete/skip/undo/snooze), preparations, dashboard, stats, scheduler;
-                                 steps.ts (the steps of a task and their source, replace-all), step-counts.ts (`stepCountSql`); see `task-steps.md`
+                                 steps.ts (the steps of a task and their source, replace-all), step-counts.ts (`stepCountSql`); see `task-steps.md`;
+                                 assignees.ts (`assignedToSql`: whether a person is one of the current assignees, over `task_state`)
 src/lib/server/notifications/    in-app notifications, generateNotifications, channel registry, deliveries (preferences, quiet hours,
                                  one-time action tokens, retries), the "done" action, per-person targets and preferences
 src/lib/server/signals/          readings the adapters store (`signals`, `signal_samples`, `external_dates`), watch list,

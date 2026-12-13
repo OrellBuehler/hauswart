@@ -62,7 +62,6 @@ data class TaskRow(
     val assetId: String?,
     val category: String,
     val description: String,
-    val assigneeIds: List<String>,
     val sortDate: String,
 )
 
@@ -100,7 +99,6 @@ fun taskRowOf(
         assetId = task.assetId,
         category = task.category,
         description = task.descriptionMd,
-        assigneeIds = assignees,
         sortDate = date ?: "9999-12-31",
     )
 }

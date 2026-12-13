@@ -263,7 +263,6 @@ class TasksListStoreTest {
                     .flatMap { it.rows }
                     .associateBy { it.id }
             assertEquals("Ben, Anna", rows.getValue("t1").assigneeNames)
-            assertEquals(listOf("u2", "u1"), rows.getValue("t1").assigneeIds)
             assertEquals("Anna", rows.getValue("t2").assigneeNames)
             assertNull(rows.getValue("t4").assigneeNames)
             store.setMine(true)

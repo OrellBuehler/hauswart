@@ -1086,7 +1086,7 @@
   "hint_reaction_delay_hint": "The hint is sent this many minutes after the change, at most {max}.",
   "hint_reaction_notify": "Notify",
   "hint_reaction_notify_all": "Everyone",
-  "hint_reaction_notify_assignee": "Assignee",
+  "hint_reaction_notify_assignee": "Assignees",
   "hint_reaction_notify_custom": "Selected people",
   "hint_reaction_summary": "Reaction: {entity} changes to «{to}» – notifies: {who}",
   "qr_hints_title": "Good to know about this device",

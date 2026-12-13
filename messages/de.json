@@ -1086,7 +1086,7 @@
   "hint_reaction_delay_hint": "Der Hinweis kommt so viele Minuten nach dem Wechsel, höchstens {max}.",
   "hint_reaction_notify": "Benachrichtigen",
   "hint_reaction_notify_all": "Alle",
-  "hint_reaction_notify_assignee": "Zuständige Person",
+  "hint_reaction_notify_assignee": "Zuständige",
   "hint_reaction_notify_custom": "Ausgewählte Personen",
   "hint_reaction_summary": "Reaktion: {entity} wechselt auf «{to}» – benachrichtigt: {who}",
   "qr_hints_title": "Wichtig zu diesem Gerät",

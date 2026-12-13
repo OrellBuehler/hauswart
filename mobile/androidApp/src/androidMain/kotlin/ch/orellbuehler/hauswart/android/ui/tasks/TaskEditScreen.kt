@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
@@ -26,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -182,15 +184,19 @@ private fun AssignmentSection(
             if (form.assignMode == "fixed") {
                 Text(tr("task_assignees"), style = MaterialTheme.typography.labelLarge)
                 state.people.forEach { person ->
+                    val ticked = person.value in form.assigneeUserIds
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = ticked,
+                                role = Role.Checkbox,
+                                onValueChange = { set(form.toggleAssignee(person.value)) },
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Checkbox(
-                            checked = person.value in form.assigneeUserIds,
-                            onCheckedChange = { set(form.toggleAssignee(person.value)) },
-                        )
+                        Checkbox(checked = ticked, onCheckedChange = null)
                         Text(person.label, maxLines = 1)
                     }
                 }
