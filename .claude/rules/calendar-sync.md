@@ -36,7 +36,7 @@ people plan. Optional like every adapter: without a target nothing happens, and 
   calendar stay.
 - **Level** follows the connection: a household kind (Home Assistant) gives household targets, managed by administrators and visible to
   everybody (`canManage` says which); a per-person kind gives targets of that person, invisible to others (404). `scope` `mine` (tasks and
-  appointments of the owner or of nobody) is only for personal targets; a household target is always `all` (400 on `config` otherwise).
+  appointments of the owner, shared ones included, or of nobody) is only for personal targets; a household target is always `all` (400 on `config` otherwise).
 - **Config** (`calendarTargetConfigSchema`): `kinds` is required, a non-empty set of `appointments`, `task_due`, `preparations`,
   `defect_deadlines`, `insurance_deadlines` and `warranty_ends`. `direction` is only `push`: `pull` and `both` are rejected rather than
   accepted and ignored, so the field can widen later without a lie in between. Then `scope`, `timedMode` (`all_day|timed`) with `dueTime`

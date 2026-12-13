@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+A database migration runs at start (two columns; people already assigned to a task are carried over).
+
+### Added
+
+- **Tasks several people share.** A task with fixed people ("Feste Personen") can have more than one
+  person. They are jointly responsible: whoever completes the task completes it for everyone, and each
+  of them is notified. Everywhere that asks whose task it is - lists and the dashboard filtered to
+  "mine", the iCal feed scope `mine`, calendar sync, notifications and digests, reactions to hints,
+  the MCP tools - the task belongs to each of its people. The form takes several people, lists and the
+  detail page show them all, and so do the mobile apps and the MCP tools (`assignee` takes a list).
+  Rotation is unchanged: one person's turn at a time.
+- **API.** Tasks carry `assigneeUserIds`, their state `currentAssigneeUserIds` and dashboard entries
+  `assigneeUserIds` and `assigneeNames`; requests may send `assigneeUserIds`. The single fields stay
+  and name the first person, so clients that know one person per task keep working. A request that
+  names only `assigneeUserId` on a task that several people share and that is already its first person
+  leaves the others in place. Seed files take `assign: {mode: "fixed", users: [...]}`.
+
+### Changed
+
+- **"Feste Person" is now "Feste Personen" ("Fixed people")**, and the notification setting "Assignee"
+  reads "Assignees".
+
 ## 0.8.0
 
 Still early development. **Back up `/data` before you upgrade**; three new database migrations run at

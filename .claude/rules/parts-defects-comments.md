@@ -31,7 +31,7 @@ paths:
   routes, `/docs/<slug>` for pages). Deleting an entity removes its comments through
   `AFTER DELETE` triggers (migrations `0004` and `0007` for pages): add one per new commentable table. Delete is soft
   (empty body, `deleted: true`), edit is author-only (403 otherwise), delete is author or admin. A new
-  comment notifies the other involved members (`notification_comment`). Tasks, assets, defects, hints,
+  comment notifies the other involved members (`notification_comment`; the audience of a task is every assignee of a fixed one or the people of its rotation). Tasks, assets, defects, hints,
   service log entries, pages, cost entries, insurance policies and appointments carry `commentCount`; cost entries (trigger in
   migration `0013`), insurance policies (`/insurance/<id>`, trigger in `0018`) and appointments (`/appointments/<id>`, trigger in `0023`) are commentable too.
 - **Comment HTML** (`comments.body_html`, migration `0037`): `bodyMd` is the source, `bodyHtml` the sanitised rendering the

@@ -6,6 +6,7 @@ import { putVehicleRequestSchema } from "./vehicles";
 import {
   createPreparationRequestSchema,
   createTaskRequestSchema,
+  MAX_ASSIGNEES,
   notifyModeSchema,
   rotationStrategySchema,
 } from "./tasks";
@@ -70,10 +71,21 @@ export const seedStepSchema = z.strictObject({
   body: taskStepInputSchema.shape.body,
 });
 
-/** People are referenced by display name, as the user directory shows them. */
+/**
+ * People are referenced by display name, as the user directory shows them. A fixed assignment names one person (`user`)
+ * or several who are jointly responsible (`users`).
+ */
 export const seedAssignSchema = z.discriminatedUnion("mode", [
   z.strictObject({ mode: z.literal("none") }),
-  z.strictObject({ mode: z.literal("fixed"), user: z.string().min(1) }),
+  z
+    .strictObject({
+      mode: z.literal("fixed"),
+      user: z.string().min(1).optional(),
+      users: z.array(z.string().min(1)).min(1).max(MAX_ASSIGNEES).optional(),
+    })
+    .refine((v) => (v.user === undefined) !== (v.users === undefined), {
+      error: 'Give either "user" or "users"',
+    }),
   z.strictObject({
     mode: z.literal("rotate"),
     users: z.union([z.literal("all"), z.array(z.string().min(1)).min(1)]),

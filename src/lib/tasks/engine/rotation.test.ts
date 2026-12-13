@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { nextAssignee, type RotationConfig } from "./rotation";
+import {
+  currentAssignees,
+  nextAssignee,
+  type RotationConfig,
+} from "./rotation";
 
 const base = (over: Partial<RotationConfig> = {}): RotationConfig => ({
   mode: "rotate",
@@ -172,5 +176,69 @@ describe("nextAssignee, fair", () => {
 
   it("fair does not penalise the last completer when effort differs", () => {
     expect(nextAssignee(fair(), [doneBy("a")], { a: 0, b: 10 })).toBe("a");
+  });
+});
+
+describe("currentAssignees", () => {
+  const fixed = (over: Partial<RotationConfig> = {}) =>
+    base({ mode: "fixed", ...over });
+
+  it.each([
+    ["none has nobody", base({ mode: "none", assigneeUserIds: ["a"] }), []],
+    [
+      "fixed returns all of them, in the order given",
+      fixed({ assigneeUserIds: ["b", "a", "c"] }),
+      ["b", "a", "c"],
+    ],
+    [
+      "fixed lists each person once",
+      fixed({ assigneeUserIds: ["a", "b", "a"] }),
+      ["a", "b"],
+    ],
+    ["fixed with one", fixed({ assigneeUserIds: ["a"] }), ["a"]],
+    [
+      "fixed falls back to the single assignee",
+      fixed({ assigneeUserId: "a" }),
+      ["a"],
+    ],
+    [
+      "fixed with an empty list falls back to the single assignee",
+      fixed({ assigneeUserIds: [], assigneeUserId: "b" }),
+      ["b"],
+    ],
+    [
+      "the list wins over the single assignee",
+      fixed({ assigneeUserIds: ["a", "b"], assigneeUserId: "c" }),
+      ["a", "b"],
+    ],
+    [
+      "fixed with nobody",
+      fixed({ assigneeUserIds: [], assigneeUserId: null }),
+      [],
+    ],
+    [
+      "fixed assignees are not read in a rotation",
+      base({ assigneeUserIds: ["x", "y"], assigneeUserId: "z" }),
+      ["a"],
+    ],
+    ["a rotation without members has nobody", base({ rotationOrder: [] }), []],
+  ])("%s", (_name, config, expected) => {
+    expect(currentAssignees(config, [doneBy("b")])).toEqual(expected);
+  });
+
+  it("a rotation has one person at a time, the one whose turn it is", () => {
+    expect(currentAssignees(base(), [doneBy("a")])).toEqual(["b"]);
+    expect(currentAssignees(base(), [doneBy("a"), doneBy("b")])).toEqual(["a"]);
+  });
+
+  it("fixed assignees do not change with who completed the task", () => {
+    const config = fixed({ assigneeUserIds: ["a", "b"] });
+    expect(currentAssignees(config, [doneBy("a")])).toEqual(["a", "b"]);
+    expect(currentAssignees(config, [doneBy("guest")])).toEqual(["a", "b"]);
+  });
+
+  it("nextAssignee is the first of them", () => {
+    expect(nextAssignee(fixed({ assigneeUserIds: ["b", "a"] }), [])).toBe("b");
+    expect(nextAssignee(fixed({ assigneeUserIds: [] }), [])).toBeNull();
   });
 });

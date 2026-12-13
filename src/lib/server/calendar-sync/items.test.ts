@@ -223,6 +223,37 @@ describe("buildDesiredItems", () => {
     });
   });
 
+  describe("scope with several assignees", () => {
+    it("a personal target carries a task that several share, whoever of them owns it, and an appointment of it", async () => {
+      const [anna, ben, cleo] = [
+        await createTestUser(),
+        await createTestUser(),
+        await createTestUser(),
+      ];
+      const task = await makeTask(ctx(), {
+        title: "Zu zweit",
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+        trigger: everyDays(30, "2026-06-20"),
+      });
+      book({ title: "Termin zu zweit", taskId: task.id });
+      for (const owner of [anna, ben]) {
+        expect(
+          summaries(
+            await items(
+              ["task_due", "appointments"],
+              { scope: "mine" },
+              owner.id,
+            ),
+          ),
+        ).toEqual(["Zu zweit", "Termin zu zweit"]);
+      }
+      expect(
+        await items(["task_due", "appointments"], { scope: "mine" }, cleo.id),
+      ).toEqual([]);
+    });
+  });
+
   describe("preparations", () => {
     it("come with the task's occurrence, on the day their lead time starts", async () => {
       const task = await makeTask(ctx(), {

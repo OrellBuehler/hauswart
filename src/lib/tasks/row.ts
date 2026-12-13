@@ -2,6 +2,12 @@ import type { Dashboard } from "#lib/api/schemas/dashboard.ts";
 import type { NextAppointment, Task } from "#lib/api/schemas/tasks.ts";
 import { daysUntil, formatDateShort, formatRelativeDays } from "#lib/format.ts";
 import { odometerAssetOfTrigger } from "#lib/vehicles/odometer.ts";
+import {
+  assigneesFromIds,
+  assigneesOfDashboardTask,
+  currentAssigneeIdsOf,
+  type Assignee,
+} from "./assignees";
 import { shownDate, shownDateIsEstimate } from "./engine/shown";
 import type { DueStatus, Trigger } from "./engine/types";
 
@@ -15,8 +21,8 @@ export type TaskRowData = {
   assetName: string | null;
   roomId: string | null;
   roomName: string | null;
-  assigneeUserId: string | null;
-  assigneeName: string | null;
+  /** Everyone the task is the responsibility of now (one person, several who share it, or nobody). */
+  assignees: Assignee[];
   status: DueStatus;
   date: string | null;
   estimated: boolean;
@@ -45,8 +51,7 @@ export function rowFromDashboard(task: DashboardTask): TaskRowData {
     assetName: task.assetName,
     roomId: task.roomId,
     roomName: task.roomName,
-    assigneeUserId: task.assigneeUserId,
-    assigneeName: task.assigneeName,
+    assignees: assigneesOfDashboardTask(task),
     status: task.status,
     date: task.date,
     estimated: task.estimated,
@@ -69,7 +74,6 @@ export function rowFromTask(
 ): TaskRowData {
   const assetPlace = task.assetId ? assets.get(task.assetId) : undefined;
   const state = task.state;
-  const assignee = state?.currentAssigneeUserId ?? null;
   return {
     id: task.id,
     title: task.title,
@@ -77,8 +81,7 @@ export function rowFromTask(
     assetName: task.assetName,
     roomId: task.roomId ?? assetPlace?.roomId ?? null,
     roomName: task.roomName ?? assetPlace?.roomName ?? null,
-    assigneeUserId: assignee,
-    assigneeName: assignee ? (people.get(assignee) ?? null) : null,
+    assignees: assigneesFromIds(currentAssigneeIdsOf(state), people),
     status: state?.status ?? "unknown",
     date: state ? shownDate(state) : null,
     estimated: state !== null && shownDateIsEstimate(state),

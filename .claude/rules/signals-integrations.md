@@ -42,7 +42,7 @@ paths:
   `pending_reactions` row (unique per hint and transition) due after `delayMinutes`; it is cancelled
   when the signal leaves `toState` first. `processDueReactions` (run by the core worker every 30 s and
   after each ingest) creates a `hint` notification (`notification_hint`: asset, title) per recipient
-  (`all`, `assignee` of the linked task, or a list) and hands it to the channels. Restart-safe: rows only.
+  (`all`, `assignee` of the linked task - every one of its assignees - or a list) and hands it to the channels. Restart-safe: rows only.
 - **Worker** (`registerSignalWorker()`, started in `init()`): due reactions, `retryDeliveries`, and
   housekeeping (samples, unused calendar dates, delivery records older than 90 days).
 - **Delivery** (`notifications/deliveries.ts`): `NotificationChannel.deliver(notification, recipient,

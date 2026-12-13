@@ -7,6 +7,7 @@
   import { ROTATION_STRATEGIES } from "#lib/api/enums.ts";
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { m } from "#lib/paraglide/messages.js";
   import {
@@ -21,14 +22,14 @@
 
   let {
     mode = $bindable(),
-    assigneeUserId = $bindable(),
+    assigneeUserIds = $bindable(),
     rotationOrder = $bindable(),
     strategy = $bindable(),
     people,
     errors,
   }: {
     mode: AssignMode;
-    assigneeUserId: string;
+    assigneeUserIds: string[];
     rotationOrder: string[];
     strategy: RotationStrategy;
     people: DirectoryUser[];
@@ -40,9 +41,6 @@
     people
       .filter((p) => !rotationOrder.includes(p.id))
       .map((p) => ({ value: p.id, label: p.displayName })),
-  );
-  const personOptions = $derived(
-    people.map((p) => ({ value: p.id, label: p.displayName })),
   );
   const modeOptions = $derived(
     (["none", "fixed", "rotate"] as const).map((value) => ({
@@ -63,6 +61,13 @@
     if (!id) return;
     rotationOrder = [...rotationOrder, id];
     adding = "";
+  }
+
+  /** Who ticks first is the first assignee, the one clients that know a single assignee show. */
+  function toggleAssignee(id: string, on: boolean) {
+    assigneeUserIds = on
+      ? [...assigneeUserIds.filter((x) => x !== id), id]
+      : assigneeUserIds.filter((x) => x !== id);
   }
 
   function move(index: number, delta: -1 | 1) {
@@ -86,22 +91,52 @@
   />
 
   {#if mode === "fixed"}
-    <Field
-      id="task-assignee"
-      label={m.task_assignee()}
-      error={errors.assigneeUserId}
+    <div
+      role="group"
+      aria-labelledby="task-assignees-label"
+      aria-describedby={errors.assigneeUserIds
+        ? "task-assignees-error"
+        : "task-assignees-hint"}
+      class="flex flex-col gap-1"
     >
-      {#snippet children({ describedby, invalid })}
-        <OptionSelect
-          id="task-assignee"
-          bind:value={assigneeUserId}
-          options={personOptions}
-          placeholder={m.task_assignee_placeholder()}
-          {invalid}
-          {describedby}
-        />
-      {/snippet}
-    </Field>
+      <span id="task-assignees-label" class="text-sm leading-none font-medium">
+        {m.task_assignees()}
+      </span>
+      <ul class="flex flex-col">
+        {#each people as person (person.id)}
+          <li>
+            <label
+              class="hover:bg-accent/50 flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1 py-1"
+            >
+              <Checkbox
+                checked={assigneeUserIds.includes(person.id)}
+                onCheckedChange={(checked) =>
+                  toggleAssignee(person.id, checked)}
+                aria-invalid={Boolean(errors.assigneeUserIds) || undefined}
+              />
+              <AssigneeAvatar name={person.displayName} id={person.id} />
+              <span class="min-w-0 flex-1 truncate text-sm">
+                {person.displayName}
+              </span>
+            </label>
+          </li>
+        {/each}
+      </ul>
+      <p
+        id="task-assignees-hint"
+        class="text-muted-foreground text-xs text-pretty"
+      >
+        {m.task_assignees_hint()}
+      </p>
+      {#if errors.assigneeUserIds}
+        <p
+          id="task-assignees-error"
+          class="text-destructive text-xs text-pretty"
+        >
+          {errors.assigneeUserIds}
+        </p>
+      {/if}
+    </div>
   {:else if mode === "rotate"}
     <div class="flex flex-col gap-3">
       <span class="text-sm font-medium" id="rotation-label">

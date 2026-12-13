@@ -43,7 +43,8 @@ data class TaskRow(
     val tone: String,
     /** "in 3 days · 24 Nov", empty without a date. */
     val dueText: String,
-    val assigneeName: String?,
+    /** Everyone the task belongs to now ("Anna, Ben" when it is shared), null for nobody. */
+    val assigneeNames: String?,
     val progress: ProgressInfo?,
     val archived: Boolean,
     val snoozed: Boolean,
@@ -61,7 +62,7 @@ data class TaskRow(
     val assetId: String?,
     val category: String,
     val description: String,
-    val assigneeId: String?,
+    val assigneeIds: List<String>,
     val sortDate: String,
 )
 
@@ -74,7 +75,7 @@ fun taskRowOf(
     val state = task.state
     val date = state?.let { shownDate(it) }
     val status = state?.status ?: "unknown"
-    val assignee = state?.currentAssigneeUserId
+    val assignees = currentAssigneeIdsOf(state)
     val snoozedUntil = task.snoozedUntil?.takeIf { it > today }
     return TaskRow(
         id = task.id,
@@ -84,7 +85,7 @@ fun taskRowOf(
         statusLabel = taskStatusLabel(status),
         tone = taskTone(status),
         dueText = date?.let { dueText(it, today, shownDateIsEstimate(state)) }.orEmpty(),
-        assigneeName = assignee?.let { people[it] },
+        assigneeNames = assigneeLine(assignees.mapNotNull { people[it] }),
         progress = progressOf(state),
         archived = task.archivedAt != null,
         snoozed = status == "snoozed" && task.snoozedUntil != null,
@@ -99,7 +100,7 @@ fun taskRowOf(
         assetId = task.assetId,
         category = task.category,
         description = task.descriptionMd,
-        assigneeId = assignee,
+        assigneeIds = assignees,
         sortDate = date ?: "9999-12-31",
     )
 }

@@ -25,8 +25,13 @@ export const dashboardTaskSchema = z
     assetName: z.string().nullable(),
     roomId: z.string().nullable(),
     roomName: z.string().nullable(),
+    /** The first of `assigneeUserIds`, or null: what clients that know one assignee read. */
     assigneeUserId: z.string().nullable(),
     assigneeName: z.string().nullable(),
+    /** Everyone the task is the responsibility of now (see `currentAssigneeUserIds` of a task's state). Always sent; optional so clients still read servers before it existed. */
+    assigneeUserIds: z.array(z.string()).optional(),
+    /** Their display names, in the same order. */
+    assigneeNames: z.array(z.string()).optional(),
     status: dueStatusSchema,
     dueKind: z.enum(DUE_KINDS),
     /** Due date, or the estimate's date for estimated tasks; null for signal-based ones. */

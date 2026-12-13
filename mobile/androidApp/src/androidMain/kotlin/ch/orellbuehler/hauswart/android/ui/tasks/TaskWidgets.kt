@@ -234,7 +234,7 @@ fun TaskListRow(
                         if (appointment != null) AppointmentBadge(appointment, onClick = { onOpenAppointment(appointment.id) })
                     }
                 }
-                val extra = listOfNotNull(row.assigneeName, row.archivedLabel).joinToString(" · ")
+                val extra = listOfNotNull(row.assigneeNames, row.archivedLabel).joinToString(" · ")
                 if (extra.isNotBlank()) {
                     Text(extra, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }

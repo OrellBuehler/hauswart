@@ -94,10 +94,32 @@ describe("dashboard", () => {
       roomName: "Küche",
       assigneeUserId: anna.id,
       assigneeName: "Anna",
+      assigneeUserIds: [anna.id],
+      assigneeNames: ["Anna"],
       status: "due",
       dueKind: "exact",
       date: "2026-06-15",
       estimated: false,
+    });
+  });
+
+  it("names every assignee of a shared task, the single fields being the first", async () => {
+    const [anna, ben] = [
+      await createTestUser({ displayName: "Anna" }),
+      await createTestUser({ displayName: "Ben" }),
+    ];
+    await makeTask(ctx(), {
+      title: "Zu zweit",
+      assignMode: "fixed",
+      assigneeUserIds: [ben.id, anna.id],
+      trigger: everyDays(30, "2026-06-15"),
+    });
+    const [item] = (await getDashboard(ctx())).upcoming.today;
+    expect(item).toMatchObject({
+      assigneeUserId: ben.id,
+      assigneeName: "Ben",
+      assigneeUserIds: [ben.id, anna.id],
+      assigneeNames: ["Ben", "Anna"],
     });
   });
 

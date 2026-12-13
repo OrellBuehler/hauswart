@@ -41,7 +41,12 @@
   import * as Card from "#lib/components/ui/card/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { apiErrorMessage } from "#lib/error-message.ts";
-  import { formatDate, formatDateShort, formatDateTime } from "#lib/format.ts";
+  import {
+    formatDate,
+    formatDateShort,
+    formatDateTime,
+    formatList,
+  } from "#lib/format.ts";
   import { assetHref, roomHref, taskEditHref } from "#lib/links.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { snoozeTask } from "#lib/tasks/actions.ts";
@@ -54,6 +59,7 @@
     reasonLabels,
     rotationLabels,
   } from "#lib/tasks/labels.ts";
+  import { assigneeIdsOf, assigneesFromIds } from "#lib/tasks/assignees.ts";
   import { rowFromTask } from "#lib/tasks/row.ts";
   import { cn } from "#lib/utils.ts";
   import type { PageProps } from "./$types";
@@ -617,20 +623,30 @@
           {#if task.assignMode === "none"}
             <p class="text-muted-foreground">{m.task_assignment_none()}</p>
           {:else if task.assignMode === "fixed"}
+            {@const assignees = assigneesFromIds(assigneeIdsOf(task), people)}
+            {@const names = assignees.map((a) => a.name ?? "?")}
             <p class="flex items-center gap-2">
-              <AssigneeAvatar
-                name={task.assigneeUserId
-                  ? (people.get(task.assigneeUserId) ?? null)
-                  : null}
-                id={task.assigneeUserId}
-                size="md"
-              />
-              {m.task_assignment_fixed({
-                name: task.assigneeUserId
-                  ? (people.get(task.assigneeUserId) ?? "?")
-                  : "?",
-              })}
+              <span class="flex shrink-0 -space-x-2">
+                {#each assignees as person (person.id)}
+                  <AssigneeAvatar
+                    name={person.name}
+                    id={person.id}
+                    size="md"
+                    class={assignees.length > 1 ? "ring-background ring-2" : ""}
+                  />
+                {/each}
+              </span>
+              <span class="min-w-0 wrap-anywhere">
+                {assignees.length > 1
+                  ? m.task_assignment_shared({ names: formatList(names) })
+                  : m.task_assignment_fixed({ name: names[0] ?? "?" })}
+              </span>
             </p>
+            {#if assignees.length > 1}
+              <p class="text-muted-foreground -mt-1 text-xs text-pretty">
+                {m.task_assignees_hint()}
+              </p>
+            {/if}
           {:else}
             <p class="text-pretty">
               {m.task_assignment_rotate({ names: rotation.join(" → ") })}

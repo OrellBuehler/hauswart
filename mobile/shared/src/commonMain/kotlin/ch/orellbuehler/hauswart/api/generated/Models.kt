@@ -228,6 +228,7 @@ data class Task(
     /** none | fixed | rotate */
     val assignMode: String,
     val assigneeUserId: String?,
+    val assigneeUserIds: List<String>? = null,
     val rotationOrder: List<String>,
     /** alternate | fair */
     val rotationStrategy: String,
@@ -504,6 +505,7 @@ data class TaskState(
     /** never_completed | completed | skipped | snoozed | seasonal_boundary | missed_occurrences | period_satisfied | missed_previous_period | signal_missing | signal_stale | signal_unavailable | baseline_missing | counter_reset | condition_pending | condition_active | acknowledged | estimate_from_history | no_upcoming_events | no_occurrences | bill_cancelled | bill_overdue | warranty_expired | expired_archive */
     val reasons: List<String>,
     val currentAssigneeUserId: String?,
+    val currentAssigneeUserIds: List<String>? = null,
     /** date-time */
     val evaluatedAt: String,
 ) {
@@ -568,6 +570,7 @@ data class TaskDetail(
     /** none | fixed | rotate */
     val assignMode: String,
     val assigneeUserId: String?,
+    val assigneeUserIds: List<String>? = null,
     val rotationOrder: List<String>,
     /** alternate | fair */
     val rotationStrategy: String,
@@ -834,6 +837,8 @@ data class DashboardTask(
     val roomName: String?,
     val assigneeUserId: String?,
     val assigneeName: String?,
+    val assigneeUserIds: List<String>? = null,
+    val assigneeNames: List<String>? = null,
     /** ok | open | due | overdue | snoozed | unknown */
     val status: String,
     /** exact | deadline | estimated | condition | none */

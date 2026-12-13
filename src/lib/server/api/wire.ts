@@ -361,7 +361,8 @@ export function wireTaskState(
     estimate: state.estimate,
     missedCount: state.missedCount,
     reasons: state.reasons,
-    currentAssigneeUserId: state.currentAssigneeUserId,
+    currentAssigneeUserId: state.currentAssigneeUserIds[0] ?? null,
+    currentAssigneeUserIds: state.currentAssigneeUserIds,
     evaluatedAt: toIso(state.evaluatedAt),
   };
 }
@@ -384,7 +385,8 @@ export function wireTask(
     roomName: task.roomName,
     trigger: task.trigger,
     assignMode: task.assignMode,
-    assigneeUserId: task.assigneeUserId,
+    assigneeUserId: task.assigneeUserIds[0] ?? null,
+    assigneeUserIds: task.assigneeUserIds,
     rotationOrder: task.rotationOrder,
     rotationStrategy: task.rotationStrategy,
     notifyMode: task.notifyMode,

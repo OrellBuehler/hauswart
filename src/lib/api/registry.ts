@@ -1032,7 +1032,7 @@ export const endpoints = {
     path: "/api/v1/tasks",
     summary: "List tasks with their due state",
     description:
-      "Ordered overdue first, then by due date. assignee=me or a user id matches the current assignee. hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`).",
+      "Ordered overdue first, then by due date. assignee=me or a user id matches the tasks that person is responsible for now (one of the fixed assignees, or the person whose turn it is in a rotation). hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`).",
     tags: ["tasks"],
     auth: "both",
     scopes: ["read"],
@@ -1046,7 +1046,7 @@ export const endpoints = {
     path: "/api/v1/tasks",
     summary: "Create a task",
     description:
-      "The trigger is validated by the due-date engine; the first due date is computed before the response.",
+      "The trigger is validated by the due-date engine; the first due date is computed before the response. With assignMode `fixed`, `assigneeUserIds` names the people who are jointly responsible (1 to 20, no duplicates, each a user; whoever completes the task completes it for all). `assigneeUserId` is the older single-person field: it counts only when `assigneeUserIds` is not sent, and when both are sent `assigneeUserIds` wins. Responses carry both, `assigneeUserId` being the first of the list.",
     tags: ["tasks"],
     auth: "both",
     scopes: ["write"],
@@ -1091,7 +1091,7 @@ export const endpoints = {
     path: "/api/v1/tasks/{id}",
     summary: "Update or archive a task",
     description:
-      "Re-evaluates the task. archived=true archives, false restores.",
+      "Re-evaluates the task. archived=true archives, false restores. `assigneeUserIds` replaces the fixed assignees as a whole (see `POST /tasks`; `assigneeUserIds` wins over `assigneeUserId` when both are sent). Sent alone, `assigneeUserId` sets one assignee, except that naming the first assignee of a task that already has several leaves them all in place, so a client that knows one assignee can save the rest of the task without removing the others.",
     tags: ["tasks"],
     auth: "both",
     scopes: ["write"],

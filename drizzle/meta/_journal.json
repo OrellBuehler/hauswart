@@ -267,6 +267,13 @@
       "when": 1796853857208,
       "tag": "0037_comment_body_html",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797190097544,
+      "tag": "0038_task_assignees",
+      "breakpoints": true
     }
   ]
 }

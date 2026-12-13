@@ -13,7 +13,7 @@ Zod 4 input shapes. hauswart serves it itself over HTTP (`POST /api/v1/mcp`, bel
 the same tools over stdio from source for development (no compiled binaries). It is a REST client like
 the others: `createApiClient(fetch, baseUrl, {token})` from `src/lib/api`, so endpoint and schema
 changes break its build. It imports only client-safe modules (`src/lib/api/**`,
-`src/lib/tasks/engine/types`, `src/lib/dates`; a test bundles the stdio entry, which pulls in the whole
+`src/lib/tasks/engine/types`, `src/lib/tasks/assignees`, `src/lib/dates`; a test bundles the stdio entry, which pulls in the whole
 server, and fails on any `src/lib/server`, `src/routes` or `src/lib/testing` input). `#lib` aliases
 inside those modules resolve through the root tsconfig (Bun and vite both honour it); the root
 tsconfig also includes `mcp/**` so `bun run check` type-checks it. The app imports
@@ -89,6 +89,12 @@ handler})` returning `{summary, data}`; output is a summary line plus compact JS
   fields dropped). `mode` (`read|create|update|undo`) fixes the MCP annotations and the default
   scope. Only tools whose scopes the token holds are registered (stdio: after an `authMe` +
   `householdGet` handshake, HTTP: from the principal), so a read-only token sees no write tools.
+- **Tasks shared by several people** (`tools/tasks.ts`, `tools/upcoming.ts`, `taskRow` in `format.ts`): `create_task` and `update_task`
+  take `assignee` as one reference or a list (`me`, a name or an id, each resolved with `ctx.resolveUser`, repeats named once) and send
+  `assignMode: "fixed"` with `assigneeUserIds`; `update_task` clears with `null` or `[]` (`assignMode: "none"`) and a given list
+  replaces the whole assignment. Rows show `assignee` as the names in one text (`Anna, Ben`; one name as before), `list_upcoming mine`
+  keeps a task for each of its people (`assigneesOfDashboardTask`, from `src/lib/tasks/assignees.ts`, the one client-safe import of
+  the boundary test next to the engine and `dates`), and the `assignee` filter of `list_tasks` matches any of them.
 - **Finance inbox tools** (`tools/finance.ts`): `list_finance_suggestions` (read), `accept_finance_suggestion`,
   `dismiss_finance_suggestion` (mode `undo`: destructive, idempotent) and `sync_finance`, the last three with the
   `costs:write` scope like their endpoints. Strictly the token user's own inbox; a sync that ends `ok: false` is a

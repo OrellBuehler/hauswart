@@ -138,13 +138,15 @@ function recipientsOf(
     return everyone.filter((u) => wanted.has(u.id));
   }
   if (notify === "assignee" && hint.taskId) {
-    const assignee = ctx.db
-      .select({ id: taskState.currentAssigneeUserId })
-      .from(taskState)
-      .where(eq(taskState.taskId, hint.taskId))
-      .get()?.id;
-    const person = everyone.find((u) => u.id === assignee);
-    if (person) return [person];
+    const assignees = new Set(
+      ctx.db
+        .select({ ids: taskState.currentAssigneeUserIds })
+        .from(taskState)
+        .where(eq(taskState.taskId, hint.taskId))
+        .get()?.ids ?? [],
+    );
+    const named = everyone.filter((u) => assignees.has(u.id));
+    if (named.length > 0) return named;
   }
   return everyone;
 }

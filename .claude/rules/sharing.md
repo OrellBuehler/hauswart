@@ -30,7 +30,7 @@ paths:
   unknown tokens in 15 minutes is blocked (`shareMissLimiter`, peeked before the lookup). Answers with
   `text/calendar`, strong ETag (sha256 of the body) with 304, `private, max-age=900`, `noindex`,
   `no-referrer`. Content (`calendar/feed.ts`): next occurrence of every active, not snoozed task
-  with a date (scope `mine` = current assignee is the owner or `assignMode` none; `all` = every
+  with a date (scope `mine` = the owner is one of the task's current assignees or `assignMode` is none; `all` = every
   task; appointments are included too, see "Appointments"); a `min_per_period` window is a multi-day span; estimates only with `includeEstimated`
   (TENTATIVE, `~` prefix, medium confidence, within 45 days, no alarm); preparations as "Vorbereiten:
   ..." on due date minus `leadDays` (not done, not skipped by stock); defect deadlines of open defects

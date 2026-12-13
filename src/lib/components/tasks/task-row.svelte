@@ -16,7 +16,7 @@
   import { snoozeTask } from "#lib/tasks/actions.ts";
   import type { TaskRowData } from "#lib/tasks/row.ts";
   import { cn } from "#lib/utils.ts";
-  import AssigneeAvatar from "./assignee-avatar.svelte";
+  import AssigneeList from "./assignee-list.svelte";
   import CompleteButton from "./complete-button.svelte";
   import DueBadge from "./due-badge.svelte";
   import ProgressBar from "./progress-bar.svelte";
@@ -128,14 +128,7 @@
             {today}
           />
         {/if}
-        {#if task.assigneeUserId}
-          <span
-            class="text-muted-foreground inline-flex items-center gap-1.5 text-xs"
-          >
-            <AssigneeAvatar name={task.assigneeName} id={task.assigneeUserId} />
-            <span class="max-w-32 truncate">{task.assigneeName}</span>
-          </span>
-        {/if}
+        <AssigneeList assignees={task.assignees} />
       </div>
       {#if task.progress}
         <ProgressBar
