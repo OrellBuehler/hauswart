@@ -249,6 +249,12 @@ can have several payers (`payers: {"Anna": "60.00", "Ben": "40.00"}`, adding up 
 currency (`currency`, then `exchangeRate` or `convertedAmount` in the household currency): `whoami` shows the rates last used. An
 amount in another currency with no conversion counts in no balance or total; the answers of the tools say so (`noRate`).
 
+**Who records a payment.** Only the person who receives it (the token's user, `to: "me"`), any member when the receiver is somebody outside the
+household, or an administrator can record, correct or delete a payment (there is no delete tool). Anybody else gets
+`Error [forbidden]: Only the person who receives a payment, or an administrator, may record, change or delete it`: tell the user that the
+receiver records it. `get_balances` marks a suggested payment the token's user may not record with `canRecord: false`, and `list_settlements`
+a payment they may not change with `canEdit: false`.
+
 The receipt queue tools work through what the household uploads in the app (`POST /ai-tasks`). `get_ai_task` is the one
 tool whose answer is more than text: after the text comes the receipt itself as MCP image content (images are scaled down to
 at most 1600 px and about 1.5 MB, a very long till receipt keeps up to 3200 px on its long side) or, for a PDF up to 4 MB, as

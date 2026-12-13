@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Only the person who receives a payment records it.** "Als bezahlt erfassen" on the balances page is
+  offered to the one who gets the money; for everybody else the suggested payment says "Anna bestätigt
+  den Eingang". The same holds for changing and deleting a recorded payment, in the web app, the mobile
+  apps, the REST API (`POST`, `PATCH` and `DELETE /settlements` answer 403 `forbidden`, `details.code`
+  `settlement_receiver_only`) and the MCP tools. A payment to a person outside the household (in a book
+  with its own people) can be recorded by any member, and an administrator can record, change and
+  delete every payment. Suggested payments carry `canRecord` and recorded payments `canEdit` so a client
+  needs no guess; an older server leaves them out and the apps then offer everything as before. Payments
+  that are already recorded stay as they are, and the spreadsheet import still books its payments.
+
 ## 0.8.0
 
 Still early development. **Back up `/data` before you upgrade**; three new database migrations run at

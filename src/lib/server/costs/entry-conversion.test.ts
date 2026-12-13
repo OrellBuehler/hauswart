@@ -362,16 +362,34 @@ describe("entries and payments in another currency", () => {
         currency: "EUR",
         exchangeRate: "0.94",
       });
-      const bigger = updateSettlement(ctx(), p.id, { amountMinor: 4000 });
+      const receiver = { id: anna.id, role: "member" as const };
+      const bigger = updateSettlement(
+        ctx(),
+        p.id,
+        { amountMinor: 4000 },
+        receiver,
+      );
       expect(bigger.baseAmountMinor).toBe(3760);
-      const dropped = updateSettlement(ctx(), p.id, { currency: "USD" });
+      const dropped = updateSettlement(
+        ctx(),
+        p.id,
+        { currency: "USD" },
+        receiver,
+      );
       expect(dropped.exchangeRate).toBeNull();
-      const again = updateSettlement(ctx(), p.id, {
-        currency: "EUR",
-        convertedAmountMinor: 3700,
-      });
+      const again = updateSettlement(
+        ctx(),
+        p.id,
+        { currency: "EUR", convertedAmountMinor: 3700 },
+        receiver,
+      );
       expect(again).toMatchObject({ baseAmountMinor: 3700 });
-      const cleared = updateSettlement(ctx(), p.id, { exchangeRate: null });
+      const cleared = updateSettlement(
+        ctx(),
+        p.id,
+        { exchangeRate: null },
+        receiver,
+      );
       expect(cleared.baseAmountMinor).toBeNull();
     });
   });

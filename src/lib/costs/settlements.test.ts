@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { Settlement } from "#lib/api/schemas/settlements.ts";
+import { ApiError } from "#lib/api/errors.ts";
+import { m } from "#lib/paraglide/messages.js";
 import { withConverted, withRate } from "./exchange-form";
 import {
   buildSettlementBody,
   buildSettlementUpdate,
   draftFromSettlement,
   draftFromSuggestion,
+  canEditPayment,
   emptySettlementDraft,
+  isReceiverOnlyRefusal,
   parseSettlementAmount,
   parseSettlementFilters,
   settlementFilterQuery,
@@ -425,5 +429,80 @@ describe("a payment in another currency", () => {
         options,
       ).body,
     ).toEqual({ exchangeRate: null });
+  });
+});
+
+describe("only the receiver records a payment", () => {
+  const anna = { id: "u1", role: "member" } as const;
+  const ben = { id: "u2", role: "member" } as const;
+  const boss = { id: "u9", role: "admin" } as const;
+
+  it("starts a new payment with the person recording as the one who receives", () => {
+    const next = emptySettlementDraft({ ...defaults, toUserId: "u1" });
+    expect(next).toMatchObject({ fromUserId: "", toUserId: "u1" });
+  });
+
+  it("builds the payment for the receiver", () => {
+    const { body, errors } = buildSettlementBody(draft(), { caller: anna });
+    expect(errors).toEqual({});
+    expect(body).toMatchObject({ fromUserId: "u2", toUserId: "u1" });
+  });
+
+  it("refuses, on the receiver, what the one who pays or a bystander records", () => {
+    for (const caller of [ben, { id: "u3", role: "member" } as const]) {
+      const { body, errors } = buildSettlementBody(draft(), { caller });
+      expect(body).toBeUndefined();
+      expect(errors.toUserId).toBe(m.settlement_receiver_only());
+    }
+  });
+
+  it("lets an administrator record anything", () => {
+    expect(buildSettlementBody(draft(), { caller: boss }).errors).toEqual({});
+  });
+
+  it("lets any member record a payment to somebody outside the household", () => {
+    const { body, errors } = buildSettlementBody(
+      draft({ bookId: "g1", fromUserId: "u2", toUserId: "x1" }),
+      { caller: ben, outside: new Set(["x1"]) },
+    );
+    expect(errors).toEqual({});
+    expect(body).toMatchObject({ toParticipantId: "x1" });
+  });
+
+  it("checks the receiver a change names, not only the one the payment has", () => {
+    const stored = settlement();
+    const moved = { ...draftFromSettlement(stored, "CHF"), toUserId: "u3" };
+    expect(
+      buildSettlementUpdate(moved, stored, { caller: anna }).errors.toUserId,
+    ).toBe(m.settlement_receiver_only());
+    expect(
+      buildSettlementUpdate(moved, stored, { caller: boss }).errors,
+    ).toEqual({});
+  });
+
+  it("does not ask for a rule where nobody says who is recording", () => {
+    expect(buildSettlementBody(draft(), {}).errors).toEqual({});
+  });
+
+  it("knows the refusal of the server by its code, not by its status", () => {
+    const refusal = new ApiError("forbidden", "no", {
+      details: { code: "settlement_receiver_only" },
+    });
+    expect(isReceiverOnlyRefusal(refusal)).toBe(true);
+    expect(isReceiverOnlyRefusal(new ApiError("forbidden", "no"))).toBe(false);
+    expect(
+      isReceiverOnlyRefusal(
+        new ApiError("conflict", "no", {
+          details: { code: "settlement_receiver_only" },
+        }),
+      ),
+    ).toBe(false);
+    expect(isReceiverOnlyRefusal(new Error("no"))).toBe(false);
+  });
+
+  it("offers change and delete as the server says, and to everybody from an older one", () => {
+    expect(canEditPayment(settlement({ canEdit: true }))).toBe(true);
+    expect(canEditPayment(settlement({ canEdit: false }))).toBe(false);
+    expect(canEditPayment(settlement())).toBe(true);
   });
 });

@@ -4577,5 +4577,7 @@
   "recurrence_book_became_group": "Dieses Buch ist inzwischen ein Gruppenbuch. Wiederkehrende Kosten gelten für den Haushalt: Wähle ein anderes Buch.",
   "integration_kept_book_group_default": "Dieses Buch ist inzwischen ein Gruppenbuch und nimmt hier keine Buchungen an. Beim Übernehmen gilt stattdessen «{name}».",
   "costs_group_expenses_note": "In einem Gruppenbuch zählt als Ausgabe nur, was Mitglieder des Haushalts tragen. Was Leute von ausserhalb tragen, steht im Saldo des Buchs.",
-  "costs_group_new_only": "Einträge für ein Gruppenbuch machst du im Kostenformular, denn dort stehen die Personen des Buchs zur Wahl. Schnellerfassung und Import kennen nur die Personen des Haushalts."
+  "costs_group_new_only": "Einträge für ein Gruppenbuch machst du im Kostenformular, denn dort stehen die Personen des Buchs zur Wahl. Schnellerfassung und Import kennen nur die Personen des Haushalts.",
+  "balances_receiver_confirms": "{name} bestätigt den Eingang",
+  "settlement_receiver_only": "Nur wer das Geld erhält, kann die Zahlung erfassen, ändern oder löschen. Bei einer Person von ausserhalb des Haushalts kann es jedes Mitglied; Administratoren können es immer."
 }

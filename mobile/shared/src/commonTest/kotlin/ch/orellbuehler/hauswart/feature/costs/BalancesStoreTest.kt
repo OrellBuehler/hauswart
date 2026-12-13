@@ -21,13 +21,18 @@ class BalancesStoreTest {
     private fun serve(
         withPayment: Boolean = true,
         cross: String = "null",
+        canRecord: Boolean? = null,
+        canEdit: Boolean? = null,
     ) {
         server.costsHousehold()
-        server.on("GET", "/api/v1/costs/balances", balances(withPayment, cross = cross))
+        server.on("GET", "/api/v1/costs/balances", balances(withPayment, cross = cross, canRecord = canRecord))
         server.on(
             "GET",
             "/api/v1/settlements",
-            page(settlement("s1", note = "bar übergeben"), settlement("s2", amountMinor = 500, bookId = null)),
+            page(
+                settlement("s1", note = "bar übergeben", canEdit = canEdit),
+                settlement("s2", amountMinor = 500, bookId = null, canEdit = canEdit),
+            ),
         )
     }
 
@@ -59,6 +64,45 @@ class BalancesStoreTest {
             assertTrue(state.settlements[0].meta.contains("bar übergeben"))
             assertTrue(state.settlements[1].meta.contains(tr("costbook_all")))
             assertEquals(true, state.showSwitcher)
+            store.close()
+        }
+
+    @Test
+    fun aServerThatDoesNotSayWhoMayRecordAllowsEverything() =
+        runTest {
+            serve()
+            val store = BalancesStore(app, null)
+            val state = store.await { !it.loading && it.settlements.isNotEmpty() }
+            val payment = state.payments.single()
+            assertTrue(payment.canRecord)
+            assertNull(payment.receiverNote)
+            assertEquals(listOf(true, true), state.settlements.map { it.canEdit })
+            store.close()
+        }
+
+    @Test
+    fun aPaymentSomebodyElseReceivesSaysWhoConfirmsTheReceipt() =
+        runTest {
+            serve(canRecord = false, canEdit = false)
+            val store = BalancesStore(app, null)
+            val state = store.await { !it.loading && it.settlements.isNotEmpty() }
+            val payment = state.payments.single()
+            assertEquals(false, payment.canRecord)
+            assertEquals("Anna bestätigt den Eingang", payment.receiverNote)
+            assertEquals(tr("balances_receiver_confirms", "name" to "Anna"), payment.receiverNote)
+            assertEquals(listOf(false, false), state.settlements.map { it.canEdit })
+            store.close()
+        }
+
+    @Test
+    fun aPaymentTheViewerReceivesOffersToRecordIt() =
+        runTest {
+            serve(canRecord = true, canEdit = true)
+            val store = BalancesStore(app, null)
+            val state = store.await { !it.loading && it.settlements.isNotEmpty() }
+            assertTrue(state.payments.single().canRecord)
+            assertNull(state.payments.single().receiverNote)
+            assertEquals(listOf(true, true), state.settlements.map { it.canEdit })
             store.close()
         }
 

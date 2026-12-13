@@ -38,6 +38,10 @@ describe("settlements service", () => {
       createSettlementRequestSchema.parse({ amountMinor: 5000, ...over }),
       createdBy,
     );
+  const as = (user: { id: string }) => ({
+    id: user.id,
+    role: "member" as const,
+  });
   const errorCode = (fn: () => unknown) => {
     try {
       fn();
@@ -161,6 +165,8 @@ describe("settlements service", () => {
           note: null,
           date: "2026-05-05",
         }),
+        // Moving the receiver takes an administrator; the rule itself is settlements-receiver.test.ts.
+        { id: anna.id, role: "admin" },
       );
       expect(next).toMatchObject({
         amountMinor: 700,
@@ -184,6 +190,7 @@ describe("settlements service", () => {
             ctx(),
             s.id,
             updateSettlementRequestSchema.parse({ fromUserId: anna.id }),
+            as(anna),
           ),
         ),
       ).toBe("invalid_request");
@@ -193,6 +200,7 @@ describe("settlements service", () => {
             ctx(),
             s.id,
             updateSettlementRequestSchema.parse({ bookId: "missing" }),
+            as(anna),
           ),
         ),
       ).toBe("invalid_request");
@@ -201,7 +209,14 @@ describe("settlements service", () => {
 
     it("404s for an unknown payment", () => {
       expect(
-        errorCode(() => updateSettlement(ctx(), "missing", { amountMinor: 5 })),
+        errorCode(() =>
+          updateSettlement(
+            ctx(),
+            "missing",
+            { amountMinor: 5 },
+            as({ id: "x" }),
+          ),
+        ),
       ).toBe("not_found");
     });
   });
@@ -210,9 +225,11 @@ describe("settlements service", () => {
     it("removes the payment, once", async () => {
       const { anna, ben } = await setup();
       const s = record({ fromUserId: ben.id, toUserId: anna.id });
-      deleteSettlement(ctx(), s.id);
+      deleteSettlement(ctx(), s.id, as(anna));
       expect(errorCode(() => getSettlement(ctx(), s.id))).toBe("not_found");
-      expect(errorCode(() => deleteSettlement(ctx(), s.id))).toBe("not_found");
+      expect(errorCode(() => deleteSettlement(ctx(), s.id, as(anna)))).toBe(
+        "not_found",
+      );
     });
   });
 

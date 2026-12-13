@@ -203,7 +203,7 @@ export const balances: Handler<typeof endpoints.costsBalances> = ({
   if (!query.bookId && query.all === false) {
     throw invalidField("bookId", "A book is needed when all=false", "query");
   }
-  return costBalances(ctx, { bookId: query.bookId });
+  return costBalances(ctx, { bookId: query.bookId }, ctx.user);
 };
 
 export const exportCsv: Handler<typeof endpoints.costsExport> = ({

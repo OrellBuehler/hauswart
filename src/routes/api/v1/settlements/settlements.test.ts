@@ -109,8 +109,11 @@ describe("settlements API", () => {
 
   it("validates the body", async () => {
     const { anna, ben, call } = await setup();
+    const boss = createCaller({
+      session: loginTestUser(await createTestUser({ role: "admin" })).token,
+    });
     const bad = async (json: object) =>
-      (await call("POST", "/api/v1/settlements", { json })).res.status;
+      (await boss("POST", "/api/v1/settlements", { json })).res.status;
     const base = { fromUserId: ben.id, toUserId: anna.id, amountMinor: 100 };
     expect(await bad({})).toBe(400);
     expect(await bad({ ...base, amountMinor: 0 })).toBe(400);
@@ -147,13 +150,16 @@ describe("settlements API", () => {
   });
 
   it("lists newest first and filters", async () => {
-    const { anna, ben, call, pay } = await setup();
+    const { anna, ben, call, callBen, pay } = await setup();
     await pay({ date: "2026-01-10", note: "eins" });
-    await pay({
-      date: "2026-02-10",
-      note: "zwei",
-      fromUserId: anna.id,
-      toUserId: ben.id,
+    await callBen("POST", "/api/v1/settlements", {
+      json: {
+        date: "2026-02-10",
+        note: "zwei",
+        fromUserId: anna.id,
+        toUserId: ben.id,
+        amountMinor: 5000,
+      },
     });
     await pay({ date: "2025-12-10", note: "drei" });
     const notes = async (q = "") =>
@@ -267,7 +273,7 @@ describe("settlements API", () => {
       ).toBe(204);
     });
 
-    it("payments are shared: every member sees and edits every payment", async () => {
+    it("payments are shared: every member sees every payment, the one who receives it changes it", async () => {
       const { call, callBen, pay } = await setup();
       const s = await pay();
       expect(
@@ -280,6 +286,13 @@ describe("settlements API", () => {
         (
           await callBen("PATCH", `/api/v1/settlements/${s.id}`, {
             json: { note: "von Ben" },
+          })
+        ).res.status,
+      ).toBe(403);
+      expect(
+        (
+          await call("PATCH", `/api/v1/settlements/${s.id}`, {
+            json: { note: "von Anna" },
           })
         ).res.status,
       ).toBe(200);

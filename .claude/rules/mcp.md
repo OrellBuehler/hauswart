@@ -49,7 +49,13 @@ tsconfig also includes `mcp/**` so `bun run check` type-checks it. The app impor
   `cost_summary` take `tag`; cost rows carry `tags` and, unless manual, `source`. Link suggestions show as `kind: link` with the transaction and the entry.
 - **Cost book tools** (`tools/cost-books.ts`): `list_cost_books` and `get_balances` (read; a book is given by name, slug
   or id, archived ones too - `ctx.resolveBook`), `record_settlement` (`costs:write`, `from` defaults to the token's
-  user; sends a fresh idempotency key; answers with what is still open). `create_cost` takes `book` and `participants` (names, ids or `me`; they
+  user; sends a fresh idempotency key; answers with what is still open). **Who may**: the token's user records a payment only as its receiver (any member for
+  somebody outside the household, an administrator any), so `to` is normally `me`; anybody else's payment is the API's 403 `forbidden`
+  (`settlement_receiver_only`), which reaches the model as `Error [forbidden]: Only the person who receives a payment, or an administrator, may record, change
+or delete it`, and the descriptions of `record_settlement` and `update_settlement` say so (an assistant is to tell the user that the receiver records it).
+  `get_balances` rows (`transferRow`) carry `canRecord: false` and `list_settlements`/`update_settlement` rows `canEdit: false` where the token's user may not
+  (left out when allowed, like every empty field). There is no delete tool. Tests: `settlement-receiver-tools.test.ts`; the harness token user (Anna) is an
+  administrator, so the other cost tool tests are unaffected - `attach(ben)` is a member. `create_cost` takes `book` and `participants` (names, ids or `me`; they
   imply `equal`; an omitted `split` is the book's), `list_costs` and `cost_summary` take `book`, `accept_finance_suggestion`
   takes `book` and `participants`. `list_costs` rows carry `bookTaxRelevant` (only when true) and `get_balances` for one
   book says how many payments across all books it leaves out (`paymentsAcrossAllBooksLeftOut`).

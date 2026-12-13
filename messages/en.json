@@ -4577,5 +4577,7 @@
   "recurrence_book_became_group": "This book has become a group book since. Recurring costs are for the household: choose another book.",
   "integration_kept_book_group_default": "This book has become a group book and takes no bookings from here. “{name}” applies when a suggestion is accepted.",
   "costs_group_expenses_note": "In a group book only what household members bear counts as an expense. What people outside the household bear is in the book's balance.",
-  "costs_group_new_only": "Make entries for a group book in the cost form, where the people of the book can be chosen. The quick entry and the import know only the household's own people."
+  "costs_group_new_only": "Make entries for a group book in the cost form, where the people of the book can be chosen. The quick entry and the import know only the household's own people.",
+  "balances_receiver_confirms": "{name} confirms receipt",
+  "settlement_receiver_only": "Only the person who receives the money can record, change or delete the payment. For a person from outside the household any member can; administrators always can."
 }

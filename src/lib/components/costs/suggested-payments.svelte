@@ -14,7 +14,10 @@
   }: {
     payments: SuggestedPayment[];
     currency: string;
-    /** Offers "Als bezahlt erfassen" next to each payment. */
+    /**
+     * Offers "Als bezahlt erfassen" next to each payment the viewer may record (`canRecord`: its receiver does); the
+     * others say who confirms the receipt.
+     */
     onrecord?: ((payment: SuggestedPayment) => void) | undefined;
     disabled?: boolean;
     class?: string;
@@ -38,15 +41,23 @@
         {formatMoney(payment.amountMinor, currency)}
       </span>
       {#if onrecord}
-        <Button
-          variant="outline"
-          class="col-span-2 sm:col-span-1"
-          {disabled}
-          aria-label={m.balances_record_for({ from, to })}
-          onclick={() => onrecord(payment)}
-        >
-          {m.balances_record()}
-        </Button>
+        {#if payment.canRecord}
+          <Button
+            variant="outline"
+            class="col-span-2 sm:col-span-1"
+            {disabled}
+            aria-label={m.balances_record_for({ from, to })}
+            onclick={() => onrecord(payment)}
+          >
+            {m.balances_record()}
+          </Button>
+        {:else}
+          <span
+            class="text-muted-foreground col-span-2 text-sm text-pretty wrap-anywhere sm:col-span-1 sm:text-end"
+          >
+            {m.balances_receiver_confirms({ name: to })}
+          </span>
+        {/if}
       {/if}
     </li>
   {/each}

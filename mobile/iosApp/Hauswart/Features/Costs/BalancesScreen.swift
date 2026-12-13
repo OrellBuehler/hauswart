@@ -126,18 +126,25 @@ struct BalancesScreen: View {
                                     Text(payment.amount)
                                         .font(.footnote)
                                         .foregroundStyle(.secondary)
+                                    if !payment.canRecord, let note = payment.receiverNote {
+                                        Text(note)
+                                            .font(.footnote)
+                                            .foregroundStyle(.secondary)
+                                    }
                                 }
                                 Spacer()
-                                Button(tr("balances_record")) {
-                                    target = SettlementTarget(
-                                        settlementId: nil,
-                                        from: payment.fromUserId,
-                                        to: payment.toUserId,
-                                        amount: payment.amountInput,
-                                        bookArg: CostsSupportKt.bookArgOf(bookId: state.bookId)
-                                    )
+                                if payment.canRecord {
+                                    Button(tr("balances_record")) {
+                                        target = SettlementTarget(
+                                            settlementId: nil,
+                                            from: payment.fromUserId,
+                                            to: payment.toUserId,
+                                            amount: payment.amountInput,
+                                            bookArg: CostsSupportKt.bookArgOf(bookId: state.bookId)
+                                        )
+                                    }
+                                    .buttonStyle(.bordered)
                                 }
-                                .buttonStyle(.bordered)
                             }
                         }
                     } else {
@@ -182,30 +189,34 @@ struct BalancesScreen: View {
                     ForEach(state.settlements, id: \.id) { row in
                         SettlementLine(row: row)
                             .swipeActions(edge: .trailing) {
-                                Button(role: .destructive) {
-                                    deleteId = row.id
-                                    confirmingDelete = true
-                                } label: {
-                                    Label(tr("common_delete"), systemImage: "trash")
+                                if row.canEdit {
+                                    Button(role: .destructive) {
+                                        deleteId = row.id
+                                        confirmingDelete = true
+                                    } label: {
+                                        Label(tr("common_delete"), systemImage: "trash")
+                                    }
+                                    Button {
+                                        target = SettlementTarget(settlementId: row.id)
+                                    } label: {
+                                        Label(tr("common_edit"), systemImage: "pencil")
+                                    }
+                                    .tint(.blue)
                                 }
-                                Button {
-                                    target = SettlementTarget(settlementId: row.id)
-                                } label: {
-                                    Label(tr("common_edit"), systemImage: "pencil")
-                                }
-                                .tint(.blue)
                             }
                             .contextMenu {
-                                Button {
-                                    target = SettlementTarget(settlementId: row.id)
-                                } label: {
-                                    Label(tr("common_edit"), systemImage: "pencil")
-                                }
-                                Button(role: .destructive) {
-                                    deleteId = row.id
-                                    confirmingDelete = true
-                                } label: {
-                                    Label(tr("common_delete"), systemImage: "trash")
+                                if row.canEdit {
+                                    Button {
+                                        target = SettlementTarget(settlementId: row.id)
+                                    } label: {
+                                        Label(tr("common_edit"), systemImage: "pencil")
+                                    }
+                                    Button(role: .destructive) {
+                                        deleteId = row.id
+                                        confirmingDelete = true
+                                    } label: {
+                                        Label(tr("common_delete"), systemImage: "trash")
+                                    }
                                 }
                             }
                     }

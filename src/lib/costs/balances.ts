@@ -29,6 +29,11 @@ export type SuggestedPayment = {
   toName: string | null;
   toOutside: boolean;
   amountMinor: number;
+  /**
+   * Whether the viewer may record it: its receiver, any member when the receiver is outside the household, an
+   * administrator. True when the server does not say (one from before the rule enforces nothing).
+   */
+  canRecord: boolean;
 };
 
 type PartiesSource = Pick<CostBalances, "people"> &
@@ -79,6 +84,7 @@ export function transfersOf(balances: TransfersSource): SuggestedPayment[] {
       toName: transfer.toName,
       toOutside: transfer.toOutside,
       amountMinor: transfer.amountMinor,
+      canRecord: transfer.canRecord !== false,
     }));
   }
   return balances.suggestedPayments.map((payment) => ({
@@ -89,6 +95,7 @@ export function transfersOf(balances: TransfersSource): SuggestedPayment[] {
     toName: payment.toName,
     toOutside: false,
     amountMinor: payment.amountMinor,
+    canRecord: payment.canRecord !== false,
   }));
 }
 

@@ -1,5 +1,7 @@
+import { isApiError } from "#lib/api/errors.ts";
 import {
   createSettlementRequestSchema,
+  settlementForbiddenDetailsSchema,
   updateSettlementRequestSchema,
   type CreateSettlementRequest,
   type Settlement,
@@ -25,6 +27,7 @@ import {
 import { MAX_YEAR, MIN_YEAR } from "./filters";
 import type { BuiltBody, ParsedAmount } from "./form";
 import { personRef } from "./people";
+import { mayRecordPayment, type PaymentCaller } from "./settlement-rights";
 
 /** What the settlement form edits. Text stays text until it is checked on submit. */
 export type SettlementDraft = {
@@ -49,6 +52,11 @@ export type SettlementOptions = {
   outside?: ReadonlySet<string>;
   /** The household currency; without it no conversion is built. */
   household?: string;
+  /**
+   * Who is recording: with it a payment somebody else receives is an error on "An" before anything is sent, as the server
+   * would refuse it (`mayRecordPayment`).
+   */
+  caller?: PaymentCaller;
 };
 
 export type SettlementDefaults = {
@@ -58,12 +66,16 @@ export type SettlementDefaults = {
   bookId: string;
 };
 
+/**
+ * An empty form. A payment is recorded by the person who receives it, so `toUserId` is who is recording (the person
+ * looking), and who paid is to be chosen.
+ */
 export function emptySettlementDraft(
-  defaults: SettlementDefaults & { fromUserId?: string },
+  defaults: SettlementDefaults & { toUserId?: string },
 ): SettlementDraft {
   return {
-    fromUserId: defaults.fromUserId ?? "",
-    toUserId: "",
+    fromUserId: "",
+    toUserId: defaults.toUserId ?? "",
     amount: "",
     currency: defaults.currency,
     date: defaults.today,
@@ -182,6 +194,17 @@ function check(draft: SettlementDraft, options: SettlementOptions) {
     (outside.has(draft.fromUserId) || outside.has(draft.toUserId))
   ) {
     errors.bookId = m.settlement_outside_needs_book();
+  }
+  if (
+    options.caller &&
+    draft.toUserId &&
+    !errors.toUserId &&
+    !mayRecordPayment(options.caller, {
+      id: draft.toUserId,
+      outside: outside.has(draft.toUserId),
+    })
+  ) {
+    errors.toUserId = m.settlement_receiver_only();
   }
   if (options.household) {
     Object.assign(
@@ -376,4 +399,23 @@ export function settlementsQuery(
 /** Whether the list is narrowed by something besides the book. */
 export function settlementFiltersActive(filters: SettlementFilters): boolean {
   return filters.year !== null || filters.person !== "";
+}
+
+/**
+ * Whether the server refused a payment because the caller is not the one who receives it (403 with
+ * `details.code` `settlement_receiver_only`), as opposed to a missing scope or credential kind.
+ */
+export function isReceiverOnlyRefusal(err: unknown): boolean {
+  return (
+    isApiError(err) &&
+    err.code === "forbidden" &&
+    settlementForbiddenDetailsSchema.safeParse(err.details).success
+  );
+}
+
+/** Whether the viewer may change or delete `settlement`: what the server says, as before without it (`canEdit`). */
+export function canEditPayment(
+  settlement: Pick<Settlement, "canEdit">,
+): boolean {
+  return settlement.canEdit !== false;
 }

@@ -53,12 +53,15 @@
   } from "#lib/costs/people.ts";
   import { MAX_YEAR, MIN_YEAR, yearOptions } from "#lib/costs/filters.ts";
   import {
+    canEditPayment,
     draftFromSuggestion,
+    isReceiverOnlyRefusal,
     settlementFilterQuery,
     settlementFiltersActive,
     type SettlementDraft,
     type SettlementFilters,
   } from "#lib/costs/settlements.ts";
+  import { apiErrorMessage } from "#lib/error-message.ts";
   import { formatDay } from "#lib/format.ts";
   import { formatMoney } from "#lib/format-money.ts";
   import { invalidateAfterOverlay } from "#lib/overlays/use-overlay-history.svelte.ts";
@@ -531,7 +534,7 @@
                   </span>
                 {/if}
               </span>
-              {#if canWrite}
+              {#if canWrite && canEditPayment(settlement)}
                 <DropdownMenu.Root>
                   <DropdownMenu.Trigger>
                     {#snippet child({ props })}
@@ -580,10 +583,11 @@
       today: data.today,
       currency: balances.currency,
       bookId: filters.bookId,
-      fromUserId: bookPeople.some((p) => p.id === data.user.id)
+      toUserId: bookPeople.some((p) => p.id === data.user.id)
         ? data.user.id
         : "",
     }}
+    caller={{ id: data.user.id, role: data.user.role }}
     onsaved={invalidateAfterOverlay}
   />
   <ConfirmDialog
@@ -606,5 +610,9 @@
     pendingLabel={m.common_deleting()}
     destructive
     onconfirm={remove}
+    errorMessage={(err) =>
+      isReceiverOnlyRefusal(err)
+        ? m.settlement_receiver_only()
+        : apiErrorMessage(err)}
   />
 {/if}

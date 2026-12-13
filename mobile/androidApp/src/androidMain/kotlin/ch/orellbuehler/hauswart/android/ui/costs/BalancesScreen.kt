@@ -167,19 +167,30 @@ fun BalancesScreen(
                                         state.payments.forEach { payment ->
                                             ListRow(
                                                 title = payment.sentence,
-                                                subtitle = payment.amount,
-                                                trailing = {
-                                                    FilledTonalButton(
-                                                        onClick = {
-                                                            nav.openSettlement(
-                                                                from = payment.fromUserId,
-                                                                to = payment.toUserId,
-                                                                amount = payment.amountInput,
-                                                                bookArg = bookValue,
-                                                            )
-                                                        },
-                                                    ) { Text(tr("balances_record"), maxLines = 1) }
-                                                },
+                                                subtitle =
+                                                    if (payment.canRecord) {
+                                                        payment.amount
+                                                    } else {
+                                                        listOfNotNull(payment.amount, payment.receiverNote).joinToString(" · ")
+                                                    },
+                                                subtitleLines = 2,
+                                                trailing =
+                                                    if (payment.canRecord) {
+                                                        {
+                                                            FilledTonalButton(
+                                                                onClick = {
+                                                                    nav.openSettlement(
+                                                                        from = payment.fromUserId,
+                                                                        to = payment.toUserId,
+                                                                        amount = payment.amountInput,
+                                                                        bookArg = bookValue,
+                                                                    )
+                                                                },
+                                                            ) { Text(tr("balances_record"), maxLines = 1) }
+                                                        }
+                                                    } else {
+                                                        null
+                                                    },
                                             )
                                         }
                                     } else {
@@ -247,34 +258,36 @@ fun BalancesScreen(
                                 trailing = {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(row.amount, style = MaterialTheme.typography.bodyLarge)
-                                        IconButton(onClick = { menu = true }) {
-                                            Icon(
-                                                Icons.Outlined.MoreVert,
-                                                contentDescription =
-                                                    tr(
-                                                        "settlement_actions",
-                                                        "from" to row.title,
-                                                        "to" to "",
-                                                    ),
-                                            )
-                                        }
-                                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                            DropdownMenuItem(
-                                                text = { Text(tr("common_edit")) },
-                                                leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    nav.openSettlement(id = row.id)
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(tr("common_delete")) },
-                                                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-                                                onClick = {
-                                                    menu = false
-                                                    deleting = row.id
-                                                },
-                                            )
+                                        if (row.canEdit) {
+                                            IconButton(onClick = { menu = true }) {
+                                                Icon(
+                                                    Icons.Outlined.MoreVert,
+                                                    contentDescription =
+                                                        tr(
+                                                            "settlement_actions",
+                                                            "from" to row.title,
+                                                            "to" to "",
+                                                        ),
+                                                )
+                                            }
+                                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                                DropdownMenuItem(
+                                                    text = { Text(tr("common_edit")) },
+                                                    leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                                                    onClick = {
+                                                        menu = false
+                                                        nav.openSettlement(id = row.id)
+                                                    },
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text(tr("common_delete")) },
+                                                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                                                    onClick = {
+                                                        menu = false
+                                                        deleting = row.id
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
                                 },
