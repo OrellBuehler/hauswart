@@ -96,7 +96,7 @@
           <li
             class="bg-card flex break-inside-avoid flex-col gap-3 rounded-xl border-2 p-4 print:rounded-lg print:border print:p-3"
           >
-            <div class="min-w-0">
+            <div class="min-w-0 flex-1">
               <a
                 href={contactHref(contact.id)}
                 class="font-semibold wrap-anywhere underline-offset-4 hover:underline print:no-underline"
@@ -160,7 +160,7 @@
           <li
             class="bg-card flex break-inside-avoid flex-col gap-3 rounded-xl border p-4 print:rounded-lg print:p-3"
           >
-            <div class="flex items-start gap-3">
+            <div class="flex flex-1 items-start gap-3">
               <span
                 class="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-lg print:hidden"
                 aria-hidden="true"
