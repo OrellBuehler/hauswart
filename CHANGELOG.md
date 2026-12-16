@@ -49,6 +49,13 @@ A database migration runs at start (two columns; people already assigned to a ta
   a member may not record is left out, in the preview as well as when booking (`payments_skipped`), and an
   administrator can still import every payment.
 
+### Fixed
+
+- **Dates far outside the calendar.** A date in a request (REST and MCP) has to lie between 1900-01-01
+  and 2200-12-31. A date like year 0001 stored by an older version no longer breaks a whole list: the
+  appointments, the warranties, the iCal feed and the calendar sync leave that one entry out and log its
+  id, and an insurance policy with such an end date has no cancellation deadline.
+
 ## 0.8.0
 
 Still early development. **Back up `/data` before you upgrade**; three new database migrations run at

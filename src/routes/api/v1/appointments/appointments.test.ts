@@ -1,4 +1,6 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { appointments } from "#lib/server/db.ts";
 import { createCaller, errorCode } from "#lib/testing/api.ts";
 import {
   createTestToken,
@@ -55,7 +57,7 @@ const START = "2030-03-12T08:00:00.000Z";
 const END = "2030-03-12T09:30:00.000Z";
 
 describe("appointments API", () => {
-  useTestDB();
+  const test = useTestDB();
   useTestFilesDir();
 
   async function setup() {
@@ -331,6 +333,106 @@ describe("appointments API", () => {
       expect(
         (await call("GET", "/api/v1/appointments?from=14.03.2030")).res.status,
       ).toBe(400);
+    });
+
+    it("refuses dates and instants outside 1900 to 2200 and stores nothing", async () => {
+      const { call, allDay } = await setup();
+      const a = await allDay();
+      for (const when of [
+        { allDay: true, startDate: "9999-12-31" },
+        { allDay: true, startDate: "0000-01-01" },
+        { allDay: true, startDate: "0001-01-01" },
+        { allDay: true, startDate: "1899-12-31" },
+        { allDay: true, startDate: "2200-12-31", endDate: "2201-01-01" },
+        { startsAt: "9999-12-31T23:30:00.000Z" },
+        { startsAt: "0000-01-01T00:00:00.000Z" },
+        {
+          startsAt: "2200-12-31T23:00:00.000Z",
+          endsAt: "2201-01-01T00:00:00.000Z",
+        },
+      ]) {
+        const created = await call("POST", "/api/v1/appointments", {
+          json: { title: "x", ...when },
+        });
+        expect(
+          [created.res.status, errorCode(created)],
+          JSON.stringify(when),
+        ).toEqual([400, "invalid_request"]);
+      }
+      for (const json of [
+        { startDate: "9999-12-31", endDate: "9999-12-31" },
+        { startDate: "0000-01-01", endDate: "0000-01-01" },
+        { allDay: false, startsAt: "9999-12-31T23:30:00.000Z" },
+      ]) {
+        const patched = await call("PATCH", `/api/v1/appointments/${a.id}`, {
+          json,
+        });
+        expect(
+          [patched.res.status, errorCode(patched)],
+          JSON.stringify(json),
+        ).toEqual([400, "invalid_request"]);
+      }
+      for (const query of ["?to=9999-12-31", "?from=0000-01-01"]) {
+        expect(
+          (await call("GET", `/api/v1/appointments${query}`)).res.status,
+          query,
+        ).toBe(400);
+      }
+      const list = (await call("GET", "/api/v1/appointments")).body as List;
+      expect(list.items).toEqual([a]);
+    });
+
+    it("takes the first and the last supported day and lists them", async () => {
+      const { call, timed, allDay } = await setup();
+      const first = await allDay({ startDate: "1900-01-01" });
+      const last = await allDay({ startDate: "2200-12-31" });
+      const late = await timed({
+        startsAt: "2200-12-31T08:00:00.000Z",
+        endsAt: "2200-12-31T09:00:00.000Z",
+      });
+      for (const query of ["", "?from=1900-01-01&to=2200-12-31"]) {
+        const list = await call("GET", `/api/v1/appointments${query}`);
+        expect(list.res.status, query).toBe(200);
+        expect((list.body as List).items.map((x) => x.id)).toEqual([
+          first.id,
+          last.id,
+          late.id,
+        ]);
+      }
+    });
+
+    it("leaves an appointment stored with a date no request can write out of the list, where it can still be read, changed and deleted", async () => {
+      const { call, timed, allDay } = await setup();
+      const fine = await timed();
+      const late = await allDay({ title: "Ganz spät" });
+      const zero = await allDay({ title: "Jahr null" });
+      const store = (id: string, date: string) =>
+        test.db
+          .update(appointments)
+          .set({ startDate: date, endDate: date })
+          .where(eq(appointments.id, id))
+          .run();
+      store(late.id, "9999-12-31");
+      store(zero.id, "0000-01-01");
+
+      for (const query of ["", "?from=2030-01-01", "?status=planned"]) {
+        const list = await call("GET", `/api/v1/appointments${query}`);
+        expect(list.res.status, query).toBe(200);
+        expect((list.body as List).items.map((x) => x.id)).toEqual([fine.id]);
+      }
+
+      const read = await call("GET", `/api/v1/appointments/${late.id}`);
+      expect(read.res.status).toBe(200);
+      expect(read.body).toMatchObject({ startDate: "9999-12-31" });
+      const moved = await call("PATCH", `/api/v1/appointments/${late.id}`, {
+        json: { startDate: "2030-03-14", endDate: "2030-03-14" },
+      });
+      expect(moved.res.status).toBe(200);
+      expect(
+        (await call("DELETE", `/api/v1/appointments/${zero.id}`)).res.status,
+      ).toBe(204);
+      const list = (await call("GET", "/api/v1/appointments")).body as List;
+      expect(list.items.map((x) => x.id)).toEqual([fine.id, late.id]);
     });
 
     it("is shared by every member", async () => {

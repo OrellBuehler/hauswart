@@ -1,4 +1,6 @@
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { assets } from "#lib/server/db.ts";
 import { createCaller, errorCode } from "#lib/testing/api.ts";
 import { createTestUser, loginTestUser } from "#lib/testing/auth.ts";
 import { useTestDB } from "#lib/testing/db.ts";
@@ -13,7 +15,7 @@ type W = {
 };
 
 describe("warranties API", () => {
-  useTestDB();
+  const test = useTestDB();
   async function setup() {
     const user = await createTestUser();
     const call = createCaller({ session: loginTestUser(user).token });
@@ -79,6 +81,86 @@ describe("warranties API", () => {
     expect(errorCode(await call("GET", "/api/v1/warranties?status=soon"))).toBe(
       "invalid_request",
     );
+  });
+
+  it("refuses warranty dates outside 1900 to 2200", async () => {
+    const { call, asset } = await setup();
+    const kept = (await asset("bald", { warrantyUntil: today(10) })).body as {
+      id: string;
+    };
+    for (const date of [
+      "0000-06-01",
+      "0001-01-01",
+      "1899-12-31",
+      "9999-12-31",
+    ]) {
+      for (const field of [
+        "warrantyUntil",
+        "warrantyExtendedUntil",
+        "purchaseDate",
+        "installedDate",
+      ]) {
+        const created = await asset("x", { [field]: date });
+        expect(
+          [created.res.status, errorCode(created)],
+          `${field} ${date}`,
+        ).toEqual([400, "invalid_request"]);
+        const patched = await call("PATCH", `/api/v1/assets/${kept.id}`, {
+          json: { [field]: date },
+        });
+        expect(
+          [patched.res.status, errorCode(patched)],
+          `${field} ${date}`,
+        ).toEqual([400, "invalid_request"]);
+      }
+    }
+    for (const date of ["1900-01-01", "2200-12-31"]) {
+      expect(
+        (await asset(date, { warrantyUntil: date })).res.status,
+        date,
+      ).toBe(201);
+    }
+    const list = await call("GET", "/api/v1/warranties");
+    expect(list.res.status).toBe(200);
+    expect((list.body as { items: W[] }).items.map((w) => w.assetName)).toEqual(
+      ["1900-01-01", "bald", "2200-12-31"],
+    );
+    expect((await call("GET", "/api/v1/dashboard")).res.status).toBe(200);
+  });
+
+  it("leaves an asset stored with a date that is none out of the overview and the dashboard", async () => {
+    const { call, asset } = await setup();
+    await asset("bald", { warrantyUntil: today(10) });
+    const broken = (await asset("Jahr null", { warrantyUntil: today(20) }))
+      .body as { id: string };
+    test.db
+      .update(assets)
+      .set({ warrantyUntil: "0000-06-01" })
+      .where(eq(assets.id, broken.id))
+      .run();
+
+    const list = await call("GET", "/api/v1/warranties");
+    expect(list.res.status).toBe(200);
+    expect((list.body as { items: W[] }).items.map((w) => w.assetName)).toEqual(
+      ["bald"],
+    );
+    const dashboard = await call("GET", "/api/v1/dashboard");
+    expect(dashboard.res.status).toBe(200);
+    expect(
+      (
+        dashboard.body as { expiringWarranties: { title: string }[] }
+      ).expiringWarranties.map((w) => w.title),
+    ).toEqual(["bald"]);
+
+    const fixed = await call("PATCH", `/api/v1/assets/${broken.id}`, {
+      json: { warrantyUntil: today(20) },
+    });
+    expect(fixed.res.status).toBe(200);
+    expect(
+      (
+        (await call("GET", "/api/v1/warranties")).body as { items: W[] }
+      ).items.map((w) => w.assetName),
+    ).toEqual(["bald", "Jahr null"]);
   });
 
   it("fills the dashboard with expiring and recently expired warranties", async () => {

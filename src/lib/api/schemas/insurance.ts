@@ -9,6 +9,7 @@ import {
   atLeastOne,
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   markdownHtmlSchema,
   nullableText,
@@ -106,8 +107,8 @@ const policyFields = {
   currency: currencySchema,
   premiumPeriod: insurancePremiumPeriodSchema,
   deductibleMinor: minorAmountSchema.nullable(),
-  startDate: dateSchema,
-  endDate: dateSchema.nullable(),
+  startDate: inputDateSchema,
+  endDate: inputDateSchema.nullable(),
   renewal: insuranceRenewalSchema,
   cancellationNoticeMonths: z
     .number()

@@ -9,6 +9,7 @@ import {
   atLeastOne,
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   nullableText,
   paginated,
@@ -120,10 +121,10 @@ const defectFields = {
   roomId: idSchema.nullable(),
   assetId: idSchema.nullable(),
   locationDetail: nullableText(500),
-  discoveredOn: dateSchema,
-  reportedOn: dateSchema.nullable(),
+  discoveredOn: inputDateSchema,
+  reportedOn: inputDateSchema.nullable(),
   responsibleContactId: idSchema.nullable(),
-  deadlineDate: dateSchema.nullable(),
+  deadlineDate: inputDateSchema.nullable(),
   resolutionMd: z.string().max(50_000),
 };
 
@@ -165,7 +166,7 @@ export const updateDefectRequestSchema = atLeastOne(
       responsibleContactId: defectFields.responsibleContactId.optional(),
       deadlineDate: defectFields.deadlineDate.optional(),
       deadlineSource: z.literal("handover").optional(),
-      fixedOn: dateSchema.nullable().optional(),
+      fixedOn: inputDateSchema.nullable().optional(),
       resolutionMd: defectFields.resolutionMd.optional(),
     })
     .refine(
@@ -182,8 +183,8 @@ export type UpdateDefectRequest = z.output<typeof updateDefectRequestSchema>;
 export const changeDefectStatusRequestSchema = z.strictObject({
   status: defectStatusSchema,
   note: z.string().trim().max(10_000).optional(),
-  reportedOn: dateSchema.optional(),
-  fixedOn: dateSchema.optional(),
+  reportedOn: inputDateSchema.optional(),
+  fixedOn: inputDateSchema.optional(),
 });
 export type ChangeDefectStatusRequest = z.output<
   typeof changeDefectStatusRequestSchema

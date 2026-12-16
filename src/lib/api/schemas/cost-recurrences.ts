@@ -4,6 +4,7 @@ import {
   atLeastOne,
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   queryBooleanSchema,
   markdownHtmlSchema,
@@ -123,8 +124,8 @@ export const createCostRecurrenceRequestSchema = z
     frequency: costRecurrenceFrequencySchema,
     interval: interval.default(1),
     dayOfMonth: dayOfMonth.optional(),
-    startDate: dateSchema,
-    endDate: dateSchema.nullable().optional(),
+    startDate: inputDateSchema,
+    endDate: inputDateSchema.nullable().optional(),
     active: z.boolean().optional(),
   })
   .refine(endsAfterStart, {
@@ -163,8 +164,8 @@ export const updateCostRecurrenceRequestSchema = atLeastOne(
       frequency: costRecurrenceFrequencySchema.optional(),
       interval: interval.optional(),
       dayOfMonth: dayOfMonth.optional(),
-      startDate: dateSchema.optional(),
-      endDate: dateSchema.nullable().optional(),
+      startDate: inputDateSchema.optional(),
+      endDate: inputDateSchema.nullable().optional(),
       active: z.boolean().optional(),
     })
     .refine(endsAfterStart, {

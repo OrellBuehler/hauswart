@@ -16,7 +16,14 @@ import type {
   UserLocale,
 } from "#lib/api/enums.ts";
 import { endInstant } from "#lib/appointments/when.ts";
-import { addDays, diffDays, localDateOf, maxDate } from "#lib/dates.ts";
+import {
+  addDays,
+  diffDays,
+  isSupportedDate,
+  isSupportedInstant,
+  localDateOf,
+  maxDate,
+} from "#lib/dates.ts";
 import { cancellationDeadline } from "#lib/insurance/policy.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { householdTimeZone } from "#lib/server/config.ts";
@@ -145,11 +152,21 @@ function datedOf(
   return null;
 }
 
+/** Ids only: titles are household data. */
+function logSkipped(kind: CalendarItemKind, itemId: string): void {
+  console.error(
+    JSON.stringify({ event: "calendar.entry_skipped", kind, itemId }),
+  );
+}
+
 /**
  * The entries of a calendar: the next occurrence of every active task the scope covers, plus (as
  * asked) preparations, defect deadlines, warranty ends, appointments and cancellation deadlines of
  * insurance policies. The iCal feed and calendar sync both read this, so they never disagree about
  * what is in a calendar. The result is in no particular order.
+ *
+ * An item whose stored date is outside the dates a request may carry (`isSupportedDate`) cannot be
+ * put in a calendar: it is left out and logged, the other entries stay.
  */
 export async function readCalendarEntries(
   ctx: ServiceContext,
@@ -178,6 +195,10 @@ export async function readCalendarEntries(
   for (const r of rows) {
     const when = datedOf(r.state, options.includeEstimated, today);
     if (!when) continue;
+    if (!isSupportedDate(when.date)) {
+      logSkipped("task_due", r.task.id);
+      continue;
+    }
     dated.set(r.task.id, when);
     if (!options.tasks) continue;
     const room = r.ownRoomName ?? r.assetRoomName;
@@ -267,6 +288,10 @@ export async function readCalendarEntries(
       )
       .all();
     for (const { defect, roomName, assetName } of open) {
+      if (!isSupportedDate(defect.deadlineDate as string)) {
+        logSkipped("defect_deadlines", defect.id);
+        continue;
+      }
       entries.push({
         kind: "defect_deadlines",
         itemId: defect.id,
@@ -387,6 +412,13 @@ export async function readCalendarEntries(
     for (const r of booked) {
       const a = r.appointment;
       const when = whenOf(a);
+      const supported = when.allDay
+        ? isSupportedDate(when.startDate) && isSupportedDate(when.endDate)
+        : isSupportedInstant(when.startsAt) && isSupportedInstant(when.endsAt);
+      if (!supported) {
+        logSkipped("appointments", a.id);
+        continue;
+      }
       if (endInstant(when, tz) < lookback) continue;
       const mine =
         options.scope === "all" ||

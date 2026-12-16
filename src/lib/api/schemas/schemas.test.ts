@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   dateSchema,
   errorEnvelopeSchema,
+  inputDateSchema,
+  inputTimestampSchema,
   isoTimestampSchema,
   paginated,
   paginationQuerySchema,
@@ -25,6 +27,46 @@ describe("common schemas", () => {
     expect(dateSchema.safeParse("2025-13-01").success).toBe(false);
     expect(dateSchema.safeParse("2025-1-1").success).toBe(false);
     expect(dateSchema.safeParse("2025-01-01T00:00:00Z").success).toBe(false);
+  });
+
+  it("takes calendar dates in a request between 1900 and 2200 only", () => {
+    for (const ok of ["1900-01-01", "2024-02-29", "2200-12-31"]) {
+      expect(inputDateSchema.safeParse(ok).success, ok).toBe(true);
+    }
+    for (const bad of [
+      "0000-06-01",
+      "0001-01-01",
+      "1899-12-31",
+      "2201-01-01",
+      "9999-12-31",
+      "2025-02-29",
+      "2025-1-1",
+      "2025-01-01T00:00:00Z",
+      "",
+    ]) {
+      expect(inputDateSchema.safeParse(bad).success, bad).toBe(false);
+    }
+    expect(dateSchema.safeParse("9999-12-31").success).toBe(true);
+  });
+
+  it("takes instants in a request between 1900 and 2200 only", () => {
+    for (const ok of [
+      "1900-01-01T00:00:00.000Z",
+      "2030-03-12T08:00:00.000Z",
+      "2200-12-31T23:59:59.999Z",
+    ]) {
+      expect(inputTimestampSchema.safeParse(ok).success, ok).toBe(true);
+    }
+    for (const bad of [
+      "0000-01-01T00:00:00.000Z",
+      "1899-12-31T23:59:59.999Z",
+      "2201-01-01T00:00:00.000Z",
+      "9999-12-31T23:30:00.000Z",
+      "2025-01-01",
+      "yesterday",
+    ]) {
+      expect(inputTimestampSchema.safeParse(bad).success, bad).toBe(false);
+    }
   });
 
   it("accepts UTC ISO timestamps", () => {

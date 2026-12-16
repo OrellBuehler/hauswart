@@ -388,7 +388,7 @@ describe("tire set tools", () => {
     ["a negative depth", { treadDepthMm: -1 }, "treadDepthMm"],
     [
       "a date in the future",
-      { treadDepthMm: 5, date: "2999-01-01" },
+      { treadDepthMm: 5, date: "2199-01-01" },
       "body.date",
     ],
   ])("refuses %s", async (_name, over, text) => {

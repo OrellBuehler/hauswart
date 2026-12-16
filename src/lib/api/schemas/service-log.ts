@@ -4,6 +4,7 @@ import {
   atLeastOne,
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   nullableText,
   paginated,
@@ -49,8 +50,8 @@ export type ServiceLogEntry = z.infer<typeof serviceLogEntrySchema>;
 export const listServiceLogQuerySchema = paginationQuerySchema.extend({
   assetId: idSchema.optional(),
   kind: serviceLogKindSchema.optional(),
-  from: dateSchema.optional(),
-  to: dateSchema.optional(),
+  from: inputDateSchema.optional(),
+  to: inputDateSchema.optional(),
 });
 export const listAssetServiceLogQuerySchema = paginationQuerySchema.extend({
   kind: serviceLogKindSchema.optional(),
@@ -62,7 +63,7 @@ export const MAX_RESOLVED_NOTES = 50;
 const resolvedNoteIds = z.array(idSchema).max(MAX_RESOLVED_NOTES);
 
 const logFields = {
-  date: dateSchema,
+  date: inputDateSchema,
   kind: serviceLogKindSchema,
   title: z.string().trim().min(1).max(200),
   descriptionMd: z.string().max(50_000),

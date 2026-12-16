@@ -80,6 +80,40 @@ describe("appointment tools", () => {
       expect(a.when).toBe(`${day(10)} 22:00-${day(11)} 01:00`);
     });
 
+    it("refuses a date outside 1900 to 2200 and books nothing", async () => {
+      const { call, ok, book, day } = await world();
+      const kept = await book();
+      for (const args of [
+        { date: "9999-12-31", startTime: undefined, endTime: undefined },
+        { date: "0000-01-01", startTime: undefined, endTime: undefined },
+        { date: "0001-01-01" },
+        { date: "9999-12-31", startTime: "23:30", endTime: undefined },
+        { endDate: "9999-12-31", startTime: undefined, endTime: undefined },
+      ]) {
+        const r = await call("create_appointment", {
+          title: "x",
+          date: day(10),
+          startTime: "09:00",
+          endTime: "10:30",
+          ...args,
+        });
+        expect(r.isError, JSON.stringify(args)).toBe(true);
+        expect(r.text).toContain("1900-01-01 to 2200-12-31");
+      }
+      const moved = await call("update_appointment", {
+        id: kept.id,
+        date: "9999-12-31",
+      });
+      expect(moved.isError).toBe(true);
+      for (const range of [{ to: "9999-12-31" }, { from: "0000-01-01" }]) {
+        expect((await call("list_appointments", range)).isError).toBe(true);
+      }
+      expect(
+        (await ok("list_appointments", { from: day(-30), status: "all" }))
+          .appointments,
+      ).toHaveLength(1);
+    });
+
     it("books an all-day appointment without a start time, of several days with endDate", async () => {
       const { book, day } = await world();
       const one = await book({ startTime: undefined, endTime: undefined });

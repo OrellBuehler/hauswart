@@ -111,7 +111,8 @@ export interface AppointmentFilter {
 /**
  * Soonest first (an all-day appointment counts from midnight of its first day in the household
  * zone), then the longer one, title and id. `from`/`to` are days in the household zone: a timed
- * appointment is in the range when it overlaps one of those days.
+ * appointment is in the range when it overlaps one of those days. A row whose stored dates cannot be
+ * turned into instants is left out and logged (requests can no longer write one).
  */
 export function listAppointments(
   ctx: Db,
@@ -166,13 +167,27 @@ export function listAppointments(
     .where(and(...where))
     .all()
     .map(toRecord)
-    .map((record) => {
+    .flatMap((record) => {
       const when = whenOf(record);
-      return {
-        record,
-        start: startInstant(when, zone),
-        end: endInstant(when, zone),
-      };
+      try {
+        return [
+          {
+            record,
+            start: startInstant(when, zone),
+            end: endInstant(when, zone),
+          },
+        ];
+      } catch (err) {
+        if (!(err instanceof RangeError)) throw err;
+        console.error(
+          JSON.stringify({
+            event: "appointments.list_skipped",
+            appointmentId: record.id,
+            name: err.name,
+          }),
+        );
+        return [];
+      }
     })
     .sort(
       (a, b) =>

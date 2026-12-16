@@ -1,9 +1,6 @@
 import { z } from "zod";
-import {
-  triggerSchema,
-  type Trigger,
-  type TriggerType,
-} from "../../../src/lib/tasks/engine/types";
+import { inputTriggerSchema } from "../../../src/lib/api/schemas/tasks";
+import type { Trigger, TriggerType } from "../../../src/lib/tasks/engine/types";
 import { ToolError } from "../errors";
 
 interface TriggerDoc {
@@ -116,7 +113,7 @@ export function parseTrigger(raw: Record<string, unknown>): Trigger {
       `trigger.type "${String(type)}" is unknown. Use one of: ${TRIGGER_TYPES.join(", ")}.`,
     );
   }
-  const result = triggerSchema.safeParse({ v: 1, ...raw });
+  const result = inputTriggerSchema.safeParse({ v: 1, ...raw });
   if (result.success) return result.data;
   const problems = result.error.issues
     .map(

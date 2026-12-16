@@ -14,6 +14,7 @@ import {
   TASK_PRIORITIES,
   TASK_SOURCES,
 } from "../enums";
+import { MAX_DATE, MIN_DATE, isSupportedDate } from "../../dates";
 import { conditionOpSchema, triggerSchema } from "../../tasks/engine/types";
 import {
   completionServiceLogSchema,
@@ -24,6 +25,7 @@ import {
   atLeastOne,
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   markdownHtmlSchema,
   nullableText,
@@ -50,6 +52,34 @@ export const completionSourceSchema = z.enum(COMPLETION_SOURCES);
 
 /** The engine's trigger union, shared by editor, API and engine. */
 export const triggerWireSchema = triggerSchema.meta({ id: "Trigger" });
+
+const TRIGGER_DATE_FIELDS: readonly string[] = [
+  "startDate",
+  "date",
+  "dueDate",
+  "until",
+  "extendedUntil",
+];
+
+/**
+ * The trigger a request may carry: its dates are between `MIN_DATE` and `MAX_DATE`, as `inputDateSchema` has
+ * them. A stored trigger can lie outside and is read with `triggerSchema`.
+ */
+export const inputTriggerSchema = triggerSchema.superRefine((trigger, ctx) => {
+  for (const [field, value] of Object.entries(trigger)) {
+    if (
+      TRIGGER_DATE_FIELDS.includes(field) &&
+      typeof value === "string" &&
+      !isSupportedDate(value)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: [field],
+        message: `Expected a date (YYYY-MM-DD) between ${MIN_DATE} and ${MAX_DATE}.`,
+      });
+    }
+  }
+});
 
 export const progressSchema = z.object({
   current: z.number(),
@@ -250,7 +280,7 @@ const taskFields = {
   effortMinutes: z.number().int().min(1).max(10_080).nullable(),
   assetId: idSchema.nullable(),
   roomId: idSchema.nullable(),
-  trigger: triggerSchema,
+  trigger: inputTriggerSchema,
   assignMode: assignModeSchema,
   assigneeUserId: idSchema.nullable(),
   assigneeUserIds: z.array(idSchema).max(MAX_ASSIGNEES),
@@ -324,11 +354,11 @@ export const updateTaskRequestSchema = atLeastOne(
 export type UpdateTaskRequest = z.output<typeof updateTaskRequestSchema>;
 
 export const previewTaskRequestSchema = z.strictObject({
-  trigger: triggerSchema,
+  trigger: inputTriggerSchema,
   graceDays: taskFields.graceDays.optional(),
   dueSoonDays: z.number().int().min(0).max(365).optional(),
   /** Evaluate as of this date instead of today. */
-  today: dateSchema.optional(),
+  today: inputDateSchema.optional(),
 });
 
 export const completeTaskRequestSchema = z.strictObject({
@@ -362,7 +392,7 @@ export const completeTaskResponseSchema = z.object({
 
 export const snoozeTaskRequestSchema = z.strictObject({
   /** Hide the task until this date (exclusive of earlier days); `null` ends a snooze. */
-  until: dateSchema.nullable(),
+  until: inputDateSchema.nullable(),
 });
 
 export const listCompletionsQuerySchema = paginationQuerySchema.extend({

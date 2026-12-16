@@ -5,6 +5,7 @@ import {
   SHARE_TOKEN_REQUESTS_PER_MINUTE,
 } from "#lib/server/auth/rate-limit.ts";
 import { createCalendarFeedRequestSchema } from "#lib/api/schemas/share.ts";
+import { createAppointment } from "#lib/server/appointments/appointments.ts";
 import {
   createFeed,
   findFeedByToken,
@@ -60,6 +61,28 @@ describe("public calendar feed", () => {
     expect(r.res.headers.get("set-cookie")).toBeNull();
     const events = parseIcs(r.body as string).events;
     expect(events.map((e) => e.summary)).toEqual(["Filter"]);
+  });
+
+  it("still serves the calendar when an appointment is stored with a date no request can write", async () => {
+    const { token } = await setup();
+    await makeTask(ctx(), {
+      title: "Filter",
+      trigger: everyDays(30, "2026-06-20"),
+    });
+    for (const startDate of ["9999-12-31", "2100-01-01"]) {
+      createAppointment(
+        ctx(),
+        { title: `Termin ${startDate}`, allDay: true, startDate },
+        null,
+      );
+    }
+    const r = await fetchFeed(token);
+    expect(r.res.status).toBe(200);
+    const events = parseIcs(r.body as string).events;
+    expect(events.map((e) => e.summary)).toEqual([
+      "Filter",
+      "Termin 2100-01-01",
+    ]);
   });
 
   it("answers a repeat request with 304 when the ETag matches", async () => {

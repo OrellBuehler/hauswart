@@ -11,6 +11,7 @@ import {
   atLeastOne,
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   nullableText,
   paginated,
@@ -327,8 +328,8 @@ export const listCostsQuerySchema = paginationQuerySchema.extend({
   /** Only the entries of this book. */
   bookId: idSchema.optional(),
   year: year.optional(),
-  from: dateSchema.optional(),
-  to: dateSchema.optional(),
+  from: inputDateSchema.optional(),
+  to: inputDateSchema.optional(),
   category: costCategorySchema.optional(),
   assetId: idSchema.optional(),
   roomId: idSchema.optional(),
@@ -346,7 +347,7 @@ export const listCostsResponseSchema = paginated(costEntrySchema);
 
 export const costFields = {
   bookId: idSchema,
-  date: dateSchema,
+  date: inputDateSchema,
   title: z.string().trim().min(1).max(COST_TITLE_MAX),
   amountMinor: costAmountSchema,
   currency: currencySchema,

@@ -515,6 +515,56 @@ describe("tasks API", () => {
       ).toBe(400);
     });
 
+    it("refuses trigger dates outside 1900 to 2200, on preview, create and update", async () => {
+      const { call } = await member();
+      const task = (await create(call, { trigger: interval(today(3)) }))
+        .body as TaskBody;
+      for (const date of [
+        "0001-01-05",
+        "1899-12-31",
+        "2201-01-01",
+        "9999-12-31",
+      ]) {
+        for (const trigger of [
+          interval(date),
+          { v: 1, type: "one_off", date },
+          { v: 1, type: "warranty", until: today(30), extendedUntil: date },
+          {
+            v: 1,
+            type: "calendar",
+            freq: "weekly",
+            interval: 1,
+            byWeekday: [1],
+            startDate: date,
+          },
+        ]) {
+          const label = `${trigger.type} ${date}`;
+          for (const r of [
+            await call("POST", "/api/v1/tasks/preview", { json: { trigger } }),
+            await create(call, { trigger }),
+            await call("PATCH", `/api/v1/tasks/${task.id}`, {
+              json: { trigger },
+            }),
+          ]) {
+            expect([r.res.status, errorCode(r)], label).toEqual([
+              400,
+              "invalid_request",
+            ]);
+          }
+        }
+      }
+      for (const date of ["1900-01-01", "2200-12-31"]) {
+        expect(
+          (await create(call, { trigger: { v: 1, type: "one_off", date } })).res
+            .status,
+          date,
+        ).toBe(201);
+      }
+      const list = await call("GET", "/api/v1/tasks");
+      expect((list.body as { items: unknown[] }).items).toHaveLength(3);
+      expect((await call("GET", "/api/v1/dashboard")).res.status).toBe(200);
+    });
+
     it("works with read-only tokens", async () => {
       const user = await createTestUser();
       const reader = createCaller({
