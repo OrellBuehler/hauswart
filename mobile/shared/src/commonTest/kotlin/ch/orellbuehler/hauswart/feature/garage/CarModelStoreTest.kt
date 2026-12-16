@@ -72,10 +72,12 @@ class CarModelStoreTest {
     fun theModelIsDownloadedOnceAndHandedOverAsAFile() =
         runTest {
             answer()
+            server.latencyMillis = 200
             val store = CarModelStore(app, "c1")
             store.setModel(summary)
             assertEquals(MODEL_LOADING, store.value.phase)
             assertEquals("10 B", store.value.sizeText)
+            server.latencyMillis = 0
             val state = store.await { it.phase == MODEL_READY }
             val path = assertNotNull(state.path)
             assertEquals("GLB0123456", app.modelCache.read(path).decodeToString())
