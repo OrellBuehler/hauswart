@@ -10,6 +10,8 @@
   "m_contact_sync_write_failed": "Die Kontakte konnten nicht auf das Telefon geschrieben werden. hauswart versucht es beim nächsten Öffnen wieder.",
   "m_contact_sync_choose_all": "Alle auswählen",
   "m_contact_sync_now": "Jetzt abgleichen",
+  "m_contact_sync_done": "{count, plural, one {Abgeglichen: 1 Kontakt ist auf dem Telefon.} other {Abgeglichen: {count} Kontakte sind auf dem Telefon.}}",
+  "m_contact_sync_no_access": "Nicht abgeglichen: hauswart darf nicht auf die Kontakte zugreifen.",
   "m_contact_sync_remove_all": "Alle vom Telefon entfernen",
   "m_contact_sync_remove_all_title": "Alle vom Telefon entfernen?",
   "m_contact_sync_remove_all_message": "Die ausgewählten Kontakte werden aus den Kontakten dieses Telefons gelöscht. In hauswart bleiben sie erhalten."

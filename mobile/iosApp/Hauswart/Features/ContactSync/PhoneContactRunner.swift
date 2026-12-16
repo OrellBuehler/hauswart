@@ -31,19 +31,24 @@ enum PhoneContactRunner {
     private static var watching: StoreSubscription?
     private static var busy = false
     private static var again = false
+    /// Who asked for a sync while another one ran; they hear from the one that follows.
+    private static var waiting: [Done] = []
+
+    /// How a sync ended: one of the shared module's `PHONE_SYNC_` values, and why the server could not be reached.
+    typealias Done = (String, UiError?) -> Void
 
     /// Syncs now. `mayAsk` is false in the background, where the permission dialog cannot be shown.
-    static func syncNow(mayAsk: Bool = true, done: @escaping () -> Void = {}) {
+    static func syncNow(mayAsk: Bool = true, done: @escaping Done = { _, _ in }) {
         guard !busy else {
             again = true
-            done()
+            waiting.append(done)
             return
         }
         busy = true
         sync.run { plan in
-            handle(plan, mayAsk: mayAsk) {
+            handle(plan, mayAsk: mayAsk) { result in
+                done(result, sync.lastError)
                 finished()
-                done()
             }
         }
     }
@@ -57,7 +62,7 @@ enum PhoneContactRunner {
                 return
             }
             busy = true
-            handle(plan, mayAsk: true) { finished() }
+            handle(plan, mayAsk: true) { _ in finished() }
         }
     }
 
@@ -66,14 +71,18 @@ enum PhoneContactRunner {
         busy = false
         if again {
             again = false
-            syncNow()
+            let asked = waiting
+            waiting = []
+            syncNow { result, error in
+                for done in asked { done(result, error) }
+            }
         }
     }
 
-    private static func handle(_ plan: PhoneContactPlan?, mayAsk: Bool, done: @escaping () -> Void) {
+    private static func handle(_ plan: PhoneContactPlan?, mayAsk: Bool, done: @escaping (String) -> Void) {
         PhoneContactStatus.shared.refresh()
         guard let plan, !plan.nothingToDo else {
-            done()
+            done(PhoneContactsStoreKt.PHONE_SYNC_NOT_PLANNED)
             return
         }
         switch PhoneContacts.access() {
@@ -87,15 +96,15 @@ enum PhoneContactRunner {
                 switch PhoneContacts.access() {
                 case .granted: write(plan, useList: true, done: done)
                 case .limited: write(plan, useList: false, done: done)
-                default: done()
+                default: done(PhoneContactsStoreKt.PHONE_SYNC_NO_ACCESS)
                 }
             }
         default:
-            done()
+            done(PhoneContactsStoreKt.PHONE_SYNC_NO_ACCESS)
         }
     }
 
-    private static func write(_ plan: PhoneContactPlan, useList: Bool, done: @escaping () -> Void) {
+    private static func write(_ plan: PhoneContactPlan, useList: Bool, done: @escaping (String) -> Void) {
         let work = PhoneContactWork(
             items: plan.contacts.map { contact in
                 PhoneContactItem(
@@ -120,10 +129,11 @@ enum PhoneContactRunner {
         PhoneContacts.apply(work) { outcome in
             if let outcome {
                 sync.applied(plan: plan, written: outcome.written, listId: outcome.listId)
+                done(PhoneContactsStoreKt.PHONE_SYNC_WRITTEN)
             } else {
                 sync.failed()
+                done(PhoneContactsStoreKt.PHONE_SYNC_WRITE_FAILED)
             }
-            done()
         }
     }
 }

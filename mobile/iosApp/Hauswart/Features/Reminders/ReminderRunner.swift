@@ -82,7 +82,7 @@ enum ReminderRunner {
                 }
             }
             // The same run brings the phone's contacts up to date; it cannot ask for permission here.
-            PhoneContactRunner.syncNow(mayAsk: false) {
+            PhoneContactRunner.syncNow(mayAsk: false) { _, _ in
                 finish(task, success: true)
             }
         }

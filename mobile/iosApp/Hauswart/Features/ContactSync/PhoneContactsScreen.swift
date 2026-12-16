@@ -62,9 +62,18 @@ struct PhoneContactsScreen: View {
             }
             if state.chosenCount > 0 {
                 Section {
-                    Button(tr("m_contact_sync_now")) {
-                        PhoneContactRunner.syncNow()
+                    Button {
+                        syncNow()
+                    } label: {
+                        HStack {
+                            Text(tr("m_contact_sync_now"))
+                            if state.syncing {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
                     }
+                    .disabled(state.syncing)
                     Button(tr("m_contact_sync_remove_all"), role: .destructive) {
                         confirmingRemove = true
                     }
@@ -74,6 +83,11 @@ struct PhoneContactsScreen: View {
         .navigationTitle(tr("m_contact_sync_title"))
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { model.store.refresh() }
+        .safeAreaInset(edge: .bottom) {
+            if let text = state.notice {
+                KnowledgeNoticeBar(text: text) { model.store.dismissNotice() }
+            }
+        }
         .confirmDelete(
             tr("m_contact_sync_remove_all_title"),
             message: tr("m_contact_sync_remove_all_message"),
@@ -90,6 +104,14 @@ struct PhoneContactsScreen: View {
         }
         .onChange(of: status.access) { _, access in
             model.store.setAccess(value: access)
+        }
+    }
+
+    private func syncNow() {
+        let store = model.store
+        store.syncStarted()
+        PhoneContactRunner.syncNow { result, error in
+            store.syncEnded(result: result, error: error)
         }
     }
 

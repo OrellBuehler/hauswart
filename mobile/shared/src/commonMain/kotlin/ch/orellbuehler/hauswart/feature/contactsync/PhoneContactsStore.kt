@@ -15,6 +15,14 @@ const val PHONE_ACCESS_LIMITED = "limited"
 const val PHONE_ACCESS_DENIED = "denied"
 const val PHONE_ACCESS_UNDETERMINED = "undetermined"
 
+/** How a sync ended, as the app reports it to [PhoneContactsStore.syncEnded]. */
+const val PHONE_SYNC_WRITTEN = "written"
+
+/** There was no plan: the server could not be reached, or there was nothing to sync. */
+const val PHONE_SYNC_NOT_PLANNED = "not_planned"
+const val PHONE_SYNC_WRITE_FAILED = "write_failed"
+const val PHONE_SYNC_NO_ACCESS = "no_access"
+
 data class PhoneContactChoice(
     val id: String,
     val name: String,
@@ -40,6 +48,10 @@ data class PhoneContactsState(
     val listMissing: Boolean = false,
     /** The phone could not write the last time. */
     val writeFailed: Boolean = false,
+    /** "Sync now" was tapped and is still running. */
+    val syncing: Boolean = false,
+    /** How "sync now" ended, to show for a moment. */
+    val notice: String? = null,
 )
 
 /** The contacts of the household with a switch each: which ones this device keeps in the phone's address book. */
@@ -85,6 +97,29 @@ class PhoneContactsStore(
     fun chooseNone() {
         prefs.saveChosen(emptySet())
         app.changed(TOPIC_CONTACT_SYNC)
+    }
+
+    /** "Sync now" was tapped; the app syncs and reports back with [syncEnded]. */
+    fun syncStarted() {
+        update { it.copy(syncing = true, notice = null) }
+    }
+
+    /** [result] is one of the `PHONE_SYNC_` values, [error] why the server could not be reached. */
+    fun syncEnded(
+        result: String,
+        error: UiError?,
+    ) {
+        val notice =
+            when (result) {
+                PHONE_SYNC_WRITE_FAILED -> tr("m_contact_sync_write_failed")
+                PHONE_SYNC_NO_ACCESS -> tr("m_contact_sync_no_access")
+                else -> error?.message ?: tr("m_contact_sync_done", "count" to prefs.links().size)
+            }
+        update { it.copy(syncing = false, notice = notice) }
+    }
+
+    fun dismissNotice() {
+        update { it.copy(notice = null) }
     }
 
     private fun load() {

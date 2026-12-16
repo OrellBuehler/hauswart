@@ -3,6 +3,7 @@ package ch.orellbuehler.hauswart.feature.emergency
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.feature.contacts.samePhone
 import ch.orellbuehler.hauswart.feature.docs.docSectionLabel
 import ch.orellbuehler.hauswart.feature.files.FilePayload
 import ch.orellbuehler.hauswart.feature.files.fileNameFor
@@ -25,6 +26,7 @@ data class EmergencyInsuranceRow(
     /** Type, insurer and policy number. */
     val subtitle: String,
     val assistancePhone: String,
+    /** The insurer's own number; empty when it is the assistance number, which is already there. */
     val insurerPhone: String,
     val insurerName: String,
 )
@@ -137,7 +139,10 @@ class EmergencyStore(
                                 it.policyNumber?.let { number -> tr("emergency_insurance_number", "number" to number) },
                             ).joinToString(" · "),
                         assistancePhone = it.assistancePhone.orEmpty(),
-                        insurerPhone = it.insurerPhone.orEmpty(),
+                        insurerPhone =
+                            it.insurerPhone
+                                ?.takeIf { phone -> !samePhone(phone, it.assistancePhone.orEmpty()) }
+                                .orEmpty(),
                         insurerName = it.insurerName.orEmpty(),
                     )
                 }

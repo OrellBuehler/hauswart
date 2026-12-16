@@ -114,6 +114,7 @@ struct DocumentSuggestionsScreen: View {
                         tr(isAsset ? "document_suggestion_asset_create" : "document_suggestion_contact_create"),
                         systemImage: "checkmark"
                     )
+                    .labelStyle(.filledButton)
                 }
                 .buttonStyle(.borderedProminent)
                 Button(tr("device_suggestions_ignore")) { model.store.dismiss(key: row.key) }

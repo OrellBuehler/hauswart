@@ -168,6 +168,7 @@ struct PartsScreen: View {
                     model.store.markOrdered(partId: item.partId)
                 } label: {
                     Label(tr("order_now_ordered"), systemImage: "checkmark")
+                        .labelStyle(.filledButton)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(busy)

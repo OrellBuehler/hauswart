@@ -3,6 +3,12 @@ package ch.orellbuehler.hauswart.feature.contacts
 /** The address behind a "call" button: digits and a leading plus, as the dialer wants them. */
 fun telUri(phone: String): String = "tel:" + phone.filterIndexed { i, c -> c.isDigit() || (c == '+' && i == 0) }
 
+/** The two numbers dial the same, however they are typed. */
+fun samePhone(
+    a: String,
+    b: String,
+): Boolean = telUri(a) == telUri(b)
+
 fun mailUri(email: String): String = "mailto:" + email.trim()
 
 /** A search for [address] in the maps app. */

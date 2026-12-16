@@ -278,17 +278,34 @@ class QuickEntryStore(
         return form.copy(bookId = bookId, participants = defaultParticipants(book, people.map { it.id }), notShared = false)
     }
 
+    fun chooseCategory(
+        form: QuickForm,
+        category: String,
+    ): QuickForm {
+        clearError("category")
+        return form.copy(category = category)
+    }
+
     fun toggleParticipant(
         form: QuickForm,
         userId: String,
-    ): QuickForm =
-        form.copy(
+    ): QuickForm {
+        clearError("participants")
+        return form.copy(
             participants = if (userId in form.participants) form.participants - userId else form.participants + userId,
             participantsTouched = true,
             notShared = false,
         )
+    }
 
-    fun chooseNotShared(form: QuickForm): QuickForm = form.copy(participants = emptyList(), participantsTouched = true, notShared = true)
+    fun chooseNotShared(form: QuickForm): QuickForm {
+        clearError("participants")
+        return form.copy(participants = emptyList(), participantsTouched = true, notShared = true)
+    }
+
+    private fun clearError(field: String) {
+        if (field in current.fieldErrors) update { it.copy(fieldErrors = it.fieldErrors - field) }
+    }
 
     fun withCustomSplit(
         form: QuickForm,

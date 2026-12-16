@@ -195,11 +195,16 @@ struct RouteStack<Root: View>: View {
                 }
         }
         .environment(\.pushRoute, { route in path.append(route) })
+        .environment(\.popToRoot, { path = NavigationPath() })
     }
 }
 
 private struct PushRouteKey: EnvironmentKey {
     static let defaultValue: ((Route) -> Void)? = nil
+}
+
+private struct PopToRootKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
 }
 
 extension EnvironmentValues {
@@ -208,5 +213,11 @@ extension EnvironmentValues {
     var pushRoute: ((Route) -> Void)? {
         get { self[PushRouteKey.self] }
         set { self[PushRouteKey.self] = newValue }
+    }
+
+    /// Goes back to the first screen of the `RouteStack` the view is in; nil outside one.
+    var popToRoot: (() -> Void)? {
+        get { self[PopToRootKey.self] }
+        set { self[PopToRootKey.self] = newValue }
     }
 }

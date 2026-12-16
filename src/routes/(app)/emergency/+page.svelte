@@ -22,7 +22,7 @@
   import * as Card from "#lib/components/ui/card/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
-  import { telHref } from "#lib/contacts/labels.ts";
+  import { samePhone, telHref } from "#lib/contacts/labels.ts";
   import { sectionLabels } from "#lib/docs/sections.ts";
   import { insuranceTypeLabels } from "#lib/insurance/labels.ts";
   import { assetHref, contactHref, insuranceHref } from "#lib/links.ts";
@@ -211,7 +211,7 @@
                 </Button>
               </div>
             {/if}
-            {#if policy.insurerPhone}
+            {#if policy.insurerPhone && !samePhone(policy.insurerPhone, policy.assistancePhone)}
               <Button
                 href={telHref(policy.insurerPhone)}
                 variant="outline"

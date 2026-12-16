@@ -152,6 +152,34 @@ class QuickEntryStoreTest {
         }
 
     @Test
+    fun choosingACategoryTakesItsErrorAway() =
+        runTest {
+            val (store, form) = open()
+            store.save(form)
+            assertEquals(setOf("amountMinor", "category"), store.await { it.fieldErrors.isNotEmpty() }.fieldErrors.keys)
+            val chosen = store.chooseCategory(form, "household")
+            assertEquals("household", chosen.category)
+            assertEquals(setOf("amountMinor"), store.value.fieldErrors.keys)
+            store.close()
+        }
+
+    @Test
+    fun choosingWhoItIsForTakesTheErrorAway() =
+        runTest {
+            val (store, form) = open()
+            val nobody = form.copy(amount = "10", category = "household", participants = emptyList(), participantsTouched = true)
+            store.save(nobody)
+            assertEquals(setOf("participants"), store.await { it.fieldErrors.isNotEmpty() }.fieldErrors.keys)
+            store.toggleParticipant(nobody, "u1")
+            assertTrue(store.value.fieldErrors.isEmpty())
+            store.save(nobody)
+            store.await { it.fieldErrors.isNotEmpty() }
+            store.chooseNotShared(nobody)
+            assertTrue(store.value.fieldErrors.isEmpty())
+            store.close()
+        }
+
+    @Test
     fun anEntryIsBookedWithTheBooksSplitAndAKey() =
         runTest {
             val (store, form) = open()

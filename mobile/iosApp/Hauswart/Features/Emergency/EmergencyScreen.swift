@@ -212,6 +212,7 @@ struct EmergencyScreen: View {
             open(ContactLinksKt.telUri(phone: phone))
         } label: {
             Label(phone, systemImage: "phone.fill")
+                .labelStyle(.filledButton)
                 .font(.title3.weight(.semibold))
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: 44)

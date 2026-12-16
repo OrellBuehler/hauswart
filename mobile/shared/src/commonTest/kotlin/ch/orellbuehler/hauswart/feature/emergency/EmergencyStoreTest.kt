@@ -40,6 +40,7 @@ class EmergencyStoreTest {
             assertEquals("+41 00 000 00 00", state.contacts.single().phone)
             val policy = state.insurance.single()
             assertEquals("0800 000 000", policy.assistancePhone)
+            assertEquals("+41 11 111 11 11", policy.insurerPhone)
             assertTrue(
                 tr("insurance_type_household") in policy.subtitle && tr("emergency_insurance_number", "number" to "P-1") in policy.subtitle,
             )
@@ -50,6 +51,28 @@ class EmergencyStoreTest {
             assertEquals(tr("hint_kind_warning"), hint.kindLabel)
             assertEquals("water-leak", state.pages.single().slug)
             assertEquals(false, state.empty)
+            store.close()
+        }
+
+    @Test
+    fun theInsurersNumberIsNotRepeatedWhenItIsTheAssistanceNumber() =
+        runTest {
+            server.on("GET", "/api/v1/emergency", full.replace("+41 11 111 11 11", "0800000000"))
+            val store = EmergencyStore(app)
+            val policy = store.await { !it.loading }.insurance.single()
+            assertEquals("0800 000 000", policy.assistancePhone)
+            assertEquals("", policy.insurerPhone)
+            store.close()
+        }
+
+    @Test
+    fun theInsurersNumberStaysWithoutAnAssistanceNumber() =
+        runTest {
+            server.on("GET", "/api/v1/emergency", full.replace("\"assistancePhone\":\"0800 000 000\"", "\"assistancePhone\":null"))
+            val store = EmergencyStore(app)
+            val policy = store.await { !it.loading }.insurance.single()
+            assertEquals("", policy.assistancePhone)
+            assertEquals("+41 11 111 11 11", policy.insurerPhone)
             store.close()
         }
 

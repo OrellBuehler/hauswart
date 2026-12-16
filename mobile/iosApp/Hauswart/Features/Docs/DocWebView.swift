@@ -116,11 +116,10 @@ struct KnowledgeNoticeBar: View {
             .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
-            .onAppear {
-                let shown = text
-                DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                    if shown == text { onDismiss() }
-                }
+            // Starts over with another text and ends with the bar, so an older message never cuts a newer one short.
+            .task(id: text) {
+                try? await Task.sleep(for: .seconds(4))
+                if !Task.isCancelled { onDismiss() }
             }
     }
 }

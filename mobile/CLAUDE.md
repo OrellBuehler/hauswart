@@ -105,7 +105,8 @@ planned on the device from the server's data; there is no push service).
   on the server. `PhoneContactSync` plans, `iosApp/.../ContactSync/PhoneContacts.swift` is the only code
   that touches the address book and reports back with `applied` or `failed`. A failed request plans
   nothing, so it never deletes; signing out leaves the entries (a session also ends when the device
-  token runs out). The settings screen has "Alle auswählen" (`chooseAll`) next to the switch of each contact. Notes are not written: iOS wants a special entitlement for that field. Android would
+  token runs out). The settings screen has "Alle auswählen" (`chooseAll`) next to the switch of each contact. "Jetzt abgleichen" reports through
+  the store (`syncStarted`, then `syncEnded` with a `PHONE_SYNC_` value); a sync asked for while another runs reports when the next one ends. Notes are not written: iOS wants a special entitlement for that field. Android would
   need its own writer (an account with a sync adapter) for the same plan.
 - Garage (`feature/garage`, Android `ui/garage/`, iOS `Features/Garage/`): vehicles are not in the inventory; the asset route forwards a
   vehicle to the car screen (Android navigates and pops, iOS swaps the view inside `AssetDetailScreen`). The car screen is the
@@ -133,6 +134,9 @@ planned on the device from the server's data; there is no push service).
   rejects the unknown key, so a title-only edit of one of its tasks must not carry it, and sharing a task there fails);
   readers use `assigneeIdsOf` / `currentAssigneeIdsOf`, which fall back to the single field when the list is
   missing, and "mine" means any of the current assignees. The rows show the names as one line (`assigneeLine`).
+- iOS lists, two traps: a `TapGesture` on a `NavigationLink` takes the tap away from the link (use a `Button` that acts and then
+  calls `pushRoute`, or `popToRoot` for home, as the notifications do), and a `Label` on a filled button needs
+  `.labelStyle(.filledButton)`, else its icon has the colour of the button.
 - Work that must outlive its screen (uploads) runs in `app.background` through `Store.launchIn`; the store is
   updated when it ends, whether or not it is still open, and other screens learn through `app.changed(...)`.
 - Android: `tr()` reads the language as UI state (`LocaleTracker`, hooked into `I18n.onRead`), so a language change
