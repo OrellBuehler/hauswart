@@ -174,13 +174,14 @@ const settlementRow = (s: Settlement, home: string) => ({
   ]),
   book: s.bookName,
   note: s.note,
+  ...(s.canEdit === false ? { canEdit: false } : {}),
 });
 
 export const recordSettlement = defineTool({
   name: "record_settlement",
   title: "Record a payment between two people",
   description:
-    "Records that one person paid another to square what they owe each other (\"Ben paid Anna 45.00\"). It is not a cost: it counts in no expense total and only moves the balances. from defaults to the token's user, to is required (names, ids or 'me'; somebody outside the household needs book, a group book with them in it). amount is a positive decimal such as '45.00' in the household currency unless currency is given, then add exchangeRate or convertedAmount as in create_cost, else it moves no balance. book (name or id, archived books allowed) ties the payment to one book, without it the payment settles across all books. date defaults to today. Look at get_balances first to see what is open; this answers with what is still open afterwards.",
+    "Records that one person paid another to square what they owe each other (\"Ben paid Anna 45.00\"). It is not a cost: it counts in no expense total and only moves the balances. from defaults to the token's user, to is required (names, ids or 'me'; somebody outside the household needs book, a group book with them in it). amount is a positive decimal such as '45.00' in the household currency unless currency is given, then add exchangeRate or convertedAmount as in create_cost, else it moves no balance. book (name or id, archived books allowed) ties the payment to one book, without it the payment settles across all books. date defaults to today. Only the person who receives the payment can record it, any member when the receiver is somebody outside the household, or an administrator; otherwise (403) tell the user that the receiver has to record it. Look at get_balances first to see what is open (canRecord: false: not by the token's user); this answers with what is still open afterwards.",
   mode: "create",
   scopes: ["costs:write"],
   input: {
@@ -291,7 +292,7 @@ export const updateSettlement = defineTool({
   name: "update_settlement",
   title: "Correct a recorded payment",
   description:
-    "Corrects a recorded payment (id from list_settlements); only the fields passed change. Fields as in record_settlement; book: null makes it settle across all books, note and exchangeRate: null clear them.",
+    "Corrects a recorded payment (id from list_settlements); only the fields passed change. Fields as in record_settlement; book: null makes it settle across all books, note and exchangeRate: null clear them. The same rule as record_settlement: only the person who receives the payment, before and after the change; list_settlements marks a payment the token's user may not change with canEdit: false.",
   mode: "update",
   scopes: ["costs:write"],
   input: {

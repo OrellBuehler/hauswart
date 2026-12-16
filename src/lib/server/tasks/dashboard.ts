@@ -36,6 +36,8 @@ export interface DashboardTaskRecord {
   roomName: string | null;
   assigneeUserId: string | null;
   assigneeName: string | null;
+  assigneeUserIds: string[];
+  assigneeNames: string[];
   status: TaskStateRecord["status"];
   dueKind: TaskStateRecord["dueKind"];
   date: string | null;
@@ -164,7 +166,8 @@ export async function getUpcomingTasks(
 
   const enrich = (item: UpcomingItem): DashboardTaskRecord => {
     const r = byTask.get(item.taskId)!;
-    const assignee = r.state.currentAssigneeUserId;
+    const assignees = r.state.currentAssigneeUserIds;
+    const assignee = assignees[0] ?? null;
     return {
       taskId: r.task.id,
       title: r.task.title,
@@ -176,6 +179,8 @@ export async function getUpcomingTasks(
       roomName: r.ownRoomName ?? r.assetRoomName,
       assigneeUserId: assignee,
       assigneeName: assignee ? (people.get(assignee) ?? null) : null,
+      assigneeUserIds: assignees,
+      assigneeNames: assignees.flatMap((id) => people.get(id) ?? []),
       status: item.due.status,
       dueKind: item.due.dueKind,
       date: item.date,

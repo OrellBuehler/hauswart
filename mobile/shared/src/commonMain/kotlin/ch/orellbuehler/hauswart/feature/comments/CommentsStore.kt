@@ -24,13 +24,12 @@ data class CommentRow(
     /** The full date and time, for a long press or an accessibility label. */
     val whenFull: String,
     val edited: Boolean,
+    /** The comment's Markdown source; the apps show it with their Markdown text. */
     val body: String,
     /** Gone: the thread keeps a placeholder ("Comment deleted") in its place. */
     val deleted: Boolean,
     val canEdit: Boolean,
     val canDelete: Boolean,
-    /** The parts of [body]: plain text and links, in order. */
-    val segments: List<TextSegment>,
 )
 
 data class CommentsState(
@@ -169,7 +168,6 @@ class CommentsStore(
                     deleted = c.deleted,
                     canEdit = c.canEdit && !c.deleted,
                     canDelete = c.canDelete && !c.deleted,
-                    segments = if (c.deleted) emptyList() else linkify(c.bodyMd),
                 )
             }
         update { it.copy(rows = rows, count = rows.count { r -> !r.deleted }) }

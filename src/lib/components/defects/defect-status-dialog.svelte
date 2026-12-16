@@ -163,11 +163,18 @@
           </Label>
           <Textarea
             id="status-resolution"
+            aria-describedby="status-resolution-hint"
             rows={4}
             maxlength={10000}
             placeholder={m.defect_resolution_placeholder()}
             bind:value={resolution}
           />
+          <p
+            id="status-resolution-hint"
+            class="text-muted-foreground text-xs text-pretty"
+          >
+            {m.common_markdown_hint()}
+          </p>
         </div>
       {:else}
         <div class="flex flex-col gap-2">
@@ -179,10 +186,17 @@
           </Label>
           <Textarea
             id="status-note"
+            aria-describedby="status-note-hint"
             rows={3}
             maxlength={10000}
             bind:value={note}
           />
+          <p
+            id="status-note-hint"
+            class="text-muted-foreground text-xs text-pretty"
+          >
+            {m.common_markdown_hint()}
+          </p>
         </div>
       {/if}
       <FormAlert message={error} />

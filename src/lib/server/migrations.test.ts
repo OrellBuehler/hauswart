@@ -2182,6 +2182,78 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
     }
   });
 
+  it("let a fixed task have several assignees: the single assignee becomes a list of one, the cached verdict follows, and nothing else is rebuilt", () => {
+    const db = databaseAt("0037_comment_body_html");
+    db.$client.exec(`
+      insert into users (id, username, password_hash) values ('u1', 'anna', 'x'), ('u2', 'ben', 'x');
+      insert into tasks (id, title, trigger, assign_mode, assignee_user_id, rotation_order) values
+        ('t-fixed', 'Fest', '{}', 'fixed', 'u1', '[]'),
+        ('t-none', 'Niemand', '{}', 'none', null, '[]'),
+        ('t-rotate', 'Abwechselnd', '{}', 'rotate', null, '["u1","u2"]');
+      insert into task_state (task_id, status, due_kind, occurrence_key, current_assignee_user_id, evaluated_at) values
+        ('t-fixed', 'open', 'exact', '2026-07-01', 'u1', 0),
+        ('t-none', 'open', 'exact', '2026-07-01', null, 0),
+        ('t-rotate', 'open', 'exact', '2026-07-01', 'u2', 0);
+    `);
+    const tablesBefore = rows(
+      db,
+      "select name from sqlite_master where type = 'table' order by name",
+    );
+
+    migrateDatabase(db);
+
+    expect(
+      rows(
+        db,
+        "select id, assignee_user_id, assignee_user_ids from tasks order by id",
+      ),
+    ).toEqual([
+      { id: "t-fixed", assignee_user_id: "u1", assignee_user_ids: '["u1"]' },
+      { id: "t-none", assignee_user_id: null, assignee_user_ids: "[]" },
+      { id: "t-rotate", assignee_user_id: null, assignee_user_ids: "[]" },
+    ]);
+    expect(
+      rows(
+        db,
+        "select task_id, current_assignee_user_id, current_assignee_user_ids from task_state order by task_id",
+      ),
+    ).toEqual([
+      {
+        task_id: "t-fixed",
+        current_assignee_user_id: "u1",
+        current_assignee_user_ids: '["u1"]',
+      },
+      {
+        task_id: "t-none",
+        current_assignee_user_id: null,
+        current_assignee_user_ids: "[]",
+      },
+      {
+        task_id: "t-rotate",
+        current_assignee_user_id: "u2",
+        current_assignee_user_ids: '["u2"]',
+      },
+    ]);
+    expect(
+      rows(
+        db,
+        "select name from sqlite_master where type = 'table' order by name",
+      ),
+    ).toEqual(tablesBefore);
+    expect(
+      rows(db, "select name from sqlite_master where name like '__new_%'"),
+    ).toEqual([]);
+
+    // A task made after the migration starts with an empty list, and the old columns still let go of a user.
+    db.$client.exec(
+      "insert into tasks (id, title, trigger) values ('t-new', 'Neu', '{}')",
+    );
+    expect(
+      rows(db, "select assignee_user_ids from tasks where id = 't-new'"),
+    ).toEqual([{ assignee_user_ids: "[]" }]);
+    expect(rows(db, "pragma foreign_key_check")).toEqual([]);
+  });
+
   it("run again on a database that is up to date without changing it", () => {
     const db = databaseAt("0014_cost_document_link_cleanup");
     migrateDatabase(db);

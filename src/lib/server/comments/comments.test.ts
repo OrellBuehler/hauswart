@@ -771,7 +771,7 @@ describe("comments", () => {
         expect(vi.mocked(console.warn).mock.calls).toEqual([
           [
             JSON.stringify({
-              event: "comments.render_fallback",
+              event: "markdown.render_fallback",
               code: "too_complex",
             }),
           ],
@@ -865,7 +865,7 @@ describe("comments", () => {
         expect(rowOf(id).bodyHtml).toBeNull();
         expect(warn).toHaveBeenCalledOnce();
         expect(String(warn.mock.calls[0]![0])).toContain(
-          "comments.render_fallback",
+          "markdown.render_fallback",
         );
         expect(String(warn.mock.calls[0]![0])).not.toContain("a <b>");
       });
@@ -1042,6 +1042,34 @@ describe("comments", () => {
         url: `/tasks/${task.id}`,
         paramsJson: { author: "Anna", title: "Filter" },
       });
+    });
+
+    it("go to every fixed assignee of a task that several share, except the author", async () => {
+      const { anna, ben, root } = await everyone();
+      const task = await createTask(
+        ctx(),
+        taskInput({
+          assignMode: "fixed",
+          assigneeUserIds: [anna.id, ben.id],
+        }),
+        null,
+      );
+      await createComment(ctx(), viewerOf(anna), {
+        entityType: "task",
+        entityId: task.id,
+        bodyMd: "x",
+      });
+      expect(rows().map((r) => r.userId)).toEqual([ben.id]);
+      await createComment(ctx(), viewerOf(root), {
+        entityType: "task",
+        entityId: task.id,
+        bodyMd: "y",
+      });
+      expect(
+        rows()
+          .map((r) => r.userId)
+          .sort(),
+      ).toEqual([anna.id, ben.id, ben.id].sort());
     });
 
     it("go to the rotation members of a task except the author", async () => {

@@ -17,6 +17,7 @@ import {
   paginated,
   paginationQuerySchema,
   queryBooleanSchema,
+  markdownHtmlSchema,
 } from "./common";
 import { isExchangeRate } from "../../costs/exchange";
 import { costTagIdsInputSchema, costTagRefSchema } from "./cost-tags";
@@ -223,6 +224,7 @@ export const costEntrySchema = z
     serviceLogTitle: z.string().nullable(),
     payee: z.string().nullable(),
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     /**
      * The household member who paid all of the entry; with several payers the member who paid most (the earlier id on a
      * tie); null when nobody paid, or when only people outside the household did. Older clients read the payer from
@@ -564,6 +566,13 @@ export const suggestedTransferSchema = z
     toName: z.string().nullable(),
     toOutside: z.boolean(),
     amountMinor: z.number().int(),
+    /**
+     * Whether the caller may record this payment (`POST /settlements`): only the person who receives it, any member when
+     * the receiver is outside the household (`toOutside`), an administrator always. A client offers "record as paid"
+     * only when this is not false and otherwise says that the receiver confirms it. Left out by servers from before the
+     * rule, by the year summary (it records nothing) and by anything that has no caller.
+     */
+    canRecord: z.boolean().optional(),
   })
   .meta({ id: "SuggestedTransfer" });
 
@@ -733,6 +742,17 @@ export const costBalancesQuerySchema = z.object({
 });
 export type CostBalancesQuery = z.output<typeof costBalancesQuerySchema>;
 
+/** A payment between two members that would square the balances ("A owes B CHF x"), see `SuggestedTransfer` for `canRecord`. */
+const suggestedPaymentSchema = z.object({
+  fromUserId: z.string(),
+  fromName: z.string().nullable(),
+  toUserId: z.string(),
+  toName: z.string().nullable(),
+  amountMinor: z.number().int(),
+  /** Whether the caller may record it: its receiver or an administrator may. Left out by servers from before the rule. */
+  canRecord: z.boolean().optional(),
+});
+
 export const costBalancesSchema = z
   .object({
     /** The book the numbers are for; null = all books together. */
@@ -782,15 +802,7 @@ export const costBalancesSchema = z
     /** The fewest payments between any two people that would square `parties`; same as `suggestedPayments` in every view but a group book's. */
     suggestedTransfers: z.array(suggestedTransferSchema).optional(),
     /** The fewest payments that would square the balances ("A owes B CHF x"); empty when everybody is square. */
-    suggestedPayments: z.array(
-      z.object({
-        fromUserId: z.string(),
-        fromName: z.string().nullable(),
-        toUserId: z.string(),
-        toName: z.string().nullable(),
-        amountMinor: z.number().int(),
-      }),
-    ),
+    suggestedPayments: z.array(suggestedPaymentSchema),
   })
   .meta({ id: "CostBalances" });
 export type CostBalances = z.infer<typeof costBalancesSchema>;

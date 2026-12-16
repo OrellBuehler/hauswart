@@ -135,7 +135,7 @@ struct CostDetailScreen: View {
                 }
                 if let notes = cost.notes {
                     Section(tr("cost_notes")) {
-                        Text(notes)
+                        MarkdownText(notes)
                     }
                 }
                 CostExtras(costId: cost.id)

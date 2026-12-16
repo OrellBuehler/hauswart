@@ -118,6 +118,7 @@ data class Room(
     val icon: String?,
     val sortOrder: Long,
     val notes: String?,
+    val notesHtml: String? = null,
     /** date-time */
     val createdAt: String,
     /** date-time */
@@ -169,6 +170,7 @@ data class Asset(
     val warrantySource: String,
     val showOnEmergency: Boolean,
     val notes: String?,
+    val notesHtml: String? = null,
     val species: String?,
     val light: String?,
     val waterNotes: String?,
@@ -215,6 +217,7 @@ data class Task(
     val id: String,
     val title: String,
     val descriptionMd: String,
+    val descriptionHtml: String? = null,
     /** cleaning | maintenance | filter | plant | waste | inspection | payment | order | warranty | defect | other */
     val category: String,
     /** low | normal | high */
@@ -228,6 +231,7 @@ data class Task(
     /** none | fixed | rotate */
     val assignMode: String,
     val assigneeUserId: String?,
+    val assigneeUserIds: List<String>? = null,
     val rotationOrder: List<String>,
     /** alternate | fair */
     val rotationStrategy: String,
@@ -504,6 +508,7 @@ data class TaskState(
     /** never_completed | completed | skipped | snoozed | seasonal_boundary | missed_occurrences | period_satisfied | missed_previous_period | signal_missing | signal_stale | signal_unavailable | baseline_missing | counter_reset | condition_pending | condition_active | acknowledged | estimate_from_history | no_upcoming_events | no_occurrences | bill_cancelled | bill_overdue | warranty_expired | expired_archive */
     val reasons: List<String>,
     val currentAssigneeUserId: String?,
+    val currentAssigneeUserIds: List<String>? = null,
     /** date-time */
     val evaluatedAt: String,
 ) {
@@ -555,6 +560,7 @@ data class TaskDetail(
     val id: String,
     val title: String,
     val descriptionMd: String,
+    val descriptionHtml: String? = null,
     /** cleaning | maintenance | filter | plant | waste | inspection | payment | order | warranty | defect | other */
     val category: String,
     /** low | normal | high */
@@ -568,6 +574,7 @@ data class TaskDetail(
     /** none | fixed | rotate */
     val assignMode: String,
     val assigneeUserId: String?,
+    val assigneeUserIds: List<String>? = null,
     val rotationOrder: List<String>,
     /** alternate | fair */
     val rotationStrategy: String,
@@ -743,6 +750,7 @@ data class ServiceLogEntry(
     val kind: String,
     val title: String,
     val descriptionMd: String,
+    val descriptionHtml: String? = null,
     val contactId: String?,
     val contactName: String?,
     val completionId: String?,
@@ -834,6 +842,8 @@ data class DashboardTask(
     val roomName: String?,
     val assigneeUserId: String?,
     val assigneeName: String?,
+    val assigneeUserIds: List<String>? = null,
+    val assigneeNames: List<String>? = null,
     /** ok | open | due | overdue | snoozed | unknown */
     val status: String,
     /** exact | deadline | estimated | condition | none */
@@ -969,6 +979,7 @@ data class DashboardBalancesSuggestedPaymentsItem(
     val toUserId: String,
     val toName: String?,
     val amountMinor: Long,
+    val canRecord: Boolean? = null,
 )
 
 @Serializable
@@ -1092,6 +1103,7 @@ data class Contact(
     val url: String?,
     val address: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val emergency: Boolean,
     val guestVisible: Boolean,
     val sortOrder: Long,
@@ -1132,6 +1144,7 @@ data class ContactDetail(
     val url: String?,
     val address: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val emergency: Boolean,
     val guestVisible: Boolean,
     val sortOrder: Long,
@@ -1180,6 +1193,7 @@ data class Part(
     val orderedQty: Long,
     val lowStock: Boolean,
     val notes: String?,
+    val notesHtml: String? = null,
     /** date-time */
     val archivedAt: String?,
     /** date-time */
@@ -1219,6 +1233,7 @@ data class PartDetail(
     val orderedQty: Long,
     val lowStock: Boolean,
     val notes: String?,
+    val notesHtml: String? = null,
     /** date-time */
     val archivedAt: String?,
     /** date-time */
@@ -1280,6 +1295,7 @@ data class Vehicle(
     /** km | mi */
     val odometerUnit: String,
     val notes: String?,
+    val notesHtml: String? = null,
     val costBookId: String?,
     val odometer: OdometerSummary?,
     val model: VehicleModelSummary? = null,
@@ -1402,6 +1418,7 @@ data class TireSet(
     /** date-time */
     val retiredAt: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val distance: Double?,
     /** km | mi */
     val odometerUnit: String,
@@ -1457,6 +1474,7 @@ data class FuelLog(
     val missedPrevious: Boolean,
     val station: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val costEntryId: String?,
     val bookId: String?,
     val bookName: String?,
@@ -1503,6 +1521,7 @@ data class TireSetDetail(
     /** date-time */
     val retiredAt: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val distance: Double?,
     /** km | mi */
     val odometerUnit: String,
@@ -1581,6 +1600,7 @@ data class CostEntry(
     val serviceLogTitle: String?,
     val payee: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val paidByUserId: String?,
     val paidByName: String?,
     val paidByParticipantId: String? = null,
@@ -1703,6 +1723,15 @@ data class CostsSummaryPeopleItem(
 )
 
 @Serializable
+data class CostsSummarySettlementItem(
+    val fromUserId: String,
+    val fromName: String?,
+    val toUserId: String,
+    val toName: String?,
+    val amountMinor: Long,
+)
+
+@Serializable
 data class CostsSummary(
     val year: Long,
     val currency: String,
@@ -1714,7 +1743,7 @@ data class CostsSummary(
     val byAsset: List<CostsSummaryByAssetItem>,
     val byDeductible: List<CostsSummaryByDeductibleItem>,
     val people: List<CostsSummaryPeopleItem>,
-    val settlement: List<DashboardBalancesSuggestedPaymentsItem>,
+    val settlement: List<CostsSummarySettlementItem>,
     val group: Boolean? = null,
     val parties: List<PartyBalance>? = null,
     val suggestedTransfers: List<SuggestedTransfer>? = null,
@@ -1746,6 +1775,7 @@ data class SuggestedTransfer(
     val toName: String?,
     val toOutside: Boolean,
     val amountMinor: Long,
+    val canRecord: Boolean? = null,
 )
 
 @Serializable
@@ -1960,6 +1990,7 @@ data class CostRecurrence(
     val roomName: String?,
     val payee: String?,
     val notes: String?,
+    val notesHtml: String? = null,
     val paidByUserId: String?,
     val paidByName: String?,
     /** ownership | equal | custom | none */
@@ -2032,6 +2063,7 @@ data class Settlement(
     val createdAt: String,
     /** date-time */
     val updatedAt: String,
+    val canEdit: Boolean? = null,
 )
 
 @Serializable
@@ -2211,6 +2243,7 @@ data class Defect(
     val number: Long,
     val title: String,
     val descriptionMd: String,
+    val descriptionHtml: String? = null,
     /** open | reported | in_progress | fixed | rejected */
     val status: String,
     /** low | medium | high */
@@ -2233,6 +2266,7 @@ data class Defect(
     /** date */
     val fixedOn: String?,
     val resolutionMd: String,
+    val resolutionHtml: String? = null,
     val costEntryId: String?,
     val costs: CostsOf,
     val reminderTaskId: String?,
@@ -2256,6 +2290,7 @@ data class DefectDetail(
     val number: Long,
     val title: String,
     val descriptionMd: String,
+    val descriptionHtml: String? = null,
     /** open | reported | in_progress | fixed | rejected */
     val status: String,
     /** low | medium | high */
@@ -2278,6 +2313,7 @@ data class DefectDetail(
     /** date */
     val fixedOn: String?,
     val resolutionMd: String,
+    val resolutionHtml: String? = null,
     val costEntryId: String?,
     val costs: CostsOf,
     val reminderTaskId: String?,
@@ -2338,6 +2374,7 @@ sealed class DefectTimelineItem {
         /** open | reported | in_progress | fixed | rejected */
         val toStatus: String?,
         val bodyMd: String,
+        val bodyHtml: String? = null,
         val externalRef: String?,
     ) : DefectTimelineItem() {
         companion object {
@@ -2393,6 +2430,7 @@ data class InsurancePolicy(
     val assistancePhone: String?,
     val showOnEmergency: Boolean,
     val notes: String?,
+    val notesHtml: String? = null,
     val assets: List<InsurancePolicyAsset>,
     val reminderTaskId: String?,
     val commentCount: Long,
@@ -2428,6 +2466,7 @@ data class AssetNote(
     val assetId: String,
     val assetName: String,
     val body: String,
+    val bodyHtml: String? = null,
     /** open | resolved */
     val status: String,
     /** date-time */
@@ -2453,6 +2492,7 @@ data class Appointment(
     val id: String,
     val title: String,
     val notes: String?,
+    val notesHtml: String? = null,
     val location: String?,
     val allDay: Boolean,
     /** date-time */

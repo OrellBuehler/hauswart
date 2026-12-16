@@ -170,7 +170,23 @@ suggestedPaymentCount}`, the caller's own place across all books with recorded p
   optional `idempotencyKey` (8 to 128 characters, migration `0027`, unique per person who records whatever credential
   they use): a retry returns the first payment with 200 instead of 201, the same key for different people, amount, currency
   or book is a 409 (date and note do not count), and the key is free again once the payment is deleted
-  (`recordSettlement`). `GET /costs/balances` is all
+  (`recordSettlement`). **Who may record, change or delete a payment** (`lib/costs/settlement-rights.ts` `mayRecordPayment`, client-safe so the web
+  form says the same before it sends): the person who **receives** it (`toUserId` is the caller), **any member** when the receiver is a person outside the
+  household (`toParticipantId`: nobody else could confirm the money arrived) and an **administrator**; anybody else (the one who pays, a bystander) gets a 403
+  `forbidden` with `details.code` `settlement_receiver_only` (`SETTLEMENT_FORBIDDEN_CODES` in `enums.ts`; the English message is no contract). Enforced in
+  `costs/settlements.ts`, which the handlers call with `ctx.user` (`{id, role}`): `recordSettlement` checks the request's receiver **first** (before the key
+  is looked up and before the 400s, so a non-receiver never learns whether a key exists; for the receiver every 400 and 409 is as before, and `createdBy` is
+  now always the caller); `updateSettlement` and `deleteSettlement` read the payment (404 first), check it as it is (`canEditSettlement`) and, for a PATCH, check
+  the payment **as it would be after the change** once the 400s on people and book have passed, so the receiver cannot hand a payment to somebody else's name
+  (only an administrator, or a move to a person outside the household, may). `createSettlement` is the unchecked primitive (tests, seeds, other services);
+  nothing but the three functions above reaches it from a request. The **spreadsheet import** books its payments through `insertSettlementsInBulk`, which is as unchecked as
+  `createSettlement`, so it applies the rule itself in its row planning (`mayRecordRequest`, `costs-import.md`, "Payments between two people"): the payment rows
+  the caller may not record are left out as `payments_skipped`, in the preview too, and an administrator imports every payment; the finance inbox, bill tasks,
+  recurring costs, the fuel log and the seed and demo scripts create no payments. Reading is unchanged: every member sees every payment. **Hints for clients** (additive, optional, an older
+  server leaves them out and a client reads absent as allowed): `canEdit` on every payment (`wireSettlement`; GET, list, create, update), `canRecord` on every
+  `suggestedPayments` row and every `suggestedTransfers` row of `GET /costs/balances` and on the dashboard's `balances.suggestedPayments`
+  (`costBalances(ctx, filter, viewer)`, `dashboardBalances(ctx, userId, role)`; without a viewer the field is left out, `GET /costs/summary` never carries it).
+  `GET /costs/balances` is all
   time: per member `paidMinor - shareMinor + sentMinor - receivedMinor` (`sentMinor` = payments handed over, a positive
   balance = the others owe this person, zero-sum per currency), household currency only (an entry or payment in another currency
   counts by its frozen conversion; `otherCurrencyCount` = those without one, `unassignedPayerCount` as in the summary; a group book's
@@ -233,3 +249,6 @@ suggestedPaymentCount}`, the caller's own place across all books with recorded p
   (the task form says so); deleting the task of a still open bill makes the next sync create it again, so the
   delete dialog points to archiving, which is respected. Housekeeping archives tasks
   settled for 90 days and those of a deleted connection.
+- **Notes as Markdown**: the `notes` of a cost entry are rendered like comments and answered as `notesHtml` by the single entry
+  (`GET`, create, `PATCH`, `review`), never by the list or the CSV; the notes of the finance suggestion that become an entry's `notes` are
+  Markdown too; see "Notes and descriptions as Markdown" in `parts-defects-comments.md`.

@@ -97,7 +97,7 @@ struct TaskRowView: View {
                     }
                 }
             }
-            if let assignee = row.assigneeName {
+            if let assignee = row.assigneeNames {
                 Text(assignee)
                     .font(.caption)
                     .foregroundStyle(.secondary)

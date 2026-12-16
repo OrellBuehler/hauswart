@@ -38,8 +38,7 @@ struct TireSetDetailScreen: View {
                             .foregroundStyle(.red)
                     }
                     if let notes = row.notes {
-                        Text(notes)
-                            .font(.footnote)
+                        MarkdownText(notes, style: .footnote)
                     }
                 }
                 Section(tr("vehicle_history_title")) {

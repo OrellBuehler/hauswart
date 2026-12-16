@@ -131,7 +131,10 @@ describe("balances", () => {
     expect(byName(square)).toEqual({ Anna: 0, Ben: 0 });
     expect(square.suggestedPayments).toEqual([]);
 
-    deleteSettlement(ctx(), settlement.id);
+    deleteSettlement(ctx(), settlement.id, {
+      id: anna.id,
+      role: "member",
+    });
     expect(byName(balances())).toEqual({ Anna: 3000, Ben: -3000 });
   });
 

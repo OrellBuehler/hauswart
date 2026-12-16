@@ -27,6 +27,7 @@ import {
   idSchema,
   inputDateSchema,
   isoTimestampSchema,
+  markdownHtmlSchema,
   nullableText,
   paginated,
   paginationQuerySchema,
@@ -35,6 +36,8 @@ import {
 
 export const TASK_TITLE_MAX = 200;
 export const MAX_ROTATION_USERS = 20;
+/** Fixed assignees of one task: as many as a rotation may have. */
+export const MAX_ASSIGNEES = MAX_ROTATION_USERS;
 export const UNDO_WINDOW_DAYS = 7;
 export const RECENT_COMPLETIONS_IN_DETAIL = 20;
 
@@ -121,7 +124,13 @@ export const taskStateSchema = z
     estimate: estimateSchema.nullable(),
     missedCount: z.number().int(),
     reasons: z.array(z.enum(DUE_REASONS)),
+    /** The first of `currentAssigneeUserIds`, or null: what clients that know one assignee read. */
     currentAssigneeUserId: z.string().nullable(),
+    /**
+     * Everyone the task is the responsibility of now: all fixed assignees (jointly), the one person whose turn it is in a
+     * rotation, else empty. Always sent; optional so clients still read servers before it existed.
+     */
+    currentAssigneeUserIds: z.array(z.string()).optional(),
     evaluatedAt: isoTimestampSchema,
   })
   .meta({ id: "TaskState" });
@@ -148,6 +157,7 @@ export const taskSchema = z
     id: z.string(),
     title: z.string(),
     descriptionMd: z.string(),
+    descriptionHtml: markdownHtmlSchema,
     category: taskCategorySchema,
     priority: taskPrioritySchema,
     effortMinutes: z.number().int().nullable(),
@@ -157,7 +167,13 @@ export const taskSchema = z
     roomName: z.string().nullable(),
     trigger: triggerWireSchema,
     assignMode: assignModeSchema,
+    /** The first of `assigneeUserIds`, or null: what clients that know one assignee read. Null unless `assignMode` is `fixed`. */
     assigneeUserId: z.string().nullable(),
+    /**
+     * Who is jointly responsible when `assignMode` is `fixed` (whoever completes the task completes it for all), in the
+     * order given; empty otherwise. Always sent; optional so clients still read servers before it existed.
+     */
+    assigneeUserIds: z.array(z.string()).optional(),
     rotationOrder: z.array(z.string()),
     rotationStrategy: rotationStrategySchema,
     notifyMode: notifyModeSchema,
@@ -245,7 +261,7 @@ export const listTasksQuerySchema = paginationQuerySchema.extend({
   category: taskCategorySchema.optional(),
   assetId: idSchema.optional(),
   roomId: idSchema.optional(),
-  /** `me` or a user id. Matches the current assignee (rotation included). */
+  /** `me` or a user id. Matches the tasks the person is responsible for now: one of the fixed assignees, or the person whose turn it is in a rotation. */
   assignee: z.string().min(1).max(64).optional(),
   q: z.string().trim().min(1).max(100).optional(),
   includeArchived: queryBooleanSchema.optional(),
@@ -267,6 +283,7 @@ const taskFields = {
   trigger: inputTriggerSchema,
   assignMode: assignModeSchema,
   assigneeUserId: idSchema.nullable(),
+  assigneeUserIds: z.array(idSchema).max(MAX_ASSIGNEES),
   rotationOrder: z.array(idSchema).max(MAX_ROTATION_USERS),
   rotationStrategy: rotationStrategySchema,
   notifyMode: notifyModeSchema,
@@ -295,6 +312,7 @@ export const createTaskRequestSchema = z
     trigger: taskFields.trigger,
     assignMode: taskFields.assignMode.default("none"),
     assigneeUserId: taskFields.assigneeUserId.optional(),
+    assigneeUserIds: taskFields.assigneeUserIds.optional(),
     rotationOrder: taskFields.rotationOrder.default([]),
     rotationStrategy: taskFields.rotationStrategy.default("alternate"),
     notifyMode: taskFields.notifyMode.default("assignee"),
@@ -323,6 +341,7 @@ export const updateTaskRequestSchema = atLeastOne(
     trigger: taskFields.trigger.optional(),
     assignMode: taskFields.assignMode.optional(),
     assigneeUserId: taskFields.assigneeUserId.optional(),
+    assigneeUserIds: taskFields.assigneeUserIds.optional(),
     rotationOrder: taskFields.rotationOrder.optional(),
     rotationStrategy: taskFields.rotationStrategy.optional(),
     notifyMode: taskFields.notifyMode.optional(),

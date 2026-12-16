@@ -29,6 +29,7 @@
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import Attachments from "#lib/components/attachments/attachments.svelte";
   import Comments from "#lib/components/comments/comments.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
@@ -353,9 +354,12 @@
             <dt class="text-muted-foreground text-xs">
               {m.appointment_notes_label()}
             </dt>
-            <dd class="mt-0.5 wrap-anywhere whitespace-pre-line">
+            <dd class="mt-0.5 wrap-anywhere">
               {#if appointment.notes}
-                {appointment.notes}
+                <NoteText
+                  html={appointment.notesHtml}
+                  text={appointment.notes}
+                />
               {:else}
                 <span class="text-muted-foreground">–</span>
               {/if}

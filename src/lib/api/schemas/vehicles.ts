@@ -13,6 +13,7 @@ import {
   nullableText,
   paginated,
   paginationQuerySchema,
+  markdownHtmlSchema,
 } from "./common";
 import { vehicleModelSummarySchema } from "./vehicle-models";
 
@@ -79,6 +80,7 @@ export const vehicleSchema = z
     location: z.string().nullable(),
     odometerUnit: odometerUnitSchema,
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     /**
      * The cost book (`GET /cost-books`) the fuel fills of this vehicle are booked into when a fill names none; null =
      * the default book. It is also used only while that book is not archived.

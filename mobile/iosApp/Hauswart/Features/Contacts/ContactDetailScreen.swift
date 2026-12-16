@@ -110,7 +110,7 @@ struct ContactDetailScreen: View {
                 }
                 if let notes = contact.notes, !notes.isEmpty {
                     Section(tr("contact_notes")) {
-                        Text(notes)
+                        MarkdownText(notes)
                     }
                 }
                 AppointmentsSection(contactId: id)

@@ -37,11 +37,11 @@ class SettlementEditStoreTest {
     }
 
     @Test
-    fun aNewPaymentStartsFromMe() =
+    fun aNewPaymentStartsWithMeAsTheReceiver() =
         runTest {
             val (store, form) = open()
-            assertEquals("u1", form.fromUserId)
-            assertEquals("", form.toUserId)
+            assertEquals("", form.fromUserId)
+            assertEquals("u1", form.toUserId)
             assertEquals("CHF", form.currency)
             assertEquals(Dates.today("Europe/Zurich"), form.date)
             assertEquals("", form.bookId)
@@ -83,7 +83,7 @@ class SettlementEditStoreTest {
     fun savingChecksPeopleAmountAndDateBeforeAskingTheServer() =
         runTest {
             val (store, form) = open()
-            store.save(form.copy(toUserId = "u1", amount = "0"))
+            store.save(form.copy(fromUserId = "u1", toUserId = "u1", amount = "0"))
             val state = store.await { it.fieldErrors.isNotEmpty() }
             assertEquals(tr("settlement_same_person"), state.fieldErrors["toUserId"])
             assertEquals(tr("cost_amount_zero").let { tr("settlement_amount_positive") }, state.fieldErrors["amountMinor"])
@@ -91,7 +91,7 @@ class SettlementEditStoreTest {
             val empty = store.await { it.fieldErrors.containsKey("fromUserId") }
             assertEquals(tr("m_field_required"), empty.fieldErrors["toUserId"])
             assertEquals(tr("m_field_required"), empty.fieldErrors["date"])
-            store.save(form.copy(toUserId = "u2", amount = "-5"))
+            store.save(form.copy(fromUserId = "u1", toUserId = "u2", amount = "-5"))
             assertEquals(
                 tr("settlement_amount_positive"),
                 store
@@ -122,6 +122,35 @@ class SettlementEditStoreTest {
                     .getValue("idempotencyKey")
                     .jsonPrimitive.content.length >= 8,
             )
+            store.close()
+        }
+
+    @Test
+    fun aPaymentTheServerRefusesBecauseSomebodyElseReceivesItSaysSo() =
+        runTest {
+            val (store, form) = open(from = "u1", to = "u2", amount = "5")
+            server.onError(
+                "POST",
+                "/api/v1/settlements",
+                HttpStatusCode.Forbidden,
+                "forbidden",
+                details = """{"code":"settlement_receiver_only"}""",
+            )
+            store.save(form)
+            val state = store.await { it.error != null }
+            assertEquals(tr("settlement_receiver_only"), state.error?.message)
+            assertEquals("settlement_receiver_only", state.error?.detailCode)
+            assertNull(state.savedId)
+            store.close()
+        }
+
+    @Test
+    fun aForbiddenAnswerWithoutTheCodeKeepsTheGeneralWording() =
+        runTest {
+            val (store, form) = open(from = "u2", to = "u1", amount = "5")
+            server.onError("POST", "/api/v1/settlements", HttpStatusCode.Forbidden, "forbidden")
+            store.save(form)
+            assertEquals(tr("m_error_forbidden"), store.await { it.error != null }.error?.message)
             store.close()
         }
 

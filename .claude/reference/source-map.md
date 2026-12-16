@@ -21,6 +21,7 @@ src/lib/server/<domain>/         services: plain functions, no HTTP types
 src/lib/server/docs/markdown*.ts markdown -> sanitized html; async variants run marked in a worker (see `auth-api.md`)
 src/lib/server/docs/pages.ts     documentation pages: CRUD, rev concurrency, revisions, backlinks, cached renderings
 src/lib/server/docs/render.ts    page rendering for members/guests, link resolution, `{token}` placeholder
+src/lib/server/docs/note-html.ts the HTML of notes, descriptions and comments (comment profile): `renderNote`, the `plainNoteHtml` fallback, `noteHtml` with its in-process cache, `withNoteHtml`, `inTurn` (see `parts-defects-comments.md`)
 src/lib/server/files/            content-addressed file store, image pipeline, sniffing, serving headers (see `docs-attachments-search-backup.md`); preview.ts: the smaller copy of an
                                  image an assistant reads (`previewSize`, `previewImage`); pdf-pages.ts: `readPdf`, the page count and page ranges of a PDF, read in a process of its own (pdf.child.ts over pdf-core.ts, the only code that uses pdf-lib);
                                  `putCheckedFile` (store.ts) stores bytes a feature checked itself: the 3D model of a vehicle
@@ -29,6 +30,7 @@ src/lib/server/attachments/      attachment rows, owner registry, orphan sweeper
 src/lib/server/search/           GET /search over the FTS5 index (`search_fts`, kept by triggers)
 src/lib/server/backup/           daily VACUUM INTO backup + incremental mirror of the files directory
 src/lib/dates.ts                 YYYY-MM-DD date math + time-zone helpers (client-safe)
+src/lib/tasks/assignees.ts       the people a task is the responsibility of, read from the API (list, else the single assignee; client-safe)
 src/lib/tasks/engine/            pure due-date engine (client-safe): evaluateTask, estimates, rotation, upcoming
 src/lib/server/service.ts        ServiceContext {db, now}, notFound/conflict/invalidField, isUniqueViolation
 src/lib/server/pagination.ts     opaque cursors: paginateArray (offset) and pageOf (keyset)
@@ -38,7 +40,8 @@ src/lib/server/rooms/            rooms CRUD, slugs; areas.ts takes the areas of 
 src/lib/server/assets/           assets (devices, plants, fixtures), slugs, QR slugs, archive, the vehicle an accessory belongs to
 src/lib/server/tasks/            tasks CRUD, previewTrigger, evaluator (task_state cache), signals (provider seam),
                                  completions (complete/skip/undo/snooze), preparations, dashboard, stats, scheduler;
-                                 steps.ts (the steps of a task and their source, replace-all), step-counts.ts (`stepCountSql`); see `task-steps.md`
+                                 steps.ts (the steps of a task and their source, replace-all), step-counts.ts (`stepCountSql`); see `task-steps.md`;
+                                 assignees.ts (`assignedToSql`: whether a person is one of the current assignees, over `task_state`)
 src/lib/server/notifications/    in-app notifications, generateNotifications, channel registry, deliveries (preferences, quiet hours,
                                  one-time action tokens, retries), the "done" action, per-person targets and preferences
 src/lib/server/signals/          readings the adapters store (`signals`, `signal_samples`, `external_dates`), watch list,
@@ -120,6 +123,7 @@ src/lib/garage/viewer/           the framework-free 3D viewer core (see "3D view
 mobile/viewer/                   the 3D view of the mobile apps' web view: page.ts (the page script), bridge.ts (the message protocol over the viewer core, no three, tested), template.html,
                                  build.ts (`buildViewerHtml`: one self-contained HTML file); `bun run mobile:viewer` (mobile/scripts/build-viewer.ts) writes it to the Android assets and the iOS bundle;
                                  viewer-bundle.test.ts fails when either copy is stale (see "The 3D view" in mobile/CLAUDE.md)
+src/lib/components/markdown/     note-text (`NoteText`: the server's sanitised HTML of a note, comment or description, else its plain text)
 src/lib/components/garage/       car-card, car-stage (the viewer or the photo), car-viewer (loads the core with a dynamic import), model-dialog (upload, assign, delete), model-parts-editor,
                                  part-menu, latest-bills-card, accessories-panel (the car's accessories), link-accessory-dialog
 src/lib/server/pdf/render.ts     shared pdfmake wrapper (A4, Roboto from node_modules, no network or file access)
@@ -153,7 +157,7 @@ src/lib/money.ts                 minor-unit money type, parsing/formatting, owne
 src/lib/costs/exchange.ts        client-safe: exact conversion of an amount into the household currency with a typed rate (BigInt), implied rate, `householdAmount`
 src/lib/costs/                   client-safe: recurrence.ts (the rule of a recurring cost, pure), budget.ts (budget periods and usage, pure), match.ts (the
                                  matching rule of a transaction and an entry, pure), names.ts (`nameKey`, how names of tags and books are compared); client-safe UI logic of the costs pages: books.ts (book choice, icons), book-memory.ts, filters.ts, form.ts (draft ->
-                                 request bodies), balances.ts (wording), settlements.ts (drafts, bodies, filters), load.ts, quick.ts (category ranking,
+                                 request bodies), balances.ts (wording), settlements.ts (drafts, bodies, filters, `canSwapParties`), settlement-rights.ts (`mayRecordPayment`: who may record, change or delete a payment, shared by the server and the forms), load.ts, quick.ts (category ranking,
                                  chips -> split, quick draft -> bodies), receipts.ts (queue page helpers), tags.ts (colours, choosing, names), budgets.ts
                                  (view, display, form), recurrences.ts (rule wording, preview, drafts, bodies), recurrence-controls.svelte.ts (pause, resume, book now),
                                  matches.ts (what the form asks the bank for), shares.ts (percent shares: parse, check, preview), custom-split.ts (the custom

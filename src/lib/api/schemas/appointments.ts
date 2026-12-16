@@ -7,6 +7,7 @@ import {
   inputDateSchema,
   inputTimestampSchema,
   isoTimestampSchema,
+  markdownHtmlSchema,
   nullableText,
   paginated,
   paginationQuerySchema,
@@ -34,8 +35,9 @@ export const appointmentSchema = z
   .object({
     id: z.string(),
     title: z.string(),
-    /** Plain text, no markup. */
+    /** Markdown; never part of the iCal feed or a synced calendar. */
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     location: z.string().nullable(),
     allDay: z.boolean(),
     startsAt: isoTimestampSchema.nullable(),

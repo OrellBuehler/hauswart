@@ -174,7 +174,7 @@ struct RecurringDetailScreen: View {
                     FactRow(fact: fact)
                 }
                 if let notes = r.notes {
-                    ValueRow(label: tr("cost_notes"), value: notes)
+                    ValueRow(label: tr("cost_notes"), value: notes, markdown: true)
                 }
             } header: {
                 Text(tr("recurrence_facts"))

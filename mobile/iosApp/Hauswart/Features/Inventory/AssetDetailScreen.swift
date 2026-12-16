@@ -168,7 +168,7 @@ struct AssetDetailScreen: View {
                 ValueRow(label: fact.label, value: fact.value)
             }
             LabeledContent(tr("asset_emergency_short"), value: asset.showOnEmergency ? tr("common_yes") : tr("common_no"))
-            ValueRow(label: tr("asset_notes"), value: asset.notes)
+            ValueRow(label: tr("asset_notes"), value: asset.notes, markdown: true)
         }
     }
 

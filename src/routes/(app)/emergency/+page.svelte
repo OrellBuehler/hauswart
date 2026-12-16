@@ -16,6 +16,7 @@
   import PageHeader from "#lib/components/app/page-header.svelte";
   import DocProse from "#lib/components/docs/doc-prose.svelte";
   import HintCallout from "#lib/components/hints/hint-callout.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
@@ -96,7 +97,7 @@
           <li
             class="bg-card flex break-inside-avoid flex-col gap-3 rounded-xl border-2 p-4 print:rounded-lg print:border print:p-3"
           >
-            <div class="min-w-0">
+            <div class="min-w-0 flex-1">
               <a
                 href={contactHref(contact.id)}
                 class="font-semibold wrap-anywhere underline-offset-4 hover:underline print:no-underline"
@@ -109,11 +110,12 @@
                 </p>
               {/if}
               {#if contact.notes}
-                <p
-                  class="text-muted-foreground mt-1 text-sm wrap-anywhere whitespace-pre-line"
-                >
-                  {contact.notes}
-                </p>
+                <NoteText
+                  muted
+                  class="mt-1"
+                  html={contact.notesHtml}
+                  text={contact.notes}
+                />
               {/if}
             </div>
             {#if contact.phone}
@@ -160,7 +162,7 @@
           <li
             class="bg-card flex break-inside-avoid flex-col gap-3 rounded-xl border p-4 print:rounded-lg print:p-3"
           >
-            <div class="flex items-start gap-3">
+            <div class="flex flex-1 items-start gap-3">
               <span
                 class="bg-muted text-muted-foreground flex size-10 shrink-0 items-center justify-center rounded-lg print:hidden"
                 aria-hidden="true"

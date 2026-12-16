@@ -97,8 +97,7 @@ struct EmergencyScreen: View {
                     .foregroundStyle(.secondary)
             }
             if !contact.notes.isEmpty {
-                Text(contact.notes)
-                    .font(.footnote)
+                MarkdownText(contact.notes, style: .footnote)
                     .foregroundStyle(.secondary)
             }
             if !contact.phone.isEmpty {

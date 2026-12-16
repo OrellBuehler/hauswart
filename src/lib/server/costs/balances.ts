@@ -1,8 +1,13 @@
 import { and, count, eq, isNull, sql } from "drizzle-orm";
+import type { UserRole } from "#lib/api/enums.ts";
 import type {
   CostBalances,
   DashboardBalances,
 } from "#lib/api/schemas/costs.ts";
+import {
+  mayRecordPayment,
+  type PaymentCaller,
+} from "#lib/costs/settlement-rights.ts";
 import {
   costEntries,
   costEntryPayers,
@@ -48,11 +53,13 @@ function crossBookSettlements(ctx: Db, currency: string) {
  * part of the household's. A group book's view lists everybody of the book (`parties`); `people` and
  * `suggestedPayments` keep their old meaning for the household (members only, and no suggestions where payments cannot be
  * told apart from those with the outside people), and `suggestedTransfers` are the fewest payments between any two people
- * that would square the balances.
+ * that would square the balances. With a `viewer` each suggested payment says whether that person may record it
+ * (`canRecord`, see `mayRecordPayment`); without one the field is left out.
  */
 export function costBalances(
   ctx: Db,
   filter: { bookId?: string } = {},
+  viewer?: PaymentCaller,
 ): CostBalances {
   const { currency } = getHousehold(ctx);
   const book = filter.bookId ? getCostBookRow(ctx, filter.bookId) : undefined;
@@ -140,7 +147,7 @@ export function costBalances(
   const rows = personBalances(ledger, partiesOf(roster, involved));
   const nameOf = new Map(rows.map((p) => [p.userId, p.userName]));
   const transfers = settle(rows);
-  return {
+  const view: CostBalances = {
     book: book ? { id: book.id, name: book.name } : null,
     currency,
     otherCurrencyCount: otherCurrency,
@@ -160,6 +167,28 @@ export function costBalances(
     parties: partyRows(rows),
     suggestedTransfers: transferRows(transfers, rows),
   };
+  return viewer ? withRecordRights(view, viewer) : view;
+}
+
+/** Says on each suggested payment whether `viewer` may record it: the receiver, any member for an outside receiver, an administrator. */
+function withRecordRights(
+  view: CostBalances,
+  viewer: PaymentCaller,
+): CostBalances {
+  return {
+    ...view,
+    suggestedPayments: view.suggestedPayments.map((p) => ({
+      ...p,
+      canRecord: mayRecordPayment(viewer, { id: p.toUserId, outside: false }),
+    })),
+    suggestedTransfers: view.suggestedTransfers?.map((t) => ({
+      ...t,
+      canRecord: mayRecordPayment(viewer, {
+        id: (t.toParticipantId ?? t.toUserId) as string,
+        outside: t.toOutside,
+      }),
+    })),
+  };
 }
 
 export const DASHBOARD_PAYMENTS = 3;
@@ -168,8 +197,16 @@ export const DASHBOARD_PAYMENTS = 3;
  * The caller's place in the running balance across all books, for the dashboard. It is `costBalances` read once (four
  * queries, however many entries there are) and cut down, so it cannot disagree with the balance page.
  */
-export function dashboardBalances(ctx: Db, userId: string): DashboardBalances {
-  const all = costBalances(ctx);
+export function dashboardBalances(
+  ctx: Db,
+  userId: string,
+  role?: UserRole,
+): DashboardBalances {
+  const all = costBalances(
+    ctx,
+    {},
+    role === undefined ? undefined : { id: userId, role },
+  );
   return {
     currency: all.currency,
     myBalanceMinor:

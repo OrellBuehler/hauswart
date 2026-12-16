@@ -8,6 +8,7 @@ import {
   paginated,
   paginationQuerySchema,
   queryBooleanSchema,
+  markdownHtmlSchema,
 } from "./common";
 import { nullableEmail, nullableHttpUrl } from "./fields";
 
@@ -25,6 +26,7 @@ export const contactSchema = z
     url: z.string().nullable(),
     address: z.string().nullable(),
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     emergency: z.boolean(),
     guestVisible: z.boolean(),
     sortOrder: z.number().int(),

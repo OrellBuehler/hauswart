@@ -157,7 +157,11 @@ outside}`; `settle` is greedy, the largest debtor pays the largest creditor, so 
   many words keeps the household's list. `userId` may be a participant id, which asks for the payments with outside people (`includeOutside` is then
   true, unless the request sends `includeOutside=false` itself). One payment is still read by its id (`GET /settlements/{id}`) wherever it was
   recorded. Not affected: `crossBookSettlements` (payments across all books only, so never a group book's) and the CSV export (entries only, no
-  payments). PATCH can replace a side with either form.
+  payments). PATCH can replace a side with either form. **Who may record them** is the rule of `costs.md` ("Settlements and balances"): the receiver, an administrator,
+  and **any member when the receiver is the person outside the household** (`toParticipantId`: `mayRecordPayment` with `outside: true`), so the household can
+  write down "Ben paid Carla" without Carla having a login. A payment _from_ Carla to a member is the member's to record. A PATCH is checked as it is and as
+  it would be (a payment cannot be moved to a member who is not the caller, except by an administrator); `canRecord` of `suggestedTransfers` follows the
+  same rule per transfer, `canEdit` per payment.
 - **Import**: a group book takes no import (named in a sheet it is `unknown_book`, as `defaults.bookId` it is `mapping_invalid`; the default
   book is never a group book, so an import without `defaults.bookId` always has an ordinary one; payments there are never rows). The row codes are unchanged: a new enum
   value would break released apps. Recurring costs, the fuel log and the finance inbox stay member-only requests; booking one into a group book

@@ -205,7 +205,7 @@ class TasksListStore(
                 .filter { t ->
                     (s.status.isEmpty() || (t.state?.status ?: "unknown") == s.status) &&
                         (s.category.isEmpty() || t.category == s.category) &&
-                        (!s.mine || (me != null && t.state?.currentAssigneeUserId == me)) &&
+                        (!s.mine || (me != null && me in currentAssigneeIdsOf(t.state))) &&
                         (s.roomId.isEmpty() || t.roomId == s.roomId) &&
                         (s.assetId.isEmpty() || t.assetId == s.assetId) &&
                         (needle.isEmpty() || t.title.lowercase().contains(needle) || t.descriptionMd.lowercase().contains(needle))

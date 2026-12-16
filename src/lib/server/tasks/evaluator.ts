@@ -1,9 +1,9 @@
 import { and, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import {
+  currentAssignees,
   evalPredicate,
   evaluateTask,
   isSignalFresh,
-  nextAssignee,
   triggerSchema,
   type Completion,
   type DueResult,
@@ -152,10 +152,11 @@ function verdict(
   });
 }
 
-function assigneeFor(task: TaskRow, batch: Batch): string | null {
-  return nextAssignee(
+function assigneesFor(task: TaskRow, batch: Batch): string[] {
+  return currentAssignees(
     {
       mode: task.assignMode,
+      assigneeUserIds: task.assigneeUserIds,
       assigneeUserId: task.assigneeUserId,
       rotationOrder: task.rotationOrder,
       strategy: task.rotationStrategy,
@@ -177,6 +178,7 @@ function writeState(
   const result = verdict(task, trigger, batch, observed);
   const prev = batch.previous.get(task.id);
   const now = batch.clock.now;
+  const assignees = assigneesFor(task, batch);
   const values = {
     taskId: task.id,
     status: result.status,
@@ -188,7 +190,8 @@ function writeState(
     estimateJson: result.estimate ?? null,
     missedCount: result.missedCount ?? 0,
     reasonsJson: result.reasons,
-    currentAssigneeUserId: assigneeFor(task, batch),
+    currentAssigneeUserId: assignees[0] ?? null,
+    currentAssigneeUserIds: assignees,
     counterBaseline: observed.counterBaseline,
     activeSince: observed.activeSince,
     // A condition that is met keeps the instant it first was; anything else resets it.

@@ -23,7 +23,8 @@ data class TaskForm(
     val roomId: String = "",
     val trigger: TriggerForm = TriggerForm(),
     val assignMode: String = "none",
-    val assigneeUserId: String = "",
+    /** The people who share a fixed task (jointly responsible); the first one is the first assignee. */
+    val assigneeUserIds: List<String> = emptyList(),
     val rotationOrder: List<String> = emptyList(),
     val rotationStrategy: String = "alternate",
     val notifyMode: String = "assignee",
@@ -41,7 +42,6 @@ data class TaskForm(
             "assetId" -> assetId
             "roomId" -> roomId
             "assignMode" -> assignMode
-            "assigneeUserId" -> assigneeUserId
             "rotationStrategy" -> rotationStrategy
             "notifyMode" -> notifyMode
             "graceDays" -> graceDays
@@ -62,7 +62,6 @@ data class TaskForm(
             "assetId" -> copy(assetId = text)
             "roomId" -> copy(roomId = text)
             "assignMode" -> copy(assignMode = text)
-            "assigneeUserId" -> copy(assigneeUserId = text)
             "rotationStrategy" -> copy(rotationStrategy = text)
             "notifyMode" -> copy(notifyMode = text)
             "graceDays" -> copy(graceDays = text)
@@ -71,6 +70,10 @@ data class TaskForm(
         }
 
     fun withTrigger(next: TriggerForm): TaskForm = copy(trigger = next)
+
+    /** Adds the person to a fixed task or takes them off again; who is ticked first stays the first assignee. */
+    fun toggleAssignee(userId: String): TaskForm =
+        copy(assigneeUserIds = if (userId in assigneeUserIds) assigneeUserIds - userId else assigneeUserIds + userId)
 
     fun addRotation(userId: String): TaskForm =
         if (userId.isEmpty() ||

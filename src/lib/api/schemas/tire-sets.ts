@@ -11,6 +11,7 @@ import {
   paginated,
   paginationQuerySchema,
   queryBooleanSchema,
+  markdownHtmlSchema,
 } from "./common";
 import { odometerUnitSchema, odometerValueSchema } from "./vehicles";
 
@@ -71,6 +72,7 @@ export const tireSetSchema = z
     /** Retired sets are left out of lists unless asked for and cannot be mounted. */
     retiredAt: isoTimestampSchema.nullable(),
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     /** Distance driven on the set, from its mount and unmount events and the odometer readings; null when it was mounted but nothing can be measured. */
     distance: z.number().nullable(),
     odometerUnit: odometerUnitSchema,

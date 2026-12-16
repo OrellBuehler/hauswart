@@ -128,7 +128,7 @@ export const saveInsurancePolicy = defineTool({
     cancellationNoticeMonths: int.nullable().optional(),
     assistancePhone: clearable,
     showOnEmergency: z.boolean().optional(),
-    notes: clearable,
+    notes: clearable.describe("Markdown"),
     assets: z.array(z.string()).optional(),
     archived: z.boolean().optional(),
   },

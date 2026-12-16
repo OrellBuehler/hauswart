@@ -368,6 +368,7 @@
       />
       <Field
         id="fuel-notes"
+        hint={m.common_markdown_hint()}
         label={m.fuel_notes()}
         optional
         error={errors.notes}

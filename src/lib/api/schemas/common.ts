@@ -125,6 +125,18 @@ export function nullableText(max: number) {
     .nullable();
 }
 
+/**
+ * The rendering of a Markdown text field, named after it (`notes` -> `notesHtml`): sanitised and
+ * ready for `{@html}`, the same markup as `Comment.bodyHtml`. Absent when the field is empty, on
+ * a list that does not show it and on older servers: the plain text is the fallback.
+ */
+export const markdownHtmlSchema = z
+  .string()
+  .optional()
+  .describe(
+    "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+  );
+
 export const slugSchema = z
   .string()
   .trim()

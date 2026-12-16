@@ -1,6 +1,7 @@
 // Renders the store images from the raw screenshots of the workflow `Mobile Store Screenshots`
 // (mobile/scripts/screenshots): one image per slide of slides.ts with a headline and the screen in
-// a phone frame, and the feature graphic of Google Play. It draws with @napi-rs/canvas, which the
+// a phone frame, the feature graphic of Google Play and the header and search results images of the
+// App Store. It draws with @napi-rs/canvas, which the
 // server already depends on, so there is no browser and no extra dependency.
 //
 // Usage: bun mobile/store/render.ts --out <dir> [--ios <dir>] [--android <dir>]
@@ -9,16 +10,24 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { crc32, deflateSync } from "node:zlib";
 import {
   createCanvas,
   GlobalFonts,
   loadImage,
   Path2D,
+  type Canvas,
   type Image,
   type SKRSContext2D,
 } from "@napi-rs/canvas";
 import { BRAND_COLOR } from "../../src/lib/pwa/colors.ts";
-import { feature, slides, type Locale, type Slide } from "./slides.ts";
+import {
+  appStore,
+  feature,
+  slides,
+  type Locale,
+  type Slide,
+} from "./slides.ts";
 
 const { values } = parseArgs({
   options: {
@@ -49,6 +58,43 @@ const logoSvg = await readFile(join(repo, "static/logo.svg"), "utf8");
 const logoPath = /<path[^>]*\sd="([^"]+)"/.exec(logoSvg)?.[1];
 if (!logoPath) throw new Error("static/logo.svg has no <path d=…>");
 const logo = new Path2D(logoPath);
+const icon = await loadImage(join(repo, "static/icons/icon-512.png"));
+
+/** The canvas as a PNG without an alpha channel: App Store Connect refuses images that have one. */
+function opaquePng(canvas: Canvas): Buffer {
+  const { width, height } = canvas;
+  const rgba = canvas.getContext("2d").getImageData(0, 0, width, height).data;
+  const stride = width * 3 + 1;
+  const raw = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const from = (y * width + x) * 4;
+      const to = y * stride + 1 + x * 3;
+      raw[to] = rgba[from];
+      raw[to + 1] = rgba[from + 1];
+      raw[to + 2] = rgba[from + 2];
+    }
+  }
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bit depth
+  header[9] = 2; // RGB
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
 
 type Device = "iphone" | "android";
 
@@ -164,6 +210,11 @@ function background(
   ctx.fillRect(0, 0, width, height);
 }
 
+function phoneHeight(screen: Image, width: number): number {
+  const bezel = width * 0.024;
+  return ((width - bezel * 2) * screen.height) / screen.width + bezel * 2;
+}
+
 /** A phone with `screen` in it, `width` wide with its top left corner at x, y. Returns its height. */
 function drawPhone(
   ctx: SKRSContext2D,
@@ -206,6 +257,43 @@ function drawPhone(
     ctx.fill();
   }
   return height;
+}
+
+/** `drawPhone` turned by `degrees` around its centre; x, y is the top left corner before turning. */
+function drawTiltedPhone(
+  ctx: SKRSContext2D,
+  screen: Image,
+  x: number,
+  y: number,
+  width: number,
+  degrees: number,
+) {
+  const height = phoneHeight(screen, width);
+  ctx.save();
+  ctx.translate(x + width / 2, y + height / 2);
+  ctx.rotate((degrees * Math.PI) / 180);
+  drawPhone(ctx, screen, "iphone", -width / 2, -height / 2, width);
+  ctx.restore();
+}
+
+/** App icon and name in one line, `size` the height of the icon; returns its width. */
+function drawName(
+  ctx: SKRSContext2D,
+  x: number,
+  y: number,
+  size: number,
+  color: string,
+  measureOnly = false,
+): number {
+  const nameSize = size * 1.08;
+  ctx.font = `800 ${nameSize}px Inter`;
+  const gap = size * 0.26;
+  const width = size + gap + ctx.measureText("hauswart").width;
+  if (measureOnly) return width;
+  ctx.drawImage(icon, x, y, size, size);
+  ctx.fillStyle = color;
+  ctx.fillText("hauswart", x + size + gap, y + size / 2 + nameSize * 0.36);
+  return width;
 }
 
 function drawSlide(
@@ -257,7 +345,83 @@ function drawSlide(
     top,
     phoneWidth,
   );
-  return canvas.toBuffer("image/png");
+  return opaquePng(canvas);
+}
+
+/**
+ * The App Store's product page header, 3840 x 1646. An iPhone shows only about 1646 x 661 of its
+ * middle, so the name and the line sit there and the phones may be cut off anywhere.
+ */
+function drawHeader(locale: Locale, screens: Image[]) {
+  const width = 3840;
+  const height = 1646;
+  const theme = THEMES.light;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+  background(ctx, width, height, theme);
+
+  const [leftOuter, leftInner, rightInner, rightOuter] = screens;
+  drawTiltedPhone(ctx, leftOuter, -470, 560, 860, -9);
+  drawTiltedPhone(ctx, rightOuter, width + 470 - 860, 560, 860, 9);
+  drawTiltedPhone(ctx, leftInner, 230, 250, 940, -4);
+  drawTiltedPhone(ctx, rightInner, width - 230 - 940, 250, 940, 4);
+
+  const mark = 200;
+  const nameWidth = drawName(ctx, 0, 0, mark, theme.ink, true);
+  drawName(ctx, (width - nameWidth) / 2, 590, mark, theme.ink);
+  ctx.font = "600 80px Inter";
+  drawText(ctx, words(appStore.header[locale]), {
+    x: width / 2,
+    y: 1000,
+    maxWidth: 1640,
+    lineHeight: 112,
+    align: "center",
+    color: theme.muted,
+    accent: theme.accent,
+  });
+  return opaquePng(canvas);
+}
+
+/**
+ * The App Store's search results image, 3840 x 2560. Its safe area is 2168 x 1030 at (836, 765):
+ * the text stays inside it on the left, the phones go past it on the right.
+ */
+function drawSearch(locale: Locale, screens: Image[]) {
+  const width = 3840;
+  const height = 2560;
+  const theme = THEMES.light;
+  const canvas = createCanvas(width, height);
+  const ctx = canvas.getContext("2d");
+  background(ctx, width, height, theme);
+
+  const [front, back] = screens;
+  drawTiltedPhone(ctx, back, 2780, 680, 860, 6);
+  drawTiltedPhone(ctx, front, 2020, 440, 920, 0);
+
+  const left = 836;
+  drawName(ctx, left, 770, 170, theme.ink);
+  const headSize = 150;
+  ctx.font = `800 ${headSize}px Inter`;
+  const y = drawText(ctx, words(appStore.headline[locale]), {
+    x: left,
+    y: 1200,
+    maxWidth: 1080,
+    lineHeight: headSize * 1.08,
+    align: "left",
+    color: theme.ink,
+    accent: theme.accent,
+  });
+  ctx.font = "500 76px Inter";
+  drawText(ctx, words(appStore.subline[locale]), {
+    x: left,
+    y: y - 10,
+    maxWidth: 1080,
+    lineHeight: 96,
+    align: "left",
+    color: theme.muted,
+    accent: theme.muted,
+  });
+  return opaquePng(canvas);
 }
 
 function drawFeature(device: Device, locale: Locale, screens: Image[]) {
@@ -298,7 +462,7 @@ function drawFeature(device: Device, locale: Locale, screens: Image[]) {
     color: theme.muted,
     accent: theme.muted,
   });
-  return canvas.toBuffer("image/png");
+  return opaquePng(canvas);
 }
 
 const targets: Target[] = [];
@@ -339,6 +503,15 @@ for (const target of targets) {
       const image = drawSlide(target, slide, locale, await load(slide.screen));
       await writeFile(join(dir, file), image);
       written++;
+    }
+    if (target.device === "iphone") {
+      const dir = join(outDir, "app-store", locale);
+      await mkdir(dir, { recursive: true });
+      const header = await Promise.all(appStore.headerScreens.map(load));
+      await writeFile(join(dir, "header.png"), drawHeader(locale, header));
+      const search = await Promise.all(appStore.searchScreens.map(load));
+      await writeFile(join(dir, "search.png"), drawSearch(locale, search));
+      written += 2;
     }
     if (target.device === "android") {
       const dir = join(outDir, "play-feature");

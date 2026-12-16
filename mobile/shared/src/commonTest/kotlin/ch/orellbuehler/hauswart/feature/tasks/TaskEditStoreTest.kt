@@ -128,7 +128,7 @@ class TaskEditStoreTest {
                     .withTrigger(initial.trigger.withField("every", "0")),
             )
             val state = store.await { it.fieldErrors.isNotEmpty() }
-            assertEquals(setOf("title", "graceDays", "assigneeUserId", "trigger.every"), state.fieldErrors.keys)
+            assertEquals(setOf("title", "graceDays", "assigneeUserIds", "trigger.every"), state.fieldErrors.keys)
             assertEquals("Pflichtfeld.", state.fieldErrors["title"])
             assertEquals("Bitte korrigiere die markierten Felder.", state.error?.message)
             assertTrue(server.requestsTo("POST", "/api/v1/tasks").isEmpty())
@@ -256,6 +256,143 @@ class TaskEditStoreTest {
             store.await { !it.loading }
             val state = store.await { it.preview.error != null }
             assertEquals(false, state.preview.incomplete)
+            store.close()
+        }
+
+    private fun twoPeople() =
+        server.on(
+            "GET",
+            "/api/v1/users/directory",
+            """{"items":[{"id":"u1","displayName":"Anna","ownershipBps":5000},{"id":"u2","displayName":"Ben","ownershipBps":5000}],"nextCursor":null}""",
+        )
+
+    @Test
+    fun severalPeopleCanShareAFixedTask() =
+        runTest {
+            setup()
+            twoPeople()
+            server.on("POST", "/api/v1/tasks", taskJson("t9", "Wash windows", assignees = listOf("u2", "u1")), HttpStatusCode.Created)
+            val store = store()
+            val initial = assertNotNull(store.await { !it.loading }.initial)
+            val form =
+                initial
+                    .withField("title", "Wash windows")
+                    .withField("assignMode", "fixed")
+                    .toggleAssignee("u2")
+                    .toggleAssignee("u1")
+            assertEquals(listOf("u2", "u1"), form.assigneeUserIds)
+            store.save(form)
+            store.await { it.savedId != null }
+            val body = server.requestsTo("POST", "/api/v1/tasks").single().json
+            assertEquals("fixed", body["assignMode"]!!.jsonPrimitive.content)
+            assertEquals(listOf("u2", "u1"), body["assigneeUserIds"]!!.jsonArray.map { it.jsonPrimitive.content })
+            assertEquals("u2", body["assigneeUserId"]!!.jsonPrimitive.content)
+            store.close()
+        }
+
+    @Test
+    fun aTickedPersonCanBeTakenOffAgain() {
+        val form = TaskForm().toggleAssignee("u1").toggleAssignee("u2").toggleAssignee("u1")
+        assertEquals(listOf("u2"), form.assigneeUserIds)
+    }
+
+    @Test
+    fun aFixedTaskNeedsAtLeastOnePerson() =
+        runTest {
+            setup()
+            val store = store()
+            val initial = assertNotNull(store.await { !it.loading }.initial)
+            store.save(initial.withField("title", "Wash windows").withField("assignMode", "fixed"))
+            val state = store.await { it.fieldErrors.isNotEmpty() }
+            assertEquals(setOf("assigneeUserIds"), state.fieldErrors.keys)
+            assertTrue(server.requestsTo("POST", "/api/v1/tasks").isEmpty())
+            store.close()
+        }
+
+    @Test
+    fun editingASharedTaskKeepsEveryoneAndSendsTheList() =
+        runTest {
+            setup()
+            twoPeople()
+            val shared = taskJson("t1", "Wash windows", assignees = listOf("u1", "u2"))
+            server.on("GET", "/api/v1/tasks/t1", detailJson(shared))
+            server.on("PATCH", "/api/v1/tasks/t1", shared)
+            server.on("PUT", "/api/v1/tasks/t1", shared)
+            val store = store(id = "t1")
+            val form = assertNotNull(store.await { !it.loading }.initial)
+            assertEquals(listOf("u1", "u2"), form.assigneeUserIds)
+            store.save(form.withField("title", "Wash all windows"))
+            store.await { it.savedId != null }
+            val body = server.requests.last { it.path == "/api/v1/tasks/t1" && it.method != "GET" }.json
+            assertEquals(listOf("u1", "u2"), body["assigneeUserIds"]!!.jsonArray.map { it.jsonPrimitive.content })
+            store.close()
+        }
+
+    @Test
+    fun aServerThatKnowsOnlyOneAssigneeFillsTheListFromIt() =
+        runTest {
+            setup()
+            val old =
+                taskJson(
+                    "t1",
+                    "Wash windows",
+                ).replace(""""assignMode":"none","assigneeUserId":null""", """"assignMode":"fixed","assigneeUserId":"u1"""")
+            server.on("GET", "/api/v1/tasks/t1", detailJson(old))
+            val store = store(id = "t1")
+            val form = assertNotNull(store.await { !it.loading }.initial)
+            assertEquals(listOf("u1"), form.assigneeUserIds)
+            store.close()
+        }
+
+    @Test
+    fun editingATaskFromAnOlderServerSendsNoList() =
+        runTest {
+            setup()
+            val old =
+                taskJson(
+                    "t1",
+                    "Wash windows",
+                ).replace(""""assignMode":"none","assigneeUserId":null""", """"assignMode":"fixed","assigneeUserId":"u1"""")
+            server.on("GET", "/api/v1/tasks/t1", detailJson(old))
+            server.on("PATCH", "/api/v1/tasks/t1", old)
+            server.on("PUT", "/api/v1/tasks/t1", old)
+            val store = store(id = "t1")
+            val form = assertNotNull(store.await { !it.loading }.initial)
+            store.save(form.withField("title", "Wash all windows"))
+            store.await { it.savedId != null }
+            val body = server.requests.last { it.path == "/api/v1/tasks/t1" && it.method != "GET" }.json
+            assertFalse(body.containsKey("assigneeUserIds"))
+            assertEquals("u1", body["assigneeUserId"]!!.jsonPrimitive.content)
+            store.close()
+        }
+
+    @Test
+    fun creatingForOnePersonSendsOnlyTheSingleField() =
+        runTest {
+            setup()
+            twoPeople()
+            server.on("POST", "/api/v1/tasks", taskJson("t9", "Wash windows", assignees = listOf("u2")), HttpStatusCode.Created)
+            val store = store()
+            val initial = assertNotNull(store.await { !it.loading }.initial)
+            store.save(initial.withField("title", "Wash windows").withField("assignMode", "fixed").toggleAssignee("u2"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("POST", "/api/v1/tasks").single().json
+            assertFalse(body.containsKey("assigneeUserIds"))
+            assertEquals("u2", body["assigneeUserId"]!!.jsonPrimitive.content)
+            store.close()
+        }
+
+    @Test
+    fun creatingWithoutAnyoneSendsNoList() =
+        runTest {
+            setup()
+            server.on("POST", "/api/v1/tasks", taskJson("t9", "Wash windows"), HttpStatusCode.Created)
+            val store = store()
+            val initial = assertNotNull(store.await { !it.loading }.initial)
+            store.save(initial.withField("title", "Wash windows"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("POST", "/api/v1/tasks").single().json
+            assertFalse(body.containsKey("assigneeUserIds"))
             store.close()
         }
 }

@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.tasks
 
+import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
@@ -185,6 +186,24 @@ class TaskDetailStoreTest {
             val state = store.await { !it.loading }
             assertTrue(state.error!!.isNotFound)
             assertNull(state.view)
+            store.close()
+        }
+
+    @Test
+    fun aSharedTaskNamesEveryone() =
+        runTest {
+            server.household()
+            server.on(
+                "GET",
+                "/api/v1/users/directory",
+                """{"items":[{"id":"u1","displayName":"Anna","ownershipBps":5000},{"id":"u2","displayName":"Ben","ownershipBps":5000}],"nextCursor":null}""",
+            )
+            server.on("GET", "/api/v1/tasks/t1", detailJson(taskJson("t1", "Wash windows", assignees = listOf("u1", "u2"))))
+            server.on("GET", "/api/v1/completions", page())
+            server.on("GET", "/api/v1/tasks/t1/parts", page())
+            val store = TaskDetailStore(app, "t1")
+            val view = assertNotNull(store.await { !it.loading }.view)
+            assertEquals(listOf(tr("task_assignment_shared", "names" to "Anna, Ben")), view.assignmentLines)
             store.close()
         }
 }

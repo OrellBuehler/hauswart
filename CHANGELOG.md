@@ -1,5 +1,54 @@
 # Changelog
 
+## Unreleased
+
+A database migration runs at start (two columns; people already assigned to a task are carried over).
+
+### Added
+
+- **Notes and descriptions in Markdown.** The free texts of insurance policies, cost entries and
+  recurring costs, devices, plants and vehicles, vehicle details, tire sets, fuel logs, contacts (also on
+  the emergency page), rooms, spare parts, appointments, tasks, defects (description, resolution and the notes of their timeline),
+  service log entries and device notes show bold, lists, links, code and quotes like comments do, on the
+  detail pages and in the lists that show the text. The server renders and sanitises them (raw HTML is
+  shown as text) and the API returns the result next to the source as `notesHtml`, `descriptionHtml`,
+  `resolutionHtml` or `bodyHtml`; a note that cannot be rendered stays readable as plain text. The forms
+  say under each of these fields that Markdown is supported, and the MCP tools say so in the fields they
+  write.
+- **Mobile apps: Markdown in free text.** The apps show comments and the notes and descriptions of
+  tasks, defects, costs, recurring costs, insurance policies, devices, rooms, parts, contacts,
+  appointments, tire sets, the fuel log and the service log as formatted text: bold, lists,
+  links, code, quotes and tables. Raw HTML stays text and images are not loaded. A link to a page of the
+  app opens it in the app, a file of the app opens in the system viewer.
+- **Tasks several people share.** A task with fixed people ("Feste Personen") can have more than one
+  person. They are jointly responsible: whoever completes the task completes it for everyone, and each
+  of them is notified. Everywhere that asks whose task it is - lists and the dashboard filtered to
+  "mine", the iCal feed scope `mine`, calendar sync, notifications and digests, reactions to hints,
+  the MCP tools - the task belongs to each of its people. The form takes several people, lists and the
+  detail page show them all, and so do the mobile apps and the MCP tools (`assignee` takes a list).
+  Rotation is unchanged: one person's turn at a time.
+- **API.** Tasks carry `assigneeUserIds`, their state `currentAssigneeUserIds` and dashboard entries
+  `assigneeUserIds` and `assigneeNames`; requests may send `assigneeUserIds`. The single fields stay
+  and name the first person, so clients that know one person per task keep working. A request that
+  names only `assigneeUserId` on a task that several people share and that is already its first person
+  leaves the others in place. Seed files take `assign: {mode: "fixed", users: [...]}`.
+
+### Changed
+
+- **"Feste Person" is now "Feste Personen" ("Fixed people")**, and the notification setting "Assignee"
+  reads "Assignees".
+- **Only the person who receives a payment records it.** "Als bezahlt erfassen" on the balances page is
+  offered to the one who gets the money; for everybody else the suggested payment says "Anna bestätigt
+  den Eingang". The same holds for changing and deleting a recorded payment, in the web app, the mobile
+  apps, the REST API (`POST`, `PATCH` and `DELETE /settlements` answer 403 `forbidden`, `details.code`
+  `settlement_receiver_only`) and the MCP tools. A payment to a person outside the household (in a book
+  with its own people) can be recorded by any member, and an administrator can record, change and
+  delete every payment. Suggested payments carry `canRecord` and recorded payments `canEdit` so a client
+  needs no guess; an older server leaves them out and the apps then offer everything as before. Payments
+  that are already recorded stay as they are. The spreadsheet import follows the same rule: a payment row
+  a member may not record is left out, in the preview as well as when booking (`payments_skipped`), and an
+  administrator can still import every payment.
+
 ## 0.8.0
 
 Still early development. **Back up `/data` before you upgrade**; three new database migrations run at
@@ -24,8 +73,7 @@ start, and one of them rebuilds the tables of the cost shares and the payments.
 - **Comments in Markdown.** Comments show bold, lists, links, code, quotes and tables instead of the
   raw text, on every page with comments and in the defect timeline. The text is rendered and sanitised
   on the server; the API returns it as `bodyHtml` next to `bodyMd`. Comments written before render on
-  first read. The mobile apps still show the plain text.
-
+  first read.
 - **Mobile apps: fresh data after the connection is back.** Screens that were open while the server
   could not be reached load again by themselves once it answers, without a pull to refresh.
 - **iOS: all contacts into the phone at once.** The phone contacts screen has "Choose all" next to the

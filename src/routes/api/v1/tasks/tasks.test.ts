@@ -18,7 +18,11 @@ type TaskBody = {
     dueDate: string | null;
     occurrenceKey: string;
     currentAssigneeUserId: string | null;
+    currentAssigneeUserIds: string[];
   } | null;
+  assignMode: string;
+  assigneeUserId: string | null;
+  assigneeUserIds: string[];
   snoozedUntil: string | null;
   archivedAt: string | null;
 };
@@ -115,6 +119,238 @@ describe("tasks API", () => {
       assigneeUserId: user.id,
     });
     expect((ok.body as TaskBody).state?.currentAssigneeUserId).toBe(user.id);
+  });
+
+  describe("several assignees", () => {
+    async function household() {
+      const anna = await member({ displayName: "Anna" });
+      const ben = await member({ displayName: "Ben" });
+      const cleo = await member({ displayName: "Cleo" });
+      return { anna, ben, cleo };
+    }
+    const assigneesOf = (body: unknown) => {
+      const task = body as TaskBody;
+      return {
+        first: task.assigneeUserId,
+        all: task.assigneeUserIds,
+        current: task.state?.currentAssigneeUserIds,
+        currentFirst: task.state?.currentAssigneeUserId,
+      };
+    };
+
+    it("creates a fixed task for several people, the single field being the first", async () => {
+      const { anna, ben } = await household();
+      const created = await create(anna.call, {
+        assignMode: "fixed",
+        assigneeUserIds: [ben.user.id, anna.user.id],
+      });
+      expect(created.res.status).toBe(201);
+      expect(assigneesOf(created.body)).toEqual({
+        first: ben.user.id,
+        all: [ben.user.id, anna.user.id],
+        current: [ben.user.id, anna.user.id],
+        currentFirst: ben.user.id,
+      });
+      const got = await anna.call(
+        "GET",
+        `/api/v1/tasks/${(created.body as TaskBody).id}`,
+      );
+      expect(assigneesOf(got.body).all).toEqual([ben.user.id, anna.user.id]);
+    });
+
+    it("an older client sends one person and reads one person, and the list is there too", async () => {
+      const { anna } = await household();
+      const created = await create(anna.call, {
+        assignMode: "fixed",
+        assigneeUserId: anna.user.id,
+      });
+      expect(assigneesOf(created.body)).toEqual({
+        first: anna.user.id,
+        all: [anna.user.id],
+        current: [anna.user.id],
+        currentFirst: anna.user.id,
+      });
+      const none = await create(anna.call, {});
+      expect(assigneesOf(none.body)).toEqual({
+        first: null,
+        all: [],
+        current: [],
+        currentFirst: null,
+      });
+    });
+
+    it("the list wins when both fields are sent, on create and on update", async () => {
+      const { anna, ben, cleo } = await household();
+      const created = await create(anna.call, {
+        assignMode: "fixed",
+        assigneeUserId: cleo.user.id,
+        assigneeUserIds: [anna.user.id, ben.user.id],
+      });
+      expect(assigneesOf(created.body).all).toEqual([
+        anna.user.id,
+        ben.user.id,
+      ]);
+      const id = (created.body as TaskBody).id;
+      const patched = await anna.call("PATCH", `/api/v1/tasks/${id}`, {
+        json: { assigneeUserId: cleo.user.id, assigneeUserIds: [ben.user.id] },
+      });
+      expect(assigneesOf(patched.body)).toMatchObject({
+        first: ben.user.id,
+        all: [ben.user.id],
+      });
+    });
+
+    it("an older client saving the task it knows one assignee of leaves the others in place", async () => {
+      const { anna, ben, cleo } = await household();
+      const created = await create(anna.call, {
+        assignMode: "fixed",
+        assigneeUserIds: [anna.user.id, ben.user.id],
+      });
+      const id = (created.body as TaskBody).id;
+      const resaved = await anna.call("PATCH", `/api/v1/tasks/${id}`, {
+        json: {
+          title: "Neu benannt",
+          assignMode: "fixed",
+          assigneeUserId: anna.user.id,
+        },
+      });
+      expect(resaved.res.status).toBe(200);
+      expect(assigneesOf(resaved.body).all).toEqual([
+        anna.user.id,
+        ben.user.id,
+      ]);
+      const changed = await anna.call("PATCH", `/api/v1/tasks/${id}`, {
+        json: { assignMode: "fixed", assigneeUserId: cleo.user.id },
+      });
+      expect(assigneesOf(changed.body).all).toEqual([cleo.user.id]);
+    });
+
+    it("refuses nobody, a person twice, a person that does not exist and more than the cap, on the field of the request", async () => {
+      const { anna, ben } = await household();
+      const many = Array.from({ length: 21 }, (_, i) => `user-${i}`);
+      for (const [json, field] of [
+        [{ assignMode: "fixed", assigneeUserIds: [] }, "assigneeUserIds"],
+        [
+          {
+            assignMode: "fixed",
+            assigneeUserIds: [anna.user.id, anna.user.id],
+          },
+          "assigneeUserIds",
+        ],
+        [
+          { assignMode: "fixed", assigneeUserIds: [anna.user.id, "ghost"] },
+          "assigneeUserIds",
+        ],
+        [{ assignMode: "fixed", assigneeUserIds: many }, "assigneeUserIds"],
+        [{ assignMode: "fixed", assigneeUserIds: [""] }, "assigneeUserIds"],
+        [{ assignMode: "fixed", assigneeUserId: "ghost" }, "assigneeUserId"],
+        [{ assignMode: "fixed" }, "assigneeUserId"],
+      ] as const) {
+        const r = await create(anna.call, json);
+        expect([r.res.status, errorCode(r)], JSON.stringify(json)).toEqual([
+          400,
+          "invalid_request",
+        ]);
+        const details = (
+          r.body as {
+            error: {
+              details: {
+                body: { fieldErrors: Record<string, string[]> };
+              };
+            };
+          }
+        ).error.details;
+        expect(
+          Object.keys(details.body.fieldErrors),
+          JSON.stringify(json),
+        ).toContain(field);
+      }
+      const notAList = await create(anna.call, {
+        assignMode: "fixed",
+        assigneeUserIds: ben.user.id,
+      });
+      expect(notAList.res.status).toBe(400);
+      const nullList = await create(anna.call, {
+        assignMode: "fixed",
+        assigneeUserIds: null,
+      });
+      expect(nullList.res.status).toBe(400);
+    });
+
+    it("lists a shared task for each assignee under assignee=me and assignee=<id>", async () => {
+      const { anna, ben, cleo } = await household();
+      await create(anna.call, {
+        title: "Gemeinsam",
+        assignMode: "fixed",
+        assigneeUserIds: [anna.user.id, ben.user.id],
+      });
+      await create(anna.call, {
+        title: "Nur Cleo",
+        assignMode: "fixed",
+        assigneeUserIds: [cleo.user.id],
+      });
+      await create(anna.call, { title: "Niemand" });
+      const titles = async (call: ReturnType<typeof createCaller>, q: string) =>
+        (
+          (await call("GET", `/api/v1/tasks${q}`)).body as {
+            items: TaskBody[];
+          }
+        ).items
+          .map((t) => t.title)
+          .sort();
+      expect(await titles(anna.call, "?assignee=me")).toEqual(["Gemeinsam"]);
+      expect(await titles(ben.call, "?assignee=me")).toEqual(["Gemeinsam"]);
+      expect(await titles(cleo.call, "?assignee=me")).toEqual(["Nur Cleo"]);
+      expect(await titles(anna.call, `?assignee=${ben.user.id}`)).toEqual([
+        "Gemeinsam",
+      ]);
+      expect(await titles(anna.call, `?assignee=${cleo.user.id}`)).toEqual([
+        "Nur Cleo",
+      ]);
+    });
+
+    it("any assignee completing the task completes it for all of them", async () => {
+      const { anna, ben } = await household();
+      const created = await create(anna.call, {
+        assignMode: "fixed",
+        assigneeUserIds: [anna.user.id, ben.user.id],
+        trigger: interval(today(-1), 30),
+      });
+      const task = created.body as TaskBody;
+      expect(task.state?.status).toBe("overdue");
+      const done = await ben.call("POST", `/api/v1/tasks/${task.id}/complete`, {
+        json: {},
+      });
+      expect(done.res.status).toBe(201);
+      const after = (await anna.call("GET", `/api/v1/tasks/${task.id}`))
+        .body as TaskBody;
+      expect(after.state?.status).toBe("ok");
+      expect(after.state?.currentAssigneeUserIds).toEqual([
+        anna.user.id,
+        ben.user.id,
+      ]);
+      expect(
+        (
+          (await anna.call("GET", "/api/v1/completions")).body as {
+            items: { taskId: string; userId: string }[];
+          }
+        ).items.filter((c) => c.taskId === task.id),
+      ).toHaveLength(1);
+    });
+
+    it("a rotation still has one person at a time, in both fields", async () => {
+      const { anna, ben } = await household();
+      const created = await create(anna.call, {
+        assignMode: "rotate",
+        rotationOrder: [ben.user.id, anna.user.id],
+      });
+      expect(assigneesOf(created.body)).toEqual({
+        first: null,
+        all: [],
+        current: [ben.user.id],
+        currentFirst: ben.user.id,
+      });
+    });
   });
 
   it("conflicts on a duplicate external reference", async () => {

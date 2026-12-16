@@ -24,7 +24,7 @@ class TasksApi internal constructor(
     /**
      * List tasks with their due state
      *
-     * Ordered overdue first, then by due date. assignee=me or a user id matches the current assignee. hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`).
+     * Ordered overdue first, then by due date. assignee=me or a user id matches the tasks that person is responsible for now (one of the fixed assignees, or the person whose turn it is in a rotation). hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`).
      *
      * @param status ok | open | due | overdue | snoozed | unknown
      *
@@ -49,7 +49,7 @@ class TasksApi internal constructor(
     /**
      * Create a task
      *
-     * The trigger is validated by the due-date engine; the first due date is computed before the response.
+     * The trigger is validated by the due-date engine; the first due date is computed before the response. With assignMode `fixed`, `assigneeUserIds` names the people who are jointly responsible (1 to 20, no duplicates, each a user; whoever completes the task completes it for all). `assigneeUserId` is the older single-person field: it counts only when `assigneeUserIds` is not sent, and when both are sent `assigneeUserIds` wins. Responses carry both, `assigneeUserId` being the first of the list.
      */
     suspend fun tasksCreate(
         body: TasksCreateRequest,
@@ -79,7 +79,7 @@ class TasksApi internal constructor(
     /**
      * Update or archive a task
      *
-     * Re-evaluates the task. archived=true archives, false restores.
+     * Re-evaluates the task. archived=true archives, false restores. `assigneeUserIds` replaces the fixed assignees as a whole (see `POST /tasks`; `assigneeUserIds` wins over `assigneeUserId` when both are sent). Sent alone, `assigneeUserId` sets one assignee, except that naming the first assignee of a task that already has several leaves them all in place, so a client that knows one assignee can save the rest of the task without removing the others.
      */
     suspend fun tasksUpdate(
         id: String,
@@ -233,6 +233,7 @@ data class TasksCreateRequest(
     /** none | fixed | rotate */
     val assignMode: String? = null,
     val assigneeUserId: String? = null,
+    val assigneeUserIds: List<String>? = null,
     val rotationOrder: List<String>? = null,
     /** alternate | fair */
     val rotationStrategy: String? = null,
@@ -280,6 +281,7 @@ data class TasksUpdateRequest(
     /** none | fixed | rotate */
     val assignMode: String? = null,
     val assigneeUserId: Patch<String> = Patch.Keep,
+    val assigneeUserIds: List<String>? = null,
     val rotationOrder: List<String>? = null,
     /** alternate | fair */
     val rotationStrategy: String? = null,

@@ -12,7 +12,7 @@ paths:
 # Importing cost entries from a spreadsheet
 
 `POST /api/v1/costs/import` (`costsImport`, multipart: `file` plus the JSON text `options`, `costImportOptionsSchema`; scope `costs:write`,
-any member, session or token; `costs/import/`). For moving off Splid (its only export is a legacy `.xls`), Splitwise and Tricount CSVs,
+any member, session or token; payments follow the receiver rule, see "Payments between two people"; `costs/import/`). For moving off Splid (its only export is a legacy `.xls`), Splitwise and Tricount CSVs,
 people's own Excel sheets, and the hauswart CSV export itself. **Stateless**: the file is never stored; the client sends the same file
 again to remap or to book. `dryRun` (default true) answers a preview and writes nothing; `dryRun: false` books in one transaction.
 
@@ -150,14 +150,22 @@ category | bookId | userId}`, `text` as the request gave it, the later of two en
 
 ## Payments between two people
 
-Booked through `recordSettlement` from the one who paid to the one who received, in the row's book, the title as note. A row is a payment
+Booked through `insertSettlementsInBulk` (the bulk path of `createSettlement`, not `recordSettlement`: no key lookup, no request per row) from the one who
+paid to the one who received, in the row's book, the title as note. **Only the receiver records a payment, here too** (`costs.md`, "Settlements and
+balances"): `buildImport` takes the caller `{id, role}` (`ctx.user`, the role they hold now) and asks `mayRecordRequest` of `settlements.ts` (`mayRecordPayment`
+on the request's receiver, `toParticipantId` an outside person included) for every payment row it plans. A payment the caller may not record, the one who
+pays or a bystander as a member, is **left out as `payments_skipped`** (the reason of `payments: skip`; no new code, released apps read it), in the
+preview as well as when booking, so the preview already tells the truth; it is no `duplicate` of anything. The receiver's own payments
+and an administrator's (a whole history moves over) are booked as before. A group book takes no import, so no row has a person outside the household
+as receiver today; the check resolves the receiver as the settlements service does and would hold if that changed. Entries are not payments: a row
+booked as an entry (`rowOverrides` `entry`, `looks_like_payment`) is every member's. A row is a payment
 when a `rowOverrides` entry says so; else when the `kind` column says `Zahlung`, `Payment`, `Transfer`, `Überweisung`, `Ausgleich`,
 `Rückzahlung`, `Settle up`, ... (any other text there: an entry); else when the category is `Payment`/`Zahlung` (Splitwise); else when the row
 moves the whole amount from one person to exactly one other (paid_and_share: one payer, one other bearer; net: one gained and one lost the
 whole amount; share: the payer bears nothing and one other all; none: a recipient column names another person) **and** its title is such a
 word. A row that moves the whole amount but has no such word is booked as an entry with the warning `looks_like_payment` (never guessed
 silently); `rowOverrides` `payment` turns it into one. A payment row that does not name exactly two people is `payment_parties`.
-`payments: skip` leaves every payment out (`payments_skipped`).
+`payments: skip` leaves every payment out (`payments_skipped`), and so does the receiver rule for the payments the caller may not record.
 
 ## Duplicates, idempotency and booking
 
@@ -182,8 +190,8 @@ silently); `rowOverrides` `payment` turns it into one. A payment row that does n
 - **Duplicates**: an existing entry with the same book, date, amount, currency and title (NFC, German lower case, single spaces), or a
   payment with the same book, date, people, amount and currency, makes a row `duplicate`, one existing record per row (two identical rows
   and one existing entry: one duplicate). Entries matched by key do not count. Duplicates are skipped unless `includeDuplicates`.
-- **Skipping**, in this order: `override` (`rowOverrides` `skip`; such a row is not looked up), `already_imported`, `invalid` (errors),
-  `payments_skipped`, `duplicate`. With `dryRun: false` booking is refused (`invalid_rows`) while a row is invalid, unless `skipInvalid`.
+- **Skipping**, in this order: `override` (`rowOverrides` `skip`; such a row is not looked up), `already_imported` (also for a payment the caller could
+  not record now: what was booked stays booked), `invalid` (errors), `payments_skipped` (`payments: skip`, or a payment the caller may not record), `duplicate`. With `dryRun: false` booking is refused (`invalid_rows`) while a row is invalid, unless `skipInvalid`.
 - **Booking** (`book` in `import.ts`, `bulk.ts`): one transaction: new tags (`createCostTag`), then every entry and every payment in sheet
   order through `insertCostsInBulk` / `insertSettlementsInBulk`, which book **exactly what `insertCost` and `createSettlement` book**
   (`bulk.test.ts` books the same requests both ways and compares every row, the shares, the tags and the finance offer it links): the same
@@ -211,7 +219,7 @@ silently); `rowOverrides` `payment` turns it into one. A payment row that does n
   too, empty rows not), `issues` every row with an error, a warning or the duplicate flag, then the footers (at most 500,
   `issuesTruncated`); `counts`, `totals` (per currency, what is booked), `unmatched`, `mapped` and `newTags` always cover the whole sheet.
   `booked` (entries, payments, tags created, and `years`: the years of what was booked, each once, ascending, so a client can open the
-  list on them) only when booked. A payment left out with `payments: skip` is never flagged `duplicate`. `counts.skippedBy` has every
+  list on them) only when booked. A payment that is left out (`payments: skip`, or one the caller may not record) is never flagged `duplicate`. `counts.skippedBy` has every
   reason a data row can be skipped for (`override`, `invalid`, `already_imported`, `payments_skipped`, `duplicate`), each present, adding
   up to `skipped`; both are required in the schema. **The counts have one base**, the data rows (`rows`: below the header, with a value, not a total line):
   `rows = entryRows + payments + skipped` (`entryRows` books entries, one or one per payer; `payments` records one payment each; `skipped`

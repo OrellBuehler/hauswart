@@ -37,7 +37,7 @@ describe("hostile text in every cell", () => {
       bytes: bytes.length,
       options: costImportOptionsSchema.parse({}),
       today: "2026-06-15",
-      userId: anna.id,
+      caller: { id: anna.id, role: "admin" },
     });
     return { result, ms: performance.now() - started };
   }

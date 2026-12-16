@@ -13,7 +13,7 @@ Zod 4 input shapes. hauswart serves it itself over HTTP (`POST /api/v1/mcp`, bel
 the same tools over stdio from source for development (no compiled binaries). It is a REST client like
 the others: `createApiClient(fetch, baseUrl, {token})` from `src/lib/api`, so endpoint and schema
 changes break its build. It imports only client-safe modules (`src/lib/api/**`,
-`src/lib/tasks/engine/types`, `src/lib/dates`; a test bundles the stdio entry, which pulls in the whole
+`src/lib/tasks/engine/types`, `src/lib/tasks/assignees`, `src/lib/dates`; a test bundles the stdio entry, which pulls in the whole
 server, and fails on any `src/lib/server`, `src/routes` or `src/lib/testing` input). `#lib` aliases
 inside those modules resolve through the root tsconfig (Bun and vite both honour it); the root
 tsconfig also includes `mcp/**` so `bun run check` type-checks it. The app imports
@@ -49,7 +49,13 @@ tsconfig also includes `mcp/**` so `bun run check` type-checks it. The app impor
   `cost_summary` take `tag`; cost rows carry `tags` and, unless manual, `source`. Link suggestions show as `kind: link` with the transaction and the entry.
 - **Cost book tools** (`tools/cost-books.ts`): `list_cost_books` and `get_balances` (read; a book is given by name, slug
   or id, archived ones too - `ctx.resolveBook`), `record_settlement` (`costs:write`, `from` defaults to the token's
-  user; sends a fresh idempotency key; answers with what is still open). `create_cost` takes `book` and `participants` (names, ids or `me`; they
+  user; sends a fresh idempotency key; answers with what is still open). **Who may**: the token's user records a payment only as its receiver (any member for
+  somebody outside the household, an administrator any), so `to` is normally `me`; anybody else's payment is the API's 403 `forbidden`
+  (`settlement_receiver_only`), which reaches the model as `Error [forbidden]: Only the person who receives a payment, or an administrator, may record, change
+or delete it`, and the descriptions of `record_settlement` and `update_settlement` say so (an assistant is to tell the user that the receiver records it).
+  `get_balances` rows (`transferRow`) carry `canRecord: false` and `list_settlements`/`update_settlement` rows `canEdit: false` where the token's user may not
+  (left out when allowed, like every empty field). There is no delete tool. Tests: `settlement-receiver-tools.test.ts`; the harness token user (Anna) is an
+  administrator, so the other cost tool tests are unaffected - `attach(ben)` is a member. `create_cost` takes `book` and `participants` (names, ids or `me`; they
   imply `equal`; an omitted `split` is the book's), `list_costs` and `cost_summary` take `book`, `accept_finance_suggestion`
   takes `book` and `participants`. `list_costs` rows carry `bookTaxRelevant` (only when true) and `get_balances` for one
   book says how many payments across all books it leaves out (`paymentsAcrossAllBooksLeftOut`).
@@ -89,6 +95,12 @@ handler})` returning `{summary, data}`; output is a summary line plus compact JS
   fields dropped). `mode` (`read|create|update|undo`) fixes the MCP annotations and the default
   scope. Only tools whose scopes the token holds are registered (stdio: after an `authMe` +
   `householdGet` handshake, HTTP: from the principal), so a read-only token sees no write tools.
+- **Tasks shared by several people** (`tools/tasks.ts`, `tools/upcoming.ts`, `taskRow` in `format.ts`): `create_task` and `update_task`
+  take `assignee` as one reference or a list (`me`, a name or an id, each resolved with `ctx.resolveUser`, repeats named once) and send
+  `assignMode: "fixed"` with `assigneeUserIds`; `update_task` clears with `null` or `[]` (`assignMode: "none"`) and a given list
+  replaces the whole assignment. Rows show `assignee` as the names in one text (`Anna, Ben`; one name as before), `list_upcoming mine`
+  keeps a task for each of its people (`assigneesOfDashboardTask`, from `src/lib/tasks/assignees.ts`, the one client-safe import of
+  the boundary test next to the engine and `dates`), and the `assignee` filter of `list_tasks` matches any of them.
 - **Finance inbox tools** (`tools/finance.ts`): `list_finance_suggestions` (read), `accept_finance_suggestion`,
   `dismiss_finance_suggestion` (mode `undo`: destructive, idempotent) and `sync_finance`, the last three with the
   `costs:write` scope like their endpoints. Strictly the token user's own inbox; a sync that ends `ok: false` is a
@@ -180,3 +192,7 @@ handler})` returning `{summary, data}`; output is a summary line plus compact JS
   `src/routes/api/v1/mcp/mcp.test.ts` (including the SDK's own HTTP client). `createInProcessFetch`
   and `createCaller` give test events an in-process `event.fetch` (`createTestEvent({fetch})`), which
   handlers that call the app need. `scripts/docker-smoke.sh` checks the endpoint on the built image.
+- **Markdown fields**: every tool that writes a note or description says `Markdown` in that field's description (notes of policies, costs,
+  recurring costs, contacts, rooms, parts, appointments, fuel logs, tire sets, assets and vehicle details, the text of an asset note,
+  `descriptionMd` of defects and service log entries, `resolutionMd`, the `note` of `set_defect_status`, a task's `description`);
+  `server.test.ts` checks the list, and the descriptions stay inside `CONTEXT_BUDGET`. Results carry the source text, never the HTML.

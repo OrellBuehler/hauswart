@@ -21,6 +21,8 @@ describe("the MCP server only uses client-safe code", () => {
       "../../../src/lib/api/",
       "../../src/lib/tasks/engine",
       "../../../src/lib/tasks/engine",
+      "../../src/lib/tasks/assignees",
+      "../../../src/lib/tasks/assignees",
       "../../src/lib/dates",
       "../../../src/lib/dates",
       "../../src/lib/money",

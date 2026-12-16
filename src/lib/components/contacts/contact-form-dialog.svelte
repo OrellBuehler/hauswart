@@ -237,6 +237,7 @@
   </Field>
   <Field
     id="contact-notes"
+    hint={m.common_markdown_hint()}
     label={m.contact_notes()}
     optional
     error={fieldErrors.notes}

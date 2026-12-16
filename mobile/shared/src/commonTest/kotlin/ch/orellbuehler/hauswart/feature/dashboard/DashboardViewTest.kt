@@ -42,8 +42,9 @@ class DashboardViewTest {
         room: String? = null,
         odometerAssetId: String? = null,
         nextAppointment: String = "null",
+        assignment: String = """"assigneeUserId":null,"assigneeName":"Anna"""",
     ) = """{"taskId":"$id","title":"Task $id","category":"cleaning","priority":"normal","assetId":null,"assetName":null,
-        "roomId":null,"roomName":${if (room == null) "null" else "\"$room\""},"assigneeUserId":null,"assigneeName":"Anna","status":"$status",
+        "roomId":null,"roomName":${if (room == null) "null" else "\"$room\""},$assignment,"status":"$status",
         "dueKind":"exact","date":${if (date == null) "null" else "\"$date\""},"estimated":false,"estimate":null,"progress":null,
         "stepCount":0,"openNoteCount":0,"odometerAssetId":${if (odometerAssetId == null) "null" else "\"$odometerAssetId\""},
         "nextAppointment":$nextAppointment}"""
@@ -240,4 +241,24 @@ class DashboardViewTest {
         assertEquals(TONE_DUE, defectDeadline("2026-12-01", "open", "2026-11-21").second)
         assertEquals(TONE_MUTED, defectDeadline("2027-06-01", "open", "2026-11-21").second)
     }
+
+    @Test
+    fun aSharedTaskShowsEveryoneItBelongsTo() =
+        runTest {
+            val shared = """"assigneeUserId":"u1","assigneeName":"Anna","assigneeUserIds":["u1","u2"],"assigneeNames":["Anna","Ben"]"""
+            val nobody = """"assigneeUserId":null,"assigneeName":null"""
+            val store =
+                load(
+                    dashboard(
+                        overdue = task("t1", "overdue", "2026-11-19", assignment = shared),
+                        later = task("t2", "ok", "2026-12-01") + "," + task("t3", "ok", "2026-12-02", assignment = nobody),
+                    ),
+                )
+            val view = assertNotNull(store.await { it.view != null }.view)
+            val items = view.sections.flatMap { it.items }.associateBy { it.id }
+            assertEquals("Anna, Ben", items.getValue("t1").assignee)
+            assertEquals("Anna", items.getValue("t2").assignee)
+            assertNull(items.getValue("t3").assignee)
+            store.close()
+        }
 }

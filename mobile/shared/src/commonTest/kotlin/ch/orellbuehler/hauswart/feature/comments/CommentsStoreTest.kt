@@ -58,7 +58,6 @@ class CommentsStoreTest {
             assertTrue(state.rows[0].canEdit)
             assertEquals(tr("comments_unknown_author"), state.rows[1].author)
             assertTrue(state.rows[1].deleted)
-            assertTrue(state.rows[1].segments.isEmpty())
             val query = server.requests.first { it.path == "/api/v1/comments" }.query
             assertTrue("entityType=task" in query && "entityId=t1" in query)
             store.close()

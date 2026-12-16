@@ -16,6 +16,7 @@ import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
@@ -59,7 +60,7 @@ fun TireSetDetailScreen(
                                 )
                             }
                             row.notes?.let {
-                                Text(
+                                MarkdownText(
                                     it,
                                     Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp),
                                     style = MaterialTheme.typography.bodySmall,
