@@ -57,6 +57,8 @@ to a task are carried over).
   and 2200-12-31. A date like year 0001 stored by an older version no longer breaks a whole list: the
   appointments, the warranties, the iCal feed and the calendar sync leave that one entry out and log its
   id, and an insurance policy with such an end date has no cancellation deadline.
+- **Mobile apps: signing out always clears the device.** When a downloaded 3D model could not be deleted,
+  the app could crash on signing out and the costs kept for offline use stayed on the phone.
 
 ## 0.8.0
 
