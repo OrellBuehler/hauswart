@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.0.0
 
-A database migration runs at start (two columns; people already assigned to a task are carried over).
+**Back up `/data` before you upgrade**; one new database migration runs at start (people already assigned
+to a task are carried over).
 
 ### Added
 
@@ -48,6 +49,7 @@ A database migration runs at start (two columns; people already assigned to a ta
   that are already recorded stay as they are. The spreadsheet import follows the same rule: a payment row
   a member may not record is left out, in the preview as well as when booking (`payments_skipped`), and an
   administrator can still import every payment.
+- Dependencies are updated.
 
 ### Fixed
 
