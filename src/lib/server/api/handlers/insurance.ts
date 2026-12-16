@@ -2,6 +2,7 @@ import type { z } from "zod";
 import { toIso } from "#lib/api/schemas/common.ts";
 import type { insurancePolicySchema } from "#lib/api/schemas/insurance.ts";
 import type { endpoints } from "#lib/api/registry.ts";
+import { withNoteHtml } from "#lib/server/docs/note-html.ts";
 import {
   createPolicy,
   deletePolicy,
@@ -45,6 +46,9 @@ export function wireInsurancePolicy(
   };
 }
 
+const detailOf = (p: PolicyRecord) =>
+  withNoteHtml(wireInsurancePolicy(p), { notesHtml: p.notes });
+
 export const list: Handler<typeof endpoints.insurancePoliciesList> = ({
   ctx,
   query,
@@ -59,17 +63,17 @@ export const list: Handler<typeof endpoints.insurancePoliciesList> = ({
 
 export const create: Handler<
   typeof endpoints.insurancePoliciesCreate
-> = async ({ ctx, body }) => wireInsurancePolicy(await createPolicy(ctx, body));
+> = async ({ ctx, body }) => detailOf(await createPolicy(ctx, body));
 
 export const get: Handler<typeof endpoints.insurancePoliciesGet> = ({
   ctx,
   params,
-}) => wireInsurancePolicy(getPolicy(ctx, params.id));
+}) => detailOf(getPolicy(ctx, params.id));
 
 export const update: Handler<
   typeof endpoints.insurancePoliciesUpdate
 > = async ({ ctx, params, body }) =>
-  wireInsurancePolicy(await updatePolicy(ctx, params.id, body));
+  detailOf(await updatePolicy(ctx, params.id, body));
 
 export const remove: Handler<typeof endpoints.insurancePoliciesDelete> = ({
   ctx,

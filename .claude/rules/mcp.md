@@ -180,3 +180,7 @@ handler})` returning `{summary, data}`; output is a summary line plus compact JS
   `src/routes/api/v1/mcp/mcp.test.ts` (including the SDK's own HTTP client). `createInProcessFetch`
   and `createCaller` give test events an in-process `event.fetch` (`createTestEvent({fetch})`), which
   handlers that call the app need. `scripts/docker-smoke.sh` checks the endpoint on the built image.
+- **Markdown fields**: every tool that writes a note or description says `Markdown` in that field's description (notes of policies, costs,
+  recurring costs, contacts, rooms, parts, appointments, fuel logs, tire sets, assets and vehicle details, the text of an asset note,
+  `descriptionMd` of defects and service log entries, `resolutionMd`, the `note` of `set_defect_status`, a task's `description`);
+  `server.test.ts` checks the list, and the descriptions stay inside `CONTEXT_BUDGET`. Results carry the source text, never the HTML.

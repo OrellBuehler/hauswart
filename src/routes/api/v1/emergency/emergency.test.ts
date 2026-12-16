@@ -20,7 +20,12 @@ type Emergency = {
     section: string;
     renderedHtml: string;
   }[];
-  contacts: { name: string; emergency: boolean; notes: string | null }[];
+  contacts: {
+    name: string;
+    emergency: boolean;
+    notes: string | null;
+    notesHtml?: string;
+  }[];
   assets: {
     name: string;
     roomName: string | null;
@@ -128,6 +133,33 @@ describe("emergency API", () => {
     expect(e.assets[1].pinnedHints[0].bodyMd).toContain(SECRET_TEXT);
     expect(r.res.headers.get("cache-control")).toBe("no-store");
     expect(JSON.stringify(e)).not.toContain("NOTIZ-GERAET");
+  });
+
+  it("renders the notes of the contacts as Markdown for members, and leaves the key out without notes", async () => {
+    const { call } = await setup();
+    await call("POST", "/api/v1/contacts", {
+      json: {
+        name: "Notfall Schlüsseldienst",
+        emergency: true,
+        notes: "**Tag und Nacht**\n<script>alert(1)</script>",
+      },
+    });
+    await call("POST", "/api/v1/contacts", {
+      json: { name: "Notfall Ohne Notiz", emergency: true },
+    });
+    const e = (await call("GET", "/api/v1/emergency")).body as Emergency;
+    const withNotes = e.contacts.find(
+      (c) => c.name === "Notfall Schlüsseldienst",
+    )!;
+    expect(withNotes.notes).toBe(
+      "**Tag und Nacht**\n<script>alert(1)</script>",
+    );
+    expect(withNotes.notesHtml).toContain("<strong>Tag und Nacht</strong>");
+    expect(withNotes.notesHtml).not.toMatch(/<script/i);
+    expect(withNotes.notesHtml).toContain("&lt;script&gt;");
+    expect(
+      e.contacts.find((c) => c.name === "Notfall Ohne Notiz")!,
+    ).not.toHaveProperty("notesHtml");
   });
 
   it("is open to a read token and refuses one without the scope", async () => {

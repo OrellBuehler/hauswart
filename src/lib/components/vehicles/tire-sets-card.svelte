@@ -16,6 +16,7 @@
   import type { Vehicle } from "#lib/api/schemas/vehicles.ts";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import EmptyState from "#lib/components/app/empty-state.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -427,11 +428,7 @@
               </div>
             {/if}
             {#if set.notes}
-              <p
-                class="text-muted-foreground text-sm wrap-anywhere whitespace-pre-line"
-              >
-                {set.notes}
-              </p>
+              <NoteText muted html={set.notesHtml} text={set.notes} />
             {/if}
           </li>
         {/each}

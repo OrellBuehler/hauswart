@@ -4,6 +4,7 @@
   import { endpoints } from "#lib/api/registry.ts";
   import type { AssetNote } from "#lib/api/schemas/asset-notes.ts";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Label } from "#lib/components/ui/label/index.js";
@@ -129,9 +130,7 @@
               checked={selected.includes(note.id)}
               onCheckedChange={(on) => toggle(note.id, on)}
             />
-            <span class="min-w-0 text-sm wrap-anywhere whitespace-pre-line">
-              {note.body}
-            </span>
+            <NoteText class="min-w-0" html={note.bodyHtml} text={note.body} />
           </Label>
         </li>
       {/each}

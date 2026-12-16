@@ -81,6 +81,10 @@ paths:
   `notification_due_soon_notes` / `notification_due_notes` (the usual params plus `notes`, counted when the notice is
   written; the dedupe key is the same, so a stage is still announced once). Prep and overdue notices are unchanged.
 
+- **Markdown**: the `notes` of a policy (`notesHtml`) and the `body` of an asset note (`bodyHtml`, in the list too) are rendered like
+  comments (in-process cache, absent when blank); `to-defect` answers its note with `bodyHtml` and the defect without HTML (the defect's
+  own page renders its description); see "Notes and descriptions as Markdown" in `parts-defects-comments.md`.
+
 ## In the web app
 
 - **Insurance and asset notes in the web app**: `/insurance` (list with a yearly total, detail, form; the form shows the

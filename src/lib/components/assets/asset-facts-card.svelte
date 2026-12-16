@@ -2,6 +2,7 @@
   import FileCheckIcon from "@lucide/svelte/icons/file-check";
   import type { Asset } from "#lib/api/schemas/assets.ts";
   import { warrantyStatus } from "#lib/assets/warranty.ts";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import * as Card from "#lib/components/ui/card/index.js";
   import { formatDay } from "#lib/format.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -88,9 +89,7 @@
         <h3 class="text-muted-foreground mb-1.5 text-sm">
           {m.asset_notes()}
         </h3>
-        <p class="text-sm wrap-anywhere whitespace-pre-line">
-          {asset.notes}
-        </p>
+        <NoteText html={asset.notesHtml} text={asset.notes} />
       </div>
     {/if}
   </Card.Content>

@@ -9,8 +9,12 @@ import {
   unlinkAssetContact,
   updateContact,
 } from "#lib/server/contacts/contacts.ts";
+import { withNoteHtml } from "#lib/server/docs/note-html.ts";
 import type { Handler } from "../bind";
 import { wireAssetContact, wireContact } from "../wire";
+
+const withHtml = (c: Parameters<typeof wireContact>[0]) =>
+  withNoteHtml(wireContact(c), { notesHtml: c.notes });
 
 export const list: Handler<typeof endpoints.contactsList> = ({
   ctx,
@@ -24,18 +28,21 @@ export const list: Handler<typeof endpoints.contactsList> = ({
 export const create: Handler<typeof endpoints.contactsCreate> = ({
   ctx,
   body,
-}) => wireContact(createContact(ctx, body));
+}) => withHtml(createContact(ctx, body));
 
-export const get: Handler<typeof endpoints.contactsGet> = ({ ctx, params }) => {
+export const get: Handler<typeof endpoints.contactsGet> = async ({
+  ctx,
+  params,
+}) => {
   const detail = getContactDetail(ctx, params.id);
-  return { ...wireContact(detail), assets: detail.assets };
+  return { ...(await withHtml(detail)), assets: detail.assets };
 };
 
 export const update: Handler<typeof endpoints.contactsUpdate> = ({
   ctx,
   params,
   body,
-}) => wireContact(updateContact(ctx, params.id, body));
+}) => withHtml(updateContact(ctx, params.id, body));
 
 export const remove: Handler<typeof endpoints.contactsDelete> = ({
   ctx,

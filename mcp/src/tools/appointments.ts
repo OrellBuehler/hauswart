@@ -144,7 +144,7 @@ export const createAppointment = defineTool({
   name: "create_appointment",
   title: "Book an appointment",
   description:
-    "Adds an appointment. date is the day (YYYY-MM-DD, household time zone); with startTime (HH:MM, 24 hours) it is a timed appointment that ends at endTime (default one hour later; an end on another day needs endDate), without startTime it is an all-day appointment that can run to endDate (at most 14 days in all). task (id or title) links it to a recurring task, for the occurrence the task shows now: completing the appointment with complete_appointment then completes that occurrence, and the task shows the appointment as its next one. asset and contact are optional (the asset defaults to the task's). location is a place, notes plain text. Check list_appointments first to avoid booking twice.",
+    "Adds an appointment. date is the day (YYYY-MM-DD, household time zone); with startTime (HH:MM, 24 hours) it is a timed appointment that ends at endTime (default one hour later; an end on another day needs endDate), without startTime it is an all-day appointment that can run to endDate (at most 14 days in all). task (id or title) links it to a recurring task, for the occurrence the task shows now: completing the appointment with complete_appointment then completes that occurrence, and the task shows the appointment as its next one. asset and contact are optional (the asset defaults to the task's). location is a place, notes Markdown. Check list_appointments first to avoid booking twice.",
   mode: "create",
   input: {
     title: z.string().trim(),
@@ -155,7 +155,7 @@ export const createAppointment = defineTool({
       .optional()
       .describe("Last day; default: the same day as date"),
     location: z.string().trim().optional(),
-    notes: z.string().trim().optional(),
+    notes: z.string().trim().optional().describe("Markdown"),
     task: refs.task.optional(),
     asset: refs.asset.optional(),
     contact: refs.contact.optional(),
@@ -302,7 +302,7 @@ export const updateAppointment = defineTool({
     endDate: date.optional(),
     allDay: z.boolean().optional(),
     location: z.string().trim().optional(),
-    notes: z.string().trim().optional(),
+    notes: z.string().trim().optional().describe("Markdown"),
     status: z.enum(APPOINTMENT_STATUSES).optional(),
     task: refs.task.nullable().optional(),
     asset: refs.asset.nullable().optional(),

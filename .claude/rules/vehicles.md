@@ -243,6 +243,10 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   `task` to `POST /tasks`, then each preparation to `POST /tasks/{id}/preparations`. `task` carries the mark
   `externalSource: "vehicle_template"`, `externalRef: "<asset id>:<template id>"` (the pair is unique on the server).
 
+- **Notes as Markdown**: the `notes` of vehicle details (`GET|PUT /assets/{id}/vehicle`), tire sets (list included) and fuel log entries
+  (list included) and the `notes` of the asset itself and the service log's `descriptionMd` (an asset's list) are answered with
+  `notesHtml` / `descriptionHtml`; see "Notes and descriptions as Markdown" in `parts-defects-comments.md`.
+
 ## In the web app
 
 - **Vehicles in the web app** live in the Garage (`/garage`, `/garage/<id>`, see "Garage"); `/assets/<id>` of a vehicle forwards there

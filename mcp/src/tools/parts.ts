@@ -140,7 +140,7 @@ export const savePart = defineTool({
     minStock: count,
     reorderQty: count,
     leadTimeDays: count,
-    notes: clearable,
+    notes: clearable.describe("Markdown"),
     orderedQty: count,
     archived: z.boolean().optional(),
   },

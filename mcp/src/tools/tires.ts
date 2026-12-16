@@ -167,7 +167,7 @@ export const addTireSet = defineTool({
     measuredOn: date.optional(),
     storageLocation: z.string().trim().optional(),
     purchasedOn: date.optional(),
-    notes: z.string().trim().optional(),
+    notes: z.string().trim().optional().describe("Markdown"),
   },
   async handler({ vehicle: ref, measuredOn, ...rest }, ctx) {
     const asset = await resolveVehicle(ctx, ref);
@@ -290,7 +290,7 @@ export const updateTireSet = defineTool({
     storageLocation: clearable,
     storageContact: clearable,
     purchasedOn: date.nullable().optional(),
-    notes: clearable,
+    notes: clearable.describe("Markdown"),
     retired: z.boolean().optional(),
   },
   async handler(

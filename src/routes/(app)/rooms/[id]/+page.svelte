@@ -23,6 +23,7 @@
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import EmptyState from "#lib/components/app/empty-state.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -127,11 +128,12 @@
       </div>
     </header>
     {#if data.room.notes}
-      <p
-        class="text-muted-foreground max-w-prose text-sm wrap-anywhere whitespace-pre-line"
-      >
-        {data.room.notes}
-      </p>
+      <NoteText
+        muted
+        class="max-w-prose"
+        html={data.room.notesHtml}
+        text={data.room.notes}
+      />
     {/if}
   </div>
 

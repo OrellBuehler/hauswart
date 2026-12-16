@@ -10,6 +10,7 @@ import {
   dateSchema,
   idSchema,
   isoTimestampSchema,
+  markdownHtmlSchema,
   nullableText,
   paginated,
   paginationQuerySchema,
@@ -65,6 +66,7 @@ export const insurancePolicySchema = z
     assistancePhone: z.string().nullable(),
     showOnEmergency: z.boolean(),
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     /** What the policy covers, by name. */
     assets: z.array(insurancePolicyAssetSchema),
     /** The task that reminds the household of the cancellation deadline, while there is one. */

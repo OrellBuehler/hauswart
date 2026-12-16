@@ -786,6 +786,7 @@
           <GroupBooksNote {books} class="-mt-3 sm:col-span-2" />
           <Field
             id="vehicle-notes"
+            hint={m.common_markdown_hint()}
             label={m.vehicle_notes()}
             optional
             class="sm:col-span-2"
@@ -923,10 +924,17 @@
           </Label>
           <Textarea
             id="asset-notes"
+            aria-describedby="asset-notes-hint"
             rows={4}
             maxlength={50000}
             bind:value={notes}
           />
+          <p
+            id="asset-notes-hint"
+            class="text-muted-foreground text-xs text-pretty"
+          >
+            {m.common_markdown_hint()}
+          </p>
         </div>
       {/if}
       <div class="flex items-start gap-3">

@@ -568,6 +568,7 @@
     <Card.Content class="flex flex-col gap-3">
       <Field
         id="policy-notes"
+        hint={m.common_markdown_hint()}
         label={m.insurance_notes_label()}
         optional
         error={errors.notes}

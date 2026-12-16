@@ -30,6 +30,7 @@ import {
   entryOfCompletion,
   logCompletion,
 } from "#lib/server/service-log/service-log.ts";
+import { withNoteHtml } from "#lib/server/docs/note-html.ts";
 import { reply, type Handler } from "../bind";
 import type { AuthedContext } from "../context";
 import {
@@ -67,6 +68,13 @@ export function wireTaskFor(ctx: AuthedContext) {
   return (task: TaskRecord) => wireTask(task, visible);
 }
 
+/** `wireTaskFor` plus the HTML of the description, for the answers that carry one task for display. */
+const detailFor = (ctx: AuthedContext) => {
+  const wire = wireTaskFor(ctx);
+  return (task: TaskRecord) =>
+    withNoteHtml(wire(task), { descriptionHtml: task.descriptionMd });
+};
+
 export const list: Handler<typeof endpoints.tasksList> = ({ ctx, query }) => {
   const { cursor, limit, ...filter } = query;
   const page = listTasks(ctx, filter, { cursor, limit }, ctx.user.id);
@@ -79,7 +87,7 @@ export const list: Handler<typeof endpoints.tasksList> = ({ ctx, query }) => {
 export const create: Handler<typeof endpoints.tasksCreate> = async ({
   ctx,
   body,
-}) => wireTaskFor(ctx)(await createTask(ctx, body, ctx.user.id));
+}) => detailFor(ctx)(await createTask(ctx, body, ctx.user.id));
 
 export const preview: Handler<typeof endpoints.tasksPreview> = ({
   ctx,
@@ -98,7 +106,7 @@ export const get: Handler<typeof endpoints.tasksGet> = async ({
   const task = getTask(ctx, params.id);
   const { steps, stepsSource } = wireTaskSteps(getTaskSteps(ctx, task.id));
   return {
-    ...wireTaskFor(ctx)(task),
+    ...(await detailFor(ctx)(task)),
     preparations: (await listPreparations(ctx, task.id)).map(wirePreparation),
     recentCompletions: recentCompletionsOf(
       ctx,
@@ -120,7 +128,7 @@ export const update: Handler<typeof endpoints.tasksUpdate> = async ({
   ctx,
   params,
   body,
-}) => wireTaskFor(ctx)(await updateTask(ctx, params.id, body));
+}) => detailFor(ctx)(await updateTask(ctx, params.id, body));
 
 export const remove: Handler<typeof endpoints.tasksDelete> = ({
   ctx,
