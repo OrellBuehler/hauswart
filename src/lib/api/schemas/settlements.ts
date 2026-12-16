@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SETTLEMENT_FORBIDDEN_CODES } from "../enums";
 import {
   atLeastOne,
   queryBooleanSchema,
@@ -17,6 +18,11 @@ import {
 import { currencySchema } from "./household";
 
 export const SETTLEMENT_NOTE_MAX = 500;
+
+/** `error.details` of the 403 of the settlement endpoints: `code` says that the caller does not receive the payment. */
+export const settlementForbiddenDetailsSchema = z.looseObject({
+  code: z.enum(SETTLEMENT_FORBIDDEN_CODES),
+});
 
 /** A payment between two people is always positive: who paid whom says the direction. */
 export const settlementAmountSchema = z
@@ -61,6 +67,12 @@ export const settlementSchema = z
     createdBy: z.string().nullable(),
     createdAt: isoTimestampSchema,
     updatedAt: isoTimestampSchema,
+    /**
+     * Whether the caller may change or delete this payment: the person who received it, any member when the receiver is
+     * outside the household (`toOutside`), an administrator always (`PATCH` also asks about the payment as it would be
+     * after the change). Servers from before the rule leave it out: a client then offers the buttons as before.
+     */
+    canEdit: z.boolean().optional(),
   })
   .meta({ id: "Settlement" });
 export type Settlement = z.infer<typeof settlementSchema>;

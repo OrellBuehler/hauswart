@@ -979,6 +979,7 @@ data class DashboardBalancesSuggestedPaymentsItem(
     val toUserId: String,
     val toName: String?,
     val amountMinor: Long,
+    val canRecord: Boolean? = null,
 )
 
 @Serializable
@@ -1722,6 +1723,15 @@ data class CostsSummaryPeopleItem(
 )
 
 @Serializable
+data class CostsSummarySettlementItem(
+    val fromUserId: String,
+    val fromName: String?,
+    val toUserId: String,
+    val toName: String?,
+    val amountMinor: Long,
+)
+
+@Serializable
 data class CostsSummary(
     val year: Long,
     val currency: String,
@@ -1733,7 +1743,7 @@ data class CostsSummary(
     val byAsset: List<CostsSummaryByAssetItem>,
     val byDeductible: List<CostsSummaryByDeductibleItem>,
     val people: List<CostsSummaryPeopleItem>,
-    val settlement: List<DashboardBalancesSuggestedPaymentsItem>,
+    val settlement: List<CostsSummarySettlementItem>,
     val group: Boolean? = null,
     val parties: List<PartyBalance>? = null,
     val suggestedTransfers: List<SuggestedTransfer>? = null,
@@ -1765,6 +1775,7 @@ data class SuggestedTransfer(
     val toName: String?,
     val toOutside: Boolean,
     val amountMinor: Long,
+    val canRecord: Boolean? = null,
 )
 
 @Serializable
@@ -2052,6 +2063,7 @@ data class Settlement(
     val createdAt: String,
     /** date-time */
     val updatedAt: String,
+    val canEdit: Boolean? = null,
 )
 
 @Serializable

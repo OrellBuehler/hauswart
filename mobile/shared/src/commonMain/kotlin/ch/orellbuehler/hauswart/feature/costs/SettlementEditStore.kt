@@ -352,8 +352,8 @@ class SettlementEditStore(
                     ).withConversion(conversionOf(existing))
                 } else {
                     SettlementForm(
-                        fromUserId = fromUserId ?: me ?: "",
-                        toUserId = toUserId ?: "",
+                        fromUserId = fromUserId ?: if (toUserId == null) "" else me ?: "",
+                        toUserId = toUserId ?: if (fromUserId == null) me ?: "" else "",
                         amount = amount ?: "",
                         currency = household.currency,
                         date = Dates.today(household.timezone),

@@ -127,17 +127,35 @@ internal fun summary(
         "equityTotalMinor":$equityTotalMinor,"byCategory":[],"byMonth":[{"month":"2026-11","totalMinor":$expenseTotalMinor,"count":3}],
         "byAsset":[],"byDeductible":[],"people":[],"settlement":[],"unassignedPayerCount":0,"reviewNeededCount":$reviewNeededCount}"""
 
+/** `,"canRecord":false` as a server that sends it, nothing as an older one. */
+private fun canRecordField(value: Boolean?): String = if (value == null) "" else ",\"canRecord\":$value"
+
+private fun suggestedPayments(
+    withPayment: Boolean,
+    canRecord: Boolean?,
+): String =
+    if (withPayment) {
+        """[{"fromUserId":"u2","fromName":"Ben","toUserId":"u1","toName":"Anna","amountMinor":2125${canRecordField(canRecord)}}]"""
+    } else {
+        "[]"
+    }
+
+/** `,"canEdit":false` as a server that sends it, nothing as an older one. */
+private fun canEditField(value: Boolean?): String = if (value == null) "" else ",\"canEdit\":$value"
+
 /** Anna owes nobody; Ben owes Anna 21.25. */
 internal fun balances(
     withPayment: Boolean = true,
     bookJson: String = "null",
     cross: String = "null",
+    /** Left out (as an older server does) when null. */
+    canRecord: Boolean? = null,
 ): String =
     """{"book":$bookJson,"currency":"CHF","otherCurrencyCount":0,"unassignedPayerCount":0,
         "people":[{"userId":"u1","userName":"Anna","paidMinor":4250,"shareMinor":2125,"sentMinor":0,"receivedMinor":0,"balanceMinor":${if (withPayment) 2125 else 0}},
                   {"userId":"u2","userName":"Ben","paidMinor":0,"shareMinor":2125,"sentMinor":0,"receivedMinor":0,"balanceMinor":${if (withPayment) -2125 else 0}}],
         "crossBookSettlements":$cross,
-        "suggestedPayments":${if (withPayment) """[{"fromUserId":"u2","fromName":"Ben","toUserId":"u1","toName":"Anna","amountMinor":2125}]""" else "[]"}}"""
+        "suggestedPayments":${suggestedPayments(withPayment, canRecord)}}"""
 
 internal fun settlement(
     id: String,
@@ -156,6 +174,8 @@ internal fun settlement(
     exchangeRate: String? = null,
     convertedAmountMinor: Long? = null,
     convertedCurrency: String? = null,
+    /** Left out (as an older server does) when null. */
+    canEdit: Boolean? = null,
 ): String =
     """{"id":"$id","bookId":${bookId.json()},"bookName":${if (bookId == null) "null" else "\"Haushalt\""},"fromUserId":"$from","fromName":"$fromName",
         ${fromOutside?.let { """"fromParticipantId":${if (it) "\"$from\"" else "null"},"fromOutside":$it,""" } ?: ""}
@@ -164,7 +184,7 @@ internal fun settlement(
     } ?: ""}
         "amountMinor":$amountMinor,"currency":"$currency",${peopleCurrencyFields(exchangeRate, convertedAmountMinor, convertedCurrency)}
         "date":"2026-11-10","note":${note.json()},
-        "createdBy":"u2","createdAt":"2026-11-10T10:00:00.000Z","updatedAt":"2026-11-10T10:00:00.000Z"}"""
+        "createdBy":"u2","createdAt":"2026-11-10T10:00:00.000Z","updatedAt":"2026-11-10T10:00:00.000Z"${canEditField(canEdit)}}"""
 
 /** A household of Anna (u1, signed in) and Ben (u2) with two books: Haushalt (default, equal) and Wohnung (ownership, tax relevant). */
 internal fun TestApp.costsHousehold() {

@@ -192,12 +192,14 @@ export const transferRow = (
     toUserId: string | null;
     toParticipantId?: string | null;
     amountMinor: number;
+    canRecord?: boolean | undefined;
   },
   m: (n: number) => string,
 ) => ({
   from: t.fromName ?? t.fromUserId ?? t.fromParticipantId,
   to: t.toName ?? t.toUserId ?? t.toParticipantId,
   amount: m(t.amountMinor),
+  ...(t.canRecord === false ? { canRecord: false } : {}),
 });
 
 /** ` (= 94.32 CHF at 0.9432)`: what an amount in another currency came to, when it was converted. */

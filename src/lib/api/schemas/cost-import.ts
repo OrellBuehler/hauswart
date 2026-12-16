@@ -154,7 +154,10 @@ export const costImportOptionsSchema = z.strictObject({
     .array(z.strictObject({ text: mapText, userId: idSchema.nullable() }))
     .max(200)
     .optional(),
-  /** Payments between two people: recorded as payments (`/settlements`, the default) or left out. */
+  /**
+   * Payments between two people: recorded as payments (`/settlements`, the default; only the receiver or an administrator
+   * records one, so the others are left out as `payments_skipped`) or all left out.
+   */
   payments: z.enum(["settlement", "skip"]).default("settlement"),
   /** Book rows that look like an entry that exists already (they are skipped by default). */
   includeDuplicates: z.boolean().default(false),
@@ -301,7 +304,7 @@ const rowSchema = z.object({
   payment: plannedPaymentSchema.nullable(),
   /**
    * An entry with the same book, date, amount, currency and title (or the same payment) exists already. Never set on a
-   * payment left out with `payments: skip`.
+   * payment that is left out (`payments: skip`, or one the caller may not record: only its receiver or an administrator does).
    */
   duplicate: z.boolean(),
   /**

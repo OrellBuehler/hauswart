@@ -248,7 +248,7 @@ export const previewTrigger = defineTool({
 export const createTask = defineTool({
   name: "create_task",
   title: "Create a task",
-  description: `Creates a recurring or one-off task. The first due date is computed immediately and returned. Needs title and trigger; asset (id or name) and room (id, slug or name) accept either; the task takes the asset's room unless room is given (check with list_assets / list_rooms). assignee: me, a name or an id, or a list of them when several people share the task (they are jointly responsible: whoever completes it completes it for all, and each is notified). The trigger types are described in preview_trigger.`,
+  description: `Creates a recurring or one-off task. The first due date is computed immediately and returned. Needs title and trigger; asset (id or name) and room (id, slug or name) accept either; the task takes the asset's room unless room is given (check with list_assets / list_rooms). assignee: me, a name or an id, or a list of them who share the task (whoever completes it completes it for all). The trigger types are described in preview_trigger.`,
   mode: "create",
   input: {
     title: z.string().trim(),

@@ -474,6 +474,7 @@ describe("costs API", () => {
           fromName: string | null;
           toName: string | null;
           amountMinor: number;
+          canRecord?: boolean;
         }[];
         suggestedPaymentCount: number;
       };
@@ -537,9 +538,15 @@ describe("costs API", () => {
         ],
       });
       expect(his.balances.myBalanceMinor).toBe(-4000);
-      expect(his.balances.suggestedPayments).toEqual(
-        mine.balances.suggestedPayments,
-      );
+      const withoutRight = (d: Dashboard) =>
+        d.balances?.suggestedPayments.map(({ canRecord: _, ...p }) => p);
+      expect(withoutRight(his)).toEqual(withoutRight(mine));
+      expect(mine.balances?.suggestedPayments.map((p) => p.canRecord)).toEqual([
+        true,
+      ]);
+      expect(his.balances?.suggestedPayments.map((p) => p.canRecord)).toEqual([
+        false,
+      ]);
     });
 
     it("follows a recorded payment", async () => {

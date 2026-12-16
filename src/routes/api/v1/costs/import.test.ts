@@ -13,6 +13,7 @@ import {
   createTestToken,
   createTestUser,
   loginTestUser,
+  setUserRole,
 } from "#lib/testing/auth.ts";
 import { useTestDB } from "#lib/testing/db.ts";
 import { csvBytes, xlsxBytes } from "#lib/testing/fixtures/spreadsheets.ts";
@@ -262,5 +263,196 @@ describe("POST /api/v1/costs/import", () => {
       tagsCreated: 0,
       years: [2026],
     });
+  });
+});
+
+describe("POST /api/v1/costs/import: only the receiver records a payment", () => {
+  useTestDB();
+
+  const payments = (): (string | number | null)[][] => [
+    ["Datum", "Titel", "Betrag", "Typ", "Bezahlt von", "An"],
+    ["2026-03-05", "Ausgleich", "40.00", "Zahlung", "Ben", "Anna"],
+    ["2026-03-06", "Ausgleich", "15.00", "Zahlung", "Carl", "Ben"],
+    ["2026-03-07", "Brot", "4.50", null, "Anna", null],
+  ];
+
+  async function setup() {
+    const anna = await createTestUser({ displayName: "Anna" });
+    const ben = await createTestUser({ displayName: "Ben" });
+    const carl = await createTestUser({ displayName: "Carl" });
+    const dora = await createTestUser({ displayName: "Dora", role: "admin" });
+    const as = (user: Awaited<ReturnType<typeof createTestUser>>) =>
+      createCaller({ session: loginTestUser(user).token });
+    const send = (
+      call: ReturnType<typeof as>,
+      options: object = {},
+      rows = payments(),
+    ) =>
+      call("POST", "/api/v1/costs/import", {
+        form: {
+          file: fileOf(csvBytes(rows), "zahlungen.csv"),
+          options: JSON.stringify(options),
+        },
+      });
+    const recorded = async (call: ReturnType<typeof as>) =>
+      (
+        (await call("GET", "/api/v1/settlements")).body as {
+          items: {
+            fromName: string;
+            toName: string;
+            amountMinor: number;
+            canEdit: boolean;
+          }[];
+        }
+      ).items.map((s) => `${s.fromName}>${s.toName}:${s.amountMinor}`);
+    return { anna, ben, carl, dora, as, send, recorded };
+  }
+
+  it("leaves out the payment a member does not receive, in the preview and when booking", async () => {
+    const { ben, as, send, recorded } = await setup();
+    const call = as(ben);
+    const preview = (await send(call)).body as CostImportResult;
+    const [toAnna, toBen, bread] = preview.rows;
+    expect(toAnna).toMatchObject({
+      action: "skip",
+      skipReason: "payments_skipped",
+      payment: { amountMinor: 4000 },
+    });
+    expect(toBen).toMatchObject({ action: "payment", skipReason: null });
+    expect(bread).toMatchObject({ action: "entry" });
+    expect(preview.counts).toMatchObject({
+      rows: 3,
+      payments: 1,
+      entryRows: 1,
+      skipped: 1,
+      skippedBy: { payments_skipped: 1, duplicate: 0, invalid: 0 },
+    });
+    expect(preview.totals).toMatchObject([
+      { currency: "CHF", payments: 1, paymentsMinor: 1500 },
+    ]);
+    expect(await recorded(call)).toEqual([]);
+
+    const booked = await send(call, { dryRun: false });
+    expect(booked.res.status).toBe(200);
+    const result = booked.body as CostImportResult;
+    expect(result.booked).toMatchObject({ entries: 1, payments: 1 });
+    expect(result.counts).toEqual(preview.counts);
+    expect(await recorded(call)).toEqual(["Carl>Ben:1500"]);
+  });
+
+  it("does not take a debt off a member's balance by a payment he does not receive", async () => {
+    const { anna, ben, as, send } = await setup();
+    await as(anna)("POST", "/api/v1/costs", {
+      json: {
+        title: "Miete",
+        amountMinor: 8000,
+        category: "groceries",
+        paidByUserId: anna.id,
+        splitMode: "equal",
+        participantIds: [anna.id, ben.id],
+        date: "2026-03-01",
+      },
+    });
+    const owed = async () => {
+      const r = await as(ben)("GET", "/api/v1/costs/balances");
+      return (
+        r.body as { suggestedPayments: { amountMinor: number }[] }
+      ).suggestedPayments.map((p) => p.amountMinor);
+    };
+    expect(await owed()).toEqual([4000]);
+    await send(as(ben), { dryRun: false }, payments().slice(0, 2));
+    expect(await owed()).toEqual([4000]);
+  });
+
+  it("books every payment for an administrator", async () => {
+    const { dora, as, send, recorded } = await setup();
+    const call = as(dora);
+    const preview = (await send(call)).body as CostImportResult;
+    expect(preview.counts).toMatchObject({
+      payments: 2,
+      skipped: 0,
+      skippedBy: { payments_skipped: 0 },
+    });
+    const booked = await send(call, { dryRun: false });
+    expect((booked.body as CostImportResult).booked).toMatchObject({
+      entries: 1,
+      payments: 2,
+    });
+    expect((await recorded(call)).sort()).toEqual([
+      "Ben>Anna:4000",
+      "Carl>Ben:1500",
+    ]);
+  });
+
+  it("books the payment a member receives, which he may change and delete", async () => {
+    const { anna, as, send, recorded } = await setup();
+    const call = as(anna);
+    const booked = await send(call, { dryRun: false });
+    expect((booked.body as CostImportResult).booked).toMatchObject({
+      entries: 1,
+      payments: 1,
+    });
+    expect(await recorded(call)).toEqual(["Ben>Anna:4000"]);
+    const list = (await call("GET", "/api/v1/settlements")).body as {
+      items: { id: string; canEdit: boolean }[];
+    };
+    expect(list.items.map((s) => s.canEdit)).toEqual([true]);
+    expect(
+      (await call("DELETE", `/api/v1/settlements/${list.items[0]!.id}`)).res
+        .status,
+    ).toBe(204);
+  });
+
+  it("books nothing twice and keeps leaving out what is not his when the file comes again", async () => {
+    const { ben, as, send, recorded } = await setup();
+    const call = as(ben);
+    await send(call, { dryRun: false });
+    const again = await send(call, { dryRun: false });
+    const result = again.body as CostImportResult;
+    expect(result.booked).toMatchObject({ entries: 0, payments: 0 });
+    expect(result.counts.skippedBy).toMatchObject({
+      already_imported: 2,
+      payments_skipped: 1,
+      duplicate: 0,
+    });
+    expect(result.rows.map((r) => r.skipReason)).toEqual([
+      "payments_skipped",
+      "already_imported",
+      "already_imported",
+    ]);
+    expect(await recorded(call)).toEqual(["Carl>Ben:1500"]);
+  });
+
+  it("does not call a payment a duplicate that is left out", async () => {
+    const { anna, ben, as, send } = await setup();
+    await send(as(anna), { dryRun: false });
+    const preview = (await send(as(ben))).body as CostImportResult;
+    expect(preview.rows.map((r) => [r.duplicate, r.skipReason])).toEqual([
+      [false, "payments_skipped"],
+      [false, null],
+      [true, "duplicate"],
+    ]);
+  });
+
+  it("applies to an API token like to a session", async () => {
+    const { ben, send, recorded } = await setup();
+    const token = createCaller({
+      bearer: createTestToken(ben, { scopes: ["read", "costs:write"] }).token,
+    });
+    const booked = await send(token, { dryRun: false });
+    expect((booked.body as CostImportResult).booked).toMatchObject({
+      payments: 1,
+    });
+    expect(await recorded(token)).toEqual(["Carl>Ben:1500"]);
+  });
+
+  it("follows the role the person holds now", async () => {
+    const { ben, as, send, recorded } = await setup();
+    setUserRole(ben.id, "admin");
+    await send(as(ben), { dryRun: false });
+    expect((await recorded(as(ben))).sort()).toEqual([
+      "Ben>Anna:4000",
+      "Carl>Ben:1500",
+    ]);
   });
 });

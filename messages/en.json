@@ -4003,7 +4003,7 @@
   "balances_explain": "Positive means the others owe this person money. Negative means this person owes the others money.",
   "balances_formula": "Balance = paid − share + payments sent − payments received.",
   "balances_gets": "gets {amount}",
-  "balances_history_body": "The balance counts every recorded expense since the beginning. If you already settled up outside hauswart, record that payment and the balance is right again.",
+  "balances_history_body": "The balance counts every recorded expense since the beginning. If you already settled up outside hauswart, the person who received the money (or an administrator) records that payment and the balance is right again.",
   "balances_history_dismiss": "Hide",
   "balances_history_title": "Settled up before?",
   "balances_nothing": "Nothing to settle yet. The balance counts split entries that have a payer.",
@@ -4260,7 +4260,7 @@
   "costs_import_include_duplicates": "Book what exists already too",
   "costs_import_include_duplicates_hint": "Otherwise rows that exist already are left out: entries with the same book, date, amount and title, payments with the same book, date, people, amount and currency.",
   "costs_import_skip_payments_switch": "Leave out payments between people",
-  "costs_import_skip_payments_hint": "Otherwise they are recorded as payments, as under “Balances”.",
+  "costs_import_skip_payments_hint": "Otherwise they are recorded as payments, as under “Balances”: a payment is recorded by the person who receives the money, or by an administrator. All others are left out.",
   "costs_import_issues_title": "Errors and notes",
   "costs_import_issues_count": "{count, plural, one {1 row to check} other {{count} rows to check}}, {errors} of them with errors.",
   "costs_import_issues_none_short": "No errors and no notes.",
@@ -4580,5 +4580,7 @@
   "recurrence_book_became_group": "This book has become a group book since. Recurring costs are for the household: choose another book.",
   "integration_kept_book_group_default": "This book has become a group book and takes no bookings from here. “{name}” applies when a suggestion is accepted.",
   "costs_group_expenses_note": "In a group book only what household members bear counts as an expense. What people outside the household bear is in the book's balance.",
-  "costs_group_new_only": "Make entries for a group book in the cost form, where the people of the book can be chosen. The quick entry and the import know only the household's own people."
+  "costs_group_new_only": "Make entries for a group book in the cost form, where the people of the book can be chosen. The quick entry and the import know only the household's own people.",
+  "balances_receiver_confirms": "{name} confirms receipt",
+  "settlement_receiver_only": "Only the person who receives the money can record, change or delete the payment. For a person from outside the household any member can; administrators always can."
 }

@@ -25,11 +25,13 @@ describe("recording a payment twice", () => {
     listCostBooks(ctx(), { includeArchived: true }, { limit: 50 }).items.find(
       (b) => b.name === name,
     )!;
-  const record = (over: Record<string, unknown>, createdBy: string | null) =>
+  // Keys are what these tests are about: who may record is settlements-receiver.test.ts, so the caller is an administrator.
+  const asAdmin = (id: string) => ({ id, role: "admin" as const });
+  const record = (over: Record<string, unknown>, createdBy: string) =>
     recordSettlement(
       ctx(),
       createSettlementRequestSchema.parse({ amountMinor: 5_000, ...over }),
-      createdBy,
+      asAdmin(createdBy),
     );
   const rows = () => test.db.select().from(settlements).all();
   const failure = (fn: () => unknown) => {
@@ -159,7 +161,12 @@ describe("recording a payment twice", () => {
       { fromUserId: ben.id, toUserId: anna.id, idempotencyKey: KEY },
       anna.id,
     );
-    updateSettlement(ctx(), first.settlement.id, { note: "später" });
+    updateSettlement(
+      ctx(),
+      first.settlement.id,
+      { note: "später" },
+      asAdmin(anna.id),
+    );
     const again = record(
       { fromUserId: ben.id, toUserId: anna.id, idempotencyKey: KEY },
       anna.id,
@@ -173,7 +180,7 @@ describe("recording a payment twice", () => {
       { fromUserId: ben.id, toUserId: anna.id, idempotencyKey: KEY },
       anna.id,
     );
-    deleteSettlement(ctx(), first.settlement.id);
+    deleteSettlement(ctx(), first.settlement.id, asAdmin(anna.id));
     const again = record(
       { fromUserId: ben.id, toUserId: anna.id, idempotencyKey: KEY },
       anna.id,

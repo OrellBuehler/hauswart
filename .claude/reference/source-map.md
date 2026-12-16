@@ -157,7 +157,7 @@ src/lib/money.ts                 minor-unit money type, parsing/formatting, owne
 src/lib/costs/exchange.ts        client-safe: exact conversion of an amount into the household currency with a typed rate (BigInt), implied rate, `householdAmount`
 src/lib/costs/                   client-safe: recurrence.ts (the rule of a recurring cost, pure), budget.ts (budget periods and usage, pure), match.ts (the
                                  matching rule of a transaction and an entry, pure), names.ts (`nameKey`, how names of tags and books are compared); client-safe UI logic of the costs pages: books.ts (book choice, icons), book-memory.ts, filters.ts, form.ts (draft ->
-                                 request bodies), balances.ts (wording), settlements.ts (drafts, bodies, filters), load.ts, quick.ts (category ranking,
+                                 request bodies), balances.ts (wording), settlements.ts (drafts, bodies, filters, `canSwapParties`), settlement-rights.ts (`mayRecordPayment`: who may record, change or delete a payment, shared by the server and the forms), load.ts, quick.ts (category ranking,
                                  chips -> split, quick draft -> bodies), receipts.ts (queue page helpers), tags.ts (colours, choosing, names), budgets.ts
                                  (view, display, form), recurrences.ts (rule wording, preview, drafts, bodies), recurrence-controls.svelte.ts (pause, resume, book now),
                                  matches.ts (what the form asks the bank for), shares.ts (percent shares: parse, check, preview), custom-split.ts (the custom

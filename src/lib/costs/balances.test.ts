@@ -344,6 +344,7 @@ describe("a group book's parties and transfers", () => {
         toName: "Anna",
         toOutside: false,
         amountMinor: 2500,
+        canRecord: true,
       },
     ]);
   });
@@ -370,6 +371,7 @@ describe("a group book's parties and transfers", () => {
         toName: "Anna",
         toOutside: false,
         amountMinor: 700,
+        canRecord: true,
       },
     ]);
     expect(
@@ -383,6 +385,47 @@ describe("a group book's parties and transfers", () => {
         },
       ]),
     ).toHaveLength(1);
+  });
+
+  it("says who may record a payment, and allows what an older server does not mention", () => {
+    const refused = {
+      ...group(),
+      suggestedTransfers: [transfer({ canRecord: false })],
+    };
+    expect(transfersOf(refused).map((t) => t.canRecord)).toEqual([false]);
+    expect(
+      transfersOf({
+        suggestedPayments: [
+          {
+            fromUserId: "b",
+            fromName: "Ben",
+            toUserId: "a",
+            toName: "Anna",
+            amountMinor: 700,
+            canRecord: false,
+          },
+        ],
+      }).map((t) => t.canRecord),
+    ).toEqual([false]);
+    expect(
+      memberPayments([
+        {
+          fromUserId: "b",
+          fromName: "Ben",
+          toUserId: "a",
+          toName: "Anna",
+          amountMinor: 700,
+          canRecord: false,
+        },
+        {
+          fromUserId: "b",
+          fromName: "Ben",
+          toUserId: "c",
+          toName: "Carl",
+          amountMinor: 300,
+        },
+      ]).map((p) => p.canRecord),
+    ).toEqual([false, true]);
   });
 
   it("is open although suggestedPayments is empty, because the transfers are not", () => {

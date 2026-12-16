@@ -10,11 +10,16 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
+import { ApiError } from "#lib/api/errors.ts";
 import type {
   CreateSettlementRequest,
   ListSettlementsQuery,
   UpdateSettlementRequest,
 } from "#lib/api/schemas/settlements.ts";
+import {
+  mayRecordPayment,
+  type PaymentCaller,
+} from "#lib/costs/settlement-rights.ts";
 import { minor } from "#lib/money.ts";
 import {
   costBookParticipants,
@@ -61,6 +66,36 @@ export interface SettlementRecord extends SettlementRow {
   toId: string;
   toOutside: boolean;
   toName: string | null;
+}
+
+/** Who is recording, changing or deleting a payment: the member and the role they hold now. */
+export type SettlementCaller = PaymentCaller;
+
+/**
+ * Whether `caller` may change this payment as it stands: its receiver, any member when the receiver is outside the
+ * household, an administrator (`mayRecordPayment`). It is what `canEdit` says on the wire.
+ */
+export function canEditSettlement(
+  settlement: Pick<SettlementRecord, "toId" | "toOutside">,
+  caller: SettlementCaller,
+): boolean {
+  return mayRecordPayment(caller, {
+    id: settlement.toId,
+    outside: settlement.toOutside,
+  });
+}
+
+/** The 403 of a payment somebody else receives; `details.code` is `settlement_receiver_only`. */
+function receiverOnly(): ApiError {
+  return new ApiError(
+    "forbidden",
+    "Only the person who receives a payment, or an administrator, may record, change or delete it",
+    { details: { code: "settlement_receiver_only" } },
+  );
+}
+
+function requireReceiver(caller: SettlementCaller, receiver: PersonRef): void {
+  if (!mayRecordPayment(caller, receiver)) throw receiverOnly();
 }
 
 const from = alias(users, "settlement_from");
@@ -236,6 +271,25 @@ const sideRef = (side: SideRequest): PersonRef =>
 const sideField = (side: "from" | "to", person: PersonRef) =>
   `${side}${person.outside ? "ParticipantId" : "UserId"}`;
 
+type ReceiverRequest = Pick<
+  CreateSettlementRequest,
+  "toUserId" | "toParticipantId"
+>;
+
+const receiverOf = (input: ReceiverRequest): PersonRef =>
+  sideRef({ userId: input.toUserId, participantId: input.toParticipantId });
+
+/**
+ * Whether `caller` may record the payment a request describes: the rule of `recordSettlement` as a question, for the
+ * spreadsheet import, which leaves out the rows the person may not record instead of refusing the file.
+ */
+export function mayRecordRequest(
+  caller: SettlementCaller,
+  input: ReceiverRequest,
+): boolean {
+  return mayRecordPayment(caller, receiverOf(input));
+}
+
 /**
  * Checks the two people of a payment against the book it is in: members must exist (and take part, in a group book),
  * outside people must belong to the group book (`bookId`, 400 on it when there is none or it is no group book), the
@@ -269,8 +323,9 @@ function checkParties(
 }
 
 /**
- * Records a payment between two people. It is not a cost: it counts in no expense total, it only moves the balances
- * (`GET /costs/balances`). A payment may name a book, archived or not (closing a trip and paying later is the normal
+ * Records a payment between two people without asking who is recording it: the primitive under `recordSettlement`
+ * (`POST /settlements`, which holds the rule of who may) and the one tests, seeds and other services use. It is not a
+ * cost: it counts in no expense total, it only moves the balances (`GET /costs/balances`). A payment may name a book, archived or not (closing a trip and paying later is the normal
  * order), or none to settle across all books. A payment in another currency than the household's counts in the balances
  * by the conversion frozen with it (`exchangeRate` or `convertedAmountMinor`), else it is left out of them.
  */
@@ -355,18 +410,24 @@ function sameRequest(
 }
 
 /**
- * `createSettlement` for a request that may be sent twice. With an `idempotencyKey` the person's earlier payment with
- * that key is returned (`replayed`) and nothing is recorded; the same key for a different payment is a 409. Once the
- * payment is deleted its key is free again. Without a key (or without a person) every call records a payment.
+ * `POST /settlements`: `createSettlement` for the person `caller`, for a request that may be sent twice. **Only the
+ * person who receives a payment records it** (`toUserId` is the caller), any member when the receiver is a person
+ * outside the household (`toParticipantId`: nobody else could confirm it), an administrator always; anybody else is a
+ * 403 `forbidden` with `details.code` `settlement_receiver_only`, before the key or the rest of the request is looked
+ * at. With an `idempotencyKey` the person's earlier payment with that key is returned (`replayed`) and nothing is
+ * recorded; the same key for a different payment is a 409. Once the payment is deleted its key is free again. Without
+ * a key every call records a payment.
  */
 export function recordSettlement(
   ctx: ServiceContext,
   input: CreateSettlementRequest,
-  createdBy: string | null,
+  caller: SettlementCaller,
 ): { settlement: SettlementRecord; replayed: boolean } {
+  requireReceiver(caller, receiverOf(input));
+  const createdBy = caller.id;
   const key = input.idempotencyKey;
   const replay = () => {
-    if (!key || createdBy === null) return null;
+    if (!key) return null;
     const existing = findByKey(ctx, createdBy, key);
     if (!existing) return null;
     if (!sameRequest(ctx, existing, input)) {
@@ -393,12 +454,20 @@ export function recordSettlement(
   }
 }
 
+/**
+ * `PATCH /settlements/{id}`. The caller must be allowed to change the payment as it is (`canEditSettlement`) **and** as it
+ * would be after the change, so a payment cannot be handed to somebody else's name or taken over: naming another person
+ * as the receiver is a 403 unless the caller is an administrator or that person is outside the household. The checks
+ * of the people and the book (400) come between the two.
+ */
 export function updateSettlement(
   ctx: ServiceContext,
   id: string,
   patch: UpdateSettlementRequest,
+  caller: SettlementCaller,
 ): SettlementRecord {
   const current = getSettlement(ctx, id);
+  if (!canEditSettlement(current, caller)) throw receiverOnly();
   const {
     amountMinor,
     fromUserId,
@@ -415,6 +484,10 @@ export function updateSettlement(
     side.userId === undefined && side.participantId === undefined
       ? now
       : sideRef(side);
+  const receiver = named(
+    { userId: toUserId, participantId: toParticipantId },
+    { id: current.toId, outside: current.toOutside },
+  );
   const sides = checkParties(
     ctx,
     bookId,
@@ -422,11 +495,9 @@ export function updateSettlement(
       { userId: fromUserId, participantId: fromParticipantId },
       { id: current.fromId, outside: current.fromOutside },
     ),
-    named(
-      { userId: toUserId, participantId: toParticipantId },
-      { id: current.toId, outside: current.toOutside },
-    ),
+    receiver,
   );
+  requireReceiver(caller, receiver);
   const household = getHousehold(ctx).currency;
   const nextAmount = amountMinor ?? current.amountMinor;
   const nextCurrency = patch.currency ?? current.currency;
@@ -470,7 +541,13 @@ export function updateSettlement(
   return getSettlement(ctx, id);
 }
 
-export function deleteSettlement(ctx: Db, id: string): void {
+/** `DELETE /settlements/{id}`: the same rule as changing it, on the payment as it stands. */
+export function deleteSettlement(
+  ctx: Db,
+  id: string,
+  caller: SettlementCaller,
+): void {
+  if (!canEditSettlement(getSettlement(ctx, id), caller)) throw receiverOnly();
   const removed = ctx.db
     .delete(settlements)
     .where(eq(settlements.id, id))

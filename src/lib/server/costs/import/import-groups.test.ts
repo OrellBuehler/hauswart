@@ -38,7 +38,7 @@ describe("importing into a book with people outside the household", () => {
         bytes: bytes.length,
         options: costImportOptionsSchema.parse(options),
         today: "2026-06-15",
-        userId: anna.id,
+        caller: { id: anna.id, role: "admin" },
       });
     return { anna, group, run };
   }

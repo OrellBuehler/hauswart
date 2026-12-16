@@ -125,7 +125,7 @@ internal fun transfersOf(balances: CostBalances): List<SuggestedTransfer> =
         balances.suggestedTransfers.orEmpty()
     } else {
         balances.suggestedPayments.map {
-            SuggestedTransfer(it.fromUserId, null, it.fromName, false, it.toUserId, null, it.toName, false, it.amountMinor)
+            SuggestedTransfer(it.fromUserId, null, it.fromName, false, it.toUserId, null, it.toName, false, it.amountMinor, it.canRecord)
         }
     }
 

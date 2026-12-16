@@ -43,7 +43,7 @@ export const get: Handler<typeof endpoints.dashboard> = async ({ ctx }) =>
     orderNow: listOrderNow(ctx),
     costsYearToDate: costsYearToDate(ctx),
     balances: orNull("dashboard.balances_failed", () =>
-      dashboardBalances(ctx, ctx.user.id),
+      dashboardBalances(ctx, ctx.user.id, ctx.user.role),
     ),
     budgetAlerts: orNull("dashboard.budget_alerts_failed", () =>
       dashboardBudgetAlerts(ctx),

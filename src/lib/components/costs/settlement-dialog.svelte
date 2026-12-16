@@ -30,13 +30,16 @@
   import {
     buildSettlementBody,
     buildSettlementUpdate,
+    canSwapParties,
     draftFromSettlement,
     emptySettlementDraft,
+    isReceiverOnlyRefusal,
     parseSettlementAmount,
     swapParties,
     type SettlementDefaults,
     type SettlementDraft,
   } from "#lib/costs/settlements.ts";
+  import type { PaymentCaller } from "#lib/costs/settlement-rights.ts";
   import { formatMoney } from "#lib/format-money.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
@@ -50,6 +53,7 @@
     books,
     rates = null,
     defaults,
+    caller,
     onsaved,
   }: {
     open?: boolean;
@@ -62,8 +66,10 @@
     books: CostBook[];
     /** The rates the household converted with (`GET /costs/exchange-rates`); null when they could not be read. */
     rates?: ExchangeRates | null;
-    /** `currency` is the household's: a payment in another one is converted into it. */
-    defaults: SettlementDefaults & { fromUserId?: string };
+    /** `currency` is the household's: a payment in another one is converted into it. `toUserId` is who is recording: the receiver does. */
+    defaults: SettlementDefaults & { toUserId?: string };
+    /** Who is recording: a payment somebody else receives is refused in the form, as the server would. */
+    caller?: PaymentCaller;
     onsaved: (saved: Settlement) => void | Promise<void>;
   } = $props();
 
@@ -152,7 +158,13 @@
     }
   }
 
-  const options = $derived({ outside, household: defaults.currency });
+  const options = $derived({
+    outside,
+    household: defaults.currency,
+    caller,
+  });
+
+  const swappable = $derived(canSwapParties(draft, options));
 
   async function submit(): Promise<string | void> {
     errors = {};
@@ -185,6 +197,7 @@
       }
     } catch (err) {
       errors = apiFieldErrors(err);
+      if (isReceiverOnlyRefusal(err)) return m.settlement_receiver_only();
       throw err;
     }
   }
@@ -242,6 +255,7 @@
       class="mt-[1.625rem] max-sm:mt-0 max-sm:rotate-90 max-sm:justify-self-center"
       aria-label={m.settlement_swap()}
       title={m.settlement_swap()}
+      disabled={!swappable}
       onclick={() => (draft = swapParties(draft))}
     >
       <ArrowLeftRightIcon />

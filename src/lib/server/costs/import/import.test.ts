@@ -57,7 +57,7 @@ describe("importing a spreadsheet: mapping and rows", () => {
           bytes: bytes.length,
           options: costImportOptionsSchema.parse(options),
           today: TODAY,
-          userId,
+          caller: { id: userId, role: "admin" },
         },
       );
     return { anna, ben, book, run };
@@ -1657,7 +1657,7 @@ describe("importing a spreadsheet: mapping and rows", () => {
     const result = await importCosts(
       ctx(),
       { bytes, options: costImportOptionsSchema.parse({}), today: TODAY },
-      anna.id,
+      { id: anna.id, role: "admin" },
     );
     expect(result.counts.entries).toBe(1);
     expect(result.file.sha256).toBe(

@@ -308,6 +308,11 @@ book form). Strings: `messages/{de,en}/costpeople.json` (31 `m_` keys) plus web 
   single book), and the fallbacks of the readers: `payersOf(entry)` is `paidByUserId` when `payers` is missing, `bearersOf(entry)` is
   `shares`, `partiesOf` / `transfersOf` are `people` / `suggestedPayments` when `group` is not true. Parts need no switch: they are sent
   as `shareAmounts` and an older server's refusal shows the existing "does not know exact amounts" warning (`amountsUnsupported`).
+- **Who records a payment.** Only the receiver does (any member when it is somebody outside the household, an administrator always; `costs.md`).
+  The apps hold no role: they read the server's hints, `canRecord` on a suggested payment (`SuggestedPaymentView.canRecord`, `receiverNote`
+  "Anna bestätigt den Eingang" instead of the button) and `canEdit` on a recorded one (`SettlementRowView.canEdit`: no menu, no swipe), both read as
+  allowed when an older server leaves them out. A new payment starts with the person as the receiver (`SettlementEditStore`), and the server's 403
+  `settlement_receiver_only` is worded by `uiErrorOf` (`UiError.detailCode`).
 - **One person id.** A member's user id and an outside person's `participantId` live in one id space (`personIdOf`); `outside` says which
   request field to use (`userId` / `participantId`, `paidByUserId` / `paidByParticipantId`, `participantIds` / `outsideParticipantIds`).
   `Settlement.fromUserId` / `toUserId` always hold that person id, for outside people too. The people of a form are `peopleOfBook(book)`:
@@ -339,6 +344,9 @@ Not testable without a phone (and, for Swift, a Mac); the Swift of these screens
   "archive instead"), the badge in the list, and a book switched back to the household.
 - Both: balances of a group book (outside people marked), "Als bezahlt erfassen" from a transfer with an outside person, the household
   balance's one-line note about group books.
+- Both: the balances of a member who owes: the suggested payment shows "<Name> bestätigt den Eingang" and no button, the payments they did not receive
+  have no edit or delete (Android menu, iOS swipe and long press); as the receiver both are there; the "+" form opens with the person as the receiver.
+  iOS: the Swift of `BalancesScreen.swift` (conditions inside `swipeActions` and `contextMenu`) is compiled only by CI.
 - iOS only: the Swift of `CostPeopleViews.swift`, `BookPeopleSection.swift` and the edited cost, settlement and book screens (bindings
   of the new form fields, number pad for parts, the conflict section).
 - Offline: with the connection off, a group-book entry with two payers and a conversion is saved on the device, shown as waiting, changed

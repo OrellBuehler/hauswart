@@ -22,6 +22,7 @@ import { MAX_COST_TAGS } from "#lib/api/schemas/cost-tags.ts";
 import type { CreateCostRequest } from "#lib/api/schemas/costs.ts";
 import type { CreateSettlementRequest } from "#lib/api/schemas/settlements.ts";
 import { nameKey } from "#lib/costs/names.ts";
+import type { PaymentCaller } from "#lib/costs/settlement-rights.ts";
 import { compareIds } from "#lib/money.ts";
 import {
   assets,
@@ -39,6 +40,7 @@ import type { ServiceContext } from "#lib/server/service.ts";
 import { defaultCostBook } from "../books";
 import { groupBookIds } from "../people";
 import { findCostsByKeys, sameCostRequest, type CostRecord } from "../costs";
+import { mayRecordRequest } from "../settlements";
 import { insertCostsInBulk, insertSettlementsInBulk } from "./bulk";
 import { createCostTag } from "../tags";
 import {
@@ -481,26 +483,28 @@ function chunks<T>(list: readonly T[], size = 500): T[][] {
  * one transaction (new tags first, then entries and payments through the bulk path of `bulk.ts`), all or nothing, and
  * refuses while rows have errors unless `skipInvalid`. Each entry and payment carries an idempotency key made of the
  * file's hash, the sheet and the row, and a row with a record under any of its keys books nothing again (`earlierOf`), so
- * the same file books nothing twice for the same person, however it is mapped.
+ * the same file books nothing twice for the same person, however it is mapped. A payment is recorded by the person who
+ * receives it or by an administrator, as `POST /settlements` has it (`mayRecordRequest`): the payments the `caller` may
+ * not record are left out as `payments_skipped`, in the preview too.
  */
 export async function importCosts(
   ctx: Ctx,
   input: CostImportInput,
-  userId: string,
+  caller: PaymentCaller,
   opts: { timeoutMs?: number } = {},
 ): Promise<CostImportResult> {
   const { bytes, options, today } = input;
   const fileSha = createHash("sha256").update(bytes).digest("hex");
   const { file: parsed } = await parseIsolated(
     { bytes, sheet: options.sheet },
-    { timeoutMs: opts.timeoutMs, owner: userId },
+    { timeoutMs: opts.timeoutMs, owner: caller.id },
   );
   return buildImport(ctx, parsed, {
     fileSha,
     bytes: bytes.length,
     options,
     today,
-    userId,
+    caller,
   });
 }
 
@@ -513,10 +517,11 @@ export function buildImport(
     bytes: number;
     options: CostImportOptions;
     today: string;
-    userId: string;
+    caller: PaymentCaller;
   },
 ): CostImportResult {
-  const { options, today, userId, fileSha } = input;
+  const { options, today, caller, fileSha } = input;
+  const userId = caller.id;
   const household = loadHousehold(ctx);
   const rows = parsed.rows;
 
@@ -897,6 +902,13 @@ export function buildImport(
     return true;
   };
 
+  // A payment is left out when the request says `payments: skip`, and when the caller may not record it.
+  const paymentLeftOut = (plan: RowPlan) =>
+    plan.isPayment &&
+    (options.payments === "skip" ||
+      (plan.payment !== null &&
+        !mayRecordRequest(caller, plan.payment.request)));
+
   const decisions: Decision[] = [];
   for (const plan of plans) {
     let alreadyImported = false;
@@ -942,9 +954,9 @@ export function buildImport(
     } else if (
       plan.override !== "skip" &&
       plan.payment &&
-      options.payments !== "skip"
+      !paymentLeftOut(plan)
     ) {
-      // A payment left out with `payments: skip` is no duplicate of anything: it is not booked either way.
+      // A payment that is left out is no duplicate of anything: it is not booked either way.
       duplicate = take(existingPayments, paymentKey(plan.payment.display));
     }
 
@@ -952,8 +964,7 @@ export function buildImport(
     if (plan.override === "skip") skipReason = "override";
     else if (alreadyImported) skipReason = "already_imported";
     else if (plan.errors.length > 0) skipReason = "invalid";
-    else if (plan.isPayment && options.payments === "skip")
-      skipReason = "payments_skipped";
+    else if (paymentLeftOut(plan)) skipReason = "payments_skipped";
     else if (duplicate && !options.includeDuplicates) skipReason = "duplicate";
     decisions.push({
       plan,

@@ -22,6 +22,8 @@ data class UiError(
     fun field(name: String): String? = fields[name]
 }
 
+private const val SETTLEMENT_RECEIVER_ONLY = "settlement_receiver_only"
+
 fun uiErrorOf(e: Throwable): UiError {
     if (e !is ApiException) return UiError(tr("m_error_unknown"), "unknown")
     val message =
@@ -30,7 +32,7 @@ fun uiErrorOf(e: Throwable): UiError {
             ApiException.INVALID_RESPONSE -> tr("m_error_invalid_response")
             "unauthenticated" -> tr("m_error_unauthenticated")
             "invalid_credentials" -> tr("m_error_invalid_credentials")
-            "forbidden" -> tr("m_error_forbidden")
+            "forbidden" -> if (e.detailCode == SETTLEMENT_RECEIVER_ONLY) tr("settlement_receiver_only") else tr("m_error_forbidden")
             "not_found", "gone" -> tr("m_error_not_found")
             "conflict" -> e.message.takeUnless { it == "Conflict" } ?: tr("m_error_conflict")
             "rate_limited" -> tr("m_error_rate_limited")

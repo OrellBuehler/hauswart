@@ -39,6 +39,10 @@ data class SuggestedPaymentView(
     val amountInput: String,
     /** The payment is between people of a group book; recording it needs that book. */
     val inGroup: Boolean = false,
+    /** Whether the person may record it: its receiver does (any member for somebody outside the household, an administrator always). */
+    val canRecord: Boolean = true,
+    /** "Anna bestätigt den Eingang", shown instead of the button while [canRecord] is false. */
+    val receiverNote: String? = null,
 )
 
 data class SettlementRowView(
@@ -50,6 +54,8 @@ data class SettlementRowView(
     val toUserId: String,
     val fromName: String,
     val toName: String,
+    /** Whether the person may change or delete it: the receiver, any member for somebody outside the household, an administrator. */
+    val canEdit: Boolean = true,
 )
 
 data class BalancesState(
@@ -255,6 +261,8 @@ class BalancesStore(
                                     toUserId = s.toId(),
                                     amountInput = Money.toInput(s.amountMinor, currency),
                                     inGroup = group,
+                                    canRecord = s.canRecord != false,
+                                    receiverNote = if (s.canRecord == false) tr("balances_receiver_confirms", "name" to to) else null,
                                 )
                             },
                         notes = notes,
@@ -316,6 +324,7 @@ class BalancesStore(
             toUserId = settlement.toUserId,
             fromName = from,
             toName = to,
+            canEdit = settlement.canEdit != false,
         )
     }
 

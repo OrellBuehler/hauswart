@@ -24,6 +24,16 @@ paths:
   page: balance per person with paid / share / payments sent / received, suggested payments with "Als bezahlt erfassen" (opens
   `SettlementDialog` prefilled by `draftFromSuggestion`: book = the one on screen or all books, so the person only confirms or edits), a
   dismissible note "settled before?" while no payment was ever recorded, and the recorded payments (year and person filters, edit, delete).
+  **Only the receiver records** (`costs.md`, "Settlements and balances"): `SuggestedPayments` shows the button only for a payment with `canRecord`
+  (`SuggestedPayment.canRecord`: the server's `canRecord`, absent from an older server read as allowed), else the muted line "Anna bestätigt den Eingang"
+  (`balances_receiver_confirms`, the receiver's name); the page's "new payment" button opens `SettlementDialog` with the person as the **receiver**
+  (`emptySettlementDraft({toUserId})`, no payer yet) because they cannot record anything else; the dialog is given the `caller` (`PaymentCaller`,
+  `{id, role}` of the page's user) and `check()` answers a receiver the rule refuses with an error on "An" (`settlement_receiver_only`, from
+  `mayRecordPayment` of `lib/costs/settlement-rights.ts`) before anything is sent, a person from outside the household being open to every member, and the swap button is disabled while the turned-around payment
+  would have another member as receiver (`canSwapParties`, so a member is never led into that error; an administrator, a swap to oneself or to an outside
+  person stay open); a
+  403 `settlement_receiver_only` that still comes back (`isReceiverOnlyRefusal`, by `details.code`) is worded the same, also in the delete dialog. The row
+  menu (edit, delete) appears only for a payment with `canEdit` (`canEditPayment`).
   Balances are worded, never signed (`balanceWording`, `youWording`, `viewerLine`: "bekommt" / "schuldet"). Books are managed under
   `/settings/cost-books` (create, edit, icon, default split, tax relevant, move, archive, restore, delete; a 409 is worded from `details`
   by `bookConflictMessage`), "new book" is also a chip on the costs page. The cost form picks the book first (`BookPicker`: buttons up to
@@ -82,7 +92,8 @@ paths:
   `unmatched`, those a map resolved from `mapped` (so they stay on screen, still editable); what each stands for is the form's map. `newTags` are
   listed as created when booking. The default payer "Niemand" says that such entries count in no balance. Preview: the data rows split as the answer counts them, adding up to
   `counts.rows` (with entries - and how many entries -, payments, left out), why rows are left out (from `counts.skippedBy`: already imported, with
-  errors, existing already, payments between people left out, left out by the person), totals per currency, the duplicate and payment switches, notes
+  errors, existing already, payments between people left out, left out by the person), totals per currency, the duplicate and payment switches (the payment switch
+  also stays while payments are left out because the person does not receive them, `counts.skippedBy.payments_skipped`; its hint says who records a payment), notes
   (duplicates, several payers, other currency), the issues ("Fehler und Hinweise", 20 at a time; focus moves on to the next one when a decided row
   leaves the list, `nextFocusRow`; the total lines at the end of `issues` are shown as information, "Summenzeile, wird nicht gebucht", and counted
   neither among the rows to check nor among those with errors, `issueCounts`; the summary names the total lines only when the issues do not list

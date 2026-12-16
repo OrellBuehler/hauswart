@@ -94,6 +94,24 @@ describe("ImportSummary", () => {
     expect(body).not.toContain(m.costs_import_skipped_duplicates({ count: 3 }));
   });
 
+  it("keeps the payments switch, which says who records a payment, while payments are left out", () => {
+    const left = counts({
+      payments: 0,
+      skipped: 3,
+      skippedBy: {
+        override: 0,
+        invalid: 0,
+        already_imported: 0,
+        payments_skipped: 3,
+        duplicate: 0,
+      },
+    });
+    expect(html(left)).toContain(m.costs_import_skip_payments_hint());
+    expect(html(counts({ payments: 0 }))).not.toContain(
+      m.costs_import_skip_payments_hint(),
+    );
+  });
+
   it("names total lines apart from the rows while the issues do not list them", () => {
     expect(html(counts({}))).toContain(
       m.costs_import_footer_note({ count: 1 }),

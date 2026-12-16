@@ -153,6 +153,15 @@ export const COST_CONFLICT_CODES = [
 ] as const;
 export type CostConflictCode = (typeof COST_CONFLICT_CODES)[number];
 
+/**
+ * Which kind of 403 the settlement endpoints answer, in `error.details.code`: a payment is recorded, changed and deleted
+ * by the person who receives it (any member when the receiver has no account, an administrator always), so the person
+ * who paid, or anybody else, is refused. A 403 without a code is a missing scope or credential kind.
+ */
+export const SETTLEMENT_FORBIDDEN_CODES = ["settlement_receiver_only"] as const;
+export type SettlementForbiddenCode =
+  (typeof SETTLEMENT_FORBIDDEN_CODES)[number];
+
 export const TASK_CATEGORIES = [
   "cleaning",
   "maintenance",

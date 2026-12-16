@@ -37,6 +37,17 @@ A database migration runs at start (two columns; people already assigned to a ta
 
 - **"Feste Person" is now "Feste Personen" ("Fixed people")**, and the notification setting "Assignee"
   reads "Assignees".
+- **Only the person who receives a payment records it.** "Als bezahlt erfassen" on the balances page is
+  offered to the one who gets the money; for everybody else the suggested payment says "Anna bestätigt
+  den Eingang". The same holds for changing and deleting a recorded payment, in the web app, the mobile
+  apps, the REST API (`POST`, `PATCH` and `DELETE /settlements` answer 403 `forbidden`, `details.code`
+  `settlement_receiver_only`) and the MCP tools. A payment to a person outside the household (in a book
+  with its own people) can be recorded by any member, and an administrator can record, change and
+  delete every payment. Suggested payments carry `canRecord` and recorded payments `canEdit` so a client
+  needs no guess; an older server leaves them out and the apps then offer everything as before. Payments
+  that are already recorded stay as they are. The spreadsheet import follows the same rule: a payment row
+  a member may not record is left out, in the preview as well as when booking (`payments_skipped`), and an
+  administrator can still import every payment.
 
 ## 0.8.0
 
