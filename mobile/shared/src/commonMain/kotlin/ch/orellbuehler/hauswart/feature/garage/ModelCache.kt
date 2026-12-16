@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.garage
 
+import ch.orellbuehler.hauswart.offline.OfflineFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.sync.Mutex
@@ -91,13 +92,9 @@ class ModelCache(
         }
     }
 
-    /** Removes everything in the folder, for a person who signs out. */
+    /** Removes everything in the folder, for a person who signs out. A file that cannot be removed does not stop what is cleared after it. */
     suspend fun clear() {
-        io {
-            val folder = Path(directory ?: return@io)
-            if (!SystemFileSystem.exists(folder)) return@io
-            SystemFileSystem.list(folder).forEach { SystemFileSystem.delete(it, mustExist = false) }
-        }
+        io { OfflineFiles.empty(Path(directory ?: return@io)) }
     }
 
     /** What the file of [path] holds; for tests and for a platform that needs the bytes. */

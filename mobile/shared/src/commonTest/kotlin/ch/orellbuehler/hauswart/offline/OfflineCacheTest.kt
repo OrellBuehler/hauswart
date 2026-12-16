@@ -86,6 +86,17 @@ class OfflineCacheTest {
         }
 
     @Test
+    fun signingOutEmptiesTheCacheAlthoughACarModelCannotBeDeleted() =
+        runTest {
+            app.offline.save("costs.books", strings, listOf("a"), owner)
+            val stuck = Path(server.modelDirectory, "stuck")
+            SystemFileSystem.createDirectories(Path(stuck, "inside"))
+            app.signedOut()
+            server.awaitUntil { !SystemFileSystem.exists(fileOf("costs.books")) }
+            assertTrue(SystemFileSystem.exists(stuck))
+        }
+
+    @Test
     fun aKeyWithOddCharactersStaysInsideTheFolder() =
         runTest {
             assertTrue(app.offline.save("costs.list.../../x y", strings, listOf("a"), owner))

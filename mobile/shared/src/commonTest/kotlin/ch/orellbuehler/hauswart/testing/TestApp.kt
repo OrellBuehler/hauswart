@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.io.IOException
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.io.files.SystemTemporaryDirectory
@@ -248,17 +249,19 @@ class TestApp(
      */
     fun close() {
         app.background.cancel()
-        if (SystemFileSystem.exists(modelDirectory)) {
-            SystemFileSystem.list(modelDirectory).forEach { SystemFileSystem.delete(it, mustExist = false) }
-            SystemFileSystem.delete(modelDirectory, mustExist = false)
-        }
+        removeTree(modelDirectory)
         removeTree(offlineDirectory)
     }
 
+    /** The app may still write or delete here on another thread (it clears its files after a sign-out); what is left stays in the temporary folder. */
     private fun removeTree(path: Path) {
-        if (!SystemFileSystem.exists(path)) return
-        if (SystemFileSystem.metadataOrNull(path)?.isDirectory == true) SystemFileSystem.list(path).forEach { removeTree(it) }
-        SystemFileSystem.delete(path, mustExist = false)
+        try {
+            if (!SystemFileSystem.exists(path)) return
+            if (SystemFileSystem.metadataOrNull(path)?.isDirectory == true) SystemFileSystem.list(path).forEach { removeTree(it) }
+            SystemFileSystem.delete(path, mustExist = false)
+        } catch (e: IOException) {
+            println("test files left in $path: ${e.message}")
+        }
     }
 }
 
