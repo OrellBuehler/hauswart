@@ -369,7 +369,7 @@
         <Field
           id="task-description"
           label={m.task_description()}
-          hint={m.task_description_hint()}
+          hint={m.common_markdown_hint()}
           optional
           error={errors.descriptionMd}
         >

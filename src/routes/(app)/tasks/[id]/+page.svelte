@@ -28,6 +28,7 @@
   import OpenNotesBadge from "#lib/components/asset-notes/open-notes-badge.svelte";
   import Comments from "#lib/components/comments/comments.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import AssigneeAvatar from "#lib/components/tasks/assignee-avatar.svelte";
   import CompleteButton from "#lib/components/tasks/complete-button.svelte";
   import CompletionItem from "#lib/components/tasks/completion-item.svelte";
@@ -378,11 +379,7 @@
         </Card.Header>
         <Card.Content>
           {#if task.descriptionMd.trim()}
-            <p
-              class="text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap"
-            >
-              {task.descriptionMd}
-            </p>
+            <NoteText html={task.descriptionHtml} text={task.descriptionMd} />
           {:else}
             <p class="text-muted-foreground text-sm">
               {m.task_description_empty()}

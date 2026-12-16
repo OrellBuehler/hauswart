@@ -72,12 +72,19 @@
         <Label for="corr-body">{m.defect_correspondence_body()}</Label>
         <Textarea
           id="corr-body"
+          aria-describedby="corr-body-hint"
           rows={4}
           required
           maxlength={10000}
           placeholder={m.defect_correspondence_placeholder()}
           bind:value={body}
         />
+        <p
+          id="corr-body-hint"
+          class="text-muted-foreground text-xs text-pretty"
+        >
+          {m.common_markdown_hint()}
+        </p>
       </div>
       <div class="flex flex-col gap-2">
         <Label for="corr-ref">

@@ -97,13 +97,23 @@ fun ListRow(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    notes: String? = null,
 ) {
+    val subtitleText = subtitle?.takeIf { it.isNotBlank() }
+    val notesText = notes?.takeIf { it.isNotBlank() }
     ListItem(
         headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier,
         supportingContent =
-            subtitle?.takeIf { it.isNotBlank() }?.let { text ->
-                { Text(text, maxLines = subtitleLines, overflow = TextOverflow.Ellipsis) }
+            if (subtitleText == null && notesText == null) {
+                null
+            } else {
+                {
+                    Column {
+                        if (subtitleText != null) Text(subtitleText, maxLines = subtitleLines, overflow = TextOverflow.Ellipsis)
+                        if (notesText != null) MarkdownText(notesText, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             },
         leadingContent = leading,
         trailingContent = trailing,
@@ -119,13 +129,17 @@ fun RowIcon(
     Icon(icon, contentDescription = null, modifier = modifier.size(24.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** A label and its value on one row of a detail screen; a missing value shows a dash. Tappable with [onClick]. */
+/**
+ * A label and its value on one row of a detail screen; a missing value shows a dash. Tappable with [onClick]. A value that is
+ * free text ([markdown]) is shown as Markdown and is not tappable as a whole.
+ */
 @Composable
 fun LabeledValue(
     label: String,
     value: String?,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    markdown: Boolean = false,
 ) {
     val shown = value?.takeIf { it.isNotBlank() }
     Row(
@@ -143,13 +157,22 @@ fun LabeledValue(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(
-            shown ?: "–",
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (onClick != null && shown != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            textDecoration = if (onClick != null && shown != null) TextDecoration.Underline else null,
-        )
+        if (markdown && shown != null) {
+            MarkdownText(
+                shown,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        } else {
+            Text(
+                shown ?: "–",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (onClick != null && shown != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                textDecoration = if (onClick != null && shown != null) TextDecoration.Underline else null,
+            )
+        }
     }
 }
 

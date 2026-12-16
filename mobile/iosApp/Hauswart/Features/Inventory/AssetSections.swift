@@ -356,8 +356,7 @@ struct AssetNotesSection: View {
     private func noteRow(_ note: NoteItem, busy: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top) {
-                Text(note.body)
-                    .font(.subheadline)
+                MarkdownText(note.body, style: .subheadline)
                     .foregroundStyle(note.resolved ? Color.secondary : Color.primary)
                 Spacer()
                 Menu {
@@ -547,8 +546,7 @@ struct AssetServiceLogSection: View {
                 }
             }
             if !entry.details.isEmpty {
-                Text(entry.details)
-                    .font(.footnote)
+                MarkdownText(entry.details, style: .footnote)
             }
             if let contactId = entry.contactId, let contactName = entry.contactName {
                 LinkRow(route: Route.contact(contactId)) {

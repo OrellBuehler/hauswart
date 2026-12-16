@@ -70,8 +70,7 @@ struct RoomDetailScreen: View {
                     Label(room.name, systemImage: roomSymbol(room.icon))
                         .font(.headline)
                     if let notes = room.notes, !notes.isEmpty {
-                        Text(notes)
-                            .font(.subheadline)
+                        MarkdownText(notes, style: .subheadline)
                             .foregroundStyle(.secondary)
                     }
                 }

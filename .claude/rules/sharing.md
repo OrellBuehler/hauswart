@@ -42,7 +42,7 @@ paths:
   household zone, `alarmDaysBefore` days ahead (1 = evening before). Texts are Paraglide messages
   with the feed's locale (`m.key(params, {locale})`).
 - **Emergency page**: `GET /api/v1/emergency` (read scope) = emergency + rules pages (member HTML,
-  secrets included), emergency contacts (full), `showOnEmergency` assets with pinned hints and `showOnEmergency` insurance policies
+  secrets included), emergency contacts (full, their `notes` also as `notesHtml`: Markdown like in the contact's own page; the PDF and the guest pages keep it plain or leave it out), `showOnEmergency` assets with pinned hints and `showOnEmergency` insurance policies
   (insurer, policy number, assistance line; a section of the sheet when there are any).
   `GET /api/v1/emergency/export.pdf` is the A4 sheet; secrets only with `?includeSecrets=1|true`
   (then a red confidentiality box on top and "Vertraulich" in the footer). The text of pages and

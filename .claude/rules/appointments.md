@@ -13,8 +13,8 @@ paths:
 # Appointments
 
 - **Appointments** (`appointments`, migrations `0022` and, for the triggers, `0023`; `appointments/`, `lib/appointments/when.ts`):
-  the household's "Termine" (a service visit, an inspection, a delivery), shared by everybody. `title` (200), plain-text
-  `notes` (5000, no markup), `location` (300), `status` `planned|done|cancelled` (any status can be set from any other).
+  the household's "Termine" (a service visit, an inspection, a delivery), shared by everybody. `title` (200), Markdown
+  `notes` (5000; the single record's `notesHtml`, see "Notes and descriptions as Markdown" in `parts-defects-comments.md`; never in the iCal feed or a synced calendar), `location` (300), `status` `planned|done|cancelled` (any status can be set from any other).
   **Two kinds, one CHECK**: timed (`allDay` false, `startsAt` < `endsAt`, UTC instants) or all-day (`allDay` true,
   `startDate` <= `endDate`, calendar dates in the household zone, the last day included, so it never moves with the zone); the
   fields of the other kind are null. At most 14 days (`whenProblem`, one function for the request schema, the form and the service, which

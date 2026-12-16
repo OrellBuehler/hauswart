@@ -1123,7 +1123,7 @@ export const comments = sqliteTable(
     }),
     bodyMd: text("body_md").notNull(),
     /**
-     * Sanitised HTML of `bodyMd` (`comments/render.ts`), written with the body. Null for rows from
+     * Sanitised HTML of `bodyMd` (`docs/note-html.ts`), written with the body. Null for rows from
      * before the column existed and when the renderer was unavailable: the next read renders it.
      * Empty for a deleted comment.
      */

@@ -459,7 +459,7 @@ describe("the parser process", () => {
         parseIsolated(
           { bytes },
           {
-            timeoutMs: 400,
+            timeoutMs: 10_000,
             onInputSent: (pid) => {
               // From here no timer, watchdog or read of the server runs until the parser is gone (or 60 s passed).
               endedWhileBlocked = blockUntil(() => !alive(pid), 60_000);

@@ -86,6 +86,7 @@
 </Field>
 <Field
   id={`${idPrefix}-description`}
+  hint={m.common_markdown_hint()}
   label={m.service_description()}
   optional
   error={errors.descriptionMd}

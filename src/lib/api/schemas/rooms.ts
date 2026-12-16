@@ -7,6 +7,7 @@ import {
   paginated,
   paginationQuerySchema,
   slugSchema,
+  markdownHtmlSchema,
 } from "./common";
 
 export const ROOM_NAME_MAX = 100;
@@ -20,6 +21,7 @@ export const roomSchema = z
     icon: z.string().nullable(),
     sortOrder: z.number().int(),
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     createdAt: isoTimestampSchema,
     updatedAt: isoTimestampSchema,
   })

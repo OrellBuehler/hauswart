@@ -29,7 +29,7 @@ export const addAssetNote = defineTool({
   mode: "create",
   input: {
     asset: z.string().describe("Asset id, name or (vehicles) plate"),
-    text: z.string().trim(),
+    text: z.string().trim().describe("Markdown"),
   },
   async handler({ asset: assetRef, text }, ctx) {
     const asset = await ctx.resolveAsset(assetRef);

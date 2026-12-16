@@ -9,12 +9,12 @@
   import type { AssetNote } from "#lib/api/schemas/asset-notes.ts";
   import { noteExcerpt } from "#lib/asset-notes/text.ts";
   import Attachments from "#lib/components/attachments/attachments.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { formatRelativeInstant } from "#lib/format.ts";
   import { defectHref } from "#lib/links.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { cn } from "#lib/utils.ts";
 
   let {
     note,
@@ -60,14 +60,12 @@
 
 <li class="flex flex-col gap-2.5 px-4 py-3.5" data-note-id={note.id}>
   <div class="flex items-start gap-2">
-    <p
-      class={cn(
-        "min-w-0 flex-1 text-sm leading-relaxed wrap-anywhere whitespace-pre-line",
-        resolved && "text-muted-foreground",
-      )}
-    >
-      {note.body}
-    </p>
+    <NoteText
+      muted={resolved}
+      class="min-w-0 flex-1"
+      html={note.bodyHtml}
+      text={note.body}
+    />
     {#if canWrite}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>

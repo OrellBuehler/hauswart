@@ -5,6 +5,7 @@
   import { resolve } from "$app/paths";
   import type { CostBook } from "#lib/api/schemas/cost-books.ts";
   import type { Vehicle } from "#lib/api/schemas/vehicles.ts";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { formatDay } from "#lib/format.ts";
@@ -132,7 +133,7 @@
         <h3 class="text-muted-foreground mb-1.5 text-sm">
           {m.vehicle_notes()}
         </h3>
-        <p class="text-sm wrap-anywhere whitespace-pre-line">{vehicle.notes}</p>
+        <NoteText html={vehicle.notesHtml} text={vehicle.notes} />
       </div>
     {/if}
   </Card.Content>

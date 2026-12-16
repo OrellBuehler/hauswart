@@ -771,7 +771,7 @@ describe("comments", () => {
         expect(vi.mocked(console.warn).mock.calls).toEqual([
           [
             JSON.stringify({
-              event: "comments.render_fallback",
+              event: "markdown.render_fallback",
               code: "too_complex",
             }),
           ],
@@ -865,7 +865,7 @@ describe("comments", () => {
         expect(rowOf(id).bodyHtml).toBeNull();
         expect(warn).toHaveBeenCalledOnce();
         expect(String(warn.mock.calls[0]![0])).toContain(
-          "comments.render_fallback",
+          "markdown.render_fallback",
         );
         expect(String(warn.mock.calls[0]![0])).not.toContain("a <b>");
       });

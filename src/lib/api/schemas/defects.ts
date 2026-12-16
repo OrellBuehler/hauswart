@@ -14,6 +14,7 @@ import {
   paginated,
   paginationQuerySchema,
   queryBooleanSchema,
+  markdownHtmlSchema,
 } from "./common";
 import { costsOfSchema } from "./costs";
 
@@ -50,6 +51,7 @@ export const defectSchema = z
     number: z.number().int(),
     title: z.string(),
     descriptionMd: z.string(),
+    descriptionHtml: markdownHtmlSchema,
     status: defectStatusSchema,
     severity: defectSeveritySchema,
     roomId: z.string().nullable(),
@@ -65,6 +67,7 @@ export const defectSchema = z
     deadlineSource: defectDeadlineSourceSchema,
     fixedOn: dateSchema.nullable(),
     resolutionMd: z.string(),
+    resolutionHtml: markdownHtmlSchema,
     costEntryId: z.string().nullable(),
     /** Cost entries booked against this defect (household currency), refunds netted off. */
     costs: costsOfSchema,
@@ -206,6 +209,7 @@ const timelineEventSchema = z.object({
   fromStatus: defectStatusSchema.nullable(),
   toStatus: defectStatusSchema.nullable(),
   bodyMd: z.string(),
+  bodyHtml: markdownHtmlSchema,
   externalRef: z.string().nullable(),
 });
 

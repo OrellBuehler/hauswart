@@ -208,14 +208,7 @@ class DefectsStoresTest {
                     .title
                     .startsWith("Anna"),
             )
-            assertEquals(
-                "https://example.org/x",
-                view.timeline
-                    .last()
-                    .body
-                    .last()
-                    .href,
-            )
+            assertEquals("Brief https://example.org/x", view.timeline.last().body)
             assertEquals(listOf("current", "todo", "todo", "todo"), view.steps.map { it.state })
             assertEquals(listOf("reported", "in_progress", "fixed", "rejected"), view.actions.map { it.status })
             assertEquals(listOf("reported", "fixed"), view.actions.filter { it.primary }.map { it.status })

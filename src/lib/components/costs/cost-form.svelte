@@ -692,6 +692,7 @@
 
       <Field
         id="cost-notes"
+        hint={m.common_markdown_hint()}
         label={m.cost_notes()}
         optional
         error={errors.notes}

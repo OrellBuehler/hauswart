@@ -16,6 +16,7 @@ import {
   paginated,
   paginationQuerySchema,
   queryBooleanSchema,
+  markdownHtmlSchema,
 } from "./common";
 import { isExchangeRate } from "../../costs/exchange";
 import { costTagIdsInputSchema, costTagRefSchema } from "./cost-tags";
@@ -222,6 +223,7 @@ export const costEntrySchema = z
     serviceLogTitle: z.string().nullable(),
     payee: z.string().nullable(),
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     /**
      * The household member who paid all of the entry; with several payers the member who paid most (the earlier id on a
      * tie); null when nobody paid, or when only people outside the household did. Older clients read the payer from

@@ -6,6 +6,25 @@ options:
     iOS: "17.0"
   xcodeVersion: "16.2"
 
+packages:
+  # Markdown for free-text fields (Support/MarkdownText.swift). Exact versions, as the version catalog
+  # pins the Android libraries. The three below MarkdownUI are what it resolves anyway (its own
+  # Package.resolved): pinning them here keeps a build from picking up newer ones, and keeps
+  # swift-snapshot-testing (declared for MarkdownUI's tests, never linked) at the version without
+  # further dependencies.
+  MarkdownUI:
+    url: https://github.com/gonzalezreal/swift-markdown-ui
+    exactVersion: 2.4.1
+  swift-cmark:
+    url: https://github.com/swiftlang/swift-cmark
+    exactVersion: 0.5.0
+  NetworkImage:
+    url: https://github.com/gonzalezreal/NetworkImage
+    exactVersion: 6.0.0
+  swift-snapshot-testing:
+    url: https://github.com/pointfreeco/swift-snapshot-testing
+    exactVersion: 1.12.0
+
 settings:
   base:
     # Swift 5 mode with minimal concurrency checking: the views use the Kotlin types of the shared
@@ -68,3 +87,4 @@ targets:
     dependencies:
       - framework: "../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)/shared.framework"
         embed: false
+      - package: MarkdownUI

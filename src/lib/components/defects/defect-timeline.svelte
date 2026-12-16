@@ -11,6 +11,7 @@
   import CommentBody from "#lib/components/comments/comment-body.svelte";
   import CommentComposer from "#lib/components/comments/comment-composer.svelte";
   import CommentItem from "#lib/components/comments/comment-item.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { formatDateTime, formatRelativeInstant } from "#lib/format.ts";
@@ -151,7 +152,11 @@
                 </p>
               {/if}
               {#if item.bodyMd}
-                <CommentBody text={item.bodyMd} class="mt-1.5" />
+                <NoteText
+                  html={item.bodyHtml}
+                  text={item.bodyMd}
+                  class="mt-1.5"
+                />
               {/if}
               {#if item.externalRef}
                 <div

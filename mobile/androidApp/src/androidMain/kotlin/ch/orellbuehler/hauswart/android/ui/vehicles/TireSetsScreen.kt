@@ -44,6 +44,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -249,7 +250,7 @@ private fun TireSetCard(
         )
         FactRows(row.facts)
         row.notes?.let {
-            Text(it, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
+            MarkdownText(it, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
         }
         if (row.canMount || row.canMeasure) {
             Row(

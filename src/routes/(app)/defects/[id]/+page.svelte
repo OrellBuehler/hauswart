@@ -20,13 +20,13 @@
   import Attachments from "#lib/components/attachments/attachments.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
-  import CommentBody from "#lib/components/comments/comment-body.svelte";
   import DefectDeadline from "#lib/components/defects/defect-deadline.svelte";
   import DefectSeverityBadge from "#lib/components/defects/defect-severity-badge.svelte";
   import DefectStatusBadge from "#lib/components/defects/defect-status-badge.svelte";
   import DefectStatusDialog from "#lib/components/defects/defect-status-dialog.svelte";
   import DefectStepper from "#lib/components/defects/defect-stepper.svelte";
   import DefectTimeline from "#lib/components/defects/defect-timeline.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -363,7 +363,7 @@
       </Card.Header>
       <Card.Content>
         {#if defect.descriptionMd.trim()}
-          <CommentBody text={defect.descriptionMd} />
+          <NoteText html={defect.descriptionHtml} text={defect.descriptionMd} />
         {:else}
           <p class="text-muted-foreground text-sm">
             {m.defect_description_empty()}
@@ -378,7 +378,7 @@
           <Card.Title class="text-base">{m.defect_resolution()}</Card.Title>
         </Card.Header>
         <Card.Content>
-          <CommentBody text={defect.resolutionMd} />
+          <NoteText html={defect.resolutionHtml} text={defect.resolutionMd} />
         </Card.Content>
       </Card.Root>
     {/if}

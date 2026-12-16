@@ -144,6 +144,49 @@ planned on the device from the server's data; there is no push service).
   A screen the stores should show is a line in `scripts/screenshots/screens.txt` and, when it needs an
   entry, a link in the repository's `scripts/demo.ts`. Release builds ignore all of it.
 
+## Markdown text
+
+The free-text fields of the household are Markdown. The apps render the **source** the API returns (`bodyMd`, `descriptionMd`,
+`resolutionMd`, `notes`) with a native library each and never read the server's `...Html` fields (so an older server works, and
+nothing depends on how the server renders). Documentation pages are the exception: they stay server HTML in `DocWebView`.
+
+- **Where.** Comments (every `CommentsSection`, the defect timeline), the description, resolution and event bodies of a defect, the
+  description of a task, the notes of costs, recurring costs, insurance policies, devices, vehicles, rooms, parts, contacts (also in
+  the emergency view), appointments, tire sets and fuel-log entries, the body of asset notes, the description of service-log
+  entries. Not Markdown: hint bodies (the web prints them as plain text), titles and other single lines, task steps, completion and odometer notes, receipt and finance-inbox notes,
+  the reference of a defect letter (`event.reference` stays plain text with `linkify`).
+- **Libraries.** Android: `com.mikepenz:multiplatform-markdown-renderer-m3` 0.46.0 (`markdown-renderer` in the version catalog; parser
+  `org.jetbrains:markdown`, GFM; no image loader is a dependency). iOS: MarkdownUI (`gonzalezreal/swift-markdown-ui`) 2.4.1, an exact
+  version in `iosApp/project.yml` together with the three packages it resolves (swift-cmark, NetworkImage, swift-snapshot-testing, never
+  linked), so a build never picks up newer ones. Textual, the successor of MarkdownUI, needs iOS 18 and the apps start at iOS 17: when the
+  minimum rises, move to it (MarkdownUI is in maintenance mode). Upgrade a version by hand and look at the screens named below.
+- **One reading for both (shared).** `feature/markdown/Markdown.kt`: `markdownForDisplay(source)` gives the text the web's comment
+  profile would show: raw HTML is text (`Filter <G4>` stays as typed, `<https://...>` and `<me@example.org>` stay links), an image is a
+  link to its address with the alt text as label (nothing is loaded from outside), `[[slug]]` and `[[slug|label]]` link to
+  `/docs/<slug>`, lines nested deeper than `MARKDOWN_MAX_NESTING` lose their first marker, a text with more than `MARKDOWN_MAX_EMPHASIS`
+  emphasis characters (`*`, `_`, `~`) outside code shows them as typed (bounds the inline nesting), code (fenced, indented, spans, also
+  in a quote) is untouched.
+  A single line break is a line break and a heading is a bold line of body size (set in each app's theme). Android shows HTML entities (`&amp;`)
+  literally while iOS and the web decode them. `slugOf` covers only the listed accented letters, so a `[[page]]` link with other
+  diacritics may not resolve. A change to this file changes both apps; the cases are in `MarkdownTest`.
+- **Links.** `classifyMarkdownLink` (a path of the app counts as a link of the documentation address) hands the address to
+  `classifyDocLink`, so a tap does what it does in a documentation page: a screen of the app, an attachment (`MarkdownLinkStore`
+  fetches it, the app shows it with the system viewer), an `http`, `https`, `mailto` or `tel` address in the system, anything else
+  "cannot be opened". Every text has its own `MarkdownLinkStore`, which does nothing until a link is tapped.
+- **The view.** Android `ui/components/Markdown.kt`: `MarkdownText(text, modifier, style, color)`; `LabeledValue(..., markdown = true)` and
+  `ListRow(..., notes = ...)` use it. iOS `Support/MarkdownText.swift`: `MarkdownText(text, style:)` (the size follows the text style and
+  Dynamic Type through `@ScaledMetric`; the colour is the surrounding foreground style); `ValueRow(..., markdown: true)` uses it. A link to
+  a screen of the app is pushed through the `pushRoute` environment value that `RouteStack` provides (a view outside a `RouteStack` says
+  "cannot be opened"; `ReminderLinkSheet` therefore is a `RouteStack` too). Nothing is selectable, as plain text was not.
+
+### To verify on a device (Markdown)
+
+- Both: a note with a list, a table, a quote, bold, a link to a page of the app (`[[boiler]]`), a link to `https://example.org`, a bare
+  address, `<b>x</b>` and an image `![a](https://example.org/a.png)`: formatted, the HTML and the address of the image as text, no request
+  to example.org for the image, links open as described above. Dark mode and the largest text size (iOS: Dynamic Type; Android: font scale).
+- Both: a link to an attachment (`/api/v1/attachments/<id>/content`) opens the file; a missing one says it cannot be opened.
+- iOS: links inside a `List` row, and a table wider than the screen. Android: the release build (R8) renders the same as the debug build.
+
 ## The 3D view
 
 The car screen shows the web app's 3D viewer (the framework-free core of `src/lib/garage/viewer/`, three.js) in a web view. It is

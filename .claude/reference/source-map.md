@@ -21,6 +21,7 @@ src/lib/server/<domain>/         services: plain functions, no HTTP types
 src/lib/server/docs/markdown*.ts markdown -> sanitized html; async variants run marked in a worker (see `auth-api.md`)
 src/lib/server/docs/pages.ts     documentation pages: CRUD, rev concurrency, revisions, backlinks, cached renderings
 src/lib/server/docs/render.ts    page rendering for members/guests, link resolution, `{token}` placeholder
+src/lib/server/docs/note-html.ts the HTML of notes, descriptions and comments (comment profile): `renderNote`, the `plainNoteHtml` fallback, `noteHtml` with its in-process cache, `withNoteHtml`, `inTurn` (see `parts-defects-comments.md`)
 src/lib/server/files/            content-addressed file store, image pipeline, sniffing, serving headers (see `docs-attachments-search-backup.md`); preview.ts: the smaller copy of an
                                  image an assistant reads (`previewSize`, `previewImage`); pdf-pages.ts: `readPdf`, the page count and page ranges of a PDF, read in a process of its own (pdf.child.ts over pdf-core.ts, the only code that uses pdf-lib);
                                  `putCheckedFile` (store.ts) stores bytes a feature checked itself: the 3D model of a vehicle
@@ -122,6 +123,7 @@ src/lib/garage/viewer/           the framework-free 3D viewer core (see "3D view
 mobile/viewer/                   the 3D view of the mobile apps' web view: page.ts (the page script), bridge.ts (the message protocol over the viewer core, no three, tested), template.html,
                                  build.ts (`buildViewerHtml`: one self-contained HTML file); `bun run mobile:viewer` (mobile/scripts/build-viewer.ts) writes it to the Android assets and the iOS bundle;
                                  viewer-bundle.test.ts fails when either copy is stale (see "The 3D view" in mobile/CLAUDE.md)
+src/lib/components/markdown/     note-text (`NoteText`: the server's sanitised HTML of a note, comment or description, else its plain text)
 src/lib/components/garage/       car-card, car-stage (the viewer or the photo), car-viewer (loads the core with a dynamic import), model-dialog (upload, assign, delete), model-parts-editor,
                                  part-menu, latest-bills-card, accessories-panel (the car's accessories), link-accessory-dialog
 src/lib/server/pdf/render.ts     shared pdfmake wrapper (A4, Roboto from node_modules, no network or file access)
