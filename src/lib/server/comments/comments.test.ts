@@ -1044,6 +1044,34 @@ describe("comments", () => {
       });
     });
 
+    it("go to every fixed assignee of a task that several share, except the author", async () => {
+      const { anna, ben, root } = await everyone();
+      const task = await createTask(
+        ctx(),
+        taskInput({
+          assignMode: "fixed",
+          assigneeUserIds: [anna.id, ben.id],
+        }),
+        null,
+      );
+      await createComment(ctx(), viewerOf(anna), {
+        entityType: "task",
+        entityId: task.id,
+        bodyMd: "x",
+      });
+      expect(rows().map((r) => r.userId)).toEqual([ben.id]);
+      await createComment(ctx(), viewerOf(root), {
+        entityType: "task",
+        entityId: task.id,
+        bodyMd: "y",
+      });
+      expect(
+        rows()
+          .map((r) => r.userId)
+          .sort(),
+      ).toEqual([anna.id, ben.id, ben.id].sort());
+    });
+
     it("go to the rotation members of a task except the author", async () => {
       const { anna, ben, root } = await everyone();
       const task = await createTask(

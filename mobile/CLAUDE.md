@@ -127,6 +127,12 @@ planned on the device from the server's data; there is no push service).
   explicit `null` (it is left out, so the server's default applies). Where that matters a store builds
   the body by hand (`feature/defects/DefectRequests.kt`, `feature/inbox/SuggestionRequests.kt`,
   `feature/appointments/AppointmentRequests.kt`, `feature/vehicles/FuelRequests.kt`).
+- Tasks several people share (`feature/tasks/TaskAssignees.kt`, `.claude/rules/tasks.md`): the form holds `assigneeUserIds` (ticked in
+  order, `toggleAssignee`) and always sends the first person as `assigneeUserId`; it adds `assigneeUserIds` only when
+  more than one person is chosen or the task came back from the server with the list (a server from before the list
+  rejects the unknown key, so a title-only edit of one of its tasks must not carry it, and sharing a task there fails);
+  readers use `assigneeIdsOf` / `currentAssigneeIdsOf`, which fall back to the single field when the list is
+  missing, and "mine" means any of the current assignees. The rows show the names as one line (`assigneeLine`).
 - Work that must outlive its screen (uploads) runs in `app.background` through `Store.launchIn`; the store is
   updated when it ends, whether or not it is still open, and other screens learn through `app.changed(...)`.
 - Android: `tr()` reads the language as UI state (`LocaleTracker`, hooked into `I18n.onRead`), so a language change

@@ -184,10 +184,19 @@ fun taskDetailView(
                 else -> tr("task_due_none")
             }
     }
-    val assigned = state?.currentAssigneeUserId?.let { people[it] }
+    val assigned = currentAssigneeIdsOf(state).firstOrNull()?.let { people[it] }
     val assignment =
         when (task.assignMode) {
-            "fixed" -> listOf(tr("task_assignment_fixed", "name" to (task.assigneeUserId?.let { people[it] } ?: "?")))
+            "fixed" -> {
+                val names = assigneeIdsOf(task.assigneeUserId, task.assigneeUserIds).map { people[it] ?: "?" }
+                listOf(
+                    if (names.size > 1) {
+                        tr("task_assignment_shared", "names" to names.joinToString(", "))
+                    } else {
+                        tr("task_assignment_fixed", "name" to (names.firstOrNull() ?: "?"))
+                    },
+                )
+            }
             "rotate" ->
                 listOfNotNull(
                     tr("task_assignment_rotate", "names" to task.rotationOrder.joinToString(" → ") { people[it] ?: "?" }) +

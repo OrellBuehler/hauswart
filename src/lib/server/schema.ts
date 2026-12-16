@@ -478,9 +478,22 @@ export const tasks = sqliteTable(
     assignMode: text("assign_mode", { enum: ASSIGN_MODES })
       .notNull()
       .default("none"),
+    /**
+     * The first of `assigneeUserIds`, kept so the foreign key and the single-assignee field of the API stay what they
+     * were. Written together with the list by the tasks service; read only as the fallback when the list is empty.
+     */
     assigneeUserId: text("assignee_user_id").references(() => users.id, {
       onDelete: "set null",
     }),
+    /**
+     * Who is jointly responsible when `assignMode` is `fixed` (else empty), in the order they were given. One of them
+     * completing the task completes it for all. A JSON array like `rotationOrder`; people are never deleted, and the
+     * service checks that every id is a user.
+     */
+    assigneeUserIds: text("assignee_user_ids", { mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
     rotationOrder: text("rotation_order", { mode: "json" })
       .$type<string[]>()
       .notNull()
@@ -551,10 +564,19 @@ export const taskState = sqliteTable(
       .$type<string[]>()
       .notNull()
       .default(sql`'[]'`),
+    /** The first of `currentAssigneeUserIds`; the foreign key and what single-assignee readers see. */
     currentAssigneeUserId: text("current_assignee_user_id").references(
       () => users.id,
       { onDelete: "set null" },
     ),
+    /**
+     * Everyone the task is the responsibility of right now: all fixed assignees, or the one person whose turn it is in
+     * a rotation, else empty. What "is it mine" asks (`json_each`, see `assignedToSql`).
+     */
+    currentAssigneeUserIds: text("current_assignee_user_ids", { mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
     counterBaseline: real("counter_baseline"),
     activeSince: integer("active_since"),
     dueSince: integer("due_since"),

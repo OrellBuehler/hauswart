@@ -31,6 +31,19 @@ const cursor = z.string().optional();
 
 const taskId = id.describe("Task id, from list_tasks or list_upcoming");
 
+const assigneeArg = z.union([z.string(), z.array(z.string())]);
+
+/** The people named in `assignee` (one reference or several) as user ids, in the given order, each once. */
+async function resolveAssignees(
+  ctx: ToolContext,
+  assignee: string | string[] | null | undefined,
+): Promise<string[] | undefined> {
+  if (!assignee) return undefined;
+  const refs = typeof assignee === "string" ? [assignee] : assignee;
+  const ids = await Promise.all(refs.map((ref) => ctx.resolveUser(ref)));
+  return [...new Set(ids)];
+}
+
 /** "due 2026-11-06", "estimated 2026-11-06", "snoozed until ..." for a summary. */
 function whenNext(task: Task): string {
   const s = task.state;
@@ -58,7 +71,7 @@ export const listTasks = defineTool({
   name: "list_tasks",
   title: "List tasks",
   description:
-    "Search and filter maintenance tasks with their due state, soonest and overdue first. Filters are optional and combine: status (ok|open|due|overdue|snoozed|unknown), category, room (id, slug or name) and asset (id or name), assignee (me, a name or an id; matches the current assignee), q (text in title). Archived tasks are hidden unless includeArchived. hasSteps: true lists only the tasks that have steps telling how to do them, false those without (every row shows its number of steps as steps). For a plain 'what is due' use list_upcoming.",
+    "Search and filter maintenance tasks with their due state, soonest and overdue first. Filters are optional and combine: status (ok|open|due|overdue|snoozed|unknown), category, room (id, slug or name) and asset (id or name), assignee (me, a name or an id; matches the tasks it is currently assigned to, shared ones included), q (text in title). Archived tasks are hidden unless includeArchived. hasSteps: true lists only the tasks that have steps telling how to do them, false those without (every row shows its number of steps as steps). For a plain 'what is due' use list_upcoming.",
   mode: "read",
   input: {
     status: z.enum(DUE_STATUSES).optional(),
@@ -235,7 +248,7 @@ export const previewTrigger = defineTool({
 export const createTask = defineTool({
   name: "create_task",
   title: "Create a task",
-  description: `Creates a recurring or one-off task. The first due date is computed immediately and returned. Needs title and trigger; asset (id or name) and room (id, slug or name) accept either; the task takes the asset's room unless room is given (check with list_assets / list_rooms). assignee: me, a name or an id (fixed assignee). The trigger types are described in preview_trigger.`,
+  description: `Creates a recurring or one-off task. The first due date is computed immediately and returned. Needs title and trigger; asset (id or name) and room (id, slug or name) accept either; the task takes the asset's room unless room is given (check with list_assets / list_rooms). assignee: me, a name or an id, or a list of them when several people share the task (they are jointly responsible: whoever completes it completes it for all, and each is notified). The trigger types are described in preview_trigger.`,
   mode: "create",
   input: {
     title: z.string().trim(),
@@ -244,14 +257,14 @@ export const createTask = defineTool({
     effortMinutes: z.number().int().min(1).max(10_080).optional(),
     asset: z.string().optional(),
     room: z.string().optional(),
-    assignee: z.string().optional(),
+    assignee: assigneeArg.optional(),
   },
   async handler(args, ctx) {
     const trigger = parseTrigger(args.trigger);
-    const [asset, room, assigneeUserId] = await Promise.all([
+    const [asset, room, assigneeUserIds] = await Promise.all([
       args.asset ? ctx.resolveAsset(args.asset) : undefined,
       args.room ? ctx.resolveRoom(args.room) : undefined,
-      args.assignee ? ctx.resolveUser(args.assignee) : undefined,
+      resolveAssignees(ctx, args.assignee),
     ]);
     const task = await ctx.api.call(endpoints.tasksCreate, {
       body: {
@@ -264,8 +277,8 @@ export const createTask = defineTool({
         graceDays: args.graceDays,
         assetId: asset?.id,
         roomId: room?.id ?? asset?.roomId ?? undefined,
-        ...(assigneeUserId
-          ? { assignMode: "fixed" as const, assigneeUserId }
+        ...(assigneeUserIds?.length
+          ? { assignMode: "fixed" as const, assigneeUserIds }
           : {}),
         source: "mcp",
       },
@@ -281,7 +294,7 @@ export const createTask = defineTool({
 export const updateTask = defineTool({
   name: "update_task",
   title: "Update a task",
-  description: `Changes fields of a task; only the fields you pass change. Pass null to clear effortMinutes, asset, room or assignee. archived: true archives (hides) the task, false restores it. A new trigger replaces the old one and the task is re-evaluated; completion history is kept. The trigger types are described in preview_trigger.`,
+  description: `Changes fields of a task; only the fields you pass change. Pass null to clear effortMinutes, asset, room or assignee. assignee replaces the whole assignment: one reference or a list of them (several people share the task). archived: true archives (hides) the task, false restores it. A new trigger replaces the old one and the task is re-evaluated; completion history is kept. The trigger types are described in preview_trigger.`,
   mode: "update",
   input: {
     id: taskId,
@@ -291,14 +304,14 @@ export const updateTask = defineTool({
     effortMinutes: z.number().int().min(1).max(10_080).nullable().optional(),
     asset: z.string().nullable().optional(),
     room: z.string().nullable().optional(),
-    assignee: z.string().nullable().optional(),
+    assignee: assigneeArg.nullable().optional(),
     archived: z.boolean().optional(),
   },
   async handler({ id, ...args }, ctx) {
-    const [asset, room, assigneeUserId] = await Promise.all([
+    const [asset, room, assigneeUserIds] = await Promise.all([
       args.asset ? ctx.resolveAsset(args.asset) : undefined,
       args.room ? ctx.resolveRoom(args.room) : undefined,
-      args.assignee ? ctx.resolveUser(args.assignee) : undefined,
+      resolveAssignees(ctx, args.assignee),
     ]);
     const body = {
       title: args.title,
@@ -311,10 +324,10 @@ export const updateTask = defineTool({
       assetId: args.asset === null ? null : asset?.id,
       roomId: args.room === null ? null : room?.id,
       archived: args.archived,
-      ...(args.assignee === null
-        ? { assignMode: "none" as const, assigneeUserId: null }
-        : assigneeUserId
-          ? { assignMode: "fixed" as const, assigneeUserId }
+      ...(args.assignee === null || assigneeUserIds?.length === 0
+        ? { assignMode: "none" as const, assigneeUserIds: [] }
+        : assigneeUserIds
+          ? { assignMode: "fixed" as const, assigneeUserIds }
           : {}),
     };
     if (Object.values(body).every((v) => v === undefined)) {

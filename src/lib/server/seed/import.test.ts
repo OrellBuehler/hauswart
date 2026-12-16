@@ -25,6 +25,7 @@ const exampleJson = (): SeedInput =>
   JSON.parse(
     readFileSync(join(process.cwd(), "seed", "example.de.json"), "utf8"),
   );
+type SeedAssign = NonNullable<SeedInput["tasks"]>[number]["assign"];
 const example = (): Seed => seedSchema.parse(exampleJson());
 const vehiclesInFile = (seed: Seed) =>
   seed.assets.filter((a) => a.vehicle !== undefined).length;
@@ -291,6 +292,54 @@ describe("seed import", () => {
     await expect(importSeed(api, seedSchema.parse(json))).rejects.toThrow(
       'No user named "Niemand"',
     );
+  });
+
+  it("a fixed assignment may name several people, and a second import with --update sets exactly the people of the file", async () => {
+    const { api, user } = await client();
+    const json = exampleJson();
+    const task = (assign: SeedAssign) => ({
+      key: "zu-zweit",
+      title: "Zu zweit",
+      trigger: { v: 1 as const, type: "one_off" as const, date: "2026-12-01" },
+      assign,
+    });
+    json.tasks = [task({ mode: "fixed", users: ["ben", "anna"] })];
+    await importSeed(api, seedSchema.parse(json));
+    const row = () =>
+      test.db
+        .select()
+        .from(tasks)
+        .all()
+        .find((t) => t.externalRef === "zu-zweit");
+    const ben = row()?.assigneeUserIds[0];
+    expect(row()?.assigneeUserIds).toHaveLength(2);
+    expect(row()?.assigneeUserIds[1]).toBe(user.id);
+    expect(row()?.assigneeUserId).toBe(ben);
+
+    json.tasks = [task({ mode: "fixed", user: "ben" })];
+    await importSeed(api, seedSchema.parse(json), { update: true });
+    expect(row()?.assigneeUserIds).toEqual([ben]);
+  });
+
+  it("refuses a fixed assignment that names neither or both of user and users", () => {
+    const json = exampleJson();
+    for (const assign of [
+      { mode: "fixed" },
+      { mode: "fixed", user: "ben", users: ["anna"] },
+      { mode: "fixed", users: [] },
+    ] satisfies SeedAssign[]) {
+      json.tasks = [
+        {
+          key: "fest",
+          title: "Fest",
+          trigger: { v: 1, type: "one_off", date: "2026-12-01" },
+          assign,
+        },
+      ];
+      expect(seedSchema.safeParse(json).success, JSON.stringify(assign)).toBe(
+        false,
+      );
+    }
   });
 
   it("surfaces API errors, e.g. a token without write access", async () => {

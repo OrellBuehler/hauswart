@@ -102,7 +102,7 @@ export interface CalendarEntry {
 
 export interface EntryOptions {
   locale: UserLocale;
-  /** `mine`: tasks and appointments assigned to `userId` or to nobody. `all`: every one. */
+  /** `mine`: tasks and appointments `userId` is one of the assignees of, or that have none. `all`: every one. */
   scope: FeedScope;
   userId: string | null;
   /** Estimated dates (medium confidence, within 45 days) for tasks without a due date, marked tentative. */
@@ -359,7 +359,7 @@ export async function readCalendarEntries(
         appointment: appointments,
         taskTitle: tasks.title,
         taskAssignMode: tasks.assignMode,
-        currentAssignee: taskState.currentAssigneeUserId,
+        currentAssignees: taskState.currentAssigneeUserIds,
         assetName: assets.name,
       })
       .from(appointments)
@@ -392,7 +392,8 @@ export async function readCalendarEntries(
         options.scope === "all" ||
         a.taskId === null ||
         r.taskAssignMode === "none" ||
-        r.currentAssignee === options.userId;
+        (options.userId !== null &&
+          (r.currentAssignees?.includes(options.userId) ?? false));
       if (!mine) continue;
       entries.push({
         kind: "appointments",
@@ -455,6 +456,7 @@ function readTasks(ctx: ServiceContext, options: EntryOptions, today: string) {
         !(r.task.snoozedUntil && r.task.snoozedUntil > today) &&
         (options.scope === "all" ||
           r.task.assignMode === "none" ||
-          r.state.currentAssigneeUserId === options.userId),
+          (options.userId !== null &&
+            r.state.currentAssigneeUserIds.includes(options.userId))),
     );
 }

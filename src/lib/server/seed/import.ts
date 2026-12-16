@@ -334,7 +334,10 @@ function taskBody(
     task.assign.mode === "fixed"
       ? {
           assignMode: "fixed" as const,
-          assigneeUserId: resolved.person(task.assign.user),
+          assigneeUserIds: (
+            task.assign.users ??
+            (task.assign.user === undefined ? [] : [task.assign.user])
+          ).map(resolved.person),
         }
       : task.assign.mode === "rotate"
         ? {

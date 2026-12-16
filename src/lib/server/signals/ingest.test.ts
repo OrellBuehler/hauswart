@@ -566,7 +566,7 @@ describe("hint reaction recipients", () => {
   const ctx = (offsetMin = 0) => ctxAt(test.db, NOW + offsetMin * MIN);
   const DOOR = "binary_sensor.example_garage";
 
-  async function run(notify: unknown, taskAssignee?: "first") {
+  async function run(notify: unknown, taskAssignee?: "first" | "several") {
     const [anna, ben, cleo] = [
       await createTestUser(),
       await createTestUser(),
@@ -581,7 +581,9 @@ describe("hint reaction recipients", () => {
       const task = await makeTask(ctx(), {
         trigger: everyDays(30, "2026-07-20"),
         assignMode: "fixed",
-        assigneeUserId: ben.id,
+        ...(taskAssignee === "several"
+          ? { assigneeUserIds: [ben.id, cleo.id] }
+          : { assigneeUserId: ben.id }),
       });
       taskId = task.id;
     }
@@ -618,6 +620,11 @@ describe("hint reaction recipients", () => {
   it("the assignee of the linked task", async () => {
     const { got, ben } = await run("assignee", "first");
     expect(got).toEqual([ben.id]);
+  });
+
+  it("every assignee of the linked task when several share it", async () => {
+    const { got, ben, cleo } = await run("assignee", "several");
+    expect(got.sort()).toEqual([ben.id, cleo.id].sort());
   });
 
   it("everyone when the hint has no task to take an assignee from", async () => {

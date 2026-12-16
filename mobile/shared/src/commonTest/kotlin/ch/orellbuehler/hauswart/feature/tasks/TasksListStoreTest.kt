@@ -62,7 +62,7 @@ class TasksListStoreTest {
                     .first()
                     .rows
                     .first()
-                    .assigneeName,
+                    .assigneeNames,
             )
             assertTrue(
                 state.groups
@@ -236,6 +236,44 @@ class TasksListStoreTest {
             val store = TasksListStore(app)
             val state = store.await { !it.loading }
             assertNotNull(state.error)
+            store.close()
+        }
+
+    @Test
+    fun aSharedTaskBelongsToEachOfItsPeople() =
+        runTest {
+            server.household()
+            server.places()
+            server.on(
+                "GET",
+                "/api/v1/users/directory",
+                """{"items":[{"id":"u1","displayName":"Anna","ownershipBps":5000},{"id":"u2","displayName":"Ben","ownershipBps":5000}],"nextCursor":null}""",
+            )
+            server.tasks(
+                taskJson("t1", "Wash windows", assignees = listOf("u2", "u1")),
+                taskJson("t2", "Bins", assignee = "u1"),
+                taskJson("t3", "Boiler", assignees = listOf("u2")),
+                taskJson("t4", "Nobody"),
+            )
+            val store = TasksListStore(app)
+            val rows =
+                store
+                    .await { !it.loading }
+                    .groups
+                    .flatMap { it.rows }
+                    .associateBy { it.id }
+            assertEquals("Ben, Anna", rows.getValue("t1").assigneeNames)
+            assertEquals("Anna", rows.getValue("t2").assigneeNames)
+            assertNull(rows.getValue("t4").assigneeNames)
+            store.setMine(true)
+            val mine = store.await { it.mine }
+            assertEquals(
+                setOf("t1", "t2"),
+                mine.groups
+                    .flatMap { it.rows }
+                    .map { it.id }
+                    .toSet(),
+            )
             store.close()
         }
 }

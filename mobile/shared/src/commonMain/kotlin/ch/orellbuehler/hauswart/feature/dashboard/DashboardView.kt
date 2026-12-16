@@ -13,6 +13,7 @@ import ch.orellbuehler.hauswart.core.relativeDays
 import ch.orellbuehler.hauswart.core.shortDate
 import ch.orellbuehler.hauswart.feature.appointments.AppointmentChip
 import ch.orellbuehler.hauswart.feature.appointments.appointmentChipOf
+import ch.orellbuehler.hauswart.feature.tasks.assigneeLine
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlin.math.abs
 
@@ -325,7 +326,7 @@ private fun taskItem(
         title = task.title,
         place = listOfNotNull(task.roomName, task.assetName).joinToString(" · "),
         whenText = task.date?.let { dueText(it, today, task.estimated) } ?: "",
-        assignee = task.assigneeName,
+        assignee = assigneeLine(task.assigneeNames ?: listOfNotNull(task.assigneeName)),
         statusLabel = taskStatusLabel(task.status),
         tone = taskTone(task.status),
         appointment = appointmentChipOf(task.nextAppointment, timeZone, today),

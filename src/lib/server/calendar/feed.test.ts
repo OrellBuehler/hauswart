@@ -198,6 +198,38 @@ describe("calendar feed content", () => {
       ).toEqual(["Von Anna", "Von Ben", "Von niemandem"]);
     });
 
+    it("mine includes a task that several share, in the feed of each of them and of nobody else", async () => {
+      const [anna, ben, cleo] = [
+        await createTestUser(),
+        await createTestUser(),
+        await createTestUser(),
+      ];
+      await makeTask(ctx(), {
+        title: "Gemeinsam",
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+        trigger: everyDays(30, "2026-06-20"),
+      });
+      await makeTask(ctx(), {
+        title: "Nur Cleo",
+        assignMode: "fixed",
+        assigneeUserIds: [cleo.id],
+        trigger: everyDays(30, "2026-06-21"),
+      });
+      expect(titles((await feedFor(anna.id)).parsed.events)).toEqual([
+        "Gemeinsam",
+      ]);
+      expect(titles((await feedFor(ben.id)).parsed.events)).toEqual([
+        "Gemeinsam",
+      ]);
+      expect(titles((await feedFor(cleo.id)).parsed.events)).toEqual([
+        "Nur Cleo",
+      ]);
+      expect(
+        titles((await feedFor(anna.id, { scope: "all" })).parsed.events),
+      ).toEqual(["Gemeinsam", "Nur Cleo"]);
+    });
+
     it("follows a rotating assignee", async () => {
       const [anna, ben] = [await createTestUser(), await createTestUser()];
       await makeTask(ctx(), {
@@ -666,21 +698,33 @@ describe("calendar feed content", () => {
           rotationOrder: [ben.id, anna.id],
           trigger: everyDays(30, "2026-07-20"),
         });
+        const together = await makeTask(ctx(), {
+          assignMode: "fixed",
+          assigneeUserIds: [ben.id, anna.id],
+          trigger: everyDays(30, "2026-07-20"),
+        });
         book({ title: "Ohne Aufgabe" });
         book({ title: "Von Anna", taskId: annas.id });
         book({ title: "Von Ben", taskId: bens.id });
         book({ title: "Gemeinsam", taskId: shared.id });
         book({ title: "Wechselnd", taskId: rotating.id });
+        book({ title: "Zu zweit", taskId: together.id });
         const mine = async (userId: string, over = {}) =>
           (await feedFor(userId, over)).parsed.events
             .filter((e) => e.uid.startsWith("appointment-"))
             .map((e) => e.summary)
             .sort();
         expect(await mine(anna.id)).toEqual(
-          ["Gemeinsam", "Ohne Aufgabe", "Von Anna"].sort(),
+          ["Gemeinsam", "Ohne Aufgabe", "Von Anna", "Zu zweit"].sort(),
         );
         expect(await mine(ben.id)).toEqual(
-          ["Gemeinsam", "Ohne Aufgabe", "Von Ben", "Wechselnd"].sort(),
+          [
+            "Gemeinsam",
+            "Ohne Aufgabe",
+            "Von Ben",
+            "Wechselnd",
+            "Zu zweit",
+          ].sort(),
         );
         expect(await mine(anna.id, { scope: "all" })).toEqual(
           [
@@ -689,6 +733,7 @@ describe("calendar feed content", () => {
             "Von Anna",
             "Von Ben",
             "Wechselnd",
+            "Zu zweit",
           ].sort(),
         );
       });

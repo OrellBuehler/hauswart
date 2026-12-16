@@ -196,6 +196,227 @@ describe("tasks", () => {
     });
   });
 
+  describe("several assignees", () => {
+    const fieldOf = async (fn: () => unknown) => {
+      try {
+        await fn();
+      } catch (err) {
+        const details = (err as ApiError).details as {
+          body: { fieldErrors: Record<string, string[]> };
+        };
+        return Object.keys(details.body.fieldErrors)[0];
+      }
+      return null;
+    };
+
+    it("a fixed task keeps them in the order given, the first being the single assignee", async () => {
+      const [anna, ben, cleo] = [
+        await createTestUser(),
+        await createTestUser(),
+        await createTestUser(),
+      ];
+      const task = await makeTask(ctx(), {
+        assignMode: "fixed",
+        assigneeUserIds: [ben.id, anna.id, cleo.id],
+      });
+      expect(task).toMatchObject({
+        assignMode: "fixed",
+        assigneeUserId: ben.id,
+        assigneeUserIds: [ben.id, anna.id, cleo.id],
+        rotationOrder: [],
+      });
+      expect(task.state).toMatchObject({
+        currentAssigneeUserId: ben.id,
+        currentAssigneeUserIds: [ben.id, anna.id, cleo.id],
+      });
+    });
+
+    it("the single field alone sets one assignee, as before", async () => {
+      const anna = await createTestUser();
+      const task = await makeTask(ctx(), {
+        assignMode: "fixed",
+        assigneeUserId: anna.id,
+      });
+      expect(task.assigneeUserIds).toEqual([anna.id]);
+      expect(task.state?.currentAssigneeUserIds).toEqual([anna.id]);
+    });
+
+    it("the list wins when both fields are sent", async () => {
+      const [anna, ben, cleo] = [
+        await createTestUser(),
+        await createTestUser(),
+        await createTestUser(),
+      ];
+      const task = await makeTask(ctx(), {
+        assignMode: "fixed",
+        assigneeUserId: cleo.id,
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      expect(task).toMatchObject({
+        assigneeUserId: anna.id,
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      const updated = await updateTask(ctx(), task.id, {
+        assigneeUserId: null,
+        assigneeUserIds: [ben.id],
+      });
+      expect(updated).toMatchObject({
+        assigneeUserId: ben.id,
+        assigneeUserIds: [ben.id],
+      });
+    });
+
+    it("refuses nobody, a user twice and a user that does not exist, naming the field the request used", async () => {
+      const [anna, ben] = [await createTestUser(), await createTestUser()];
+      const fixed = (extra: object) =>
+        makeTask(ctx(), { assignMode: "fixed", ...extra });
+      expect(await fieldOf(() => fixed({ assigneeUserIds: [] }))).toBe(
+        "assigneeUserIds",
+      );
+      expect(
+        await fieldOf(() => fixed({ assigneeUserIds: [anna.id, anna.id] })),
+      ).toBe("assigneeUserIds");
+      expect(
+        await fieldOf(() => fixed({ assigneeUserIds: [anna.id, "ghost"] })),
+      ).toBe("assigneeUserIds");
+      expect(await fieldOf(() => fixed({}))).toBe("assigneeUserId");
+      expect(await fieldOf(() => fixed({ assigneeUserId: "ghost" }))).toBe(
+        "assigneeUserId",
+      );
+      const task = await fixed({ assigneeUserIds: [anna.id, ben.id] });
+      expect(
+        await fieldOf(() =>
+          updateTask(ctx(), task.id, { assigneeUserIds: [ben.id, ben.id] }),
+        ),
+      ).toBe("assigneeUserIds");
+      expect(getTask(ctx(), task.id).assigneeUserIds).toEqual([
+        anna.id,
+        ben.id,
+      ]);
+    });
+
+    it("an update replaces the whole list, and the others stay untouched when it does not mention them", async () => {
+      const [anna, ben, cleo] = [
+        await createTestUser(),
+        await createTestUser(),
+        await createTestUser(),
+      ];
+      const task = await makeTask(ctx(), {
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      const renamed = await updateTask(ctx(), task.id, { title: "Umbenannt" });
+      expect(renamed.assigneeUserIds).toEqual([anna.id, ben.id]);
+      const replaced = await updateTask(ctx(), task.id, {
+        assigneeUserIds: [cleo.id, anna.id],
+      });
+      expect(replaced).toMatchObject({
+        assigneeUserId: cleo.id,
+        assigneeUserIds: [cleo.id, anna.id],
+      });
+      expect(replaced.state?.currentAssigneeUserIds).toEqual([
+        cleo.id,
+        anna.id,
+      ]);
+    });
+
+    it("a client that knows one assignee sends the first one back and the others stay; anybody else becomes the only assignee", async () => {
+      const [anna, ben, cleo] = [
+        await createTestUser(),
+        await createTestUser(),
+        await createTestUser(),
+      ];
+      const task = await makeTask(ctx(), {
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      const resaved = await updateTask(ctx(), task.id, {
+        assignMode: "fixed",
+        assigneeUserId: anna.id,
+        title: "Gespeichert von einem älteren Client",
+      });
+      expect(resaved.assigneeUserIds).toEqual([anna.id, ben.id]);
+      expect(resaved.state?.currentAssigneeUserIds).toEqual([anna.id, ben.id]);
+
+      // Naming the second one is a change of person, not a save.
+      const second = await updateTask(ctx(), task.id, {
+        assigneeUserId: ben.id,
+      });
+      expect(second.assigneeUserIds).toEqual([ben.id]);
+      const other = await updateTask(ctx(), task.id, {
+        assigneeUserId: cleo.id,
+      });
+      expect(other.assigneeUserIds).toEqual([cleo.id]);
+    });
+
+    it("moving to another mode clears them, and moving back needs them again", async () => {
+      const [anna, ben] = [await createTestUser(), await createTestUser()];
+      const task = await makeTask(ctx(), {
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      const rotating = await updateTask(ctx(), task.id, {
+        assignMode: "rotate",
+        rotationOrder: [ben.id, anna.id],
+      });
+      expect(rotating).toMatchObject({
+        assigneeUserId: null,
+        assigneeUserIds: [],
+      });
+      // A rotation has one person at a time, however many take part.
+      expect(rotating.state).toMatchObject({
+        currentAssigneeUserId: ben.id,
+        currentAssigneeUserIds: [ben.id],
+      });
+      expect(
+        await codeOf(() => updateTask(ctx(), task.id, { assignMode: "fixed" })),
+      ).toBe("invalid_request");
+      const none = await updateTask(ctx(), task.id, {
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id],
+      }).then((t) => updateTask(ctx(), t.id, { assignMode: "none" }));
+      expect(none.assigneeUserIds).toEqual([]);
+      expect(none.state?.currentAssigneeUserIds).toEqual([]);
+    });
+
+    it("the list filter finds a task for every one of its assignees and for nobody else", async () => {
+      const [anna, ben, cleo] = [
+        await createTestUser(),
+        await createTestUser(),
+        await createTestUser(),
+      ];
+      const shared = await makeTask(ctx(), {
+        title: "Gemeinsam",
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      const alone = await makeTask(ctx(), {
+        title: "Allein",
+        assignMode: "fixed",
+        assigneeUserId: cleo.id,
+      });
+      const turn = await makeTask(ctx(), {
+        title: "Abwechselnd",
+        assignMode: "rotate",
+        rotationOrder: [ben.id, cleo.id],
+      });
+      await makeTask(ctx(), { title: "Niemand" });
+      const titlesFor = (assignee: string, viewer = anna.id) =>
+        listTasks(ctx(), { assignee }, { limit: 50 }, viewer).items.map(
+          (t) => t.title,
+        );
+      expect(titlesFor(anna.id)).toEqual(["Gemeinsam"]);
+      expect(titlesFor("me", anna.id)).toEqual(["Gemeinsam"]);
+      expect(titlesFor("me", ben.id).sort()).toEqual([
+        "Abwechselnd",
+        "Gemeinsam",
+      ]);
+      expect(titlesFor("me", cleo.id)).toEqual(["Allein"]);
+      expect(titlesFor("ghost")).toEqual([]);
+      expect([shared.id, alone.id, turn.id]).toHaveLength(3);
+    });
+  });
+
   describe("external references", () => {
     it("are unique together and conflict otherwise", async () => {
       await makeTask(ctx(), { externalSource: "seed", externalRef: "putzen" });

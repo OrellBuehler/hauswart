@@ -37,13 +37,10 @@ function recipientsFor(
   { task, state }: Candidate,
   people: NotificationRecipient[],
 ): NotificationRecipient[] {
-  if (
-    task.assignMode !== "none" &&
-    task.notifyMode === "assignee" &&
-    state.currentAssigneeUserId
-  ) {
-    const assignee = people.find((p) => p.id === state.currentAssigneeUserId);
-    if (assignee) return [assignee];
+  if (task.assignMode !== "none" && task.notifyMode === "assignee") {
+    const assignees = new Set(state.currentAssigneeUserIds);
+    const named = people.filter((p) => assignees.has(p.id));
+    if (named.length > 0) return named;
   }
   return people;
 }

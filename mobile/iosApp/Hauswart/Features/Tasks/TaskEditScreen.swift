@@ -142,12 +142,16 @@ struct TaskEditScreen: View {
         Section(tr("task_assignment")) {
             ChoiceEntry(label: tr("task_assignment"), selection: bind("assignMode"), options: taskChoices(TaskFormatKt.assignModeOptions()))
             if value("assignMode") == "fixed" {
-                ChoiceEntry(
-                    label: tr("task_assignee"),
-                    selection: bind("assigneeUserId"),
-                    options: [Choice(value: "", label: tr("task_assignee_placeholder"))] + taskChoices(state.people)
-                )
-                FieldError(text: state.fieldErrors["assigneeUserId"])
+                Text(tr("task_assignees"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                ForEach(state.people, id: \.value) { person in
+                    Toggle(person.label, isOn: assigneeBinding(person.value))
+                }
+                Text(tr("task_assignees_hint"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                FieldError(text: state.fieldErrors["assigneeUserIds"])
             } else if value("assignMode") == "rotate" {
                 rotation(state)
             }
@@ -307,6 +311,13 @@ struct TaskEditScreen: View {
         Binding(
             get: { value(field) },
             set: { text in update { $0.withField(field: field, text: text) } }
+        )
+    }
+
+    private func assigneeBinding(_ userId: String) -> Binding<Bool> {
+        Binding(
+            get: { (form?.assigneeUserIds ?? []).contains(userId) },
+            set: { _ in update { $0.toggleAssignee(userId: userId) } }
         )
     }
 

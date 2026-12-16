@@ -39,6 +39,7 @@ import {
 } from "#lib/server/service.ts";
 import { removeOwnedAttachments } from "#lib/server/attachments/attachments.ts";
 import { signalNeedsChanged } from "#lib/server/signals/watch.ts";
+import { assignedToSql } from "./assignees";
 import { clockAt, evaluateTaskById } from "./evaluator";
 import { hasStepsSql, stepCountSql } from "./step-counts";
 import { toStateRecord, type StateRow, type TaskStateRecord } from "./state";
@@ -166,10 +167,7 @@ export function listTasks(
   if (filter.status) where.push(eq(taskState.status, filter.status));
   if (filter.assignee) {
     where.push(
-      eq(
-        taskState.currentAssigneeUserId,
-        filter.assignee === "me" ? viewerId : filter.assignee,
-      ),
+      assignedToSql(filter.assignee === "me" ? viewerId : filter.assignee),
     );
   }
   if (filter.externalSource) {
@@ -233,19 +231,23 @@ function assertExists(
 
 interface Assignment {
   assignMode: TaskRow["assignMode"];
-  assigneeUserId: string | null;
+  assigneeUserIds: string[];
   rotationOrder: string[];
 }
 
+/** What a stored assignment is, as the fields of the row (`assigneeUserId` being the first assignee). */
+type AssignmentColumns = Assignment & { assigneeUserId: string | null };
+
 /**
- * The assignment fields must agree with the mode: "fixed" needs a user,
- * "rotate" needs at least one; fields of the other modes are cleared so a stale
- * assignee never lingers.
+ * The assignment fields must agree with the mode: "fixed" needs at least one user (no duplicates, each a user), "rotate"
+ * needs at least one; fields of the other modes are cleared so a stale assignee never lingers. `field` is what an error
+ * on the assignees is reported on: the list when the request used it, else the single field older clients know.
  */
 function normalizeAssignment(
   ctx: Pick<ServiceContext, "db">,
   value: Assignment,
-): Assignment {
+  field: "assigneeUserId" | "assigneeUserIds" = "assigneeUserIds",
+): AssignmentColumns {
   const known = (ids: string[]) => {
     if (ids.length === 0) return;
     const found = new Set(
@@ -260,16 +262,30 @@ function normalizeAssignment(
     return missing;
   };
   if (value.assignMode === "none") {
-    return { assignMode: "none", assigneeUserId: null, rotationOrder: [] };
+    return {
+      assignMode: "none",
+      assigneeUserId: null,
+      assigneeUserIds: [],
+      rotationOrder: [],
+    };
   }
   if (value.assignMode === "fixed") {
-    if (!value.assigneeUserId) {
-      throw invalidField("assigneeUserId", "Required when assignMode is fixed");
+    const ids = value.assigneeUserIds;
+    if (ids.length === 0) {
+      throw invalidField(field, "Required when assignMode is fixed");
     }
-    if (known([value.assigneeUserId]) !== undefined) {
-      throw invalidField("assigneeUserId", "User does not exist");
+    if (new Set(ids).size !== ids.length) {
+      throw invalidField(field, "The same user is listed twice");
     }
-    return { ...value, rotationOrder: [] };
+    if (known(ids) !== undefined) {
+      throw invalidField(field, "User does not exist");
+    }
+    return {
+      assignMode: "fixed",
+      assigneeUserId: ids[0] as string,
+      assigneeUserIds: [...ids],
+      rotationOrder: [],
+    };
   }
   const order = [...new Set(value.rotationOrder)];
   if (order.length === 0) {
@@ -281,7 +297,47 @@ function normalizeAssignment(
   if (known(order) !== undefined) {
     throw invalidField("rotationOrder", "User does not exist");
   }
-  return { assignMode: "rotate", assigneeUserId: null, rotationOrder: order };
+  return {
+    assignMode: "rotate",
+    assigneeUserId: null,
+    assigneeUserIds: [],
+    rotationOrder: order,
+  };
+}
+
+/**
+ * The assignees a request asks for, `assigneeUserIds` winning over the older single `assigneeUserId` when both are
+ * sent. `current` is the task as it is (an update); without it, the request stands alone (a create).
+ *
+ * An older client edits a task it only knows one assignee of and sends that one back with every save. Naming the first
+ * assignee of a task that is fixed and has several therefore changes nothing, so saving the rest of the task from such
+ * a client never removes the others; naming anybody else makes that person the only assignee.
+ */
+export function requestedAssignees(
+  request: { assigneeUserId?: string | null; assigneeUserIds?: string[] },
+  current?: Pick<TaskRow, "assignMode" | "assigneeUserIds">,
+): string[] {
+  if (request.assigneeUserIds !== undefined) return request.assigneeUserIds;
+  if (request.assigneeUserId === undefined)
+    return current?.assigneeUserIds ?? [];
+  const single = request.assigneeUserId;
+  if (single === null) return [];
+  if (
+    current?.assignMode === "fixed" &&
+    current.assigneeUserIds[0] === single
+  ) {
+    return current.assigneeUserIds;
+  }
+  return [single];
+}
+
+/** Which field of the request an error about the assignees belongs to. */
+function assigneeFieldOf(request: {
+  assigneeUserIds?: string[];
+}): "assigneeUserId" | "assigneeUserIds" {
+  return request.assigneeUserIds === undefined
+    ? "assigneeUserId"
+    : "assigneeUserIds";
 }
 
 export async function createTask(
@@ -291,11 +347,15 @@ export async function createTask(
 ): Promise<TaskRecord> {
   assertExists(ctx, assets, input.assetId, "assetId", "Asset");
   assertExists(ctx, rooms, input.roomId, "roomId", "Room");
-  const assignment = normalizeAssignment(ctx, {
-    assignMode: input.assignMode,
-    assigneeUserId: input.assigneeUserId ?? null,
-    rotationOrder: input.rotationOrder,
-  });
+  const assignment = normalizeAssignment(
+    ctx,
+    {
+      assignMode: input.assignMode,
+      assigneeUserIds: requestedAssignees(input),
+      rotationOrder: input.rotationOrder,
+    },
+    assigneeFieldOf(input),
+  );
   let id: string;
   try {
     id = ctx.db
@@ -359,16 +419,18 @@ export async function updateTask(
   const touchesAssignment =
     patch.assignMode !== undefined ||
     patch.assigneeUserId !== undefined ||
+    patch.assigneeUserIds !== undefined ||
     patch.rotationOrder !== undefined;
   const assignment = touchesAssignment
-    ? normalizeAssignment(ctx, {
-        assignMode: patch.assignMode ?? current.assignMode,
-        assigneeUserId:
-          patch.assigneeUserId !== undefined
-            ? patch.assigneeUserId
-            : current.assigneeUserId,
-        rotationOrder: patch.rotationOrder ?? current.rotationOrder,
-      })
+    ? normalizeAssignment(
+        ctx,
+        {
+          assignMode: patch.assignMode ?? current.assignMode,
+          assigneeUserIds: requestedAssignees(patch, current),
+          rotationOrder: patch.rotationOrder ?? current.rotationOrder,
+        },
+        assigneeFieldOf(patch),
+      )
     : {};
   const { archived, ...fields } = patch;
   if (
