@@ -23,7 +23,10 @@ export interface TaskStateRecord {
   estimate: Estimate | null;
   missedCount: number;
   reasons: Reason[];
+  /** The first of `currentAssigneeUserIds`. */
   currentAssigneeUserId: string | null;
+  /** Everyone the task is the responsibility of now: all fixed assignees, or the one whose turn it is. */
+  currentAssigneeUserIds: string[];
   counterBaseline: number | null;
   activeSince: number | null;
   dueSince: number | null;
@@ -45,6 +48,7 @@ export function toStateRecord(row: StateRow): TaskStateRecord {
     missedCount: row.missedCount,
     reasons: parseStored(reasonsSchema, row.reasonsJson, "task state reasons"),
     currentAssigneeUserId: row.currentAssigneeUserId,
+    currentAssigneeUserIds: row.currentAssigneeUserIds,
     counterBaseline: row.counterBaseline,
     activeSince: row.activeSince,
     dueSince: row.dueSince,

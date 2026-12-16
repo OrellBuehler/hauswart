@@ -2,6 +2,7 @@ import type { NotificationTitleKey } from "../../src/lib/api/enums";
 import type { Asset } from "../../src/lib/api/schemas/assets";
 import type { Notification } from "../../src/lib/api/schemas/notifications";
 import type { Completion, Task } from "../../src/lib/api/schemas/tasks";
+import { currentAssigneeIdsOf } from "../../src/lib/tasks/assignees";
 import type { Trigger } from "../../src/lib/tasks/engine/types";
 import { isOdometerKey } from "../../src/lib/vehicles/odometer";
 
@@ -20,8 +21,10 @@ export function compact(value: unknown): unknown {
 
 export type UserNames = Map<string, string>;
 
-const nameOf = (users: UserNames, id: string | null) =>
-  id ? (users.get(id) ?? id) : null;
+/** Everyone a task is the responsibility of now as one text ("Anna" or "Anna, Ben"), null for nobody. */
+export function assigneeText(names: readonly string[]): string | null {
+  return names.length > 0 ? names.join(", ") : null;
+}
 
 const MONTHS = [
   "Jan",
@@ -133,7 +136,9 @@ export function taskRow(task: Task, users: UserNames) {
     steps: task.stepCount || null,
     appointment: appointmentRef(task.nextAppointment),
     room: task.roomName,
-    assignee: nameOf(users, state?.currentAssigneeUserId ?? null),
+    assignee: assigneeText(
+      currentAssigneeIdsOf(state).map((id) => users.get(id) ?? id),
+    ),
     effortMinutes: task.effortMinutes,
     snoozedUntil: task.snoozedUntil,
     archived: task.archivedAt ? true : null,

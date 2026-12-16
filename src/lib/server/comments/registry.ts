@@ -87,8 +87,8 @@ registerCommentable("task", {
   audience: (db, id) => {
     const task = db.select().from(tasks).where(eq(tasks.id, id)).get();
     if (!task) return null;
-    if (task.assignMode === "fixed" && task.assigneeUserId) {
-      return [task.assigneeUserId];
+    if (task.assignMode === "fixed" && task.assigneeUserIds.length > 0) {
+      return task.assigneeUserIds;
     }
     if (task.assignMode === "rotate" && task.rotationOrder.length > 0) {
       return task.rotationOrder;

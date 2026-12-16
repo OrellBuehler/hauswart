@@ -15,7 +15,7 @@ paths:
 # Tasks, evaluation and notifications
 
 - **The engine decides, the database remembers.** `task_state` holds the engine's last verdict per
-  task (status, due date, occurrence key, estimate, current assignee). It is a cache: `evaluateAll`
+  task (status, due date, occurrence key, estimate, current assignees). It is a cache: `evaluateAll`
   rebuilds it from `tasks` and the non-revoked `task_completions`. A task is re-evaluated when it is
   created, edited, completed, skipped, undone or snoozed (synchronously, before the response) and
   every five minutes by the scheduler (`registerEvaluator()` in the startup hook; it also runs
@@ -52,8 +52,31 @@ paths:
   `notification` when it says so); a token is attributed by its kind (`mcp`, `ha`, otherwise
   `api`) and its own `source` field is ignored. `idempotencyKey` makes retries return the first
   completion (200 instead of 201). Undo is a soft revoke within 7 days of recording, by any member.
-- **Rotation** is computed in the evaluator (`nextAssignee`); the "fair" strategy weighs minutes of
-  work (task effort, 15 if unset) of the last 90 days.
+- **Rotation** is computed in the evaluator (`currentAssignees` / `nextAssignee` of `lib/tasks/engine/rotation.ts`); the "fair"
+  strategy weighs minutes of work (task effort, 15 if unset) of the last 90 days.
+- **Who a task belongs to.** A `fixed` task has one person or several who are **jointly responsible**: `tasks.assignee_user_ids`
+  (JSON text array, order kept, the first is the first assignee) and the cache `task_state.current_assignee_user_ids`
+  (`currentAssignees`: all of them for `fixed`, the one whose turn it is for `rotate`, none otherwise). Joint means one completion per
+  occurrence: whoever completes it completes it for everyone, nothing is split per person. The array is a JSON column, not a join table,
+  like `rotation_order`: a row stays self-contained for every synchronous reader (wire, notifications, calendar entries, dashboard),
+  "is it mine" is `assignedToSql(userId)` (`tasks/assignees.ts`: `exists (select 1 from json_each(current_assignee_user_ids) ...)`)
+  and users are never deleted. The old columns `assignee_user_id` / `current_assignee_user_id` stay as the **first** of the list and
+  are written by the service only (the foreign keys remain). Everything that asks "is this task mine" treats the task as belonging to
+  each assignee: the `assignee` filter of `GET /tasks` (`me` or an id), the dashboard, iCal scope `mine`, calendar sync scope `mine`,
+  notifications (`notifyMode: "assignee"`: every assignee is a recipient, each with their own row, delivery and done token), the
+  digest, hint reactions with `notify: "assignee"`, the comment audience, the clients' "mine" filters and MCP `list_upcoming mine`.
+  Nothing in the statistics attributes by assignee.
+- **Assignment on the wire (additive).** Responses carry `assigneeUserIds` (task), `currentAssigneeUserIds` (state) and
+  `assigneeUserIds` + `assigneeNames` (dashboard entries) next to the old single fields, which hold the first person (null for
+  nobody). The new fields are optional in the schemas (`stepCount` precedent) so new clients read old servers and fall back to the
+  single field (`lib/tasks/assignees.ts`, `feature/tasks/TaskAssignees.kt`). Requests (`POST`/`PATCH /tasks`) take `assigneeUserIds`
+  (at most `MAX_ASSIGNEES` = 20) or the old `assigneeUserId` (`requestedAssignees` in `tasks/tasks.ts`): **`assigneeUserIds` wins when
+  both are sent**; `assigneeUserId` alone makes that one person the only assignee, **except** when the task is already `fixed` and the
+  person is the first of its list - then the list is left unchanged, so an app that sends `assignMode` + `assigneeUserId` on every
+  edit never removes the others. Validation (`normalizeAssignment`): `fixed` needs at least one, no duplicates (400), every one
+  must be a user; the error is on `assigneeUserIds` when the request used the list, else on `assigneeUserId`. Another mode clears
+  both fields; `rotate` still keeps `rotationOrder`. Seed files: `assign: {mode: "fixed", user}` or `{mode: "fixed", users: [...]}`
+  (exactly one of the two). Migration `0038` adds the two columns and backfills them from the single ones.
 - **Notifications** are rows per person with a Paraglide `titleKey` plus `params` (rendered by the
   reader). `dedupeKey` = `<taskId>:<occurrence>:<stage>[:n]:<userId>`; stages are a preparation
   becoming relevant, due soon, due, overdue (when it becomes overdue, then weekly, four in all) and
@@ -75,3 +98,6 @@ paths:
   and fuel logs are not seeded: a set has no key to find it again by, and a fill books a cost entry (`costs:write`). A task may carry `steps: [{title, body?}]` (written when the task has none, replaced by place only with `--update`; see `task-steps.md`).
 - **Steps** (`task_steps`, `PUT /tasks/{id}/steps`, `stepCount` on every task DTO, `hasSteps`) say how to do a task, with pictures and a source; they never
   change the task row (`updatedAt` stays, no re-evaluation). Everything about them is in `task-steps.md`.
+- **Description as Markdown**: `descriptionMd` is Markdown; `GET /tasks/{id}`, create and `PATCH` answer `descriptionHtml` (comment
+  profile, cached in process, absent when blank); the lists, `complete`, `skip` and `snooze` do not. Step `body` stays plain text;
+  see "Notes and descriptions as Markdown" in `parts-defects-comments.md`.

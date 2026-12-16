@@ -293,6 +293,7 @@
   </p>
   <Field
     id="part-notes"
+    hint={m.common_markdown_hint()}
     label={m.part_notes()}
     optional
     error={fieldErrors.notes}

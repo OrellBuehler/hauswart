@@ -204,3 +204,5 @@ paths:
   the finance inbox's accept dialog, the spreadsheet import (`importBook`) and the Kept book settings (`keptBookOptions`); entries for a group book are made in the cost form.
   Moving entries into a group book is refused with a 400 `bookId` whose `details.code` is `book_people` (an entry names somebody the book does not have) or `book_split` (an
   entry split by ownership), worded by `moveFailure` with the number of entries (`entryCount`).
+- **Notes** (cost entry, recurring cost, accepting a suggestion): the detail pages show `notesHtml` through `NoteText` (plain text when the
+  server sent none), the textareas say `common_markdown_hint` under them; see "Notes and descriptions as Markdown" in `parts-defects-comments.md`.

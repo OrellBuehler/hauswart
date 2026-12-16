@@ -10,6 +10,7 @@ import {
   updateNote,
   type AssetNoteRecord,
 } from "#lib/server/asset-notes/notes.ts";
+import { inTurn, withNoteHtml } from "#lib/server/docs/note-html.ts";
 import type { Handler } from "../bind";
 import { wireDefect } from "../wire";
 
@@ -34,27 +35,33 @@ export function wireAssetNote(
   };
 }
 
-export const list: Handler<typeof endpoints.assetNotesList> = ({
+const withHtml = (n: AssetNoteRecord) =>
+  withNoteHtml(wireAssetNote(n), { bodyHtml: n.body });
+
+export const list: Handler<typeof endpoints.assetNotesList> = async ({
   ctx,
   params,
   query,
 }) => {
   const { cursor, limit, status } = query;
   const page = listNotes(ctx, params.id, { status }, { cursor, limit });
-  return { items: page.items.map(wireAssetNote), nextCursor: page.nextCursor };
+  return {
+    items: await inTurn(page.items, withHtml),
+    nextCursor: page.nextCursor,
+  };
 };
 
 export const create: Handler<typeof endpoints.assetNotesCreate> = ({
   ctx,
   params,
   body,
-}) => wireAssetNote(createNote(ctx, params.id, body, ctx.user.id));
+}) => withHtml(createNote(ctx, params.id, body, ctx.user.id));
 
 export const update: Handler<typeof endpoints.assetNotesUpdate> = ({
   ctx,
   params,
   body,
-}) => wireAssetNote(updateNote(ctx, params.id, body, ctx.user.id));
+}) => withHtml(updateNote(ctx, params.id, body, ctx.user.id));
 
 export const remove: Handler<typeof endpoints.assetNotesDelete> = ({
   ctx,
@@ -64,10 +71,10 @@ export const remove: Handler<typeof endpoints.assetNotesDelete> = ({
   return null;
 };
 
-export const toDefect: Handler<typeof endpoints.assetNotesToDefect> = ({
+export const toDefect: Handler<typeof endpoints.assetNotesToDefect> = async ({
   ctx,
   params,
 }) => {
   const { note, defect } = noteToDefect(ctx, params.id, ctx.user.id);
-  return { note: wireAssetNote(note), defect: wireDefect(defect) };
+  return { note: await withHtml(note), defect: wireDefect(defect) };
 };

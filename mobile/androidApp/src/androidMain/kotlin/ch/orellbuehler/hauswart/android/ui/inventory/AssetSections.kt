@@ -52,6 +52,7 @@ import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
+import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.MoneyField
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -468,7 +469,7 @@ private fun NoteRow(
     var menu by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            Text(
+            MarkdownText(
                 note.body,
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium,
@@ -579,11 +580,9 @@ internal fun AssetServiceLogSection(
                         entry.dateText,
                         entry.contactName,
                         entry.costText,
-                        entry.details.ifEmpty {
-                            null
-                        },
                     ).joinToString(" · "),
                 subtitleLines = 3,
+                notes = entry.details,
                 leading = { RowIcon(Icons.Outlined.Build) },
                 trailing = {
                     IconButton(onClick = { menu = true }) {

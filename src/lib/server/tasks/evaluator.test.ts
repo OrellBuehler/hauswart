@@ -212,6 +212,68 @@ describe("evaluator", () => {
     });
   });
 
+  describe("jointly responsible assignees", () => {
+    it("every fixed assignee stays responsible however the task is completed or skipped", async () => {
+      const [anna, ben, cleo] = [
+        await createTestUser(),
+        await createTestUser(),
+        await createTestUser(),
+      ];
+      const task = await makeTask(ctx(), {
+        trigger: weekly("2026-06-15", [1]),
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      expect(task.state?.currentAssigneeUserIds).toEqual([anna.id, ben.id]);
+      const { task: afterBen } = await done(task.id, ben.id);
+      expect(afterBen.state?.currentAssigneeUserIds).toEqual([anna.id, ben.id]);
+      const { task: afterOutsider } = await done(task.id, cleo.id);
+      expect(afterOutsider.state?.currentAssigneeUserIds).toEqual([
+        anna.id,
+        ben.id,
+      ]);
+      await completeTask(ctx(), task.id, {
+        kind: "skipped",
+        source: "manual",
+        userId: anna.id,
+      });
+      expect(getTask(ctx(), task.id).state).toMatchObject({
+        currentAssigneeUserId: anna.id,
+        currentAssigneeUserIds: [anna.id, ben.id],
+      });
+    });
+
+    it("one completion settles the occurrence for all of them", async () => {
+      const [anna, ben] = [await createTestUser(), await createTestUser()];
+      const task = await makeTask(ctx(), {
+        trigger: weekly("2026-06-15", [1]),
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      const { task: after, completion } = await done(task.id, ben.id);
+      expect(completion.userId).toBe(ben.id);
+      expect(task.state?.occurrenceKey).not.toBe(after.state?.occurrenceKey);
+      expect(after.state?.status).not.toBe("overdue");
+      expect(after.state?.currentAssigneeUserIds).toEqual([anna.id, ben.id]);
+    });
+
+    it("the evaluator rebuilds the list for a task whose cached verdict is gone", async () => {
+      const [anna, ben] = [await createTestUser(), await createTestUser()];
+      const task = await makeTask(ctx(), {
+        trigger: weekly("2026-06-15", [1]),
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      test.db.delete(taskState).where(eq(taskState.taskId, task.id)).run();
+      expect(getTask(ctx(), task.id).state).toBeNull();
+      await evaluateAll(ctx());
+      expect(getTask(ctx(), task.id).state?.currentAssigneeUserIds).toEqual([
+        anna.id,
+        ben.id,
+      ]);
+    });
+  });
+
   describe("snooze", () => {
     it("hides an open task until the date and brings it back", async () => {
       const task = await makeTask(ctx(), {

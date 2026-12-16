@@ -112,7 +112,7 @@ struct AppointmentDetailScreen: View {
                 }
                 Section(tr("appointment_details")) {
                     ValueRow(label: tr("appointment_location_label"), value: detail.location)
-                    ValueRow(label: tr("appointment_notes_label"), value: detail.notes)
+                    ValueRow(label: tr("appointment_notes_label"), value: detail.notes, markdown: true)
                 }
                 Section(tr("appointment_links")) {
                     if detail.links.isEmpty {

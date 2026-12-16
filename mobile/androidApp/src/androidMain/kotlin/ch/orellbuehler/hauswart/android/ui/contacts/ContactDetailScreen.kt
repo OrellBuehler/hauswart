@@ -156,7 +156,7 @@ fun ContactDetailScreen(
                                 onClick = { openOrReport(mapUri(contact.address.orEmpty())) },
                             )
                             LabeledValue(tr("contact_guest_visible"), tr(if (contact.guestVisible) "common_yes" else "common_no"))
-                            if (!contact.notes.isNullOrBlank()) LabeledValue(tr("contact_notes"), contact.notes)
+                            if (!contact.notes.isNullOrBlank()) LabeledValue(tr("contact_notes"), contact.notes, markdown = true)
                         }
                         AppointmentsSection(nav, contactId = contact.id)
                         SectionCard(title = tr("contact_assets_title")) {

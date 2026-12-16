@@ -10,13 +10,13 @@
   } from "#lib/api/schemas/comments.ts";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import NoteText from "#lib/components/markdown/note-text.svelte";
   import AssigneeAvatar from "#lib/components/tasks/assignee-avatar.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { formatDateTime, formatRelativeInstant } from "#lib/format.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import CommentHtml from "./comment-html.svelte";
 
   let {
     comment,
@@ -197,7 +197,7 @@
         </div>
       </form>
     {:else}
-      <CommentHtml html={comment.bodyHtml ?? ""} class="mt-1" />
+      <NoteText html={comment.bodyHtml} text={comment.bodyMd} class="mt-1" />
     {/if}
   </div>
 </div>

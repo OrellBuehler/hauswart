@@ -132,7 +132,7 @@ struct InsuranceDetailScreen: View {
                 }
                 if !state.notes.isEmpty {
                     Section(tr("insurance_notes")) {
-                        Text(state.notes)
+                        MarkdownText(state.notes)
                     }
                 }
                 AttachmentsSection(ownerType: "insurance_policy", ownerId: id)

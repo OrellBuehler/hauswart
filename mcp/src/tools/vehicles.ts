@@ -248,7 +248,7 @@ export const setVehicleDetails = defineTool({
     tireSizeWinter: text(64).optional(),
     location: text(200).optional(),
     odometerUnit: z.enum(["km", "mi"]).optional(),
-    notes: text(20_000).optional(),
+    notes: text(20_000).optional().describe("Markdown"),
   },
   async handler({ vehicle: ref, fuel, ...rest }, ctx) {
     const asset = await resolveVehicle(ctx, ref);

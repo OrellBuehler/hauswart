@@ -4073,7 +4073,7 @@
       "get": {
         "operationId": "tasksList",
         "summary": "List tasks with their due state",
-        "description": "Ordered overdue first, then by due date. assignee=me or a user id matches the current assignee. hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`).",
+        "description": "Ordered overdue first, then by due date. assignee=me or a user id matches the tasks that person is responsible for now (one of the fixed assignees, or the person whose turn it is in a rotation). hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`).",
         "tags": [
           "tasks"
         ],
@@ -4319,7 +4319,7 @@
       "post": {
         "operationId": "tasksCreate",
         "summary": "Create a task",
-        "description": "The trigger is validated by the due-date engine; the first due date is computed before the response.",
+        "description": "The trigger is validated by the due-date engine; the first due date is computed before the response. With assignMode `fixed`, `assigneeUserIds` names the people who are jointly responsible (1 to 20, no duplicates, each a user; whoever completes the task completes it for all). `assigneeUserId` is the older single-person field: it counts only when `assigneeUserIds` is not sent, and when both are sent `assigneeUserIds` wins. Responses carry both, `assigneeUserId` being the first of the list.",
         "tags": [
           "tasks"
         ],
@@ -5343,6 +5343,15 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "assigneeUserIds": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
                   },
                   "rotationOrder": {
                     "default": [],
@@ -6508,7 +6517,7 @@
       "patch": {
         "operationId": "tasksUpdate",
         "summary": "Update or archive a task",
-        "description": "Re-evaluates the task. archived=true archives, false restores.",
+        "description": "Re-evaluates the task. archived=true archives, false restores. `assigneeUserIds` replaces the fixed assignees as a whole (see `POST /tasks`; `assigneeUserIds` wins over `assigneeUserId` when both are sent). Sent alone, `assigneeUserId` sets one assignee, except that naming the first assignee of a task that already has several leaves them all in place, so a client that knows one assignee can save the rest of the task without removing the others.",
         "tags": [
           "tasks"
         ],
@@ -7540,6 +7549,15 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "assigneeUserIds": {
+                    "maxItems": 20,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
                   },
                   "rotationOrder": {
                     "maxItems": 20,
@@ -46066,6 +46084,10 @@
               "null"
             ]
           },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
@@ -46266,6 +46288,10 @@
               "null"
             ]
           },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "species": {
             "type": [
               "string",
@@ -46432,6 +46458,10 @@
           "descriptionMd": {
             "type": "string"
           },
+          "descriptionHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "category": {
             "type": "string",
             "enum": [
@@ -46508,6 +46538,12 @@
               "string",
               "null"
             ]
+          },
+          "assigneeUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "rotationOrder": {
             "type": "array",
@@ -47709,6 +47745,12 @@
               "null"
             ]
           },
+          "currentAssigneeUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "evaluatedAt": {
             "type": "string",
             "format": "date-time"
@@ -47869,6 +47911,10 @@
           "descriptionMd": {
             "type": "string"
           },
+          "descriptionHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "category": {
             "type": "string",
             "enum": [
@@ -47945,6 +47991,12 @@
               "string",
               "null"
             ]
+          },
+          "assigneeUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "rotationOrder": {
             "type": "array",
@@ -48674,6 +48726,10 @@
           "descriptionMd": {
             "type": "string"
           },
+          "descriptionHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "contactId": {
             "type": [
               "string",
@@ -49037,6 +49093,18 @@
               "string",
               "null"
             ]
+          },
+          "assigneeUserIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "assigneeNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "status": {
             "type": "string",
@@ -50071,6 +50139,10 @@
               "null"
             ]
           },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "emergency": {
             "type": "boolean"
           },
@@ -50181,6 +50253,10 @@
               "string",
               "null"
             ]
+          },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
           },
           "emergency": {
             "type": "boolean"
@@ -50391,6 +50467,10 @@
               "null"
             ]
           },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "archivedAt": {
             "anyOf": [
               {
@@ -50519,6 +50599,10 @@
               "string",
               "null"
             ]
+          },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
           },
           "archivedAt": {
             "anyOf": [
@@ -50808,6 +50892,10 @@
               "string",
               "null"
             ]
+          },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
           },
           "costBookId": {
             "type": [
@@ -51302,6 +51390,10 @@
               "null"
             ]
           },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "distance": {
             "type": [
               "number",
@@ -51509,6 +51601,10 @@
               "string",
               "null"
             ]
+          },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
           },
           "costEntryId": {
             "type": [
@@ -51727,6 +51823,10 @@
               "string",
               "null"
             ]
+          },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
           },
           "distance": {
             "type": [
@@ -52023,6 +52123,10 @@
               "string",
               "null"
             ]
+          },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
           },
           "paidByUserId": {
             "type": [
@@ -53635,6 +53739,10 @@
               "null"
             ]
           },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "paidByUserId": {
             "type": [
               "string",
@@ -54602,6 +54710,10 @@
           "descriptionMd": {
             "type": "string"
           },
+          "descriptionHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -54707,6 +54819,10 @@
             ]
           },
           "resolutionMd": {
+            "type": "string"
+          },
+          "resolutionHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
             "type": "string"
           },
           "costEntryId": {
@@ -54791,6 +54907,10 @@
           "descriptionMd": {
             "type": "string"
           },
+          "descriptionHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -54896,6 +55016,10 @@
             ]
           },
           "resolutionMd": {
+            "type": "string"
+          },
+          "resolutionHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
             "type": "string"
           },
           "costEntryId": {
@@ -55136,6 +55260,10 @@
               "bodyMd": {
                 "type": "string"
               },
+              "bodyHtml": {
+                "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+                "type": "string"
+              },
               "externalRef": {
                 "type": [
                   "string",
@@ -55355,6 +55483,10 @@
               "null"
             ]
           },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "assets": {
             "type": "array",
             "items": {
@@ -55463,6 +55595,10 @@
           "body": {
             "type": "string"
           },
+          "bodyHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -55558,6 +55694,10 @@
               "string",
               "null"
             ]
+          },
+          "notesHtml": {
+            "description": "The Markdown text of the field it is named after (`notes` for `notesHtml`), rendered and sanitised for display, with the markup of `Comment.bodyHtml`. Absent when the text is empty or the endpoint does not render it; show the text itself then.",
+            "type": "string"
           },
           "location": {
             "type": [

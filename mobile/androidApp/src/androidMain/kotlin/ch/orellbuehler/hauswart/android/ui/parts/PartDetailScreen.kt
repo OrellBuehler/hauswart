@@ -206,7 +206,7 @@ fun PartDetailScreen(
                                     Text(tr("order_now_shop"), maxLines = 1)
                                 }
                             }
-                            view.notes?.let { LabeledValue(tr("part_notes"), it) }
+                            view.notes?.let { LabeledValue(tr("part_notes"), it, markdown = true) }
                         }
                         SectionCard(title = tr("part_assets_title")) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {

@@ -6,17 +6,21 @@ import {
 } from "#lib/server/vehicles/odometer.ts";
 import { vehicleStats } from "#lib/server/vehicles/stats.ts";
 import { getVehicle, putVehicle } from "#lib/server/vehicles/vehicles.ts";
+import { withNoteHtml } from "#lib/server/docs/note-html.ts";
 import type { Handler } from "../bind";
 import { wireOdometerReading, wireTireSet, wireVehicle } from "../wire";
 
+const detailOf = (vehicle: Parameters<typeof wireVehicle>[0]) =>
+  withNoteHtml(wireVehicle(vehicle), { notesHtml: vehicle.notes });
+
 export const get: Handler<typeof endpoints.vehiclesGet> = ({ ctx, params }) =>
-  wireVehicle(getVehicle(ctx, params.id));
+  detailOf(getVehicle(ctx, params.id));
 
 export const put: Handler<typeof endpoints.vehiclesPut> = ({
   ctx,
   params,
   body,
-}) => wireVehicle(putVehicle(ctx, params.id, body));
+}) => detailOf(putVehicle(ctx, params.id, body));
 
 export const listOdometer: Handler<typeof endpoints.odometerList> = ({
   ctx,

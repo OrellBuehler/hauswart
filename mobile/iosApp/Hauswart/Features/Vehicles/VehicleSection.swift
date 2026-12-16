@@ -42,7 +42,7 @@ struct VehicleDetailsCard: View {
             ForEach(state.facts, id: \.label) { fact in
                 VehicleFactRow(fact: fact)
             }
-            ValueRow(label: tr("vehicle_notes"), value: state.notes)
+            ValueRow(label: tr("vehicle_notes"), value: state.notes, markdown: true)
             Button {
                 editing = true
             } label: {

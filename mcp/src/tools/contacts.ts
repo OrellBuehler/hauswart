@@ -97,7 +97,7 @@ export const saveContact = defineTool({
     email: text,
     url: text,
     address: clearable,
-    notes: clearable,
+    notes: clearable.describe("Markdown"),
     emergency: z.boolean().optional(),
     guestVisible: z.boolean().optional(),
   },

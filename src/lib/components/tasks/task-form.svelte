@@ -38,6 +38,7 @@
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { taskHref } from "#lib/links.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { assigneeIdsOf } from "#lib/tasks/assignees.ts";
   import type { PreparationDraft } from "#lib/tasks/draft.ts";
   import {
     apiFieldErrors,
@@ -96,7 +97,7 @@
     roomId: task?.roomId ?? defaults.roomId ?? "",
     trigger: task ? draftOf(task.trigger) : defaultTrigger("interval", today),
     assignMode: (task?.assignMode ?? "none") as AssignMode,
-    assigneeUserId: task?.assigneeUserId ?? "",
+    assigneeUserIds: task ? assigneeIdsOf(task) : ([] as string[]),
     rotationOrder: task ? [...task.rotationOrder] : ([] as string[]),
     rotationStrategy: (task?.rotationStrategy ??
       "alternate") as RotationStrategy,
@@ -121,7 +122,7 @@
   let roomId = $state(init.roomId);
   let trigger = $state<TriggerDraft>(init.trigger);
   let assignMode = $state<AssignMode>(init.assignMode);
-  let assigneeUserId = $state(init.assigneeUserId);
+  let assigneeUserIds = $state<string[]>(init.assigneeUserIds);
   let rotationOrder = $state<string[]>(init.rotationOrder);
   let rotationStrategy = $state<RotationStrategy>(init.rotationStrategy);
   let notifyMode = $state<NotifyMode>(init.notifyMode);
@@ -180,7 +181,7 @@
       roomId: roomId || null,
       trigger: $state.snapshot(trigger),
       assignMode,
-      assigneeUserId: assignMode === "fixed" ? assigneeUserId || null : null,
+      assigneeUserIds: assignMode === "fixed" ? [...assigneeUserIds] : [],
       rotationOrder: assignMode === "rotate" ? [...rotationOrder] : [],
       rotationStrategy,
       notifyMode,
@@ -195,8 +196,8 @@
     const found = result.success
       ? {}
       : issuesToErrors(result.error.issues, body);
-    if (assignMode === "fixed" && !assigneeUserId) {
-      found.assigneeUserId = m.field_required();
+    if (assignMode === "fixed" && assigneeUserIds.length === 0) {
+      found.assigneeUserIds = m.field_choose_one();
     }
     if (assignMode === "rotate" && rotationOrder.length === 0) {
       found.rotationOrder = m.field_choose_one();
@@ -368,7 +369,7 @@
         <Field
           id="task-description"
           label={m.task_description()}
-          hint={m.task_description_hint()}
+          hint={m.common_markdown_hint()}
           optional
           error={errors.descriptionMd}
         >
@@ -487,7 +488,7 @@
       <Card.Content>
         <AssignmentEditor
           bind:mode={assignMode}
-          bind:assigneeUserId
+          bind:assigneeUserIds
           bind:rotationOrder
           bind:strategy={rotationStrategy}
           {people}

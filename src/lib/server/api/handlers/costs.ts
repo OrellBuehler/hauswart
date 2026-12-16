@@ -14,6 +14,7 @@ import {
   type CostRecord,
 } from "#lib/server/costs/costs.ts";
 import { costsCsv } from "#lib/server/costs/csv.ts";
+import { withNoteHtml } from "#lib/server/docs/note-html.ts";
 import { latestExchangeRates } from "#lib/server/costs/exchange-rates.ts";
 import { CostImportError } from "#lib/server/costs/import/errors.ts";
 import { importCosts } from "#lib/server/costs/import/import.ts";
@@ -109,6 +110,9 @@ export function wireCost(
   };
 }
 
+const detailOf = (c: CostRecord, viewerId: string) =>
+  withNoteHtml(wireCost(c, viewerId), { notesHtml: c.notes });
+
 export const list: Handler<typeof endpoints.costsList> = ({ ctx, query }) => {
   const { cursor, limit, ...filter } = query;
   const page = listCosts(ctx, filter, { cursor, limit }, ctx.user.id);
@@ -118,24 +122,24 @@ export const list: Handler<typeof endpoints.costsList> = ({ ctx, query }) => {
   };
 };
 
-export const create: Handler<typeof endpoints.costsCreate> = ({
+export const create: Handler<typeof endpoints.costsCreate> = async ({
   ctx,
   body,
 }) => {
   const { cost, replayed } = recordCost(ctx, body, ctx.user.id);
-  const out = wireCost(cost, ctx.user.id);
+  const out = await detailOf(cost, ctx.user.id);
   return replayed ? reply(200, out) : out;
 };
 
 export const get: Handler<typeof endpoints.costsGet> = ({ ctx, params }) =>
-  wireCost(getCost(ctx, params.id), ctx.user.id);
+  detailOf(getCost(ctx, params.id), ctx.user.id);
 
 export const update: Handler<typeof endpoints.costsUpdate> = ({
   ctx,
   params,
   body,
 }) =>
-  wireCost(
+  detailOf(
     updateCost(ctx, params.id, body, { userId: ctx.user.id }),
     ctx.user.id,
   );
@@ -151,7 +155,7 @@ export const remove: Handler<typeof endpoints.costsDelete> = ({
 export const review: Handler<typeof endpoints.costsReview> = ({
   ctx,
   params,
-}) => wireCost(reviewCost(ctx, params.id, ctx.user.id), ctx.user.id);
+}) => detailOf(reviewCost(ctx, params.id, ctx.user.id), ctx.user.id);
 
 export const moveToBook: Handler<typeof endpoints.costsMoveToBook> = ({
   ctx,

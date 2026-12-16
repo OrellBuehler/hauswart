@@ -40,6 +40,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
@@ -201,7 +202,7 @@ fun InsuranceDetailScreen(
                             }
                         }
                         if (state.notes.isNotEmpty()) {
-                            SectionCard(title = tr("insurance_notes")) { Text(state.notes, Modifier.padding(horizontal = 16.dp)) }
+                            SectionCard(title = tr("insurance_notes")) { MarkdownText(state.notes, Modifier.padding(horizontal = 16.dp)) }
                         }
                         AttachmentsSection(ownerType = "insurance_policy", ownerId = id)
                         DocumentLinksSection(ownerType = "insurance_policy", ownerId = id)

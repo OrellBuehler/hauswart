@@ -12,6 +12,7 @@ import {
   updateCostRecurrence,
   type CostRecurrenceRecord,
 } from "#lib/server/costs/recurrences.ts";
+import { withNoteHtml } from "#lib/server/docs/note-html.ts";
 import type { Handler } from "../bind";
 import { wireCost } from "./costs";
 
@@ -55,6 +56,9 @@ export function wireCostRecurrence(
   };
 }
 
+const detailOf = (r: CostRecurrenceRecord) =>
+  withNoteHtml(wireCostRecurrence(r), { notesHtml: r.notes });
+
 export const list: Handler<typeof endpoints.costRecurrencesList> = ({
   ctx,
   query,
@@ -67,13 +71,13 @@ export const create: Handler<typeof endpoints.costRecurrencesCreate> = ({
 }) => {
   const created = createCostRecurrence(ctx, body, ctx.user.id);
   bookDueRecurrences(ctx, { id: created.id });
-  return wireCostRecurrence(getCostRecurrence(ctx, created.id));
+  return detailOf(getCostRecurrence(ctx, created.id));
 };
 
 export const get: Handler<typeof endpoints.costRecurrencesGet> = ({
   ctx,
   params,
-}) => wireCostRecurrence(getCostRecurrence(ctx, params.id));
+}) => detailOf(getCostRecurrence(ctx, params.id));
 
 export const update: Handler<typeof endpoints.costRecurrencesUpdate> = ({
   ctx,
@@ -82,7 +86,7 @@ export const update: Handler<typeof endpoints.costRecurrencesUpdate> = ({
 }) => {
   updateCostRecurrence(ctx, params.id, body);
   bookDueRecurrences(ctx, { id: params.id });
-  return wireCostRecurrence(getCostRecurrence(ctx, params.id));
+  return detailOf(getCostRecurrence(ctx, params.id));
 };
 
 export const remove: Handler<typeof endpoints.costRecurrencesDelete> = ({

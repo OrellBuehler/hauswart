@@ -133,7 +133,7 @@ struct TaskDetailScreen: View {
                         Text(tr("task_description_empty"))
                             .foregroundStyle(.secondary)
                     } else {
-                        Text(view.description_)
+                        MarkdownText(view.description_)
                     }
                 }
                 preparationsSection(view, state)

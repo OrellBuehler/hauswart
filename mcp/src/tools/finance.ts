@@ -143,7 +143,7 @@ export const acceptFinanceSuggestion = defineTool({
     title: z.string().trim().optional(),
     book: z.string().optional(),
     category: oneOf(COST_CATEGORIES).optional(),
-    notes: z.string().optional(),
+    notes: z.string().optional().describe("Markdown"),
     asset: z.string().optional(),
     room: z.string().optional(),
     paidBy: z.string().optional(),

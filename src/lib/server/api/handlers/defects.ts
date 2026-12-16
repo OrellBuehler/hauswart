@@ -10,6 +10,7 @@ import {
   updateDefect,
 } from "#lib/server/defects/defects.ts";
 import { exportDefectsPdf } from "#lib/server/defects/pdf.ts";
+import { inTurn, withNoteHtml } from "#lib/server/docs/note-html.ts";
 import type { Handler } from "../bind";
 import {
   wireDefect,
@@ -17,6 +18,17 @@ import {
   wireDefectEvent,
   wireTimelineItem,
 } from "../wire";
+
+const textsOf = (d: { descriptionMd: string; resolutionMd: string }) => ({
+  descriptionHtml: d.descriptionMd,
+  resolutionHtml: d.resolutionMd,
+});
+
+const withHtml = (d: Parameters<typeof wireDefect>[0]) =>
+  withNoteHtml(wireDefect(d), textsOf(d));
+
+const detailOf = (d: Parameters<typeof wireDefectDetail>[0]) =>
+  withNoteHtml(wireDefectDetail(d), textsOf(d));
 
 export const list: Handler<typeof endpoints.defectsList> = ({ ctx, query }) => {
   const { cursor, limit, ...filter } = query;
@@ -27,16 +39,16 @@ export const list: Handler<typeof endpoints.defectsList> = ({ ctx, query }) => {
 export const create: Handler<typeof endpoints.defectsCreate> = async ({
   ctx,
   body,
-}) => wireDefect(await createDefect(ctx, body, ctx.user.id));
+}) => withHtml(await createDefect(ctx, body, ctx.user.id));
 
 export const get: Handler<typeof endpoints.defectsGet> = ({ ctx, params }) =>
-  wireDefectDetail(getDefectDetail(ctx, params.id));
+  detailOf(getDefectDetail(ctx, params.id));
 
 export const update: Handler<typeof endpoints.defectsUpdate> = async ({
   ctx,
   params,
   body,
-}) => wireDefect(await updateDefect(ctx, params.id, body));
+}) => withHtml(await updateDefect(ctx, params.id, body));
 
 export const remove: Handler<typeof endpoints.defectsDelete> = ({
   ctx,
@@ -50,7 +62,7 @@ export const status: Handler<typeof endpoints.defectsStatus> = async ({
   ctx,
   params,
   body,
-}) => wireDefectDetail(await changeStatus(ctx, params.id, body, ctx.user.id));
+}) => detailOf(await changeStatus(ctx, params.id, body, ctx.user.id));
 
 export const addCorrespondence: Handler<typeof endpoints.defectsAddEvent> = ({
   ctx,
@@ -62,9 +74,13 @@ export const timeline: Handler<typeof endpoints.defectsTimeline> = async ({
   ctx,
   params,
 }) => ({
-  items: (
-    await getTimeline(ctx, { id: ctx.user.id, role: ctx.user.role }, params.id)
-  ).map(wireTimelineItem),
+  items: await inTurn(
+    await getTimeline(ctx, { id: ctx.user.id, role: ctx.user.role }, params.id),
+    async (item) =>
+      item.kind === "event"
+        ? withNoteHtml(wireTimelineItem(item), { bodyHtml: item.bodyMd })
+        : wireTimelineItem(item),
+  ),
 });
 
 export const exportPdf: Handler<typeof endpoints.defectsExport> = async ({

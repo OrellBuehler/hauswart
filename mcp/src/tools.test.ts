@@ -158,6 +158,86 @@ describe("tasks", () => {
     expect(unknownRoom.text).toMatch(/^Error \[not_found\]: No room "Attic"/);
   });
 
+  it("shares a task between several people", async () => {
+    const { ok, call, day } = await mcp.connect();
+    const shared = await ok("create_task", {
+      title: "Wash the windows",
+      trigger: oneOff(day(0)),
+      assignee: ["me", "Ben"],
+    });
+    expect(shared.assignee).toBe("Anna, Ben");
+    await ok("create_task", {
+      title: "Ben alone",
+      trigger: oneOff(day(0)),
+      assignee: "Ben",
+    });
+
+    const detail = await ok("get_task", { id: shared.id });
+    expect(detail).toMatchObject({
+      assignMode: "fixed",
+      assignee: "Anna, Ben",
+    });
+
+    const mine = await ok("list_upcoming", { mine: true });
+    expect(mine.today).toMatchObject([
+      { title: "Wash the windows", assignee: "Anna, Ben" },
+    ]);
+    const week = await ok("list_upcoming");
+    expect(week.today.map((t: { title: string }) => t.title).sort()).toEqual([
+      "Ben alone",
+      "Wash the windows",
+    ]);
+
+    for (const assignee of ["me", "Ben"]) {
+      const listed = await ok("list_tasks", { assignee });
+      expect(
+        listed.tasks.map((t: { title: string }) => t.title).sort(),
+      ).toEqual(
+        assignee === "me"
+          ? ["Wash the windows"]
+          : ["Ben alone", "Wash the windows"],
+      );
+    }
+
+    const narrowed = await ok("update_task", {
+      id: shared.id,
+      assignee: "Ben",
+    });
+    expect(narrowed.assignee).toBe("Ben");
+    const widened = await ok("update_task", {
+      id: shared.id,
+      assignee: ["Ben", "me"],
+    });
+    expect(widened.assignee).toBe("Ben, Anna");
+    const cleared = await ok("update_task", { id: shared.id, assignee: [] });
+    expect(cleared.assignee).toBeUndefined();
+    const again = await ok("update_task", {
+      id: shared.id,
+      assignee: ["me", "Ben"],
+    });
+    expect(again.assignee).toBe("Anna, Ben");
+    const none = await ok("update_task", { id: shared.id, assignee: null });
+    expect(none.assignee).toBeUndefined();
+
+    const ghost = await call("create_task", {
+      title: "x",
+      trigger: oneOff(day(1)),
+      assignee: ["Ben", "Nobody"],
+    });
+    expect(ghost.isError).toBe(true);
+    expect(ghost.text).toContain("[not_found]");
+  });
+
+  it("names a person given twice once", async () => {
+    const { ok, day } = await mcp.connect();
+    const task = await ok("create_task", {
+      title: "Twice",
+      trigger: oneOff(day(1)),
+      assignee: ["me", "Anna", "me"],
+    });
+    expect(task.assignee).toBe("Anna");
+  });
+
   it("updates, archives and restores a task", async () => {
     const { ok, call, day } = await mcp.connect();
     await ok("create_asset", { name: "Boiler" });

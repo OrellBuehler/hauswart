@@ -288,7 +288,13 @@
       {/snippet}
     </Field>
   </div>
-  <Field id="tire-notes" label={m.tire_notes()} optional error={errors.notes}>
+  <Field
+    id="tire-notes"
+    hint={m.common_markdown_hint()}
+    label={m.tire_notes()}
+    optional
+    error={errors.notes}
+  >
     {#snippet children({ describedby, invalid })}
       <Textarea
         id="tire-notes"

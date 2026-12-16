@@ -114,7 +114,7 @@ fun AppointmentDetailScreen(
                         }
                         SectionCard(title = tr("appointment_details")) {
                             LabeledValue(tr("appointment_location_label"), detail.location)
-                            LabeledValue(tr("appointment_notes_label"), detail.notes)
+                            LabeledValue(tr("appointment_notes_label"), detail.notes, markdown = true)
                         }
                         SectionCard(title = tr("appointment_links")) {
                             if (detail.links.isEmpty()) {

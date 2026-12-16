@@ -6,12 +6,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -179,13 +182,30 @@ private fun AssignmentSection(
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ChoiceField(tr("task_assignment"), form.assignMode, assignModeOptions().pairs(), { set(form.withField("assignMode", it)) })
             if (form.assignMode == "fixed") {
-                ChoiceField(
-                    tr("task_assignee"),
-                    form.assigneeUserId,
-                    listOf("" to tr("task_assignee_placeholder")) + state.people.pairs(),
-                    { set(form.withField("assigneeUserId", it)) },
-                    error = state.fieldErrors["assigneeUserId"],
+                Text(tr("task_assignees"), style = MaterialTheme.typography.labelLarge)
+                state.people.forEach { person ->
+                    val ticked = person.value in form.assigneeUserIds
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = ticked,
+                                role = Role.Checkbox,
+                                onValueChange = { set(form.toggleAssignee(person.value)) },
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(checked = ticked, onCheckedChange = null)
+                        Text(person.label, maxLines = 1)
+                    }
+                }
+                Text(
+                    tr("task_assignees_hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                state.fieldErrors["assigneeUserIds"]?.let { InlineError(it) }
             } else if (form.assignMode == "rotate") {
                 Text(tr("task_rotation_members"), style = MaterialTheme.typography.labelLarge)
                 Text(

@@ -249,3 +249,6 @@ suggestedPaymentCount}`, the caller's own place across all books with recorded p
   (the task form says so); deleting the task of a still open bill makes the next sync create it again, so the
   delete dialog points to archiving, which is respected. Housekeeping archives tasks
   settled for 90 days and those of a deleted connection.
+- **Notes as Markdown**: the `notes` of a cost entry are rendered like comments and answered as `notesHtml` by the single entry
+  (`GET`, create, `PATCH`, `review`), never by the list or the CSV; the notes of the finance suggestion that become an entry's `notes` are
+  Markdown too; see "Notes and descriptions as Markdown" in `parts-defects-comments.md`.

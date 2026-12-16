@@ -90,7 +90,7 @@ export const saveCostRecurrence = defineTool({
     asset: clearable,
     room: clearable,
     payee: clearable,
-    notes: clearable,
+    notes: clearable.describe("Markdown"),
     paidBy: text,
     split: z.enum(["ownership", "equal", "none"]).optional(),
     participants: z.array(z.string()).optional(),

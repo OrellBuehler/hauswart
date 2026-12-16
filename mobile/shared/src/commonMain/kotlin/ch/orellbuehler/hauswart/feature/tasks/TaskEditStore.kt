@@ -60,7 +60,7 @@ data class TaskEditState(
     val billManaged: Boolean = false,
     val saving: Boolean = false,
     val error: UiError? = null,
-    /** Messages per field: `title`, `effortMinutes`, `assigneeUserId`, `rotationOrder`, `graceDays`, `dueSoonDays`, `trigger.<field>`, `prep.<key>.title`. */
+    /** Messages per field: `title`, `effortMinutes`, `assigneeUserIds`, `rotationOrder`, `graceDays`, `dueSoonDays`, `trigger.<field>`, `prep.<key>.title`. */
     val fieldErrors: Map<String, String> = emptyMap(),
     val savedId: String? = null,
     val preview: PreviewState = PreviewState(),
@@ -129,7 +129,7 @@ class TaskEditStore(
                         roomId = t.roomId.orEmpty(),
                         trigger = editable ?: defaultTriggerForm(TRIGGER_INTERVAL, today),
                         assignMode = t.assignMode,
-                        assigneeUserId = t.assigneeUserId.orEmpty(),
+                        assigneeUserIds = assigneeIdsOf(t.assigneeUserId, t.assigneeUserIds),
                         rotationOrder = t.rotationOrder,
                         rotationStrategy = t.rotationStrategy,
                         notifyMode = t.notifyMode,
@@ -252,7 +252,7 @@ class TaskEditStore(
                 errors["effortMinutes"] = tr("field_max", "max" to 10_080)
             }
         }
-        if (form.assignMode == "fixed" && form.assigneeUserId.isEmpty()) errors["assigneeUserId"] = tr("field_required")
+        if (form.assignMode == "fixed" && form.assigneeUserIds.isEmpty()) errors["assigneeUserIds"] = tr("field_choose_one")
         if (form.assignMode == "rotate" && form.rotationOrder.isEmpty()) errors["rotationOrder"] = tr("field_choose_one")
         val grace = if (form.graceDays.isBlank()) 0L else parseWhole(form.graceDays)
         if (grace ==
@@ -303,7 +303,8 @@ class TaskEditStore(
             val effort = parseWhole(form.effort)
             val grace = if (form.graceDays.isBlank()) 0L else parseWhole(form.graceDays) ?: 0L
             val soon = parseWhole(form.dueSoonDays)
-            val assignee = if (form.assignMode == "fixed") form.assigneeUserId.ifEmpty { null } else null
+            val assignees = if (form.assignMode == "fixed") form.assigneeUserIds else emptyList()
+            val assigneeList = assignees.takeIf { it.size > 1 || original?.assigneeUserIds != null }
             val rotation = if (form.assignMode == "rotate") form.rotationOrder else emptyList()
             val saved =
                 if (id == null) {
@@ -318,7 +319,8 @@ class TaskEditStore(
                             roomId = form.roomId.ifEmpty { null },
                             trigger = checkNotNull(trigger),
                             assignMode = form.assignMode,
-                            assigneeUserId = assignee,
+                            assigneeUserId = assignees.firstOrNull(),
+                            assigneeUserIds = assigneeList,
                             rotationOrder = rotation,
                             rotationStrategy = form.rotationStrategy,
                             notifyMode = form.notifyMode,
@@ -339,7 +341,8 @@ class TaskEditStore(
                             roomId = Patch.of(form.roomId.ifEmpty { null }),
                             trigger = trigger,
                             assignMode = form.assignMode,
-                            assigneeUserId = Patch.of(assignee),
+                            assigneeUserId = Patch.of(assignees.firstOrNull()),
+                            assigneeUserIds = assigneeList,
                             rotationOrder = rotation,
                             rotationStrategy = form.rotationStrategy,
                             notifyMode = form.notifyMode,

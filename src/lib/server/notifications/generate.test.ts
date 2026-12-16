@@ -337,6 +337,79 @@ describe("generateNotifications", () => {
       expect(rows(test.db)).toHaveLength(3);
     });
 
+    it("tells every assignee of a task that several share, once each, and nobody else", async () => {
+      const [anna, ben] = await household();
+      const cleo = await createTestUser({ displayName: "Cleo" });
+      await makeTask(ctx("2026-06-15"), {
+        trigger: everyDays(30, "2026-06-20"),
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, cleo.id],
+      });
+      await generateNotifications(ctx("2026-06-15", "07:00"));
+      await generateNotifications(ctx("2026-06-15", "07:30"));
+      expect(
+        rows(test.db)
+          .map((r) => r.userId)
+          .sort(),
+      ).toEqual([anna.id, cleo.id].sort());
+      expect(rows(test.db, { userId: ben.id })).toHaveLength(0);
+    });
+
+    it("tells all of them at every stage: due, and overdue", async () => {
+      const [anna, ben] = await household();
+      await createTestUser({ displayName: "Cleo" });
+      await makeTask(ctx("2026-06-15"), {
+        trigger: everyDays(30, "2026-06-15"),
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      await runEvaluationCycle(ctx("2026-06-15", "07:00"));
+      expect(
+        rows(test.db, { kind: "due" })
+          .map((r) => r.userId)
+          .sort(),
+      ).toEqual([anna.id, ben.id].sort());
+      await runEvaluationCycle(ctx("2026-06-16", "07:00"));
+      expect(
+        rows(test.db, { kind: "overdue" })
+          .map((r) => r.userId)
+          .sort(),
+      ).toEqual([anna.id, ben.id].sort());
+    });
+
+    it("tells everyone about a shared task when the task asks for it", async () => {
+      const [anna, ben] = await household();
+      const cleo = await createTestUser({ displayName: "Cleo" });
+      await makeTask(ctx("2026-06-15"), {
+        trigger: everyDays(30, "2026-06-20"),
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+        notifyMode: "all",
+      });
+      await generateNotifications(ctx("2026-06-15", "07:00"));
+      expect(rows(test.db, { userId: cleo.id })).toHaveLength(1);
+      expect(rows(test.db)).toHaveLength(3);
+    });
+
+    it("a person added to a shared task is told for the same occurrence, the one already told is not told twice", async () => {
+      const [anna, ben] = await household();
+      const task = await makeTask(ctx("2026-06-15"), {
+        trigger: everyDays(30, "2026-06-20"),
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id],
+      });
+      await generateNotifications(ctx("2026-06-15", "07:00"));
+      await updateTask(ctx("2026-06-15"), task.id, {
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      await generateNotifications(ctx("2026-06-15", "07:30"));
+      expect(
+        rows(test.db, { kind: "due_soon" })
+          .map((r) => r.userId)
+          .sort(),
+      ).toEqual([anna.id, ben.id].sort());
+    });
+
     it("follows the rotation", async () => {
       const [anna, ben] = await household();
       const task = await makeTask(ctx("2026-06-15"), {
@@ -531,6 +604,25 @@ describe("generateNotifications", () => {
       ).toEqual({ overdue: 1, due: 1, soon: 0 });
     });
 
+    it("counts a shared task for each of its assignees and for nobody else", async () => {
+      const [anna, ben] = await household();
+      const cleo = await createTestUser({ displayName: "Cleo" });
+      await makeTask(ctx("2026-06-15"), {
+        trigger: everyDays(30, "2026-06-10"),
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      await generateNotifications(ctx("2026-06-15", "09:00"));
+      for (const person of [anna, ben]) {
+        expect(
+          rows(test.db, { kind: "digest", userId: person.id })[0]?.paramsJson,
+        ).toEqual({ overdue: 1, due: 0, soon: 0 });
+      }
+      expect(rows(test.db, { kind: "digest", userId: cleo.id })).toHaveLength(
+        0,
+      );
+    });
+
     it("is skipped when there is nothing to report", async () => {
       await household();
       await makeTask(ctx("2026-06-15"), {
@@ -580,6 +672,28 @@ describe("generateNotifications", () => {
       });
       await generateNotifications(ctx("2026-06-15", "07:20"));
       expect(deliver).toHaveBeenCalledTimes(2);
+    });
+
+    it("delivers a shared task to each assignee on their own, so each can tap done", async () => {
+      const [anna, ben] = await household();
+      const cleo = await createTestUser({ displayName: "Cleo" });
+      const deliver = vi.fn<NotificationChannel["deliver"]>(() => []);
+      const unregister = registerNotificationChannel({ name: "test", deliver });
+      await makeTask(ctx("2026-06-15"), {
+        trigger: everyDays(30, "2026-06-20"),
+        assignMode: "fixed",
+        assigneeUserIds: [anna.id, ben.id],
+      });
+      await generateNotifications(ctx("2026-06-15", "07:00"));
+      unregister();
+      const sent = deliver.mock.calls.map(([n, recipient]) => [
+        n.userId,
+        recipient.id,
+      ]);
+      expect(sent).toHaveLength(2);
+      expect(sent).toContainEqual([anna.id, anna.id]);
+      expect(sent).toContainEqual([ben.id, ben.id]);
+      expect(sent.flat()).not.toContain(cleo.id);
     });
 
     it("a failing channel is logged by name and does not block others or the notifications", async () => {

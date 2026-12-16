@@ -454,10 +454,9 @@ describe("defects API", () => {
     expect(
       items.filter((i) => i.kind === "comment").map((i) => i.bodyHtml),
     ).toEqual(["<p>Foto <strong>folgt</strong><br />bald</p>\n", ""]);
-    // Notes on events are not comments: they stay Markdown source only.
     expect(
-      items.filter((i) => i.kind === "event").some((i) => "bodyHtml" in i),
-    ).toBe(false);
+      items.filter((i) => i.kind === "event").map((i) => i.bodyHtml),
+    ).toEqual([undefined, "<p>Brief an die Verwaltung</p>\n"]);
     expect(
       ((await call("GET", `/api/v1/defects/${d.id}`)).body as Defect)
         .commentCount,

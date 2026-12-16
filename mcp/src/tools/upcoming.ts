@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { endpoints } from "../../../src/lib/api/registry";
 import type { Dashboard } from "../../../src/lib/api/schemas/dashboard";
-import { appointmentRef, plural } from "../format";
+import { assigneesOfDashboardTask } from "../../../src/lib/tasks/assignees";
+import { appointmentRef, assigneeText, plural } from "../format";
 import { defineTool } from "../tool";
 
 type DashboardTask = Dashboard["upcoming"]["overdue"][number];
@@ -26,14 +27,16 @@ export const dashboardTaskRow = (t: DashboardTask) => ({
   steps: t.stepCount || null,
   appointment: appointmentRef(t.nextAppointment),
   room: t.roomName,
-  assignee: t.assigneeName,
+  assignee: assigneeText(
+    assigneesOfDashboardTask(t).flatMap((a) => a.name ?? []),
+  ),
 });
 
 export const listUpcoming = defineTool({
   name: "list_upcoming",
   title: "List upcoming tasks",
   description:
-    "What needs doing: tasks grouped as overdue, today, thisWeek, later (next 60 days) and signalBased (no date, driven by a sensor), plus preparations that are due to start and, household-wide, openDefects (by deadline), expiringWarranties and orderNow (spare parts to order). Start here for 'what is due', 'what should I do today/this week'. horizon: today = overdue + today, week (default) = also this week, all = also later and signal-based. mine: only tasks currently assigned to the token's user. Each task has an id for get_task / complete_task.",
+    "What needs doing: tasks grouped as overdue, today, thisWeek, later (next 60 days) and signalBased (no date, driven by a sensor), plus preparations that are due to start and, household-wide, openDefects (by deadline), expiringWarranties and orderNow (spare parts to order). Start here for 'what is due', 'what should I do today/this week'. horizon: today = overdue + today, week (default) = also this week, all = also later and signal-based. mine: only tasks currently assigned to the token's user (a task shared by several people counts for each of them). Each task has an id for get_task / complete_task.",
   mode: "read",
   input: {
     horizon: z.enum(["today", "week", "all"]).default("week"),
@@ -41,7 +44,8 @@ export const listUpcoming = defineTool({
   },
   async handler({ horizon, mine }, ctx) {
     const dash = await ctx.api.call(endpoints.dashboard);
-    const keep = (t: DashboardTask) => !mine || t.assigneeUserId === ctx.me.id;
+    const keep = (t: DashboardTask) =>
+      !mine || assigneesOfDashboardTask(t).some((a) => a.id === ctx.me.id);
     const buckets = HORIZONS[horizon];
     const upcoming = Object.fromEntries(
       buckets.map((b) => [

@@ -8,6 +8,7 @@ import {
   nullableText,
   paginated,
   paginationQuerySchema,
+  markdownHtmlSchema,
 } from "./common";
 import { minorAmountSchema } from "./fields";
 import { currencySchema } from "./household";
@@ -25,6 +26,7 @@ export const serviceLogEntrySchema = z
     kind: serviceLogKindSchema,
     title: z.string(),
     descriptionMd: z.string(),
+    descriptionHtml: markdownHtmlSchema,
     contactId: z.string().nullable(),
     contactName: z.string().nullable(),
     completionId: z.string().nullable(),

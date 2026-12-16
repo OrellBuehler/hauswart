@@ -9,6 +9,7 @@ import {
   paginated,
   paginationQuerySchema,
   queryBooleanSchema,
+  markdownHtmlSchema,
 } from "./common";
 import { currencySchema } from "./household";
 import { minorAmountSchema, nullableHttpUrl } from "./fields";
@@ -37,6 +38,7 @@ export const partSchema = z
     /** Stock is below the minimum stock. */
     lowStock: z.boolean(),
     notes: z.string().nullable(),
+    notesHtml: markdownHtmlSchema,
     archivedAt: isoTimestampSchema.nullable(),
     createdAt: isoTimestampSchema,
     updatedAt: isoTimestampSchema,

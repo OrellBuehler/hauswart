@@ -94,12 +94,12 @@ struct DefectDetailScreen: View {
                         Text(tr("defect_description_empty"))
                             .foregroundStyle(.secondary)
                     } else {
-                        Text(defectLinkedText(view.body))
+                        MarkdownText(view.body)
                     }
                 }
                 if !view.resolution.isEmpty {
                     Section(tr("defect_resolution")) {
-                        Text(defectLinkedText(view.resolution))
+                        MarkdownText(view.resolution)
                     }
                 }
                 if let taskId = view.reminderTaskId {

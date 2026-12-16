@@ -607,7 +607,7 @@
   }
 }
 
-/* Comments: the same vocabulary at the size of the text around them. */
+/* Comments and notes: the same vocabulary at the size of the text around them. */
 .prose-hw.prose-hw-compact {
   font-size: 0.875rem;
   line-height: 1.6;
@@ -623,8 +623,19 @@
   hr {
     margin: 1em 0;
   }
+  > :first-child {
+    margin-top: 0;
+  }
+  > :last-child {
+    margin-bottom: 0;
+  }
   pre,
   table {
     font-size: 0.8125rem;
   }
+}
+
+/* A note in secondary text (under a title or in a list): muted like the plain text it replaces. */
+.prose-hw.prose-hw-muted {
+  color: hsl(var(--muted-foreground));
 }
