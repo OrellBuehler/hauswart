@@ -38,6 +38,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
@@ -132,13 +133,15 @@ fun DefectDetailScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 } else {
-                                    LinkedText(view.body)
+                                    MarkdownText(view.body, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                         }
                         if (view.resolution.isNotEmpty()) {
                             SectionCard(title = tr("defect_resolution")) {
-                                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { LinkedText(view.resolution) }
+                                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                                    MarkdownText(view.resolution, style = MaterialTheme.typography.bodyMedium)
+                                }
                             }
                         }
                         view.reminderTaskId?.let { taskId ->
@@ -267,7 +270,7 @@ private fun EventItem(event: DefectEventRow) {
                 event.toLabel?.let { StatusChip(it, tone = event.toTone) }
             }
         }
-        if (event.body.isNotEmpty()) LinkedText(event.body)
+        if (event.body.isNotEmpty()) MarkdownText(event.body, style = MaterialTheme.typography.bodyMedium)
         if (event.reference.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(tr("defect_event_reference") + ":", style = MaterialTheme.typography.bodySmall)

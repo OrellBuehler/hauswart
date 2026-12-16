@@ -53,7 +53,7 @@ paths:
   a snippet (`notification_comment` has author and title), comments are not in the search index or the iCal feed, guests
   never see them, the defect PDF strips the marks with its own `plainText`, MCP returns `bodyMd` only.
   The web shows `bodyHtml` through `components/markdown/note-text.svelte` (`NoteText`: `prose-hw prose-hw-compact`, the plain text when there is no HTML); the composer
-  and the edit box stay plain Markdown textareas. The mobile apps still show `bodyMd`. `bodyHtml` is optional in the
+  and the edit box stay plain Markdown textareas. The mobile apps render `bodyMd` natively and ignore `bodyHtml` (`mobile/CLAUDE.md`, "Markdown text"). `bodyHtml` is optional in the
   schema (always sent) so the generated Kotlin model still reads comments from servers before 0.8.0.
 - **Notes and descriptions as Markdown** (`docs/note-html.ts`, `components/markdown/note-text.svelte`; no column, no migration):
   the free texts below are Markdown, rendered like comments (`profile: "comment"`, member audience, see `auth-api.md`: raw HTML is
@@ -82,7 +82,7 @@ paths:
   notes, an asset's `waterNotes`, `light` and `species`, task step `body` (`task-steps.md`), the global `GET /service-log`, and the
   `events` of `GET /defects/{id}` (the timeline has the HTML). Notes never reach the iCal feed or a synced calendar. **Forms**: every
   textarea of these fields says `common_markdown_hint` under it (no preview); `appointment_notes_hint` stays for the mobile apps.
-  **MCP**: the writing tools say "Markdown" in the field description (`server.test.ts` checks them). The mobile apps still show the
-  plain text; their generated models carry the optional fields. Tests: `docs/note-html.test.ts`, `routes/api/v1/notes-html.test.ts`.
+  **MCP**: the writing tools say "Markdown" in the field description (`server.test.ts` checks them). The mobile apps render the
+  source natively and ignore the HTML (`mobile/CLAUDE.md`, "Markdown text"); their generated models carry the optional fields. Tests: `docs/note-html.test.ts`, `routes/api/v1/notes-html.test.ts`.
 - **Hint reactions** (`signalReactionSchema`, type `signal_change`) are stored with the hint
   (`GET /hints?reactive=true`) and executed by `signals/reactions.ts`, see `signals-integrations.md`.

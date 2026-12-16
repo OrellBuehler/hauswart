@@ -261,7 +261,7 @@ struct PartDetailScreen: View {
                     Label(tr("order_now_shop"), systemImage: "arrow.up.right.square")
                 }
             }
-            ValueRow(label: tr("part_notes"), value: view.notes)
+            ValueRow(label: tr("part_notes"), value: view.notes, markdown: true)
         }
     }
 

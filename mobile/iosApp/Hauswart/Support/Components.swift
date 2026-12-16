@@ -228,12 +228,23 @@ struct MoneyEntry: View {
 struct ValueRow: View {
     let label: String
     let value: String?
+    /// The value is free text: shown as Markdown under its label.
+    var markdown = false
 
     var body: some View {
         if let value, !value.isEmpty {
-            LabeledContent(label) {
-                Text(value)
-                    .multilineTextAlignment(.trailing)
+            if markdown {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(label)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    MarkdownText(value)
+                }
+            } else {
+                LabeledContent(label) {
+                    Text(value)
+                        .multilineTextAlignment(.trailing)
+                }
             }
         }
     }

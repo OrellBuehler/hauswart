@@ -12,7 +12,12 @@
   shown as text) and the API returns the result next to the source as `notesHtml`, `descriptionHtml`,
   `resolutionHtml` or `bodyHtml`; a note that cannot be rendered stays readable as plain text. The forms
   say under each of these fields that Markdown is supported, and the MCP tools say so in the fields they
-  write. The mobile apps still show the plain text.
+  write.
+- **Mobile apps: Markdown in free text.** The apps show comments and the notes and descriptions of
+  tasks, defects, costs, recurring costs, insurance policies, devices, rooms, parts, contacts,
+  appointments, tire sets, the fuel log and the service log as formatted text: bold, lists,
+  links, code, quotes and tables. Raw HTML stays text and images are not loaded. A link to a page of the
+  app opens it in the app, a file of the app opens in the system viewer.
 
 ## 0.8.0
 
@@ -38,8 +43,7 @@ start, and one of them rebuilds the tables of the cost shares and the payments.
 - **Comments in Markdown.** Comments show bold, lists, links, code, quotes and tables instead of the
   raw text, on every page with comments and in the defect timeline. The text is rendered and sanitised
   on the server; the API returns it as `bodyHtml` next to `bodyMd`. Comments written before render on
-  first read. The mobile apps still show the plain text.
-
+  first read.
 - **Mobile apps: fresh data after the connection is back.** Screens that were open while the server
   could not be reached load again by themselves once it answers, without a pull to refresh.
 - **iOS: all contacts into the phone at once.** The phone contacts screen has "Choose all" next to the

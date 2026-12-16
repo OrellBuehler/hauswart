@@ -114,15 +114,12 @@ struct ReminderLinkSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationStack {
+        RouteStack {
             content
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(tr("common_close")) { dismiss() }
                     }
-                }
-                .navigationDestination(for: Route.self) { route in
-                    destination(for: route)
                 }
         }
     }

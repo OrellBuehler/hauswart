@@ -21,18 +21,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.LinkAnnotation
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLinkStyles
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
+import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.TextField
@@ -208,19 +203,5 @@ private fun CommentItem(
 
 @Composable
 private fun CommentBody(row: CommentRow) {
-    val link = MaterialTheme.colorScheme.primary
-    val text =
-        buildAnnotatedString {
-            row.segments.forEach { segment ->
-                val href = segment.href
-                if (href == null) {
-                    append(segment.text)
-                } else {
-                    withLink(LinkAnnotation.Url(href, TextLinkStyles(SpanStyle(color = link, textDecoration = TextDecoration.Underline)))) {
-                        append(segment.text)
-                    }
-                }
-            }
-        }
-    Text(text, style = MaterialTheme.typography.bodyMedium)
+    MarkdownText(row.body, style = MaterialTheme.typography.bodyMedium)
 }

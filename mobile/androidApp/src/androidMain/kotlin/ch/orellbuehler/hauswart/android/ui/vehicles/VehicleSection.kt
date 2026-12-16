@@ -56,7 +56,7 @@ fun VehicleDetailsCard(
                 Column(verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     state.plate?.let { LabeledValue(tr("vehicle_plate"), it) }
                     state.facts.forEach { LabeledValue(it.label, it.value) }
-                    state.notes?.let { LabeledValue(tr("vehicle_notes"), it) }
+                    state.notes?.let { LabeledValue(tr("vehicle_notes"), it, markdown = true) }
                 }
                 ListRow(
                     title = tr("m_vehicle_edit_action"),
