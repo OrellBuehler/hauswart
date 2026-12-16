@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Emergency page: a number is shown once.** When the assistance number of a policy is also the number of
+  the insurer, the page and the mobile apps show only the large call button.
+- **iOS app: tapping a notification opens it.** The tap only marked it as read; the daily digest now leads to the
+  home screen.
+- **iOS app: "Sync now" for the phone contacts says how it ended**: how many contacts are on the phone, or why
+  nothing was written.
+- **iOS app: buttons and chips.** Filled buttons show their icon and centre their text, and the chips of the cost
+  forms are as wide as their text instead of cutting it off.
+- **Mobile apps: quick cost entry.** Choosing a category, or who the entry is for, takes the error message away.
+
 ## 1.0.0
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (people already assigned
@@ -59,15 +73,6 @@ to a task are carried over).
   id, and an insurance policy with such an end date has no cancellation deadline.
 - **Mobile apps: signing out always clears the device.** When a downloaded 3D model could not be deleted,
   the app could crash on signing out and the costs kept for offline use stayed on the phone.
-- **Emergency page: a number is shown once.** When the assistance number of a policy is also the number of
-  the insurer, the page and the mobile apps show only the large call button.
-- **iOS app: tapping a notification opens it.** The tap only marked it as read; the daily digest now leads to the
-  home screen.
-- **iOS app: "Sync now" for the phone contacts says how it ended**: how many contacts are on the phone, or why
-  nothing was written.
-- **iOS app: buttons and chips.** Filled buttons show their icon and centre their text, and the chips of the cost
-  forms are as wide as their text instead of cutting it off.
-- **Mobile apps: quick cost entry.** Choosing a category, or who the entry is for, takes the error message away.
 
 ## 0.8.0
 
