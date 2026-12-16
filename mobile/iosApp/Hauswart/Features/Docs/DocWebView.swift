@@ -117,9 +117,10 @@ struct KnowledgeNoticeBar: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
             // Starts over with another text and ends with the bar, so an older message never cuts a newer one short.
+            // `Task` alone is the household task of the shared module.
             .task(id: text) {
-                try? await Task.sleep(for: .seconds(4))
-                if !Task.isCancelled { onDismiss() }
+                try? await _Concurrency.Task.sleep(for: .seconds(4))
+                if !_Concurrency.Task.isCancelled { onDismiss() }
             }
     }
 }
