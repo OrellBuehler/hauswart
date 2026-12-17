@@ -4,6 +4,7 @@ import ch.orellbuehler.hauswart.feature.applink.AppLink
 import ch.orellbuehler.hauswart.feature.applink.LINK_APPOINTMENT
 import ch.orellbuehler.hauswart.feature.applink.LINK_HOME
 import ch.orellbuehler.hauswart.feature.applink.LINK_TASK
+import ch.orellbuehler.hauswart.feature.applink.LINK_TASKS
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
@@ -129,6 +130,30 @@ class NotificationsStoreTest {
             assertEquals("Hi", state.rows[2].text)
             assertTrue(state.rows[0].text.contains("Change filter"))
             assertTrue("limit=30" in server.requests.first { it.path == "/api/v1/notifications" }.query)
+            store.close()
+        }
+
+    @Test
+    fun theDailyDigestLeadsToTheTasksItCounts() =
+        runTest {
+            server.on(
+                "GET",
+                "/api/v1/notifications",
+                page(
+                    notification(
+                        "n1",
+                        kind = "digest",
+                        titleKey = "notification_digest",
+                        params = """{"overdue":2,"due":0,"soon":4}""",
+                        url = "/",
+                        taskId = null,
+                    ),
+                ),
+            )
+            unread(1)
+            val store = store()
+            val state = store.await { !it.loading }
+            assertEquals(AppLink(LINK_TASKS, null), state.rows.single().link)
             store.close()
         }
 

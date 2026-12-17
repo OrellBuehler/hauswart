@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Mobile apps: the daily digest opens the task list.** Tapping it in the notifications led back to the home screen.
+
 ## 1.0.1
 
 No database migration.
