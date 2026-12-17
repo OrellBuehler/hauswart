@@ -83,6 +83,7 @@ struct InsuranceDetailScreen: View {
                             if let url = URL(string: ContactLinksKt.telUri(phone: state.assistancePhone)) { openURL(url) }
                         } label: {
                             Label(state.assistancePhone, systemImage: "phone.fill")
+                                .labelStyle(.filledButton)
                                 .font(.title3.weight(.semibold))
                                 .frame(maxWidth: .infinity, minHeight: 44)
                         }

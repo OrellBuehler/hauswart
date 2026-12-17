@@ -264,6 +264,21 @@ struct Badge: View {
     }
 }
 
+/// For a `Label` on a filled button. In a list a `Label` draws its icon in the accent colour and gives it a wide
+/// column: on a filled button the icon vanishes and the text is off centre.
+struct FilledButtonLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+extension LabelStyle where Self == FilledButtonLabelStyle {
+    static var filledButton: FilledButtonLabelStyle { FilledButtonLabelStyle() }
+}
+
 extension View {
     /// The standard confirmation before something is deleted.
     func confirmDelete(

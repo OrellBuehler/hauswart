@@ -60,3 +60,8 @@ export const assetContactRoleLabels: Record<AssetContactRole, () => string> = {
 export function telHref(phone: string): string {
   return `tel:${phone.replace(/[^\d+]/g, "")}`;
 }
+
+/** The two numbers dial the same, however they are typed. */
+export function samePhone(a: string, b: string | null): boolean {
+  return b !== null && telHref(a) === telHref(b);
+}

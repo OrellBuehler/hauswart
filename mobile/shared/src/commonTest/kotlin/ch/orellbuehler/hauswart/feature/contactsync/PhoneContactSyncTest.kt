@@ -249,6 +249,53 @@ class PhoneContactSyncTest {
         }
 
     @Test
+    fun syncNowSaysHowItEnded() =
+        runTest {
+            contacts(contact("c1", "Muster AG"))
+            prefs.setChosen("c1", true)
+            val store = PhoneContactsStore(app)
+            store.await { !it.loading && it.chosenCount == 1 }
+
+            store.syncStarted()
+            assertTrue(store.value.syncing)
+            assertNull(store.value.notice)
+            prefs.saveLinks(listOf(PhoneContactLink("c1", "p1", "f")))
+            store.syncEnded(PHONE_SYNC_WRITTEN, null)
+            assertFalse(store.value.syncing)
+            assertEquals(tr("m_contact_sync_done", "count" to 1), store.value.notice)
+
+            store.syncStarted()
+            assertNull(store.value.notice)
+            store.syncEnded(PHONE_SYNC_WRITE_FAILED, null)
+            assertEquals(tr("m_contact_sync_write_failed"), store.value.notice)
+
+            store.syncEnded(PHONE_SYNC_NO_ACCESS, null)
+            assertEquals(tr("m_contact_sync_no_access"), store.value.notice)
+
+            store.dismissNotice()
+            assertNull(store.value.notice)
+            store.close()
+        }
+
+    @Test
+    fun syncNowSaysWhenTheServerCannotBeReached() =
+        runTest {
+            contacts(contact("c1", "Muster AG"))
+            prefs.setChosen("c1", true)
+            val store = PhoneContactsStore(app)
+            store.await { !it.loading && it.chosenCount == 1 }
+            val sync = PhoneContactSync(app)
+            server.offline = true
+            assertNull(sync.plan())
+
+            store.syncStarted()
+            store.syncEnded(PHONE_SYNC_NOT_PLANNED, sync.lastError)
+            assertFalse(store.value.syncing)
+            assertEquals(assertNotNull(sync.lastError).message, store.value.notice)
+            store.close()
+        }
+
+    @Test
     fun theContactPageHasTheSwitch() =
         runTest {
             server.on("GET", "/api/v1/contacts/c1", contact("c1", "Muster AG").dropLast(1) + ""","assets":[]}""")

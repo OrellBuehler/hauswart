@@ -116,11 +116,11 @@ struct KnowledgeNoticeBar: View {
             .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
-            .onAppear {
-                let shown = text
-                DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                    if shown == text { onDismiss() }
-                }
+            // Starts over with another text and ends with the bar, so an older message never cuts a newer one short.
+            // `Task` alone is the household task of the shared module.
+            .task(id: text) {
+                try? await _Concurrency.Task.sleep(for: .seconds(4))
+                if !_Concurrency.Task.isCancelled { onDismiss() }
             }
     }
 }

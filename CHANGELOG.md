@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.1
+
+No database migration.
+
+### Fixed
+
+- **Emergency page: a number is shown once.** When the assistance number of a policy is also the number of
+  the insurer, the page and the mobile apps show only the large call button.
+- **iOS app: tapping a notification opens it.** The tap only marked it as read; the daily digest now leads to the
+  home screen.
+- **iOS app: "Sync now" for the phone contacts says how it ended**: how many contacts are on the phone, or why
+  nothing was written.
+- **iOS app: buttons and chips.** Filled buttons show their icon and centre their text, and the chips of the cost
+  forms are as wide as their text instead of cutting it off.
+- **Mobile apps: quick cost entry.** Choosing a category, or who the entry is for, takes the error message away.
+
 ## 1.0.0
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (people already assigned

@@ -1,11 +1,10 @@
 import shared
 import SwiftUI
 
-/// A tappable pill; tinted while it is chosen. `fill` stretches it over the width of its grid cell.
+/// A tappable pill; tinted while it is chosen.
 struct ChipButton: View {
     let label: String
     let selected: Bool
-    var fill = false
     let action: () -> Void
 
     var body: some View {
@@ -15,7 +14,6 @@ struct ChipButton: View {
                 .lineLimit(1)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .frame(maxWidth: fill ? .infinity : nil)
                 .foregroundStyle(selected ? Color.accentColor : Color.primary)
                 .background(
                     selected ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.12),
@@ -33,13 +31,60 @@ struct CostChipGrid: View {
     let onTap: (String) -> Void
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], alignment: .leading, spacing: 8) {
+        FlowLayout(spacing: 8) {
             ForEach(options, id: \.value) { option in
-                ChipButton(label: option.label, selected: isSelected(option.value), fill: true) {
+                ChipButton(label: option.label, selected: isSelected(option.value)) {
                     onTap(option.value)
                 }
             }
         }
+    }
+}
+
+/// Places its views next to each other, each as wide as it wants to be, and starts a new line when one no longer fits.
+/// A view wider than a whole line is cut to the line.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        let offered = proposal.width ?? .infinity
+        let frames = arrange(subviews, width: offered)
+        // The whole width on offer, so that placing the views breaks the lines where measuring did.
+        return CGSize(
+            width: offered.isFinite ? offered : frames.map(\.maxX).max() ?? 0,
+            height: frames.map(\.maxY).max() ?? 0
+        )
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        for (subview, frame) in zip(subviews, arrange(subviews, width: bounds.width)) {
+            subview.place(
+                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                proposal: ProposedViewSize(frame.size)
+            )
+        }
+    }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> [CGRect] {
+        var frames: [CGRect] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var lineHeight: CGFloat = 0
+        for subview in subviews {
+            let wanted = subview.sizeThatFits(.unspecified)
+            let size = wanted.width > width
+                ? subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+                : wanted
+            if x > 0, x + size.width > width {
+                x = 0
+                y += lineHeight + spacing
+                lineHeight = 0
+            }
+            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+        return frames
     }
 }
 

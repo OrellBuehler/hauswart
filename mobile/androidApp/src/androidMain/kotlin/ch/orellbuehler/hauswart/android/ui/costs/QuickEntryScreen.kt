@@ -109,7 +109,7 @@ fun QuickEntryScreen(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Label(tr("cost_category"))
-                        SingleChips(view.categoryChips, current.category, { form = current.copy(category = it) })
+                        SingleChips(view.categoryChips, current.category, { form = store.chooseCategory(current, it) })
                         if (view.canExpand) TextButton(onClick = { expanded = !expanded }) { Text(view.expandLabel, maxLines = 1) }
                         state.fieldErrors["category"]?.let { InlineError(it) }
                     }

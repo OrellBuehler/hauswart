@@ -159,7 +159,7 @@ struct QuickEntryScreen: View {
                 CostChipGrid(
                     options: view.categoryChips.map { Choice(value: $0.value, label: $0.label) },
                     isSelected: { $0 == fields.category },
-                    onTap: { fields.category = $0 }
+                    onTap: { fields = QuickFields(model.store.chooseCategory(form: fields.kotlin, category: $0)) }
                 )
                 if view.canExpand {
                     Button(view.expandLabel) { expanded.toggle() }

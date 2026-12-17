@@ -3,6 +3,8 @@ import SwiftUI
 
 struct NotificationsScreen: View {
     @StateObject private var model = Observed(NotificationsStore(app: AppEnv.app))
+    @Environment(\.pushRoute) private var pushRoute
+    @Environment(\.popToRoot) private var popToRoot
 
     var body: some View {
         let state = model.state
@@ -62,21 +64,24 @@ struct NotificationsScreen: View {
         .refreshable { model.store.refresh() }
     }
 
-    @ViewBuilder
+    /// A button, not a `NavigationLink` with a gesture that marks it read: in a list that gesture takes the tap away
+    /// from the link.
     private func rowView(_ row: NotificationRow) -> some View {
-        if let link = row.link, let route = Route.from(link: link) {
-            NavigationLink(value: route) {
-                NotificationItemView(row: row)
-            }
-            .simultaneousGesture(TapGesture().onEnded { model.store.markRead(id: row.id) })
-        } else {
-            Button {
-                model.store.markRead(id: row.id)
-            } label: {
-                NotificationItemView(row: row)
-            }
-            .buttonStyle(.plain)
+        let target = opener(row)
+        return Button {
+            model.store.markRead(id: row.id)
+            target?()
+        } label: {
+            NotificationItemView(row: row, opens: target != nil)
         }
+    }
+
+    /// Goes where the notification leads; nil when it leads nowhere. Home (the daily digest) is the root of the tab.
+    private func opener(_ row: NotificationRow) -> (() -> Void)? {
+        guard let link = row.link else { return nil }
+        if link.kind == AppLinkKt.LINK_HOME { return popToRoot }
+        guard let route = Route.from(link: link), let push = pushRoute else { return nil }
+        return { push(route) }
     }
 
     private var filterBinding: Binding<Bool> {
@@ -89,28 +94,38 @@ struct NotificationsScreen: View {
 
 private struct NotificationItemView: View {
     let row: NotificationRow
+    let opens: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol)
-                .foregroundStyle(tint)
-                .frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.text)
-                    .font(.subheadline.weight(row.unread ? .semibold : .regular))
-                    .lineLimit(4)
-                Text(row.whenText)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: symbol)
+                    .foregroundStyle(tint)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.text)
+                        .font(.subheadline.weight(row.unread ? .semibold : .regular))
+                        .foregroundStyle(Color.primary)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(4)
+                    Text(row.whenText)
+                        .font(.caption)
+                        .foregroundStyle(Color.secondary)
+                }
             }
             Spacer(minLength: 0)
             if row.unread {
                 Circle()
                     .fill(Color.accentColor)
                     .frame(width: 10, height: 10)
-                    .padding(.top, 6)
                     .accessibilityLabel(tr("notifications_unread"))
             }
+            // Keeps its place on a row that leads nowhere, so the dots stay in one column.
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                .opacity(opens ? 1 : 0)
+                .accessibilityHidden(true)
         }
     }
 

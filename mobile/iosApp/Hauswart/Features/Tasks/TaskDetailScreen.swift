@@ -217,6 +217,7 @@ struct TaskDetailScreen: View {
                     }
                 } label: {
                     Label(tr("task_complete"), systemImage: "checkmark")
+                        .labelStyle(.filledButton)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)

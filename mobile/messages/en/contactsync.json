@@ -10,6 +10,8 @@
   "m_contact_sync_write_failed": "The contacts could not be written to the phone. hauswart tries again the next time you open it.",
   "m_contact_sync_choose_all": "Choose all",
   "m_contact_sync_now": "Sync now",
+  "m_contact_sync_done": "{count, plural, one {Synced: 1 contact is on the phone.} other {Synced: {count} contacts are on the phone.}}",
+  "m_contact_sync_no_access": "Not synced: hauswart is not allowed to access the contacts.",
   "m_contact_sync_remove_all": "Remove all from phone",
   "m_contact_sync_remove_all_title": "Remove all from phone?",
   "m_contact_sync_remove_all_message": "The chosen contacts are deleted from this phone's contacts. They stay in hauswart."

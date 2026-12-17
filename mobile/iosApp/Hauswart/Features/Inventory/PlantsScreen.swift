@@ -114,6 +114,7 @@ private struct PlantCard: View {
                     onWater()
                 } label: {
                     Label(watering ? tr("common_loading") : tr("plants_water"), systemImage: "drop")
+                        .labelStyle(.filledButton)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(busy)
