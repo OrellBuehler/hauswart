@@ -15,6 +15,8 @@ struct RootView: View {
         }
         // Texts come from tr(), which reads the current language: a change rebuilds everything.
         .id(model.state.locale)
+        // Date pickers and other system controls follow the app's language, not the phone's.
+        .environment(\.locale, AppLocale.current)
         .onAppear {
             ReminderRunner.start()
             PhoneContactRunner.start()

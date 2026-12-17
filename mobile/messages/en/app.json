@@ -91,5 +91,7 @@
   "m_weekday_long_6": "Saturday",
   "m_weekday_short_6": "Sat",
   "m_weekday_long_7": "Sunday",
-  "m_weekday_short_7": "Sun"
+  "m_weekday_short_7": "Sun",
+  "m_form_more_open": "open",
+  "m_form_more_closed": "closed"
 }

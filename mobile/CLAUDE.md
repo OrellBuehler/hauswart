@@ -59,7 +59,11 @@ iosApp/Hauswart/
 - **Forms:** the store offers `initial: XForm?` (a data class of strings and booleans as typed) and
   `save(form)`. The screen keeps its own copy of the form while the person types and hands it back.
   The store validates, builds the request and sets `fieldErrors` (keyed by the request's field
-  names) or `savedId`.
+  names) or `savedId`. Essentials first, the rest in "Weitere Angaben" (`.claude/rules/ui.md`, "Forms"): `MoreSections` on iOS,
+  `MoreFields` on Android; which fields are inside, how many are filled (`countFilled`) and whether one has an error (`anyErrorIn`)
+  is decided in the shared code (`core/Forms.kt`), so both apps agree. A currency is picked (`CurrencyEntry`, `CurrencyField`).
+  Closing a changed form asks first: `draft` of `formToolbar` / `SheetForm` (iOS), `rememberFormLeave` / `dirty` of `FormDialog`
+  (Android). The Android activity is not recreated on rotation or a theme change (`configChanges`), so `remember` keeps the input.
 - **After a write call `app.changed("<topic>")`** and let stores that show the data reload with
   `onChange(app, "<topic>") { load() }`. Topics are the plural domain names (list in `HauswartApp`).
 - **`onChange` also runs on the reserved topic `TOPIC_RECONNECTED`** (the server answered again after a request that got no answer,
@@ -135,8 +139,10 @@ planned on the device from the server's data; there is no push service).
   readers use `assigneeIdsOf` / `currentAssigneeIdsOf`, which fall back to the single field when the list is
   missing, and "mine" means any of the current assignees. The rows show the names as one line (`assigneeLine`).
 - iOS lists, two traps: a `TapGesture` on a `NavigationLink` takes the tap away from the link (use a `Button` that acts and then
-  calls `pushRoute`, or `popToRoot` for home, as the notifications do), and a `Label` on a filled button needs
+  calls `pushRoute`, as the notifications do), and a `Label` on a filled button needs
   `.labelStyle(.filledButton)`, else its icon has the colour of the button.
+- The daily digest in the notifications leads to the tasks (`NotificationsStore`), not to its `url` (the dashboard): the list is
+  opened from the dashboard, so going there looks like being sent back.
 - Work that must outlive its screen (uploads) runs in `app.background` through `Store.launchIn`; the store is
   updated when it ends, whether or not it is still open, and other screens learn through `app.changed(...)`.
 - Android: `tr()` reads the language as UI state (`LocaleTracker`, hooked into `I18n.onRead`), so a language change

@@ -224,6 +224,86 @@ struct MoneyEntry: View {
     }
 }
 
+/// A currency, always chosen from the household's list (`HouseholdContext.currencyChoices`), never typed.
+struct CurrencyEntry: View {
+    let label: String
+    @Binding var selection: String
+    var error: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Picker(label, selection: $selection) {
+                ForEach(AppEnv.app.household.currencyChoices(current: selection), id: \.self) { code in
+                    Text(Self.title(code)).tag(code)
+                }
+            }
+            FieldError(text: error)
+        }
+    }
+
+    /// "CHF – Schweizer Franken" in the language of the app.
+    private static func title(_ code: String) -> String {
+        guard let name = AppLocale.current.localizedString(forCurrencyCode: code), name != code else { return code }
+        return code + " – " + name
+    }
+}
+
+/// The optional part of a form, after the sections everybody needs (mobile/CLAUDE.md, "Forms"). A row opens and closes the
+/// sections in `content`; `filled` says how many of their fields hold something other than the default, `summary` names a
+/// default that changes the meaning of the entry, and `invalid` (a field inside has an error) opens it; it stays open when the
+/// error is corrected.
+struct MoreSections<Content: View>: View {
+    var filled: Int = 0
+    var summary: String = ""
+    var invalid = false
+    @ViewBuilder let content: () -> Content
+
+    @State private var open = false
+
+    private var isOpen: Bool { open || invalid }
+
+    var body: some View {
+        Section {
+            Button {
+                withAnimation { open = invalid || !open }
+            } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("form_more"))
+                            .foregroundStyle(Color.primary)
+                        if !summary.isEmpty {
+                            Text(summary)
+                                .font(.footnote)
+                                .foregroundStyle(Color.secondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if filled > 0 {
+                        Text(tr("form_more_filled", ["count": filled]))
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondary)
+                    }
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityValue(tr(isOpen ? "m_form_more_open" : "m_form_more_closed"))
+            .onAppear { if invalid { open = true } }
+            .onChange(of: invalid) { _, value in
+                if value { open = true }
+            }
+        }
+        if isOpen {
+            content()
+        }
+    }
+}
+
 /// A label with its value on a detail screen; nothing when the value is empty.
 struct ValueRow: View {
     let label: String
@@ -279,7 +359,78 @@ extension LabelStyle where Self == FilledButtonLabelStyle {
     static var filledButton: FilledButtonLabelStyle { FilledButtonLabelStyle() }
 }
 
+/// Cancel and save of a form sheet; see `View.formToolbar`.
+private struct FormToolbar: ViewModifier {
+    let saving: Bool
+    let canSave: Bool
+    let saveLabel: String
+    let draft: AnyHashable?
+    let onCancel: () -> Void
+    let onSave: () -> Void
+    @State private var untouched: AnyHashable?
+    @State private var confirmingDiscard = false
+
+    private var dirty: Bool {
+        guard let draft, let untouched else { return false }
+        return draft != untouched
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button {
+                        if dirty { confirmingDiscard = true } else { onCancel() }
+                    } label: {
+                        Label(tr("common_cancel"), systemImage: "xmark")
+                            .labelStyle(.iconOnly)
+                    }
+                    .confirmationDialog(
+                        tr("form_discard_title"), isPresented: $confirmingDiscard, titleVisibility: .visible
+                    ) {
+                        Button(tr("form_discard_confirm"), role: .destructive, action: onCancel)
+                        Button(tr("form_discard_keep"), role: .cancel) {}
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if saving {
+                        ProgressView()
+                            .accessibilityLabel(tr("common_saving"))
+                    } else {
+                        Button(action: onSave) {
+                            Label(saveLabel, systemImage: "checkmark")
+                                .labelStyle(.iconOnly)
+                        }
+                        .disabled(!canSave)
+                    }
+                }
+            }
+            .interactiveDismissDisabled(dirty || saving)
+            .onAppear { if untouched == nil { untouched = draft } }
+            .onChange(of: draft) { _, value in
+                if untouched == nil { untouched = value }
+            }
+    }
+}
+
 extension View {
+    /// Cancel and save in the bar of a form sheet. They are icons: next to two words there is no room for the title.
+    /// While `saving` a spinner stands in for the save button; a form that is still loading sets `canSave` to false.
+    /// `draft` is what the form holds now, nil while it is loading: once it differs from the first one, closing the
+    /// sheet asks before the input is lost.
+    func formToolbar(
+        saving: Bool,
+        canSave: Bool = true,
+        saveLabel: String = tr("common_save"),
+        draft: AnyHashable? = nil,
+        onCancel: @escaping () -> Void,
+        onSave: @escaping () -> Void
+    ) -> some View {
+        modifier(FormToolbar(
+            saving: saving, canSave: canSave, saveLabel: saveLabel, draft: draft, onCancel: onCancel, onSave: onSave
+        ))
+    }
+
     /// The standard confirmation before something is deleted.
     func confirmDelete(
         _ title: String,

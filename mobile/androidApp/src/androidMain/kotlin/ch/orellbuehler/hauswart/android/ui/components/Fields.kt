@@ -48,11 +48,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ch.orellbuehler.hauswart.android.ui.LocalApp
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.dateOfPickerMillis
 import ch.orellbuehler.hauswart.core.pickerMillisOf
 import ch.orellbuehler.hauswart.core.pickerYearRange
+import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.i18n.tr
+import java.util.Currency
+import java.util.Locale
 
 private fun supporting(
     error: String?,
@@ -286,4 +290,29 @@ fun MoneyField(
         suffix = { Text(currency) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
     )
+}
+
+/** A currency, always chosen from the household's list (`HouseholdContext.currencyChoices`), never typed. */
+@Composable
+fun CurrencyField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    enabled: Boolean = true,
+) {
+    val household = LocalApp.current.household
+    val language = I18n.locale
+    val options = remember(value, language) { household.currencyChoices(value).map { it to currencyTitle(it, language) } }
+    ChoiceField(label, value, options, onChange, modifier, error = error, enabled = enabled)
+}
+
+/** "CHF – Schweizer Franken" in the language of the app. */
+private fun currencyTitle(
+    code: String,
+    language: String,
+): String {
+    val currency = Currency.getAvailableCurrencies().firstOrNull { it.currencyCode == code } ?: return code
+    return "$code – ${currency.getDisplayName(Locale.forLanguageTag(language))}"
 }

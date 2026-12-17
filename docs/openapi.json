@@ -49994,6 +49994,43 @@
           "currency": {
             "type": "string"
           },
+          "currencies": {
+            "description": "The currencies forms offer, besides the household's own. Other ISO 4217 codes are accepted too.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CHF",
+                "EUR",
+                "USD",
+                "GBP",
+                "SEK",
+                "NOK",
+                "DKK",
+                "ISK",
+                "PLN",
+                "CZK",
+                "HUF",
+                "RON",
+                "TRY",
+                "CAD",
+                "AUD",
+                "NZD",
+                "JPY",
+                "CNY",
+                "HKD",
+                "SGD",
+                "THB",
+                "IDR",
+                "INR",
+                "KRW",
+                "ZAR",
+                "AED",
+                "MXN",
+                "BRL"
+              ]
+            }
+          },
           "handoverDate": {
             "anyOf": [
               {

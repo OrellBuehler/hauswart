@@ -95,10 +95,13 @@ struct NoticeBanner: View {
 }
 
 /// A form in a sheet with cancel and save in the navigation bar.
+/// A form in a sheet with cancel and save in its bar (`formToolbar`, which also explains `draft`).
 struct SheetForm<Content: View>: View {
     let title: String
     var saveLabel: String? = nil
     let saving: Bool
+    var canSave = true
+    var draft: AnyHashable? = nil
     let onSave: () -> Void
     @ViewBuilder let content: () -> Content
     @Environment(\.dismiss) private var dismiss
@@ -110,17 +113,14 @@ struct SheetForm<Content: View>: View {
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("common_cancel")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(saving ? tr("common_saving") : (saveLabel ?? tr("common_save"))) {
-                        onSave()
-                    }
-                    .disabled(saving)
-                }
-            }
+            .formToolbar(
+                saving: saving,
+                canSave: canSave,
+                saveLabel: saveLabel ?? tr("common_save"),
+                draft: draft,
+                onCancel: { dismiss() },
+                onSave: onSave
+            )
         }
     }
 }

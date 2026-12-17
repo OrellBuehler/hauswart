@@ -37,12 +37,16 @@ fun PrimaryButton(
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (pending) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-            }
+            if (pending) ButtonSpinner()
             Text(if (pending) pendingText ?: text else text, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
+}
+
+/** The progress inside a filled button: as high as its text, in the colour of its text. */
+@Composable
+fun ButtonSpinner() {
+    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
 }
 
 /** The bottom bar of a form screen: one save button. */
@@ -74,12 +78,13 @@ fun ConfirmDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     destructive: Boolean = false,
+    cancelLabel: String = tr("common_cancel"),
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
         title = { Text(title) },
-        text = { Text(text) },
+        text = if (text.isEmpty()) null else ({ Text(text) }),
         confirmButton = {
             TextButton(
                 onClick = onConfirm,
@@ -93,6 +98,6 @@ fun ConfirmDialog(
                     },
             ) { Text(confirmLabel, maxLines = 1) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("common_cancel"), maxLines = 1) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(cancelLabel, maxLines = 1) } },
     )
 }

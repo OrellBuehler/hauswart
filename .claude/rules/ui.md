@@ -45,3 +45,18 @@ paths:
   `prose-hw prose-hw-compact` block (no margin above its first or below its last child, so it sits flush in a dense row), so a Tailwind text colour or size on it loses: use `muted` or the `!` modifier, and never put
   `whitespace-pre-line` on a wrapper). Their textareas carry the shared hint `common_markdown_hint` (a `Field` `hint`, or a
   `text-muted-foreground text-xs` paragraph with `aria-describedby`), without a live preview.
+
+## Forms
+
+The app has many features; a form must not show them all at once. The same rules hold for the web and both apps.
+
+- **Essentials first**: what the server requires and has no good default, plus the one or two fields people set nearly
+  every time (3 to 6). The same essentials in the same order on every client.
+- **The rest goes into one section "Weitere Angaben"** below them: `FormMore` (`components/app/form-more.svelte`), `MoreSections` (iOS),
+  `MoreFields` (Android). It starts closed, for a new entry and for editing. `filled` counts the fields inside that hold
+  something other than their default, `summary` names a default that changes the meaning of the entry (who paid, how it is
+  split), and `invalid` (a field inside has an error, also one the server reports) opens it. Nothing typed is lost by closing it.
+- A form with five or fewer simple fields has no such section.
+- **A value from a known set is a picker, never free text.** Currencies are defined in `lib/currencies.ts` and nowhere else: the web picks with
+  `CurrencySelect`, the apps get the list as `currencies` of `GET /household` (`HouseholdContext.currencyChoices`, `CurrencyEntry`,
+  `CurrencyField`). An entry keeps a code that is not on the list, and the API goes on taking every ISO 4217 code.

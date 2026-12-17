@@ -41,7 +41,6 @@ import androidx.compose.material.icons.outlined.Wc
 import androidx.compose.material.icons.outlined.Weekend
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -57,11 +56,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ch.orellbuehler.hauswart.android.ui.components.ButtonSpinner
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.inventory.AssetRow
 import ch.orellbuehler.hauswart.feature.inventory.InventoryChoice
@@ -131,7 +132,10 @@ internal fun ErrorEffect(
     }
 }
 
-/** A dialog with a form: [content] scrolls, the save button shows a spinner while [pending]. */
+/**
+ * A dialog with a form: [content] scrolls, the save button shows a spinner while [pending]. While the form is [dirty]
+ * (differs from what it started with) closing it asks first.
+ */
 @Composable
 internal fun FormDialog(
     title: String,
@@ -139,10 +143,12 @@ internal fun FormDialog(
     onSave: () -> Unit,
     pending: Boolean,
     saveLabel: String = tr("common_save"),
+    dirty: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val leave = rememberFormLeave(dirty, onDismiss)
     AlertDialog(
-        onDismissRequest = { if (!pending) onDismiss() },
+        onDismissRequest = { if (!pending) leave() },
         title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -152,12 +158,12 @@ internal fun FormDialog(
         confirmButton = {
             Button(onClick = onSave, enabled = !pending) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (pending) CircularProgressIndicator(Modifier.padding(0.dp), strokeWidth = 2.dp)
+                    if (pending) ButtonSpinner()
                     Text(if (pending) tr("common_saving") else saveLabel, maxLines = 1)
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, enabled = !pending) { Text(tr("common_cancel"), maxLines = 1) } },
+        dismissButton = { TextButton(onClick = leave, enabled = !pending) { Text(tr("common_cancel"), maxLines = 1) } },
     )
 }
 
