@@ -24,11 +24,14 @@ No database migration.
 ### Fixed
 
 - **Mobile apps: the daily digest opens the task list.** Tapping it in the notifications led back to the home screen.
+- **Mobile apps: a new appointment no longer starts with a red line.** What is still missing is grey, as on the web; only
+  an end before the start is red.
 - **iOS app.** Dates in forms follow the app's language. Form titles are no longer cut off: cancel and save are icons now.
   Pull to refresh keeps its spinner until the data is there. Switching the language keeps the tab and the open screens. Number
   pads have a "Fertig" button. A notification address that cannot be added stays in its field. Coloured text is readable on
   white. VoiceOver announces the chosen chip and names icon buttons. Small icon buttons have a 44 pt target. The undo bar
-  stays for its full time. Tapping a cost book in the settings opens its costs, as on the web; editing is in its menu.
+  stays for its full time. Tapping a cost book in the settings opens its costs, as on the web; editing is in its menu. The rhythm
+  chips of a task are no longer cut off.
 - **Android app.** A second new room, or a second edit of the same room, no longer closes at once. Forms keep their input when
   the phone is rotated or the theme or font size changes. A cost book card opens the costs of that book. Back from a screen
   opened through a notification returns to the list. Date and time pickers follow the app's language. The keyboard no longer

@@ -175,6 +175,8 @@ internal fun draftWhen(
 data class AppointmentPreview(
     val text: String,
     val hint: String,
+    /** The hint is something wrong (an end before the start), not only what is still missing: shown in red. */
+    val problem: Boolean = false,
 )
 
 internal fun previewOf(
@@ -188,12 +190,11 @@ internal fun previewOf(
     if ("startDate" in draft.errors || "startTime" in draft.errors) {
         return AppointmentPreview("", tr(if (form.allDay) "appointment_preview_missing_day" else "appointment_preview_missing"))
     }
-    return AppointmentPreview(
-        "",
+    val error =
         draft.errors.values
             .firstOrNull()
-            .orEmpty(),
-    )
+            .orEmpty()
+    return AppointmentPreview("", error, problem = error.isNotEmpty())
 }
 
 /** A request, or the errors (by form field) that stop it. */

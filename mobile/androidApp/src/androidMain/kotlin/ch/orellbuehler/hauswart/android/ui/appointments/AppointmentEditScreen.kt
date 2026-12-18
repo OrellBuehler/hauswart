@@ -111,14 +111,7 @@ fun AppointmentEditScreen(
                     Text(
                         tr("appointment_preview_title") + ": " + preview.text.ifEmpty { preview.hint },
                         style = MaterialTheme.typography.bodyMedium,
-                        color =
-                            if (preview.text.isEmpty() &&
-                                preview.hint.isNotEmpty()
-                            ) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                        color = if (preview.problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     MoreFields(
                         filled = current.moreFilled(),

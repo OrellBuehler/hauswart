@@ -195,7 +195,7 @@ struct AppointmentEditScreen: View {
         let preview = model.store.preview(form: form)
         return Text(tr("appointment_preview_title") + ": " + (preview.text.isEmpty ? preview.hint : preview.text))
             .font(.footnote)
-            .foregroundStyle(preview.text.isEmpty && !preview.hint.isEmpty ? Color.red : Color.secondary)
+            .foregroundStyle(preview.problem ? Tone.red : Color.secondary)
     }
 
     private var form: AppointmentForm {

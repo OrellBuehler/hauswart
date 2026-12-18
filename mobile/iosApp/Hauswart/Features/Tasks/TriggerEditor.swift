@@ -136,12 +136,14 @@ struct TriggerEditor: View {
         Text(tr("trigger_presets_label"))
             .font(.footnote)
             .foregroundStyle(.secondary)
-        let presets = TriggerFormKt.intervalPresetOptions()
-        ChipGrid(
-            options: presets,
-            chosen: { form.activeIntervalPreset() == Int32($0) ?? -2 },
-            onToggle: { form = form.withIntervalPreset(index: Int32($0) ?? -1) }
-        )
+        // Chips as wide as their words: "Vierteljährlich" does not fit a grid cell.
+        FlowLayout(spacing: 8) {
+            ForEach(TriggerFormKt.intervalPresetOptions(), id: \.value) { option in
+                ChipButton(label: option.label, selected: form.activeIntervalPreset() == Int32(option.value) ?? -2) {
+                    form = form.withIntervalPreset(index: Int32(option.value) ?? -1)
+                }
+            }
+        }
         entry("every", tr("trigger_form_every"), keyboard: .numberPad)
         choice("unit", tr("trigger_form_unit"), TriggerFormKt.unitOptions())
     }

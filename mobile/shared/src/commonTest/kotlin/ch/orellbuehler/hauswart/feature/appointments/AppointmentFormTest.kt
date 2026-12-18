@@ -7,6 +7,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -159,6 +160,13 @@ class AppointmentFormTest {
         assertEquals(tr("appointment_preview_missing"), previewOf(form(startTime = ""), ZONE, TODAY).hint)
         assertEquals(tr("appointment_preview_missing_day"), previewOf(form(startDate = "").copy(allDay = true), ZONE, TODAY).hint)
         assertEquals(tr("appointment_error_end_before_start"), previewOf(form().copy(endTime = "08:00"), ZONE, TODAY).hint)
+    }
+
+    @Test
+    fun onlyAWrongEndIsAProblemNotWhatIsStillMissing() {
+        assertFalse(previewOf(form(), ZONE, TODAY).problem)
+        assertFalse(previewOf(form(startTime = ""), ZONE, TODAY).problem)
+        assertTrue(previewOf(form().copy(endTime = "08:00"), ZONE, TODAY).problem)
     }
 
     private val stored = timed("a", "2026-06-15T07:00:00Z", "2026-06-15T08:00:00Z", title = "Service", location = "Cellar")
