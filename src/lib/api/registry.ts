@@ -1313,7 +1313,7 @@ export const endpoints = {
     id: "notificationsList",
     method: "GET",
     path: "/api/v1/notifications",
-    summary: "The caller's notifications, unread first",
+    summary: "The caller's notifications, newest first",
     description:
       "Own and household-wide notifications. Text is a message key plus params, rendered in the reader's language.",
     tags: ["notifications"],

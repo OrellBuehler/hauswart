@@ -77,7 +77,8 @@ data class NotificationsState(
 )
 
 /**
- * The caller's notifications, unread first. Tapping one: call [markRead], then follow its `link`.
+ * The caller's notifications, newest first (a row keeps its place when it is marked read). Tapping one: call
+ * [markRead], then follow its `link`.
  * After a change `notifications` is reported, which updates the bell on the home screen.
  */
 class NotificationsStore(

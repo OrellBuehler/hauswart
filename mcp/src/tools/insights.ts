@@ -53,7 +53,7 @@ export const listNotifications = defineTool({
   name: "list_notifications",
   title: "List notifications",
   description:
-    "The token user's notifications (reminders for due, overdue and soon-due tasks, preparations, the daily digest), unread first, as readable text. Read-only: mark_notifications_read marks them read.",
+    "The token user's notifications (reminders for due, overdue and soon-due tasks, preparations, the daily digest), newest first, as readable text. Read-only: mark_notifications_read marks them read.",
   mode: "read",
   input: {
     unread: z

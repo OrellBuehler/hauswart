@@ -22,7 +22,7 @@ class NotificationsApi internal constructor(
     private val http: ApiHttp,
 ) {
     /**
-     * The caller's notifications, unread first
+     * The caller's notifications, newest first
      *
      * Own and household-wide notifications. Text is a message key plus params, rendered in the reader's language.
      */
