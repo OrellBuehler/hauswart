@@ -132,7 +132,9 @@
       {/snippet}
     </EmptyState>
   {:else}
-    <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <ul
+      class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3"
+    >
       {#each rooms as room, index (room.id)}
         {@const Icon = roomIconFor(room.icon)}
         {@const count = stats.get(room.id)}
@@ -148,7 +150,7 @@
           <div class="min-w-0 flex-1">
             <a
               href={resolve(`rooms/${room.id}`)}
-              class="focus-visible:ring-ring/50 focus-visible:after:ring-ring/50 block truncate rounded-sm font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px]"
+              class="focus-visible:ring-ring/50 focus-visible:after:ring-ring/50 block rounded-sm font-medium wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px]"
             >
               {room.name}
             </a>

@@ -120,20 +120,20 @@ struct PartsScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 
     private func orderNowRow(_ item: OrderNowRow, busy: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                NavigationLink(value: Route.part(item.partId)) {
+            NavigationLink(value: Route.part(item.partId)) {
+                HStack(alignment: .firstTextBaseline) {
                     Text(item.partName)
                         .font(.headline)
                         .lineLimit(2)
+                    Spacer(minLength: 8)
+                    Text(item.quantityText)
+                        .font(.headline)
                 }
-                Spacer(minLength: 8)
-                Text(item.quantityText)
-                    .font(.headline)
             }
             Text(tr("order_now_for_task") + " " + item.taskTitle)
                 .font(.footnote)
@@ -161,6 +161,7 @@ struct PartsScreen: View {
                         if let target = URL(string: url) { openURL(target) }
                     } label: {
                         Label(tr("order_now_shop"), systemImage: "arrow.up.right.square")
+                            .labelStyle(.filledButton)
                     }
                     .buttonStyle(.bordered)
                 }

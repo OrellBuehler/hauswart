@@ -150,7 +150,11 @@ private fun BookCard(
 ) {
     SectionCard {
         Row(
-            Modifier.clickable { nav.navigate(Routes.COSTS) }.padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+            Modifier
+                .clickable {
+                    store.open(book.id)
+                    nav.navigate(Routes.COSTS)
+                }.padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

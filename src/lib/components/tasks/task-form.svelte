@@ -1,7 +1,7 @@
 <script lang="ts">
   import InfoIcon from "@lucide/svelte/icons/info";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "svelte-sonner";
@@ -30,6 +30,8 @@
   } from "#lib/api/schemas/tasks.ts";
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
+  import LeaveGuard from "#lib/components/app/leave-guard.svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
@@ -40,6 +42,12 @@
   import { m } from "#lib/paraglide/messages.js";
   import { assigneeIdsOf } from "#lib/tasks/assignees.ts";
   import type { PreparationDraft } from "#lib/tasks/draft.ts";
+  import {
+    taskMoreFilled,
+    taskMoreInvalid,
+    taskMoreSummary,
+    triggerHasMore,
+  } from "#lib/tasks/form-more.ts";
   import {
     apiFieldErrors,
     errorsUnder,
@@ -137,6 +145,24 @@
 
   const triggerErrors = $derived(errorsUnder(errors, "trigger"));
 
+  let moreOpen = $state(false);
+  const moreInput = $derived({
+    description,
+    category,
+    priority,
+    effort,
+    roomId,
+    notifyMode,
+    graceDays,
+    dueSoonDays,
+    preparations: preparations.length,
+    assignMode,
+    trigger,
+  });
+  const moreFilled = $derived(taskMoreFilled(moreInput, today));
+  const moreSummary = $derived(taskMoreSummary(moreInput, today));
+  const moreInvalid = $derived(taskMoreInvalid(errors));
+
   /** The chosen asset when it is a vehicle: a counter task can count its odometer. */
   const vehicle = $derived.by(() => {
     const found = assets.find((a) => a.id === assetId && a.kind === "vehicle");
@@ -190,6 +216,19 @@
     };
   }
 
+  function snapshot() {
+    return JSON.stringify([requestBody(), $state.snapshot(preparations)]);
+  }
+
+  /** The form as it opened (taken again once the editors have normalised their parts), to tell whether anything was typed. */
+  let opened = $state(untrack(snapshot));
+  let submitted = $state(false);
+  const dirty = $derived(!submitted && snapshot() !== opened);
+  onMount(async () => {
+    await tick();
+    opened = untrack(snapshot);
+  });
+
   function validate(body: ReturnType<typeof requestBody>) {
     const schema = task ? updateTaskRequestSchema : createTaskRequestSchema;
     const result = schema.safeParse(body);
@@ -220,14 +259,13 @@
       : { data: undefined, errors: found };
   }
 
-  function focusFirstError() {
-    queueMicrotask(() => {
-      const invalid = formEl?.querySelector<HTMLElement>(
-        "[aria-invalid='true']",
-      );
-      invalid?.scrollIntoView({ block: "center" });
-      invalid?.focus();
-    });
+  /** The section is opened by its errors first (`invalid`), so the field that is wrong is on screen when it is looked for. */
+  async function focusFirstError() {
+    await tick();
+    await tick();
+    const invalid = formEl?.querySelector<HTMLElement>("[aria-invalid='true']");
+    invalid?.scrollIntoView({ block: "center" });
+    invalid?.focus();
   }
 
   async function savePreparations(taskId: string): Promise<boolean> {
@@ -314,6 +352,7 @@
           : m.task_created_toast({ title: saved.title }),
       );
       if (!prepsOk) toast.warning(m.task_form_preparations_failed());
+      submitted = true;
       await goto(taskHref(saved.id), { refreshAll: true });
     } catch (err) {
       errors = apiFieldErrors(err);
@@ -324,6 +363,8 @@
     }
   }
 </script>
+
+<LeaveGuard {dirty} />
 
 <form
   bind:this={formEl}
@@ -343,10 +384,7 @@
     class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
   >
     <Card.Root class="lg:col-start-1">
-      <Card.Header>
-        <Card.Title>{m.task_form_basics()}</Card.Title>
-      </Card.Header>
-      <Card.Content class="flex flex-col gap-5">
+      <Card.Content>
         <Field
           id="task-title"
           label={m.task_title_label()}
@@ -366,100 +404,6 @@
             />
           {/snippet}
         </Field>
-        <Field
-          id="task-description"
-          label={m.task_description()}
-          hint={m.common_markdown_hint()}
-          optional
-          error={errors.descriptionMd}
-        >
-          {#snippet children({ describedby, invalid })}
-            <Textarea
-              id="task-description"
-              rows={4}
-              maxlength={50000}
-              bind:value={description}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-            />
-          {/snippet}
-        </Field>
-        <div class="grid gap-5 sm:grid-cols-2">
-          <Field
-            id="task-category"
-            label={m.task_category()}
-            error={errors.category}
-          >
-            {#snippet children({ describedby, invalid })}
-              <OptionSelect
-                id="task-category"
-                bind:value={category}
-                options={categoryOptions}
-                {invalid}
-                {describedby}
-              />
-            {/snippet}
-          </Field>
-          <Field
-            id="task-effort"
-            label={m.task_effort()}
-            hint={m.task_effort_hint()}
-            optional
-            error={errors.effortMinutes}
-          >
-            {#snippet children({ describedby, invalid })}
-              <NumberField
-                id="task-effort"
-                bind:value={effort}
-                placeholder="15"
-                {invalid}
-                {describedby}
-              />
-            {/snippet}
-          </Field>
-        </div>
-        <div class="flex flex-col gap-2">
-          <span class="text-sm font-medium">{m.task_priority()}</span>
-          <Segmented
-            label={m.task_priority()}
-            options={priorityOptions}
-            bind:value={priority}
-          />
-        </div>
-        <div class="grid gap-5 sm:grid-cols-2">
-          <Field
-            id="task-asset"
-            label={m.task_asset()}
-            optional
-            error={errors.assetId}
-          >
-            {#snippet children({ describedby, invalid })}
-              <OptionSelect
-                id="task-asset"
-                bind:value={assetId}
-                options={assetOptions}
-                {invalid}
-                {describedby}
-              />
-            {/snippet}
-          </Field>
-          <Field
-            id="task-room"
-            label={m.task_room()}
-            optional
-            error={errors.roomId}
-          >
-            {#snippet children({ describedby, invalid })}
-              <OptionSelect
-                id="task-room"
-                bind:value={roomId}
-                options={roomOptions}
-                {invalid}
-                {describedby}
-              />
-            {/snippet}
-          </Field>
-        </div>
       </Card.Content>
     </Card.Root>
 
@@ -476,7 +420,7 @@
     </Card.Root>
 
     <div
-      class="lg:sticky lg:top-16 lg:col-start-2 lg:row-span-4 lg:row-start-1"
+      class="lg:sticky lg:top-16 lg:col-start-2 lg:row-span-5 lg:row-start-1"
     >
       <TriggerPreview {trigger} {graceDays} {dueSoonDays} {today} />
     </div>
@@ -498,52 +442,18 @@
     </Card.Root>
 
     <Card.Root class="lg:col-start-1">
-      <Card.Header>
-        <Card.Title>{m.task_form_notifications()}</Card.Title>
-      </Card.Header>
-      <Card.Content class="grid gap-5 sm:grid-cols-3">
+      <Card.Content>
         <Field
-          id="task-notify"
-          label={m.task_notify()}
-          error={errors.notifyMode}
+          id="task-asset"
+          label={m.task_asset()}
+          optional
+          error={errors.assetId}
         >
           {#snippet children({ describedby, invalid })}
             <OptionSelect
-              id="task-notify"
-              bind:value={notifyMode}
-              options={notifyOptions}
-              {invalid}
-              {describedby}
-            />
-          {/snippet}
-        </Field>
-        <Field
-          id="task-grace"
-          label={m.task_grace_days()}
-          hint={m.task_grace_days_hint()}
-          error={errors.graceDays}
-        >
-          {#snippet children({ describedby, invalid })}
-            <NumberField
-              id="task-grace"
-              bind:value={graceDays}
-              {invalid}
-              {describedby}
-            />
-          {/snippet}
-        </Field>
-        <Field
-          id="task-soon"
-          label={m.task_due_soon_days()}
-          hint={m.task_due_soon_days_hint({ days: dueSoonDefault })}
-          optional
-          error={errors.dueSoonDays}
-        >
-          {#snippet children({ describedby, invalid })}
-            <NumberField
-              id="task-soon"
-              bind:value={dueSoonDays}
-              placeholder={String(dueSoonDefault)}
+              id="task-asset"
+              bind:value={assetId}
+              options={assetOptions}
               {invalid}
               {describedby}
             />
@@ -553,13 +463,170 @@
     </Card.Root>
 
     <Card.Root class="lg:col-start-1">
-      <Card.Header>
-        <Card.Title>{m.task_preparations()}</Card.Title>
-        <Card.Description>{m.task_preparations_description()}</Card.Description>
-      </Card.Header>
-
       <Card.Content>
-        <PreparationEditor bind:preparations {errors} />
+        <FormMore
+          class="border-t-0"
+          bind:open={moreOpen}
+          filled={moreFilled}
+          summary={moreSummary}
+          invalid={moreInvalid}
+        >
+          <div class="flex flex-col gap-5">
+            <h3 class="text-sm font-semibold">{m.task_more_details()}</h3>
+            <Field
+              id="task-description"
+              label={m.task_description()}
+              hint={m.common_markdown_hint()}
+              optional
+              error={errors.descriptionMd}
+            >
+              {#snippet children({ describedby, invalid })}
+                <Textarea
+                  id="task-description"
+                  rows={4}
+                  maxlength={50000}
+                  bind:value={description}
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={describedby}
+                />
+              {/snippet}
+            </Field>
+            <div class="grid gap-5 sm:grid-cols-2">
+              <Field
+                id="task-category"
+                label={m.task_category()}
+                error={errors.category}
+              >
+                {#snippet children({ describedby, invalid })}
+                  <OptionSelect
+                    id="task-category"
+                    bind:value={category}
+                    options={categoryOptions}
+                    {invalid}
+                    {describedby}
+                  />
+                {/snippet}
+              </Field>
+              <Field
+                id="task-effort"
+                label={m.task_effort()}
+                hint={m.task_effort_hint()}
+                optional
+                error={errors.effortMinutes}
+              >
+                {#snippet children({ describedby, invalid })}
+                  <NumberField
+                    id="task-effort"
+                    bind:value={effort}
+                    placeholder="15"
+                    {invalid}
+                    {describedby}
+                  />
+                {/snippet}
+              </Field>
+            </div>
+            <div class="flex flex-col gap-2">
+              <span class="text-sm font-medium">{m.task_priority()}</span>
+              <Segmented
+                label={m.task_priority()}
+                options={priorityOptions}
+                bind:value={priority}
+              />
+            </div>
+            <Field
+              id="task-room"
+              label={m.task_room()}
+              optional
+              error={errors.roomId}
+            >
+              {#snippet children({ describedby, invalid })}
+                <OptionSelect
+                  id="task-room"
+                  bind:value={roomId}
+                  options={roomOptions}
+                  {invalid}
+                  {describedby}
+                />
+              {/snippet}
+            </Field>
+          </div>
+
+          {#if triggerHasMore(trigger)}
+            <div class="flex flex-col gap-5">
+              <h3 class="text-sm font-semibold">{m.task_more_rhythm()}</h3>
+              <TriggerBuilder
+                bind:trigger
+                errors={triggerErrors}
+                {today}
+                {vehicle}
+                part="more"
+              />
+            </div>
+          {/if}
+
+          <div class="flex flex-col gap-5">
+            <h3 class="text-sm font-semibold">{m.task_form_notifications()}</h3>
+            <div class="grid gap-5 sm:grid-cols-3">
+              <Field
+                id="task-notify"
+                label={m.task_notify()}
+                error={errors.notifyMode}
+              >
+                {#snippet children({ describedby, invalid })}
+                  <OptionSelect
+                    id="task-notify"
+                    bind:value={notifyMode}
+                    options={notifyOptions}
+                    {invalid}
+                    {describedby}
+                  />
+                {/snippet}
+              </Field>
+              <Field
+                id="task-grace"
+                label={m.task_grace_days()}
+                hint={m.task_grace_days_hint()}
+                error={errors.graceDays}
+              >
+                {#snippet children({ describedby, invalid })}
+                  <NumberField
+                    id="task-grace"
+                    bind:value={graceDays}
+                    {invalid}
+                    {describedby}
+                  />
+                {/snippet}
+              </Field>
+              <Field
+                id="task-soon"
+                label={m.task_due_soon_days()}
+                hint={m.task_due_soon_days_hint({ days: dueSoonDefault })}
+                optional
+                error={errors.dueSoonDays}
+              >
+                {#snippet children({ describedby, invalid })}
+                  <NumberField
+                    id="task-soon"
+                    bind:value={dueSoonDays}
+                    placeholder={String(dueSoonDefault)}
+                    {invalid}
+                    {describedby}
+                  />
+                {/snippet}
+              </Field>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-3">
+            <div class="flex flex-col gap-1">
+              <h3 class="text-sm font-semibold">{m.task_preparations()}</h3>
+              <p class="text-muted-foreground text-xs text-pretty">
+                {m.task_preparations_description()}
+              </p>
+            </div>
+            <PreparationEditor bind:preparations {errors} />
+          </div>
+        </FormMore>
       </Card.Content>
     </Card.Root>
   </div>

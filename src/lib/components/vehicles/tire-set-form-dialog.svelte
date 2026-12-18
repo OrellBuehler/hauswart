@@ -7,6 +7,7 @@
   import type { TireSet } from "#lib/api/schemas/tire-sets.ts";
   import type { Vehicle } from "#lib/api/schemas/vehicles.ts";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import ContactSelect from "#lib/components/contacts/contact-select.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import Segmented from "#lib/components/tasks/segmented.svelte";
@@ -23,6 +24,7 @@
     newTireSetDraft,
     type TireSetDraft,
   } from "#lib/vehicles/tire-form.ts";
+  import { tireMoreFilled, tireMoreInvalid } from "#lib/vehicles/tire-more.ts";
 
   let {
     open = $bindable(false),
@@ -51,6 +53,10 @@
   );
   let sizeTouched = $state(false);
   let errors = $state<Record<string, string>>({});
+  let moreOpen = $state(false);
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const changed = $derived(JSON.stringify(draft) !== opened);
 
   const editing = $derived(set !== undefined);
   const seasonOptions = TIRE_SEASONS.map((value) => ({
@@ -60,11 +66,15 @@
 
   $effect(() => {
     if (!open) return;
-    draft = set
-      ? draftFromTireSet(set)
-      : newTireSetDraft({ season: "winter", today, size: sizes.winter });
-    sizeTouched = false;
-    errors = {};
+    untrack(() => {
+      draft = set
+        ? draftFromTireSet(set)
+        : newTireSetDraft({ season: "winter", today, size: sizes.winter });
+      sizeTouched = false;
+      errors = {};
+      moreOpen = false;
+      opened = JSON.stringify(draft);
+    });
   });
 
   function chooseSeason(season: TireSeason) {
@@ -117,6 +127,7 @@
   submitLabel={editing ? m.common_save() : m.common_create()}
   pendingLabel={editing ? m.common_saving() : m.common_creating()}
   onsubmit={submit}
+  dirty={changed}
 >
   <div class="flex flex-col gap-2">
     <span class="text-sm leading-none font-medium">{m.tire_season()}</span>
@@ -144,19 +155,6 @@
         />
       {/snippet}
     </Field>
-    <Field id="tire-model" label={m.tire_model()} optional error={errors.model}>
-      {#snippet children({ describedby, invalid })}
-        <Input
-          id="tire-model"
-          class="h-10"
-          autocomplete="off"
-          maxlength={80}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedby}
-          bind:value={draft.model}
-        />
-      {/snippet}
-    </Field>
     <Field id="tire-size" label={m.tire_size()} optional error={errors.size}>
       {#snippet children({ describedby, invalid })}
         <Input
@@ -173,137 +171,163 @@
         />
       {/snippet}
     </Field>
-    <Field
-      id="tire-dot"
-      label={m.tire_dot()}
-      optional
-      hint={m.tire_dot_hint()}
-      error={errors.dot}
-    >
-      {#snippet children({ describedby, invalid })}
-        <Input
-          id="tire-dot"
-          class="h-10 tabular-nums"
-          type="text"
-          inputmode="numeric"
-          autocomplete="off"
-          maxlength={4}
-          placeholder={m.tire_dot_placeholder()}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedby}
-          bind:value={draft.dot}
-        />
-      {/snippet}
-    </Field>
   </div>
-  {#if !editing}
+  <FormMore
+    bind:open={moreOpen}
+    filled={tireMoreFilled(draft, editing)}
+    invalid={tireMoreInvalid(errors)}
+  >
     <div class="grid gap-5 sm:grid-cols-2">
       <Field
-        id="tire-tread"
-        label={m.tire_tread_first()}
+        id="tire-model"
+        label={m.tire_model()}
         optional
-        hint={m.tire_tread_first_hint()}
-        error={errors.treadDepthMm}
+        error={errors.model}
       >
         {#snippet children({ describedby, invalid })}
           <Input
-            id="tire-tread"
-            class="h-10 tabular-nums"
-            type="text"
-            inputmode="decimal"
+            id="tire-model"
+            class="h-10"
             autocomplete="off"
+            maxlength={80}
             aria-invalid={invalid || undefined}
             aria-describedby={describedby}
-            bind:value={draft.treadDepth}
+            bind:value={draft.model}
           />
         {/snippet}
       </Field>
-      {#if draft.treadDepth.trim() !== ""}
+      <Field
+        id="tire-dot"
+        label={m.tire_dot()}
+        optional
+        hint={m.tire_dot_hint()}
+        error={errors.dot}
+      >
+        {#snippet children({ describedby, invalid })}
+          <Input
+            id="tire-dot"
+            class="h-10 tabular-nums"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            maxlength={4}
+            placeholder={m.tire_dot_placeholder()}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedby}
+            bind:value={draft.dot}
+          />
+        {/snippet}
+      </Field>
+    </div>
+    {#if !editing}
+      <div class="grid gap-5 sm:grid-cols-2">
         <Field
-          id="tire-tread-date"
-          label={m.tire_tread_date()}
-          error={errors.treadMeasuredOn}
+          id="tire-tread"
+          label={m.tire_tread_first()}
+          optional
+          hint={m.tire_tread_first_hint()}
+          error={errors.treadDepthMm}
         >
           {#snippet children({ describedby, invalid })}
             <Input
-              id="tire-tread-date"
-              class="h-10"
-              type="date"
-              max={today}
+              id="tire-tread"
+              class="h-10 tabular-nums"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
               aria-invalid={invalid || undefined}
               aria-describedby={describedby}
-              bind:value={draft.treadMeasuredOn}
+              bind:value={draft.treadDepth}
             />
           {/snippet}
         </Field>
-      {/if}
-    </div>
-  {/if}
-  <div class="grid gap-5 sm:grid-cols-2">
-    <Field
-      id="tire-storage"
-      label={m.tire_storage()}
-      optional
-      error={errors.storageLocation}
-    >
-      {#snippet children({ describedby, invalid })}
-        <Input
-          id="tire-storage"
-          class="h-10"
-          autocomplete="off"
-          maxlength={200}
-          placeholder={m.tire_storage_placeholder()}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedby}
-          bind:value={draft.storageLocation}
-        />
-      {/snippet}
-    </Field>
-    <Field
-      id="tire-storage-contact"
-      label={m.tire_storage_contact()}
-      optional
-      error={errors.storageContactId}
-    >
-      <ContactSelect
+        {#if draft.treadDepth.trim() !== ""}
+          <Field
+            id="tire-tread-date"
+            label={m.tire_tread_date()}
+            error={errors.treadMeasuredOn}
+          >
+            {#snippet children({ describedby, invalid })}
+              <Input
+                id="tire-tread-date"
+                class="h-10"
+                type="date"
+                max={today}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedby}
+                bind:value={draft.treadMeasuredOn}
+              />
+            {/snippet}
+          </Field>
+        {/if}
+      </div>
+    {/if}
+    <div class="grid gap-5 sm:grid-cols-2">
+      <Field
+        id="tire-storage"
+        label={m.tire_storage()}
+        optional
+        error={errors.storageLocation}
+      >
+        {#snippet children({ describedby, invalid })}
+          <Input
+            id="tire-storage"
+            class="h-10"
+            autocomplete="off"
+            maxlength={200}
+            placeholder={m.tire_storage_placeholder()}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedby}
+            bind:value={draft.storageLocation}
+          />
+        {/snippet}
+      </Field>
+      <Field
         id="tire-storage-contact"
-        bind:value={draft.storageContactId}
-      />
-    </Field>
+        label={m.tire_storage_contact()}
+        optional
+        error={errors.storageContactId}
+      >
+        <ContactSelect
+          id="tire-storage-contact"
+          bind:value={draft.storageContactId}
+        />
+      </Field>
+      <Field
+        id="tire-purchased"
+        label={m.tire_purchased()}
+        optional
+        error={errors.purchasedOn}
+      >
+        {#snippet children({ describedby, invalid })}
+          <Input
+            id="tire-purchased"
+            class="h-10"
+            type="date"
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedby}
+            bind:value={draft.purchasedOn}
+          />
+        {/snippet}
+      </Field>
+    </div>
     <Field
-      id="tire-purchased"
-      label={m.tire_purchased()}
+      id="tire-notes"
+      hint={m.common_markdown_hint()}
+      label={m.tire_notes()}
       optional
-      error={errors.purchasedOn}
+      error={errors.notes}
     >
       {#snippet children({ describedby, invalid })}
-        <Input
-          id="tire-purchased"
-          class="h-10"
-          type="date"
+        <Textarea
+          id="tire-notes"
+          rows={3}
+          maxlength={5000}
           aria-invalid={invalid || undefined}
           aria-describedby={describedby}
-          bind:value={draft.purchasedOn}
+          bind:value={draft.notes}
         />
       {/snippet}
     </Field>
-  </div>
-  <Field
-    id="tire-notes"
-    hint={m.common_markdown_hint()}
-    label={m.tire_notes()}
-    optional
-    error={errors.notes}
-  >
-    {#snippet children({ describedby, invalid })}
-      <Textarea
-        id="tire-notes"
-        rows={3}
-        maxlength={5000}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedby}
-        bind:value={draft.notes}
-      />
-    {/snippet}
-  </Field>
+  </FormMore>
 </FormDialog>

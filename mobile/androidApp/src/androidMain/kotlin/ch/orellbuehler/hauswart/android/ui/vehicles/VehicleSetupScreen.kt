@@ -3,8 +3,11 @@ package ch.orellbuehler.hauswart.android.ui.vehicles
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -99,12 +103,22 @@ private fun SetupRowCard(
     val on = row.id in form.selected && !row.locked
     SectionCard {
         Column(Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Checkbox(
-                    checked = on,
-                    onCheckedChange = { onChange(store.withSelected(form, row.id, it)) },
-                    enabled = !row.locked && row.state != "running",
-                )
+            val selectable = !row.locked && row.state != "running"
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .toggleable(
+                            value = on,
+                            enabled = selectable,
+                            role = Role.Checkbox,
+                            onValueChange = { onChange(store.withSelected(form, row.id, it)) },
+                        ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Checkbox(checked = on, onCheckedChange = null, enabled = selectable)
                 Text(row.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 2)
                 when {
                     row.existingTitle != null -> StatusChip(tr("vehicle_setup_exists"))

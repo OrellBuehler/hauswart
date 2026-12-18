@@ -77,23 +77,25 @@ struct CostTagsScreen: View {
             }
             Section {
                 ForEach(state.rows, id: \.id) { tag in
-                    HStack(spacing: 12) {
-                        Circle()
-                            .fill(tagColor(tag.color))
-                            .frame(width: 20, height: 20)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tag.name)
-                                .lineLimit(1)
-                            Text(tag.colorLabel + " · " + tag.entryCountText)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
+                    Button {
                         target = TagTarget(tagId: tag.id)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Circle()
+                                .fill(tagColor(tag.color))
+                                .frame(width: 20, height: 20)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tag.name)
+                                    .lineLimit(1)
+                                Text(tag.colorLabel + " · " + tag.entryCountText)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .swipeActions(edge: .trailing) {
                         Button(role: .destructive) {
                             deleteId = tag.id
@@ -115,6 +117,6 @@ struct CostTagsScreen: View {
                 Text(tr("costtag_settings_description"))
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 }

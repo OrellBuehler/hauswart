@@ -28,10 +28,16 @@
     errors,
     today,
     vehicle,
+    part = "essentials",
   }: {
     trigger: TriggerDraft;
     errors: Record<string, string>;
     today: string;
+    /**
+     * The task form shows the essentials of the rhythm in its own card and the rest of it ("Rhythmus im Detail") under
+     * "Weitere Angaben", from the same draft.
+     */
+    part?: "essentials" | "more";
     /** The vehicle the task belongs to: a counter can read its odometer. */
     vehicle?: { id: string; name: string; unit: string } | undefined;
   } = $props();
@@ -77,60 +83,70 @@
   }
 </script>
 
-<div class="flex flex-col gap-5">
-  {#if trigger.type === "kept_bill"}
+{#if trigger.type === "kept_bill"}
+  {#if part === "essentials"}
     <p class="text-muted-foreground text-sm text-pretty">
       {m.trigger_managed()}
       <strong class="text-foreground font-medium">
         {describeTrigger(trigger, getLocale())}
       </strong>
     </p>
-  {:else}
-    <Field
-      id="trigger-type"
-      label={m.trigger_form_type()}
-      hint={typeHints[trigger.type]()}
-    >
-      {#snippet children({ describedby })}
-        <div class="flex items-center gap-2">
-          <OptionSelect
-            id="trigger-type"
-            value={trigger.type}
-            {options}
-            {describedby}
-            onchange={setType}
-          />
-          {#if ADVANCED_TYPES.includes(trigger.type)}
-            <Badge variant="secondary" class="shrink-0 max-sm:hidden">
-              {m.trigger_advanced_badge()}
-            </Badge>
-          {/if}
-        </div>
-      {/snippet}
-    </Field>
+  {/if}
+{:else}
+  <div class="flex flex-col gap-5">
+    {#if part === "essentials"}
+      <Field
+        id="trigger-type"
+        label={m.trigger_form_type()}
+        hint={trigger.type === "interval"
+          ? undefined
+          : typeHints[trigger.type]()}
+      >
+        {#snippet children({ describedby })}
+          <div class="flex items-center gap-2">
+            <OptionSelect
+              id="trigger-type"
+              value={trigger.type}
+              {options}
+              {describedby}
+              onchange={setType}
+            />
+            {#if ADVANCED_TYPES.includes(trigger.type)}
+              <Badge variant="secondary" class="shrink-0 max-sm:hidden">
+                {m.trigger_advanced_badge()}
+              </Badge>
+            {/if}
+          </div>
+        {/snippet}
+      </Field>
+    {/if}
 
     {#if trigger.type === "interval"}
-      <IntervalForm bind:trigger {errors} {today} />
+      <IntervalForm bind:trigger {errors} {part} />
     {:else if trigger.type === "calendar"}
-      <CalendarForm bind:trigger {errors} />
+      <CalendarForm bind:trigger {errors} {part} />
     {:else if trigger.type === "min_per_period"}
-      <MinPerPeriodForm bind:trigger {errors} />
+      {#if part === "essentials"}
+        <MinPerPeriodForm bind:trigger {errors} />
+      {/if}
     {:else if trigger.type === "one_off"}
-      <OneOffForm bind:trigger {errors} />
+      {#if part === "essentials"}
+        <OneOffForm bind:trigger {errors} />
+      {/if}
     {:else if trigger.type === "warranty"}
-      <WarrantyForm bind:trigger {errors} />
+      <WarrantyForm bind:trigger {errors} {part} />
     {:else if trigger.type === "counter_delta"}
-      <CounterDeltaForm bind:trigger {errors} {vehicle} />
+      <CounterDeltaForm bind:trigger {errors} {vehicle} {part} />
     {:else if trigger.type === "state_condition"}
-      <StateConditionForm bind:trigger {errors} />
+      <StateConditionForm bind:trigger {errors} {part} />
     {:else if trigger.type === "ha_calendar"}
-      <HaCalendarForm bind:trigger {errors} />
+      <HaCalendarForm bind:trigger {errors} {part} />
     {/if}
-    {#if hasAutoComplete(trigger)}
+    {#if part === "more" && hasAutoComplete(trigger)}
       <AutoCompleteEditor bind:trigger {errors} />
     {/if}
-    {#if errors[""]}
+    {#if part === "essentials" && errors[""]}
       <p class="text-destructive text-xs text-pretty">{errors[""]}</p>
     {/if}
-  {/if}
-</div>
+  </div>
+{/if}

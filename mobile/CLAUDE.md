@@ -62,8 +62,8 @@ iosApp/Hauswart/
   names) or `savedId`. Essentials first, the rest in "Weitere Angaben" (`.claude/rules/ui.md`, "Forms"): `MoreSections` on iOS,
   `MoreFields` on Android; which fields are inside, how many are filled (`countFilled`) and whether one has an error (`anyErrorIn`)
   is decided in the shared code (`core/Forms.kt`), so both apps agree. A currency is picked (`CurrencyEntry`, `CurrencyField`).
-  Closing a changed form asks first: `draft` of `formToolbar` / `SheetForm` (iOS), `rememberFormLeave` / `dirty` of `FormDialog`
-  (Android). The Android activity is not recreated on rotation or a theme change (`configChanges`), so `remember` keeps the input.
+  Closing a changed form asks first: `draft` of `formToolbar` / `SheetForm` (iOS; a pushed form passes `pushed`, which swaps the back
+  button for cancel once something was typed), `rememberFormLeave` / `dirty` of `FormDialog` (Android). The Android activity is not recreated on rotation or a theme change (`configChanges`), so `remember` keeps the input.
 - **After a write call `app.changed("<topic>")`** and let stores that show the data reload with
   `onChange(app, "<topic>") { load() }`. Topics are the plural domain names (list in `HauswartApp`).
 - **`onChange` also runs on the reserved topic `TOPIC_RECONNECTED`** (the server answered again after a request that got no answer,
@@ -138,6 +138,10 @@ planned on the device from the server's data; there is no push service).
   rejects the unknown key, so a title-only edit of one of its tasks must not carry it, and sharing a task there fails);
   readers use `assigneeIdsOf` / `currentAssigneeIdsOf`, which fall back to the single field when the list is
   missing, and "mine" means any of the current assignees. The rows show the names as one line (`assigneeLine`).
+- iOS: pull to refresh is `.pullToRefresh { store.refresh() }`, never a bare `.refreshable` (the stores return at once, so its
+  spinner would vanish at once). A tappable row is a `Button` or a `NavigationLink`, never `onTapGesture`. Coloured text uses
+  `Tone.red` / `.orange` / `.green` (darker in light mode). The selected tab and the pushed screens live in `NavigationModel`
+  above the view a language change rebuilds. `formToolbar` also gives the keyboard its "Fertig" bar.
 - iOS lists, two traps: a `TapGesture` on a `NavigationLink` takes the tap away from the link (use a `Button` that acts and then
   calls `pushRoute`, as the notifications do), and a `Label` on a filled button needs
   `.labelStyle(.filledButton)`, else its icon has the colour of the button.
@@ -486,6 +490,9 @@ store with `rememberStore { XStore(it) }` and its state with `store.collect()` (
 Build screens from `ui/components/` (scaffold with top bar, loading / error / empty states, rows,
 form fields, confirm dialog) before writing new layout code. Labels must hold up in German at 360 dp:
 one line with ellipsis in rows and buttons, long choices in a dropdown instead of segmented buttons.
+Chips and buttons side by side go in a `ChipRow` (it wraps), checkboxes are a `CheckboxRow` (the label toggles too), delete in a
+menu is a `DeleteMenuItem`, platform date and time pickers sit in `WithAppLocale`, a dialog's store comes from `rememberDialogStore`.
+`AppScaffold` applies `imePadding`, so a screen inside it must not.
 
 ## iOS
 

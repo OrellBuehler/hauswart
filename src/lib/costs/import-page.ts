@@ -26,30 +26,18 @@ export type PageState = {
   failure: ImportFailure | null;
   /** What stops the per-person columns from being sent. */
   problem: string | undefined;
-  /** The currency typed is not a code. */
-  currencyError: string | undefined;
-  /** A currency was typed and the field not left yet: what goes out is still the one before. */
-  currencyUncommitted: boolean;
 };
 
 /** The answer on screen is not the one for what the form says now. */
 export function previewStale(state: PageState): boolean {
   return (
     state.pending ||
-    state.currencyUncommitted ||
     (state.result !== null && state.answeredForm !== state.form)
   );
 }
 
 export type BookingBlockReason =
-  | "waiting"
-  | "updating"
-  | "failed"
-  | "problem"
-  | "currency"
-  | "currency_pending"
-  | "nothing_new"
-  | "nothing";
+  "waiting" | "updating" | "failed" | "problem" | "nothing_new" | "nothing";
 
 /** Why booking is off, in the words the booking bar shows; undefined when the answer on screen can be booked. */
 export function bookingBlock(
@@ -68,15 +56,6 @@ export function bookingBlock(
     return { reason: "failed", text: m.costs_import_bar_failed() };
   }
   if (state.problem) return { reason: "problem", text: state.problem };
-  if (state.currencyError) {
-    return { reason: "currency", text: state.currencyError };
-  }
-  if (state.currencyUncommitted) {
-    return {
-      reason: "currency_pending",
-      text: m.costs_import_bar_currency_pending(),
-    };
-  }
   if (state.result && state.answeredForm !== state.form) {
     return { reason: "updating", text: m.costs_import_updating() };
   }
@@ -297,17 +276,6 @@ export function clampOffset(
 ): number {
   if (offset < total || offset === 0) return offset;
   return total === 0 ? 0 : Math.floor((total - 1) / pageSize) * pageSize;
-}
-
-/** A currency as typed: upper case letters; "" is the household's; anything else but three letters is refused. */
-export function currencyInput(text: string): {
-  value?: string;
-  error?: string;
-} {
-  const letters = text.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (letters === "") return { value: "" };
-  if (/^[A-Z]{3}$/.test(letters)) return { value: letters };
-  return { error: m.cost_currency_invalid() };
 }
 
 /** The currency rows take that name none, for the confirmation. */

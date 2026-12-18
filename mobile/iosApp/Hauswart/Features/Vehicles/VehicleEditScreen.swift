@@ -28,17 +28,13 @@ struct VehicleEditScreen: View {
             content(state)
                 .navigationTitle(tr("m_vehicle_edit_title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("common_saving") : tr("common_save")) {
-                            model.store.save(form: form)
-                        }
-                        .disabled(state.saving || !loaded)
-                    }
-                }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: loaded,
+                    draft: loaded ? AnyHashable(form) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.save(form: form) }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in
@@ -69,47 +65,58 @@ struct VehicleEditScreen: View {
                         error: state.fieldErrors["plate"],
                         capitalization: .characters
                     )
-                    DateEntry(
-                        label: tr("vehicle_first_registration"),
-                        value: $firstRegistration,
-                        error: state.fieldErrors["firstRegistration"]
-                    )
-                    TextEntry(label: tr("vehicle_vin"), text: $vin, error: state.fieldErrors["vin"], capitalization: .characters)
-                    TextEntry(
-                        label: tr("vehicle_registration_number"),
-                        text: $registrationNumber,
-                        error: state.fieldErrors["registrationNumber"]
-                    )
                     ChoiceEntry(label: tr("vehicle_fuel"), selection: $fuelType, options: vehicleChoices(state.fuelTypes))
                 }
-                Section {
-                    TextEntry(
-                        label: tr("vehicle_tire_summer"),
-                        text: $tireSizeSummer,
-                        error: state.fieldErrors["tireSizeSummer"],
-                        capitalization: .characters
-                    )
-                    TextEntry(
-                        label: tr("vehicle_tire_winter"),
-                        text: $tireSizeWinter,
-                        error: state.fieldErrors["tireSizeWinter"],
-                        capitalization: .characters
-                    )
-                    TextEntry(label: tr("vehicle_location"), text: $location, error: state.fieldErrors["location"])
-                }
-                Section {
-                    ChoiceEntry(label: tr("vehicle_odometer_unit"), selection: $odometerUnit, options: vehicleChoices(state.units))
-                    Text(tr("vehicle_odometer_unit_hint"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    ChoiceEntry(label: tr("vehicle_cost_book"), selection: $costBookId, options: vehicleChoices(state.books))
-                    FieldError(text: state.fieldErrors["costBookId"])
-                    Text(tr("vehicle_cost_book_hint"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Section {
-                    TextEntry(label: tr("vehicle_notes"), text: $notes, error: state.fieldErrors["notes"], multiline: true)
+                MoreSections(
+                    filled: Int(VehicleFormMoreKt.vehicleMoreFilled(form: form)),
+                    summary: VehicleFormMoreKt.vehicleMoreSummary(
+                        form: form,
+                        bookName: state.books.first(where: { $0.value == costBookId })?.label
+                    ),
+                    invalid: FormsKt.anyErrorIn(errors: state.fieldErrors, fields: VehicleFormMoreKt.VEHICLE_MORE_FIELDS)
+                ) {
+                    Section(tr("m_vehicle_edit_group_papers")) {
+                        DateEntry(
+                            label: tr("vehicle_first_registration"),
+                            value: $firstRegistration,
+                            error: state.fieldErrors["firstRegistration"]
+                        )
+                        TextEntry(label: tr("vehicle_vin"), text: $vin, error: state.fieldErrors["vin"], capitalization: .characters)
+                        TextEntry(
+                            label: tr("vehicle_registration_number"),
+                            text: $registrationNumber,
+                            error: state.fieldErrors["registrationNumber"]
+                        )
+                    }
+                    Section(tr("m_vehicle_edit_group_tires")) {
+                        TextEntry(
+                            label: tr("vehicle_tire_summer"),
+                            text: $tireSizeSummer,
+                            error: state.fieldErrors["tireSizeSummer"],
+                            capitalization: .characters
+                        )
+                        TextEntry(
+                            label: tr("vehicle_tire_winter"),
+                            text: $tireSizeWinter,
+                            error: state.fieldErrors["tireSizeWinter"],
+                            capitalization: .characters
+                        )
+                        TextEntry(label: tr("vehicle_location"), text: $location, error: state.fieldErrors["location"])
+                    }
+                    Section(tr("m_vehicle_edit_group_units")) {
+                        ChoiceEntry(label: tr("vehicle_odometer_unit"), selection: $odometerUnit, options: vehicleChoices(state.units))
+                        Text(tr("vehicle_odometer_unit_hint"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        ChoiceEntry(label: tr("vehicle_cost_book"), selection: $costBookId, options: vehicleChoices(state.books))
+                        FieldError(text: state.fieldErrors["costBookId"])
+                        Text(tr("vehicle_cost_book_hint"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Section {
+                        TextEntry(label: tr("vehicle_notes"), text: $notes, error: state.fieldErrors["notes"], multiline: true)
+                    }
                 }
             }
         }

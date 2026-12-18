@@ -63,7 +63,7 @@ struct PendingRowLine: View {
                         }
                         Text(row.status)
                             .font(.footnote)
-                            .foregroundStyle(row.rejected ? Color.red : Color.secondary)
+                            .foregroundStyle(row.rejected ? Tone.red : Color.secondary)
                             .lineLimit(3)
                     }
                     Spacer(minLength: 8)
@@ -88,6 +88,7 @@ struct PendingRowLine: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
+                        .iconButtonTarget()
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("m_outbox_actions"))

@@ -36,7 +36,7 @@ private val Light =
         surfaceContainer = Color(0xFFF1F2F5),
         surfaceContainerHigh = Color(0xFFEBEDF1),
         surfaceContainerHighest = Color(0xFFE4E7EC),
-        outline = Color(0xFFB9BEC8),
+        outline = Color(0xFF868C99),
         outlineVariant = Color(0xFFE2E5EA),
         error = Color(0xFFB81E1E),
         onError = Color(0xFFFFFFFF),
@@ -69,7 +69,7 @@ private val Dark =
         surfaceContainer = Color(0xFF191B20),
         surfaceContainerHigh = Color(0xFF22242A),
         surfaceContainerHighest = Color(0xFF2B2D34),
-        outline = Color(0xFF4A4D57),
+        outline = Color(0xFF656975),
         outlineVariant = Color(0xFF2B2D34),
         error = Color(0xFFF08A8A),
         onError = Color(0xFF4A0C0C),
@@ -89,7 +89,7 @@ private val HauswartShapes =
 /** Colours that carry a meaning the Material scheme has no slot for. */
 object StatusColors {
     val overdue: Color @Composable get() = MaterialTheme.colorScheme.error
-    val due: Color @Composable get() = if (isSystemInDarkTheme()) Color(0xFFF2B766) else Color(0xFFB26A00)
+    val due: Color @Composable get() = if (isSystemInDarkTheme()) Color(0xFFF2B766) else Color(0xFF9A5B00)
     val ok: Color @Composable get() = MaterialTheme.colorScheme.tertiary
     val muted: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 }

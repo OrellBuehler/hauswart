@@ -3,6 +3,7 @@ package ch.orellbuehler.hauswart.feature.costs
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
 import ch.orellbuehler.hauswart.api.generated.User
 import ch.orellbuehler.hauswart.core.Dates
+import ch.orellbuehler.hauswart.feature.costbooks.CostBooksStore
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
@@ -131,6 +132,16 @@ class CostsListStoreTest {
             assertEquals("Du bist ausgeglichen", balance.you?.text)
             assertEquals(tr("balances_square"), balance.status)
             assertTrue(balance.payments.isEmpty())
+            store.close()
+        }
+
+    @Test
+    fun openingABookInTheBookListMakesTheCostsPageShowIt() =
+        runTest {
+            serve()
+            CostBooksStore(app).open("b2")
+            val store = CostsListStore(app)
+            assertEquals("b2", store.await { !it.loading }.bookId)
             store.close()
         }
 
@@ -275,6 +286,28 @@ class CostsListStoreTest {
             assertTrue("year=${thisYear - 1}" in server.requestsTo("GET", "/api/v1/costs/summary").last().query)
             store.nextYear()
             store.await { it.yearLabel == thisYear.toString() }
+            store.close()
+        }
+
+    @Test
+    fun aYearThatFailsToLoadLeavesTheYearAndTheListAsTheyWere() =
+        runTest {
+            serve()
+            val store = CostsListStore(app)
+            store.await { it.groups.isNotEmpty() }
+            server.onQuery(
+                "GET",
+                "/api/v1/costs",
+                "year=${thisYear - 1}",
+                """{"error":{"code":"internal_error","message":"internal_error","details":null}}""",
+                HttpStatusCode.InternalServerError,
+            )
+            store.previousYear()
+            val failed = store.await { it.error != null }
+            assertEquals(thisYear, failed.year)
+            assertEquals(thisYear.toString(), failed.yearLabel)
+            assertTrue(failed.groups.isNotEmpty())
+            assertTrue(failed.ready)
             store.close()
         }
 

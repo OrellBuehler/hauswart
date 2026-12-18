@@ -8,10 +8,10 @@
   import type { CostBook } from "#lib/api/schemas/cost-books.ts";
   import type { CostImportResult } from "#lib/api/schemas/cost-import.ts";
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
+  import CurrencySelect from "#lib/components/app/currency-select.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import * as Card from "#lib/components/ui/card/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
   import { memberBooks } from "#lib/costs/books.ts";
   import { isGroupBook } from "#lib/costs/people.ts";
   import type { ImportForm, ImportMapping } from "#lib/costs/import-form.ts";
@@ -25,28 +25,19 @@
     mapping,
     books,
     people,
-    currencyDraft,
-    currencyError,
+    household,
     disabled = false,
     onchange,
-    oncurrencyinput,
-    oncurrencycommit,
   }: {
     result: CostImportResult;
     form: ImportForm;
     mapping: ImportMapping;
     books: CostBook[];
     people: DirectoryUser[];
-    /** The currency as typed and not committed yet; null shows the one that goes out. */
-    currencyDraft: string | null;
-    /** The currency typed is not a code: the page keeps booking off while it is there. */
-    currencyError: string | undefined;
+    /** The household's currency, offered first in the currency list. */
+    household: string;
     disabled?: boolean;
     onchange: (next: ImportForm) => void;
-    /** Every keystroke: the page treats the preview as stale until the field is left. */
-    oncurrencyinput: (text: string) => void;
-    /** The field was left (or Enter): the page checks the text and sends it. */
-    oncurrencycommit: () => void;
   } = $props();
 
   /** A spreadsheet names household members only: a group book is left out, and the field says so. */
@@ -82,9 +73,7 @@
       ? (form.defaults.paidByUserId ?? "")
       : (result.defaults.paidByUserId ?? ""),
   );
-  const currencyShown = $derived(
-    currencyDraft ?? (form.defaults.currency || result.defaults.currency),
-  );
+  const currency = $derived(form.defaults.currency || result.defaults.currency);
 
   function set(patch: Partial<ImportForm["defaults"]>) {
     onchange({ ...form, defaults: { ...form.defaults, ...patch } });
@@ -150,22 +139,16 @@
       id="import-currency"
       label={m.cost_currency()}
       hint={m.costs_import_currency_hint()}
-      error={currencyError}
     >
       {#snippet children({ describedby, invalid })}
-        <Input
+        <CurrencySelect
           id="import-currency"
-          class="h-10 uppercase"
-          maxlength={3}
-          autocomplete="off"
-          autocapitalize="characters"
-          spellcheck={false}
+          value={currency}
+          {household}
           {disabled}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedby}
-          value={currencyShown}
-          oninput={(event) => oncurrencyinput(event.currentTarget.value)}
-          onchange={oncurrencycommit}
+          {invalid}
+          {describedby}
+          onchange={(value) => set({ currency: value })}
         />
       {/snippet}
     </Field>

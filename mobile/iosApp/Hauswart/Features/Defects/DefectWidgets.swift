@@ -40,7 +40,7 @@ struct DefectRowView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            HStack(spacing: 6) {
+            FlowLayout(spacing: 6) {
                 Badge(text: row.statusLabel, color: Tone.color(row.statusTone))
                 Badge(text: row.severityLabel, color: Tone.color(row.severityTone))
             }

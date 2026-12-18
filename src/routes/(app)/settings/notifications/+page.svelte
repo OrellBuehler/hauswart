@@ -18,6 +18,8 @@
   } from "#lib/api/schemas/notification-settings.ts";
   import CopyButton from "#lib/components/app/copy-button.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
+  import LeaveGuard from "#lib/components/app/leave-guard.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
@@ -29,6 +31,10 @@
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { haActionPackage } from "#lib/connections/ha-package.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import {
+    notifyMore,
+    notifyMoreInvalid,
+  } from "#lib/notifications/settings-more.ts";
   import { cn } from "#lib/utils.ts";
   import type { PageProps } from "./$types";
 
@@ -95,6 +101,8 @@
   let rows = $state<TargetRow[]>(rowsFrom(data.settings));
   let manual = $state("");
   let manualError = $state<string | undefined>();
+  let quietError = $state<string | undefined>();
+  let moreOpen = $state(false);
   let pending = $state(false);
   let error = $state<string | undefined>();
 
@@ -130,6 +138,11 @@
     ]),
   );
   const dirty = $derived(baselineKey !== currentKey);
+  const more = $derived(notifyMore({ manual, quietOn, quietStart, quietEnd }));
+  /** The hours error goes away once both ends are filled in again. */
+  const quietShown = $derived(
+    quietOn && (!quietStart || !quietEnd) ? quietError : undefined,
+  );
 
   function prettyName(target: string): string {
     const base = target.startsWith("mobile_app_")
@@ -191,8 +204,10 @@
       error = m.notify_targets_max({ max: MAX_NOTIFICATION_TARGETS });
       return;
     }
+    quietError = undefined;
     if (quietOn && (!quietStart || !quietEnd)) {
-      error = m.notify_quiet_incomplete();
+      quietError = m.notify_quiet_incomplete();
+      error = m.form_check_fields();
       return;
     }
     pending = true;
@@ -228,6 +243,7 @@
 </svelte:head>
 
 <div class="flex flex-col gap-6">
+  <LeaveGuard {dirty} />
   <form class="contents" onsubmit={submit} novalidate>
     <Card.Root>
       <Card.Header>
@@ -334,54 +350,6 @@
             </p>
           {/if}
 
-          <details class="rounded-lg border text-sm">
-            <summary
-              class="focus-visible:ring-ring/50 cursor-pointer rounded-lg px-3 py-3 font-medium outline-none select-none focus-visible:ring-[3px]"
-            >
-              {m.notify_manual_title()}
-            </summary>
-            <div class="flex flex-col gap-2 px-3 pb-3">
-              <Field
-                id="notify-manual"
-                label={m.notify_manual_label()}
-                hint={m.notify_manual_hint()}
-                error={manualError}
-              >
-                {#snippet children({ describedby, invalid })}
-                  <div class="flex gap-2">
-                    <Input
-                      id="notify-manual"
-                      class="h-10 font-mono"
-                      autocomplete="off"
-                      autocapitalize="none"
-                      enterkeyhint="done"
-                      spellcheck={false}
-                      maxlength={100}
-                      placeholder="mobile_app_example_phone"
-                      bind:value={manual}
-                      aria-invalid={invalid || undefined}
-                      aria-describedby={describedby}
-                      onkeydown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          addManual();
-                        }
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      class="h-10 shrink-0"
-                      onclick={addManual}
-                    >
-                      <PlusIcon />{m.common_add()}
-                    </Button>
-                  </div>
-                {/snippet}
-              </Field>
-            </div>
-          </details>
-
           {#if pushEnabled && enabledTargets.length === 0}
             <p class="text-warning text-xs text-pretty">
               {m.notify_no_target()}
@@ -424,41 +392,105 @@
           </ul>
         </section>
 
-        <section class="flex flex-col gap-3" aria-labelledby="notify-quiet">
-          <h3 id="notify-quiet" class="sr-only">{m.notify_quiet_title()}</h3>
-          <SwitchField
-            id="quiet-on"
-            bind:checked={quietOn}
-            label={m.notify_quiet_title()}
-            hint={m.notify_quiet_hint({ zone: data.timeZone })}
-          />
-          {#if quietOn}
-            <div
-              class="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 sm:ps-11"
+        <FormMore
+          bind:open={moreOpen}
+          filled={more.filled}
+          summary={more.summary}
+          invalid={notifyMoreInvalid({
+            manual: manualError,
+            quiet: quietShown,
+          })}
+        >
+          <section
+            class="flex flex-col gap-3"
+            aria-labelledby="notify-manual-title"
+          >
+            <h3 id="notify-manual-title" class="text-sm font-medium">
+              {m.notify_manual_title()}
+            </h3>
+            <Field
+              id="notify-manual"
+              label={m.notify_manual_label()}
+              hint={m.notify_manual_hint()}
+              error={manualError}
             >
-              <div class="flex flex-col gap-2">
-                <Label for="quiet-start">{m.notify_quiet_start()}</Label>
-                <Input
-                  id="quiet-start"
-                  type="time"
-                  class="h-10"
-                  required
-                  bind:value={quietStart}
-                />
+              {#snippet children({ describedby, invalid })}
+                <div class="flex gap-2">
+                  <Input
+                    id="notify-manual"
+                    class="h-10 font-mono"
+                    autocomplete="off"
+                    autocapitalize="none"
+                    enterkeyhint="done"
+                    spellcheck={false}
+                    maxlength={100}
+                    placeholder="mobile_app_example_phone"
+                    bind:value={manual}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={describedby}
+                    onkeydown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        addManual();
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    class="h-10 shrink-0"
+                    onclick={addManual}
+                  >
+                    <PlusIcon />{m.common_add()}
+                  </Button>
+                </div>
+              {/snippet}
+            </Field>
+          </section>
+
+          <section class="flex flex-col gap-3" aria-labelledby="notify-quiet">
+            <h3 id="notify-quiet" class="sr-only">{m.notify_quiet_title()}</h3>
+            <SwitchField
+              id="quiet-on"
+              bind:checked={quietOn}
+              label={m.notify_quiet_title()}
+              hint={m.notify_quiet_hint({ zone: data.timeZone })}
+            />
+            {#if quietOn}
+              <div
+                class="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 sm:ps-11"
+              >
+                <div class="flex flex-col gap-2">
+                  <Label for="quiet-start">{m.notify_quiet_start()}</Label>
+                  <Input
+                    id="quiet-start"
+                    type="time"
+                    class="h-10"
+                    aria-invalid={quietShown ? true : undefined}
+                    bind:value={quietStart}
+                  />
+                </div>
+                <div class="flex flex-col gap-2">
+                  <Label for="quiet-end">{m.notify_quiet_end()}</Label>
+                  <Input
+                    id="quiet-end"
+                    type="time"
+                    class="h-10"
+                    aria-invalid={quietShown ? true : undefined}
+                    bind:value={quietEnd}
+                  />
+                </div>
+                {#if quietShown}
+                  <p
+                    class="text-destructive text-xs text-pretty min-[420px]:col-span-2"
+                  >
+                    {quietShown}
+                  </p>
+                {/if}
               </div>
-              <div class="flex flex-col gap-2">
-                <Label for="quiet-end">{m.notify_quiet_end()}</Label>
-                <Input
-                  id="quiet-end"
-                  type="time"
-                  class="h-10"
-                  required
-                  bind:value={quietEnd}
-                />
-              </div>
-            </div>
-          {/if}
-        </section>
+            {/if}
+          </section>
+        </FormMore>
 
         <div
           class={cn(
@@ -500,7 +532,7 @@
           {m.notify_done_step2()}
           <a
             href={resolve("settings/tokens")}
-            class="text-foreground underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-10 pointer-coarse:items-center"
+            class="text-foreground tap-area underline underline-offset-2"
           >
             {m.notify_done_step2_link()}
           </a>

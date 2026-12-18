@@ -31,7 +31,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
@@ -351,7 +351,7 @@ private fun DashboardTaskRow(
                     ).filter { it.isNotBlank() }.joinToString("\n")
                 if (text.isNotBlank()) Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (task.statusLabel.isNotBlank() || appointment != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ChipRow {
                         if (task.statusLabel.isNotBlank()) StatusChip(task.statusLabel, tone = task.tone)
                         if (appointment != null) AppointmentBadge(appointment, onClick = { onOpenAppointment(appointment.id) })
                     }

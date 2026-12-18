@@ -106,7 +106,7 @@ func destination(for route: Route) -> AnyView {
     // Tasks
     case .tasks: return AnyView(TasksScreen())
     case let .task(id): return AnyView(TaskDetailScreen(id: id))
-    case let .taskNew(assetId): return AnyView(TaskEditScreen(id: nil, assetId: assetId))
+    case let .taskNew(assetId): return AnyView(TaskEditScreen(id: nil, assetId: assetId, embedded: true))
 
     // Appointments
     case .appointments: return AnyView(AppointmentsScreen())
@@ -173,28 +173,39 @@ func destination(for route: Route) -> AnyView {
 }
 
 /// A navigation stack whose pushed screens are `Route`s. `initial` are screens that are already
-/// pushed when the stack appears.
+/// pushed when the stack appears; with `path` the caller keeps the pushed screens, so they survive the stack being rebuilt
+/// (a change of the language rebuilds the whole app, see `NavigationModel`).
 struct RouteStack<Root: View>: View {
     private let root: () -> Root
-    @State private var path: NavigationPath
+    private let outer: Binding<NavigationPath>?
+    @State private var own: NavigationPath
 
     init(initial: [Route] = [], @ViewBuilder root: @escaping () -> Root) {
         self.root = root
+        outer = nil
         var path = NavigationPath()
         for route in initial {
             path.append(route)
         }
-        _path = State(initialValue: path)
+        _own = State(initialValue: path)
     }
 
+    init(path: Binding<NavigationPath>, @ViewBuilder root: @escaping () -> Root) {
+        self.root = root
+        outer = path
+        _own = State(initialValue: NavigationPath())
+    }
+
+    private var path: Binding<NavigationPath> { outer ?? $own }
+
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack(path: path) {
             root()
                 .navigationDestination(for: Route.self) { route in
                     destination(for: route)
                 }
         }
-        .environment(\.pushRoute, { route in path.append(route) })
+        .environment(\.pushRoute, { route in path.wrappedValue.append(route) })
     }
 }
 

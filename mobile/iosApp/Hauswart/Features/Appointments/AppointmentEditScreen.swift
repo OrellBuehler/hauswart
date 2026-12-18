@@ -43,17 +43,13 @@ struct AppointmentEditScreen: View {
             content(state)
                 .navigationTitle(state.isNew ? tr("appointment_create_title") : tr("appointment_edit_title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("common_saving") : tr("common_save")) {
-                            model.store.save(form: form)
-                        }
-                        .disabled(state.saving || !loaded)
-                    }
-                }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: loaded,
+                    draft: loaded ? AnyHashable(form) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.save(form: form) }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in
@@ -93,51 +89,57 @@ struct AppointmentEditScreen: View {
                     timeFields(errors)
                     previewText
                 }
-                Section {
-                    TextEntry(label: tr("appointment_location_label"), text: $location, error: errors["location"])
-                }
-                Section {
-                    ApptChoiceEntry(
-                        label: tr("appointment_task_label"),
-                        noneLabel: tr("appointment_task_none"),
-                        options: state.tasks,
-                        selection: $task,
-                        error: errors["taskId"]
-                    ) { picked in
-                        apply(model.store.taskChosen(form: form, taskId: picked))
+                MoreSections(
+                    filled: Int(form.moreFilled()),
+                    summary: state.moreSummary(form: form),
+                    invalid: state.moreHasError
+                ) {
+                    Section {
+                        TextEntry(label: tr("appointment_location_label"), text: $location, error: errors["location"])
                     }
-                    ApptChoiceEntry(
-                        label: tr("appointment_asset_label"),
-                        noneLabel: tr("appointment_asset_none"),
-                        options: state.assets,
-                        selection: $asset,
-                        error: errors["assetId"]
-                    )
-                    ApptChoiceEntry(
-                        label: tr("appointment_contact_label"),
-                        noneLabel: tr("m_appt_contact_none"),
-                        options: state.contacts,
-                        selection: $contact,
-                        error: errors["contactId"]
-                    )
-                    if state.choicesError != nil {
-                        HStack {
-                            Text(tr("m_appt_choices_failed"))
-                                .font(.footnote)
-                                .foregroundStyle(.red)
-                            Spacer(minLength: 0)
-                            Button(tr("common_retry")) { model.store.retry() }
-                                .buttonStyle(.borderless)
+                    Section {
+                        ApptChoiceEntry(
+                            label: tr("appointment_task_label"),
+                            noneLabel: tr("appointment_task_none"),
+                            options: state.tasks,
+                            selection: $task,
+                            error: errors["taskId"]
+                        ) { picked in
+                            apply(model.store.taskChosen(form: form, taskId: picked))
+                        }
+                        ApptChoiceEntry(
+                            label: tr("appointment_asset_label"),
+                            noneLabel: tr("appointment_asset_none"),
+                            options: state.assets,
+                            selection: $asset,
+                            error: errors["assetId"]
+                        )
+                        ApptChoiceEntry(
+                            label: tr("appointment_contact_label"),
+                            noneLabel: tr("m_appt_contact_none"),
+                            options: state.contacts,
+                            selection: $contact,
+                            error: errors["contactId"]
+                        )
+                        if state.choicesError != nil {
+                            HStack {
+                                Text(tr("m_appt_choices_failed"))
+                                    .font(.footnote)
+                                    .foregroundStyle(.red)
+                                Spacer(minLength: 0)
+                                Button(tr("common_retry")) { model.store.retry() }
+                                    .buttonStyle(.borderless)
+                            }
                         }
                     }
-                }
-                Section {
-                    TextEntry(
-                        label: tr("appointment_notes_label"),
-                        text: $notes,
-                        error: errors["notes"],
-                        multiline: true
-                    )
+                    Section {
+                        TextEntry(
+                            label: tr("appointment_notes_label"),
+                            text: $notes,
+                            error: errors["notes"],
+                            multiline: true
+                        )
+                    }
                 }
             }
         }

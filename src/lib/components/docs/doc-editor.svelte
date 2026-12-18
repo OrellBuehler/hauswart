@@ -2,9 +2,7 @@
   import { beforeNavigate, goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import FilePlusIcon from "@lucide/svelte/icons/file-plus";
-  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
-  import SlidersHorizontalIcon from "@lucide/svelte/icons/sliders-horizontal";
   import UploadIcon from "@lucide/svelte/icons/upload";
   import XIcon from "@lucide/svelte/icons/x";
   import { onDestroy, untrack } from "svelte";
@@ -29,6 +27,7 @@
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import OptionSelect from "#lib/components/assets/option-select.svelte";
   import RoomPicker from "#lib/components/assets/room-picker.svelte";
@@ -54,9 +53,15 @@
     type Edit,
   } from "#lib/docs/editing.ts";
   import { currentRevOf, pageErrorMessage } from "#lib/docs/errors.ts";
+  import {
+    docMoreFilled,
+    docMoreInvalid,
+    docMoreSummary,
+  } from "#lib/docs/form-more.ts";
   import { docEditHref, docHref } from "#lib/docs/links.ts";
   import { DOC_SECTIONS, sectionLabels } from "#lib/docs/sections.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
   import { cn } from "#lib/utils.ts";
   import AttachmentInsertDialog from "./attachment-insert-dialog.svelte";
   import DocConflictDialog from "./doc-conflict-dialog.svelte";
@@ -141,7 +146,9 @@
   let conflictError = $state<string | undefined>();
   let wikiOpen = $state(false);
   let insertOpen = $state(false);
-  let settingsOpen = $state(isNew);
+  let moreOpen = $state(false);
+  /** The settings the server refused, by field: the section under the text opens for them. */
+  let settingsErrors = $state<Record<string, string>>({});
   let dropping = $state(false);
   let dropDepth = 0;
 
@@ -464,6 +471,7 @@
     }
     titleError = undefined;
     saveError = undefined;
+    settingsErrors = {};
     if (!isNew && !dirty) {
       if (options.stay) toast.info(m.editor_no_changes());
       else await leave(docHref(initial!.slug));
@@ -504,6 +512,7 @@
         conflictOpen = true;
       } else {
         saveError = pageErrorMessage(err);
+        settingsErrors = apiFieldErrors(err);
       }
     } finally {
       saving = false;
@@ -617,17 +626,21 @@
       .filter((p) => p.id !== initial?.id && !p.archivedAt)
       .sort((a, b) => a.title.localeCompare(b.title)),
   );
-  const settingsSummary = $derived(
-    [
-      sectionLabels[section](),
-      assets.find((a) => a.id === assetId)?.name,
-      rooms.find((r) => r.id === roomId)?.name,
-      pinned ? m.docs_pinned() : null,
-      guestVisible ? m.docs_guest_visible_short() : null,
-    ]
-      .filter(Boolean)
-      .join(" · "),
+  const moreInput = $derived({
+    section,
+    assetId,
+    roomId,
+    pinned,
+    guestVisible,
+  });
+  const moreFilled = $derived(docMoreFilled(moreInput));
+  const moreSummary = $derived(
+    docMoreSummary(moreInput, {
+      asset: assets.find((a) => a.id === assetId)?.name,
+      room: rooms.find((r) => r.id === roomId)?.name,
+    }),
   );
+  const moreInvalid = $derived(docMoreInvalid(settingsErrors));
   const heading = $derived(
     isNew ? m.editor_new_title() : m.editor_edit_title(),
   );
@@ -707,80 +720,6 @@
           />
         {/snippet}
       </Field>
-      <button
-        type="button"
-        class="focus-visible:ring-ring/50 -my-1 flex min-h-11 items-center gap-2 rounded-lg border px-3 text-start text-sm outline-none focus-visible:ring-[3px] sm:hidden"
-        aria-expanded={settingsOpen}
-        aria-controls="doc-settings"
-        onclick={() => (settingsOpen = !settingsOpen)}
-      >
-        <SlidersHorizontalIcon
-          class="text-muted-foreground size-4 shrink-0"
-          aria-hidden="true"
-        />
-        <span class="min-w-0 flex-1">
-          <span class="block font-medium">{m.editor_settings()}</span>
-          <span class="text-muted-foreground block truncate text-xs">
-            {settingsSummary}
-          </span>
-        </span>
-        <ChevronDownIcon
-          class={cn(
-            "text-muted-foreground size-4 shrink-0 transition-transform",
-            settingsOpen && "rotate-180",
-          )}
-          aria-hidden="true"
-        />
-      </button>
-      <div
-        id="doc-settings"
-        class={cn("flex flex-col gap-5", !settingsOpen && "max-sm:hidden")}
-      >
-        <div class="grid gap-4 sm:grid-cols-3">
-          <Field id="doc-section" label={m.docs_field_section()}>
-            <OptionSelect
-              id="doc-section"
-              options={sectionOptions}
-              bind:value={() => section, (value) => value && (section = value)}
-            />
-          </Field>
-          <Field id="doc-asset" label={m.docs_field_asset()} optional>
-            <OptionSelect
-              id="doc-asset"
-              options={assetOptions}
-              bind:value={assetId}
-              noneLabel={m.docs_field_none()}
-            />
-          </Field>
-          <Field id="doc-room" label={m.docs_field_room()} optional>
-            <RoomPicker
-              id="doc-room"
-              {rooms}
-              bind:value={roomId}
-              noneLabel={m.docs_field_none()}
-            />
-          </Field>
-        </div>
-        <div class="grid gap-4 sm:grid-cols-2">
-          <SwitchField
-            id="doc-pinned"
-            bind:checked={pinned}
-            label={m.docs_field_pinned()}
-            hint={m.docs_field_pinned_hint()}
-          />
-          <SwitchField
-            id="doc-guest"
-            bind:checked={guestVisible}
-            label={m.docs_field_guest()}
-            hint={m.docs_field_guest_hint()}
-            link={{
-              href: "/settings/guest-links",
-              label: m.guest_links_manage(),
-              sameTab: true,
-            }}
-          />
-        </div>
-      </div>
     </Card.Content>
   </Card.Root>
 
@@ -900,6 +839,77 @@
       </section>
     </div>
   </div>
+
+  <Card.Root>
+    <Card.Content>
+      <FormMore
+        class="border-t-0"
+        bind:open={moreOpen}
+        filled={moreFilled}
+        summary={moreSummary}
+        invalid={moreInvalid}
+      >
+        <div class="grid gap-4 sm:grid-cols-3">
+          <Field
+            id="doc-section"
+            label={m.docs_field_section()}
+            error={settingsErrors.section}
+          >
+            <OptionSelect
+              id="doc-section"
+              options={sectionOptions}
+              bind:value={() => section, (value) => value && (section = value)}
+            />
+          </Field>
+          <Field
+            id="doc-asset"
+            label={m.docs_field_asset()}
+            optional
+            error={settingsErrors.assetId}
+          >
+            <OptionSelect
+              id="doc-asset"
+              options={assetOptions}
+              bind:value={assetId}
+              noneLabel={m.docs_field_none()}
+            />
+          </Field>
+          <Field
+            id="doc-room"
+            label={m.docs_field_room()}
+            optional
+            error={settingsErrors.roomId}
+          >
+            <RoomPicker
+              id="doc-room"
+              {rooms}
+              bind:value={roomId}
+              noneLabel={m.docs_field_none()}
+            />
+          </Field>
+        </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <SwitchField
+            id="doc-pinned"
+            bind:checked={pinned}
+            label={m.docs_field_pinned()}
+            hint={m.docs_field_pinned_hint()}
+          />
+          <SwitchField
+            id="doc-guest"
+            bind:checked={guestVisible}
+            label={m.docs_field_guest()}
+            hint={m.docs_field_guest_hint()}
+            link={{
+              href: "/settings/guest-links",
+              label: m.guest_links_manage(),
+              sameTab: true,
+            }}
+          />
+        </div>
+      </FormMore>
+    </Card.Content>
+  </Card.Root>
 
   {#if list && initial}
     <Attachments

@@ -92,7 +92,9 @@
       <h2 id="emergency-contacts" class="text-lg font-semibold">
         {m.emergency_contacts()}
       </h2>
-      <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <ul
+        class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2"
+      >
         {#each emergency.contacts as contact (contact.id)}
           <li
             class="bg-card flex break-inside-avoid flex-col gap-3 rounded-xl border-2 p-4 print:rounded-lg print:border print:p-3"
@@ -129,7 +131,9 @@
                   class="size-5 shrink-0 print:hidden"
                   aria-hidden="true"
                 />
-                <span class="min-w-0 truncate">{contact.phone}</span>
+                <span class="min-w-0 wrap-anywhere whitespace-normal">
+                  {contact.phone}
+                </span>
               </Button>
             {/if}
             {#if contact.email}
@@ -157,7 +161,9 @@
       <h2 id="emergency-insurance" class="text-lg font-semibold">
         {m.emergency_insurance()}
       </h2>
-      <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <ul
+        class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2"
+      >
         {#each emergency.insurance as policy (policy.id)}
           <li
             class="bg-card flex break-inside-avoid flex-col gap-3 rounded-xl border p-4 print:rounded-lg print:p-3"
@@ -207,7 +213,9 @@
                     class="size-5 shrink-0 print:hidden"
                     aria-hidden="true"
                   />
-                  <span class="min-w-0 truncate">{policy.assistancePhone}</span>
+                  <span class="min-w-0 wrap-anywhere whitespace-normal">
+                    {policy.assistancePhone}
+                  </span>
                 </Button>
               </div>
             {/if}
@@ -242,7 +250,7 @@
       <h2 id="emergency-assets" class="text-lg font-semibold">
         {m.emergency_assets()}
       </h2>
-      <ul class="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <ul class="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {#each emergency.assets as asset (asset.id)}
           <li
             class="bg-card flex break-inside-avoid flex-col gap-3 rounded-xl border p-4"

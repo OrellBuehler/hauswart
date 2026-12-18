@@ -22,10 +22,12 @@ import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.contacts.CONTACT_KINDS
 import ch.orellbuehler.hauswart.feature.contacts.ContactEditStore
@@ -46,9 +48,10 @@ fun ContactEditScreen(
 
     LaunchedEffect(state.savedId) { if (state.savedId != null) nav.popBackStack() }
 
+    val leave = rememberFormLeave(dirty = form != null && form != initial, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = tr(if (state.isNew) "contact_create_title" else "contact_edit_title"),
-        onBack = { nav.popBackStack() },
+        onBack = leave,
         bottomBar = { if (form != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
     ) { padding ->
         val current = form
@@ -58,13 +61,6 @@ fun ContactEditScreen(
                     Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(ScreenPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ChoiceField(
-                        label = tr("contact_kind"),
-                        value = current.kind,
-                        options = CONTACT_KINDS.map { it to contactKindLabel(it) },
-                        onChange = { form = current.copy(kind = it) },
-                        error = state.fieldErrors["kind"],
-                    )
                     TextField(
                         label = tr("contact_name"),
                         value = current.name,
@@ -72,12 +68,12 @@ fun ContactEditScreen(
                         error = state.fieldErrors["name"],
                         capitalization = KeyboardCapitalization.Words,
                     )
-                    TextField(
-                        label = tr("contact_company"),
-                        value = current.company,
-                        onChange = { form = current.copy(company = it) },
-                        error = state.fieldErrors["company"],
-                        capitalization = KeyboardCapitalization.Words,
+                    ChoiceField(
+                        label = tr("contact_kind"),
+                        value = current.kind,
+                        options = CONTACT_KINDS.map { it to contactKindLabel(it) },
+                        onChange = { form = current.copy(kind = it) },
+                        error = state.fieldErrors["kind"],
                     )
                     TextField(
                         label = tr("contact_phone"),
@@ -93,44 +89,58 @@ fun ContactEditScreen(
                         error = state.fieldErrors["email"],
                         keyboardType = KeyboardType.Email,
                     )
-                    TextField(
-                        label = tr("contact_url"),
-                        value = current.url,
-                        onChange = { form = current.copy(url = it) },
-                        error = state.fieldErrors["url"],
-                        hint = tr("contact_url_hint"),
-                        keyboardType = KeyboardType.Uri,
-                    )
-                    TextField(
-                        label = tr("contact_address"),
-                        value = current.address,
-                        onChange = { form = current.copy(address = it) },
-                        error = state.fieldErrors["address"],
-                        singleLine = false,
-                        minLines = 2,
-                        capitalization = KeyboardCapitalization.Words,
-                    )
-                    TextField(
-                        label = tr("contact_notes"),
-                        value = current.notes,
-                        onChange = { form = current.copy(notes = it) },
-                        error = state.fieldErrors["notes"],
-                        singleLine = false,
-                        minLines = 3,
-                        capitalization = KeyboardCapitalization.Sentences,
-                    )
-                    SwitchField(
-                        label = tr("contact_emergency"),
-                        hint = tr("contact_emergency_hint"),
-                        checked = current.emergency,
-                        onChange = { form = current.copy(emergency = it) },
-                    )
-                    SwitchField(
-                        label = tr("contact_guest_visible"),
-                        hint = tr("contact_guest_visible_hint"),
-                        checked = current.guestVisible,
-                        onChange = { form = current.copy(guestVisible = it) },
-                    )
+                    MoreFields(
+                        filled = current.moreFilled(),
+                        summary = current.moreSummary(),
+                        invalid = state.moreHasError,
+                    ) {
+                        TextField(
+                            label = tr("contact_company"),
+                            value = current.company,
+                            onChange = { form = current.copy(company = it) },
+                            error = state.fieldErrors["company"],
+                            capitalization = KeyboardCapitalization.Words,
+                        )
+                        TextField(
+                            label = tr("contact_url"),
+                            value = current.url,
+                            onChange = { form = current.copy(url = it) },
+                            error = state.fieldErrors["url"],
+                            hint = tr("contact_url_hint"),
+                            keyboardType = KeyboardType.Uri,
+                        )
+                        TextField(
+                            label = tr("contact_address"),
+                            value = current.address,
+                            onChange = { form = current.copy(address = it) },
+                            error = state.fieldErrors["address"],
+                            singleLine = false,
+                            minLines = 2,
+                            capitalization = KeyboardCapitalization.Words,
+                        )
+                        TextField(
+                            label = tr("contact_notes"),
+                            value = current.notes,
+                            onChange = { form = current.copy(notes = it) },
+                            error = state.fieldErrors["notes"],
+                            hint = tr("common_markdown_hint"),
+                            singleLine = false,
+                            minLines = 3,
+                            capitalization = KeyboardCapitalization.Sentences,
+                        )
+                        SwitchField(
+                            label = tr("contact_emergency"),
+                            hint = tr("contact_emergency_hint"),
+                            checked = current.emergency,
+                            onChange = { form = current.copy(emergency = it) },
+                        )
+                        SwitchField(
+                            label = tr("contact_guest_visible"),
+                            hint = tr("contact_guest_visible_hint"),
+                            checked = current.guestVisible,
+                            onChange = { form = current.copy(guestVisible = it) },
+                        )
+                    }
                     state.error?.let { InlineError(it.message) }
                 }
             loadError != null -> ErrorBox(loadError, Modifier.padding(padding), onRetry = store::retry)

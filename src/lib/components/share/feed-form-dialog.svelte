@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import {
@@ -13,6 +14,7 @@
     type CalendarFeed,
   } from "#lib/api/schemas/share.ts";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import NumberField from "#lib/components/tasks/number-field.svelte";
@@ -22,6 +24,7 @@
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { feedMore, feedMoreInvalid } from "#lib/share/form-more.ts";
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
 
   let {
@@ -46,6 +49,35 @@
   let alarmDays = $state<number | undefined>(1);
   let locale = $state<string>("de");
   let fieldErrors = $state<Record<string, string>>({});
+  let moreOpen = $state(false);
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const snapshot = () =>
+    JSON.stringify([
+      name,
+      scope,
+      includeEstimated,
+      includePreparations,
+      includeDefects,
+      includeWarranties,
+      alarmOn,
+      alarmTime,
+      alarmDays,
+      locale,
+    ]);
+  const changed = $derived(snapshot() !== opened);
+  const more = $derived(
+    feedMore({
+      includePreparations,
+      includeDefects,
+      includeWarranties,
+      includeEstimated,
+      alarmOn,
+      alarmTime,
+      locale,
+      defaultLocale: getLocale(),
+    }),
+  );
 
   const editing = $derived(feed !== undefined);
   const scopeOptions = $derived([
@@ -61,17 +93,21 @@
 
   $effect(() => {
     if (!open) return;
-    name = feed?.name ?? "";
-    scope = feed?.scope ?? "mine";
-    includeEstimated = feed?.includeEstimated ?? false;
-    includePreparations = feed?.includePreparations ?? true;
-    includeDefects = feed?.includeDefects ?? true;
-    includeWarranties = feed?.includeWarranties ?? true;
-    alarmOn = feed ? feed.alarmTime !== null : false;
-    alarmTime = feed?.alarmTime ?? "08:00";
-    alarmDays = feed ? feed.alarmDaysBefore : 1;
-    locale = feed?.locale ?? getLocale();
-    fieldErrors = {};
+    untrack(() => {
+      name = feed?.name ?? "";
+      scope = feed?.scope ?? "mine";
+      includeEstimated = feed?.includeEstimated ?? false;
+      includePreparations = feed?.includePreparations ?? true;
+      includeDefects = feed?.includeDefects ?? true;
+      includeWarranties = feed?.includeWarranties ?? true;
+      alarmOn = feed ? feed.alarmTime !== null : false;
+      alarmTime = feed?.alarmTime ?? "08:00";
+      alarmDays = feed ? feed.alarmDaysBefore : 1;
+      locale = feed?.locale ?? getLocale();
+      fieldErrors = {};
+      moreOpen = false;
+      opened = snapshot();
+    });
   });
 
   async function submit(): Promise<string | void> {
@@ -138,6 +174,7 @@
   submitLabel={editing ? m.common_save() : m.common_create()}
   pendingLabel={editing ? m.common_saving() : m.common_creating()}
   onsubmit={submit}
+  dirty={changed}
 >
   <Field id="feed-name" label={m.feeds_name()} error={fieldErrors.name}>
     {#snippet children({ describedby, invalid })}
@@ -168,87 +205,98 @@
     </p>
   </div>
 
-  <fieldset class="flex flex-col gap-4">
-    <legend class="mb-3 text-sm font-medium">{m.feeds_content()}</legend>
-    <SwitchField
-      id="feed-preparations"
-      bind:checked={includePreparations}
-      label={m.feeds_include_preparations()}
-      hint={m.feeds_include_preparations_hint()}
-    />
-    <SwitchField
-      id="feed-defects"
-      bind:checked={includeDefects}
-      label={m.feeds_include_defects()}
-      hint={m.feeds_include_defects_hint()}
-    />
-    <SwitchField
-      id="feed-warranties"
-      bind:checked={includeWarranties}
-      label={m.feeds_include_warranties()}
-      hint={m.feeds_include_warranties_hint()}
-    />
-    <SwitchField
-      id="feed-estimated"
-      bind:checked={includeEstimated}
-      label={m.feeds_include_estimated()}
-      hint={m.feeds_include_estimated_hint()}
-    />
-  </fieldset>
-
-  <fieldset class="flex flex-col gap-4">
-    <legend class="mb-3 text-sm font-medium">{m.feeds_alarm_title()}</legend>
-    <SwitchField
-      id="feed-alarm"
-      bind:checked={alarmOn}
-      label={m.feeds_alarm_enable()}
-      hint={m.feeds_alarm_enable_hint()}
-    />
-    {#if alarmOn}
-      <div class="grid gap-4 ps-0 sm:grid-cols-2">
-        <Field
-          id="feed-alarm-time"
-          label={m.feeds_alarm_time()}
-          error={fieldErrors.alarmTime}
-        >
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="feed-alarm-time"
-              type="time"
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              class="h-10"
-              bind:value={alarmTime}
-            />
-          {/snippet}
-        </Field>
-        <Field
-          id="feed-alarm-days"
-          label={m.feeds_alarm_days()}
-          hint={m.feeds_alarm_days_hint()}
-          error={fieldErrors.alarmDaysBefore}
-        >
-          {#snippet children({ describedby, invalid })}
-            <NumberField
-              id="feed-alarm-days"
-              bind:value={alarmDays}
-              {invalid}
-              {describedby}
-            />
-          {/snippet}
-        </Field>
-      </div>
-    {/if}
-  </fieldset>
-
-  <Field id="feed-locale" label={m.feeds_locale()} hint={m.feeds_locale_hint()}>
-    {#snippet children({ describedby })}
-      <OptionSelect
-        id="feed-locale"
-        options={localeOptions}
-        bind:value={locale}
-        {describedby}
+  <FormMore
+    bind:open={moreOpen}
+    filled={more.filled}
+    summary={more.summary}
+    invalid={feedMoreInvalid(fieldErrors)}
+  >
+    <fieldset class="flex flex-col gap-4">
+      <legend class="mb-3 text-sm font-medium">{m.feeds_content()}</legend>
+      <SwitchField
+        id="feed-preparations"
+        bind:checked={includePreparations}
+        label={m.feeds_include_preparations()}
+        hint={m.feeds_include_preparations_hint()}
       />
-    {/snippet}
-  </Field>
+      <SwitchField
+        id="feed-defects"
+        bind:checked={includeDefects}
+        label={m.feeds_include_defects()}
+        hint={m.feeds_include_defects_hint()}
+      />
+      <SwitchField
+        id="feed-warranties"
+        bind:checked={includeWarranties}
+        label={m.feeds_include_warranties()}
+        hint={m.feeds_include_warranties_hint()}
+      />
+      <SwitchField
+        id="feed-estimated"
+        bind:checked={includeEstimated}
+        label={m.feeds_include_estimated()}
+        hint={m.feeds_include_estimated_hint()}
+      />
+    </fieldset>
+
+    <fieldset class="flex flex-col gap-4">
+      <legend class="mb-3 text-sm font-medium">{m.feeds_alarm_title()}</legend>
+      <SwitchField
+        id="feed-alarm"
+        bind:checked={alarmOn}
+        label={m.feeds_alarm_enable()}
+        hint={m.feeds_alarm_enable_hint()}
+      />
+      {#if alarmOn}
+        <div class="grid gap-4 ps-0 sm:grid-cols-2">
+          <Field
+            id="feed-alarm-time"
+            label={m.feeds_alarm_time()}
+            error={fieldErrors.alarmTime}
+          >
+            {#snippet children({ describedby, invalid })}
+              <Input
+                id="feed-alarm-time"
+                type="time"
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedby}
+                class="h-10"
+                bind:value={alarmTime}
+              />
+            {/snippet}
+          </Field>
+          <Field
+            id="feed-alarm-days"
+            label={m.feeds_alarm_days()}
+            hint={m.feeds_alarm_days_hint()}
+            error={fieldErrors.alarmDaysBefore}
+          >
+            {#snippet children({ describedby, invalid })}
+              <NumberField
+                id="feed-alarm-days"
+                bind:value={alarmDays}
+                {invalid}
+                {describedby}
+              />
+            {/snippet}
+          </Field>
+        </div>
+      {/if}
+    </fieldset>
+
+    <Field
+      id="feed-locale"
+      label={m.feeds_locale()}
+      hint={m.feeds_locale_hint()}
+    >
+      {#snippet children({ describedby })}
+        <OptionSelect
+          id="feed-locale"
+          options={localeOptions}
+          bind:value={locale}
+          {describedby}
+        />
+      {/snippet}
+    </Field>
+  </FormMore>
 </FormDialog>

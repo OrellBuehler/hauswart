@@ -57,6 +57,21 @@ The app has many features; a form must not show them all at once. The same rules
   something other than their default, `summary` names a default that changes the meaning of the entry (who paid, how it is
   split), and `invalid` (a field inside has an error, also one the server reports) opens it. Nothing typed is lost by closing it.
 - A form with five or fewer simple fields has no such section.
+- **Closing a changed form asks first** ("Eingaben verwerfen?"), for the forms with "Weitere Angaben" and other forms where
+  typing takes a while (small one-step dialogs such as stock or a link need not): `FormDialog` takes `dirty`, a full-page form puts
+  `<LeaveGuard {dirty} />` (`components/app/leave-guard.svelte`) once into its markup and sets it to false before its own `goto` after
+  saving; dialogs built on `Dialog.Content` directly can use its `holdBack`. A link clicked inside a dialog that holds back
+  does not navigate (`OverlayHistory.holdsBack`): the dialog asks, and the link can be clicked again. After "Verwerfen" the guard
+  repeats a held Back with `history.go`, so no extra entry leads back to the form.
 - **A value from a known set is a picker, never free text.** Currencies are defined in `lib/currencies.ts` and nowhere else: the web picks with
   `CurrencySelect`, the apps get the list as `currencies` of `GET /household` (`HouseholdContext.currencyChoices`, `CurrencyEntry`,
   `CurrencyField`). An entry keeps a code that is not on the list, and the API goes on taking every ISO 4217 code.
+
+## Small rules
+
+- Links in running text get `tap-area` (`app.css`): a 40 px hit area on touch that does not change the line; `Button variant="link"`
+  has it built in. Never `inline-flex min-h-10` on an inline link.
+- Card grids use `grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))]`, not `sm:` / `lg:` breakpoints (the sidebar takes 256 px
+  from `md`, so a breakpoint says nothing about the room the grid has).
+- A plural message has no `=0` case (Paraglide compares the count with the string "0" and skips it; `i18n.test.ts` fails on
+  it): give "none" its own key, such as `form_more` next to `form_more_filled`.

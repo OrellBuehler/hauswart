@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -37,12 +36,14 @@ import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
+import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
+import ch.orellbuehler.hauswart.android.ui.components.ReloadErrorEffect
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
@@ -67,6 +68,7 @@ fun BalancesScreen(
     val snackbar = remember { SnackbarHostState() }
     var deleting by remember { mutableStateOf<String?>(null) }
     val bookValue = bookArgOf(state.bookId)
+    ReloadErrorEffect(error, state.people.isNotEmpty(), snackbar)
 
     LaunchedEffect(state.actionError) {
         state.actionError?.let {
@@ -167,6 +169,7 @@ fun BalancesScreen(
                                         state.payments.forEach { payment ->
                                             ListRow(
                                                 title = payment.sentence,
+                                                titleLines = 2,
                                                 subtitle =
                                                     if (payment.canRecord) {
                                                         payment.amount
@@ -279,9 +282,7 @@ fun BalancesScreen(
                                                         nav.openSettlement(id = row.id)
                                                     },
                                                 )
-                                                DropdownMenuItem(
-                                                    text = { Text(tr("common_delete")) },
-                                                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                                                DeleteMenuItem(
                                                     onClick = {
                                                         menu = false
                                                         deleting = row.id

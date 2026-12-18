@@ -22,6 +22,7 @@ import { issuesToErrors } from "#lib/tasks/field-errors.ts";
 import { memberBooks, memberDefaultBook } from "./books";
 import { costConflictCode } from "./conflict";
 import { parseDraftAmount, type BuiltBody } from "./form";
+import { QUICK_MORE_FIELDS, hasMoreError } from "./more";
 
 /** The two things the quick page does: book an expense now, or put a receipt in the queue for later. */
 export type QuickMode = "expense" | "receipt";
@@ -521,12 +522,9 @@ export function quickErrorMessage(
   return apiErrorMessage(err);
 }
 
-/** The fields behind "Datum, Titel und mehr". */
-const FOLDED_FIELDS = ["date", "title", "payee", "assetId"] as const;
-
-/** Whether an error sits on a field that is folded away, so the section has to be opened for the person to see it. */
+/** Whether an error sits on a field of "Weitere Angaben", so the section has to be opened for the person to see it. */
 export function needsMoreSection(errors: Record<string, string>): boolean {
-  return FOLDED_FIELDS.some((field) => field in errors);
+  return hasMoreError(errors, QUICK_MORE_FIELDS);
 }
 
 /** The costs page for the book (and year, when it is not this one) an entry was booked into. */

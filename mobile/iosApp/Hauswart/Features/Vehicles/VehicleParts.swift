@@ -20,8 +20,10 @@ struct VehicleNotice: View {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark")
+                        .iconButtonTarget()
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel(tr("common_close"))
             }
         }
     }
@@ -36,12 +38,12 @@ struct VehicleFactRow: View {
             LabeledContent(fact.label) {
                 Text(fact.value)
                     .multilineTextAlignment(.trailing)
-                    .foregroundStyle(fact.warning ? Color.red : Color.primary)
+                    .foregroundStyle(fact.warning ? Tone.red : Color.primary)
             }
             if let note = fact.note {
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(fact.warning ? Color.red : Color.secondary)
+                    .foregroundStyle(fact.warning ? Tone.red : Color.secondary)
             }
         }
     }

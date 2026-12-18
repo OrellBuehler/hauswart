@@ -15,7 +15,12 @@
   let {
     trigger = $bindable(),
     errors,
-  }: { trigger: CalendarDraft; errors: Record<string, string> } = $props();
+    part = "essentials",
+  }: {
+    trigger: CalendarDraft;
+    errors: Record<string, string>;
+    part?: "essentials" | "more";
+  } = $props();
 
   type Freq = "weekly" | "monthly" | "yearly";
 
@@ -99,157 +104,165 @@
 </script>
 
 <div class="flex flex-col gap-5">
-  <div class="flex flex-col gap-2">
-    <span class="text-sm font-medium">{m.trigger_form_freq()}</span>
-    <Segmented
-      label={m.trigger_form_freq()}
-      options={freqOptions}
-      value={freq}
-      onchange={setFreq}
-    />
-  </div>
-
-  <Field
-    id="trigger-interval"
-    label={m.trigger_form_repeat()}
-    error={errors.interval}
-  >
-    {#snippet children({ describedby, invalid })}
-      <div class="flex items-center gap-3">
-        <span class="text-sm">{m.trigger_form_every()}</span>
-        <NumberField
-          id="trigger-interval"
-          class="w-24"
-          bind:value={trigger.interval}
-          {invalid}
-          {describedby}
-        />
-        <span class="text-sm">{intervalUnit}</span>
-      </div>
-    {/snippet}
-  </Field>
-
-  {#if freq === "weekly"}
+  {#if part === "essentials"}
     <div class="flex flex-col gap-2">
-      <span class="text-sm font-medium">{m.trigger_form_weekdays()}</span>
-      <ChipGroup
-        label={m.trigger_form_weekdays()}
-        class={weekdayGrid}
-        options={weekdayChips()}
-        bind:selected={
-          () => trigger.byWeekday ?? [],
-          (value) => (trigger.byWeekday = value.length > 0 ? value : undefined)
-        }
-      />
-      {#if errors.byWeekday}
-        <p class="text-destructive text-xs">{errors.byWeekday}</p>
-      {/if}
-    </div>
-  {:else}
-    <div class="flex flex-col gap-2">
-      <span class="text-sm font-medium">{m.trigger_form_day_mode()}</span>
+      <span class="text-sm font-medium">{m.trigger_form_freq()}</span>
       <Segmented
-        label={m.trigger_form_day_mode()}
-        options={[
-          { value: "day", label: m.trigger_day_mode_day() },
-          { value: "nth", label: m.trigger_day_mode_nth() },
-        ]}
-        value={dayMode}
-        onchange={setDayMode}
+        label={m.trigger_form_freq()}
+        options={freqOptions}
+        value={freq}
+        onchange={setFreq}
       />
     </div>
-    {#if dayMode === "day"}
-      <Field
-        id="trigger-monthday"
-        label={m.trigger_form_monthday()}
-        error={errors.byMonthDay}
-      >
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="trigger-monthday"
-            value={String(trigger.byMonthDay ?? "")}
-            options={dayOptions}
+
+    <Field
+      id="trigger-interval"
+      label={m.trigger_form_repeat()}
+      error={errors.interval}
+    >
+      {#snippet children({ describedby, invalid })}
+        <div class="flex items-center gap-3">
+          <span class="text-sm">{m.trigger_form_every()}</span>
+          <NumberField
+            id="trigger-interval"
+            class="w-24"
+            bind:value={trigger.interval}
             {invalid}
             {describedby}
-            onchange={(v) => (trigger.byMonthDay = Number(v))}
           />
-        {/snippet}
-      </Field>
+          <span class="text-sm">{intervalUnit}</span>
+        </div>
+      {/snippet}
+    </Field>
+
+    {#if freq === "weekly"}
+      <div class="flex flex-col gap-2">
+        <span class="text-sm font-medium">{m.trigger_form_weekdays()}</span>
+        <ChipGroup
+          label={m.trigger_form_weekdays()}
+          class={weekdayGrid}
+          options={weekdayChips()}
+          bind:selected={
+            () => trigger.byWeekday ?? [],
+            (value) =>
+              (trigger.byWeekday = value.length > 0 ? value : undefined)
+          }
+        />
+        {#if errors.byWeekday}
+          <p class="text-destructive text-xs">{errors.byWeekday}</p>
+        {/if}
+      </div>
     {:else}
-      <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <Field id="trigger-nth" label={m.trigger_form_nth()} error={errors.nth}>
+      <div class="flex flex-col gap-2">
+        <span class="text-sm font-medium">{m.trigger_form_day_mode()}</span>
+        <Segmented
+          label={m.trigger_form_day_mode()}
+          options={[
+            { value: "day", label: m.trigger_day_mode_day() },
+            { value: "nth", label: m.trigger_day_mode_nth() },
+          ]}
+          value={dayMode}
+          onchange={setDayMode}
+        />
+      </div>
+      {#if dayMode === "day"}
+        <Field
+          id="trigger-monthday"
+          label={m.trigger_form_monthday()}
+          error={errors.byMonthDay}
+        >
           {#snippet children({ describedby, invalid })}
             <OptionSelect
-              id="trigger-nth"
-              value={String(trigger.nth ?? "")}
-              options={nthOptions}
+              id="trigger-monthday"
+              value={String(trigger.byMonthDay ?? "")}
+              options={dayOptions}
               {invalid}
               {describedby}
-              onchange={(v) => (trigger.nth = Number(v))}
+              onchange={(v) => (trigger.byMonthDay = Number(v))}
             />
           {/snippet}
         </Field>
+      {:else}
+        <div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <Field
+            id="trigger-nth"
+            label={m.trigger_form_nth()}
+            error={errors.nth}
+          >
+            {#snippet children({ describedby, invalid })}
+              <OptionSelect
+                id="trigger-nth"
+                value={String(trigger.nth ?? "")}
+                options={nthOptions}
+                {invalid}
+                {describedby}
+                onchange={(v) => (trigger.nth = Number(v))}
+              />
+            {/snippet}
+          </Field>
+          <div class="flex flex-col gap-2">
+            <span class="text-sm font-medium">{m.trigger_form_weekday()}</span>
+            <ChipGroup
+              single
+              label={m.trigger_form_weekday()}
+              class={weekdayGrid}
+              options={weekdayChips()}
+              bind:selected={
+                () => trigger.byWeekday ?? [],
+                (value) => (trigger.byWeekday = value)
+              }
+            />
+            {#if errors.byWeekday}
+              <p class="text-destructive text-xs">{errors.byWeekday}</p>
+            {/if}
+          </div>
+        </div>
+      {/if}
+      {#if freq === "monthly" || freq === "yearly"}
         <div class="flex flex-col gap-2">
-          <span class="text-sm font-medium">{m.trigger_form_weekday()}</span>
+          <span class="text-sm font-medium">
+            {freq === "yearly"
+              ? m.trigger_form_months_year()
+              : m.trigger_form_months_only()}
+          </span>
           <ChipGroup
-            single
-            label={m.trigger_form_weekday()}
-            class={weekdayGrid}
-            options={weekdayChips()}
+            label={m.trigger_form_months_only()}
+            class={monthGrid}
+            options={monthChips()}
             bind:selected={
-              () => trigger.byWeekday ?? [],
-              (value) => (trigger.byWeekday = value)
+              () => trigger.byMonth ?? [],
+              (value) =>
+                (trigger.byMonth = value.length > 0 ? value : undefined)
             }
           />
-          {#if errors.byWeekday}
-            <p class="text-destructive text-xs">{errors.byWeekday}</p>
+          <p class="text-muted-foreground text-xs">
+            {freq === "yearly"
+              ? m.trigger_form_months_year_hint()
+              : m.trigger_form_months_only_hint()}
+          </p>
+          {#if errors.byMonth}
+            <p class="text-destructive text-xs">{errors.byMonth}</p>
           {/if}
         </div>
-      </div>
+      {/if}
     {/if}
-    {#if freq === "monthly" || freq === "yearly"}
-      <div class="flex flex-col gap-2">
-        <span class="text-sm font-medium">
-          {freq === "yearly"
-            ? m.trigger_form_months_year()
-            : m.trigger_form_months_only()}
-        </span>
-        <ChipGroup
-          label={m.trigger_form_months_only()}
-          class={monthGrid}
-          options={monthChips()}
-          bind:selected={
-            () => trigger.byMonth ?? [],
-            (value) => (trigger.byMonth = value.length > 0 ? value : undefined)
-          }
+  {:else}
+    <Field
+      id="trigger-start"
+      label={m.trigger_form_start_calendar()}
+      hint={m.trigger_form_start_calendar_hint()}
+      error={errors.startDate}
+    >
+      {#snippet children({ describedby, invalid })}
+        <Input
+          id="trigger-start"
+          type="date"
+          class="h-10"
+          bind:value={trigger.startDate}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
         />
-        <p class="text-muted-foreground text-xs">
-          {freq === "yearly"
-            ? m.trigger_form_months_year_hint()
-            : m.trigger_form_months_only_hint()}
-        </p>
-        {#if errors.byMonth}
-          <p class="text-destructive text-xs">{errors.byMonth}</p>
-        {/if}
-      </div>
-    {/if}
+      {/snippet}
+    </Field>
   {/if}
-
-  <Field
-    id="trigger-start"
-    label={m.trigger_form_start_calendar()}
-    hint={m.trigger_form_start_calendar_hint()}
-    error={errors.startDate}
-  >
-    {#snippet children({ describedby, invalid })}
-      <Input
-        id="trigger-start"
-        type="date"
-        class="h-10"
-        bind:value={trigger.startDate}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedby}
-      />
-    {/snippet}
-  </Field>
 </div>

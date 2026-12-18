@@ -256,6 +256,20 @@
     );
 }
 
+/* A link inside a sentence: 40 px to tap on touch screens without making its line taller. */
+@utility tap-area {
+  @media (pointer: coarse) {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      inset-block: -0.75rem;
+      inset-inline: -0.25rem;
+    }
+  }
+}
+
 @utility glass {
   background-color: hsl(var(--card) / 0.72);
   -webkit-backdrop-filter: blur(14px) saturate(1.4);

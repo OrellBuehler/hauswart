@@ -33,6 +33,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
@@ -107,41 +108,6 @@ fun DocEditScreen(
                         error = state.fieldErrors["title"],
                         capitalization = KeyboardCapitalization.Sentences,
                     )
-                    ChoiceField(
-                        label = tr("docs_field_section"),
-                        value = current.section,
-                        options = DOC_SECTIONS.map { it to docSectionLabel(it) },
-                        onChange = { form = current.copy(section = it) },
-                        error = state.fieldErrors["section"],
-                    )
-                    ChoicePicker(
-                        label = tr("docs_field_asset"),
-                        value = current.assetId,
-                        options = state.assets.map { PickOption(it.id, it.label, "") },
-                        noneLabel = tr("docs_field_none"),
-                        onChange = { form = current.copy(assetId = it) },
-                        error = state.fieldErrors["assetId"],
-                    )
-                    ChoicePicker(
-                        label = tr("docs_field_room"),
-                        value = current.roomId,
-                        options = state.rooms.map { PickOption(it.id, it.label, "") },
-                        noneLabel = tr("docs_field_none"),
-                        onChange = { form = current.copy(roomId = it) },
-                        error = state.fieldErrors["roomId"],
-                    )
-                    SwitchField(
-                        label = tr("docs_field_pinned"),
-                        hint = tr("docs_field_pinned_hint"),
-                        checked = current.pinned,
-                        onChange = { form = current.copy(pinned = it) },
-                    )
-                    SwitchField(
-                        label = tr("docs_field_guest"),
-                        hint = tr("docs_field_guest_hint"),
-                        checked = current.guestVisible,
-                        onChange = { form = current.copy(guestVisible = it) },
-                    )
                     ModeChips(preview, onWrite = { preview = false }, onPreview = {
                         preview = true
                         store.preview(current.body)
@@ -171,6 +137,47 @@ fun DocEditScreen(
                     )
                     if (state.pageId.isNotEmpty()) {
                         OutlinedButton(onClick = { inserting = true }) { Text(tr("editor_insert_attachment"), maxLines = 1) }
+                    }
+                    MoreFields(
+                        filled = current.moreFilled(),
+                        summary = state.moreSummary(current),
+                        invalid = state.moreHasError,
+                    ) {
+                        ChoiceField(
+                            label = tr("docs_field_section"),
+                            value = current.section,
+                            options = DOC_SECTIONS.map { it to docSectionLabel(it) },
+                            onChange = { form = current.copy(section = it) },
+                            error = state.fieldErrors["section"],
+                        )
+                        ChoicePicker(
+                            label = tr("docs_field_asset"),
+                            value = current.assetId,
+                            options = state.assets.map { PickOption(it.id, it.label, "") },
+                            noneLabel = tr("docs_field_none"),
+                            onChange = { form = current.copy(assetId = it) },
+                            error = state.fieldErrors["assetId"],
+                        )
+                        ChoicePicker(
+                            label = tr("docs_field_room"),
+                            value = current.roomId,
+                            options = state.rooms.map { PickOption(it.id, it.label, "") },
+                            noneLabel = tr("docs_field_none"),
+                            onChange = { form = current.copy(roomId = it) },
+                            error = state.fieldErrors["roomId"],
+                        )
+                        SwitchField(
+                            label = tr("docs_field_pinned"),
+                            hint = tr("docs_field_pinned_hint"),
+                            checked = current.pinned,
+                            onChange = { form = current.copy(pinned = it) },
+                        )
+                        SwitchField(
+                            label = tr("docs_field_guest"),
+                            hint = tr("docs_field_guest_hint"),
+                            checked = current.guestVisible,
+                            onChange = { form = current.copy(guestVisible = it) },
+                        )
                     }
                     state.error?.let { InlineError(it.message) }
                     if (state.pageId.isNotEmpty()) {

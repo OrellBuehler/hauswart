@@ -143,7 +143,7 @@ struct DocumentsScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 
     private var tagBinding: Binding<String> {

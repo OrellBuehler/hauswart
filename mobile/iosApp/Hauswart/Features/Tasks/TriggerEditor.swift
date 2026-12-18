@@ -1,15 +1,32 @@
 import shared
 import SwiftUI
 
-/// The form of a task's rhythm. `errors` gives the message of a field (`every`, `seasons.0.unit`, ...);
-/// `vehicle` is the task's asset when it is a vehicle, whose odometer a counter can read.
+/// The form of a task's rhythm in two parts: `.essentials` is the type and what it needs to be due at all, `.more` is
+/// "Rhythmus im Detail" (the first date, seasons, a time limit, rules a signal completes it by), which the task form puts
+/// into its section "Weitere Angaben" (only when `form.hasMore`). `errors` gives the message of a field (`every`,
+/// `seasons.0.unit`, ...); `vehicle` is the task's asset when it is a vehicle, whose odometer a counter can read.
 struct TriggerEditor: View {
+    enum Part {
+        case essentials
+        case more
+    }
+
     @Binding var form: TriggerForm
+    let part: Part
     let today: String
     let vehicle: AssetOption?
     let errors: (String) -> String?
 
     var body: some View {
+        if part == .essentials {
+            essentials
+        } else {
+            more
+        }
+    }
+
+    @ViewBuilder
+    private var essentials: some View {
         let types = TriggerFormKt.triggerTypeOptions()
         Section {
             Picker(tr("trigger_form_type"), selection: typeBinding) {
@@ -17,20 +34,30 @@ struct TriggerEditor: View {
                     Text(option.label).tag(option.value)
                 }
             }
-            if let hint = types.first(where: { $0.value == form.type })?.hint {
-                Text(hint)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            if form.type != TriggerFormKt.TRIGGER_INTERVAL, let hint = types.first(where: { $0.value == form.type })?.hint {
+                note(hint)
             }
-        }
-        typeFields
-        if form.hasAutoComplete {
-            autoCompleteSection
+            essentialRows
         }
         if let generic = errors("") {
             Section {
                 FieldError(text: generic)
             }
+        }
+    }
+
+    @ViewBuilder
+    private var more: some View {
+        if form.hasMore && form.type != TriggerFormKt.TRIGGER_MIN_PER_PERIOD {
+            Section(tr("task_more_rhythm")) {
+                moreRows
+            }
+        }
+        if form.type == TriggerFormKt.TRIGGER_INTERVAL {
+            seasonsSection
+        }
+        if form.hasAutoComplete {
+            autoCompleteSection
         }
     }
 
@@ -78,66 +105,148 @@ struct TriggerEditor: View {
             .foregroundStyle(.secondary)
     }
 
-    // MARK: Fields by type
+    // MARK: Essentials by type
 
     @ViewBuilder
-    private var typeFields: some View {
+    private var essentialRows: some View {
         if form.type == TriggerFormKt.TRIGGER_INTERVAL {
-            intervalFields
+            intervalRows
         } else if form.type == TriggerFormKt.TRIGGER_CALENDAR {
-            calendarFields
+            calendarRows
         } else if form.type == TriggerFormKt.TRIGGER_MIN_PER_PERIOD {
-            Section {
-                entry("count", tr("trigger_form_count"), keyboard: .numberPad)
-                choice("period", tr("trigger_form_period"), TriggerFormKt.periodOptions())
-                note(tr("trigger_min_per_period_hint"))
-            }
+            entry("count", tr("trigger_form_count"), keyboard: .numberPad)
+            choice("period", tr("trigger_form_period"), TriggerFormKt.periodOptions())
+            note(tr("trigger_min_per_period_hint"))
         } else if form.type == TriggerFormKt.TRIGGER_ONE_OFF {
-            Section {
-                DateEntry(label: tr("trigger_form_date"), value: bind("date"), error: errors("date"), clearable: false)
-            }
+            DateEntry(label: tr("trigger_form_date"), value: bind("date"), error: errors("date"), clearable: false)
         } else if form.type == TriggerFormKt.TRIGGER_WARRANTY {
-            Section {
-                DateEntry(label: tr("trigger_form_warranty_until"), value: bind("until"), error: errors("until"), clearable: false)
-                DateEntry(
-                    label: tr("trigger_form_warranty_extended") + " (" + tr("common_optional") + ")",
-                    value: bind("extendedUntil"),
-                    error: errors("extendedUntil")
-                )
-                entry(
-                    "leadDays",
-                    tr("trigger_form_warranty_lead") + " (" + tr("common_optional") + ")",
-                    keyboard: .numberPad,
-                    hint: tr("trigger_form_warranty_lead_hint")
-                )
-            }
+            DateEntry(label: tr("trigger_form_warranty_until"), value: bind("until"), error: errors("until"), clearable: false)
         } else if form.type == TriggerFormKt.TRIGGER_COUNTER_DELTA {
-            counterFields
+            counterRows
         } else if form.type == TriggerFormKt.TRIGGER_STATE_CONDITION {
-            stateFields
+            stateRows
         } else if form.type == TriggerFormKt.TRIGGER_HA_CALENDAR {
-            Section {
-                entry("entityId", tr("trigger_form_calendar_entity"), keyboard: .URL, hint: tr("trigger_form_calendar_entity_hint"))
-                entry("offsetDays", tr("trigger_form_offset"), keyboard: .numbersAndPunctuation, hint: tr("trigger_form_offset_hint"))
-                entry("summaryMatch", tr("trigger_form_summary_match") + " (" + tr("common_optional") + ")")
-            }
+            entry("entityId", tr("trigger_form_calendar_entity"), keyboard: .URL, hint: tr("trigger_form_calendar_entity_hint"))
+            entry("offsetDays", tr("trigger_form_offset"), keyboard: .numbersAndPunctuation, hint: tr("trigger_form_offset_hint"))
         }
     }
 
     @ViewBuilder
-    private var intervalFields: some View {
-        Section {
-            Text(tr("trigger_presets_label"))
+    private var intervalRows: some View {
+        Text(tr("trigger_presets_label"))
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        let presets = TriggerFormKt.intervalPresetOptions()
+        ChipGrid(
+            options: presets,
+            chosen: { form.activeIntervalPreset() == Int32($0) ?? -2 },
+            onToggle: { form = form.withIntervalPreset(index: Int32($0) ?? -1) }
+        )
+        entry("every", tr("trigger_form_every"), keyboard: .numberPad)
+        choice("unit", tr("trigger_form_unit"), TriggerFormKt.unitOptions())
+    }
+
+    @ViewBuilder
+    private var calendarRows: some View {
+        choice("freq", tr("trigger_form_freq"), TriggerFormKt.freqOptions())
+        HStack {
+            Text(tr("trigger_form_every"))
+            TextField("", text: bind("interval"))
+                .keyboardType(.numberPad)
+                .frame(maxWidth: 80)
+                .accessibilityLabel(tr("trigger_form_every"))
+            Text(TriggerFormKt.calendarIntervalUnit(freq: form.freq))
+        }
+        FieldError(text: errors("interval"))
+        if form.freq == "weekly" {
+            Text(tr("trigger_form_weekdays"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-            let presets = TriggerFormKt.intervalPresetOptions()
+            weekdayChips
+        } else {
+            choice("dayMode", tr("trigger_form_day_mode"), TriggerFormKt.dayModeOptions())
+            if form.dayMode == "day" {
+                choice("monthDay", tr("trigger_form_monthday"), TriggerFormKt.monthDayOptions())
+                FieldError(text: errors("monthDay"))
+            } else {
+                choice("nth", tr("trigger_form_nth"), TriggerFormKt.nthOptions())
+                FieldError(text: errors("nth"))
+                Text(tr("trigger_form_weekday"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                weekdayChips
+            }
+            Text(tr(form.freq == "yearly" ? "trigger_form_months_year" : "trigger_form_months_only"))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             ChipGrid(
-                options: presets,
-                chosen: { form.activeIntervalPreset() == Int32($0) ?? -2 },
-                onToggle: { form = form.withIntervalPreset(index: Int32($0) ?? -1) }
+                options: TriggerFormKt.monthOptions(),
+                chosen: { form.isChosen(field: "months", item: $0) },
+                onToggle: { form = form.toggle(field: "months", item: $0) }
             )
-            entry("every", tr("trigger_form_every"), keyboard: .numberPad)
-            choice("unit", tr("trigger_form_unit"), TriggerFormKt.unitOptions())
+            note(tr(form.freq == "yearly" ? "trigger_form_months_year_hint" : "trigger_form_months_only_hint"))
+        }
+    }
+
+    private var weekdayChips: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ChipGrid(
+                options: TriggerFormKt.weekdayOptions(),
+                chosen: { form.isChosen(field: "weekdays", item: $0) },
+                onToggle: { form = form.toggle(field: "weekdays", item: $0) }
+            )
+            FieldError(text: errors("weekdays"))
+        }
+    }
+
+    @ViewBuilder
+    private var counterRows: some View {
+        let usesOdometer = vehicle != nil && form.entityId == TaskFormatKt.odometerSignalKey(assetId: vehicle?.id ?? "")
+        if let vehicle {
+            Picker(tr("trigger_form_counter_source"), selection: Binding(
+                get: { usesOdometer ? "odometer" : "entity" },
+                set: { source in
+                    if source == "odometer" {
+                        form = TriggerFormKt.odometerCounterForm(form: form, assetId: vehicle.id, unit: vehicle.odometerUnit)
+                    } else {
+                        form = form.withField(field: "entityId", text: "")
+                    }
+                }
+            )) {
+                Text(tr("trigger_form_counter_odometer")).tag("odometer")
+                Text(tr("trigger_form_counter_entity_ha")).tag("entity")
+            }
+        }
+        if usesOdometer {
+            note(tr("trigger_form_counter_odometer_hint"))
+        } else {
+            entry("entityId", tr("trigger_form_counter_entity"), keyboard: .URL, hint: tr("trigger_form_counter_entity_hint"))
+            if vehicle == nil {
+                note(tr("trigger_form_counter_vehicle_tip"))
+            }
+        }
+        entry("threshold", tr("trigger_form_threshold"), keyboard: .decimalPad, hint: tr("trigger_form_threshold_hint"))
+        entry("counterUnit", tr("trigger_form_counter_unit") + " (" + tr("common_optional") + ")")
+    }
+
+    @ViewBuilder
+    private var stateRows: some View {
+        entry("entityId", tr("trigger_form_state_entity"), keyboard: .URL, hint: tr("trigger_form_entity_hint"))
+        choice("op", tr("trigger_form_op"), TriggerFormKt.opOptions())
+        entry("value", tr("trigger_form_value"), hint: tr("trigger_form_value_hint"))
+        entry(
+            "forMinutes",
+            tr("trigger_form_for_minutes") + " (" + tr("common_optional") + ")",
+            keyboard: .numberPad,
+            hint: tr("trigger_form_for_minutes_hint")
+        )
+    }
+
+    // MARK: Rhythmus im Detail
+
+    @ViewBuilder
+    private var moreRows: some View {
+        if form.type == TriggerFormKt.TRIGGER_INTERVAL {
             choice("anchor", tr("trigger_form_anchor"), TriggerFormKt.anchorOptions())
             note(tr(form.anchor == "schedule" ? "trigger_anchor_schedule_hint" : "trigger_anchor_completion_hint"))
             DateEntry(
@@ -146,7 +255,41 @@ struct TriggerEditor: View {
                 error: errors("startDate"),
                 clearable: false
             )
+        } else if form.type == TriggerFormKt.TRIGGER_CALENDAR {
+            DateEntry(label: tr("trigger_form_start_calendar"), value: bind("startDate"), error: errors("startDate"), clearable: false)
+            note(tr("trigger_form_start_calendar_hint"))
+        } else if form.type == TriggerFormKt.TRIGGER_WARRANTY {
+            DateEntry(
+                label: tr("trigger_form_warranty_extended") + " (" + tr("common_optional") + ")",
+                value: bind("extendedUntil"),
+                error: errors("extendedUntil")
+            )
+            entry(
+                "leadDays",
+                tr("trigger_form_warranty_lead") + " (" + tr("common_optional") + ")",
+                keyboard: .numberPad,
+                hint: tr("trigger_form_warranty_lead_hint")
+            )
+        } else if form.type == TriggerFormKt.TRIGGER_COUNTER_DELTA {
+            ToggleEntry(label: tr("trigger_form_or_every"), isOn: flag("orEvery"), hint: tr("trigger_form_or_every_hint"))
+            if form.orEvery {
+                entry("orEveryEvery", tr("trigger_form_or_every_every"), keyboard: .numberPad)
+                choice("orEveryUnit", tr("trigger_form_unit"), TriggerFormKt.unitOptions())
+            }
+        } else if form.type == TriggerFormKt.TRIGGER_STATE_CONDITION {
+            ToggleEntry(label: tr("trigger_estimate_title"), isOn: flag("estimate"), hint: tr("trigger_estimate_hint"))
+            if form.estimate {
+                entry("estimateEntityId", tr("trigger_estimate_entity"), keyboard: .URL)
+                choice("estimateDirection", tr("trigger_estimate_direction"), TriggerFormKt.directionOptions())
+                entry("estimateTarget", tr("trigger_estimate_target"), keyboard: .decimalPad)
+            }
+        } else if form.type == TriggerFormKt.TRIGGER_HA_CALENDAR {
+            entry("summaryMatch", tr("trigger_form_summary_match") + " (" + tr("common_optional") + ")")
         }
+    }
+
+    @ViewBuilder
+    private var seasonsSection: some View {
         Section(tr("trigger_seasons")) {
             note(tr("trigger_seasons_hint"))
             ForEach(Array(form.seasons.enumerated()), id: \.offset) { index, season in
@@ -185,120 +328,6 @@ struct TriggerEditor: View {
             )
             Button(tr("trigger_season_remove"), role: .destructive) { form = form.removeSeason(index: at) }
                 .buttonStyle(.borderless)
-        }
-    }
-
-    @ViewBuilder
-    private var calendarFields: some View {
-        Section {
-            choice("freq", tr("trigger_form_freq"), TriggerFormKt.freqOptions())
-            HStack {
-                Text(tr("trigger_form_every"))
-                TextField("", text: bind("interval"))
-                    .keyboardType(.numberPad)
-                    .frame(maxWidth: 80)
-                Text(TriggerFormKt.calendarIntervalUnit(freq: form.freq))
-            }
-            FieldError(text: errors("interval"))
-            if form.freq == "weekly" {
-                Text(tr("trigger_form_weekdays"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                weekdayChips
-            } else {
-                choice("dayMode", tr("trigger_form_day_mode"), TriggerFormKt.dayModeOptions())
-                if form.dayMode == "day" {
-                    choice("monthDay", tr("trigger_form_monthday"), TriggerFormKt.monthDayOptions())
-                    FieldError(text: errors("monthDay"))
-                } else {
-                    choice("nth", tr("trigger_form_nth"), TriggerFormKt.nthOptions())
-                    FieldError(text: errors("nth"))
-                    Text(tr("trigger_form_weekday"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    weekdayChips
-                }
-                Text(tr(form.freq == "yearly" ? "trigger_form_months_year" : "trigger_form_months_only"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                ChipGrid(
-                    options: TriggerFormKt.monthOptions(),
-                    chosen: { form.isChosen(field: "months", item: $0) },
-                    onToggle: { form = form.toggle(field: "months", item: $0) }
-                )
-                note(tr(form.freq == "yearly" ? "trigger_form_months_year_hint" : "trigger_form_months_only_hint"))
-            }
-            DateEntry(label: tr("trigger_form_start_calendar"), value: bind("startDate"), error: errors("startDate"), clearable: false)
-            note(tr("trigger_form_start_calendar_hint"))
-        }
-    }
-
-    private var weekdayChips: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ChipGrid(
-                options: TriggerFormKt.weekdayOptions(),
-                chosen: { form.isChosen(field: "weekdays", item: $0) },
-                onToggle: { form = form.toggle(field: "weekdays", item: $0) }
-            )
-            FieldError(text: errors("weekdays"))
-        }
-    }
-
-    @ViewBuilder
-    private var counterFields: some View {
-        Section {
-            let usesOdometer = vehicle != nil && form.entityId == TaskFormatKt.odometerSignalKey(assetId: vehicle?.id ?? "")
-            if let vehicle {
-                Picker(tr("trigger_form_counter_source"), selection: Binding(
-                    get: { usesOdometer ? "odometer" : "entity" },
-                    set: { source in
-                        if source == "odometer" {
-                            form = TriggerFormKt.odometerCounterForm(form: form, assetId: vehicle.id, unit: vehicle.odometerUnit)
-                        } else {
-                            form = form.withField(field: "entityId", text: "")
-                        }
-                    }
-                )) {
-                    Text(tr("trigger_form_counter_odometer")).tag("odometer")
-                    Text(tr("trigger_form_counter_entity_ha")).tag("entity")
-                }
-            }
-            if usesOdometer {
-                note(tr("trigger_form_counter_odometer_hint"))
-            } else {
-                entry("entityId", tr("trigger_form_counter_entity"), keyboard: .URL, hint: tr("trigger_form_counter_entity_hint"))
-                if vehicle == nil {
-                    note(tr("trigger_form_counter_vehicle_tip"))
-                }
-            }
-            entry("threshold", tr("trigger_form_threshold"), keyboard: .decimalPad, hint: tr("trigger_form_threshold_hint"))
-            entry("counterUnit", tr("trigger_form_counter_unit") + " (" + tr("common_optional") + ")")
-            ToggleEntry(label: tr("trigger_form_or_every"), isOn: flag("orEvery"), hint: tr("trigger_form_or_every_hint"))
-            if form.orEvery {
-                entry("orEveryEvery", tr("trigger_form_or_every_every"), keyboard: .numberPad)
-                choice("orEveryUnit", tr("trigger_form_unit"), TriggerFormKt.unitOptions())
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var stateFields: some View {
-        Section {
-            entry("entityId", tr("trigger_form_state_entity"), keyboard: .URL, hint: tr("trigger_form_entity_hint"))
-            choice("op", tr("trigger_form_op"), TriggerFormKt.opOptions())
-            entry("value", tr("trigger_form_value"), hint: tr("trigger_form_value_hint"))
-            entry(
-                "forMinutes",
-                tr("trigger_form_for_minutes") + " (" + tr("common_optional") + ")",
-                keyboard: .numberPad,
-                hint: tr("trigger_form_for_minutes_hint")
-            )
-            ToggleEntry(label: tr("trigger_estimate_title"), isOn: flag("estimate"), hint: tr("trigger_estimate_hint"))
-            if form.estimate {
-                entry("estimateEntityId", tr("trigger_estimate_entity"), keyboard: .URL)
-                choice("estimateDirection", tr("trigger_estimate_direction"), TriggerFormKt.directionOptions())
-                entry("estimateTarget", tr("trigger_estimate_target"), keyboard: .decimalPad)
-            }
         }
     }
 

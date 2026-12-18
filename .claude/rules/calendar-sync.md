@@ -130,3 +130,6 @@ people plan. Optional like every adapter: without a target nothing happens, and 
   `capabilities.alarms`. Deleting offers "Einträge im Kalender ebenfalls entfernen" (`?removeRemote=true`) only with `capabilities.delete`; a 409 (connection
   off, or `busy`) or 502 (`details.code`, with counts and `disabled` once it began) is worded by `deleteFailure` and the target stays (then paused, and
   the list behind the dialog is reloaded to show it). `ConfirmDialog` takes optional content (`children`).
+- **The target dialog** keeps the direction note, provider, calendar, name and the kinds outside, and "Weitere Angaben" holds the scope (where the
+  person has the choice), the timing of tasks without a time, the reminder, the title prefix, what happens to an entry deleted in the calendar and the
+  language; its summary names the timing and that policy (`lib/calendar-sync/form-more.ts`, tested). It passes `dirty` to `FormDialog`.

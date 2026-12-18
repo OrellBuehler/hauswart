@@ -127,7 +127,7 @@ struct DefectsScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 
     private func filterTitle(_ state: DefectsListState) -> String {
@@ -149,6 +149,7 @@ struct DefectsScreen: View {
                 )
         }
         .buttonStyle(.borderless)
+        .selectedTrait(selected)
     }
 
     @ViewBuilder

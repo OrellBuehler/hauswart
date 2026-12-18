@@ -9,6 +9,8 @@
   import type { CostBook } from "#lib/api/schemas/cost-books.ts";
   import type { Integration } from "#lib/api/schemas/integrations.ts";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
+  import LeaveGuard from "#lib/components/app/leave-guard.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import Field from "#lib/components/tasks/field.svelte";
@@ -16,6 +18,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { forgetIntegrations } from "#lib/connections/connection.ts";
+  import { keptMore } from "#lib/connections/form-more.ts";
   import {
     KEPT_LIMITS,
     isGroupChoice,
@@ -60,6 +63,8 @@
 
   let saving = $state(false);
   let error = $state<string | undefined>();
+  let moreOpen = $state(false);
+  const more = $derived(keptMore(settings));
 
   let categories = $state<KeptCategory[] | undefined>();
   let categoriesLoading = $state(false);
@@ -170,6 +175,8 @@
   }
 </script>
 
+<LeaveGuard {dirty} />
+
 <form class="flex flex-col gap-6" onsubmit={submit} novalidate>
   <div class="flex flex-col gap-1">
     <h3 class="text-base font-semibold tracking-tight">
@@ -221,88 +228,93 @@
       />
     </section>
 
-    <section class="flex flex-col gap-4">
-      <h4 class="text-sm font-medium">{m.integration_kept_bills_title()}</h4>
-      <SwitchField
-        id="kept-bill-tasks"
-        bind:checked={settings.billTasks}
-        label={m.integration_kept_bill_tasks()}
-        hint={m.integration_kept_bill_tasks_hint()}
-      />
-      {#if settings.billTasks}
-        <Alert.Root class="border-warning/50">
-          <UsersIcon class="text-warning" />
-          <Alert.Title>
-            {m.integration_kept_bill_tasks_consent_title()}
-          </Alert.Title>
-          <Alert.Description class="text-pretty">
-            {m.integration_kept_bill_tasks_consent()}
-          </Alert.Description>
-        </Alert.Root>
-      {/if}
+    <FormMore bind:open={moreOpen} filled={more.filled} summary={more.summary}>
+      <section class="flex flex-col gap-4">
+        <h4 class="text-sm font-medium">{m.integration_kept_bills_title()}</h4>
+        <SwitchField
+          id="kept-bill-tasks"
+          bind:checked={settings.billTasks}
+          label={m.integration_kept_bill_tasks()}
+          hint={m.integration_kept_bill_tasks_hint()}
+        />
+        {#if settings.billTasks}
+          <Alert.Root class="border-warning/50">
+            <UsersIcon class="text-warning" />
+            <Alert.Title>
+              {m.integration_kept_bill_tasks_consent_title()}
+            </Alert.Title>
+            <Alert.Description class="text-pretty">
+              {m.integration_kept_bill_tasks_consent()}
+            </Alert.Description>
+          </Alert.Root>
+        {/if}
 
-      <Field
-        id="kept-bill-cost"
-        label={m.integration_kept_bill_cost()}
-        hint={m.integration_kept_bill_cost_hint()}
-      >
-        {#snippet children({ describedby })}
-          <OptionSelect
-            id="kept-bill-cost"
-            value={settings.billCostCategory ?? NONE}
-            options={billCostOptions}
-            {describedby}
-            onchange={(next) =>
-              (settings = {
-                ...settings,
-                billCostCategory: next === NONE ? null : (next as CostCategory),
-              })}
-          />
-        {/snippet}
-      </Field>
-
-      {#if settings.billTasks || settings.billCostCategory !== null}
         <Field
-          id="kept-creditors"
-          label={m.integration_kept_creditors()}
-          hint={m.integration_kept_creditors_hint()}
-          optional
+          id="kept-bill-cost"
+          label={m.integration_kept_bill_cost()}
+          hint={m.integration_kept_bill_cost_hint()}
         >
           {#snippet children({ describedby })}
-            <NameListInput
-              id="kept-creditors"
-              values={settings.billCreditorFilter}
-              onadd={(name) => (settings = withCreditor(settings, name))}
-              onremove={(name) => (settings = withoutCreditor(settings, name))}
-              placeholder={m.integration_kept_creditors_placeholder()}
-              emptyText={m.integration_kept_creditors_empty()}
-              removeLabel={(name) =>
-                m.integration_kept_creditor_remove({ name })}
-              maxLength={KEPT_LIMITS.creditorLength}
-              full={settings.billCreditorFilter.length >= KEPT_LIMITS.creditors}
+            <OptionSelect
+              id="kept-bill-cost"
+              value={settings.billCostCategory ?? NONE}
+              options={billCostOptions}
               {describedby}
+              onchange={(next) =>
+                (settings = {
+                  ...settings,
+                  billCostCategory:
+                    next === NONE ? null : (next as CostCategory),
+                })}
             />
           {/snippet}
         </Field>
-      {/if}
-    </section>
 
-    <Field
-      id="kept-sync-from"
-      label={m.integration_kept_sync_from()}
-      hint={m.integration_kept_sync_from_hint()}
-      optional
-    >
-      {#snippet children({ describedby })}
-        <Input
-          id="kept-sync-from"
-          type="date"
-          class="h-10 sm:max-w-56"
-          aria-describedby={describedby}
-          bind:value={settings.syncFrom}
-        />
-      {/snippet}
-    </Field>
+        {#if settings.billTasks || settings.billCostCategory !== null}
+          <Field
+            id="kept-creditors"
+            label={m.integration_kept_creditors()}
+            hint={m.integration_kept_creditors_hint()}
+            optional
+          >
+            {#snippet children({ describedby })}
+              <NameListInput
+                id="kept-creditors"
+                values={settings.billCreditorFilter}
+                onadd={(name) => (settings = withCreditor(settings, name))}
+                onremove={(name) =>
+                  (settings = withoutCreditor(settings, name))}
+                placeholder={m.integration_kept_creditors_placeholder()}
+                emptyText={m.integration_kept_creditors_empty()}
+                removeLabel={(name) =>
+                  m.integration_kept_creditor_remove({ name })}
+                maxLength={KEPT_LIMITS.creditorLength}
+                full={settings.billCreditorFilter.length >=
+                  KEPT_LIMITS.creditors}
+                {describedby}
+              />
+            {/snippet}
+          </Field>
+        {/if}
+      </section>
+
+      <Field
+        id="kept-sync-from"
+        label={m.integration_kept_sync_from()}
+        hint={m.integration_kept_sync_from_hint()}
+        optional
+      >
+        {#snippet children({ describedby })}
+          <Input
+            id="kept-sync-from"
+            type="date"
+            class="h-10 sm:max-w-56"
+            aria-describedby={describedby}
+            bind:value={settings.syncFrom}
+          />
+        {/snippet}
+      </Field>
+    </FormMore>
   </fieldset>
 
   <div class="flex flex-wrap items-center gap-x-4 gap-y-2">

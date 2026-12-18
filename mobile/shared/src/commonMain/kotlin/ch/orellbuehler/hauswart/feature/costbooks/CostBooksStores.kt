@@ -8,11 +8,16 @@ import ch.orellbuehler.hauswart.api.generated.CostBooksParticipantsPutRequest
 import ch.orellbuehler.hauswart.api.generated.CostBooksUpdateRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.costs.BOOK_MORE_FIELDS
 import ch.orellbuehler.hauswart.feature.costs.CostOption
+import ch.orellbuehler.hauswart.feature.costs.bookMoreFilled
+import ch.orellbuehler.hauswart.feature.costs.bookMoreSummary
 import ch.orellbuehler.hauswart.feature.costs.costSplitLabel
 import ch.orellbuehler.hauswart.feature.costs.isGroupBook
 import ch.orellbuehler.hauswart.feature.costs.knowsBookPeople
+import ch.orellbuehler.hauswart.feature.costs.rememberBook
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -133,6 +138,9 @@ class CostBooksStore(
     fun refresh() {
         load()
     }
+
+    /** Makes the costs page show the book [id] the next time it opens (the book list opens a book's costs). */
+    fun open(id: String) = app.rememberBook(id)
 
     fun archive(id: String) = setArchived(id, true)
 
@@ -293,6 +301,12 @@ data class BookFormView(
     val splits: List<CostOption>,
     val splitHint: String,
     val people: BookPeopleView?,
+    /** How many fields of the section "Weitere Angaben" hold something other than their default. */
+    val moreFilled: Int = 0,
+    /** How new entries in the book start: "Nach Eigentum geteilt, steuerrelevant". */
+    val moreSummary: String = "",
+    /** A field of the section has an error: it opens. */
+    val moreInvalid: Boolean = false,
 )
 
 data class BookEditState(
@@ -336,7 +350,7 @@ class BookEditStore(
         if (id != null) load(id) else probePeople()
     }
 
-    fun splitHint(mode: String): String = tr("costbook_default_split_hint") + " " + bookSplitHint(mode)
+    fun splitHint(mode: String): String = bookSplitHint(mode)
 
     /** What the screen draws of [form]: the splits that fit its people and the people section. */
     fun view(form: BookForm): BookFormView {
@@ -354,7 +368,14 @@ class BookEditStore(
                     conflicts = state.conflicts,
                 )
             }
-        return BookFormView(bookSplitOptions(group = form.ownPeople), splitHint(form.defaultSplitMode), people)
+        return BookFormView(
+            bookSplitOptions(group = form.ownPeople),
+            splitHint(form.defaultSplitMode),
+            people,
+            bookMoreFilled(form),
+            bookMoreSummary(form),
+            anyErrorIn(state.fieldErrors, BOOK_MORE_FIELDS),
+        )
     }
 
     /** Switches between the whole household and people of the book's own; a group book never splits by ownership. */

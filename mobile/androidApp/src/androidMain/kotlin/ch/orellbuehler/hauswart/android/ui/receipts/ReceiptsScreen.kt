@@ -50,12 +50,14 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
+import ch.orellbuehler.hauswart.android.ui.components.ReloadErrorEffect
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
@@ -87,10 +89,13 @@ fun ReceiptsScreen(
     val scope = rememberCoroutineScope()
     var dismissId by rememberSaveable { mutableStateOf<String?>(null) }
     var reason by rememberSaveable { mutableStateOf("") }
+    var dismissError by remember { mutableStateOf<String?>(null) }
+    var dismissSent by remember { mutableStateOf(false) }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var viewing by remember { mutableStateOf<ch.orellbuehler.hauswart.feature.attachments.OpenedAttachment?>(null) }
     val error = state.error
     val cannotOpen = tr("m_cannot_open")
+    ReloadErrorEffect(error, state.rows.isNotEmpty(), snackbar)
 
     LaunchedEffect(state.notice) {
         state.notice?.let {
@@ -100,8 +105,17 @@ fun ReceiptsScreen(
     }
     LaunchedEffect(state.actionError) {
         state.actionError?.let {
-            snackbar.showSnackbar(it.message)
             store.dismissActionError()
+            if (dismissId != null) dismissError = it.message else snackbar.showSnackbar(it.message)
+        }
+    }
+    val dismissing = dismissId != null && state.busyId == dismissId
+    LaunchedEffect(dismissing) {
+        if (dismissing) {
+            dismissSent = true
+        } else if (dismissSent) {
+            dismissSent = false
+            if (state.actionError == null) dismissId = null
         }
     }
     LaunchedEffect(state.opened) {
@@ -141,7 +155,7 @@ fun ReceiptsScreen(
                             )
                         }
                         item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChipRow {
                                 state.views.forEach { view ->
                                     FilterChip(
                                         selected = view.value == state.view,
@@ -175,6 +189,7 @@ fun ReceiptsScreen(
                                     onOpen = { store.open(row.id) },
                                     onDismiss = {
                                         reason = ""
+                                        dismissError = null
                                         dismissId = row.id
                                     },
                                     onDelete = { deleteId = row.id },
@@ -202,12 +217,14 @@ fun ReceiptsScreen(
             title = tr("receipts_dismiss_title"),
             onDismiss = { dismissId = null },
             onSave = {
-                if (store.dismiss(id, reason)) dismissId = null
+                dismissError = null
+                store.dismiss(id, reason)
             },
-            pending = false,
+            pending = dismissing,
             saveLabel = tr("receipts_dismiss"),
         ) {
             Text(tr("receipts_dismiss_description"), style = MaterialTheme.typography.bodyMedium)
+            dismissError?.let { InlineError(it) }
             TextField(
                 label = tr("receipts_dismiss_reason"),
                 value = reason,
@@ -304,7 +321,7 @@ private fun ReceiptCard(
             }
             row.closedLine?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             row.dismissReason?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChipRow {
                 if (row.canDismiss) OutlinedButton(onClick = onDismiss, enabled = !busy) { Text(tr("receipts_dismiss"), maxLines = 1) }
                 if (row.canDelete) TextButton(onClick = onDelete, enabled = !busy) { Text(tr("common_delete"), maxLines = 1) }
                 if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)

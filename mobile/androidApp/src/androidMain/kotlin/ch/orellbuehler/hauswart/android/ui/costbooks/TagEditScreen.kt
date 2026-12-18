@@ -26,6 +26,7 @@ import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.costs.SingleChips
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.costbooks.TagEditStore
@@ -45,9 +46,10 @@ fun TagEditScreen(
 
     LaunchedEffect(state.savedId) { if (state.savedId != null) nav.popBackStack() }
 
+    val leave = rememberFormLeave(dirty = form != null && form != initial, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = tr(if (state.isNew) "costtag_create_title" else "costtag_edit_title"),
-        onBack = { nav.popBackStack() },
+        onBack = leave,
         bottomBar = { if (form != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
     ) { padding ->
         val current = form

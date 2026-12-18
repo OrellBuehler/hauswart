@@ -129,26 +129,28 @@ struct NoticeBar: View {
                 .lineLimit(3)
             Spacer(minLength: 8)
             if let undo = notice.undo {
-                Button(tr("toast_undo")) { onUndo(undo) }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.yellow)
+                Button {
+                    onUndo(undo)
+                } label: {
+                    Text(tr("toast_undo"))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.yellow)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.vertical, notice.undo == nil ? 12 : 4)
+        .background(Color.toastBackground, in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
-        .onAppear {
-            let message = notice.message
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-                dismissIfCurrent(message)
-            }
+        // Starts over with another message and ends with the bar, so an older message never cuts a newer one short.
+        // `Task` alone is the household task of the shared module.
+        .task(id: notice.message) {
+            try? await _Concurrency.Task.sleep(for: .seconds(6))
+            if !_Concurrency.Task.isCancelled { onDismiss() }
         }
-    }
-
-    private func dismissIfCurrent(_ message: String) {
-        if message == notice.message { onDismiss() }
     }
 }
 
@@ -221,6 +223,7 @@ struct ChipGrid: View {
                         )
                 }
                 .buttonStyle(.borderless)
+                .selectedTrait(chosen(option.value))
             }
         }
     }

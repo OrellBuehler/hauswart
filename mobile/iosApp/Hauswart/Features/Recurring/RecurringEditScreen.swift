@@ -110,17 +110,13 @@ struct RecurringEditScreen: View {
             content(state)
                 .navigationTitle(state.isNew ? tr("recurrence_new_title") : tr("recurrence_edit_title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("common_saving") : tr("common_save")) {
-                            model.store.save(form: fields.kotlin)
-                        }
-                        .disabled(state.saving || !loaded)
-                    }
-                }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: loaded,
+                    draft: loaded ? AnyHashable(fields.kotlin) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.save(form: fields.kotlin) }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in
@@ -161,50 +157,21 @@ struct RecurringEditScreen: View {
                     FieldError(text: errors["bookId"])
                 }
                 TextEntry(label: tr("cost_title"), text: $fields.title, error: errors["title"])
-                ToggleEntry(label: tr("cost_kind_refund"), isOn: $fields.refund, hint: tr("cost_kind_refund_hint"))
                 MoneyEntry(
                     label: tr("cost_amount"),
                     text: $fields.amount,
                     currency: fields.currency,
                     error: errors["amountMinor"]
                 )
-                TextEntry(
-                    label: tr("cost_currency"),
-                    text: currencyBinding,
-                    error: errors["currency"],
-                    capitalization: .characters
-                )
                 ChoiceEntry(
                     label: tr("cost_category"),
                     selection: categoryBinding,
                     options: state.categories.map { Choice(value: $0.value, label: $0.label) }
                 )
-                TextEntry(label: tr("cost_notes"), text: $fields.notes, error: errors["notes"], multiline: true)
-                if !state.tags.isEmpty {
-                    ForEach(state.tags, id: \.id) { tag in
-                        Toggle(tag.name, isOn: tagBinding(tag.id))
-                    }
-                }
-            } header: {
-                FormHeading(text: tr("recurrence_form_template"))
-            }
-            Section {
                 ChoiceEntry(
                     label: tr("recurrence_frequency"),
                     selection: $fields.frequency,
                     options: state.frequencies.map { Choice(value: $0.value, label: $0.label) }
-                )
-                TextEntry(
-                    label: tr("recurrence_interval") + " (" + view.intervalUnit + ")",
-                    text: intervalBinding,
-                    error: errors["interval"],
-                    keyboard: .numberPad
-                )
-                TextEntry(
-                    label: tr("recurrence_day"),
-                    text: dayBinding,
-                    error: errors["dayOfMonth"],
-                    keyboard: .numberPad
                 )
                 DateEntry(
                     label: tr("recurrence_start"),
@@ -212,11 +179,6 @@ struct RecurringEditScreen: View {
                     error: errors["startDate"],
                     clearable: false
                 )
-                DateEntry(label: tr("recurrence_end"), value: $fields.endDate, error: errors["endDate"])
-            } header: {
-                FormHeading(text: tr("recurrence_form_rule"))
-            } footer: {
-                Text(tr("recurrence_day_hint"))
             }
             Section {
                 Text(view.ruleText ?? view.previewInvalid)
@@ -243,83 +205,125 @@ struct RecurringEditScreen: View {
             } header: {
                 FormHeading(text: tr("recurrence_preview_title"))
             }
-            Section {
-                Picker(tr("cost_paid_by"), selection: $fields.paidByUserId) {
-                    Text(tr("cost_payer_none")).tag("")
-                    ForEach(state.people, id: \.id) { person in
-                        Text(person.name).tag(person.id)
+            MoreSections(filled: Int(view.moreFilled), summary: view.moreSummary, invalid: view.moreInvalid) {
+                Section {
+                    ToggleEntry(label: tr("cost_kind_refund"), isOn: $fields.refund, hint: tr("cost_kind_refund_hint"))
+                    CurrencyEntry(
+                        label: tr("cost_currency"),
+                        selection: currencyBinding,
+                        error: errors["currency"]
+                    )
+                } header: {
+                    FormHeading(text: tr("cost_amount"))
+                }
+                Section {
+                    ChoiceEntry(
+                        label: tr("recurrence_interval"),
+                        selection: intervalBinding,
+                        options: view.intervalOptions.map { Choice(value: $0.value, label: $0.label) }
+                    )
+                    FieldError(text: errors["interval"])
+                    ChoiceEntry(
+                        label: tr("recurrence_day"),
+                        selection: dayBinding,
+                        options: view.dayOptions.map { Choice(value: $0.value, label: $0.label) }
+                    )
+                    FieldError(text: errors["dayOfMonth"])
+                    DateEntry(label: tr("recurrence_end"), value: $fields.endDate, error: errors["endDate"])
+                } header: {
+                    FormHeading(text: tr("recurrence_form_rule"))
+                }
+                Section {
+                    Picker(tr("cost_paid_by"), selection: $fields.paidByUserId) {
+                        Text(tr("cost_payer_none")).tag("")
+                        ForEach(state.people, id: \.id) { person in
+                            Text(person.name).tag(person.id)
+                        }
                     }
-                }
-                TextEntry(label: tr("cost_payee"), text: $fields.payee, error: errors["payee"], capitalization: .words)
-                Picker(tr("cost_split"), selection: splitBinding) {
-                    ForEach(state.splitModes, id: \.value) { mode in
-                        Text(mode.label).tag(mode.value)
+                    Picker(tr("cost_split"), selection: splitBinding) {
+                        ForEach(state.splitModes, id: \.value) { mode in
+                            Text(mode.label).tag(mode.value)
+                        }
                     }
-                }
-                if !view.splitHint.isEmpty {
-                    Text(view.splitHint)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                if view.showParticipants {
-                    ForEach(state.people, id: \.id) { person in
-                        Toggle(person.name, isOn: participantBinding(person.id))
+                    if !view.splitHint.isEmpty {
+                        Text(view.splitHint)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
                     }
-                    FieldError(text: errors["participantIds"])
-                }
-                if view.showShares {
-                    ForEach(state.people, id: \.id) { person in
-                        TextEntry(
-                            label: tr("cost_shares_person", ["name": person.name]),
-                            text: shareBinding(person.id),
-                            keyboard: .decimalPad
+                    if view.showParticipants {
+                        ForEach(state.people, id: \.id) { person in
+                            Toggle(person.name, isOn: participantBinding(person.id))
+                        }
+                        FieldError(text: errors["participantIds"])
+                    }
+                    if view.showShares {
+                        ForEach(state.people, id: \.id) { person in
+                            TextEntry(
+                                label: tr("cost_shares_person", ["name": person.name]),
+                                text: shareBinding(person.id),
+                                keyboard: .decimalPad
+                            )
+                        }
+                        Button(tr("cost_shares_equalize")) {
+                            fields = RecurringFields(model.store.equalizeShares(form: fields.kotlin))
+                        }
+                        .buttonStyle(.borderless)
+                        if let status = view.sharesStatus {
+                            Text(status)
+                                .font(.footnote)
+                                .foregroundStyle(view.sharesOk ? Color.secondary : Color.red)
+                        }
+                        FieldError(text: errors["shares"])
+                    }
+                    ForEach(view.preview, id: \.userId) { line in
+                        LabeledContent(line.name + " · " + line.percent, value: line.amount)
+                            .font(.subheadline)
+                    }
+                    TextEntry(
+                        label: tr("cost_payee"),
+                        text: $fields.payee,
+                        error: errors["payee"],
+                        capitalization: .words
+                    )
+                    ToggleEntry(
+                        label: tr("cost_counts_as_expense"),
+                        isOn: countsBinding,
+                        hint: tr("cost_counts_as_expense_hint")
+                    )
+                    if view.taxClassApplies {
+                        ChoiceEntry(
+                            label: tr("cost_deductible"),
+                            selection: $fields.deductible,
+                            options: state.deductibles.map { Choice(value: $0.value, label: $0.label) }
                         )
                     }
-                    Button(tr("cost_shares_equalize")) {
-                        fields = RecurringFields(model.store.equalizeShares(form: fields.kotlin))
+                } header: {
+                    FormHeading(text: tr("cost_form_payment"))
+                }
+                Section {
+                    Picker(tr("cost_asset"), selection: $fields.assetId) {
+                        Text(tr("cost_no_asset")).tag("")
+                        ForEach(state.assets, id: \.value) { asset in
+                            Text(asset.label).tag(asset.value)
+                        }
                     }
-                    .buttonStyle(.borderless)
-                    if let status = view.sharesStatus {
-                        Text(status)
-                            .font(.footnote)
-                            .foregroundStyle(view.sharesOk ? Color.secondary : Color.red)
+                    Picker(tr("cost_room"), selection: $fields.roomId) {
+                        Text(tr("cost_no_room")).tag("")
+                        ForEach(state.rooms, id: \.value) { room in
+                            Text(room.label).tag(room.value)
+                        }
                     }
-                    FieldError(text: errors["shares"])
-                }
-                ForEach(view.preview, id: \.userId) { line in
-                    LabeledContent(line.name + " · " + line.percent, value: line.amount)
-                        .font(.subheadline)
-                }
-                ToggleEntry(
-                    label: tr("cost_counts_as_expense"),
-                    isOn: countsBinding,
-                    hint: tr("cost_counts_as_expense_hint")
-                )
-                if view.taxClassApplies {
-                    ChoiceEntry(
-                        label: tr("cost_deductible"),
-                        selection: $fields.deductible,
-                        options: state.deductibles.map { Choice(value: $0.value, label: $0.label) }
-                    )
-                }
-            } header: {
-                FormHeading(text: tr("cost_form_payment"))
-            }
-            Section {
-                Picker(tr("cost_asset"), selection: $fields.assetId) {
-                    Text(tr("cost_no_asset")).tag("")
-                    ForEach(state.assets, id: \.value) { asset in
-                        Text(asset.label).tag(asset.value)
+                    if !state.tags.isEmpty {
+                        CostChipGrid(
+                            options: state.tags.map { Choice(value: $0.id, label: $0.name) },
+                            isSelected: { fields.tagIds.contains($0) },
+                            onTap: { fields = RecurringFields(model.store.toggleTag(form: fields.kotlin, tagId: $0)) }
+                        )
                     }
+                    TextEntry(label: tr("cost_notes"), text: $fields.notes, error: errors["notes"], multiline: true)
+                } header: {
+                    FormHeading(text: tr("cost_form_links"))
                 }
-                Picker(tr("cost_room"), selection: $fields.roomId) {
-                    Text(tr("cost_no_room")).tag("")
-                    ForEach(state.rooms, id: \.value) { room in
-                        Text(room.label).tag(room.value)
-                    }
-                }
-            } header: {
-                FormHeading(text: tr("cost_form_links"))
             }
         }
     }
@@ -377,13 +381,6 @@ struct RecurringEditScreen: View {
         Binding(
             get: { fields.startDate },
             set: { fields = RecurringFields(model.store.withStartDate(form: fields.kotlin, date: $0)) }
-        )
-    }
-
-    private func tagBinding(_ tagId: String) -> Binding<Bool> {
-        Binding(
-            get: { fields.tagIds.contains(tagId) },
-            set: { _ in fields = RecurringFields(model.store.toggleTag(form: fields.kotlin, tagId: tagId)) }
         )
     }
 

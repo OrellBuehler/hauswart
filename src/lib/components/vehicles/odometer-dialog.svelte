@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import type { OdometerUnit } from "#lib/api/enums.ts";
@@ -55,13 +56,21 @@
     refusal !== null && refusal.forValue === value && refusal.forDate === date,
   );
 
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const snapshot = () => JSON.stringify([date, value, note]);
+  const changed = $derived(snapshot() !== opened);
+
   $effect(() => {
     if (!open) return;
-    date = today;
-    value = "";
-    note = "";
-    errors = {};
-    refusal = null;
+    untrack(() => {
+      date = today;
+      value = "";
+      note = "";
+      errors = {};
+      refusal = null;
+      opened = snapshot();
+    });
   });
 
   async function submit(): Promise<string | void> {
@@ -118,6 +127,7 @@
   submitLabel={confirmed ? m.vehicle_odometer_save_anyway() : m.common_save()}
   pendingLabel={m.common_saving()}
   onsubmit={submit}
+  dirty={changed}
 >
   <Field
     id="odometer-value"

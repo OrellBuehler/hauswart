@@ -125,7 +125,7 @@ struct DefectDetailScreen: View {
                 AttachmentsSection(ownerType: "defect", ownerId: id)
                 DocumentLinksSection(ownerType: "defect", ownerId: id)
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {
@@ -139,7 +139,7 @@ struct DefectDetailScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(view.title)
                     .font(.title3.weight(.semibold))
-                HStack(spacing: 6) {
+                FlowLayout(spacing: 6) {
                     Badge(text: view.statusLabel, color: Tone.color(view.statusTone))
                     Badge(text: view.severityLabel, color: Tone.color(view.severityTone))
                 }

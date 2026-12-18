@@ -11,6 +11,7 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.async
@@ -40,6 +41,12 @@ data class SettlementForm(
 data class SettlementFormView(
     /** The conversion into the household currency for a payment in another currency; null when none applies. */
     val conversion: ConversionView?,
+    /** How many fields of the section "Weitere Angaben" hold something other than their start. */
+    val moreFilled: Int = 0,
+    /** Which books the payment counts in: "Gilt für alle Bücher". */
+    val moreSummary: String = "",
+    /** A field of the section has an error: it opens. */
+    val moreInvalid: Boolean = false,
 )
 
 data class SettlementEditState(
@@ -81,6 +88,7 @@ class SettlementEditStore(
     private var rates: Map<String, String> = emptyMap()
     private var advanced = false
     private var householdCurrency = ""
+    private var today = ""
 
     init {
         load()
@@ -173,6 +181,9 @@ class SettlementEditStore(
                 } else {
                     null
                 },
+            moreFilled = settlementMoreFilled(form, householdCurrency, today, current.initial?.bookId ?: form.bookId),
+            moreSummary = settlementMoreSummary(form.bookId, books),
+            moreInvalid = anyErrorIn(current.fieldErrors, SETTLEMENT_MORE_FIELDS),
         )
     }
 
@@ -335,6 +346,7 @@ class SettlementEditStore(
             books = bookList
             members = household.members
             householdCurrency = household.currency
+            today = Dates.today(household.timezone)
             advanced = knowsBookPeople(bookList)
             rates = ratesOf(rateTable, household.currency)
             settlement = existing
@@ -356,7 +368,7 @@ class SettlementEditStore(
                         toUserId = toUserId ?: if (fromUserId == null) me ?: "" else "",
                         amount = amount ?: "",
                         currency = household.currency,
-                        date = Dates.today(household.timezone),
+                        date = today,
                         bookId = chooseBook(bookOfArg(requestedBook), app.rememberedBook(), bookList),
                     )
                 }

@@ -72,7 +72,7 @@
       {m.dashboard_prep_for()}
       <a
         href={taskHref(taskId)}
-        class="focus-visible:ring-ring/50 rounded outline-none hover:underline focus-visible:ring-[3px]"
+        class="focus-visible:ring-ring/50 tap-area rounded outline-none hover:underline focus-visible:ring-[3px]"
       >
         {taskTitle}
       </a>

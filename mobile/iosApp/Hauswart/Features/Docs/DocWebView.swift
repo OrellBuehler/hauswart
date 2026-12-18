@@ -113,7 +113,7 @@ struct KnowledgeNoticeBar: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
+            .background(Color.toastBackground, in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
             // Starts over with another text and ends with the bar, so an older message never cuts a newer one short.
@@ -288,7 +288,9 @@ private struct PickList: View {
             if isOn {
                 Image(systemName: "checkmark")
                     .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
             }
         }
+        .selectedTrait(isOn)
     }
 }

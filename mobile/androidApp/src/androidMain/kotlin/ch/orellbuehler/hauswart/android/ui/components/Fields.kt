@@ -40,6 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -95,6 +98,8 @@ fun TextField(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     var visible by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -127,7 +132,19 @@ fun TextField(
                 imeAction = if (singleLine) imeAction else ImeAction.Default,
                 autoCorrectEnabled = !secret && keyboardType != KeyboardType.Uri && keyboardType != KeyboardType.Email,
             ),
-        keyboardActions = if (onImeAction != null) KeyboardActions(onAny = { onImeAction() }) else KeyboardActions.Default,
+        keyboardActions =
+            if (onImeAction != null) {
+                KeyboardActions(onAny = { onImeAction() })
+            } else {
+                // Next on the last field and Search end the typing instead of doing nothing.
+                KeyboardActions(
+                    onNext = { if (!focusManager.moveFocus(FocusDirection.Next)) focusManager.clearFocus() },
+                    onSearch = {
+                        keyboard?.hide()
+                        focusManager.clearFocus()
+                    },
+                )
+            },
     )
 }
 
@@ -249,20 +266,22 @@ fun DateField(
         )
     }
     if (open) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = pickerMillisOf(value), yearRange = pickerYearRange(value))
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        state.selectedDateMillis?.let { onChange(dateOfPickerMillis(it)) }
-                        open = false
-                    },
-                ) { Text(tr("m_common_ok")) }
-            },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(tr("common_cancel")) } },
-        ) {
-            DatePicker(state = state)
+        WithAppLocale {
+            val state = rememberDatePickerState(initialSelectedDateMillis = pickerMillisOf(value), yearRange = pickerYearRange(value))
+            DatePickerDialog(
+                onDismissRequest = { open = false },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            state.selectedDateMillis?.let { onChange(dateOfPickerMillis(it)) }
+                            open = false
+                        },
+                    ) { Text(tr("m_common_ok")) }
+                },
+                dismissButton = { TextButton(onClick = { open = false }) { Text(tr("common_cancel")) } },
+            ) {
+                DatePicker(state = state)
+            }
         }
     }
 }

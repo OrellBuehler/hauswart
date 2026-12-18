@@ -501,7 +501,7 @@
             {m.integration_kept_help_hosts()}
             <a
               href={resolve("settings/household")}
-              class="text-foreground underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-10 pointer-coarse:items-center"
+              class="text-foreground tap-area underline underline-offset-2"
             >
               {m.integration_kept_help_hosts_link()}
             </a>

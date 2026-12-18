@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Emergency
 import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.Phone
@@ -18,7 +19,6 @@ import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ButtonSpinner
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
@@ -99,11 +100,7 @@ fun EmergencyScreen(nav: NavController) {
                             state.contacts.forEach { c ->
                                 SectionCard {
                                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            c.name,
-                                            Modifier.clickable { nav.navigate(Routes.contact(c.id)) },
-                                            style = MaterialTheme.typography.titleMedium,
-                                        )
+                                        LinkedTitle(c.name) { nav.navigate(Routes.contact(c.id)) }
                                         if (c.company.isNotEmpty()) Text(c.company, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (c.notes.isNotEmpty()) MarkdownText(c.notes, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (c.phone.isNotEmpty()) {
@@ -135,11 +132,7 @@ fun EmergencyScreen(nav: NavController) {
                             state.insurance.forEach { p ->
                                 SectionCard {
                                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            p.title,
-                                            Modifier.clickable { nav.navigate(Routes.insurance(p.id)) },
-                                            style = MaterialTheme.typography.titleMedium,
-                                        )
+                                        LinkedTitle(p.title) { nav.navigate(Routes.insurance(p.id)) }
                                         Text(p.subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (p.assistancePhone.isNotEmpty()) {
                                             Text(tr("emergency_insurance_assistance"), style = MaterialTheme.typography.labelMedium)
@@ -168,11 +161,7 @@ fun EmergencyScreen(nav: NavController) {
                             state.assets.forEach { a ->
                                 SectionCard {
                                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text(
-                                            a.name,
-                                            Modifier.clickable { nav.navigate(Routes.asset(a.id)) },
-                                            style = MaterialTheme.typography.titleMedium,
-                                        )
+                                        LinkedTitle(a.name) { nav.navigate(Routes.asset(a.id)) }
                                         if (a.room.isNotEmpty()) Text(a.room, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (a.hints.isEmpty()) {
                                             Text(tr("emergency_no_hints"), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -246,7 +235,7 @@ fun EmergencyScreen(nav: NavController) {
                                 }
                                 Button(onClick = store::exportSheet, enabled = !state.exporting) {
                                     if (state.exporting) {
-                                        CircularProgressIndicator(Modifier.padding(end = 8.dp).heightIn(max = 18.dp), strokeWidth = 2.dp)
+                                        ButtonSpinner()
                                     } else {
                                         Icon(Icons.Outlined.PictureAsPdf, contentDescription = null)
                                     }
@@ -288,5 +277,20 @@ private fun CallButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun LinkedTitle(
+    text: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

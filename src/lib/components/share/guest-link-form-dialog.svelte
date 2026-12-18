@@ -1,6 +1,7 @@
 <script lang="ts">
   import DicesIcon from "@lucide/svelte/icons/dices";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import {
@@ -18,6 +19,7 @@
     type GuestLink,
   } from "#lib/api/schemas/share.ts";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import Segmented from "#lib/components/tasks/segmented.svelte";
@@ -28,6 +30,7 @@
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import { guestLinkMore, guestLinkMoreInvalid } from "#lib/share/form-more.ts";
   import {
     guestSectionHints,
     guestSectionLabels,
@@ -88,6 +91,33 @@
   let pageIds = $state<string[]>([]);
   let locale = $state<string>("de");
   let fieldErrors = $state<Record<string, string>>({});
+  let moreOpen = $state(false);
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const snapshot = () =>
+    JSON.stringify([
+      label,
+      from,
+      until,
+      pinMode,
+      pin,
+      includeSecrets,
+      sections,
+      pageIds,
+      locale,
+    ]);
+  const changed = $derived(snapshot() !== opened);
+  const more = $derived(
+    guestLinkMore({
+      from,
+      sections,
+      allSections: GUEST_SECTIONS,
+      pageIds,
+      includeSecrets,
+      locale,
+      defaultLocale: getLocale(),
+    }),
+  );
 
   const editing = $derived(link !== undefined);
   const guestPages = $derived(
@@ -125,20 +155,24 @@
 
   $effect(() => {
     if (!open) return;
-    label = link?.label ?? "";
-    from = link?.startsAt
-      ? localDateOf(timeZone, Date.parse(link.startsAt))
-      : "";
-    until = link
-      ? localDateOf(timeZone, Date.parse(link.expiresAt))
-      : defaultUntil(today);
-    pinMode = link?.hasPin ? "keep" : "none";
-    pin = "";
-    includeSecrets = link?.includeSecrets ?? false;
-    sections = link ? [...link.sections] : [...GUEST_SECTIONS];
-    pageIds = link ? [...link.pageIds] : [];
-    locale = link?.locale ?? getLocale();
-    fieldErrors = {};
+    untrack(() => {
+      label = link?.label ?? "";
+      from = link?.startsAt
+        ? localDateOf(timeZone, Date.parse(link.startsAt))
+        : "";
+      until = link
+        ? localDateOf(timeZone, Date.parse(link.expiresAt))
+        : defaultUntil(today);
+      pinMode = link?.hasPin ? "keep" : "none";
+      pin = "";
+      includeSecrets = link?.includeSecrets ?? false;
+      sections = link ? [...link.sections] : [...GUEST_SECTIONS];
+      pageIds = link ? [...link.pageIds] : [];
+      locale = link?.locale ?? getLocale();
+      fieldErrors = {};
+      moreOpen = false;
+      opened = snapshot();
+    });
   });
 
   function toggleSection(section: GuestSection, checked: boolean) {
@@ -242,6 +276,7 @@
   submitLabel={editing ? m.common_save() : m.glinks_create_submit()}
   pendingLabel={editing ? m.common_saving() : m.common_creating()}
   onsubmit={submit}
+  dirty={changed}
   class="sm:max-w-xl"
 >
   <Field
@@ -266,47 +301,25 @@
 
   <fieldset class="flex flex-col gap-4">
     <legend class="mb-3 text-sm font-medium">{m.glinks_validity()}</legend>
-    <div class="grid gap-4 sm:grid-cols-2">
-      <Field
-        id="glink-from"
-        label={m.glinks_from()}
-        hint={m.glinks_from_hint()}
-        optional
-        error={fieldErrors.from}
-      >
-        {#snippet children({ describedby, invalid })}
-          <Input
-            id="glink-from"
-            type="date"
-            min={today}
-            max={maxUntil}
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedby}
-            class="h-10"
-            bind:value={from}
-          />
-        {/snippet}
-      </Field>
-      <Field
-        id="glink-until"
-        label={m.glinks_until()}
-        hint={m.glinks_until_hint({ days: 90 })}
-        error={fieldErrors.until ?? fieldErrors.expiresAt}
-      >
-        {#snippet children({ describedby, invalid })}
-          <Input
-            id="glink-until"
-            type="date"
-            min={today}
-            max={maxUntil}
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedby}
-            class="h-10"
-            bind:value={until}
-          />
-        {/snippet}
-      </Field>
-    </div>
+    <Field
+      id="glink-until"
+      label={m.glinks_until()}
+      hint={m.glinks_until_hint({ days: 90 })}
+      error={fieldErrors.until ?? fieldErrors.expiresAt}
+    >
+      {#snippet children({ describedby, invalid })}
+        <Input
+          id="glink-until"
+          type="date"
+          min={today}
+          max={maxUntil}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          class="h-10"
+          bind:value={until}
+        />
+      {/snippet}
+    </Field>
     <div class="flex flex-wrap items-center gap-2">
       <span class="text-muted-foreground text-xs">
         {m.glinks_quick_until()}
@@ -377,126 +390,157 @@
     {/if}
   </fieldset>
 
-  <fieldset class="flex flex-col gap-1">
-    <legend class="mb-1 text-sm font-medium">{m.glinks_sections()}</legend>
-    <p class="text-muted-foreground mb-2 text-xs text-pretty">
-      {m.glinks_sections_hint()}
-    </p>
-    {#each GUEST_SECTIONS as section (section)}
-      <label class="flex min-h-11 cursor-pointer items-start gap-3 py-1">
-        <Checkbox
-          id={`glink-section-${section}`}
-          class="mt-0.5"
-          checked={sections.includes(section)}
-          onCheckedChange={(checked) => toggleSection(section, checked)}
-        />
-        <span
-          class="flex flex-col items-start gap-0.5 text-sm leading-none font-medium"
-        >
-          <span>{guestSectionLabels[section]()}</span>
-          <span class="text-muted-foreground text-xs font-normal text-pretty">
-            {guestSectionHints[section]()}
-          </span>
-        </span>
-      </label>
-    {/each}
-  </fieldset>
-
-  <details class="group rounded-lg border">
-    <summary
-      class="focus-visible:ring-ring/50 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium outline-none focus-visible:ring-[3px]"
+  <FormMore
+    bind:open={moreOpen}
+    filled={more.filled}
+    summary={more.summary}
+    invalid={guestLinkMoreInvalid(fieldErrors)}
+  >
+    <Field
+      id="glink-from"
+      label={m.glinks_from()}
+      hint={m.glinks_from_hint()}
+      optional
+      error={fieldErrors.from}
     >
-      <span>
-        {m.glinks_pages()}
-        {#if pageIds.length > 0}
-          <span class="text-muted-foreground font-normal tabular-nums">
-            ({pageIds.length})
-          </span>
-        {/if}
-      </span>
-      <span
-        class="text-muted-foreground text-xs group-open:hidden"
-        aria-hidden="true"
-      >
-        {m.glinks_pages_show()}
-      </span>
-    </summary>
-    <div class="flex flex-col gap-3 border-t px-3 py-3">
-      <p class="text-muted-foreground text-xs text-pretty">
-        {m.glinks_pages_hint()}
+      {#snippet children({ describedby, invalid })}
+        <Input
+          id="glink-from"
+          type="date"
+          min={today}
+          max={maxUntil}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          class="h-10 sm:max-w-56"
+          bind:value={from}
+        />
+      {/snippet}
+    </Field>
+
+    <fieldset class="flex flex-col gap-1">
+      <legend class="mb-1 text-sm font-medium">{m.glinks_sections()}</legend>
+      <p class="text-muted-foreground mb-2 text-xs text-pretty">
+        {m.glinks_sections_hint()}
       </p>
-      {#if guestPages.length === 0}
-        <p class="text-sm text-pretty">{m.glinks_pages_empty()}</p>
-      {:else}
-        <ul class="flex flex-col">
-          {#each guestPages as page (page.id)}
-            {@const viaSection = covered(page)}
-            <li>
-              <label
-                class="flex min-h-11 cursor-pointer items-start gap-3 py-1 has-[button:disabled]:cursor-not-allowed has-[button:disabled]:opacity-50"
-              >
-                <Checkbox
-                  id={`glink-page-${page.id}`}
-                  class="mt-0.5"
-                  checked={viaSection || pageIds.includes(page.id)}
-                  disabled={viaSection}
-                  onCheckedChange={(checked) => togglePage(page.id, checked)}
-                />
-                <span
-                  class="flex min-w-0 flex-col items-start gap-0.5 text-sm leading-none font-medium"
-                >
-                  <span class="break-words">{page.title}</span>
-                  <span class="text-muted-foreground text-xs font-normal">
-                    {sectionLabels[page.section]()}{viaSection
-                      ? ` · ${m.glinks_pages_via_section()}`
-                      : ""}
-                  </span>
-                </span>
-              </label>
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      {#if hiddenPages > 0}
+      {#each GUEST_SECTIONS as section (section)}
+        <label class="flex min-h-11 cursor-pointer items-start gap-3 py-1">
+          <Checkbox
+            id={`glink-section-${section}`}
+            class="mt-0.5"
+            checked={sections.includes(section)}
+            onCheckedChange={(checked) => toggleSection(section, checked)}
+          />
+          <span
+            class="flex flex-col items-start gap-0.5 text-sm leading-none font-medium"
+          >
+            <span>{guestSectionLabels[section]()}</span>
+            <span class="text-muted-foreground text-xs font-normal text-pretty">
+              {guestSectionHints[section]()}
+            </span>
+          </span>
+        </label>
+      {/each}
+    </fieldset>
+
+    <details class="group rounded-lg border">
+      <summary
+        class="focus-visible:ring-ring/50 flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium outline-none focus-visible:ring-[3px]"
+      >
+        <span>
+          {m.glinks_pages()}
+          {#if pageIds.length > 0}
+            <span class="text-muted-foreground font-normal tabular-nums">
+              ({pageIds.length})
+            </span>
+          {/if}
+        </span>
+        <span
+          class="text-muted-foreground text-xs group-open:hidden"
+          aria-hidden="true"
+        >
+          {m.glinks_pages_show()}
+        </span>
+      </summary>
+      <div class="flex flex-col gap-3 border-t px-3 py-3">
         <p class="text-muted-foreground text-xs text-pretty">
-          {m.glinks_pages_hidden({ count: hiddenPages })}
+          {m.glinks_pages_hint()}
         </p>
+        {#if guestPages.length === 0}
+          <p class="text-sm text-pretty">{m.glinks_pages_empty()}</p>
+        {:else}
+          <ul class="flex flex-col">
+            {#each guestPages as page (page.id)}
+              {@const viaSection = covered(page)}
+              <li>
+                <label
+                  class="flex min-h-11 cursor-pointer items-start gap-3 py-1 has-[button:disabled]:cursor-not-allowed has-[button:disabled]:opacity-50"
+                >
+                  <Checkbox
+                    id={`glink-page-${page.id}`}
+                    class="mt-0.5"
+                    checked={viaSection || pageIds.includes(page.id)}
+                    disabled={viaSection}
+                    onCheckedChange={(checked) => togglePage(page.id, checked)}
+                  />
+                  <span
+                    class="flex min-w-0 flex-col items-start gap-0.5 text-sm leading-none font-medium"
+                  >
+                    <span class="break-words">{page.title}</span>
+                    <span class="text-muted-foreground text-xs font-normal">
+                      {sectionLabels[page.section]()}{viaSection
+                        ? ` · ${m.glinks_pages_via_section()}`
+                        : ""}
+                    </span>
+                  </span>
+                </label>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if hiddenPages > 0}
+          <p class="text-muted-foreground text-xs text-pretty">
+            {m.glinks_pages_hidden({ count: hiddenPages })}
+          </p>
+        {/if}
+      </div>
+    </details>
+
+    <div class="flex flex-col gap-3">
+      <SwitchField
+        id="glink-secrets"
+        bind:checked={includeSecrets}
+        label={m.glinks_secrets()}
+        hint={m.glinks_secrets_hint()}
+      />
+      {#if includeSecrets}
+        <div
+          class="border-destructive/40 bg-destructive/5 text-destructive flex items-start gap-2 rounded-lg border p-3 text-sm"
+          role="note"
+        >
+          <TriangleAlertIcon
+            class="mt-0.5 size-4 shrink-0"
+            aria-hidden="true"
+          />
+          <p class="text-pretty">
+            {pinMode === "none"
+              ? m.glinks_secrets_warning_no_pin()
+              : m.glinks_secrets_warning()}
+          </p>
+        </div>
       {/if}
     </div>
-  </details>
 
-  <div class="flex flex-col gap-3">
-    <SwitchField
-      id="glink-secrets"
-      bind:checked={includeSecrets}
-      label={m.glinks_secrets()}
-      hint={m.glinks_secrets_hint()}
-    />
-    {#if includeSecrets}
-      <div
-        class="border-destructive/40 bg-destructive/5 text-destructive flex items-start gap-2 rounded-lg border p-3 text-sm"
-        role="note"
-      >
-        <TriangleAlertIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <p class="text-pretty">
-          {pinMode === "none"
-            ? m.glinks_secrets_warning_no_pin()
-            : m.glinks_secrets_warning()}
-        </p>
-      </div>
-    {/if}
-  </div>
-
-  <div class="flex flex-col gap-2">
-    <span class="text-sm leading-none font-medium">{m.glinks_locale()}</span>
-    <Segmented
-      label={m.glinks_locale()}
-      options={localeOptions}
-      value={locale as UserLocale}
-      onchange={(next) => (locale = next)}
-    />
-    <p class="text-muted-foreground text-xs text-pretty">
-      {m.glinks_locale_hint()}
-    </p>
-  </div>
+    <div class="flex flex-col gap-2">
+      <span class="text-sm leading-none font-medium">{m.glinks_locale()}</span>
+      <Segmented
+        label={m.glinks_locale()}
+        options={localeOptions}
+        value={locale as UserLocale}
+        onchange={(next) => (locale = next)}
+      />
+      <p class="text-muted-foreground text-xs text-pretty">
+        {m.glinks_locale_hint()}
+      </p>
+    </div>
+  </FormMore>
 </FormDialog>

@@ -75,17 +75,13 @@ struct SettlementEditScreen: View {
             content(state)
                 .navigationTitle(state.isNew ? tr("settlement_create_title") : tr("settlement_edit_title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("common_saving") : tr("common_save")) {
-                            model.store.save(form: fields.kotlin)
-                        }
-                        .disabled(state.saving || !loaded)
-                    }
-                }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: loaded,
+                    draft: loaded ? AnyHashable(fields.kotlin) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.save(form: fields.kotlin) }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in
@@ -118,17 +114,6 @@ struct SettlementEditScreen: View {
                 }
             }
             Section {
-                ChoiceEntry(
-                    label: tr("cost_book"),
-                    selection: bookBinding,
-                    options: state.books.map { Choice(value: $0.value, label: $0.label) }
-                )
-                FieldError(text: errors["bookId"])
-                if let note = state.bookNote {
-                    Text(note)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
                 ChoiceEntry(label: tr("settlement_from"), selection: $fields.fromUserId, options: people)
                 FieldError(text: errors["fromUserId"])
                 Button {
@@ -139,37 +124,51 @@ struct SettlementEditScreen: View {
                 .buttonStyle(.borderless)
                 ChoiceEntry(label: tr("settlement_to"), selection: $fields.toUserId, options: people)
                 FieldError(text: errors["toUserId"])
-            }
-            Section {
                 MoneyEntry(
                     label: tr("cost_amount"),
                     text: $fields.amount,
                     currency: fields.currency,
                     error: errors["amountMinor"]
                 )
-                TextEntry(
-                    label: tr("cost_currency"),
-                    text: currencyBinding,
-                    error: errors["currency"],
-                    capitalization: .characters
-                )
-                DateEntry(label: tr("cost_date"), value: $fields.date, error: errors["date"], clearable: false)
-                TextEntry(label: tr("settlement_note"), text: $fields.note, error: errors["note"])
-            } footer: {
-                Text(tr("settlement_book_hint"))
             }
-            if let conversion = view.conversion {
+            MoreSections(filled: Int(view.moreFilled), summary: view.moreSummary, invalid: view.moreInvalid) {
                 Section {
-                    ConversionEditor(
-                        conversion: conversion,
-                        onRate: { fields = SettlementFields(model.store.withRate(form: fields.kotlin, text: $0)) },
-                        onConverted: {
-                            fields = SettlementFields(model.store.withConvertedAmount(form: fields.kotlin, text: $0))
-                        },
-                        onClear: { fields = SettlementFields(model.store.clearConversion(form: fields.kotlin)) }
+                    ChoiceEntry(
+                        label: tr("cost_book"),
+                        selection: bookBinding,
+                        options: state.books.map { Choice(value: $0.value, label: $0.label) }
                     )
-                } header: {
-                    FormHeading(text: tr("m_conversion_title", ["currency": conversion.householdCurrency]))
+                    FieldError(text: errors["bookId"])
+                    if let note = state.bookNote {
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    CurrencyEntry(
+                        label: tr("cost_currency"),
+                        selection: currencyBinding,
+                        error: errors["currency"]
+                    )
+                }
+                if let conversion = view.conversion {
+                    Section {
+                        ConversionEditor(
+                            conversion: conversion,
+                            onRate: { fields = SettlementFields(model.store.withRate(form: fields.kotlin, text: $0)) },
+                            onConverted: {
+                                fields = SettlementFields(
+                                    model.store.withConvertedAmount(form: fields.kotlin, text: $0)
+                                )
+                            },
+                            onClear: { fields = SettlementFields(model.store.clearConversion(form: fields.kotlin)) }
+                        )
+                    } header: {
+                        FormHeading(text: tr("m_conversion_title", ["currency": conversion.householdCurrency]))
+                    }
+                }
+                Section {
+                    DateEntry(label: tr("cost_date"), value: $fields.date, error: errors["date"], clearable: false)
+                    TextEntry(label: tr("settlement_note"), text: $fields.note, error: errors["note"])
                 }
             }
         }

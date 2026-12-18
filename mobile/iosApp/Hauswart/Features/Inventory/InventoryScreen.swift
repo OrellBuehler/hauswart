@@ -17,12 +17,8 @@ struct InventoryScreen: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button {
-                            creating = AssetCreation(kind: "device", roomId: nil)
-                        } label: {
-                            Label(tr("inventory_create"), systemImage: "cpu")
-                        }
+                    Button {
+                        creating = AssetCreation(kind: "device", roomId: nil)
                     } label: {
                         Label(tr("inventory_create"), systemImage: "plus")
                     }
@@ -94,7 +90,7 @@ struct InventoryScreen: View {
                     }
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 

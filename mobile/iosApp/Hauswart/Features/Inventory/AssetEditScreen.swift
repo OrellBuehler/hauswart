@@ -42,7 +42,9 @@ struct AssetEditScreen: View {
         let state = model.state
         SheetForm(
             title: title(state),
-            saving: state.saving || !loaded,
+            saving: state.saving,
+            canSave: loaded,
+            draft: loaded ? AnyHashable(form) : nil,
             onSave: { model.store.save(form: form) }
         ) {
             if let error = state.loadError {
@@ -72,16 +74,76 @@ struct AssetEditScreen: View {
         let errors = state.fieldErrors
         Section {
             TextEntry(label: tr("asset_name"), text: $name, error: errors["name"], capitalization: .words)
-            ChoiceEntry(label: tr("asset_kind"), selection: $kind, options: choices(state.kindOptions))
-            FieldError(text: errors["kind"])
-            ChoiceEntry(label: tr("asset_room"), selection: $roomId, options: choices(state.roomOptions))
             if state.isNew, parentId != nil, let carName = state.parentName {
                 Text(tr("garage_accessories_create_description", ["vehicle": carName]))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            if !isPlant {
+            if isVehicle {
+                TextEntry(label: tr("vehicle_make"), text: $manufacturer, error: errors["manufacturer"], capitalization: .words)
+                TextEntry(label: tr("asset_model"), text: $assetModel, error: errors["model"])
+            } else if !isPlant {
                 TextEntry(label: tr("asset_category"), text: $category, error: errors["category"])
+            }
+            if !isVehicle || !roomId.isEmpty {
+                ChoiceEntry(label: tr("asset_room"), selection: $roomId, options: choices(state.roomOptions))
+            }
+            if isPlant, state.isNew {
+                ToggleEntry(label: tr("asset_form_plan_enable"), isOn: $makePlan, hint: tr("asset_form_plan_description"))
+                if makePlan {
+                    TextEntry(label: tr("asset_form_plan_every"), text: $everyDays, error: errors["everyDays"], keyboard: .numberPad)
+                    if seasonal {
+                        Text(tr("asset_form_plan_every_winter"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        MoreSections(
+            filled: Int(AssetFormMoreKt.assetMoreFilled(form: form, kindFixed: state.kindFixed, isNew: state.isNew)),
+            summary: AssetFormMoreKt.assetMoreSummary(form: form, kindFixed: state.kindFixed, isNew: state.isNew),
+            invalid: FormsKt.anyErrorIn(errors: errors, fields: AssetFormMoreKt.assetMoreFields(kind: kind))
+        ) {
+            moreSections(state, errors: errors, isPlant: isPlant, isVehicle: isVehicle)
+        }
+        if state.error != nil {
+            Section {
+                ErrorBanner(error: state.error)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func moreSections(_ state: AssetEditState, errors: [String: String], isPlant: Bool, isVehicle: Bool) -> some View {
+        let showsKind = !state.kindFixed
+        let showsParent = !isVehicle && (state.canChooseParent || state.parentUnavailable)
+        let linkedName = state.parentName
+        if showsKind || showsParent || isVehicle {
+            Section {
+                if showsKind {
+                    ChoiceEntry(label: tr("asset_kind"), selection: $kind, options: choices(state.kindOptions))
+                    FieldError(text: errors["kind"])
+                }
+                if !isVehicle && state.canChooseParent {
+                    ChoiceEntry(label: tr("asset_parent"), selection: $parentAssetId, options: choices(state.parentOptions))
+                    FieldError(text: errors["parentAssetId"])
+                    Text(tr("asset_parent_hint"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                } else if !isVehicle && state.parentUnavailable {
+                    Text(tr("m_asset_parent_unavailable"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if isVehicle {
+                    if !state.isNew, let linkedName {
+                        Text(tr("asset_parent_cleared_hint", ["name": linkedName]))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    TextEntry(label: tr("asset_category"), text: $category, error: errors["category"])
+                }
             }
         }
         if isPlant {
@@ -89,34 +151,23 @@ struct AssetEditScreen: View {
                 TextEntry(label: tr("asset_species"), text: $species, error: errors["species"])
                 TextEntry(label: tr("asset_light"), text: $light, error: errors["light"])
                 TextEntry(label: tr("asset_water_notes"), text: $waterNotes, error: errors["waterNotes"], multiline: true)
-            }
-            if state.isNew {
-                Section(tr("asset_form_plan")) {
-                    ToggleEntry(label: tr("asset_form_plan_enable"), isOn: $makePlan, hint: tr("asset_form_plan_description"))
-                    if makePlan {
-                        TextEntry(label: tr("asset_form_plan_every"), text: $everyDays, error: errors["everyDays"], keyboard: .numberPad)
-                        ToggleEntry(label: tr("asset_form_plan_seasonal"), isOn: $seasonal)
-                        if seasonal {
-                            TextEntry(
-                                label: tr("asset_form_plan_summer"),
-                                text: $summerEveryDays,
-                                error: errors["summerEveryDays"],
-                                keyboard: .numberPad
-                            )
-                        }
+                if state.isNew, makePlan {
+                    ToggleEntry(label: tr("asset_form_plan_seasonal"), isOn: $seasonal)
+                    if seasonal {
+                        TextEntry(
+                            label: tr("asset_form_plan_summer"),
+                            text: $summerEveryDays,
+                            error: errors["summerEveryDays"],
+                            keyboard: .numberPad
+                        )
                     }
                 }
             }
         } else {
-            Section(isVehicle ? tr("asset_form_vehicle") : tr("asset_form_device")) {
-                TextEntry(
-                    label: isVehicle ? tr("vehicle_make") : tr("asset_manufacturer"),
-                    text: $manufacturer,
-                    error: errors["manufacturer"],
-                    capitalization: .words
-                )
-                TextEntry(label: tr("asset_model"), text: $assetModel, error: errors["model"])
-                if !isVehicle {
+            if !isVehicle {
+                Section(tr("asset_form_device")) {
+                    TextEntry(label: tr("asset_manufacturer"), text: $manufacturer, error: errors["manufacturer"], capitalization: .words)
+                    TextEntry(label: tr("asset_model"), text: $assetModel, error: errors["model"])
                     TextEntry(label: tr("asset_serial"), text: $serialNumber, error: errors["serialNumber"])
                 }
             }
@@ -129,28 +180,7 @@ struct AssetEditScreen: View {
                 DateEntry(label: tr("asset_warranty_extended"), value: $warrantyExtendedUntil, error: errors["warrantyExtendedUntil"])
             }
         }
-        if !isVehicle && state.canChooseParent {
-            Section {
-                ChoiceEntry(label: tr("asset_parent"), selection: $parentAssetId, options: choices(state.parentOptions))
-                FieldError(text: errors["parentAssetId"])
-            } footer: {
-                Text(tr("asset_parent_hint"))
-            }
-        } else if !isVehicle && state.parentUnavailable {
-            Section {
-                Text(tr("m_asset_parent_unavailable"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        if isVehicle, !state.isNew, let linkedName = state.parentName {
-            Section {
-                Text(tr("asset_parent_cleared_hint", ["name": linkedName]))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-        }
-        Section(tr("asset_form_more")) {
+        Section {
             if !isVehicle || !notes.isEmpty {
                 TextEntry(label: tr("asset_notes"), text: $notes, error: errors["notes"], multiline: true)
             }
@@ -159,11 +189,6 @@ struct AssetEditScreen: View {
                 Text(tr("m_asset_vehicle_hint"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-            }
-        }
-        if state.error != nil {
-            Section {
-                ErrorBanner(error: state.error)
             }
         }
     }

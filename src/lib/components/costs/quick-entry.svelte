@@ -1,7 +1,6 @@
 <script lang="ts">
-  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { goto, refreshAll } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "svelte-sonner";
@@ -15,10 +14,11 @@
   import { uploadErrorMessage } from "#lib/attachments/errors.ts";
   import { uploadAttachment } from "#lib/attachments/upload.ts";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
+  import LeaveGuard from "#lib/components/app/leave-guard.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     loadQuickBook,
@@ -29,6 +29,11 @@
   import { categoryIcons, categoryLabels } from "#lib/costs/labels.ts";
   import { parseDraftAmount } from "#lib/costs/form.ts";
   import { matchQuery, tieFailure, tieRefused } from "#lib/costs/matches.ts";
+  import {
+    quickMoreFilled,
+    quickMoreSummary,
+    type QuickMoreContext,
+  } from "#lib/costs/more.ts";
   import {
     buildQuickCostBody,
     chipCategories,
@@ -130,6 +135,12 @@
     null,
   );
   let orphanBusy = $state<"retry" | "skip" | "undo" | null>(null);
+  /** The form as it opened, to tell whether anything was typed; `leaving` is set once the entry is booked. */
+  let opened = $state(untrack(() => JSON.stringify(draft)));
+  let leaving = $state(false);
+  const dirty = $derived(
+    !leaving && (JSON.stringify(draft) !== opened || file !== null),
+  );
   let formEl = $state<HTMLFormElement | null>(null);
   let amountEl = $state<HTMLInputElement | null>(null);
   /** Counts up when the bank transactions are to be asked for again (the chosen one was refused). */
@@ -209,6 +220,20 @@
       : null,
   );
 
+  const moreContext = $derived<QuickMoreContext>({
+    defaultPayer: people.some((p) => p.id === currentUserId)
+      ? currentUserId
+      : "",
+    people,
+    book,
+    split,
+    today,
+    receipt: file !== null,
+  });
+  const moreFilled = $derived(quickMoreFilled(draft, moreContext));
+  const moreSummary = $derived(quickMoreSummary(draft, moreContext));
+  const moreInvalid = $derived(needsMoreSection(errors));
+
   onMount(() => {
     amountEl?.focus();
     // The chips are in their fixed order until this arrives; once somebody picked a category they stay as they are.
@@ -225,6 +250,7 @@
     if (chosen && chosen !== draft.bookId) {
       draft = withQuickBook(draft, chosen, books, userIds);
     }
+    opened = JSON.stringify(draft);
   });
 
   /** A mistake that was pointed out goes away as soon as the person works on that field. */
@@ -275,20 +301,16 @@
     draft = withQuickBook(draft, next, books, userIds);
   }
 
-  function focusFirstError() {
-    queueMicrotask(() => {
-      if (needsMoreSection(errors)) moreOpen = true;
-      queueMicrotask(() => {
-        const invalid = formEl?.querySelector<HTMLElement>(
-          "[aria-invalid='true']",
-        );
-        invalid?.scrollIntoView({ block: "center" });
-        (invalid?.matches("input, button, select, textarea")
-          ? invalid
-          : invalid?.querySelector<HTMLElement>("button")
-        )?.focus();
-      });
-    });
+  /** The section opens by its errors (`moreInvalid`), so the field that is wrong is on screen when it is looked for. */
+  async function focusFirstError() {
+    await tick();
+    await tick();
+    const invalid = formEl?.querySelector<HTMLElement>("[aria-invalid='true']");
+    invalid?.scrollIntoView({ block: "center" });
+    (invalid?.matches("input, button, select, textarea")
+      ? invalid
+      : invalid?.querySelector<HTMLElement>("button")
+    )?.focus();
   }
 
   async function undo(saved: CostEntry) {
@@ -385,6 +407,7 @@
       return;
     }
     idempotencyKey = newIdempotencyKey();
+    leaving = true;
     rememberQuickBook(currentUserId, saved.bookId);
     if (file) {
       await attach(saved, file);
@@ -425,6 +448,8 @@
       await api.call(endpoints.costsDelete, { params: { id: cost.id } });
       orphan = null;
       formError = undefined;
+      // the form is the person's again, unsaved
+      leaving = false;
       toast.success(m.quick_undone_toast({ title: cost.title }));
     } catch (err) {
       toast.error(apiErrorMessage(err));
@@ -441,6 +466,8 @@
       : m.quick_save(),
   );
 </script>
+
+<LeaveGuard {dirty} />
 
 {#if orphan}
   <div class="flex flex-col gap-4" role="alert">
@@ -593,180 +620,176 @@
       </div>
     </div>
 
-    <div class="flex min-w-0 flex-col gap-2">
-      <span class="text-sm leading-none font-medium">
-        {m.quick_receipt_file()}
-        <span class="text-muted-foreground font-normal">
-          ({m.common_optional()})
-        </span>
-      </span>
-      <ReceiptPicker id="quick-receipt" bind:file disabled={busy !== null} />
-    </div>
-
-    <div class="flex min-w-0 flex-col gap-2">
-      <span class="text-sm leading-none font-medium">{m.cost_paid_by()}</span>
-      <ChoiceChips
-        options={payerOptions}
-        label={m.cost_paid_by()}
-        bind:value={draft.paidByUserId}
-        disabled={busy !== null}
-      />
-    </div>
-
-    <div class="flex min-w-0 flex-col gap-2">
-      <span class="text-sm leading-none font-medium">{m.cost_for_whom()}</span>
-      <ChoiceChips
-        mode="multiple"
-        options={whomOptions}
-        label={m.cost_for_whom()}
-        values={draft.participants}
-        disabled={busy !== null}
-        invalid={split.kind === "unchosen"}
-        describedby="quick-whom-text"
-        extra={{
-          label: m.quick_split_not_shared(),
-          on: notSharedOn,
-          onselect: () => {
-            if (!notSharedOn) draft = withNotShared(draft);
-          },
-        }}
-        onchange={(next) => (draft = withTicked(draft, next as string[]))}
-      />
-      <p
-        id="quick-whom-text"
-        class={cn(
-          "text-xs text-pretty",
-          split.kind === "unchosen"
-            ? "text-destructive"
-            : "text-muted-foreground",
-        )}
-        aria-live="polite"
-      >
-        {splitText}
-      </p>
-    </div>
-
-    {#if tags.length > 0}
-      <TagPicker
-        id="quick-tags"
-        {tags}
-        bind:value={draft.tagIds}
-        disabled={busy !== null}
-        error={errors.tagIds}
-      />
-    {/if}
-
-    <Collapsible.Root bind:open={moreOpen} class="flex flex-col gap-5">
-      <Collapsible.Trigger
-        type="button"
-        class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 -mx-2 flex min-h-11 w-fit items-center gap-1.5 rounded-md px-2 text-sm font-medium outline-none focus-visible:ring-[3px] [&[data-state=open]>svg]:rotate-180"
-      >
-        <ChevronDownIcon
-          class="size-4 transition-transform motion-reduce:transition-none"
-          aria-hidden="true"
+    <FormMore
+      bind:open={moreOpen}
+      filled={moreFilled}
+      summary={moreSummary}
+      invalid={moreInvalid}
+    >
+      <div class="flex min-w-0 flex-col gap-2">
+        <span class="text-sm leading-none font-medium">{m.cost_paid_by()}</span>
+        <ChoiceChips
+          options={payerOptions}
+          label={m.cost_paid_by()}
+          bind:value={draft.paidByUserId}
+          disabled={busy !== null}
+          invalid={Boolean(errors.paidByUserId)}
         />
-        {m.quick_more()}
-      </Collapsible.Trigger>
-      <Collapsible.Content class="flex flex-col gap-5">
-        <Field id="quick-date" label={m.cost_date()} error={errors.date}>
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="quick-date"
-              class="h-11"
-              type="date"
-              required
-              disabled={busy !== null}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              bind:value={draft.date}
-            />
-            <div class="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                class="pointer-coarse:h-10"
-                disabled={busy !== null || draft.date === today}
-                onclick={() => (draft.date = today)}
-              >
-                {m.quick_today()}
-              </Button>
+      </div>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                class="pointer-coarse:h-10"
-                disabled={busy !== null || draft.date === addDays(today, -1)}
-                onclick={() => (draft.date = addDays(today, -1))}
-              >
-                {m.quick_yesterday()}
-              </Button>
-            </div>
-          {/snippet}
-        </Field>
-        <Field
-          id="quick-payee"
-          label={m.cost_payee()}
-          optional
-          error={errors.payee}
+      <div class="flex min-w-0 flex-col gap-2">
+        <span class="text-sm leading-none font-medium">
+          {m.cost_for_whom()}
+        </span>
+        <ChoiceChips
+          mode="multiple"
+          options={whomOptions}
+          label={m.cost_for_whom()}
+          values={draft.participants}
+          disabled={busy !== null}
+          invalid={split.kind === "unchosen"}
+          describedby="quick-whom-text"
+          extra={{
+            label: m.quick_split_not_shared(),
+            on: notSharedOn,
+            onselect: () => {
+              if (!notSharedOn) draft = withNotShared(draft);
+            },
+          }}
+          onchange={(next) => (draft = withTicked(draft, next as string[]))}
+        />
+        <p
+          id="quick-whom-text"
+          class={cn(
+            "text-xs text-pretty",
+            split.kind === "unchosen"
+              ? "text-destructive"
+              : "text-muted-foreground",
+          )}
+          aria-live="polite"
         >
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="quick-payee"
-              class="h-11"
-              maxlength={200}
-              autocomplete="off"
-              placeholder={m.cost_payee_placeholder()}
-              disabled={busy !== null}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              bind:value={draft.payee}
-            />
-          {/snippet}
-        </Field>
-        <Field
-          id="quick-title"
-          label={m.cost_title()}
-          optional
-          hint={m.quick_title_hint()}
-          error={errors.title}
-        >
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="quick-title"
-              class="h-11"
-              maxlength={COST_TITLE_MAX}
-              autocomplete="off"
-              placeholder={m.cost_title_placeholder()}
-              disabled={busy !== null}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              bind:value={draft.title}
-            />
-          {/snippet}
-        </Field>
-        <Field
-          id="quick-asset"
-          label={m.cost_asset()}
-          optional
-          error={errors.assetId}
-        >
-          {#snippet children({ describedby, invalid })}
-            <OptionSelect
-              id="quick-asset"
-              bind:value={draft.assetId}
-              options={assetOptions}
-              disabled={busy !== null}
-              {invalid}
-              {describedby}
-            />
-          {/snippet}
-        </Field>
-      </Collapsible.Content>
-    </Collapsible.Root>
+          {splitText}
+        </p>
+      </div>
 
-    <p class="text-muted-foreground text-sm text-pretty">
+      <div class="flex min-w-0 flex-col gap-2">
+        <span class="text-sm leading-none font-medium">
+          {m.quick_receipt_file()}
+          <span class="text-muted-foreground font-normal">
+            ({m.common_optional()})
+          </span>
+        </span>
+        <ReceiptPicker id="quick-receipt" bind:file disabled={busy !== null} />
+      </div>
+
+      {#if tags.length > 0}
+        <TagPicker
+          id="quick-tags"
+          {tags}
+          bind:value={draft.tagIds}
+          disabled={busy !== null}
+          error={errors.tagIds}
+        />
+      {/if}
+
+      <Field id="quick-date" label={m.cost_date()} error={errors.date}>
+        {#snippet children({ describedby, invalid })}
+          <Input
+            id="quick-date"
+            class="h-11"
+            type="date"
+            required
+            disabled={busy !== null}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedby}
+            bind:value={draft.date}
+          />
+          <div class="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              class="pointer-coarse:h-10"
+              disabled={busy !== null || draft.date === today}
+              onclick={() => (draft.date = today)}
+            >
+              {m.quick_today()}
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              class="pointer-coarse:h-10"
+              disabled={busy !== null || draft.date === addDays(today, -1)}
+              onclick={() => (draft.date = addDays(today, -1))}
+            >
+              {m.quick_yesterday()}
+            </Button>
+          </div>
+        {/snippet}
+      </Field>
+      <Field
+        id="quick-payee"
+        label={m.cost_payee()}
+        optional
+        error={errors.payee}
+      >
+        {#snippet children({ describedby, invalid })}
+          <Input
+            id="quick-payee"
+            class="h-11"
+            maxlength={200}
+            autocomplete="off"
+            placeholder={m.cost_payee_placeholder()}
+            disabled={busy !== null}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedby}
+            bind:value={draft.payee}
+          />
+        {/snippet}
+      </Field>
+      <Field
+        id="quick-title"
+        label={m.cost_title()}
+        optional
+        hint={m.quick_title_hint()}
+        error={errors.title}
+      >
+        {#snippet children({ describedby, invalid })}
+          <Input
+            id="quick-title"
+            class="h-11"
+            maxlength={COST_TITLE_MAX}
+            autocomplete="off"
+            placeholder={m.cost_title_placeholder()}
+            disabled={busy !== null}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedby}
+            bind:value={draft.title}
+          />
+        {/snippet}
+      </Field>
+      <Field
+        id="quick-asset"
+        label={m.cost_asset()}
+        optional
+        error={errors.assetId}
+      >
+        {#snippet children({ describedby, invalid })}
+          <OptionSelect
+            id="quick-asset"
+            bind:value={draft.assetId}
+            options={assetOptions}
+            disabled={busy !== null}
+            {invalid}
+            {describedby}
+          />
+        {/snippet}
+      </Field>
+    </FormMore>
+
+    <p class="text-sm">
       <a
         href={resolve(
           `costs/new${draft.bookId ? `?book=${encodeURIComponent(draft.bookId)}` : ""}`,
@@ -775,7 +798,6 @@
       >
         {m.quick_full_form()}
       </a>
-      {m.quick_full_form_hint()}
     </p>
 
     <div

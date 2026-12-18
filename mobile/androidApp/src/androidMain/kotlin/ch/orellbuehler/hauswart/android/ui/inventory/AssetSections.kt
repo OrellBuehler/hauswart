@@ -11,7 +11,6 @@ import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -46,14 +45,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
+import ch.orellbuehler.hauswart.android.ui.components.CheckboxRow
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.DateField
+import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.MoneyField
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
@@ -61,6 +63,7 @@ import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.feature.inventory.AssetContactsStore
 import ch.orellbuehler.hauswart.feature.inventory.AssetHintsStore
 import ch.orellbuehler.hauswart.feature.inventory.AssetNotesStore
@@ -70,8 +73,10 @@ import ch.orellbuehler.hauswart.feature.inventory.HINT_KINDS
 import ch.orellbuehler.hauswart.feature.inventory.HintForm
 import ch.orellbuehler.hauswart.feature.inventory.HintItem
 import ch.orellbuehler.hauswart.feature.inventory.NoteItem
+import ch.orellbuehler.hauswart.feature.inventory.SERVICE_MORE_FIELDS
 import ch.orellbuehler.hauswart.feature.inventory.ServiceItem
 import ch.orellbuehler.hauswart.feature.inventory.hintKindLabel
+import ch.orellbuehler.hauswart.feature.inventory.serviceMoreFilled
 import ch.orellbuehler.hauswart.i18n.tr
 
 // ---------------------------------------------------------------- hints
@@ -124,12 +129,14 @@ internal fun AssetHintsSection(
                 store.ackSaved()
             }
         }
-        var form by remember { mutableStateOf(open.item?.form ?: HintForm()) }
+        val start = open.item?.form ?: HintForm()
+        var form by remember { mutableStateOf(start) }
         FormDialog(
             title = tr(if (open.item == null) "hint_create_title" else "hint_edit_title"),
             onDismiss = { dialog = null },
             onSave = { store.save(open.item?.id, form) },
             pending = state.saving,
+            dirty = form != start,
         ) {
             ChoiceField(
                 label = tr("hint_kind"),
@@ -154,19 +161,21 @@ internal fun AssetHintsSection(
                 minLines = 3,
                 capitalization = KeyboardCapitalization.Sentences,
             )
-            SwitchField(tr("hint_pinned"), form.pinned, { form = form.copy(pinned = it) }, hint = tr("hint_pinned_hint"))
-            SwitchField(
-                tr("hint_guest_visible"),
-                form.guestVisible,
-                { form = form.copy(guestVisible = it) },
-                hint = tr("hint_guest_visible_hint"),
-            )
-            if (open.item?.reactionNote != null) {
-                Text(
-                    tr("m_hint_reaction_edit_web"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            MoreFields(filled = form.moreFilled(), summary = open.item?.reactionNote.orEmpty()) {
+                SwitchField(tr("hint_pinned"), form.pinned, { form = form.copy(pinned = it) }, hint = tr("hint_pinned_hint"))
+                SwitchField(
+                    tr("hint_guest_visible"),
+                    form.guestVisible,
+                    { form = form.copy(guestVisible = it) },
+                    hint = tr("hint_guest_visible_hint"),
                 )
+                if (open.item?.reactionNote != null) {
+                    Text(
+                        tr("m_hint_reaction_edit_web"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             state.formError?.let { InlineError(it.message) }
         }
@@ -253,9 +262,7 @@ private fun HintRow(
                         onMove(1)
                     },
                 )
-                DropdownMenuItem(
-                    text = { Text(tr("common_delete")) },
-                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                DeleteMenuItem(
                     onClick = {
                         menu = false
                         onDelete()
@@ -410,12 +417,14 @@ internal fun AssetNotesSection(
         }
     }
     editing?.let { open ->
-        var text by remember { mutableStateOf(open.item?.body ?: "") }
+        val start = open.item?.body ?: ""
+        var text by remember { mutableStateOf(start) }
         FormDialog(
             title = tr("asset_notes_edit_title"),
             onDismiss = { editing = null },
             onSave = { store.save(open.item?.id, text) },
             pending = state.saving,
+            dirty = text != start,
         ) {
             TextField(
                 label = tr("asset_notes_add_label"),
@@ -505,9 +514,7 @@ private fun NoteRow(
                         },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text(tr("common_delete")) },
-                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                DeleteMenuItem(
                     onClick = {
                         menu = false
                         onDelete()
@@ -598,9 +605,7 @@ internal fun AssetServiceLogSection(
                                 dialog = ServiceDialog(entry)
                             },
                         )
-                        DropdownMenuItem(
-                            text = { Text(tr("common_delete")) },
-                            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                        DeleteMenuItem(
                             onClick = {
                                 menu = false
                                 deleting = entry
@@ -624,15 +629,15 @@ internal fun AssetServiceLogSection(
                 store.ackSaved()
             }
         }
-        var form by remember { mutableStateOf(open.item?.form ?: state.blank) }
+        val start = remember { open.item?.form ?: state.blank }
+        var form by remember { mutableStateOf(start) }
         FormDialog(
             title = tr(if (open.item == null) "service_create_title" else "service_edit_title"),
             onDismiss = { dialog = null },
             onSave = { store.save(open.item?.id, form) },
             pending = state.saving,
+            dirty = form != start,
         ) {
-            ChoiceField(tr("service_kind"), form.kind, state.kindOptions.pairs(), { form = form.copy(kind = it) })
-            DateField(tr("service_date"), form.date, { form = form.copy(date = it) }, error = state.fieldErrors["date"], clearable = false)
             TextField(
                 label = tr("service_title"),
                 value = form.title,
@@ -640,49 +645,48 @@ internal fun AssetServiceLogSection(
                 error = state.fieldErrors["title"],
                 capitalization = KeyboardCapitalization.Sentences,
             )
-            TextField(
-                label = tr("service_description"),
-                value = form.details,
-                onChange = { form = form.copy(details = it) },
-                error = state.fieldErrors["descriptionMd"],
-                singleLine = false,
-                minLines = 3,
-                capitalization = KeyboardCapitalization.Sentences,
-            )
-            ChoiceField(tr("service_contact"), form.contactId, state.contactOptions.pairs(), { form = form.copy(contactId = it) })
-            MoneyField(
-                label = tr("service_cost", "currency" to state.currency),
-                value = form.cost,
-                onChange = { form = form.copy(cost = it) },
-                currency = state.currency,
-                error = state.fieldErrors["costMinor"],
-            )
-            if (state.openNotes.isNotEmpty()) {
-                Text(tr("asset_notes_picker_title"), style = MaterialTheme.typography.labelLarge)
-                Text(
-                    tr("asset_notes_picker_hint"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            DateField(tr("service_date"), form.date, { form = form.copy(date = it) }, error = state.fieldErrors["date"], clearable = false)
+            MoreFields(
+                filled = serviceMoreFilled(form),
+                invalid = anyErrorIn(state.fieldErrors, SERVICE_MORE_FIELDS),
+            ) {
+                ChoiceField(tr("service_kind"), form.kind, state.kindOptions.pairs(), { form = form.copy(kind = it) })
+                TextField(
+                    label = tr("service_description"),
+                    value = form.details,
+                    onChange = { form = form.copy(details = it) },
+                    error = state.fieldErrors["descriptionMd"],
+                    singleLine = false,
+                    minLines = 3,
+                    capitalization = KeyboardCapitalization.Sentences,
                 )
-                state.openNotes.forEach { note ->
-                    val checked = note.id in form.resolvedNoteIds
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
+                ChoiceField(tr("service_contact"), form.contactId, state.contactOptions.pairs(), { form = form.copy(contactId = it) })
+                MoneyField(
+                    label = tr("service_cost", "currency" to state.currency),
+                    value = form.cost,
+                    onChange = { form = form.copy(cost = it) },
+                    currency = state.currency,
+                    error = state.fieldErrors["costMinor"],
+                )
+                if (state.openNotes.isNotEmpty()) {
+                    Text(tr("asset_notes_picker_title"), style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        tr("asset_notes_picker_hint"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    state.openNotes.forEach { note ->
+                        val checked = note.id in form.resolvedNoteIds
+                        CheckboxRow(
+                            label = note.excerpt,
                             checked = checked,
-                            onCheckedChange = {
+                            onChange = {
                                 form =
                                     form.copy(
-                                        resolvedNoteIds =
-                                            if (checked) {
-                                                form.resolvedNoteIds - note.id
-                                            } else {
-                                                form.resolvedNoteIds +
-                                                    note.id
-                                            },
+                                        resolvedNoteIds = if (checked) form.resolvedNoteIds - note.id else form.resolvedNoteIds + note.id,
                                     )
                             },
                         )
-                        Text(note.excerpt, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -758,6 +762,7 @@ internal fun AssetContactsSection(
             onSave = { store.link(contactId, role) },
             pending = state.saving,
             saveLabel = tr("contact_link_submit"),
+            dirty = contactId != "",
         ) {
             if (state.contactOptions.isEmpty()) {
                 Text(tr("contact_link_empty"), style = MaterialTheme.typography.bodyMedium)
@@ -825,6 +830,7 @@ internal fun AssetPartsSection(
             onSave = { store.link(partId) },
             pending = state.saving,
             saveLabel = tr("part_link_submit"),
+            dirty = partId != "",
         ) {
             if (state.partOptions.isEmpty()) {
                 Text(tr("part_link_empty"), style = MaterialTheme.typography.bodyMedium)

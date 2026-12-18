@@ -21,6 +21,7 @@
   import type { Room } from "#lib/api/schemas/rooms.ts";
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
@@ -39,6 +40,13 @@
     validateShares,
   } from "#lib/costs/form.ts";
   import { kindLabels } from "#lib/assets/kinds.ts";
+  import {
+    ACCEPT_MORE_FIELDS,
+    acceptMoreFilled,
+    acceptMoreSummary,
+    hasMoreError,
+    type PaymentMoreContext,
+  } from "#lib/costs/more.ts";
   import { categoryLabels, deductibleLabels } from "#lib/costs/labels.ts";
   import { formatDay } from "#lib/format.ts";
   import { formatMoney } from "#lib/format-money.ts";
@@ -129,6 +137,59 @@
   const book = $derived(books.find((b) => b.id === bookId));
   const taxApplies = $derived(book?.taxRelevant ?? true);
 
+  let moreOpen = $state(false);
+  const defaultPayer = untrack(() =>
+    userIds.includes(currentUserId) ? currentUserId : "",
+  );
+  const moreInput = $derived({
+    paidByUserId,
+    splitMode,
+    participants,
+    countsAsExpense,
+    category,
+    deductible,
+    assetId,
+    roomId,
+    tagIds,
+    notes,
+  });
+  const moreContext = $derived<PaymentMoreContext>({
+    household: cost?.currency ?? "",
+    defaultPayer,
+    people,
+    bookMode: book?.defaultSplitMode ?? "ownership",
+    taxApplies,
+  });
+  const moreFilled = $derived(
+    acceptMoreFilled(moreInput, {
+      ...moreContext,
+      offeredAssetId: cost?.assetId ?? "",
+    }),
+  );
+  const moreSummary = $derived(acceptMoreSummary(moreInput, moreContext));
+  const moreInvalid = $derived(hasMoreError(errors, ACCEPT_MORE_FIELDS));
+
+  /** The form as it opened, to tell whether anything was typed. */
+  const snapshot = () =>
+    JSON.stringify([
+      title,
+      category,
+      assetId,
+      roomId,
+      notes,
+      paidByUserId,
+      bookId,
+      splitMode,
+      participants,
+      shares,
+      countsAsExpense,
+      deductible,
+      tagIds,
+      assetKind,
+    ]);
+  const opened = untrack(snapshot);
+  const changed = $derived(snapshot() !== opened);
+
   const roomOptions = $derived([
     { value: "", label: m.cost_no_room() },
     ...rooms.map((r) => ({ value: r.id, label: r.name })),
@@ -178,7 +239,6 @@
       if (assetId !== (cost.assetId ?? "")) body.assetId = assetId || null;
       if (roomId) body.roomId = roomId;
       if (notes.trim()) body.notes = notes.trim();
-      const defaultPayer = userIds.includes(currentUserId) ? currentUserId : "";
       if (paidByUserId !== defaultPayer)
         body.paidByUserId = paidByUserId || null;
       // Without a book the server takes the offered one (or the default book), which is where this dialog started.
@@ -269,6 +329,7 @@
       : m.finance_accept_bill_task()}
   pendingLabel={m.finance_accepting()}
   onsubmit={submit}
+  dirty={changed}
   class="sm:max-w-xl"
 >
   <p class="text-muted-foreground -mt-2 text-sm break-words tabular-nums">
@@ -330,108 +391,119 @@
       />
     {/if}
     <GroupBooksNote {books} class="-mt-3" />
-    <div class="grid gap-5 sm:grid-cols-2">
-      <Field id="accept-category" label={m.cost_category()}>
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="accept-category"
-            value={category}
-            options={categoryOptions}
-            onchange={pickCategory}
-            {invalid}
-            {describedby}
-          />
-        {/snippet}
-      </Field>
-      <Field id="accept-payer" label={m.cost_paid_by()}>
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="accept-payer"
-            bind:value={paidByUserId}
-            options={payerOptions}
-            {invalid}
-            {describedby}
-          />
-        {/snippet}
-      </Field>
-      <Field id="accept-asset" label={m.cost_asset()}>
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="accept-asset"
-            bind:value={assetId}
-            options={assetOptions}
-            {invalid}
-            {describedby}
-          />
-        {/snippet}
-      </Field>
-      <Field id="accept-room" label={m.cost_room()}>
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="accept-room"
-            bind:value={roomId}
-            options={roomOptions}
-            {invalid}
-            {describedby}
-          />
-        {/snippet}
-      </Field>
-    </div>
-
-    <SplitEditor
-      id="accept-split"
-      bind:mode={splitMode}
-      bind:shares
-      bind:participants
-      {people}
-      amountMinor={cost.amountMinor}
-      currency={cost.currency}
-      error={errors.shares}
-      participantsError={errors.participantIds}
-      onmodechange={() => (splitTouched = true)}
-    />
-
-    <SwitchField
-      id="accept-counts"
-      bind:checked={countsAsExpense}
-      label={m.cost_counts_as_expense()}
-      hint={m.cost_counts_as_expense_hint()}
-      onchange={() => (countsTouched = true)}
-    />
-
-    {#if taxApplies}
-      <Field id="accept-deductible" label={m.cost_deductible()}>
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="accept-deductible"
-            value={deductible}
-            onchange={(v) => (deductible = v as CostDeductible)}
-            options={deductibleOptions}
-            {invalid}
-            {describedby}
-          />
-        {/snippet}
-      </Field>
-    {/if}
-
-    <TagPicker id="accept-tags" {tags} bind:value={tagIds} creatable />
-
-    <Field
-      id="accept-notes"
-      hint={m.common_markdown_hint()}
-      label={m.cost_notes()}
-      optional
-    >
+    <Field id="accept-category" label={m.cost_category()}>
       {#snippet children({ describedby, invalid })}
-        <Textarea
-          id="accept-notes"
-          rows={2}
-          maxlength={COST_NOTES_MAX}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedby}
-          bind:value={notes}
+        <OptionSelect
+          id="accept-category"
+          value={category}
+          options={categoryOptions}
+          onchange={pickCategory}
+          {invalid}
+          {describedby}
         />
       {/snippet}
     </Field>
+
+    <FormMore
+      bind:open={moreOpen}
+      filled={moreFilled}
+      summary={moreSummary}
+      invalid={moreInvalid}
+    >
+      <div class="flex flex-col gap-5">
+        <Field id="accept-payer" label={m.cost_paid_by()}>
+          {#snippet children({ describedby, invalid })}
+            <OptionSelect
+              id="accept-payer"
+              bind:value={paidByUserId}
+              options={payerOptions}
+              {invalid}
+              {describedby}
+            />
+          {/snippet}
+        </Field>
+
+        <SplitEditor
+          id="accept-split"
+          bind:mode={splitMode}
+          bind:shares
+          bind:participants
+          {people}
+          amountMinor={cost.amountMinor}
+          currency={cost.currency}
+          error={errors.shares}
+          participantsError={errors.participantIds}
+          onmodechange={() => (splitTouched = true)}
+        />
+
+        <SwitchField
+          id="accept-counts"
+          bind:checked={countsAsExpense}
+          label={m.cost_counts_as_expense()}
+          hint={m.cost_counts_as_expense_hint()}
+          onchange={() => (countsTouched = true)}
+        />
+
+        {#if taxApplies}
+          <Field id="accept-deductible" label={m.cost_deductible()}>
+            {#snippet children({ describedby, invalid })}
+              <OptionSelect
+                id="accept-deductible"
+                value={deductible}
+                onchange={(v) => (deductible = v as CostDeductible)}
+                options={deductibleOptions}
+                {invalid}
+                {describedby}
+              />
+            {/snippet}
+          </Field>
+        {/if}
+
+        <div class="grid gap-5 sm:grid-cols-2">
+          <Field id="accept-asset" label={m.cost_asset()}>
+            {#snippet children({ describedby, invalid })}
+              <OptionSelect
+                id="accept-asset"
+                bind:value={assetId}
+                options={assetOptions}
+                {invalid}
+                {describedby}
+              />
+            {/snippet}
+          </Field>
+          <Field id="accept-room" label={m.cost_room()}>
+            {#snippet children({ describedby, invalid })}
+              <OptionSelect
+                id="accept-room"
+                bind:value={roomId}
+                options={roomOptions}
+                {invalid}
+                {describedby}
+              />
+            {/snippet}
+          </Field>
+        </div>
+
+        <TagPicker id="accept-tags" {tags} bind:value={tagIds} creatable />
+
+        <Field
+          id="accept-notes"
+          hint={m.common_markdown_hint()}
+          label={m.cost_notes()}
+          optional
+        >
+          {#snippet children({ describedby, invalid })}
+            <Textarea
+              id="accept-notes"
+              rows={2}
+              maxlength={COST_NOTES_MAX}
+              aria-invalid={invalid || undefined}
+              aria-describedby={describedby}
+              bind:value={notes}
+            />
+          {/snippet}
+        </Field>
+      </div>
+    </FormMore>
   {/if}
 </FormDialog>

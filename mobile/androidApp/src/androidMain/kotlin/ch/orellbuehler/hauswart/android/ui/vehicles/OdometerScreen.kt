@@ -73,6 +73,7 @@ internal fun OdometerRecordDialog(
         onSave = { current?.let(store::save) },
         pending = state.saving || current == null,
         saveLabel = tr(if (current != null && store.isForced(current)) "vehicle_odometer_save_anyway" else "common_save"),
+        dirty = current != null && current != initial,
     ) {
         when {
             current != null -> {

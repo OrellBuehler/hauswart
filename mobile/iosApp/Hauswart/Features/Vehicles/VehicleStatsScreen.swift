@@ -85,7 +85,7 @@ struct VehicleStatsScreen: View {
                 .padding()
             }
             .background(Color(.systemGroupedBackground))
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 

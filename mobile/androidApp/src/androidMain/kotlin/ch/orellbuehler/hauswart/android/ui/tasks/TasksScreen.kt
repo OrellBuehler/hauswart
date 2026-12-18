@@ -27,17 +27,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
+import ch.orellbuehler.hauswart.android.ui.components.ReloadErrorEffect
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
@@ -64,6 +66,7 @@ fun TasksScreen(nav: NavController) {
     var action by remember { mutableStateOf<TaskActionRequest?>(null) }
     val error = state.error
 
+    ReloadErrorEffect(error, state.total > 0, snackbar)
     NoticeEffect(state.notice, snackbar, onUndo = store::undo, onConsumed = store::consumeNotice)
     LaunchedEffect(state.actionError) {
         state.actionError?.let {
@@ -102,8 +105,9 @@ fun TasksScreen(nav: NavController) {
                                     value = state.query,
                                     onChange = store::search,
                                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                    imeAction = ImeAction.Search,
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                ChipRow {
                                     FilterChip(
                                         selected = !state.mine,
                                         onClick = { store.setMine(false) },

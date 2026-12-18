@@ -290,7 +290,7 @@
         <!-- eslint-disable svelte/no-navigation-without-resolve -- the path is resolved, only the fragment is appended -->
         <a
           href={calendarSyncHref}
-          class="text-foreground underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-10 pointer-coarse:items-center"
+          class="text-foreground tap-area underline underline-offset-2"
         >
           {m.caltargets_ha_card_link()}
         </a>
@@ -560,7 +560,7 @@
             {m.integration_ha_help_push()}
             <a
               href={resolve("settings/notifications")}
-              class="text-foreground underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-10 pointer-coarse:items-center"
+              class="text-foreground tap-area underline underline-offset-2"
             >
               {m.integration_ha_help_push_link()}
             </a>

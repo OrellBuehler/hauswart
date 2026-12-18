@@ -19,6 +19,7 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.countFilled
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.serialization.json.JsonArray
@@ -41,7 +42,10 @@ data class HintForm(
     val body: String = "",
     val pinned: Boolean = false,
     val guestVisible: Boolean = false,
-)
+) {
+    /** How many of the fields in "Weitere Angaben" (Oben anheften, Für Gäste sichtbar) are switched on. */
+    fun moreFilled(): Int = countFilled(pinned, guestVisible)
+}
 
 data class HintItem(
     val id: String,
@@ -616,10 +620,10 @@ data class ServiceLogState(
 class AssetServiceLogStore(
     private val app: HauswartApp,
     private val assetId: String,
-) : Store<ServiceLogState>(ServiceLogState()) {
+) : Store<ServiceLogState>(ServiceLogState(currency = app.household.currency)) {
     private var entries: List<ServiceLogEntry> = emptyList()
     private var cursor: String? = null
-    private var currency = "CHF"
+    private var currency = app.household.currency
 
     init {
         onChange(app, "assets", "tasks", "contacts") { load() }

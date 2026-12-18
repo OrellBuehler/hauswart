@@ -155,12 +155,12 @@
           bind:value={filter.q}
         />
       </div>
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <RoomPicker
           rooms={data.rooms}
           bind:value={filter.roomId}
           noneLabel={m.inventory_filter_all_rooms()}
-          class="max-md:col-span-2"
+          class="max-xl:col-span-2"
         />
         <OptionSelect
           options={kindOptions}
@@ -173,7 +173,7 @@
           noneLabel={m.inventory_filter_all_warranties()}
         />
         {#if hasArchived}
-          <div class="flex h-10 items-center gap-2 max-md:col-span-2">
+          <div class="flex h-10 items-center gap-2 max-xl:col-span-2">
             <Switch id="inventory-archived" bind:checked={filter.archived} />
             <Label for="inventory-archived" class="font-normal">
               {m.inventory_show_archived()}

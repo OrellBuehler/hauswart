@@ -36,7 +36,7 @@ struct IntegrationsScreen: View {
                     BrowserRow(title: tr("settings_tab_integrations"), url: state.browserUrl)
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 }

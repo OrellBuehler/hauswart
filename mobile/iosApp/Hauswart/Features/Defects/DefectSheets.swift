@@ -18,7 +18,9 @@ struct DefectStatusSheet: View {
         SheetForm(
             title: state.title.isEmpty ? tr("nav_defects") : state.title,
             saveLabel: state.submitLabel.isEmpty ? nil : state.submitLabel,
-            saving: state.saving || !loaded,
+            saving: state.saving,
+            canSave: loaded,
+            draft: loaded ? AnyHashable(DefectStatusForm(date: date, text: text)) : nil,
             onSave: { model.store.save(form: DefectStatusForm(date: date, text: text)) }
         ) {
             content(state)
@@ -44,6 +46,11 @@ struct DefectStatusSheet: View {
                 ProgressView()
             }
         } else {
+            if state.error != nil {
+                Section {
+                    ErrorBanner(error: state.error)
+                }
+            }
             Section {
                 Text(state.intro)
                     .font(.footnote)
@@ -62,11 +69,6 @@ struct DefectStatusSheet: View {
                     error: state.fieldErrors["note"] ?? state.fieldErrors["resolutionMd"],
                     multiline: true
                 )
-            }
-            if state.error != nil {
-                Section {
-                    ErrorBanner(error: state.error)
-                }
             }
         }
     }
@@ -96,8 +98,14 @@ struct DefectCorrespondenceSheet: View {
             title: tr("defect_correspondence_title"),
             saveLabel: tr("defect_correspondence_submit"),
             saving: state.saving,
+            draft: AnyHashable(DefectCorrespondenceForm(body: body_, reference: reference)),
             onSave: { model.store.save(form: DefectCorrespondenceForm(body: body_, reference: reference)) }
         ) {
+            if state.error != nil {
+                Section {
+                    ErrorBanner(error: state.error)
+                }
+            }
             Section {
                 Text(tr("defect_correspondence_description"))
                     .font(.footnote)
@@ -116,11 +124,6 @@ struct DefectCorrespondenceSheet: View {
                 Text(tr("defect_correspondence_reference_hint"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-            }
-            if state.error != nil {
-                Section {
-                    ErrorBanner(error: state.error)
-                }
             }
         }
         .onChange(of: state.done) { _, done in

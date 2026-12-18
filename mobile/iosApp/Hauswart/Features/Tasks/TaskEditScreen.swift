@@ -1,34 +1,34 @@
 import shared
 import SwiftUI
 
-/// Creates a task (`id` nil, for `assetId` when given) or edits one. Presented in a sheet's navigation stack, or pushed.
+/// Creates a task (`id` nil, for `assetId` when given) or edits one. A sheet, or with `embedded` a screen that is pushed.
+/// The essentials come first (title, rhythm, who, device); everything else sits in "Weitere Angaben".
 struct TaskEditScreen: View {
+    private let embedded: Bool
     @StateObject private var model: Observed<TaskEditStore, TaskEditState>
     @Environment(\.dismiss) private var dismiss
     @State private var form: TaskForm? = nil
 
-    init(id: String?, assetId: String?) {
+    init(id: String?, assetId: String?, embedded: Bool = false) {
+        self.embedded = embedded
         _model = StateObject(wrappedValue: Observed(TaskEditStore(app: AppEnv.app, id: id, assetId: assetId)))
     }
 
     var body: some View {
+        if embedded {
+            screen
+        } else {
+            NavigationStack {
+                screen
+            }
+        }
+    }
+
+    private var screen: some View {
         let state = model.state
-        content(state)
+        return bar(content(state), state)
             .navigationTitle(state.isNew ? tr("task_new") : tr("common_edit"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("common_cancel")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(state.saving ? tr("common_saving") : tr("common_save")) {
-                        if let form {
-                            model.store.save(form: form)
-                        }
-                    }
-                    .disabled(state.saving || form == nil)
-                }
-            }
             .onAppear { fill(state.initial) }
             .onChange(of: state.initial) { _, initial in
                 fill(initial)
@@ -43,52 +43,67 @@ struct TaskEditScreen: View {
             }
     }
 
+    /// Cancel and save; a pushed screen keeps its back button until something was typed.
+    private func bar<V: View>(_ view: V, _ state: TaskEditState) -> some View {
+        view.formToolbar(
+            saving: state.saving,
+            canSave: form != nil,
+            draft: form.map { AnyHashable($0) },
+            pushed: embedded,
+            onCancel: { dismiss() },
+            onSave: save
+        )
+    }
+
+    private func save() {
+        if let form {
+            model.store.save(form: form)
+        }
+    }
+
     @ViewBuilder
     private func content(_ state: TaskEditState) -> some View {
         if let error = state.loadError {
             ErrorView(error: error) { model.store.retry() }
-        } else if form == nil {
-            LoadingView()
-        } else {
+        } else if let current = form {
             Form {
+                if let error = state.error {
+                    Section {
+                        ErrorBanner(error: error)
+                    }
+                }
                 if state.billManaged {
                     Section {
                         Text(tr("task_bill_managed"))
                             .font(.footnote)
                     }
                 }
-                basics(state)
-                if state.triggerEditable {
-                    Section {
-                        Text(tr("task_form_schedule_description"))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    } header: {
-                        Text(tr("task_form_schedule"))
-                    }
-                    TriggerEditor(
-                        form: triggerBinding,
-                        today: state.today,
-                        vehicle: state.vehicleOf(assetId: value("assetId")),
-                        errors: { state.triggerError(field: $0) }
-                    )
-                    FieldError(text: state.fieldErrors["trigger"])
-                    PreviewSection(preview: state.preview)
-                } else {
-                    Section(tr("task_form_schedule")) {
-                        Text(tr("trigger_managed"))
-                            .font(.footnote)
-                        Text(state.triggerSummary)
-                            .font(.subheadline.weight(.semibold))
-                    }
+                Section {
+                    TextEntry(label: tr("task_title_label"), text: bind("title"), error: state.fieldErrors["title"])
                 }
+                schedule(state)
                 assignment(state)
-                notifications(state)
-                preparations(state)
-                if let error = state.error {
-                    Section {
-                        ErrorBanner(error: error)
+                Section {
+                    ChoiceEntry(label: tr("task_asset"), selection: bind("assetId"), options: assetChoices(state))
+                    FieldError(text: state.fieldErrors["assetId"])
+                }
+                MoreSections(
+                    filled: Int(current.moreFilled(today: state.today)),
+                    summary: current.moreSummary(today: state.today),
+                    invalid: state.moreHasError
+                ) {
+                    details(state)
+                    if state.triggerEditable && current.trigger.hasMore {
+                        TriggerEditor(
+                            form: triggerBinding,
+                            part: .more,
+                            today: state.today,
+                            vehicle: state.vehicleOf(assetId: value("assetId")),
+                            errors: { state.triggerError(field: $0) }
+                        )
                     }
+                    notifications(state)
+                    preparations(state)
                 }
                 if state.preparationsFailed {
                     Section {
@@ -96,15 +111,46 @@ struct TaskEditScreen: View {
                     }
                 }
             }
+        } else {
+            LoadingView()
         }
     }
 
     // MARK: Sections
 
     @ViewBuilder
-    private func basics(_ state: TaskEditState) -> some View {
-        Section(tr("task_form_basics")) {
-            TextEntry(label: tr("task_title_label"), text: bind("title"), error: state.fieldErrors["title"])
+    private func schedule(_ state: TaskEditState) -> some View {
+        if state.triggerEditable {
+            Section {
+                Text(tr("task_form_schedule_description"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text(tr("task_form_schedule"))
+            }
+            TriggerEditor(
+                form: triggerBinding,
+                part: .essentials,
+                today: state.today,
+                vehicle: state.vehicleOf(assetId: value("assetId")),
+                errors: { state.triggerError(field: $0) }
+            )
+            FieldError(text: state.fieldErrors["trigger"])
+            PreviewSection(preview: state.preview)
+        } else {
+            Section(tr("task_form_schedule")) {
+                Text(tr("trigger_managed"))
+                    .font(.footnote)
+                Text(state.triggerSummary)
+                    .font(.subheadline.weight(.semibold))
+            }
+        }
+    }
+
+    /// Beschreibung, Kategorie, Aufwand, Priorität and Raum: what sorts the task, under "Weitere Angaben".
+    @ViewBuilder
+    private func details(_ state: TaskEditState) -> some View {
+        Section(tr("task_more_details")) {
             TextEntry(
                 label: tr("task_description") + " (" + tr("common_optional") + ")",
                 text: bind("description"),
@@ -123,7 +169,6 @@ struct TaskEditScreen: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             ChoiceEntry(label: tr("task_priority"), selection: bind("priority"), options: taskChoices(TaskFormatKt.priorityOptions()))
-            ChoiceEntry(label: tr("task_asset"), selection: bind("assetId"), options: assetChoices(state))
             ChoiceEntry(label: tr("task_room"), selection: bind("roomId"), options: taskChoices(state.rooms))
             FieldError(text: state.fieldErrors["roomId"])
         }
@@ -140,7 +185,11 @@ struct TaskEditScreen: View {
     @ViewBuilder
     private func assignment(_ state: TaskEditState) -> some View {
         Section(tr("task_assignment")) {
-            ChoiceEntry(label: tr("task_assignment"), selection: bind("assignMode"), options: taskChoices(TaskFormatKt.assignModeOptions()))
+            ChoiceEntry(
+                label: tr("task_assignment_who"),
+                selection: assignModeBinding(state),
+                options: taskChoices(TaskFormatKt.assignModeOptions())
+            )
             if value("assignMode") == "fixed" {
                 Text(tr("task_assignees"))
                     .font(.footnote)
@@ -176,6 +225,7 @@ struct TaskEditScreen: View {
                     update { $0.moveRotation(index: Int32(index), delta: -1) }
                 } label: {
                     Image(systemName: "arrow.up")
+                        .iconButtonTarget()
                 }
                 .buttonStyle(.borderless)
                 .disabled(index == 0)
@@ -184,6 +234,7 @@ struct TaskEditScreen: View {
                     update { $0.moveRotation(index: Int32(index), delta: 1) }
                 } label: {
                     Image(systemName: "arrow.down")
+                        .iconButtonTarget()
                 }
                 .buttonStyle(.borderless)
                 .disabled(index == order.count - 1)
@@ -192,6 +243,7 @@ struct TaskEditScreen: View {
                     update { $0.removeRotation(index: Int32(index)) }
                 } label: {
                     Image(systemName: "xmark")
+                        .iconButtonTarget()
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("task_rotation_remove", ["name": name]))
@@ -311,6 +363,13 @@ struct TaskEditScreen: View {
         Binding(
             get: { value(field) },
             set: { text in update { $0.withField(field: field, text: text) } }
+        )
+    }
+
+    private func assignModeBinding(_ state: TaskEditState) -> Binding<String> {
+        Binding(
+            get: { value("assignMode") },
+            set: { mode in update { state.withAssignMode(form: $0, mode: mode) } }
         )
     }
 

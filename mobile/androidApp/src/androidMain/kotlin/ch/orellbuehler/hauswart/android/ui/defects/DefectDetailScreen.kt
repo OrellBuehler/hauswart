@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Mail
 import androidx.compose.material.icons.outlined.MoreVert
@@ -34,7 +33,9 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
+import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
@@ -98,9 +99,7 @@ fun DefectDetailScreen(
                             },
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text(tr("common_delete"), color = MaterialTheme.colorScheme.error) },
-                        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    DeleteMenuItem(
                         enabled = !state.deleting,
                         onClick = {
                             menu = false
@@ -204,7 +203,7 @@ private fun Header(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(view.title, style = MaterialTheme.typography.headlineSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChipRow {
             StatusChip(view.statusLabel, tone = view.statusTone)
             StatusChip(view.severityLabel, tone = view.severityTone)
         }
@@ -265,7 +264,7 @@ private fun EventItem(event: DefectEventRow) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (event.fromLabel != null || event.toLabel != null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChipRow {
                 event.fromLabel?.let { StatusChip(it, tone = event.fromTone) }
                 event.toLabel?.let { StatusChip(it, tone = event.toTone) }
             }

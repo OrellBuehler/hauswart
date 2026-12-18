@@ -121,7 +121,7 @@ struct AccessoriesScreen: View {
                     }
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 
@@ -185,6 +185,7 @@ private struct LinkAccessorySheet: View {
             title: tr("garage_accessory_link_title"),
             saveLabel: tr("garage_accessory_link_submit"),
             saving: state.linking,
+            draft: state.candidatesLoading ? nil : AnyHashable(selected),
             onSave: {
                 if selected.isEmpty {
                     chooseHint = true
@@ -250,6 +251,7 @@ private struct LinkAccessorySheet: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .selectedTrait(selected == candidate.id)
                     }
                     if chooseHint {
                         FieldError(text: tr("garage_accessory_link_choose"))

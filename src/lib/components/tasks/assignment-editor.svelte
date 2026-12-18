@@ -3,6 +3,7 @@
   import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
   import EllipsisVerticalIcon from "@lucide/svelte/icons/ellipsis-vertical";
   import XIcon from "@lucide/svelte/icons/x";
+  import { page } from "$app/state";
   import type { AssignMode, RotationStrategy } from "#lib/api/enums.ts";
   import { ROTATION_STRATEGIES } from "#lib/api/enums.ts";
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
@@ -57,6 +58,19 @@
 
   let adding = $state("");
 
+  /** Switching to fixed people ticks the person using the app when nobody is ticked yet: the usual answer. */
+  function setMode(next: AssignMode) {
+    const me = page.data.user?.id;
+    if (
+      next === "fixed" &&
+      assigneeUserIds.length === 0 &&
+      me &&
+      people.some((p) => p.id === me)
+    ) {
+      assigneeUserIds = [me];
+    }
+  }
+
   function add(id: string) {
     if (!id) return;
     rotationOrder = [...rotationOrder, id];
@@ -85,9 +99,10 @@
 
 <div class="flex flex-col gap-5">
   <Segmented
-    label={m.task_assignment()}
+    label={m.task_assignment_who()}
     options={modeOptions}
     bind:value={mode}
+    onchange={setMode}
   />
 
   {#if mode === "fixed"}

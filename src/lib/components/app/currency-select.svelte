@@ -1,6 +1,11 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
-  import { currencyChoices, currencyLabel } from "#lib/currencies.ts";
+  import {
+    CURRENCIES,
+    currencyChoices,
+    currencyLabel,
+  } from "#lib/currencies.ts";
   import { getLocale } from "#lib/paraglide/runtime.js";
 
   let {
@@ -19,10 +24,22 @@
     onchange?: (value: string) => void;
   } = $props();
 
-  // The currency the form opened with stays on the list after another one is chosen.
-  const initial = value;
+  // The first currency the field held stays near the top, and a code that is not on the list (an entry's own)
+  // stays choosable after another one was picked. A dialog may hand over its draft after the field is drawn.
+  let kept = $state<string[]>([]);
+  $effect.pre(() => {
+    const current = value;
+    untrack(() => {
+      if (!current || kept.includes(current)) return;
+      if (
+        kept.length === 0 ||
+        !(CURRENCIES as readonly string[]).includes(current)
+      )
+        kept = [...kept, current];
+    });
+  });
   const options = $derived(
-    currencyChoices(household, initial, value).map((code) => ({
+    currencyChoices(household, ...kept, value).map((code) => ({
       value: code,
       label: currencyLabel(code, getLocale()),
     })),

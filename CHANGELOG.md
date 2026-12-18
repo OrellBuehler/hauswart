@@ -2,9 +2,44 @@
 
 ## Unreleased
 
+No database migration.
+
+### Changed
+
+- **Forms show what is needed first.** The larger forms of the web app and the mobile apps start with their few essential
+  fields, in the same order on all three: tasks, appointments, defects, contacts, documentation pages, hints, devices, plants and
+  vehicles with their details, fuel log, tire sets and service log, spare parts, insurance policies, cost entries, quick entry,
+  recurring costs, payments, cost books, accepted finance suggestions, guest links, calendar targets and the notification
+  settings. Everything else sits in one closed section "Weitere Angaben", which says how many of its fields are filled and, where
+  it changes the meaning, which default applies (such as who paid and how it is split). An error inside opens it. No field was
+  removed, but a new plant or vehicle no longer asks for its kind: the button it was started from already says it.
+- **Currencies are picked from one list.** Every currency field is a picker. The list is defined once, and the apps get it
+  from `GET /household` (`currencies`). An entry keeps a code that is not on the list, and the API still takes every ISO 4217
+  code.
+- **Closing one of these forms after typing asks first** ("Eingaben verwerfen?"): on the web (the dialog's buttons, Escape, the
+  back gesture, a link and leaving the page), in iOS sheets and pushed forms, and on Android (back arrow, back gesture and dialogs).
+- **Notifications are listed newest first**, read or not, so the list no longer reorders after a tap. Page cursors from
+  before still work.
+
 ### Fixed
 
 - **Mobile apps: the daily digest opens the task list.** Tapping it in the notifications led back to the home screen.
+- **iOS app.** Dates in forms follow the app's language. Form titles are no longer cut off: cancel and save are icons now.
+  Pull to refresh keeps its spinner until the data is there. Switching the language keeps the tab and the open screens. Number
+  pads have a "Fertig" button. A notification address that cannot be added stays in its field. Coloured text is readable on
+  white. VoiceOver announces the chosen chip and names icon buttons. Small icon buttons have a 44 pt target. The undo bar
+  stays for its full time. Tapping a cost book in the settings opens its costs, as on the web; editing is in its menu.
+- **Android app.** A second new room, or a second edit of the same room, no longer closes at once. Forms keep their input when
+  the phone is rotated or the theme or font size changes. A cost book card opens the costs of that book. Back from a screen
+  opened through a notification returns to the list. Date and time pickers follow the app's language. The keyboard no longer
+  covers fields or the save bar. Checkbox labels toggle their box. Rows of chips and buttons wrap at 360 dp. A failed refresh says
+  so, and the costs year no longer jumps. Skip and snooze name what they do while saving. The spinner in a filled button is
+  visible. A notification address that cannot be added stays in its field.
+- **Web app.** A contact's phone and e-mail are shown once. Contact search and the emergency filter survive Back. Search finds
+  "kueche" as "Küche". Task titles on room and device pages are no longer cut off. A task's state has one name, one colour and
+  one date format everywhere. Links inside a sentence keep the line spacing. Plants and appliances no longer use garage words.
+  The defects PDF hint names the filter in use. The notification badge is readable in dark mode. Notification texts use the
+  date format of the app. A car's page shows its cost buttons once.
 
 ## 1.0.1
 

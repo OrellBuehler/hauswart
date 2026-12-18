@@ -87,6 +87,8 @@ data class TaskActionState(
     val title: String = "",
     val description: String = "",
     val submitLabel: String = "",
+    /** What the button says while the action is on its way: "Wird erledigt …", "Wird übersprungen …", "Wird verschoben …". */
+    val savingLabel: String = "",
     val taskTitle: String = "",
     val initial: TaskActionForm? = null,
     val today: String = "",
@@ -184,21 +186,25 @@ class TaskActionStore(
             val title: String
             val description: String
             val submit: String
+            val saving: String
             when (mode) {
                 ACTION_COMPLETE -> {
                     title = tr("task_complete_dialog_title")
                     description = tr("task_complete_dialog_description", "title" to t.title)
                     submit = tr("task_complete")
+                    saving = tr("task_completing")
                 }
                 ACTION_SKIP -> {
                     title = tr("task_skip_dialog_title")
                     description = tr("task_skip_dialog_description", "title" to t.title)
                     submit = tr("task_skip")
+                    saving = tr("task_skipping")
                 }
                 else -> {
                     title = tr("task_snooze_dialog_title")
                     description = tr("task_snooze_dialog_description", "title" to t.title)
                     submit = tr("task_snooze_submit")
+                    saving = tr("task_snoozing")
                 }
             }
             val presets =
@@ -218,6 +224,7 @@ class TaskActionStore(
                     title = title,
                     description = description,
                     submitLabel = submit,
+                    savingLabel = saving,
                     taskTitle = t.title,
                     today = today,
                     presets = presets,

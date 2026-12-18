@@ -52,7 +52,7 @@ struct PlantsScreen: View {
                     }
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 }
@@ -113,8 +113,16 @@ private struct PlantCard: View {
                 Button {
                     onWater()
                 } label: {
-                    Label(watering ? tr("common_loading") : tr("plants_water"), systemImage: "drop")
-                        .labelStyle(.filledButton)
+                    // The name of the action stays while it runs; a spinner takes the place of the drop.
+                    HStack(spacing: 8) {
+                        if watering {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Image(systemName: "drop")
+                        }
+                        Text(tr("plants_water"))
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(busy)

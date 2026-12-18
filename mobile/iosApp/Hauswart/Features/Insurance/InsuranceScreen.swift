@@ -100,7 +100,7 @@ struct InsuranceScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 
     private var typeBinding: Binding<String> {

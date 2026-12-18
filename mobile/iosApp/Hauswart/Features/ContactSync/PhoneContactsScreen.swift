@@ -82,7 +82,7 @@ struct PhoneContactsScreen: View {
         }
         .navigationTitle(tr("m_contact_sync_title"))
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
         .safeAreaInset(edge: .bottom) {
             if let text = state.notice {
                 KnowledgeNoticeBar(text: text) { model.store.dismissNotice() }

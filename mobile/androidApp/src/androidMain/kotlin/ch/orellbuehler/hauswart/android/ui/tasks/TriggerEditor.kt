@@ -64,8 +64,10 @@ import ch.orellbuehler.hauswart.i18n.tr
 private fun List<ChoiceOption>.pairs(): List<Pair<String, String>> = map { it.value to it.label }
 
 /**
- * The form of a task's rhythm. [error] gives the message of a field (`every`, `seasons.0.unit`, ...);
- * [vehicle] is the task's asset when it is a vehicle, whose odometer a counter can read.
+ * The essentials of a task's rhythm: the type and what it needs to be due at all. The rest ("Rhythmus im Detail": the first date,
+ * seasons, a time limit, rules a signal completes it by) is [TriggerMoreEditor], which the task form puts into "Weitere Angaben".
+ * [error] gives the message of a field (`every`, `seasons.0.unit`, ...); [vehicle] is the task's asset when it is a vehicle,
+ * whose odometer a counter can read.
  */
 @Composable
 fun TriggerEditor(
@@ -83,23 +85,16 @@ fun TriggerEditor(
             options = types.map { it.value to it.label },
             onChange = { onChange(changeTriggerType(form, it, today)) },
         )
-        Text(
-            types.firstOrNull { it.value == form.type }?.hint.orEmpty(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        val field: @Composable (String, String, KeyboardType, String?) -> Unit = { name, label, keyboard, hint ->
-            TextField(
-                label = label,
-                value = form.valueOf(name),
-                onChange = { onChange(form.withField(name, it)) },
-                error = error(name),
-                hint = hint,
-                keyboardType = keyboard,
+        if (form.type != TRIGGER_INTERVAL) {
+            Text(
+                types.firstOrNull { it.value == form.type }?.hint.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        val field = triggerField(form, error, onChange)
         when (form.type) {
-            TRIGGER_INTERVAL -> IntervalFields(form, today, error, onChange)
+            TRIGGER_INTERVAL -> IntervalFields(form, error, onChange)
             TRIGGER_CALENDAR -> CalendarFields(form, error, onChange)
             TRIGGER_MIN_PER_PERIOD -> {
                 field("count", tr("trigger_form_count"), KeyboardType.Number, null)
@@ -116,10 +111,43 @@ fun TriggerEditor(
                 DateField(tr("trigger_form_date"), form.date, {
                     onChange(form.withField("date", it))
                 }, error = error("date"), clearable = false)
-            TRIGGER_WARRANTY -> {
+            TRIGGER_WARRANTY ->
                 DateField(tr("trigger_form_warranty_until"), form.until, {
                     onChange(form.withField("until", it))
                 }, error = error("until"), clearable = false)
+            TRIGGER_COUNTER_DELTA -> CounterFields(form, vehicle, error, onChange, field)
+            TRIGGER_STATE_CONDITION -> StateFields(form, error, onChange, field)
+            TRIGGER_HA_CALENDAR -> {
+                field("entityId", tr("trigger_form_calendar_entity"), KeyboardType.Uri, tr("trigger_form_calendar_entity_hint"))
+                field("offsetDays", tr("trigger_form_offset"), KeyboardType.Text, tr("trigger_form_offset_hint"))
+            }
+        }
+        error("")?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** "Rhythmus im Detail": what a type has beyond its essentials, shown when [TriggerForm.hasMore]. */
+@Composable
+fun TriggerMoreEditor(
+    form: TriggerForm,
+    error: (String) -> String?,
+    onChange: (TriggerForm) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val field = triggerField(form, error, onChange)
+        when (form.type) {
+            TRIGGER_INTERVAL -> IntervalMoreFields(form, error, onChange)
+            TRIGGER_CALENDAR -> {
+                DateField(tr("trigger_form_start_calendar"), form.startDate, {
+                    onChange(form.withField("startDate", it))
+                }, error = error("startDate"), clearable = false)
+                Text(
+                    tr("trigger_form_start_calendar_hint"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TRIGGER_WARRANTY -> {
                 DateField(
                     tr("trigger_form_warranty_extended") + " (" + tr("common_optional") + ")",
                     form.extendedUntil,
@@ -133,23 +161,34 @@ fun TriggerEditor(
                     tr("trigger_form_warranty_lead_hint"),
                 )
             }
-            TRIGGER_COUNTER_DELTA -> CounterFields(form, vehicle, error, onChange, field)
-            TRIGGER_STATE_CONDITION -> StateFields(form, error, onChange, field)
-            TRIGGER_HA_CALENDAR -> {
-                field("entityId", tr("trigger_form_calendar_entity"), KeyboardType.Uri, tr("trigger_form_calendar_entity_hint"))
-                field("offsetDays", tr("trigger_form_offset"), KeyboardType.Number, tr("trigger_form_offset_hint"))
+            TRIGGER_COUNTER_DELTA -> CounterMoreFields(form, error, onChange)
+            TRIGGER_STATE_CONDITION -> StateMoreFields(form, onChange, field)
+            TRIGGER_HA_CALENDAR ->
                 field("summaryMatch", tr("trigger_form_summary_match") + " (" + tr("common_optional") + ")", KeyboardType.Text, null)
-            }
         }
         if (form.hasAutoComplete) AutoCompleteFields(form, error, onChange)
-        error("")?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
     }
 }
+
+private fun triggerField(
+    form: TriggerForm,
+    error: (String) -> String?,
+    onChange: (TriggerForm) -> Unit,
+): @Composable (String, String, KeyboardType, String?) -> Unit =
+    { name, label, keyboard, hint ->
+        TextField(
+            label = label,
+            value = form.valueOf(name),
+            onChange = { onChange(form.withField(name, it)) },
+            error = error(name),
+            hint = hint,
+            keyboardType = keyboard,
+        )
+    }
 
 @Composable
 private fun IntervalFields(
     form: TriggerForm,
-    today: String,
     error: (String) -> String?,
     onChange: (TriggerForm) -> Unit,
 ) {
@@ -178,6 +217,14 @@ private fun IntervalFields(
             )
         }
     }
+}
+
+@Composable
+private fun IntervalMoreFields(
+    form: TriggerForm,
+    error: (String) -> String?,
+    onChange: (TriggerForm) -> Unit,
+) {
     ChoiceField(tr("trigger_form_anchor"), form.anchor, anchorOptions().pairs(), { onChange(form.withField("anchor", it)) })
     Text(
         tr(if (form.anchor == "schedule") "trigger_anchor_schedule_hint" else "trigger_anchor_completion_hint"),
@@ -297,14 +344,6 @@ private fun CalendarFields(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    DateField(tr("trigger_form_start_calendar"), form.startDate, {
-        onChange(form.withField("startDate", it))
-    }, error = error("startDate"), clearable = false)
-    Text(
-        tr("trigger_form_start_calendar_hint"),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
 }
 
 @Composable
@@ -365,6 +404,14 @@ private fun CounterFields(
     }
     field("threshold", tr("trigger_form_threshold"), KeyboardType.Decimal, tr("trigger_form_threshold_hint"))
     field("counterUnit", tr("trigger_form_counter_unit") + " (" + tr("common_optional") + ")", KeyboardType.Text, null)
+}
+
+@Composable
+private fun CounterMoreFields(
+    form: TriggerForm,
+    error: (String) -> String?,
+    onChange: (TriggerForm) -> Unit,
+) {
     SwitchField(
         label = tr("trigger_form_or_every"),
         hint = tr("trigger_form_or_every_hint"),
@@ -410,6 +457,14 @@ private fun StateFields(
         KeyboardType.Number,
         tr("trigger_form_for_minutes_hint"),
     )
+}
+
+@Composable
+private fun StateMoreFields(
+    form: TriggerForm,
+    onChange: (TriggerForm) -> Unit,
+    field: @Composable (String, String, KeyboardType, String?) -> Unit,
+) {
     SwitchField(
         label = tr("trigger_estimate_title"),
         hint = tr("trigger_estimate_hint"),

@@ -21,6 +21,7 @@ struct ChipButton: View {
                 )
         }
         .buttonStyle(.plain)
+        .selectedTrait(selected)
     }
 }
 
@@ -133,7 +134,7 @@ struct CostBadges: View {
 
     var body: some View {
         if !badges.isEmpty || !tags.isEmpty {
-            HStack(spacing: 6) {
+            FlowLayout(spacing: 6) {
                 ForEach(badges, id: \.text) { badge in
                     Badge(text: badge.text, color: Tone.color(badge.tone))
                 }
@@ -169,7 +170,7 @@ struct CostRowLine: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(row.amount)
-                    .foregroundStyle(row.refund ? Color.green : Color.primary)
+                    .foregroundStyle(row.refund ? Tone.green : Color.primary)
                     .lineLimit(1)
                 Text(row.payer)
                     .font(.footnote)
@@ -280,7 +281,7 @@ struct CustomSplitEditor: View {
             if let warning = split.warning {
                 Text(warning)
                     .font(.footnote)
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(Tone.red)
             }
             ForEach(split.fields, id: \.userId) { field in
                 if split.byAmount {
@@ -309,7 +310,7 @@ struct CustomSplitEditor: View {
             if let status = split.status {
                 Text(status)
                     .font(.footnote)
-                    .foregroundStyle(split.ok ? Color.secondary : Color.red)
+                    .foregroundStyle(split.ok ? Color.secondary : Tone.red)
             }
             if let note = split.note {
                 Text(note)

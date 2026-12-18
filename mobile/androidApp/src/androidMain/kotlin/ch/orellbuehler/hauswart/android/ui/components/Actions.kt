@@ -1,15 +1,20 @@
 package ch.orellbuehler.hauswart.android.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -17,6 +22,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ch.orellbuehler.hauswart.i18n.tr
@@ -43,10 +49,37 @@ fun PrimaryButton(
     }
 }
 
-/** The progress inside a filled button: as high as its text, in the colour of its text. */
+/** The progress inside a filled button: as high as its text, in the colour of its text (pass [color] for other buttons). */
 @Composable
-fun ButtonSpinner() {
-    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+fun ButtonSpinner(
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onPrimary,
+) {
+    CircularProgressIndicator(modifier.size(18.dp), strokeWidth = 2.dp, color = color)
+}
+
+/** The progress that takes the place of an icon button in a bar or a row: as big as the button it replaces. */
+@Composable
+fun IconSpinner(modifier: Modifier = Modifier) {
+    Box(modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+    }
+}
+
+/** The delete entry of an overflow menu: red text and a red bin, the same in every menu. */
+@Composable
+fun DeleteMenuItem(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    DropdownMenuItem(
+        text = { Text(tr("common_delete"), color = MaterialTheme.colorScheme.error) },
+        modifier = modifier,
+        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+        enabled = enabled,
+        onClick = onClick,
+    )
 }
 
 /** The bottom bar of a form screen: one save button. */

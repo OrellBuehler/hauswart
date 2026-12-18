@@ -3,12 +3,13 @@ import SwiftUI
 
 struct RootView: View {
     @StateObject private var model = Observed(RootStore(app: AppEnv.app))
+    @StateObject private var navigation = NavigationModel()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
             if model.state.signedIn {
-                MainTabs()
+                MainTabs(navigation: navigation)
             } else {
                 ConnectScreen()
             }
@@ -27,7 +28,12 @@ struct RootView: View {
             if phase == .active, model.state.signedIn { syncNow() }
         }
         .onChange(of: model.state.signedIn) { _, signedIn in
-            if signedIn { syncNow() } else { ReminderRunner.signedOut() }
+            if signedIn {
+                syncNow()
+            } else {
+                ReminderRunner.signedOut()
+                navigation.reset()
+            }
         }
     }
 
@@ -38,23 +44,52 @@ struct RootView: View {
     }
 }
 
-struct MainTabs: View {
-    @ObservedObject private var reminders = ReminderInbox.shared
+/// The selected tab and the screens pushed on each tab. They live above the view that is rebuilt when the language
+/// changes (`.id` in `RootView`), so choosing a language in the settings keeps the person where they are.
+@MainActor
+final class NavigationModel: ObservableObject {
     // The tab and the pushed screen a launch for the store screenshots asks for; else the first tab.
-    @State private var tab = ScreenshotRun.tab
+    @Published var tab = ScreenshotRun.tab
+    @Published private var paths = NavigationModel.startPaths()
+
+    func path(_ tab: Int) -> Binding<NavigationPath> {
+        Binding(get: { self.paths[tab] ?? NavigationPath() }, set: { self.paths[tab] = $0 })
+    }
+
+    func reset() {
+        tab = 0
+        paths = [:]
+    }
+
+    private static func startPaths() -> [Int: NavigationPath] {
+        var paths: [Int: NavigationPath] = [:]
+        for tab in 0 ... 3 {
+            var path = NavigationPath()
+            for route in ScreenshotRun.routes(tab: tab) {
+                path.append(route)
+            }
+            paths[tab] = path
+        }
+        return paths
+    }
+}
+
+struct MainTabs: View {
+    @ObservedObject var navigation: NavigationModel
+    @ObservedObject private var reminders = ReminderInbox.shared
 
     var body: some View {
-        TabView(selection: $tab) {
-            RouteStack(initial: ScreenshotRun.routes(tab: 0)) { DashboardScreen() }
+        TabView(selection: $navigation.tab) {
+            RouteStack(path: navigation.path(0)) { DashboardScreen() }
                 .tabItem { Label(tr("nav_dashboard"), systemImage: "house") }
                 .tag(0)
-            RouteStack(initial: ScreenshotRun.routes(tab: 1)) { destination(for: .tasks) }
+            RouteStack(path: navigation.path(1)) { destination(for: .tasks) }
                 .tabItem { Label(tr("nav_tasks"), systemImage: "checklist") }
                 .tag(1)
-            RouteStack(initial: ScreenshotRun.routes(tab: 2)) { destination(for: .costs) }
+            RouteStack(path: navigation.path(2)) { destination(for: .costs) }
                 .tabItem { Label(tr("nav_costs"), systemImage: "banknote") }
                 .tag(2)
-            RouteStack(initial: ScreenshotRun.routes(tab: 3)) { MoreScreen() }
+            RouteStack(path: navigation.path(3)) { MoreScreen() }
                 .tabItem { Label(tr("m_nav_more"), systemImage: "ellipsis.circle") }
                 .tag(3)
         }

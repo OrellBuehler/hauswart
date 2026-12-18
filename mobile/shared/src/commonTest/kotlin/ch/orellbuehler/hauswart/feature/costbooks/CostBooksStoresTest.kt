@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.feature.costbooks
 
 import ch.orellbuehler.hauswart.feature.costs.page
+import ch.orellbuehler.hauswart.feature.costs.rememberedBook
 import ch.orellbuehler.hauswart.feature.costsplit.settle
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
@@ -55,6 +56,18 @@ class CostBooksStoresTest {
             assertEquals(false, state.open.first().canMoveUp)
             assertEquals(true, state.open.first().canMoveDown)
             assertEquals(true, state.open.last().canMakeDefault)
+            settle()
+            store.close()
+        }
+
+    @Test
+    fun openingABookMakesTheCostsStartOnIt() =
+        runTest {
+            listBooks()
+            val store = CostBooksStore(app)
+            store.await { !it.loading }
+            store.open("b2")
+            assertEquals("b2", app.rememberedBook())
             settle()
             store.close()
         }

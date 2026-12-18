@@ -49,6 +49,7 @@
   "m_relative_in_years": "{count, plural, one {in 1 year} other {in {count} years}}",
   "m_relative_years_ago": "{count, plural, one {1 year ago} other {{count} years ago}}",
   "m_settings_server": "Server",
+  "m_settings_server_address": "Address",
   "m_settings_server_version": "Server version",
   "m_settings_app_version": "App version",
   "m_settings_about": "About",

@@ -17,7 +17,6 @@ import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Dashboard
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Insights
@@ -55,6 +54,7 @@ import ch.orellbuehler.hauswart.android.ui.appointments.AppointmentsSection
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
+import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
@@ -130,9 +130,7 @@ fun CarScreen(
                             store.toggleArchive()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text(tr("common_delete")) },
-                        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                    DeleteMenuItem(
                         enabled = !state.busy,
                         onClick = {
                             menu = false

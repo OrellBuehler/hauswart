@@ -6,18 +6,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,24 +26,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.CheckboxRow
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.tasks.ChoiceOption
+import ch.orellbuehler.hauswart.feature.tasks.TaskEditState
 import ch.orellbuehler.hauswart.feature.tasks.TaskEditStore
 import ch.orellbuehler.hauswart.feature.tasks.TaskForm
 import ch.orellbuehler.hauswart.feature.tasks.assignModeOptions
@@ -79,10 +81,20 @@ fun TaskEditScreen(
         if (id == null) nav.navigate(Routes.task(saved))
     }
 
+    val leave = rememberFormLeave(dirty = form != null && form != initial, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = tr(if (state.isNew) "task_new" else "common_edit"),
-        onBack = { nav.popBackStack() },
-        bottomBar = { if (form != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
+        onBack = leave,
+        bottomBar = {
+            if (form != null) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column {
+                        state.error?.let { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding).padding(top = 12.dp)) }
+                        SaveBar(onSave = { form?.let(store::save) }, pending = state.saving)
+                    }
+                }
+            }
+        },
     ) { padding ->
         val current = form
         when {
@@ -93,7 +105,13 @@ fun TaskEditScreen(
                 ) {
                     if (state.billManaged) Text(tr("task_bill_managed"), style = MaterialTheme.typography.bodyMedium)
                     val set = { f: TaskForm -> form = f }
-                    BasicsSection(state, current, set)
+                    TextField(
+                        tr("task_title_label"),
+                        current.title,
+                        { set(current.withField("title", it)) },
+                        error = state.fieldErrors["title"],
+                        capitalization = KeyboardCapitalization.Sentences,
+                    )
                     SectionCard(title = tr("task_form_schedule")) {
                         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(tr("task_form_schedule_description"), style = MaterialTheme.typography.bodySmall)
@@ -114,9 +132,32 @@ fun TaskEditScreen(
                     }
                     if (state.triggerEditable) PreviewCard(state.preview)
                     AssignmentSection(state, current, set)
-                    NotificationSection(state, current, set)
-                    PreparationsSection(state, current, set)
-                    state.error?.let { InlineError(it.message) }
+                    ChoiceField(
+                        tr("task_asset"),
+                        current.assetId,
+                        listOf("" to tr("task_no_asset")) + state.assets.map { it.id to it.label },
+                        { set(current.withField("assetId", it)) },
+                        error = state.fieldErrors["assetId"],
+                    )
+                    MoreFields(
+                        filled = current.moreFilled(state.today),
+                        summary = current.moreSummary(state.today),
+                        invalid = state.moreHasError,
+                    ) {
+                        DetailsFields(state, current, set)
+                        if (state.triggerEditable && current.trigger.hasMore) {
+                            Text(tr("task_more_rhythm"), style = MaterialTheme.typography.titleSmall)
+                            TriggerMoreEditor(
+                                form = current.trigger,
+                                error = { state.triggerError(it) },
+                                onChange = { set(current.withTrigger(it)) },
+                            )
+                        }
+                        Text(tr("task_form_notifications"), style = MaterialTheme.typography.titleSmall)
+                        NotificationFields(state, current, set)
+                        Text(tr("task_preparations"), style = MaterialTheme.typography.titleSmall)
+                        PreparationsFields(state, current, set)
+                    }
                     if (state.preparationsFailed) InlineError(tr("task_form_preparations_failed"))
                 }
             loadError != null -> ErrorBox(loadError, Modifier.padding(padding), onRetry = store::retry)
@@ -125,80 +166,50 @@ fun TaskEditScreen(
     }
 }
 
+/** Beschreibung, Kategorie, Aufwand, Priorität and Raum: what sorts the task, under "Weitere Angaben". */
 @Composable
-private fun BasicsSection(
-    state: ch.orellbuehler.hauswart.feature.tasks.TaskEditState,
+private fun DetailsFields(
+    state: TaskEditState,
     form: TaskForm,
     set: (TaskForm) -> Unit,
 ) {
-    SectionCard(title = tr("task_form_basics")) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            val text = { name: String -> state.fieldErrors[name] }
-            TextField(
-                tr("task_title_label"),
-                form.title,
-                { set(form.withField("title", it)) },
-                error = text("title"),
-                capitalization = KeyboardCapitalization.Sentences,
-            )
-            TextField(
-                tr("task_description") + " (" + tr("common_optional") + ")",
-                form.description,
-                { set(form.withField("description", it)) },
-                error = text("descriptionMd"),
-                singleLine = false,
-                minLines = 3,
-                capitalization = KeyboardCapitalization.Sentences,
-            )
-            ChoiceField(tr("task_category"), form.category, categoryOptions().pairs(), { set(form.withField("category", it)) })
-            TextField(
-                tr("task_effort") + " (" + tr("common_optional") + ")",
-                form.effort,
-                { set(form.withField("effort", it)) },
-                error = text("effortMinutes"),
-                hint = tr("task_effort_hint"),
-                keyboardType = KeyboardType.Number,
-            )
-            ChoiceField(tr("task_priority"), form.priority, priorityOptions().pairs(), { set(form.withField("priority", it)) })
-            ChoiceField(
-                tr("task_asset"),
-                form.assetId,
-                listOf("" to tr("task_no_asset")) + state.assets.map { it.id to it.label },
-                { set(form.withField("assetId", it)) },
-                error = text("assetId"),
-            )
-            ChoiceField(tr("task_room"), form.roomId, state.rooms.pairs(), { set(form.withField("roomId", it)) }, error = text("roomId"))
-        }
-    }
+    Text(tr("task_more_details"), style = MaterialTheme.typography.titleSmall)
+    val text = { name: String -> state.fieldErrors[name] }
+    TextField(
+        tr("task_description") + " (" + tr("common_optional") + ")",
+        form.description,
+        { set(form.withField("description", it)) },
+        error = text("descriptionMd"),
+        singleLine = false,
+        minLines = 3,
+        capitalization = KeyboardCapitalization.Sentences,
+    )
+    ChoiceField(tr("task_category"), form.category, categoryOptions().pairs(), { set(form.withField("category", it)) })
+    TextField(
+        tr("task_effort") + " (" + tr("common_optional") + ")",
+        form.effort,
+        { set(form.withField("effort", it)) },
+        error = text("effortMinutes"),
+        hint = tr("task_effort_hint"),
+        keyboardType = KeyboardType.Number,
+    )
+    ChoiceField(tr("task_priority"), form.priority, priorityOptions().pairs(), { set(form.withField("priority", it)) })
+    ChoiceField(tr("task_room"), form.roomId, state.rooms.pairs(), { set(form.withField("roomId", it)) }, error = text("roomId"))
 }
 
 @Composable
 private fun AssignmentSection(
-    state: ch.orellbuehler.hauswart.feature.tasks.TaskEditState,
+    state: TaskEditState,
     form: TaskForm,
     set: (TaskForm) -> Unit,
 ) {
     SectionCard(title = tr("task_assignment")) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ChoiceField(tr("task_assignment"), form.assignMode, assignModeOptions().pairs(), { set(form.withField("assignMode", it)) })
+            ChoiceField(tr("task_assignment_who"), form.assignMode, assignModeOptions().pairs(), { set(state.withAssignMode(form, it)) })
             if (form.assignMode == "fixed") {
                 Text(tr("task_assignees"), style = MaterialTheme.typography.labelLarge)
                 state.people.forEach { person ->
-                    val ticked = person.value in form.assigneeUserIds
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .toggleable(
-                                value = ticked,
-                                role = Role.Checkbox,
-                                onValueChange = { set(form.toggleAssignee(person.value)) },
-                            ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Checkbox(checked = ticked, onCheckedChange = null)
-                        Text(person.label, maxLines = 1)
-                    }
+                    CheckboxRow(person.label, person.value in form.assigneeUserIds, { set(form.toggleAssignee(person.value)) })
                 }
                 Text(
                     tr("task_assignees_hint"),
@@ -257,88 +268,80 @@ private fun AssignmentSection(
 }
 
 @Composable
-private fun NotificationSection(
-    state: ch.orellbuehler.hauswart.feature.tasks.TaskEditState,
+private fun NotificationFields(
+    state: TaskEditState,
     form: TaskForm,
     set: (TaskForm) -> Unit,
 ) {
-    SectionCard(title = tr("task_form_notifications")) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ChoiceField(tr("task_notify"), form.notifyMode, notifyModeOptions().pairs(), { set(form.withField("notifyMode", it)) })
-            TextField(
-                tr("task_grace_days"),
-                form.graceDays,
-                { set(form.withField("graceDays", it)) },
-                error = state.fieldErrors["graceDays"],
-                hint = tr("task_grace_days_hint"),
-                keyboardType = KeyboardType.Number,
-            )
-            TextField(
-                tr("task_due_soon_days") + " (" + tr("common_optional") + ")",
-                form.dueSoonDays,
-                { set(form.withField("dueSoonDays", it)) },
-                error = state.fieldErrors["dueSoonDays"],
-                hint = tr("task_due_soon_days_hint", "days" to state.dueSoonDefault),
-                keyboardType = KeyboardType.Number,
-            )
-        }
-    }
+    ChoiceField(tr("task_notify"), form.notifyMode, notifyModeOptions().pairs(), { set(form.withField("notifyMode", it)) })
+    TextField(
+        tr("task_grace_days"),
+        form.graceDays,
+        { set(form.withField("graceDays", it)) },
+        error = state.fieldErrors["graceDays"],
+        hint = tr("task_grace_days_hint"),
+        keyboardType = KeyboardType.Number,
+    )
+    TextField(
+        tr("task_due_soon_days") + " (" + tr("common_optional") + ")",
+        form.dueSoonDays,
+        { set(form.withField("dueSoonDays", it)) },
+        error = state.fieldErrors["dueSoonDays"],
+        hint = tr("task_due_soon_days_hint", "days" to state.dueSoonDefault),
+        keyboardType = KeyboardType.Number,
+    )
 }
 
 @Composable
-private fun PreparationsSection(
-    state: ch.orellbuehler.hauswart.feature.tasks.TaskEditState,
+private fun PreparationsFields(
+    state: TaskEditState,
     form: TaskForm,
     set: (TaskForm) -> Unit,
 ) {
-    SectionCard(title = tr("task_preparations")) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(tr("task_preparations_description"), style = MaterialTheme.typography.bodySmall)
-            if (form.preparations.isEmpty()) {
-                Text(
-                    tr("prep_editor_empty"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            form.preparations.forEach { prep ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            TextField(
-                                tr("prep_editor_title"),
-                                prep.title,
-                                { set(form.withPreparation(prep.key, "title", it)) },
-                                error = state.fieldErrors["prep.${prep.key}.title"],
-                                capitalization = KeyboardCapitalization.Sentences,
-                            )
-                        }
-                        IconButton(onClick = { set(form.removePreparation(prep.key)) }) {
-                            Icon(
-                                Icons.Outlined.Delete,
-                                contentDescription = tr("prep_editor_remove", "title" to prep.title.ifEmpty { "?" }),
-                            )
-                        }
-                    }
-                    ChoiceField(
-                        tr("prep_editor_kind"),
-                        prep.kind,
-                        preparationKindOptions().pairs(),
-                        { set(form.withPreparation(prep.key, "kind", it)) },
-                    )
+    Text(tr("task_preparations_description"), style = MaterialTheme.typography.bodySmall)
+    if (form.preparations.isEmpty()) {
+        Text(
+            tr("prep_editor_empty"),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    form.preparations.forEach { prep ->
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     TextField(
-                        tr("prep_editor_lead"),
-                        prep.leadDays,
-                        { set(form.withPreparation(prep.key, "leadDays", it)) },
-                        error = state.fieldErrors["prep.${prep.key}.leadDays"],
-                        hint = tr("prep_editor_lead_hint"),
-                        keyboardType = KeyboardType.Number,
+                        tr("prep_editor_title"),
+                        prep.title,
+                        { set(form.withPreparation(prep.key, "title", it)) },
+                        error = state.fieldErrors["prep.${prep.key}.title"],
+                        capitalization = KeyboardCapitalization.Sentences,
+                    )
+                }
+                IconButton(onClick = { set(form.removePreparation(prep.key)) }) {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = tr("prep_editor_remove", "title" to prep.title.ifEmpty { "?" }),
                     )
                 }
             }
-            OutlinedButton(onClick = {
-                set(form.addPreparation(Random.nextLong().toULong().toString(36)))
-            }) { Text(tr("prep_editor_add"), maxLines = 1) }
+            ChoiceField(
+                tr("prep_editor_kind"),
+                prep.kind,
+                preparationKindOptions().pairs(),
+                { set(form.withPreparation(prep.key, "kind", it)) },
+            )
+            TextField(
+                tr("prep_editor_lead"),
+                prep.leadDays,
+                { set(form.withPreparation(prep.key, "leadDays", it)) },
+                error = state.fieldErrors["prep.${prep.key}.leadDays"],
+                hint = tr("prep_editor_lead_hint"),
+                keyboardType = KeyboardType.Number,
+            )
         }
     }
+    OutlinedButton(onClick = {
+        set(form.addPreparation(Random.nextLong().toULong().toString(36)))
+    }) { Text(tr("prep_editor_add"), maxLines = 1) }
 }

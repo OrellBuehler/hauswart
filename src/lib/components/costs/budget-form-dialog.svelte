@@ -51,6 +51,9 @@
 
   let draft = $state<BudgetDraft>(newBudgetDraft({}));
   let errors = $state<Record<string, string>>({});
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const changed = $derived(JSON.stringify(draft) !== opened);
 
   const editing = $derived(budget !== undefined);
   const budgetCurrency = $derived(budget?.currency ?? currency);
@@ -89,6 +92,7 @@
             period: defaultPeriod,
           });
       errors = {};
+      opened = JSON.stringify(draft);
     });
   });
 
@@ -144,6 +148,7 @@
     : m.budget_create_description()}
   submitLabel={editing ? m.common_save() : m.common_create()}
   onsubmit={submit}
+  dirty={changed}
   class="sm:max-w-lg"
 >
   <div class="grid gap-5 sm:grid-cols-2">

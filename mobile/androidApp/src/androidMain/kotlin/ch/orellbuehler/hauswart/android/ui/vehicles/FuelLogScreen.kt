@@ -8,7 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.MoreVert
@@ -37,12 +36,15 @@ import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
+import ch.orellbuehler.hauswart.android.ui.components.CurrencyField
 import ch.orellbuehler.hauswart.android.ui.components.DateField
+import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -242,9 +244,7 @@ private fun FuelRowItem(
                         },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text(tr("common_delete")) },
-                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                DeleteMenuItem(
                     onClick = {
                         menu = false
                         onDelete()
@@ -262,7 +262,8 @@ private fun FuelFormDialog(
     id: String?,
     onDismiss: () -> Unit,
 ) {
-    var form by remember { mutableStateOf(if (id == null) store.blankForm() else store.editForm(id) ?: store.blankForm()) }
+    val start = remember { if (id == null) store.blankForm() else store.editForm(id) ?: store.blankForm() }
+    var form by remember { mutableStateOf(start) }
     val view = store.view(form, id)
     val errors = state.fieldErrors
     FormDialog(
@@ -271,6 +272,7 @@ private fun FuelFormDialog(
         onSave = { store.save(id, form) },
         pending = state.saving,
         saveLabel = tr(if (id == null) "fuel_save" else "common_save"),
+        dirty = form != start,
     ) {
         Text(tr("fuel_form_description"), style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -286,45 +288,54 @@ private fun FuelFormDialog(
         }, error = errors["odometer"], hint = state.readingHint, keyboardType = KeyboardType.Decimal)
         SwitchField(tr("fuel_full_tank"), form.fullTank, { form = form.copy(fullTank = it) }, hint = tr("fuel_full_tank_hint"))
         DateField(tr("fuel_date"), form.date, { form = form.copy(date = it) }, error = errors["date"], clearable = false)
-        if (view.showBook) {
-            ChoiceField(
-                label = tr("cost_book"),
-                value = form.bookId,
-                options = store.bookChoices(id).pairs(),
-                onChange = { form = store.withBook(form, it, creating = id == null) },
-                error = errors["bookId"],
+        MoreFields(filled = view.moreFilled, summary = view.moreSummary, invalid = view.moreInvalid) {
+            if (view.showBook) {
+                ChoiceField(
+                    label = tr("cost_book"),
+                    value = form.bookId,
+                    options = store.bookChoices(id).pairs(),
+                    onChange = { form = store.withBook(form, it, creating = id == null) },
+                    error = errors["bookId"],
+                )
+                Text(tr("fuel_book_hint"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            ChoiceField(tr("fuel_unit"), form.unit, store.unitChoices().pairs(), { form = form.copy(unit = it) }, error = errors["unit"])
+            TextField(tr("fuel_station"), form.station, {
+                form = form.copy(station = it)
+            }, error = errors["station"], hint = tr("fuel_station_placeholder"))
+            SwitchField(tr("fuel_missed_previous"), form.missedPrevious, {
+                form = form.copy(missedPrevious = it)
+            }, hint = tr("fuel_missed_previous_hint"))
+            TextField(
+                tr("fuel_notes"),
+                form.notes,
+                { form = form.copy(notes = it) },
+                error = errors["notes"],
+                singleLine = false,
+                minLines = 2,
             )
-            Text(tr("fuel_book_hint"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        ChoiceField(tr("fuel_unit"), form.unit, store.unitChoices().pairs(), { form = form.copy(unit = it) }, error = errors["unit"])
-        TextField(tr("fuel_station"), form.station, {
-            form = form.copy(station = it)
-        }, error = errors["station"], hint = tr("fuel_station_placeholder"))
-        SwitchField(tr("fuel_missed_previous"), form.missedPrevious, {
-            form = form.copy(missedPrevious = it)
-        }, hint = tr("fuel_missed_previous_hint"))
-        TextField(tr("fuel_notes"), form.notes, { form = form.copy(notes = it) }, error = errors["notes"], singleLine = false, minLines = 2)
-        ChoiceField(tr("cost_paid_by"), form.paidByUserId, store.payerChoices(id != null).pairs(), {
-            form = form.copy(paidByUserId = it)
-        }, error = errors["paidByUserId"])
-        TextField(tr("cost_currency"), form.currency, { form = store.withCurrency(form, it) }, error = errors["currency"])
-        if (view.showSplit) {
-            ChoiceField(tr("cost_split"), form.splitMode, store.splitChoices().pairs(), {
-                form = store.withSplitMode(form, it)
-            }, error = errors["splitMode"])
-            Text(view.splitHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (view.showShares) {
-                state.people.forEach { person ->
-                    TextField(
-                        label = tr("cost_shares_person", "name" to person.label),
-                        value = form.shares[person.value].orEmpty(),
-                        onChange = { form = store.withShare(form, person.value, it) },
-                        keyboardType = KeyboardType.Decimal,
-                    )
+            ChoiceField(tr("cost_paid_by"), form.paidByUserId, store.payerChoices(id != null).pairs(), {
+                form = form.copy(paidByUserId = it)
+            }, error = errors["paidByUserId"])
+            CurrencyField(tr("cost_currency"), form.currency, { form = form.copy(currency = it) }, error = errors["currency"])
+            if (view.showSplit) {
+                ChoiceField(tr("cost_split"), form.splitMode, store.splitChoices().pairs(), {
+                    form = store.withSplitMode(form, it)
+                }, error = errors["splitMode"])
+                Text(view.splitHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (view.showShares) {
+                    state.people.forEach { person ->
+                        TextField(
+                            label = tr("cost_shares_person", "name" to person.label),
+                            value = form.shares[person.value].orEmpty(),
+                            onChange = { form = store.withShare(form, person.value, it) },
+                            keyboardType = KeyboardType.Decimal,
+                        )
+                    }
+                    OutlinedButton(onClick = { form = store.equalizeShares(form) }) { Text(tr("cost_shares_equalize"), maxLines = 1) }
+                    view.sharesStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    errors["shares"]?.let { InlineError(it) }
                 }
-                OutlinedButton(onClick = { form = store.equalizeShares(form) }) { Text(tr("cost_shares_equalize"), maxLines = 1) }
-                view.sharesStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                errors["shares"]?.let { InlineError(it) }
             }
         }
         view.costEntryHint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

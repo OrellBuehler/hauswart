@@ -10,14 +10,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -40,8 +38,10 @@ import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
+import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
+import ch.orellbuehler.hauswart.android.ui.components.IconSpinner
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -101,7 +101,7 @@ fun DocScreen(
         snackbarHostState = snackbar,
         actions = {
             if (state.pageId.isNotEmpty()) {
-                if (state.opening) CircularProgressIndicator(Modifier.padding(end = 8.dp), strokeWidth = 2.dp)
+                if (state.opening) IconSpinner()
                 IconButton(onClick = { nav.openDocEdit(slug) }) { Icon(Icons.Outlined.Edit, contentDescription = tr("common_edit")) }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = tr("docs_actions")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -136,9 +136,7 @@ fun DocScreen(
                             store.toggleArchive()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text(tr("common_delete")) },
-                        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                    DeleteMenuItem(
                         enabled = !state.busy,
                         onClick = {
                             menu = false

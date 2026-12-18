@@ -170,6 +170,9 @@ class CostsListStore(
     private var job: Job? = null
     private var loadedOnce = false
 
+    /** The year being loaded after a tap on an arrow; the year on screen changes only when that load worked. */
+    private var asked: Int? = null
+
     init {
         onChange(app, "costs") { load() }
         scope.launch {
@@ -234,13 +237,13 @@ class CostsListStore(
         load()
     }
 
-    fun previousYear() = setYear(current.year - 1)
+    fun previousYear() = setYear((asked ?: current.year) - 1)
 
-    fun nextYear() = setYear(current.year + 1)
+    fun nextYear() = setYear((asked ?: current.year) + 1)
 
     private fun setYear(year: Int) {
         if (year < MIN_YEAR || year > MAX_YEAR) return
-        update { it.copy(year = year) }
+        asked = year
         load()
     }
 
@@ -320,13 +323,16 @@ class CostsListStore(
             return
         }
         job =
-            launch({ e -> update { it.copy(loading = false, refreshing = false, error = e) } }) {
+            launch({ e ->
+                asked = null
+                update { it.copy(loading = false, refreshing = false, error = e) }
+            }) {
                 val household = app.household.get()
                 val reads = app.reads()
                 books = reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) }
                 val bookId = chooseBook(chosen, app.rememberedBook(), books)
                 chosen = bookId
-                val year = current.year.takeIf { it != 0 } ?: Dates.today(household.timezone).take(4).toInt()
+                val year = asked ?: current.year.takeIf { it != 0 } ?: Dates.today(household.timezone).take(4).toInt()
                 val bookFilter = bookId.ifEmpty { null }
                 val (list, summary, balances) =
                     coroutineScope {
@@ -366,6 +372,7 @@ class CostsListStore(
                     }
                 entries = list
                 loadedOnce = true
+                asked = null
                 val switcher = switcherBooks(books, bookId)
                 update {
                     it.copy(

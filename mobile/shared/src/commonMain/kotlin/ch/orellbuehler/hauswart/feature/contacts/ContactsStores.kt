@@ -8,6 +8,8 @@ import ch.orellbuehler.hauswart.api.generated.ContactsCreateRequest
 import ch.orellbuehler.hauswart.api.generated.ContactsUpdateRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
+import ch.orellbuehler.hauswart.core.countFilled
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.contactsync.PHONE_ACCESS_DENIED
 import ch.orellbuehler.hauswart.feature.contactsync.PHONE_ACCESS_UNKNOWN
@@ -184,7 +186,18 @@ data class ContactForm(
     val notes: String = "",
     val emergency: Boolean = false,
     val guestVisible: Boolean = false,
-)
+) {
+    /** How many of the fields in "Weitere Angaben" (Firma, Webseite, Adresse, Notizen, Notfallkontakt, Für Gäste sichtbar) hold something. */
+    fun moreFilled(): Int =
+        countFilled(company.isNotBlank(), url.isNotBlank(), address.isNotBlank(), notes.isNotBlank(), emergency, guestVisible)
+
+    /** The line under "Weitere Angaben" when the contact is shown outside the household's pages: the emergency page, guest links. */
+    fun moreSummary(): String =
+        listOf(
+            if (emergency) tr("contact_more_summary_emergency") else "",
+            if (guestVisible) tr("contact_more_summary_guest") else "",
+        ).filter { it.isNotEmpty() }.joinToString(" · ")
+}
 
 data class ContactEditState(
     val isNew: Boolean,
@@ -199,7 +212,11 @@ data class ContactEditState(
     val fieldErrors: Map<String, String> = emptyMap(),
     /** The id of the saved contact; the screen closes when it is set. */
     val savedId: String? = null,
-)
+) {
+    /** A field in "Weitere Angaben" has an error, also one the server reported: the section has to be open. */
+    val moreHasError: Boolean
+        get() = anyErrorIn(fieldErrors, setOf("company", "url", "address", "notes", "emergency", "guestVisible"))
+}
 
 /** Creates a contact ([id] null) or edits one. */
 class ContactEditStore(

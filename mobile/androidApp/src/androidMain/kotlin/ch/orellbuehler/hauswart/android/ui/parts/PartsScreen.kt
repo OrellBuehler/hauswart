@@ -37,11 +37,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
@@ -158,12 +160,9 @@ fun PartsScreen(nav: NavController) {
                                         value = state.query,
                                         onChange = store::search,
                                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                        imeAction = ImeAction.Search,
                                     )
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
+                                    ChipRow {
                                         FilterChip(
                                             selected = state.lowOnly,
                                             onClick = { store.setLowOnly(!state.lowOnly) },
@@ -252,7 +251,7 @@ private fun OrderNowItem(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChipRow {
             item.shopUrl?.let { url ->
                 OutlinedButton(onClick = { onShop(url) }) {
                     Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null)

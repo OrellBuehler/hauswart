@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.android.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -110,6 +111,25 @@ inline fun <reified T : Store<*>> rememberStore(
             key = T::class.java.name + key,
             factory = viewModelFactory { initializer { StoreHolder<T>() } },
         )
+    return holder.get(LocaleTracker.current()) { create(app) }
+}
+
+/**
+ * The store of a dialog. Like [rememberStore], but the store is closed when the dialog leaves the screen,
+ * so that the next opening starts with a new one (one that kept a saved state would close the dialog again at once).
+ */
+@Composable
+inline fun <reified T : Store<*>> rememberDialogStore(
+    key: String = "",
+    crossinline create: (HauswartApp) -> T,
+): T {
+    val app = LocalApp.current
+    val holder: StoreHolder<T> =
+        viewModel(
+            key = T::class.java.name + key,
+            factory = viewModelFactory { initializer { StoreHolder<T>() } },
+        )
+    DisposableEffect(holder) { onDispose { holder.close() } }
     return holder.get(LocaleTracker.current()) { create(app) }
 }
 

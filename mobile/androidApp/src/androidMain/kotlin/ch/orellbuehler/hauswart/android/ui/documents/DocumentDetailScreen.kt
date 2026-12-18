@@ -10,7 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +29,7 @@ import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
+import ch.orellbuehler.hauswart.android.ui.components.IconSpinner
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
@@ -81,7 +81,7 @@ fun DocumentDetailScreen(
         onBack = { nav.popBackStack() },
         snackbarHostState = snackbar,
         actions = {
-            if (state.opening) CircularProgressIndicator(Modifier.padding(end = 12.dp), strokeWidth = 2.dp)
+            if (state.opening) IconSpinner()
         },
     ) { padding ->
         when {
@@ -126,7 +126,7 @@ fun DocumentDetailScreen(
                                         ).filter { it.isNotEmpty() }.joinToString(" · "),
                                     trailing = {
                                         if (state.unlinkingId == use.id) {
-                                            CircularProgressIndicator(Modifier.padding(4.dp), strokeWidth = 2.dp)
+                                            IconSpinner()
                                         } else {
                                             IconButton(onClick = { unlinkId = use.id }) {
                                                 Icon(

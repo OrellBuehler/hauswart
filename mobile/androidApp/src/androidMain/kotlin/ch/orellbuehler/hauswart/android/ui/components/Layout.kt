@@ -5,15 +5,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -25,9 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ch.orellbuehler.hauswart.android.ui.theme.StatusColors
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_DUE
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_MUTED
@@ -48,7 +56,7 @@ fun SectionTitle(
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
         if (trailing != null) {
@@ -75,7 +83,7 @@ fun SectionCard(
                     title,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -85,8 +93,8 @@ fun SectionCard(
 }
 
 /**
- * One row of a list: a single-line [title] with ellipsis, an optional [subtitle] (up to
- * [subtitleLines] lines), slots for a [leading] and a [trailing] element, and a tap target.
+ * One row of a list: a [title] of up to [titleLines] lines (one by default) with ellipsis, an optional
+ * [subtitle] (up to [subtitleLines] lines), slots for a [leading] and a [trailing] element, and a tap target.
  */
 @Composable
 fun ListRow(
@@ -94,6 +102,7 @@ fun ListRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     subtitleLines: Int = 1,
+    titleLines: Int = 1,
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
@@ -102,7 +111,7 @@ fun ListRow(
     val subtitleText = subtitle?.takeIf { it.isNotBlank() }
     val notesText = notes?.takeIf { it.isNotBlank() }
     ListItem(
-        headlineContent = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(title, maxLines = titleLines, overflow = TextOverflow.Ellipsis) },
         modifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier,
         supportingContent =
             if (subtitleText == null && notesText == null) {
@@ -142,6 +151,7 @@ fun LabeledValue(
     markdown: Boolean = false,
 ) {
     val shown = value?.takeIf { it.isNotBlank() }
+    val labelWidth = with(LocalDensity.current) { 112.sp.toDp() }
     Row(
         modifier =
             modifier
@@ -153,7 +163,7 @@ fun LabeledValue(
     ) {
         Text(
             label,
-            modifier = Modifier.width(112.dp),
+            modifier = Modifier.width(labelWidth),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -204,6 +214,51 @@ fun StatusChip(
         ) {
             if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(14.dp))
             Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Chips (or small buttons) side by side; what does not fit goes to the next line instead of being cut off. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ChipRow(
+    modifier: Modifier = Modifier,
+    content: @Composable FlowRowScope.() -> Unit,
+) {
+    FlowRow(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+/** A checkbox with its [label]; the whole row toggles, not only the box. */
+@Composable
+fun CheckboxRow(
+    label: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    supporting: String? = null,
+) {
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (supporting != null) {
+                Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }

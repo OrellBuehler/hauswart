@@ -168,14 +168,17 @@ private struct ApptChoiceList: View {
             if selected {
                 Image(systemName: "checkmark")
                     .foregroundStyle(Color.accentColor)
+                    .accessibilityHidden(true)
             }
         }
+        .selectedTrait(selected)
     }
 }
 
 /// One appointment as a row of a list: the time on the left, the title and where below it.
 struct ApptRowView: View {
     let item: ApptItem
+    @ScaledMetric(relativeTo: .subheadline) private var timeWidth = 64
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -190,7 +193,9 @@ struct ApptRowView: View {
                         .lineLimit(1)
                 }
             }
-            .frame(width: 64, alignment: .leading)
+            // At least a common column, wider when "bis 12.01.2027" or a large text size needs it.
+            .frame(minWidth: timeWidth, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: false)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .lineLimit(2)
@@ -202,7 +207,7 @@ struct ApptRowView: View {
                         .lineLimit(2)
                 }
                 if item.needsClosing {
-                    Badge(text: tr("appointment_open_badge"), color: .orange)
+                    Badge(text: tr("appointment_open_badge"), color: Tone.orange)
                 } else if item.status != "planned" {
                     Badge(text: item.statusLabel, color: item.status == "done" ? .green : .secondary)
                 }

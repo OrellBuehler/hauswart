@@ -6,6 +6,8 @@ import ch.orellbuehler.hauswart.api.generated.DefectDetail
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
+import ch.orellbuehler.hauswart.core.countFilled
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.async
@@ -46,12 +48,43 @@ data class DefectEditState(
     val deadlineModes: List<DefectChoice> = emptyList(),
     /** There is no contact to choose from. */
     val noContacts: Boolean = false,
+    /** The household's handover date and the months of its deadline: what the automatic deadline is made of. */
+    val handoverDate: String? = null,
+    val deadlineMonths: Int = 0,
     val saving: Boolean = false,
     val error: UiError? = null,
     /** Messages per field of the request (`title`, `discoveredOn`, `deadlineDate`, ...). */
     val fieldErrors: Map<String, String> = emptyMap(),
     val savedId: String? = null,
-)
+) {
+    /** A field in "Weitere Angaben" has an error, also one the server reported: the section has to be open. */
+    val moreHasError: Boolean
+        get() = anyErrorIn(fieldErrors, setOf("locationDetail", "discoveredOn", "responsibleContactId", "deadlineDate", "deadlineSource"))
+
+    private val defaultDeadlineMode get() = if (handoverDate != null) DEADLINE_MODE_AUTO else DEADLINE_MODE_NONE
+
+    /** How many of the fields in "Weitere Angaben" hold something other than what a new defect starts with. */
+    fun moreFilled(form: DefectForm): Int =
+        countFilled(
+            form.locationDetail.isNotBlank(),
+            form.discoveredOn.isNotEmpty() && form.discoveredOn != today,
+            form.contactId.isNotEmpty(),
+            form.deadlineMode != defaultDeadlineMode,
+        )
+
+    /**
+     * The line under "Weitere Angaben" for the deadline, which decides whether there is a reminder: "Frist 12.03.2027, aus dem
+     * Übergabedatum", "Frist 12.03.2027" for a date typed in, "Keine Frist, keine Erinnerung".
+     */
+    fun moreSummary(form: DefectForm): String =
+        when {
+            form.deadlineMode == DEADLINE_MODE_AUTO && handoverDate != null ->
+                tr("defect_more_summary_auto", "date" to Dates.format(autoDeadline(handoverDate, deadlineMonths)))
+            form.deadlineMode == DEADLINE_MODE_MANUAL ->
+                if (Dates.isValid(form.deadlineDate)) tr("defect_more_summary_date", "date" to Dates.format(form.deadlineDate)) else ""
+            else -> tr("defect_more_summary_none")
+        }
+}
 
 /** Records a defect ([id] null) or edits one; [assetId] and [roomId] preset a new one. */
 class DefectEditStore(
@@ -239,6 +272,8 @@ class DefectEditStore(
                     severities = defectSeverityChoices(),
                     deadlineModes = modes,
                     noContacts = data.contacts.isEmpty(),
+                    handoverDate = handoverDate,
+                    deadlineMonths = deadlineMonths,
                 )
             }
         }

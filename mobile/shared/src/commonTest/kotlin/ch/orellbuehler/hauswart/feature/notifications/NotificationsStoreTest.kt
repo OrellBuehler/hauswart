@@ -91,7 +91,7 @@ class NotificationsStoreTest {
     }
 
     @Test
-    fun loadsUnreadFirstWithLinksAndTexts() =
+    fun loadsRowsWithLinksAndTexts() =
         runTest {
             server.on(
                 "GET",

@@ -36,11 +36,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
@@ -48,6 +50,7 @@ import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
+import ch.orellbuehler.hauswart.android.ui.components.ReloadErrorEffect
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.SectionTitle
@@ -74,6 +77,7 @@ fun CostsScreen(
     val error = state.error
     val bookArg = bookArgOf(state.bookId)
     val snackbar = remember { SnackbarHostState() }
+    ReloadErrorEffect(error, state.ready, snackbar)
     var moving by remember { mutableStateOf<MovePick?>(null) }
     LaunchedEffect(state.notice) {
         state.notice?.let {
@@ -198,8 +202,9 @@ private fun CostsList(
                     value = state.query,
                     onChange = store::search,
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    imeAction = ImeAction.Search,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChipRow {
                     if (!state.reviewAll && (state.reviewCount > 0 || state.reviewOnly)) {
                         FilterChip(
                             selected = state.reviewOnly,

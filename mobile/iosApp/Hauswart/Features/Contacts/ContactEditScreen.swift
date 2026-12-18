@@ -28,17 +28,13 @@ struct ContactEditScreen: View {
             content(state)
                 .navigationTitle(state.isNew ? tr("contact_create_title") : tr("contact_edit_title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("common_saving") : tr("common_save")) {
-                            model.store.save(form: form)
-                        }
-                        .disabled(state.saving || !loaded)
-                    }
-                }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: loaded,
+                    draft: loaded ? AnyHashable(form) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.save(form: form) }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in
@@ -65,9 +61,6 @@ struct ContactEditScreen: View {
                 Section {
                     TextEntry(label: tr("contact_name"), text: $name, error: state.fieldErrors["name"], capitalization: .words)
                     ChoiceEntry(label: tr("contact_kind"), selection: $kind, options: kinds)
-                    TextEntry(label: tr("contact_company"), text: $company, error: state.fieldErrors["company"])
-                }
-                Section {
                     TextEntry(
                         label: tr("contact_phone"),
                         text: $phone,
@@ -81,30 +74,40 @@ struct ContactEditScreen: View {
                         keyboard: .emailAddress,
                         capitalization: .never
                     )
-                    TextEntry(
-                        label: tr("contact_url"),
-                        text: $url,
-                        error: state.fieldErrors["url"],
-                        keyboard: .URL,
-                        capitalization: .never
-                    )
-                    TextEntry(
-                        label: tr("contact_address"),
-                        text: $address,
-                        error: state.fieldErrors["address"],
-                        multiline: true
-                    )
                 }
-                Section {
-                    TextEntry(label: tr("contact_notes"), text: $notes, error: state.fieldErrors["notes"], multiline: true)
-                }
-                Section {
-                    ToggleEntry(label: tr("contact_emergency"), isOn: $emergency, hint: tr("contact_emergency_hint"))
-                    ToggleEntry(
-                        label: tr("contact_guest_visible"),
-                        isOn: $guestVisible,
-                        hint: tr("contact_guest_visible_hint")
-                    )
+                MoreSections(
+                    filled: Int(form.moreFilled()),
+                    summary: form.moreSummary(),
+                    invalid: state.moreHasError
+                ) {
+                    Section {
+                        TextEntry(label: tr("contact_company"), text: $company, error: state.fieldErrors["company"])
+                        TextEntry(
+                            label: tr("contact_url"),
+                            text: $url,
+                            error: state.fieldErrors["url"],
+                            keyboard: .URL,
+                            capitalization: .never
+                        )
+                        Text(tr("contact_url_hint"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        TextEntry(
+                            label: tr("contact_address"),
+                            text: $address,
+                            error: state.fieldErrors["address"],
+                            multiline: true
+                        )
+                        TextEntry(label: tr("contact_notes"), text: $notes, error: state.fieldErrors["notes"], multiline: true)
+                    }
+                    Section {
+                        ToggleEntry(label: tr("contact_emergency"), isOn: $emergency, hint: tr("contact_emergency_hint"))
+                        ToggleEntry(
+                            label: tr("contact_guest_visible"),
+                            isOn: $guestVisible,
+                            hint: tr("contact_guest_visible_hint")
+                        )
+                    }
                 }
             }
         }

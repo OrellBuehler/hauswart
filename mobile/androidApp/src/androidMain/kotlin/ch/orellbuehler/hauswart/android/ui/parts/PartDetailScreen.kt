@@ -15,7 +15,6 @@ import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.LocalShipping
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -40,7 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ButtonSpinner
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
+import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
@@ -134,8 +136,7 @@ fun PartDetailScreen(
                             store.toggleArchive()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text(tr("common_delete"), color = MaterialTheme.colorScheme.error) },
+                    DeleteMenuItem(
                         enabled = !state.busy,
                         onClick = {
                             menu = false
@@ -155,7 +156,7 @@ fun PartDetailScreen(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(view.name, style = MaterialTheme.typography.headlineSmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChipRow {
                                 StatusChip(view.stockLabel, tone = view.stockTone)
                                 view.orderedLabel?.let { StatusChip(it) }
                                 if (view.archived) StatusChip(tr("part_archived"))
@@ -188,7 +189,7 @@ fun PartDetailScreen(
                                     enabled = !state.loadingMore,
                                     modifier = Modifier.padding(horizontal = 8.dp),
                                 ) {
-                                    if (state.loadingMore) CircularProgressIndicator(Modifier.padding(end = 8.dp), strokeWidth = 2.dp)
+                                    if (state.loadingMore) ButtonSpinner(Modifier.padding(end = 8.dp), MaterialTheme.colorScheme.primary)
                                     Text(tr("common_load_more"), maxLines = 1)
                                 }
                             }
@@ -323,7 +324,7 @@ private fun StockCard(
             TextButton(onClick = { show(Dialog.Stock("used", 1)) }) { Text(tr("part_stock_adjust"), maxLines = 1) }
             if (view.onOrder) {
                 Text(view.onOrderText, style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChipRow {
                     OutlinedButton(onClick = { show(Dialog.Stock("bought", view.orderedQty)) }, enabled = !busy) {
                         Text(tr("part_order_arrived"), maxLines = 1)
                     }

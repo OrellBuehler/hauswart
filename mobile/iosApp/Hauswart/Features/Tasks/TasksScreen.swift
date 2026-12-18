@@ -36,9 +36,7 @@ struct TasksScreen: View {
                 }
             }
             .sheet(isPresented: $creating) {
-                NavigationStack {
-                    TaskEditScreen(id: nil, assetId: nil)
-                }
+                TaskEditScreen(id: nil, assetId: nil)
             }
             .sheet(item: $action) { request in
                 TaskActionSheet(taskId: request.taskId, mode: request.mode) { notice in
@@ -151,7 +149,7 @@ struct TasksScreen: View {
                     }
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 

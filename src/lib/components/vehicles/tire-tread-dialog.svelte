@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
@@ -44,12 +45,20 @@
     vehicle.phase === "ready" ? (vehicle.latest?.value ?? null) : null,
   );
 
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const snapshot = () => JSON.stringify([date, depth, odometer]);
+  const changed = $derived(snapshot() !== opened);
+
   $effect(() => {
     if (!open) return;
-    date = today;
-    depth = "";
-    odometer = "";
-    errors = {};
+    untrack(() => {
+      date = today;
+      depth = "";
+      odometer = "";
+      errors = {};
+      opened = snapshot();
+    });
   });
 
   async function submit(): Promise<string | void> {
@@ -88,6 +97,7 @@
   submitLabel={m.common_save()}
   pendingLabel={m.common_saving()}
   onsubmit={submit}
+  dirty={changed}
 >
   <Field
     id="tire-tread-depth"

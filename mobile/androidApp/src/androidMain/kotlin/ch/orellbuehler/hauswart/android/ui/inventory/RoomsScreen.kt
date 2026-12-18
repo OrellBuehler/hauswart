@@ -12,7 +12,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.MoreVert
@@ -35,6 +34,7 @@ import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
+import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
@@ -44,6 +44,7 @@ import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
+import ch.orellbuehler.hauswart.android.ui.rememberDialogStore
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.inventory.RoomEditStore
 import ch.orellbuehler.hauswart.feature.inventory.RoomItem
@@ -161,9 +162,7 @@ private fun RoomRow(
                         onMove(1)
                     },
                 )
-                DropdownMenuItem(
-                    text = { Text(tr("common_delete")) },
-                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                DeleteMenuItem(
                     onClick = {
                         menu = false
                         onDelete()
@@ -182,7 +181,7 @@ internal fun RoomFormDialog(
     id: String?,
     onDismiss: () -> Unit,
 ) {
-    val store = rememberStore(key = id ?: "new") { RoomEditStore(it, id) }
+    val store = rememberDialogStore(key = id ?: "new") { RoomEditStore(it, id) }
     val state = store.collect()
     val initial = state.initial
     var form by remember(initial) { mutableStateOf(initial) }
@@ -193,6 +192,7 @@ internal fun RoomFormDialog(
         onDismiss = onDismiss,
         onSave = { current?.let(store::save) },
         pending = state.saving || current == null,
+        dirty = current != null && current != initial,
     ) {
         if (current == null) {
             state.loadError?.let { InlineError(it.message) }

@@ -156,7 +156,7 @@ struct BudgetsScreen: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 
     private var periodBinding: Binding<String> {
@@ -214,6 +214,7 @@ private struct BudgetRowLine: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
+                        .iconButtonTarget()
                 }
                 .buttonStyle(.borderless)
                 .disabled(busy)
@@ -275,6 +276,7 @@ private struct PausedBudgetLine: View {
                 }
             } label: {
                 Image(systemName: "ellipsis.circle")
+                    .iconButtonTarget()
             }
             .buttonStyle(.borderless)
             .disabled(busy)

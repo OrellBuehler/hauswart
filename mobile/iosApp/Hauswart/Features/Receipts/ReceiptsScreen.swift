@@ -101,7 +101,7 @@ struct ReceiptsScreen: View {
                 Section {
                     Text(tr("m_cannot_open"))
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Tone.red)
                 }
             }
             Section {
@@ -141,7 +141,7 @@ struct ReceiptsScreen: View {
                         if let error = state.moreError {
                             Text(error.message)
                                 .font(.footnote)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Tone.red)
                         }
                         Button(state.loadingMore ? tr("common_loading") : tr("common_load_more")) {
                             model.store.loadMore()
@@ -151,7 +151,7 @@ struct ReceiptsScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 
     private var viewBinding: Binding<String> {
@@ -210,7 +210,7 @@ private struct ReceiptLine: View {
                     if let claim = row.claimText {
                         Text(claim)
                             .font(.footnote)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Tone.orange)
                     }
                     if !row.hasFile {
                         Text(tr("receipts_no_file"))
@@ -244,7 +244,7 @@ private struct ReceiptLine: View {
                                             .font(.footnote)
                                             .foregroundStyle(.secondary)
                                         if cost.reviewNeeded {
-                                            Badge(text: tr("cost_badge_review"), color: .orange)
+                                            Badge(text: tr("cost_badge_review"), color: Tone.orange)
                                         }
                                     }
                                 }
@@ -307,20 +307,24 @@ private struct DismissReasonSheet: View {
                 } footer: {
                     Text(tr("receipts_dismiss_description") + " " + tr("receipts_dismiss_reason_hint"))
                 }
+                Section {
+                    Button(tr("receipts_dismiss"), role: .destructive) { send() }
+                }
             }
             .navigationTitle(tr("receipts_dismiss_title"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("common_cancel")) { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("receipts_dismiss")) {
-                        let ok = store.dismiss(id: taskId, reason: reason)
-                        if ok { dismiss() }
-                    }
-                }
-            }
+            .formToolbar(
+                saving: false,
+                saveLabel: tr("receipts_dismiss"),
+                draft: AnyHashable(reason),
+                onCancel: { dismiss() },
+                onSave: { send() }
+            )
         }
+    }
+
+    private func send() {
+        let ok = store.dismiss(id: taskId, reason: reason)
+        if ok { dismiss() }
     }
 }

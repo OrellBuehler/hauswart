@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import {
@@ -14,6 +15,7 @@
   } from "#lib/api/schemas/cost-books.ts";
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import Segmented from "#lib/components/tasks/segmented.svelte";
@@ -33,6 +35,12 @@
   } from "#lib/costs/book-people.ts";
   import { bookIconNames, bookIcons } from "#lib/costs/books.ts";
   import { splitModeLabels } from "#lib/costs/labels.ts";
+  import {
+    BOOK_MORE_FIELDS,
+    bookMoreFilled,
+    bookMoreSummary,
+    hasMoreError,
+  } from "#lib/costs/more.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
   import { cn } from "#lib/utils.ts";
@@ -67,6 +75,19 @@
   let showPeopleErrors = $state(false);
   /** The book as saved so far: a first step that worked is not repeated when the second one failed. */
   let saved = $state.raw<CostBook | undefined>(undefined);
+  let moreOpen = $state(false);
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const snapshot = () =>
+    JSON.stringify([
+      name,
+      icon,
+      defaultSplitMode,
+      taxRelevant,
+      peopleDraft,
+      pendingPerson,
+    ]);
+  const changed = $derived(snapshot() !== opened);
 
   const editing = $derived(book !== undefined);
   const splitHints: Record<CostBookSplitMode, () => string> = {
@@ -88,6 +109,10 @@
       ? m.costbook_people_default({ name: book.name })
       : undefined,
   );
+  const moreInput = $derived({ icon, defaultSplitMode, taxRelevant, group });
+  const moreFilled = $derived(bookMoreFilled(moreInput));
+  const moreSummary = $derived(bookMoreSummary(moreInput));
+  const moreInvalid = $derived(hasMoreError(errors, BOOK_MORE_FIELDS));
   const shownPeopleErrors = $derived(
     showPeopleErrors
       ? {
@@ -99,16 +124,20 @@
 
   $effect(() => {
     if (!open) return;
-    name = book?.name ?? "";
-    icon = book?.icon ?? null;
-    defaultSplitMode = book?.defaultSplitMode ?? "ownership";
-    taxRelevant = book?.taxRelevant ?? false;
-    peopleDraft = bookPeopleDraft(book);
-    pendingPerson = "";
-    conflicts = [];
-    showPeopleErrors = false;
-    saved = book;
-    errors = {};
+    untrack(() => {
+      name = book?.name ?? "";
+      icon = book?.icon ?? null;
+      defaultSplitMode = book?.defaultSplitMode ?? "ownership";
+      taxRelevant = book?.taxRelevant ?? false;
+      peopleDraft = bookPeopleDraft(book);
+      pendingPerson = "";
+      conflicts = [];
+      showPeopleErrors = false;
+      saved = book;
+      errors = {};
+      moreOpen = false;
+      opened = snapshot();
+    });
   });
 
   function pickMode(mode: BookPeopleMode) {
@@ -212,6 +241,7 @@
     : m.costbook_create_description()}
   submitLabel={editing ? m.common_save() : m.common_create()}
   onsubmit={submit}
+  dirty={changed}
   class="sm:max-w-lg"
 >
   <Field id="costbook-name" label={m.costbook_name()} error={errors.name}>
@@ -230,54 +260,6 @@
     {/snippet}
   </Field>
 
-  <fieldset class="flex min-w-0 flex-col gap-2">
-    <legend class="mb-1 text-sm leading-none font-medium">
-      {m.costbook_icon()}
-    </legend>
-    <div
-      role="radiogroup"
-      aria-label={m.costbook_icon()}
-      class="grid grid-cols-6 gap-1.5"
-    >
-      {#each bookIconNames as iconName (iconName)}
-        {@const entry = bookIcons[iconName]}
-        {@const selected = icon === iconName}
-        {#if entry}
-          <button
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            aria-label={entry.label()}
-            title={entry.label()}
-            class={cn(
-              "text-muted-foreground hover:bg-accent focus-visible:ring-ring/50 flex aspect-square items-center justify-center rounded-md border transition-colors outline-none focus-visible:ring-[3px]",
-              selected &&
-                "border-brand bg-brand/10 text-brand hover:bg-brand/15",
-            )}
-            onclick={() => (icon = selected ? null : iconName)}
-          >
-            <entry.icon class="size-5" aria-hidden="true" />
-          </button>
-        {/if}
-      {/each}
-    </div>
-  </fieldset>
-
-  <div class="flex min-w-0 flex-col gap-2">
-    <span class="text-sm leading-none font-medium">
-      {m.costbook_default_split()}
-    </span>
-    <Segmented
-      options={splitOptions}
-      bind:value={defaultSplitMode}
-      label={m.costbook_default_split()}
-    />
-    <p class="text-muted-foreground text-xs text-pretty">
-      {m.costbook_default_split_hint()}
-      {splitHints[defaultSplitMode]()}
-    </p>
-  </div>
-
   <BookPeopleEditor
     id="costbook-people"
     bind:draft={peopleDraft}
@@ -291,10 +273,66 @@
     onarchiveconflicts={archiveInstead}
   />
 
-  <SwitchField
-    id="costbook-tax"
-    bind:checked={taxRelevant}
-    label={m.costbook_tax_relevant()}
-    hint={m.costbook_tax_relevant_hint()}
-  />
+  <FormMore
+    bind:open={moreOpen}
+    filled={moreFilled}
+    summary={moreSummary}
+    invalid={moreInvalid}
+  >
+    <div class="flex flex-col gap-5">
+      <fieldset class="flex min-w-0 flex-col gap-2">
+        <legend class="mb-1 text-sm leading-none font-medium">
+          {m.costbook_icon()}
+        </legend>
+        <div
+          role="radiogroup"
+          aria-label={m.costbook_icon()}
+          class="grid grid-cols-6 gap-1.5"
+        >
+          {#each bookIconNames as iconName (iconName)}
+            {@const entry = bookIcons[iconName]}
+            {@const selected = icon === iconName}
+            {#if entry}
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={entry.label()}
+                title={entry.label()}
+                class={cn(
+                  "text-muted-foreground hover:bg-accent focus-visible:ring-ring/50 flex aspect-square items-center justify-center rounded-md border transition-colors outline-none focus-visible:ring-[3px]",
+                  selected &&
+                    "border-brand bg-brand/10 text-brand hover:bg-brand/15",
+                )}
+                onclick={() => (icon = selected ? null : iconName)}
+              >
+                <entry.icon class="size-5" aria-hidden="true" />
+              </button>
+            {/if}
+          {/each}
+        </div>
+      </fieldset>
+
+      <div class="flex min-w-0 flex-col gap-2">
+        <span class="text-sm leading-none font-medium">
+          {m.costbook_default_split()}
+        </span>
+        <Segmented
+          options={splitOptions}
+          bind:value={defaultSplitMode}
+          label={m.costbook_default_split()}
+        />
+        <p class="text-muted-foreground text-xs text-pretty">
+          {splitHints[defaultSplitMode]()}
+        </p>
+      </div>
+
+      <SwitchField
+        id="costbook-tax"
+        bind:checked={taxRelevant}
+        label={m.costbook_tax_relevant()}
+        hint={m.costbook_tax_relevant_hint()}
+      />
+    </div>
+  </FormMore>
 </FormDialog>

@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
@@ -72,6 +73,7 @@ fun DocsScreen(nav: NavController) {
                                     value = state.query,
                                     onChange = store::search,
                                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                    imeAction = ImeAction.Search,
                                 )
                             }
                         }

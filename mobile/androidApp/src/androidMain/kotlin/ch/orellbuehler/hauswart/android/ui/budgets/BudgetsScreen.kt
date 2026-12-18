@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
@@ -105,7 +106,7 @@ fun BudgetsScreen(nav: NavController) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChipRow {
                                 BUDGET_PERIODS.forEach { period ->
                                     FilterChip(
                                         selected = period == state.period,
@@ -118,7 +119,7 @@ fun BudgetsScreen(nav: NavController) {
                         item {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(onClick = store::previous, enabled = state.canPrevious) {
-                                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = tr("budgets_period_nav"))
+                                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, contentDescription = tr("m_period_previous"))
                                 }
                                 Text(
                                     state.periodLabel,
@@ -128,7 +129,7 @@ fun BudgetsScreen(nav: NavController) {
                                     maxLines = 1,
                                 )
                                 IconButton(onClick = store::next, enabled = state.canNext) {
-                                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = tr("budgets_period_nav"))
+                                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = tr("m_period_next"))
                                 }
                             }
                             if (!state.isCurrent) {

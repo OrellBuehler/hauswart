@@ -160,6 +160,7 @@ private struct DocumentLinkRowView: View {
             }
         } label: {
             Image(systemName: "ellipsis.circle")
+                .iconButtonTarget()
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(tr("document_actions_aria", ["title": row.title]))

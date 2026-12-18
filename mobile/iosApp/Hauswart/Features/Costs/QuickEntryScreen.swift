@@ -70,7 +70,6 @@ struct QuickEntryScreen: View {
     @State private var loaded = false
     @State private var fields = QuickFields()
     @State private var expanded = false
-    @State private var more = false
     @State private var fullForm = false
 
     init(bookArg: String) {
@@ -86,17 +85,14 @@ struct QuickEntryScreen: View {
             content(state)
                 .navigationTitle(tr("quick_title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("quick_saving") : saveLabel()) {
-                            model.store.save(form: fields.kotlin)
-                        }
-                        .disabled(state.saving || !loaded || state.queued)
-                    }
-                }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: loaded && !state.queued,
+                    saveLabel: saveLabel(),
+                    draft: loaded && !state.queued ? AnyHashable(fields.kotlin) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.save(form: fields.kotlin) }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in
@@ -155,6 +151,22 @@ struct QuickEntryScreen: View {
                 }
                 FieldError(text: state.fieldErrors["amountMinor"])
             }
+            BankMatchesSection(
+                matches: state.matches,
+                onChoose: { model.store.chooseMatch(id: $0) },
+                onRetry: { model.store.matchesFor(form: fields.kotlin) }
+            )
+            if !view.bookChips.isEmpty {
+                Section {
+                    CostChipGrid(
+                        options: view.bookChips.map { Choice(value: $0.value, label: $0.label) },
+                        isSelected: { $0 == fields.bookId },
+                        onTap: { fields = QuickFields(model.store.withBook(form: fields.kotlin, bookId: $0)) }
+                    )
+                } header: {
+                    FormHeading(text: tr("cost_book"))
+                }
+            }
             Section {
                 CostChipGrid(
                     options: view.categoryChips.map { Choice(value: $0.value, label: $0.label) },
@@ -169,67 +181,60 @@ struct QuickEntryScreen: View {
             } header: {
                 FormHeading(text: tr("cost_category"))
             }
-            Section {
-                CostChipGrid(
-                    options: state.payers.map { Choice(value: $0.value, label: $0.label) },
-                    isSelected: { $0 == fields.paidByUserId },
-                    onTap: { fields.paidByUserId = $0 }
-                )
-            } header: {
-                FormHeading(text: tr("cost_paid_by"))
-            }
-            Section {
-                if view.customSplit == nil {
-                    CostChipGrid(
-                        options: whoOptions(state),
-                        isSelected: { value in
-                            value == QuickEntryScreen.notSharedValue ? view.notSharedOn : fields.participants
-                                .contains(value)
-                        },
-                        onTap: { value in
-                            if value == QuickEntryScreen.notSharedValue {
-                                fields = QuickFields(model.store.chooseNotShared(form: fields.kotlin))
-                            } else {
-                                fields = QuickFields(model.store.toggleParticipant(form: fields.kotlin, userId: value))
-                            }
-                        }
-                    )
-                    Text(view.splitText)
-                        .font(.footnote)
-                        .foregroundStyle(view.unchosen ? Color.red : Color.secondary)
-                    FieldError(text: state.fieldErrors["participants"])
-                }
-                ToggleEntry(label: tr("quick_split_custom"), isOn: customSplitBinding)
-                if let split = view.customSplit {
-                    CustomSplitEditor(
-                        split: split,
-                        error: state.splitError,
-                        onSplitBy: { fields = QuickFields(model.store.withSplitBy(form: fields.kotlin, splitBy: $0)) },
-                        onValue: { userId, text in
-                            fields = QuickFields(model.store.withShare(form: fields.kotlin, userId: userId, text: text))
-                        },
-                        onSpread: { fields = QuickFields(model.store.equalizeShares(form: fields.kotlin)) },
-                        onRest: { fields = QuickFields(model.store.takeRest(form: fields.kotlin, userId: $0)) }
-                    )
-                }
-            } header: {
-                FormHeading(text: tr("cost_for_whom"))
-            }
-            if !view.bookChips.isEmpty {
+            MoreSections(filled: Int(view.moreFilled), summary: view.moreSummary, invalid: view.moreInvalid) {
                 Section {
                     CostChipGrid(
-                        options: view.bookChips.map { Choice(value: $0.value, label: $0.label) },
-                        isSelected: { $0 == fields.bookId },
-                        onTap: { fields = QuickFields(model.store.withBook(form: fields.kotlin, bookId: $0)) }
+                        options: state.payers.map { Choice(value: $0.value, label: $0.label) },
+                        isSelected: { $0 == fields.paidByUserId },
+                        onTap: { fields.paidByUserId = $0 }
                     )
                 } header: {
-                    FormHeading(text: tr("cost_book"))
+                    FormHeading(text: tr("cost_paid_by"))
                 }
-            }
-            Section {
-                Button(tr("quick_more")) { more.toggle() }
-                    .buttonStyle(.borderless)
-                if more {
+                Section {
+                    if view.customSplit == nil {
+                        CostChipGrid(
+                            options: whoOptions(state),
+                            isSelected: { value in
+                                value == QuickEntryScreen.notSharedValue ? view.notSharedOn : fields.participants
+                                    .contains(value)
+                            },
+                            onTap: { value in
+                                if value == QuickEntryScreen.notSharedValue {
+                                    fields = QuickFields(model.store.chooseNotShared(form: fields.kotlin))
+                                } else {
+                                    fields = QuickFields(
+                                        model.store.toggleParticipant(form: fields.kotlin, userId: value)
+                                    )
+                                }
+                            }
+                        )
+                        Text(view.splitText)
+                            .font(.footnote)
+                            .foregroundStyle(view.unchosen ? Color.red : Color.secondary)
+                        FieldError(text: state.fieldErrors["participants"])
+                    }
+                    ToggleEntry(label: tr("quick_split_custom"), isOn: customSplitBinding)
+                    if let split = view.customSplit {
+                        CustomSplitEditor(
+                            split: split,
+                            error: state.splitError,
+                            onSplitBy: {
+                                fields = QuickFields(model.store.withSplitBy(form: fields.kotlin, splitBy: $0))
+                            },
+                            onValue: { userId, text in
+                                fields = QuickFields(
+                                    model.store.withShare(form: fields.kotlin, userId: userId, text: text)
+                                )
+                            },
+                            onSpread: { fields = QuickFields(model.store.equalizeShares(form: fields.kotlin)) },
+                            onRest: { fields = QuickFields(model.store.takeRest(form: fields.kotlin, userId: $0)) }
+                        )
+                    }
+                } header: {
+                    FormHeading(text: tr("cost_for_whom"))
+                }
+                Section {
                     DateEntry(
                         label: tr("cost_date"),
                         value: $fields.date,
@@ -250,14 +255,7 @@ struct QuickEntryScreen: View {
             }
             Section {
                 Button(tr("quick_full_form")) { fullForm = true }
-            } footer: {
-                Text(tr("quick_full_form_hint"))
             }
-            BankMatchesSection(
-                matches: state.matches,
-                onChoose: { model.store.chooseMatch(id: $0) },
-                onRetry: { model.store.matchesFor(form: fields.kotlin) }
-            )
         }
     }
 

@@ -31,13 +31,15 @@
 </script>
 
 <div class={cn("flex min-w-0 flex-col gap-2", className)}>
-  <Label for={id}>
-    {label}
-    {#if optional}
-      <span class="text-muted-foreground font-normal">
-        ({m.common_optional()})
-      </span>
-    {/if}
+  <Label for={id} class="leading-tight">
+    <span>
+      {label}
+      {#if optional}
+        <span class="text-muted-foreground font-normal">
+          ({m.common_optional()})
+        </span>
+      {/if}
+    </span>
   </Label>
   {@render children({ describedby, invalid: Boolean(error) })}
   {#if hint}

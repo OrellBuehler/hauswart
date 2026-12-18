@@ -27,7 +27,7 @@ struct TireSetDetailScreen: View {
                         Text(row.make)
                     }
                     if let badge = row.badge {
-                        Badge(text: badge, color: row.mounted ? Color.green : Color.secondary)
+                        Badge(text: badge, color: row.mounted ? Tone.green : Color.secondary)
                     }
                     ForEach(row.facts, id: \.label) { fact in
                         VehicleFactRow(fact: fact)
@@ -35,7 +35,7 @@ struct TireSetDetailScreen: View {
                     ForEach(row.warnings, id: \.self) { warning in
                         Text(warning)
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Tone.red)
                     }
                     if let notes = row.notes {
                         MarkdownText(notes, style: .footnote)
@@ -53,7 +53,7 @@ struct TireSetDetailScreen: View {
                 }
                 AttachmentsSection(ownerType: "tire_set", ownerId: id)
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {

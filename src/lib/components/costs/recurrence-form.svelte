@@ -1,7 +1,7 @@
 <script lang="ts">
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import XIcon from "@lucide/svelte/icons/x";
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "svelte-sonner";
@@ -21,7 +21,10 @@
   import type { CostRecurrence } from "#lib/api/schemas/cost-recurrences.ts";
   import type { Room } from "#lib/api/schemas/rooms.ts";
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
+  import CurrencySelect from "#lib/components/app/currency-select.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import LeaveGuard from "#lib/components/app/leave-guard.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
@@ -30,6 +33,13 @@
   import * as Card from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import {
+    RECURRENCE_MORE_FIELDS,
+    hasMoreError,
+    recurrenceMoreFilled,
+    recurrenceMoreSummary,
+    type PaymentMoreContext,
+  } from "#lib/costs/more.ts";
   import { loadRememberedBook } from "#lib/costs/book-memory.ts";
   import { memberBookChoices, memberBooks } from "#lib/costs/books.ts";
   import { isGroupBook } from "#lib/costs/people.ts";
@@ -51,6 +61,7 @@
     type RecurrenceDraft,
   } from "#lib/costs/recurrences.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
+  import { formatOrdinalDay } from "#lib/format.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
   import { cn } from "#lib/utils.ts";
@@ -111,6 +122,10 @@
   let formError = $state<string | undefined>();
   let pending = $state(false);
   let formEl = $state<HTMLFormElement | null>(null);
+  /** The form as it opened, to tell whether anything was typed; `leaving` is set before the form navigates itself. */
+  let opened = $state(untrack(() => JSON.stringify(draft)));
+  let leaving = $state(false);
+  const dirty = $derived(!leaving && JSON.stringify(draft) !== opened);
 
   /** A recurring cost books for the household's members: a group book has people of its own and is not offered. */
   const selectableBooks = $derived(
@@ -186,6 +201,33 @@
     draft.splitMode !== "none" && draft.paidByUserId === "",
   );
 
+  const intervalOptions = Array.from({ length: 12 }, (_, index) => ({
+    value: String(index + 1),
+    label: String(index + 1),
+  }));
+  /** 31 books on the last day of a month that has fewer days, so it is the "last day". */
+  const dayOptions = Array.from({ length: 31 }, (_, index) => ({
+    value: String(index + 1),
+    label:
+      index + 1 === 31 ? m.recurrence_day_last() : formatOrdinalDay(index + 1),
+  }));
+
+  let moreOpen = $state(false);
+  const moreContext = $derived<PaymentMoreContext>({
+    household: currency,
+    defaultPayer: people.some((p) => p.id === currentUserId)
+      ? currentUserId
+      : "",
+    people,
+    bookMode:
+      books.find((book) => book.id === draft.bookId)?.defaultSplitMode ??
+      "ownership",
+    taxApplies,
+  });
+  const moreFilled = $derived(recurrenceMoreFilled(draft, moreContext));
+  const moreSummary = $derived(recurrenceMoreSummary(draft, moreContext));
+  const moreInvalid = $derived(hasMoreError(errors, RECURRENCE_MORE_FIELDS));
+
   function pickBook(next: string) {
     const picked = books.find((book) => book.id === next);
     if (!picked) return;
@@ -200,6 +242,9 @@
     const book = memberBooks(books).find((b) => b.id === remembered);
     if (book && book.id !== draft.bookId) pickBook(book.id);
   });
+  onMount(() => {
+    opened = JSON.stringify(draft);
+  });
 
   function pickCategory(next: string) {
     if (!draft.countsTouched) {
@@ -208,20 +253,13 @@
     }
   }
 
-  function onCurrencyInput(event: Event & { currentTarget: HTMLInputElement }) {
-    draft.currency = event.currentTarget.value
-      .toUpperCase()
-      .replace(/[^A-Z]/g, "");
-  }
-
-  function focusFirstError() {
-    queueMicrotask(() => {
-      const invalid = formEl?.querySelector<HTMLElement>(
-        "[aria-invalid='true']",
-      );
-      invalid?.scrollIntoView({ block: "center" });
-      invalid?.focus();
-    });
+  /** The section opens by its errors (`moreInvalid`), so the field that is wrong is on screen when it is looked for. */
+  async function focusFirstError() {
+    await tick();
+    await tick();
+    const invalid = formEl?.querySelector<HTMLElement>("[aria-invalid='true']");
+    invalid?.scrollIntoView({ block: "center" });
+    invalid?.focus();
   }
 
   async function submit(event: SubmitEvent) {
@@ -239,6 +277,7 @@
     }
     if (recurrence && Object.keys(built.body).length === 0) {
       toast.info(m.cost_form_no_changes());
+      leaving = true;
       await goto(resolve(`costs/recurring/${recurrence.id}`));
       return;
     }
@@ -257,6 +296,7 @@
           ? m.recurrence_saved_toast({ title: saved.title })
           : m.recurrence_created_toast({ title: saved.title }),
       );
+      leaving = true;
       await goto(resolve(`costs/recurring/${saved.id}`), {
         refreshAll: true,
       });
@@ -279,6 +319,8 @@
   );
 </script>
 
+<LeaveGuard {dirty} />
+
 <form
   bind:this={formEl}
   class="flex flex-col gap-6"
@@ -286,12 +328,6 @@
   novalidate
 >
   <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.recurrence_form_template()}</Card.Title>
-      <Card.Description>
-        {m.recurrence_form_template_description()}
-      </Card.Description>
-    </Card.Header>
     <Card.Content class="flex flex-col gap-5">
       {#if selectableBooks.length > 1}
         <BookPicker
@@ -325,73 +361,26 @@
         {/snippet}
       </Field>
 
-      <div class="flex flex-col gap-2">
-        <span class="text-sm leading-none font-medium">{m.cost_kind()}</span>
-        <Segmented
-          options={kindOptions}
-          bind:value={
-            () => (draft.refund ? "refund" : "expense"),
-            (value) => (draft.refund = value === "refund")
-          }
-          label={m.cost_kind()}
-        />
-        {#if draft.refund}
-          <p class="text-muted-foreground text-xs text-pretty">
-            {m.cost_kind_refund_hint()}
-          </p>
-        {/if}
-      </div>
-
-      <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-4">
-        <Field
-          id="rec-amount"
-          label={m.cost_amount()}
-          error={errors.amountMinor}
-        >
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="rec-amount"
-              class="h-10 text-end tabular-nums"
-              type="text"
-              inputmode="decimal"
-              required
-              autocomplete="off"
-              placeholder="0.00"
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              bind:value={draft.amount}
-            />
-          {/snippet}
-        </Field>
-        <Field
-          id="rec-currency"
-          label={m.cost_currency()}
-          error={errors.currency}
-        >
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="rec-currency"
-              class="h-10 uppercase"
-              maxlength={3}
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck={false}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              value={draft.currency}
-              oninput={onCurrencyInput}
-            />
-          {/snippet}
-        </Field>
-      </div>
-      {#if otherCurrency}
-        <p
-          class="text-muted-foreground -mt-2 text-xs text-pretty"
-          aria-live="polite"
-        >
-          {m.recurrence_currency_other_hint({ currency })}
-        </p>
-      {/if}
+      <Field
+        id="rec-amount"
+        label={m.cost_amount_in({ currency: draft.currency })}
+        error={errors.amountMinor}
+      >
+        {#snippet children({ describedby, invalid })}
+          <Input
+            id="rec-amount"
+            class="h-10 text-end tabular-nums"
+            type="text"
+            inputmode="decimal"
+            required
+            autocomplete="off"
+            placeholder="0.00"
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedby}
+            bind:value={draft.amount}
+          />
+        {/snippet}
+      </Field>
 
       <Field
         id="rec-category"
@@ -410,44 +399,6 @@
         {/snippet}
       </Field>
 
-      <TagPicker
-        id="rec-tags"
-        {tags}
-        bind:value={draft.tagIds}
-        creatable
-        disabled={pending}
-        error={errors.tagIds}
-      />
-
-      <Field
-        id="rec-notes"
-        hint={m.common_markdown_hint()}
-        label={m.cost_notes()}
-        optional
-        error={errors.notes}
-      >
-        {#snippet children({ describedby, invalid })}
-          <Textarea
-            id="rec-notes"
-            rows={3}
-            maxlength={COST_NOTES_MAX}
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedby}
-            bind:value={draft.notes}
-          />
-        {/snippet}
-      </Field>
-    </Card.Content>
-  </Card.Root>
-
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.recurrence_form_rule()}</Card.Title>
-      <Card.Description>
-        {m.recurrence_form_rule_description()}
-      </Card.Description>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-5">
       <div class="flex flex-col gap-2">
         <span class="text-sm leading-none font-medium">
           {m.recurrence_frequency()}
@@ -459,108 +410,26 @@
         />
       </div>
 
-      <div class="grid gap-5 sm:grid-cols-2">
-        <Field
-          id="rec-interval"
-          label={m.recurrence_interval()}
-          error={errors.interval}
-        >
-          {#snippet children({ describedby, invalid })}
-            <div class="flex items-center gap-2">
-              <span class="text-sm" aria-hidden="true">
-                {m.recurrence_every()}
-              </span>
-              <Input
-                id="rec-interval"
-                class="h-10 w-20 text-end tabular-nums"
-                type="text"
-                inputmode="numeric"
-                maxlength={2}
-                autocomplete="off"
-                aria-invalid={invalid || undefined}
-                aria-describedby={describedby}
-                bind:value={draft.interval}
-              />
-              <span class="text-sm" aria-live="polite">{intervalUnit}</span>
-            </div>
-          {/snippet}
-        </Field>
-        <Field
-          id="rec-day"
-          label={m.recurrence_day()}
-          hint={m.recurrence_day_hint()}
-          error={errors.dayOfMonth}
-        >
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="rec-day"
-              class="h-10 w-24 text-end tabular-nums"
-              type="text"
-              inputmode="numeric"
-              maxlength={2}
-              autocomplete="off"
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              bind:value={draft.dayOfMonth}
-              oninput={() => (draft.dayTouched = true)}
-            />
-          {/snippet}
-        </Field>
-      </div>
-
-      <div class="grid gap-5 sm:grid-cols-2">
-        <Field
-          id="rec-start"
-          label={m.recurrence_start()}
-          hint={m.recurrence_start_hint()}
-          error={errors.startDate}
-        >
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="rec-start"
-              class="h-10"
-              type="date"
-              required
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              value={draft.startDate}
-              oninput={(event) =>
-                (draft = withStartDate(draft, event.currentTarget.value))}
-            />
-          {/snippet}
-        </Field>
-        <Field
-          id="rec-end"
-          label={m.recurrence_end()}
-          optional
-          hint={m.recurrence_end_hint()}
-          error={errors.endDate}
-        >
-          {#snippet children({ describedby, invalid })}
-            <div class="flex items-center gap-2">
-              <Input
-                id="rec-end"
-                class="h-10 min-w-0 flex-1"
-                type="date"
-                aria-invalid={invalid || undefined}
-                aria-describedby={describedby}
-                bind:value={draft.endDate}
-              />
-              {#if draft.endDate}
-                <Button
-                  variant="ghost"
-                  size="icon-lg"
-                  aria-label={m.recurrence_end_none()}
-                  title={m.recurrence_end_none()}
-                  onclick={() => (draft.endDate = "")}
-                >
-                  <XIcon />
-                </Button>
-              {/if}
-            </div>
-          {/snippet}
-        </Field>
-      </div>
+      <Field
+        id="rec-start"
+        label={m.recurrence_start()}
+        hint={m.recurrence_start_hint()}
+        error={errors.startDate}
+      >
+        {#snippet children({ describedby, invalid })}
+          <Input
+            id="rec-start"
+            class="h-10"
+            type="date"
+            required
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedby}
+            value={draft.startDate}
+            oninput={(event) =>
+              (draft = withStartDate(draft, event.currentTarget.value))}
+          />
+        {/snippet}
+      </Field>
 
       <RecurrencePreview
         {rule}
@@ -569,122 +438,279 @@
         {booking}
         {ruleHint}
       />
-    </Card.Content>
-  </Card.Root>
 
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.cost_form_payment()}</Card.Title>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-5">
-      <div class="grid gap-5 sm:grid-cols-2">
-        <Field
-          id="rec-payer"
-          label={m.cost_paid_by()}
-          hint={showPayerHint ? m.cost_payer_missing_hint() : undefined}
-          error={errors.paidByUserId}
-        >
-          {#snippet children({ describedby, invalid })}
-            <OptionSelect
-              id="rec-payer"
-              bind:value={draft.paidByUserId}
-              options={payerOptions}
-              {invalid}
-              {describedby}
+      <FormMore
+        bind:open={moreOpen}
+        filled={moreFilled}
+        summary={moreSummary}
+        invalid={moreInvalid}
+      >
+        <section class="flex flex-col gap-5" aria-labelledby="rec-more-amount">
+          <h3 id="rec-more-amount" class="text-sm font-semibold">
+            {m.cost_amount()}
+          </h3>
+          <div class="flex flex-col gap-2">
+            <span class="text-sm leading-none font-medium">
+              {m.cost_kind()}
+            </span>
+            <Segmented
+              options={kindOptions}
+              bind:value={
+                () => (draft.refund ? "refund" : "expense"),
+                (value) => (draft.refund = value === "refund")
+              }
+              label={m.cost_kind()}
             />
-          {/snippet}
-        </Field>
-        <Field
-          id="rec-payee"
-          label={m.cost_payee()}
-          optional
-          error={errors.payee}
-        >
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="rec-payee"
-              class="h-10"
-              maxlength={200}
-              autocomplete="off"
-              placeholder={m.cost_payee_placeholder()}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              bind:value={draft.payee}
-            />
-          {/snippet}
-        </Field>
-      </div>
+            {#if draft.refund}
+              <p class="text-muted-foreground text-xs text-pretty">
+                {m.cost_kind_refund_hint()}
+              </p>
+            {/if}
+          </div>
 
-      <SplitEditor
-        id="rec-split"
-        bind:mode={draft.splitMode}
-        bind:shares={draft.shares}
-        bind:participants={draft.participants}
-        {people}
-        amountMinor={amount.ok ? amount.amountMinor : undefined}
-        currency={draft.currency}
-        error={errors.shares}
-        participantsError={errors.participantIds}
-        onmodechange={() => (draft.splitTouched = true)}
-      />
+          <Field
+            id="rec-currency"
+            label={m.cost_currency()}
+            error={errors.currency}
+          >
+            {#snippet children({ describedby, invalid })}
+              <CurrencySelect
+                id="rec-currency"
+                bind:value={draft.currency}
+                household={currency}
+                {invalid}
+                {describedby}
+              />
+            {/snippet}
+          </Field>
+          {#if otherCurrency}
+            <p
+              class="text-muted-foreground -mt-2 text-xs text-pretty"
+              aria-live="polite"
+            >
+              {m.recurrence_currency_other_hint({ currency })}
+            </p>
+          {/if}
+        </section>
 
-      <SwitchField
-        id="rec-counts"
-        bind:checked={draft.countsAsExpense}
-        label={m.cost_counts_as_expense()}
-        hint={m.cost_counts_as_expense_hint()}
-        onchange={() => (draft.countsTouched = true)}
-      />
+        <section class="flex flex-col gap-5" aria-labelledby="rec-more-rule">
+          <h3 id="rec-more-rule" class="text-sm font-semibold">
+            {m.recurrence_form_rule()}
+          </h3>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <Field
+              id="rec-interval"
+              label={m.recurrence_interval()}
+              error={errors.interval}
+            >
+              {#snippet children({ describedby, invalid })}
+                <div class="flex items-center gap-2">
+                  <span class="text-sm" aria-hidden="true">
+                    {m.recurrence_every()}
+                  </span>
+                  <OptionSelect
+                    id="rec-interval"
+                    class="w-20"
+                    bind:value={draft.interval}
+                    options={intervalOptions}
+                    {invalid}
+                    {describedby}
+                  />
+                  <span class="text-sm" aria-live="polite">{intervalUnit}</span>
+                </div>
+              {/snippet}
+            </Field>
+            <Field
+              id="rec-day"
+              label={m.recurrence_day()}
+              error={errors.dayOfMonth}
+            >
+              {#snippet children({ describedby, invalid })}
+                <OptionSelect
+                  id="rec-day"
+                  bind:value={draft.dayOfMonth}
+                  options={dayOptions}
+                  onchange={() => (draft.dayTouched = true)}
+                  {invalid}
+                  {describedby}
+                />
+              {/snippet}
+            </Field>
+          </div>
 
-      {#if taxApplies}
-        <Field
-          id="rec-deductible"
-          label={m.cost_deductible()}
-          hint={m.cost_deductible_hint()}
-          error={errors.deductible}
-        >
-          {#snippet children({ describedby, invalid })}
-            <OptionSelect
+          <Field
+            id="rec-end"
+            label={m.recurrence_end()}
+            optional
+            hint={m.recurrence_end_hint()}
+            error={errors.endDate}
+          >
+            {#snippet children({ describedby, invalid })}
+              <div class="flex items-center gap-2">
+                <Input
+                  id="rec-end"
+                  class="h-10 min-w-0 flex-1"
+                  type="date"
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={describedby}
+                  bind:value={draft.endDate}
+                />
+                {#if draft.endDate}
+                  <Button
+                    variant="ghost"
+                    size="icon-lg"
+                    aria-label={m.recurrence_end_none()}
+                    title={m.recurrence_end_none()}
+                    onclick={() => (draft.endDate = "")}
+                  >
+                    <XIcon />
+                  </Button>
+                {/if}
+              </div>
+            {/snippet}
+          </Field>
+        </section>
+
+        <section class="flex flex-col gap-5" aria-labelledby="rec-more-payment">
+          <h3 id="rec-more-payment" class="text-sm font-semibold">
+            {m.cost_form_payment()}
+          </h3>
+          <Field
+            id="rec-payer"
+            label={m.cost_paid_by()}
+            hint={showPayerHint ? m.cost_payer_missing_hint() : undefined}
+            error={errors.paidByUserId}
+          >
+            {#snippet children({ describedby, invalid })}
+              <OptionSelect
+                id="rec-payer"
+                bind:value={draft.paidByUserId}
+                options={payerOptions}
+                {invalid}
+                {describedby}
+              />
+            {/snippet}
+          </Field>
+
+          <SplitEditor
+            id="rec-split"
+            bind:mode={draft.splitMode}
+            bind:shares={draft.shares}
+            bind:participants={draft.participants}
+            {people}
+            amountMinor={amount.ok ? amount.amountMinor : undefined}
+            currency={draft.currency}
+            error={errors.shares}
+            participantsError={errors.participantIds}
+            onmodechange={() => (draft.splitTouched = true)}
+          />
+
+          <Field
+            id="rec-payee"
+            label={m.cost_payee()}
+            optional
+            error={errors.payee}
+          >
+            {#snippet children({ describedby, invalid })}
+              <Input
+                id="rec-payee"
+                class="h-10"
+                maxlength={200}
+                autocomplete="off"
+                placeholder={m.cost_payee_placeholder()}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedby}
+                bind:value={draft.payee}
+              />
+            {/snippet}
+          </Field>
+
+          <SwitchField
+            id="rec-counts"
+            bind:checked={draft.countsAsExpense}
+            label={m.cost_counts_as_expense()}
+            hint={m.cost_counts_as_expense_hint()}
+            onchange={() => (draft.countsTouched = true)}
+          />
+
+          {#if taxApplies}
+            <Field
               id="rec-deductible"
-              bind:value={draft.deductible}
-              options={deductibleOptions}
-              {invalid}
-              {describedby}
-            />
-          {/snippet}
-        </Field>
-      {/if}
-    </Card.Content>
-  </Card.Root>
+              label={m.cost_deductible()}
+              hint={m.cost_deductible_hint()}
+              error={errors.deductible}
+            >
+              {#snippet children({ describedby, invalid })}
+                <OptionSelect
+                  id="rec-deductible"
+                  bind:value={draft.deductible}
+                  options={deductibleOptions}
+                  {invalid}
+                  {describedby}
+                />
+              {/snippet}
+            </Field>
+          {/if}
+        </section>
 
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.cost_form_links()}</Card.Title>
-      <Card.Description>{m.cost_form_links_description()}</Card.Description>
-    </Card.Header>
-    <Card.Content class="grid gap-5 sm:grid-cols-2">
-      <Field id="rec-asset" label={m.cost_asset()} error={errors.assetId}>
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="rec-asset"
-            bind:value={draft.assetId}
-            options={assetOptions}
-            {invalid}
-            {describedby}
+        <section class="flex flex-col gap-5" aria-labelledby="rec-more-links">
+          <h3 id="rec-more-links" class="text-sm font-semibold">
+            {m.cost_form_links()}
+          </h3>
+          <div class="grid gap-5 sm:grid-cols-2">
+            <Field id="rec-asset" label={m.cost_asset()} error={errors.assetId}>
+              {#snippet children({ describedby, invalid })}
+                <OptionSelect
+                  id="rec-asset"
+                  bind:value={draft.assetId}
+                  options={assetOptions}
+                  {invalid}
+                  {describedby}
+                />
+              {/snippet}
+            </Field>
+            <Field id="rec-room" label={m.cost_room()} error={errors.roomId}>
+              {#snippet children({ describedby, invalid })}
+                <OptionSelect
+                  id="rec-room"
+                  bind:value={draft.roomId}
+                  options={roomOptions}
+                  {invalid}
+                  {describedby}
+                />
+              {/snippet}
+            </Field>
+          </div>
+
+          <TagPicker
+            id="rec-tags"
+            {tags}
+            bind:value={draft.tagIds}
+            creatable
+            disabled={pending}
+            error={errors.tagIds}
           />
-        {/snippet}
-      </Field>
-      <Field id="rec-room" label={m.cost_room()} error={errors.roomId}>
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="rec-room"
-            bind:value={draft.roomId}
-            options={roomOptions}
-            {invalid}
-            {describedby}
-          />
-        {/snippet}
-      </Field>
+
+          <Field
+            id="rec-notes"
+            hint={m.common_markdown_hint()}
+            label={m.cost_notes()}
+            optional
+            error={errors.notes}
+          >
+            {#snippet children({ describedby, invalid })}
+              <Textarea
+                id="rec-notes"
+                rows={3}
+                maxlength={COST_NOTES_MAX}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedby}
+                bind:value={draft.notes}
+              />
+            {/snippet}
+          </Field>
+        </section>
+      </FormMore>
     </Card.Content>
   </Card.Root>
 

@@ -81,17 +81,14 @@ struct SuggestionAcceptScreen: View {
             content(state)
                 .navigationTitle(state.dialogTitle.isEmpty ? tr("finance_inbox_title") : state.dialogTitle)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("finance_accepting") : state.submitLabel) {
-                            model.store.save(form: fields.kotlin)
-                        }
-                        .disabled(state.saving || !loaded)
-                    }
-                }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: loaded,
+                    saveLabel: state.submitLabel,
+                    draft: loaded ? AnyHashable(fields.kotlin) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.save(form: fields.kotlin) }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in
@@ -159,91 +156,97 @@ struct SuggestionAcceptScreen: View {
                         Text(book.name).tag(book.id)
                     }
                 }
+                FieldError(text: errors["bookId"])
             }
             ChoiceEntry(
                 label: tr("cost_category"),
                 selection: categoryBinding,
                 options: state.categories.map { Choice(value: $0.value, label: $0.label) }
             )
-            Picker(tr("cost_paid_by"), selection: $fields.paidByUserId) {
-                Text(tr("cost_payer_none")).tag("")
-                ForEach(state.people, id: \.id) { person in
-                    Text(person.name).tag(person.id)
-                }
-            }
-            Picker(tr("cost_asset"), selection: $fields.assetId) {
-                Text(tr("cost_no_asset")).tag("")
-                ForEach(state.assets, id: \.value) { asset in
-                    Text(asset.label).tag(asset.value)
-                }
-            }
-            Picker(tr("cost_room"), selection: $fields.roomId) {
-                Text(tr("cost_no_room")).tag("")
-                ForEach(state.rooms, id: \.value) { room in
-                    Text(room.label).tag(room.value)
-                }
-            }
         }
-        Section {
-            Picker(tr("cost_split"), selection: splitBinding) {
-                ForEach(state.splitModes, id: \.value) { mode in
-                    Text(mode.label).tag(mode.value)
+        MoreSections(filled: Int(view.moreFilled), summary: view.moreSummary, invalid: view.moreInvalid) {
+            Section {
+                Picker(tr("cost_paid_by"), selection: $fields.paidByUserId) {
+                    Text(tr("cost_payer_none")).tag("")
+                    ForEach(state.people, id: \.id) { person in
+                        Text(person.name).tag(person.id)
+                    }
                 }
-            }
-            if !view.splitHint.isEmpty {
-                Text(view.splitHint)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            if view.showParticipants {
-                ForEach(state.people, id: \.id) { person in
-                    Toggle(person.name, isOn: participantBinding(person.id))
+                FieldError(text: errors["paidByUserId"])
+                Picker(tr("cost_split"), selection: splitBinding) {
+                    ForEach(state.splitModes, id: \.value) { mode in
+                        Text(mode.label).tag(mode.value)
+                    }
                 }
-                FieldError(text: errors["participantIds"])
-            }
-            if view.showShares {
-                ForEach(state.people, id: \.id) { person in
-                    TextEntry(
-                        label: tr("cost_shares_person", ["name": person.name]),
-                        text: shareBinding(person.id),
-                        keyboard: .decimalPad
+                if !view.splitHint.isEmpty {
+                    Text(view.splitHint)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if view.showParticipants {
+                    ForEach(state.people, id: \.id) { person in
+                        Toggle(person.name, isOn: participantBinding(person.id))
+                    }
+                    FieldError(text: errors["participantIds"])
+                }
+                if view.showShares {
+                    ForEach(state.people, id: \.id) { person in
+                        TextEntry(
+                            label: tr("cost_shares_person", ["name": person.name]),
+                            text: shareBinding(person.id),
+                            keyboard: .decimalPad
+                        )
+                    }
+                    Button(tr("cost_shares_equalize")) {
+                        fields = AcceptFields(model.store.equalizeShares(form: fields.kotlin))
+                    }
+                    .buttonStyle(.borderless)
+                    if let status = view.sharesStatus {
+                        Text(status)
+                            .font(.footnote)
+                            .foregroundStyle(view.sharesOk ? Color.secondary : Color.red)
+                    }
+                    FieldError(text: errors["shares"])
+                }
+                ForEach(view.preview, id: \.userId) { line in
+                    LabeledContent(line.name + " · " + line.percent, value: line.amount)
+                        .font(.subheadline)
+                }
+                ToggleEntry(
+                    label: tr("cost_counts_as_expense"),
+                    isOn: countsBinding,
+                    hint: tr("cost_counts_as_expense_hint")
+                )
+                if view.taxClassApplies {
+                    ChoiceEntry(
+                        label: tr("cost_deductible"),
+                        selection: $fields.deductible,
+                        options: state.deductibles.map { Choice(value: $0.value, label: $0.label) }
                     )
                 }
-                Button(tr("cost_shares_equalize")) {
-                    fields = AcceptFields(model.store.equalizeShares(form: fields.kotlin))
+            }
+            Section {
+                Picker(tr("cost_asset"), selection: $fields.assetId) {
+                    Text(tr("cost_no_asset")).tag("")
+                    ForEach(state.assets, id: \.value) { asset in
+                        Text(asset.label).tag(asset.value)
+                    }
                 }
-                .buttonStyle(.borderless)
-                if let status = view.sharesStatus {
-                    Text(status)
-                        .font(.footnote)
-                        .foregroundStyle(view.sharesOk ? Color.secondary : Color.red)
+                Picker(tr("cost_room"), selection: $fields.roomId) {
+                    Text(tr("cost_no_room")).tag("")
+                    ForEach(state.rooms, id: \.value) { room in
+                        Text(room.label).tag(room.value)
+                    }
                 }
-                FieldError(text: errors["shares"])
-            }
-            ForEach(view.preview, id: \.userId) { line in
-                LabeledContent(line.name + " · " + line.percent, value: line.amount)
-                    .font(.subheadline)
-            }
-            ToggleEntry(
-                label: tr("cost_counts_as_expense"),
-                isOn: countsBinding,
-                hint: tr("cost_counts_as_expense_hint")
-            )
-            if view.taxClassApplies {
-                ChoiceEntry(
-                    label: tr("cost_deductible"),
-                    selection: $fields.deductible,
-                    options: state.deductibles.map { Choice(value: $0.value, label: $0.label) }
-                )
-            }
-        }
-        Section {
-            if !state.tags.isEmpty {
-                ForEach(state.tags, id: \.id) { tag in
-                    Toggle(tag.name, isOn: tagBinding(tag.id))
+                if !state.tags.isEmpty {
+                    CostChipGrid(
+                        options: state.tags.map { Choice(value: $0.id, label: $0.name) },
+                        isSelected: { fields.tagIds.contains($0) },
+                        onTap: { fields = AcceptFields(model.store.toggleTag(form: fields.kotlin, tagId: $0)) }
+                    )
                 }
+                TextEntry(label: tr("cost_notes"), text: $fields.notes, multiline: true)
             }
-            TextEntry(label: tr("cost_notes"), text: $fields.notes, multiline: true)
         }
     }
 
@@ -272,13 +275,6 @@ struct SuggestionAcceptScreen: View {
         Binding(
             get: { fields.countsAsExpense },
             set: { fields = AcceptFields(model.store.withCounts(form: fields.kotlin, counts: $0)) }
-        )
-    }
-
-    private func tagBinding(_ tagId: String) -> Binding<Bool> {
-        Binding(
-            get: { fields.tagIds.contains(tagId) },
-            set: { _ in fields = AcceptFields(model.store.toggleTag(form: fields.kotlin, tagId: tagId)) }
         )
     }
 

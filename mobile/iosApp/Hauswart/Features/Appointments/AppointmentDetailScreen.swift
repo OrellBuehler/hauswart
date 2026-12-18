@@ -58,12 +58,11 @@ struct AppointmentDetailScreen: View {
             .onChange(of: state.deleted) { _, deleted in
                 if deleted { dismiss() }
             }
-            .onChange(of: state.notice) { _, text in
-                if !text.isEmpty {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                        model.store.dismissNotice()
-                    }
-                }
+            // Starts over with another text, so an older notice never cuts a newer one short.
+            .task(id: state.notice) {
+                guard !state.notice.isEmpty else { return }
+                try? await _Concurrency.Task.sleep(for: .seconds(4))
+                if !_Concurrency.Task.isCancelled { model.store.dismissNotice() }
             }
     }
 
@@ -80,8 +79,10 @@ struct AppointmentDetailScreen: View {
                                 model.store.dismissNotice()
                             } label: {
                                 Image(systemName: "xmark")
+                                    .iconButtonTarget()
                             }
                             .buttonStyle(.borderless)
+                            .accessibilityLabel(tr("common_close"))
                         }
                     }
                 }
@@ -137,7 +138,7 @@ struct AppointmentDetailScreen: View {
                 AttachmentsSection(ownerType: "appointment", ownerId: id)
                 CommentsSection(ownerType: "appointment", ownerId: id)
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {
@@ -184,6 +185,7 @@ struct AppointmentDetailScreen: View {
                 model.store.reopen()
             } label: {
                 Label(tr("appointment_reopen"), systemImage: "arrow.uturn.backward")
+                    .labelStyle(.filledButton)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.bordered)

@@ -1,5 +1,8 @@
 package ch.orellbuehler.hauswart.feature.tasks
 
+import ch.orellbuehler.hauswart.core.countFilled
+import ch.orellbuehler.hauswart.i18n.tr
+
 /** A preparation as the form edits it; [id] is empty for one that does not exist yet. */
 data class PreparationForm(
     val key: String,
@@ -70,6 +73,33 @@ data class TaskForm(
         }
 
     fun withTrigger(next: TriggerForm): TaskForm = copy(trigger = next)
+
+    /**
+     * How many of the fields in "Weitere Angaben" hold something other than their default: Beschreibung, Kategorie, Priorität,
+     * Aufwand, Raum, the rest of the rhythm, Erinnerungen an, Karenzfrist, Bald fällig ab and the preparations (one for the list).
+     */
+    fun moreFilled(today: String): Int =
+        countFilled(
+            description.isNotBlank(),
+            category != "maintenance",
+            priority != "normal",
+            effort.isNotBlank(),
+            roomId.isNotEmpty(),
+            notifyMode != "assignee",
+            graceDays.isNotBlank() && graceDays.trim() != "0",
+            dueSoonDays.isNotBlank(),
+            preparations.isNotEmpty(),
+        ) + trigger.moreFilled(today)
+
+    /**
+     * The defaults inside the section that change what the task does, one short line: when the first date is (a new task is due
+     * on it) and, for a task nobody is responsible for, who is reminded.
+     */
+    fun moreSummary(today: String): String =
+        listOf(
+            trigger.startSummary(today),
+            if (assignMode == "none" && notifyMode == "assignee") tr("task_more_summary_notify_all") else "",
+        ).filter { it.isNotEmpty() }.joinToString(" · ")
 
     /** Adds the person to a fixed task or takes them off again; who is ticked first stays the first assignee. */
     fun toggleAssignee(userId: String): TaskForm =

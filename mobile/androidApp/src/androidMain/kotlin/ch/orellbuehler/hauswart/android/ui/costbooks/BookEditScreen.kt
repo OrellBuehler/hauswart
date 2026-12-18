@@ -23,10 +23,12 @@ import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.costbooks.BookEditStore
 import ch.orellbuehler.hauswart.i18n.tr
@@ -45,9 +47,10 @@ fun BookEditScreen(
 
     LaunchedEffect(state.savedId) { if (state.savedId != null) nav.popBackStack() }
 
+    val leave = rememberFormLeave(dirty = form != null && form != initial, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = tr(if (state.isNew) "costbook_create_title" else "costbook_edit_title"),
-        onBack = { nav.popBackStack() },
+        onBack = leave,
         bottomBar = { if (form != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
     ) { padding ->
         val current = form
@@ -70,12 +73,6 @@ fun BookEditScreen(
                         hint = tr("costbook_name_placeholder"),
                         capitalization = KeyboardCapitalization.Words,
                     )
-                    ChoiceField(
-                        label = tr("costbook_icon"),
-                        value = current.icon,
-                        options = listOf("" to tr("m_costbooks_icon_none")) + state.icons.map { it.value to it.label },
-                        onChange = { form = current.copy(icon = it) },
-                    )
                     val view = store.view(current)
                     view.people?.let { people ->
                         BookPeopleSection(
@@ -85,23 +82,32 @@ fun BookEditScreen(
                             onForm = { form = it },
                         )
                     }
-                    ChoiceField(
-                        label = tr("costbook_default_split"),
-                        value = current.defaultSplitMode,
-                        options = view.splits.map { it.value to it.label },
-                        onChange = { form = current.copy(defaultSplitMode = it) },
-                    )
-                    Text(
-                        view.splitHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    SwitchField(
-                        label = tr("costbook_tax_relevant"),
-                        hint = tr("costbook_tax_relevant_hint"),
-                        checked = current.taxRelevant,
-                        onChange = { form = current.copy(taxRelevant = it) },
-                    )
+                    MoreFields(filled = view.moreFilled, summary = view.moreSummary, invalid = view.moreInvalid) {
+                        ChoiceField(
+                            label = tr("costbook_icon"),
+                            value = current.icon,
+                            options = listOf("" to tr("m_costbooks_icon_none")) + state.icons.map { it.value to it.label },
+                            onChange = { form = current.copy(icon = it) },
+                        )
+                        ChoiceField(
+                            label = tr("costbook_default_split"),
+                            value = current.defaultSplitMode,
+                            options = view.splits.map { it.value to it.label },
+                            onChange = { form = current.copy(defaultSplitMode = it) },
+                            error = state.fieldErrors["defaultSplitMode"],
+                        )
+                        Text(
+                            view.splitHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        SwitchField(
+                            label = tr("costbook_tax_relevant"),
+                            hint = tr("costbook_tax_relevant_hint"),
+                            checked = current.taxRelevant,
+                            onChange = { form = current.copy(taxRelevant = it) },
+                        )
+                    }
                     state.error?.let { InlineError(it.message) }
                 }
             loadError != null -> ErrorBox(loadError, Modifier.padding(padding), onRetry = store::retry)

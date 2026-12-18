@@ -26,13 +26,16 @@ import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.settings.NotificationSettingsStore
+import ch.orellbuehler.hauswart.feature.settings.notifyMoreFilled
 import ch.orellbuehler.hauswart.i18n.tr
 
 /** The caller's push preferences: whether, which kinds, quiet hours and the services that receive them. */
@@ -43,6 +46,7 @@ fun NotificationSettingsScreen(nav: NavController) {
     val snackbar = remember { SnackbarHostState() }
     var manual by remember { mutableStateOf("") }
     val saved = tr("notify_saved")
+    val leave = rememberFormLeave(dirty = state.dirty, onLeave = { nav.popBackStack() })
 
     LaunchedEffect(state.justSaved) {
         if (state.justSaved) {
@@ -53,7 +57,7 @@ fun NotificationSettingsScreen(nav: NavController) {
 
     AppScaffold(
         title = tr("settings_tab_notifications"),
-        onBack = { nav.popBackStack() },
+        onBack = leave,
         snackbarHostState = snackbar,
         bottomBar = {
             if (!state.loading &&
@@ -98,23 +102,6 @@ fun NotificationSettingsScreen(nav: NavController) {
                                     onChange = { store.setTarget(row.target, it) },
                                 )
                             }
-                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                TextField(
-                                    label = tr("notify_manual_label"),
-                                    value = manual,
-                                    onChange = { manual = it },
-                                    modifier = Modifier.weight(1f),
-                                    error = state.manualError,
-                                    hint = tr("notify_manual_hint"),
-                                )
-                                OutlinedButton(
-                                    onClick = {
-                                        store.addManual(manual)
-                                        manual = ""
-                                    },
-                                    modifier = Modifier.padding(top = 8.dp),
-                                ) { Text(tr("common_add"), maxLines = 1) }
-                            }
                             if (state.noTarget) {
                                 Text(
                                     tr("notify_no_target"),
@@ -137,25 +124,46 @@ fun NotificationSettingsScreen(nav: NavController) {
                             }
                         }
                     }
-                    SwitchField(
-                        label = tr("notify_quiet_title"),
-                        hint = state.quietHint,
-                        checked = state.quietOn,
-                        onChange = store::setQuietOn,
-                    )
-                    if (state.quietOn) {
-                        ChoiceField(
-                            label = tr("notify_quiet_start"),
-                            value = state.quietStart,
-                            options = state.timeOptions.map { it.value to it.label },
-                            onChange = store::setQuietStart,
+                    MoreFields(
+                        filled = notifyMoreFilled(state.quietOn, manual.isNotBlank()),
+                        summary = state.moreSummary,
+                        invalid = state.moreInvalid,
+                    ) {
+                        Text(tr("notify_manual_title"), style = MaterialTheme.typography.titleSmall)
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextField(
+                                label = tr("notify_manual_label"),
+                                value = manual,
+                                onChange = { manual = it },
+                                modifier = Modifier.weight(1f),
+                                error = state.manualError,
+                                hint = tr("notify_manual_hint"),
+                            )
+                            OutlinedButton(
+                                onClick = { if (store.addManual(manual)) manual = "" },
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) { Text(tr("common_add"), maxLines = 1) }
+                        }
+                        SwitchField(
+                            label = tr("notify_quiet_title"),
+                            hint = state.quietHint,
+                            checked = state.quietOn,
+                            onChange = store::setQuietOn,
                         )
-                        ChoiceField(
-                            label = tr("notify_quiet_end"),
-                            value = state.quietEnd,
-                            options = state.timeOptions.map { it.value to it.label },
-                            onChange = store::setQuietEnd,
-                        )
+                        if (state.quietOn) {
+                            ChoiceField(
+                                label = tr("notify_quiet_start"),
+                                value = state.quietStart,
+                                options = state.timeOptions.map { it.value to it.label },
+                                onChange = store::setQuietStart,
+                            )
+                            ChoiceField(
+                                label = tr("notify_quiet_end"),
+                                value = state.quietEnd,
+                                options = state.timeOptions.map { it.value to it.label },
+                                onChange = store::setQuietEnd,
+                            )
+                        }
                     }
                     state.saveError?.let { InlineError(it) }
                 }

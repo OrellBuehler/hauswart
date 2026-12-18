@@ -60,7 +60,7 @@ struct NotificationsScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 
     /// A button, not a `NavigationLink` with a gesture that marks it read: in a list that gesture takes the tap away

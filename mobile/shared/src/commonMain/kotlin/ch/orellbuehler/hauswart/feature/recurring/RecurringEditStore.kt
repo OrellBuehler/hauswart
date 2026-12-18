@@ -12,6 +12,7 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.costs.BookOption
 import ch.orellbuehler.hauswart.feature.costs.COST_DEDUCTIBLES
@@ -20,7 +21,9 @@ import ch.orellbuehler.hauswart.feature.costs.COST_PAYEE_MAX
 import ch.orellbuehler.hauswart.feature.costs.COST_SPLIT_MODES
 import ch.orellbuehler.hauswart.feature.costs.COST_TITLE_MAX
 import ch.orellbuehler.hauswart.feature.costs.CostOption
+import ch.orellbuehler.hauswart.feature.costs.PaymentMore
 import ch.orellbuehler.hauswart.feature.costs.PersonOption
+import ch.orellbuehler.hauswart.feature.costs.RECURRING_MORE_FIELDS
 import ch.orellbuehler.hauswart.feature.costs.ShareBps
 import ch.orellbuehler.hauswart.feature.costs.ShareLine
 import ch.orellbuehler.hauswart.feature.costs.TagOption
@@ -37,6 +40,8 @@ import ch.orellbuehler.hauswart.feature.costs.isCurrencyCode
 import ch.orellbuehler.hauswart.feature.costs.isGroupBook
 import ch.orellbuehler.hauswart.feature.costs.openOrdinaryBooks
 import ch.orellbuehler.hauswart.feature.costs.parseAmountText
+import ch.orellbuehler.hauswart.feature.costs.recurringMoreFilled
+import ch.orellbuehler.hauswart.feature.costs.recurringMoreSummary
 import ch.orellbuehler.hauswart.feature.costs.shareInputsOf
 import ch.orellbuehler.hauswart.feature.costsplit.checkCustomShares
 import ch.orellbuehler.hauswart.feature.costsplit.chosenParticipants
@@ -102,6 +107,16 @@ data class RecurringFormView(
     /** A sentence about what a changed rhythm does; null otherwise. */
     val ruleHint: String?,
     val previewInvalid: String,
+    /** The interval to pick: 1 to 12 with the unit of the frequency ("3 Monate"). */
+    val intervalOptions: List<CostOption> = emptyList(),
+    /** The day of the month to pick: "1." to "30.", and "Letzter Tag des Monats" for 31. */
+    val dayOptions: List<CostOption> = emptyList(),
+    /** How many fields of the section "Weitere Angaben" hold something other than their default. */
+    val moreFilled: Int = 0,
+    /** Who pays and how it is split, while the section is closed: "Bezahlt von dir, nach Eigentum geteilt". */
+    val moreSummary: String = "",
+    /** A field of the section has an error: it opens. */
+    val moreInvalid: Boolean = false,
 )
 
 data class RecurringEditState(
@@ -134,6 +149,7 @@ class RecurringEditStore(
     private var people: List<PersonOption> = emptyList()
     private var recurrence: CostRecurrence? = null
     private var today = ""
+    private var householdCurrency = ""
 
     init {
         load()
@@ -235,6 +251,15 @@ class RecurringEditStore(
         val before = recurrence
         val changed = before != null && rule != null && ruleOf(before) != rule
         val booking = before == null || (before.active && before.nextDate != null)
+        val me = app.session.user?.id
+        val more =
+            PaymentMore(
+                household = householdCurrency,
+                defaultPayer = if (me != null && people.any { it.id == me }) me else "",
+                people = people,
+                bookMode = book?.defaultSplitMode ?: "ownership",
+                taxApplies = book?.taxRelevant ?: true,
+            )
         return RecurringFormView(
             taxClassApplies = book?.taxRelevant ?: true,
             showParticipants = form.splitMode == "equal",
@@ -256,6 +281,11 @@ class RecurringEditStore(
                 if (rule != null && booking) immediateWarning(immediateBookings(rule, before?.lastOccurrenceDate, today), today) else null,
             ruleHint = if (changed) tr("recurrence_edit_rule_hint") else null,
             previewInvalid = tr("recurrence_preview_invalid"),
+            intervalOptions = (1..12).map { CostOption(it.toString(), "$it " + tr("recurrence_unit_${form.frequency}", "count" to it)) },
+            dayOptions = (1..31).map { CostOption(it.toString(), if (it == 31) tr("recurrence_day_last") else ordinalDay(it)) },
+            moreFilled = recurringMoreFilled(form, more),
+            moreSummary = recurringMoreSummary(form, more),
+            moreInvalid = anyErrorIn(current.fieldErrors, RECURRING_MORE_FIELDS),
         )
     }
 
@@ -459,6 +489,7 @@ class RecurringEditStore(
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
             val household = app.household.get()
             today = app.household.today()
+            householdCurrency = household.currency
             val loaded =
                 coroutineScope {
                     val bookList =

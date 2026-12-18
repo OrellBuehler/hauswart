@@ -140,7 +140,7 @@ struct InsuranceDetailScreen: View {
                 DocumentLinksSection(ownerType: "insurance_policy", ownerId: id)
                 CommentsSection(ownerType: "insurance_policy", ownerId: id)
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {

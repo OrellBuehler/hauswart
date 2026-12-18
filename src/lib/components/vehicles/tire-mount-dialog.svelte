@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
@@ -47,11 +48,19 @@
   );
   const name = $derived(set ? setTitle(set) : "");
 
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const snapshot = () => JSON.stringify([date, odometer]);
+  const changed = $derived(snapshot() !== opened);
+
   $effect(() => {
     if (!open) return;
-    date = today;
-    odometer = "";
-    errors = {};
+    untrack(() => {
+      date = today;
+      odometer = "";
+      errors = {};
+      opened = snapshot();
+    });
   });
 
   async function submit(): Promise<string | void> {
@@ -86,6 +95,7 @@
   submitLabel={m.tire_mount_submit()}
   pendingLabel={m.tire_mount_pending()}
   onsubmit={submit}
+  dirty={changed}
 >
   <Field
     id="tire-mount-date"

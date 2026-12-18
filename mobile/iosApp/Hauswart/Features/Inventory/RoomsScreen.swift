@@ -106,7 +106,7 @@ struct RoomsScreen: View {
                     }
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 }
@@ -129,7 +129,7 @@ private struct RoomRow: View {
                     if let tasks = room.tasksText {
                         Text(tasks)
                             .font(.footnote)
-                            .foregroundStyle(room.hasOverdue ? Color.red : Color.orange)
+                            .foregroundStyle(room.hasOverdue ? Tone.red : Tone.orange)
                     }
                 }
             }
@@ -154,7 +154,9 @@ struct RoomEditScreen: View {
         let state = model.state
         SheetForm(
             title: state.isNew ? tr("rooms_create_title") : tr("rooms_edit_title"),
-            saving: state.saving || !loaded,
+            saving: state.saving,
+            canSave: loaded,
+            draft: loaded ? AnyHashable(RoomForm(name: name, icon: icon, notes: notes)) : nil,
             onSave: { model.store.save(form: RoomForm(name: name, icon: icon, notes: notes)) }
         ) {
             if let error = state.loadError {

@@ -9,15 +9,20 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.costs.ACCEPT_MORE_FIELDS
 import ch.orellbuehler.hauswart.feature.costs.BookOption
 import ch.orellbuehler.hauswart.feature.costs.COST_DEDUCTIBLES
 import ch.orellbuehler.hauswart.feature.costs.COST_SPLIT_MODES
 import ch.orellbuehler.hauswart.feature.costs.COST_TITLE_MAX
 import ch.orellbuehler.hauswart.feature.costs.CostOption
+import ch.orellbuehler.hauswart.feature.costs.PaymentMore
 import ch.orellbuehler.hauswart.feature.costs.PersonOption
 import ch.orellbuehler.hauswart.feature.costs.ShareLine
 import ch.orellbuehler.hauswart.feature.costs.TagOption
+import ch.orellbuehler.hauswart.feature.costs.acceptMoreFilled
+import ch.orellbuehler.hauswart.feature.costs.acceptMoreSummary
 import ch.orellbuehler.hauswart.feature.costs.bookOptionOf
 import ch.orellbuehler.hauswart.feature.costs.costCategoryOptions
 import ch.orellbuehler.hauswart.feature.costs.costDeductibleLabel
@@ -70,6 +75,12 @@ data class AcceptFormView(
     val preview: List<ShareLine>,
     val sharesStatus: String?,
     val sharesOk: Boolean,
+    /** How many fields of the section "Weitere Angaben" hold something other than their default. */
+    val moreFilled: Int = 0,
+    /** Who pays and how it is split, while the section is closed: "Bezahlt von dir, nach Eigentum geteilt". */
+    val moreSummary: String = "",
+    /** A field of the section has an error: it opens. */
+    val moreInvalid: Boolean = false,
 )
 
 data class AcceptState(
@@ -168,6 +179,15 @@ class SuggestionAcceptStore(
         val book = books.firstOrNull { it.id == form.bookId }
         val offered = suggestion as? FinanceSuggestion.Cost
         val checked = if (form.splitMode == "custom") checkCustomShares(form.shares, people) else null
+        val me = app.session.user?.id
+        val more =
+            PaymentMore(
+                household = offered?.payload?.currency ?: "",
+                defaultPayer = if (me != null && people.any { it.id == me }) me else "",
+                people = people,
+                bookMode = book?.defaultSplitMode ?: "ownership",
+                taxApplies = book?.taxRelevant ?: true,
+            )
         return AcceptFormView(
             taxClassApplies = book?.taxRelevant ?: true,
             showParticipants = form.splitMode == "equal",
@@ -189,6 +209,9 @@ class SuggestionAcceptStore(
                 ),
             sharesStatus = checked?.let(::sharesStatusText),
             sharesOk = checked != null && checked.error == null,
+            moreFilled = acceptMoreFilled(form, more, offered?.payload?.assetId ?: ""),
+            moreSummary = acceptMoreSummary(form, more),
+            moreInvalid = anyErrorIn(current.fieldErrors, ACCEPT_MORE_FIELDS),
         )
     }
 

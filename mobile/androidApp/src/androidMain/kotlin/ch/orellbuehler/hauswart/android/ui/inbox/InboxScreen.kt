@@ -14,7 +14,6 @@ import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.PowerOff
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,9 +36,11 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
+import ch.orellbuehler.hauswart.android.ui.components.IconSpinner
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
@@ -91,7 +91,7 @@ fun InboxScreen(nav: NavController) {
             if (state.financeConnected) {
                 IconButton(onClick = store::sync, enabled = !state.syncing) {
                     if (state.syncing) {
-                        CircularProgressIndicator(Modifier.padding(4.dp), strokeWidth = 2.dp)
+                        IconSpinner()
                     } else {
                         Icon(Icons.Outlined.Sync, contentDescription = tr("finance_sync"))
                     }
@@ -219,11 +219,7 @@ private fun SuggestionCard(
                     Text(explain, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            ChipRow(Modifier.fillMaxWidth()) {
                 if (!suggestion.linkGone) {
                     Button(onClick = onAccept, enabled = !locked) {
                         Text(if (busy == "accept") tr("finance_accepting") else suggestion.acceptLabel, maxLines = 1)
@@ -233,7 +229,7 @@ private fun SuggestionCard(
                     OutlinedButton(onClick = onAdjust, enabled = !locked) { Text(tr("finance_adjust"), maxLines = 1) }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChipRow {
                 TextButton(onClick = onDismiss, enabled = !locked) {
                     Text(
                         if (busy == "dismiss") {

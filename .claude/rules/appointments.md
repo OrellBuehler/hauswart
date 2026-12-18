@@ -91,3 +91,4 @@ paths:
   searchable combobox (task, device; contacts keep `ContactSelect`). `AppointmentsCard` (planned ones plus "create") sits on the task, device and
   contact pages; `AppointmentBadge` shows `nextAppointment` on task rows (`TaskRow` and `TaskRows` take `timeZone`; the badge is a link except
   inside `TaskRows`, whose row is one) and on the task page.
+- **The appointment form** asks for the title, all-day, the date and times first (with the preview line); the place, task, device, contact and notes are in "Weitere Angaben" (`appointmentMoreFilled` / `appointmentMoreSummary` / `appointmentMoreInvalid`, `AppointmentForm.moreFilled`, `AppointmentEditState.moreSummary` / `moreHasError` in the apps). The closed section names the task when one is chosen, because completing the appointment completes that task. A title over its limit shows an error instead of being cut (Android).

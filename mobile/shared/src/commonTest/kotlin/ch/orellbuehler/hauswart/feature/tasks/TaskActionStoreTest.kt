@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.feature.tasks
 
 import ch.orellbuehler.hauswart.core.Dates
+import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
@@ -200,7 +201,9 @@ class TaskActionStoreTest {
             setup()
             server.on("POST", "/api/v1/tasks/t1/skip", completed("c9"), HttpStatusCode.Created)
             val store = TaskActionStore(app, "t1", ACTION_SKIP)
-            val form = assertNotNull(store.await { !it.loading }.initial)
+            val ready = store.await { !it.loading }
+            assertEquals(tr("task_skipping"), ready.savingLabel)
+            val form = assertNotNull(ready.initial)
             store.save(form.withField("note", "away"))
             assertEquals("Übersprungen: «Clean filter»", store.await { it.notice != null }.notice?.message)
             val body = server.requestsTo("POST", "/api/v1/tasks/t1/skip").single().json
@@ -216,6 +219,7 @@ class TaskActionStoreTest {
             server.on("POST", "/api/v1/tasks/t1/snooze", taskJson("t1", "Clean filter"))
             val store = TaskActionStore(app, "t1", ACTION_SNOOZE)
             val ready = store.await { !it.loading }
+            assertEquals(tr("task_snoozing"), ready.savingLabel)
             assertEquals(4, ready.presets.size)
             assertEquals(Dates.addDays(today, 1), ready.presets[0].date)
             val nextWeek = Dates.parse(ready.presets[2].date)!!

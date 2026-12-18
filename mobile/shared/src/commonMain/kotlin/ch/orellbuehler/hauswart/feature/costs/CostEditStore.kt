@@ -21,6 +21,7 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitInputs
 import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitView
 import ch.orellbuehler.hauswart.feature.costsplit.SPLIT_BY_AMOUNT
@@ -110,6 +111,12 @@ data class CostFormView(
     val payers: PayersView? = null,
     /** The conversion into the household currency for an entry in another currency; null when none applies. */
     val conversion: ConversionView? = null,
+    /** How many fields of the section "Weitere Angaben" hold something other than their default. */
+    val moreFilled: Int = 0,
+    /** Who paid and how it is split, while the section is closed: "Bezahlt von dir, nach Eigentum geteilt". */
+    val moreSummary: String = "",
+    /** A field of the section has an error: it opens. */
+    val moreInvalid: Boolean = false,
 )
 
 data class CostEditState(
@@ -489,6 +496,14 @@ class CostEditStore(
                 else -> emptyList()
             }
         val everybody = people.filter { !it.archived }.map { it.id }.toSet()
+        val more =
+            PaymentMore(
+                household = householdCurrency,
+                defaultPayer = defaultPayerId(),
+                people = people,
+                bookMode = book?.defaultSplitMode ?: "ownership",
+                taxApplies = book?.taxRelevant ?: true,
+            )
         return CostFormView(
             taxClassApplies = book?.taxRelevant ?: true,
             showParticipants = form.splitMode == "equal",
@@ -517,7 +532,16 @@ class CostEditStore(
                 } else {
                     null
                 },
+            moreFilled = costMoreFilled(form, more),
+            moreSummary = costMoreSummary(form, more),
+            moreInvalid = anyErrorIn(current.fieldErrors, COST_MORE_FIELDS),
         )
+    }
+
+    /** Who a new entry says paid: the person using the app, nobody when that person is not a member. */
+    private fun defaultPayerId(): String {
+        val me = app.session.user?.id
+        return if (me != null && members.any { it.id == me }) me else ""
     }
 
     /** What the typed parts or amounts come to, or null while they cannot be read (the status line says why). */

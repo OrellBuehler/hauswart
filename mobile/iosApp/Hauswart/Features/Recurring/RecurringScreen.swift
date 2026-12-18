@@ -136,7 +136,7 @@ struct RecurringScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 }
 
@@ -166,7 +166,7 @@ private struct RecurringRowLine: View {
                     ProgressView()
                 } else {
                     Text(row.amount)
-                        .foregroundStyle(row.refund ? Color.green : Color.primary)
+                        .foregroundStyle(row.refund ? Tone.green : Color.primary)
                         .lineLimit(1)
                 }
             }

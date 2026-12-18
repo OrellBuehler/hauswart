@@ -44,6 +44,7 @@ internal fun DefectStatusDialog(
         onSave = { form?.let(store::save) },
         pending = state.saving || form == null,
         saveLabel = state.submitLabel.ifEmpty { tr("common_save") },
+        dirty = form != null && form != initial,
     ) {
         val current = form
         when {
@@ -92,6 +93,7 @@ internal fun DefectCorrespondenceDialog(
         onSave = { store.save(form) },
         pending = state.saving,
         saveLabel = tr("defect_correspondence_submit"),
+        dirty = form != DefectCorrespondenceForm(),
     ) {
         Column(verticalArrangement = verticalArrangementSpacing()) {
             Text(tr("defect_correspondence_description"))

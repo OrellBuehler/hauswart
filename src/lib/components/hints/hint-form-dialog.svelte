@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { HINT_KINDS, type HintKind } from "#lib/api/enums.ts";
@@ -7,6 +8,7 @@
   import { MAX_REACTION_DELAY_MINUTES } from "#lib/api/schemas/hints.ts";
   import EntityPicker from "#lib/components/connections/entity-picker.svelte";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import NumberField from "#lib/components/tasks/number-field.svelte";
@@ -17,6 +19,11 @@
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { commonStates } from "#lib/connections/entities.ts";
   import type { ExternalEntity } from "#lib/connections/types.ts";
+  import {
+    hintMoreFilled,
+    hintMoreInvalid,
+    hintMoreSummary,
+  } from "#lib/hints/form-more.ts";
   import { hintKindLabels } from "#lib/hints/labels.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
@@ -41,7 +48,7 @@
   let bodyMd = $state("");
   let pinned = $state(false);
   let guestVisible = $state(false);
-  let reactionOpen = $state(false);
+  let moreOpen = $state(false);
   let entityId = $state("");
   let fromState = $state("");
   let toState = $state("");
@@ -50,8 +57,34 @@
   let customNotify = $state<string[]>([]);
   let fieldErrors = $state<Record<string, string>>({});
   let resolved = $state<ExternalEntity | null | undefined>();
+  let opened = $state("");
 
   const editing = $derived(hint !== undefined);
+  const moreInput = $derived({
+    pinned,
+    guestVisible,
+    entityId,
+    fromState,
+    toState,
+    delayMinutes,
+    notify,
+  });
+  const moreInvalid = $derived(hintMoreInvalid(fieldErrors));
+  const snapshot = () =>
+    JSON.stringify([
+      kind,
+      title,
+      bodyMd,
+      pinned,
+      guestVisible,
+      entityId,
+      fromState,
+      toState,
+      delayMinutes,
+      notify,
+      customNotify,
+    ]);
+  const dirty = $derived(open && snapshot() !== opened);
   const kindOptions = HINT_KINDS.map((value) => ({
     value,
     label: hintKindLabels[value](),
@@ -94,7 +127,7 @@
     pinned = hint?.pinned ?? false;
     guestVisible = hint?.guestVisible ?? false;
     const reaction = hint?.reaction ?? null;
-    reactionOpen = reaction !== null;
+    moreOpen = false;
     entityId = reaction?.entityId ?? "";
     fromState = reaction?.fromState ?? "";
     toState = reaction?.toState ?? "";
@@ -104,6 +137,7 @@
       ? "custom"
       : (reaction?.notify ?? "all");
     fieldErrors = {};
+    opened = untrack(snapshot);
   });
 
   function buildReaction(): SignalReaction | null | undefined {
@@ -124,7 +158,7 @@
     }
     if (Object.keys(errors).length > 0) {
       fieldErrors = { ...fieldErrors, ...errors };
-      reactionOpen = true;
+      moreOpen = true;
       return undefined;
     }
     return {
@@ -183,6 +217,7 @@
   submitLabel={editing ? m.common_save() : m.common_create()}
   pendingLabel={editing ? m.common_saving() : m.common_creating()}
   onsubmit={submit}
+  {dirty}
 >
   <div class="flex flex-col gap-2">
     <span class="text-sm leading-none font-medium" id="hint-kind-label">
@@ -226,31 +261,32 @@
       />
     {/snippet}
   </Field>
-  <div class="flex flex-col gap-4">
-    <SwitchField
-      id="hint-pinned"
-      bind:checked={pinned}
-      label={m.hint_pinned()}
-      hint={m.hint_pinned_hint()}
-    />
-    <SwitchField
-      id="hint-guest"
-      bind:checked={guestVisible}
-      label={m.hint_guest_visible()}
-      hint={m.hint_guest_visible_hint()}
-      link={{
-        href: "/settings/guest-links",
-        label: m.guest_links_manage(),
-      }}
-    />
-  </div>
-  <details class="group rounded-lg border px-3" bind:open={reactionOpen}>
-    <summary
-      class="text-muted-foreground focus-visible:ring-ring/50 min-h-11 cursor-pointer rounded py-3 text-sm font-medium outline-none select-none focus-visible:ring-[3px]"
-    >
-      {m.hint_reaction_title()}
-    </summary>
-    <div class="mt-1 flex flex-col gap-4 pb-3">
+  <FormMore
+    bind:open={moreOpen}
+    filled={hintMoreFilled(moreInput)}
+    summary={hintMoreSummary(moreInput)}
+    invalid={moreInvalid}
+  >
+    <div class="flex flex-col gap-4">
+      <SwitchField
+        id="hint-pinned"
+        bind:checked={pinned}
+        label={m.hint_pinned()}
+        hint={m.hint_pinned_hint()}
+      />
+      <SwitchField
+        id="hint-guest"
+        bind:checked={guestVisible}
+        label={m.hint_guest_visible()}
+        hint={m.hint_guest_visible_hint()}
+        link={{
+          href: "/settings/guest-links",
+          label: m.guest_links_manage(),
+        }}
+      />
+    </div>
+    <div class="flex flex-col gap-4">
+      <h3 class="text-sm font-semibold">{m.hint_reaction_title()}</h3>
       <p
         class="bg-muted text-muted-foreground rounded-md px-3 py-2 text-xs text-pretty"
       >
@@ -382,5 +418,5 @@
         />
       </div>
     </div>
-  </details>
+  </FormMore>
 </FormDialog>

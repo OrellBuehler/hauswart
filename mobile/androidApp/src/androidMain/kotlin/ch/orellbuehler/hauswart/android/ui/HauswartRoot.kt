@@ -80,7 +80,7 @@ private fun MainScaffold() {
     val pending by PendingLinks.link.collectAsStateWithLifecycle()
     LaunchedEffect(pending) {
         pending?.let {
-            nav.open(it)
+            nav.open(it, fromOutside = true)
             PendingLinks.consume()
         }
     }

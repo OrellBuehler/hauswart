@@ -108,6 +108,7 @@ private struct HintRowView: View {
                     Image(systemName: hint.pinned ? "pin.fill" : "pin")
                         .frame(minWidth: 44, minHeight: 44)
                 }
+                .accessibilityLabel(tr(hint.pinned ? "hint_unpin_aria" : "hint_pin_aria", ["title": hint.title]))
                 .disabled(busy)
                 Menu {
                     Button {
@@ -141,6 +142,7 @@ private struct HintRowView: View {
                     Image(systemName: "ellipsis.circle")
                         .frame(minWidth: 44, minHeight: 44)
                 }
+                .accessibilityLabel(tr("hint_actions_aria", ["title": hint.title]))
                 .disabled(busy)
             }
             Text(hint.title)
@@ -185,36 +187,38 @@ private struct HintFormSheet: View {
     @State private var guestVisible = false
     @State private var filled = false
 
+    private var form: HintForm {
+        HintForm(kind: kind, title: title, body: bodyText, pinned: pinned, guestVisible: guestVisible)
+    }
+
     var body: some View {
         SheetForm(
             title: hint == nil ? tr("hint_create_title") : tr("hint_edit_title"),
             saving: state.saving,
-            onSave: {
-                store.save(
-                    hintId: hint?.id,
-                    form: HintForm(kind: kind, title: title, body: bodyText, pinned: pinned, guestVisible: guestVisible)
-                )
-            }
+            draft: filled || hint == nil ? AnyHashable(form) : nil,
+            onSave: { store.save(hintId: hint?.id, form: form) }
         ) {
+            if state.formError != nil {
+                Section {
+                    ErrorBanner(error: state.formError)
+                }
+            }
             Section {
                 ChoiceEntry(label: tr("hint_kind"), selection: $kind, options: kinds)
                 TextEntry(label: tr("hint_title"), text: $title, error: state.fieldErrors["title"])
                 TextEntry(label: tr("hint_body"), text: $bodyText, error: state.fieldErrors["bodyMd"], multiline: true)
             }
-            Section {
-                ToggleEntry(label: tr("hint_pinned"), isOn: $pinned, hint: tr("hint_pinned_hint"))
-                ToggleEntry(label: tr("hint_guest_visible"), isOn: $guestVisible, hint: tr("hint_guest_visible_hint"))
-            }
-            if hint?.reactionNote != nil {
+            MoreSections(filled: Int(form.moreFilled()), summary: hint?.reactionNote ?? "") {
                 Section {
-                    Text(tr("m_hint_reaction_edit_web"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    ToggleEntry(label: tr("hint_pinned"), isOn: $pinned, hint: tr("hint_pinned_hint"))
+                    ToggleEntry(label: tr("hint_guest_visible"), isOn: $guestVisible, hint: tr("hint_guest_visible_hint"))
                 }
-            }
-            if state.formError != nil {
-                Section {
-                    ErrorBanner(error: state.formError)
+                if hint?.reactionNote != nil {
+                    Section {
+                        Text(tr("m_hint_reaction_edit_web"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
@@ -280,6 +284,7 @@ struct AssetNotesSection: View {
                 model.store.save(noteId: nil, text: draft)
             } label: {
                 Label(state.saving ? tr("asset_notes_adding") : tr("common_add"), systemImage: "plus")
+                    .labelStyle(.filledButton)
             }
             .buttonStyle(.bordered)
             .disabled(state.saving)
@@ -390,6 +395,7 @@ struct AssetNotesSection: View {
                     Image(systemName: "ellipsis.circle")
                         .frame(minWidth: 44, minHeight: 44)
                 }
+                .accessibilityLabel(tr("asset_notes_actions_aria", ["text": note.body]))
                 .disabled(busy)
             }
             Text(note.meta + (note.doneText.map { " · " + $0 } ?? ""))
@@ -411,6 +417,7 @@ struct AssetNotesSection: View {
                     model.store.resolve(noteId: note.id)
                 } label: {
                     Label(tr("asset_notes_resolve"), systemImage: "checkmark")
+                        .labelStyle(.filledButton)
                 }
                 .buttonStyle(.bordered)
                 .disabled(busy)
@@ -430,15 +437,16 @@ private struct NoteEditSheet: View {
         SheetForm(
             title: tr("asset_notes_edit_title"),
             saving: state.saving,
+            draft: filled ? AnyHashable(text) : nil,
             onSave: { store.save(noteId: note.id, text: text) }
         ) {
-            Section {
-                TextEntry(label: tr("asset_notes_add_label"), text: $text, multiline: true)
-            }
             if state.formError != nil {
                 Section {
                     ErrorBanner(error: state.formError)
                 }
+            }
+            Section {
+                TextEntry(label: tr("asset_notes_add_label"), text: $text, multiline: true)
             }
         }
         .onAppear {
@@ -544,6 +552,7 @@ struct AssetServiceLogSection: View {
                     Image(systemName: "ellipsis.circle")
                         .frame(minWidth: 44, minHeight: 44)
                 }
+                .accessibilityLabel(tr("service_actions_aria", ["title": entry.title]))
             }
             if !entry.details.isEmpty {
                 MarkdownText(entry.details, style: .footnote)
@@ -575,42 +584,49 @@ private struct ServiceFormSheet: View {
     @State private var resolvedNoteIds: [String] = []
     @State private var filled = false
 
+    private var form: ServiceForm {
+        ServiceForm(
+            kind: kind,
+            date: date,
+            title: title,
+            details: details,
+            contactId: contactId,
+            cost: cost,
+            resolvedNoteIds: resolvedNoteIds
+        )
+    }
+
     var body: some View {
         SheetForm(
             title: entry == nil ? tr("service_create_title") : tr("service_edit_title"),
             saving: state.saving,
-            onSave: {
-                store.save(
-                    entryId: entry?.id,
-                    form: ServiceForm(
-                        kind: kind,
-                        date: date,
-                        title: title,
-                        details: details,
-                        contactId: contactId,
-                        cost: cost,
-                        resolvedNoteIds: resolvedNoteIds
-                    )
-                )
-            }
+            draft: filled ? AnyHashable(form) : nil,
+            onSave: { store.save(entryId: entry?.id, form: form) }
         ) {
             Section {
-                ChoiceEntry(label: tr("service_kind"), selection: $kind, options: choices(state.kindOptions))
-                DateEntry(label: tr("service_date"), value: $date, error: state.fieldErrors["date"], clearable: false)
                 TextEntry(label: tr("service_title"), text: $title, error: state.fieldErrors["title"])
-                TextEntry(label: tr("service_description"), text: $details, error: state.fieldErrors["descriptionMd"], multiline: true)
-                ChoiceEntry(label: tr("service_contact"), selection: $contactId, options: choices(state.contactOptions))
-                MoneyEntry(
-                    label: tr("service_cost", ["currency": state.currency]),
-                    text: $cost,
-                    currency: state.currency,
-                    error: state.fieldErrors["costMinor"]
-                )
+                DateEntry(label: tr("service_date"), value: $date, error: state.fieldErrors["date"], clearable: false)
             }
-            if !state.openNotes.isEmpty {
-                Section(tr("asset_notes_picker_title")) {
-                    ForEach(state.openNotes, id: \.id) { note in
-                        Toggle(note.excerpt, isOn: noteBinding(note.id))
+            MoreSections(
+                filled: Int(ServiceFormMoreKt.serviceMoreFilled(form: form)),
+                invalid: FormsKt.anyErrorIn(errors: state.fieldErrors, fields: ServiceFormMoreKt.SERVICE_MORE_FIELDS)
+            ) {
+                Section {
+                    ChoiceEntry(label: tr("service_kind"), selection: $kind, options: choices(state.kindOptions))
+                    TextEntry(label: tr("service_description"), text: $details, error: state.fieldErrors["descriptionMd"], multiline: true)
+                    ChoiceEntry(label: tr("service_contact"), selection: $contactId, options: choices(state.contactOptions))
+                    MoneyEntry(
+                        label: tr("service_cost", ["currency": state.currency]),
+                        text: $cost,
+                        currency: state.currency,
+                        error: state.fieldErrors["costMinor"]
+                    )
+                }
+                if !state.openNotes.isEmpty {
+                    Section(tr("asset_notes_picker_title")) {
+                        ForEach(state.openNotes, id: \.id) { note in
+                            Toggle(note.excerpt, isOn: noteBinding(note.id))
+                        }
                     }
                 }
             }
@@ -733,21 +749,22 @@ private struct ContactLinkFormSheet: View {
             title: tr("contact_link_title"),
             saveLabel: tr("contact_link_submit"),
             saving: state.saving,
+            draft: AnyHashable(contactId + "|" + role),
             onSave: { store.link(contactId: contactId, role: role) }
         ) {
-            Section {
-                Picker(tr("contact_link_list"), selection: $contactId) {
-                    Text(tr("m_none")).tag("")
-                    ForEach(state.contactOptions, id: \.value) { option in
-                        Text(option.label).tag(option.value)
-                    }
-                }
-                ChoiceEntry(label: tr("contact_link_role"), selection: $role, options: choices(state.roleOptions))
-            }
             if state.formError != nil {
                 Section {
                     ErrorBanner(error: state.formError)
                 }
+            }
+            Section {
+                PickEntry(
+                    label: tr("contact_link_list"),
+                    noneLabel: tr("m_none"),
+                    options: state.contactOptions.map { PickChoice(id: $0.value, label: $0.label, detail: "") },
+                    selection: $contactId
+                )
+                ChoiceEntry(label: tr("contact_link_role"), selection: $role, options: choices(state.roleOptions))
             }
         }
     }
@@ -837,6 +854,7 @@ private struct PartLinkFormSheet: View {
             title: tr("part_link_title"),
             saveLabel: tr("part_link_submit"),
             saving: state.saving,
+            draft: AnyHashable(partId),
             onSave: { store.link(partId: partId) }
         ) {
             Section {

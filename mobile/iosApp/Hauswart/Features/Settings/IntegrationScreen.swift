@@ -31,7 +31,7 @@ struct IntegrationScreen: View {
                     model.store.consumeNotice()
                 }
             }
-            .noticeAlert($notice)
+            .noticeBar($notice)
             .confirmationDialog(
                 state.disconnectTitle,
                 isPresented: $confirmingDisconnect,
@@ -91,18 +91,12 @@ struct IntegrationScreen: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tr("integration_error_title"))
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Tone.red)
                     FieldError(text: errorText)
                 }
             }
             ForEach(state.details, id: \.label) { row in
                 ValueRow(label: row.label, value: row.value)
-            }
-            if let test = state.test {
-                OutcomeView(outcome: test)
-            }
-            if let sync = state.sync {
-                OutcomeView(outcome: sync)
             }
         }
     }
@@ -159,11 +153,18 @@ struct IntegrationScreen: View {
                     model.store.test()
                 }
                 .disabled(state.testing || state.saving)
+                // The answer stands under the button that asked, not at the top of a screen that has scrolled away.
+                if let test = state.test {
+                    OutcomeView(outcome: test)
+                }
                 if state.canSync {
                     Button(state.syncing ? tr("integration_kept_sync_running") : tr("integration_kept_sync_now")) {
                         model.store.syncNow()
                     }
                     .disabled(state.syncing)
+                    if let sync = state.sync {
+                        OutcomeView(outcome: sync)
+                    }
                 }
                 Button(tr("integration_disconnect"), role: .destructive) {
                     confirmingDisconnect = true

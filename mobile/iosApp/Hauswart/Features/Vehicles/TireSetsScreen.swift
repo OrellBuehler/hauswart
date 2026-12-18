@@ -117,7 +117,7 @@ struct TireSetsScreen: View {
                             ForEach(state.warnings, id: \.self) { warning in
                                 Text(warning)
                                     .font(.footnote)
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(Tone.red)
                             }
                         }
                     }
@@ -134,7 +134,7 @@ struct TireSetsScreen: View {
                 .padding()
             }
             .background(Color(.systemGroupedBackground))
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 
@@ -151,7 +151,7 @@ struct TireSetsScreen: View {
                                 .foregroundStyle(.secondary)
                         }
                         if let badge = row.badge {
-                            Badge(text: badge, color: row.mounted ? Color.green : Color.secondary)
+                            Badge(text: badge, color: row.mounted ? Tone.green : Color.secondary)
                         }
                     }
                 }
@@ -256,6 +256,7 @@ private struct TireSetFormSheet: View {
             title: id == nil ? tr("tire_form_create_title") : tr("tire_form_edit_title"),
             saveLabel: id == nil ? tr("common_create") : tr("common_save"),
             saving: state.saving,
+            draft: AnyHashable(form(season: season)),
             onSave: { store.save(id: id, form: form(season: season)) }
         ) {
             Section {
@@ -263,39 +264,46 @@ private struct TireSetFormSheet: View {
                     .font(.footnote)
                 ChoiceEntry(label: tr("tire_season"), selection: $season, options: vehicleChoices(store.seasonChoices()))
                 TextEntry(label: tr("tire_brand"), text: $brand, error: state.fieldErrors["brand"])
-                TextEntry(label: tr("tire_model"), text: $model, error: state.fieldErrors["model"])
                 TextEntry(label: tr("tire_size"), text: $size, error: state.fieldErrors["size"], capitalization: .characters)
-                TextEntry(label: tr("tire_dot"), text: $dot, error: state.fieldErrors["dot"], keyboard: .numberPad)
-                Text(tr("tire_dot_hint"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
             }
-            if id == nil {
+            MoreSections(
+                filled: Int(TireFormMoreKt.tireMoreFilled(form: form(season: season), editing: id != nil)),
+                invalid: FormsKt.anyErrorIn(errors: state.fieldErrors, fields: TireFormMoreKt.TIRE_MORE_FIELDS)
+            ) {
                 Section {
-                    TextEntry(
-                        label: tr("tire_tread_first"),
-                        text: $treadDepth,
-                        error: state.fieldErrors["treadDepthMm"],
-                        keyboard: .decimalPad
-                    )
-                    Text(tr("tire_tread_first_hint"))
+                    TextEntry(label: tr("tire_model"), text: $model, error: state.fieldErrors["model"])
+                    TextEntry(label: tr("tire_dot"), text: $dot, error: state.fieldErrors["dot"], keyboard: .numberPad)
+                    Text(tr("tire_dot_hint"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
-                    if !treadDepth.trimmingCharacters(in: .whitespaces).isEmpty {
-                        DateEntry(
-                            label: tr("tire_tread_date"),
-                            value: $treadMeasuredOn,
-                            error: state.fieldErrors["treadMeasuredOn"],
-                            clearable: false
+                }
+                if id == nil {
+                    Section {
+                        TextEntry(
+                            label: tr("tire_tread_first"),
+                            text: $treadDepth,
+                            error: state.fieldErrors["treadDepthMm"],
+                            keyboard: .decimalPad
                         )
+                        Text(tr("tire_tread_first_hint"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if !treadDepth.trimmingCharacters(in: .whitespaces).isEmpty {
+                            DateEntry(
+                                label: tr("tire_tread_date"),
+                                value: $treadMeasuredOn,
+                                error: state.fieldErrors["treadMeasuredOn"],
+                                clearable: false
+                            )
+                        }
                     }
                 }
-            }
-            Section {
-                TextEntry(label: tr("tire_storage"), text: $storageLocation, error: state.fieldErrors["storageLocation"])
-                ChoiceEntry(label: tr("tire_storage_contact"), selection: $storageContactId, options: contactOptions)
-                DateEntry(label: tr("tire_purchased"), value: $purchasedOn, error: state.fieldErrors["purchasedOn"])
-                TextEntry(label: tr("tire_notes"), text: $notes, error: state.fieldErrors["notes"], multiline: true)
+                Section {
+                    TextEntry(label: tr("tire_storage"), text: $storageLocation, error: state.fieldErrors["storageLocation"])
+                    ChoiceEntry(label: tr("tire_storage_contact"), selection: $storageContactId, options: contactOptions)
+                    DateEntry(label: tr("tire_purchased"), value: $purchasedOn, error: state.fieldErrors["purchasedOn"])
+                    TextEntry(label: tr("tire_notes"), text: $notes, error: state.fieldErrors["notes"], multiline: true)
+                }
             }
             if state.formError != nil {
                 Section {
@@ -352,6 +360,7 @@ private struct TireMountSheet: View {
             title: tr("tire_mount_title"),
             saveLabel: tr("tire_mount_submit"),
             saving: state.saving,
+            draft: AnyHashable(TireMountForm(date: date, odometer: odometer)),
             onSave: { store.mount(id: id, form: TireMountForm(date: date, odometer: odometer)) }
         ) {
             Section {
@@ -398,6 +407,7 @@ private struct TireMeasureSheet: View {
         SheetForm(
             title: tr("tire_tread_title"),
             saving: state.saving,
+            draft: AnyHashable(TireTreadForm(date: date, depth: depth, odometer: odometer)),
             onSave: { store.measure(id: id, form: TireTreadForm(date: date, depth: depth, odometer: odometer)) }
         ) {
             Section {

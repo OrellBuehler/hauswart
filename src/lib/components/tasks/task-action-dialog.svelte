@@ -1,7 +1,9 @@
 <script lang="ts">
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
+  import { tick, untrack } from "svelte";
   import { MAX_ODOMETER_VALUE } from "#lib/api/schemas/vehicles.ts";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import { closeRequest } from "#lib/components/app/form-close.ts";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import NoteChoices from "#lib/components/asset-notes/note-choices.svelte";
   import ServiceLogFields from "#lib/components/assets/service-log-fields.svelte";
@@ -80,6 +82,28 @@
   let odometer = $state("");
   let odometerError = $state<string | undefined>();
   const vehicle = new VehicleReading();
+  let opened = $state("");
+  let asking = $state(false);
+  let keepButton = $state<HTMLButtonElement | null>(null);
+  let cancelButton = $state<HTMLButtonElement | null>(null);
+  let focusBefore: Element | null = null;
+
+  function snapshot() {
+    return JSON.stringify([
+      note,
+      date,
+      odometer,
+      logWork,
+      logKind,
+      logTitle,
+      logDescription,
+      logContactId,
+      logCost,
+      logNoteIds,
+    ]);
+  }
+  /** Something was typed or chosen that is not sent yet: closing asks first. */
+  const dirty = $derived(open && snapshot() !== opened);
 
   /** The vehicle whose odometer the task counts, if it does. */
   const odometerAssetId = $derived(knownOdometerAsset(task) ?? null);
@@ -107,7 +131,36 @@
     logErrors = {};
     odometer = "";
     odometerError = undefined;
+    asking = false;
+    opened = untrack(snapshot);
   });
+
+  $effect(() => {
+    if (asking) keepButton?.focus();
+  });
+
+  /** A way to close the dialog other than the action: asks first, or goes back to the form. */
+  function requestClose(): void {
+    const action = closeRequest({ pending, dirty, asking });
+    if (action === "close") open = false;
+    else if (action === "keep") void keepEditing();
+    else if (action === "ask") {
+      focusBefore = document.activeElement;
+      asking = true;
+    }
+  }
+
+  async function keepEditing() {
+    asking = false;
+    await tick();
+    const back = focusBefore instanceof HTMLElement && focusBefore.isConnected;
+    (back ? (focusBefore as HTMLElement) : cancelButton)?.focus();
+  }
+
+  function discard() {
+    asking = false;
+    open = false;
+  }
 
   $effect(() => {
     const assetId = odometerAssetId;
@@ -155,6 +208,7 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (pending) return;
+    asking = false;
     if (mode === "snooze" && (!date || date <= today)) {
       error = m.task_snooze_future();
       return;
@@ -236,7 +290,21 @@
   }
 </script>
 
-<Dialog.Root bind:open={() => open, (value) => (open = pending ? true : value)}>
+<Dialog.Root
+  bind:open={
+    () => open,
+    (value) => {
+      if (value) open = true;
+      else requestClose();
+    }
+  }
+  closeOnBack={!pending}
+  holdBack={() => {
+    if (closeRequest({ pending, dirty, asking }) === "close") return false;
+    requestClose();
+    return true;
+  }}
+>
   <Dialog.Content
     bind:ref={contentEl}
     tabindex={-1}
@@ -300,9 +368,6 @@
                 bind:value={date}
                 class="h-10"
               />
-              <p class="text-muted-foreground text-xs">
-                {m.task_complete_date_hint()}
-              </p>
             </div>
           {/if}
           {#if mode === "complete" && odometerAssetId}
@@ -363,30 +428,58 @@
       <div
         class="bg-background sticky bottom-0 flex flex-col gap-3 border-t px-6 py-4"
       >
-        <FormAlert message={error} />
-        <Dialog.Footer class="flex-row gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            class="max-sm:flex-1"
-            disabled={pending}
-            onclick={() => (open = false)}
-          >
-            {m.common_cancel()}
-          </Button>
-          <Button
-            type="submit"
-            size="lg"
-            class="max-sm:flex-1"
-            disabled={pending}
-          >
-            {#if pending}
-              <LoaderCircleIcon class="animate-spin" />
-            {/if}
-            {submitLabel}
-          </Button>
-        </Dialog.Footer>
+        {#if asking}
+          <p role="alert" class="text-sm font-medium">
+            {m.form_discard_title()}
+          </p>
+          <Dialog.Footer class="flex-row gap-2">
+            <Button
+              bind:ref={keepButton}
+              type="button"
+              variant="outline"
+              size="lg"
+              class="max-sm:flex-1"
+              onclick={keepEditing}
+            >
+              {m.form_discard_keep()}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="lg"
+              class="max-sm:flex-1"
+              onclick={discard}
+            >
+              {m.form_discard_confirm()}
+            </Button>
+          </Dialog.Footer>
+        {:else}
+          <FormAlert message={error} />
+          <Dialog.Footer class="flex-row gap-2">
+            <Button
+              bind:ref={cancelButton}
+              type="button"
+              variant="outline"
+              size="lg"
+              class="max-sm:flex-1"
+              disabled={pending}
+              onclick={requestClose}
+            >
+              {m.common_cancel()}
+            </Button>
+            <Button
+              type="submit"
+              size="lg"
+              class="max-sm:flex-1"
+              disabled={pending}
+            >
+              {#if pending}
+                <LoaderCircleIcon class="animate-spin" />
+              {/if}
+              {submitLabel}
+            </Button>
+          </Dialog.Footer>
+        {/if}
       </div>
     </form>
   </Dialog.Content>

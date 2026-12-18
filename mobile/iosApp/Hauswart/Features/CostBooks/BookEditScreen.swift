@@ -51,17 +51,13 @@ struct BookEditScreen: View {
             content(state)
                 .navigationTitle(state.isNew ? tr("costbook_create_title") : tr("costbook_edit_title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("common_saving") : tr("common_save")) {
-                            model.store.save(form: fields.kotlin)
-                        }
-                        .disabled(state.saving || !loaded)
-                    }
-                }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: loaded,
+                    draft: loaded ? AnyHashable(fields.kotlin) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.save(form: fields.kotlin) }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in
@@ -98,12 +94,6 @@ struct BookEditScreen: View {
                     error: state.fieldErrors["name"],
                     capitalization: .words
                 )
-                Picker(tr("costbook_icon"), selection: $fields.icon) {
-                    Text(tr("m_costbooks_icon_none")).tag("")
-                    ForEach(state.icons, id: \.value) { icon in
-                        Text(icon.label).tag(icon.value)
-                    }
-                }
             } footer: {
                 Text(tr(state.isNew ? "costbook_create_description" : "costbook_edit_description"))
             }
@@ -131,21 +121,31 @@ struct BookEditScreen: View {
                     onArchiveConflicting: { fields = BookFields(model.store.archiveConflicting(form: fields.kotlin)) }
                 )
             }
-            Section {
-                Picker(tr("costbook_default_split"), selection: $fields.defaultSplitMode) {
-                    ForEach(view.splits, id: \.value) { split in
-                        Text(split.label).tag(split.value)
+            MoreSections(filled: Int(view.moreFilled), summary: view.moreSummary, invalid: view.moreInvalid) {
+                Section {
+                    Picker(tr("costbook_icon"), selection: $fields.icon) {
+                        Text(tr("m_costbooks_icon_none")).tag("")
+                        ForEach(state.icons, id: \.value) { icon in
+                            Text(icon.label).tag(icon.value)
+                        }
                     }
                 }
-            } footer: {
-                Text(view.splitHint)
-            }
-            Section {
-                ToggleEntry(
-                    label: tr("costbook_tax_relevant"),
-                    isOn: $fields.taxRelevant,
-                    hint: tr("costbook_tax_relevant_hint")
-                )
+                Section {
+                    Picker(tr("costbook_default_split"), selection: $fields.defaultSplitMode) {
+                        ForEach(view.splits, id: \.value) { split in
+                            Text(split.label).tag(split.value)
+                        }
+                    }
+                } footer: {
+                    Text(view.splitHint)
+                }
+                Section {
+                    ToggleEntry(
+                        label: tr("costbook_tax_relevant"),
+                        isOn: $fields.taxRelevant,
+                        hint: tr("costbook_tax_relevant_hint")
+                    )
+                }
             }
         }
     }

@@ -83,7 +83,8 @@ paths:
   one digest per person per day after the household's digest time (skipped when empty). Snoozed and
   archived tasks are silent. `userId` null means household-wide (shared read state). Outward
   delivery is a `NotificationChannel` registered with `registerNotificationChannel`; the in-app
-  list needs none. A task whose asset has open notes announces due soon and due with the `*_notes` variants
+  list needs none and is newest first for every filter, read or not (keyset on `(createdAt, id)`), so a row keeps
+  its place when it is marked read; a cursor of the earlier unread-first order (it carried `u` too) still works. A task whose asset has open notes announces due soon and due with the `*_notes` variants
   of the message (see "Insurance policies and asset notes").
 - **Seed files** (`seedSchema`, `seed/*.json`; real data in gitignored `seed/local/`) are imported
   by `scripts/seed.ts` through the REST API and matched by `key`, so repeating it changes nothing:
@@ -101,3 +102,4 @@ paths:
 - **Description as Markdown**: `descriptionMd` is Markdown; `GET /tasks/{id}`, create and `PATCH` answer `descriptionHtml` (comment
   profile, cached in process, absent when blank); the lists, `complete`, `skip` and `snooze` do not. Step `body` stays plain text;
   see "Notes and descriptions as Markdown" in `parts-defects-comments.md`.
+- **The task form** asks for the essentials first: title, rhythm (the type, whose picker comes first with `interval` and the presets first, and what it needs to be due at all), who is responsible and the device. Everything else is in one "Weitere Angaben" (`FormMore` / `MoreSections` / `MoreFields`): description, category, priority, effort, room, "Rhythmus im Detail" (`triggerHasMore`: the first date and the anchor of an interval, seasons, a calendar rule's start, a warranty's extension and lead time, a counter's time limit `orEvery`, a state condition's estimate, a calendar entry's text filter, the auto-complete rules), reminders and preparations. `lib/tasks/form-more.ts` (`taskMoreFilled`, `taskMoreSummary`, `taskMoreInvalid`, `triggerMoreInvalid`) and `TaskForm.moreFilled` / `moreSummary`, `TaskEditState.moreHasError` and `isTriggerMoreError` in the apps decide count, summary ("Erster Termin 12.01.2027", "Ohne Zuständige gehen Erinnerungen an alle") and whether an error (also a server error such as `trigger.startDate`) opens it. The type order is interval, calendar, one-off, minimum per period, warranty, counter, state, Home Assistant calendar. Choosing "Feste Personen" with nobody ticked ticks the person using the client (`withAssignMode`). A full-page form asks before it drops input (`LeaveGuard`); the apps' sheet confirms through `formToolbar`. The task action dialog (complete, skip, snooze) asks as well, and its button names what happens ("Wird übersprungen ...").

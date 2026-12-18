@@ -12,6 +12,7 @@
   import type { CostBook } from "#lib/api/schemas/cost-books.ts";
   import { uploadErrorMessage } from "#lib/attachments/errors.ts";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import LeaveGuard from "#lib/components/app/leave-guard.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -48,6 +49,15 @@
   let draft = $state<ReceiptDraft>({ note: "", bookId: "", assetId: "" });
   let bookChoice = $state<string>(OPEN);
   let file = $state<File | null>(null);
+  /** Set once the receipt is sent: the form then navigates by itself and must not ask about what it just sent. */
+  let leaving = $state(false);
+  const dirty = $derived(
+    !leaving &&
+      (file !== null ||
+        draft.note.trim() !== "" ||
+        bookChoice !== OPEN ||
+        draft.assetId !== ""),
+  );
   /**
    * Names this receipt's upload. The same upload sent again (a request that got no answer) returns the task the first one
    * queued; a new key is taken after the task is queued, when another photo is picked, and when the server says another
@@ -135,6 +145,7 @@
         },
       });
       idempotencyKey = newIdempotencyKey();
+      leaving = true;
       await goto(resolve("costs/receipts"), { refreshAll: true });
     } catch (err) {
       errors = apiFieldErrors(err);
@@ -151,6 +162,8 @@
     }
   }
 </script>
+
+<LeaveGuard {dirty} />
 
 <form
   bind:this={formEl}
