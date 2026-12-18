@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Snooze
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -29,6 +28,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +43,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
+import ch.orellbuehler.hauswart.android.ui.components.IconSpinner
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
@@ -109,6 +111,7 @@ fun AppointmentBadge(
         chip.text,
         modifier =
             modifier
+                .minimumInteractiveComponentSize()
                 .clip(RoundedCornerShape(50))
                 .clickable(onClick = onClick)
                 .semantics(mergeDescendants = true) { contentDescription = chip.label },
@@ -150,7 +153,7 @@ fun TaskRowActions(
     var menu by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (busy) {
-            CircularProgressIndicator(Modifier.padding(12.dp), strokeWidth = 2.dp)
+            IconSpinner()
         } else {
             IconButton(onClick = onComplete) {
                 Icon(Icons.Outlined.Check, contentDescription = tr("task_complete_aria", "title" to title))
@@ -215,21 +218,19 @@ fun TaskListRow(
                 if (row.place.isNotBlank()) {
                     Text(row.place, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChipRow {
                     StatusChip(row.statusLabel, tone = row.tone)
                     if (row.dueText.isNotBlank()) {
                         Text(
                             row.dueText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
                 val appointment = row.appointment
                 if (row.commentCount > 0 || appointment != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ChipRow {
                         if (row.commentCount > 0) CommentCount(row.commentCount, row.commentsLabel)
                         if (appointment != null) AppointmentBadge(appointment, onClick = { onOpenAppointment(appointment.id) })
                     }
@@ -274,7 +275,7 @@ fun PreviewCard(
                 }
                 preview.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                 if (preview.statusLabel.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ChipRow {
                         StatusChip(preview.statusLabel, tone = preview.tone)
                         if (preview.dueText.isNotBlank()) Text(preview.dueText, style = MaterialTheme.typography.bodySmall)
                     }

@@ -120,7 +120,8 @@ struct BalancesScreen: View {
                 Section(tr("balances_suggested_title")) {
                     if state.isOpen {
                         ForEach(state.payments, id: \.sentence) { payment in
-                            HStack {
+                            // The button under the sentence: next to it the sentence was squeezed into a narrow column.
+                            VStack(alignment: .leading, spacing: 8) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(payment.sentence)
                                     Text(payment.amount)
@@ -132,7 +133,6 @@ struct BalancesScreen: View {
                                             .foregroundStyle(.secondary)
                                     }
                                 }
-                                Spacer()
                                 if payment.canRecord {
                                     Button(tr("balances_record")) {
                                         target = SettlementTarget(
@@ -223,7 +223,7 @@ struct BalancesScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 
     private var yearBinding: Binding<String> {

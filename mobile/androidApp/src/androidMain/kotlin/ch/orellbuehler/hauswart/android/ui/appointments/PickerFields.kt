@@ -36,12 +36,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.WithAppLocale
 import ch.orellbuehler.hauswart.feature.appointments.ApptChoice
 import ch.orellbuehler.hauswart.i18n.tr
+import java.util.Locale
 
 /**
  * A field that shows the chosen task, device or contact and opens a searchable list. [value] is the
@@ -134,6 +137,7 @@ private fun PickerDialog(
                     value = query,
                     onChange = { query = it },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    imeAction = ImeAction.Search,
                 )
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
                     item(key = "none") {
@@ -214,24 +218,28 @@ internal fun TimeField(
         )
     }
     if (open) {
-        val state =
-            rememberTimePickerState(
-                initialHour = value.substringBefore(':', "").toIntOrNull() ?: 9,
-                initialMinute = value.substringAfter(':', "").toIntOrNull() ?: 0,
-                is24Hour = true,
+        WithAppLocale {
+            val state =
+                rememberTimePickerState(
+                    initialHour = value.substringBefore(':', "").toIntOrNull() ?: 9,
+                    initialMinute = value.substringAfter(':', "").toIntOrNull() ?: 0,
+                    is24Hour = true,
+                )
+            AlertDialog(
+                onDismissRequest = { open = false },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onChange(String.format(Locale.ROOT, "%02d:%02d", state.hour, state.minute))
+                            open = false
+                        },
+                    ) { Text(tr("m_common_ok")) }
+                },
+                dismissButton = { TextButton(onClick = { open = false }) { Text(tr("common_cancel")) } },
+                text = {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) { TimePicker(state = state) }
+                },
             )
-        AlertDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onChange("%02d:%02d".format(state.hour, state.minute))
-                        open = false
-                    },
-                ) { Text(tr("m_common_ok")) }
-            },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(tr("common_cancel")) } },
-            text = { Box(Modifier.fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) { TimePicker(state = state) } },
-        )
+        }
     }
 }

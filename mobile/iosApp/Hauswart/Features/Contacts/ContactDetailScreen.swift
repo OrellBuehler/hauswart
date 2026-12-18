@@ -128,7 +128,7 @@ struct ContactDetailScreen: View {
                 AttachmentsSection(ownerType: "contact", ownerId: id)
                 DocumentLinksSection(ownerType: "contact", ownerId: id)
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {

@@ -95,6 +95,8 @@ type Options = {
   close: () => void;
   /** Overlays that opt out keep the browser's default: back leaves the page. */
   enabled: () => boolean;
+  /** The back gesture was used: return true to keep the overlay open (it gets a new entry). */
+  holdBack?: () => boolean;
 };
 
 // Every overlay registers this, and the router hands all of them the same navigation object.
@@ -112,6 +114,8 @@ function leaveOverlays(navigation: BeforeNavigate) {
   if (!controller?.hasEntry()) return;
   handled.add(navigation);
   navigation.cancel();
+  // a form with unsaved input asks first; after it is discarded the link can be clicked again
+  if (overlays().holdsBack()) return;
   // the options on the link that was clicked, as the router would have used them
   const options =
     linkClicked instanceof HTMLAnchorElement &&
@@ -154,7 +158,7 @@ export function useOverlayHistory(options: Options): void {
     const wanted = ready && options.open() && options.enabled();
     untrack(() => {
       if (wanted) {
-        overlays().open(id, options.close);
+        overlays().open(id, options.close, undefined, options.holdBack);
       } else {
         overlays().release(id);
       }

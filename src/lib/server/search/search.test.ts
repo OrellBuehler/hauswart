@@ -44,7 +44,11 @@ describe("ftsExpression", () => {
     ["Küche-Boiler 2000", '"küche"* "boiler"* "2000"*'],
     ['a" OR "b', '"a"* "or"* "b"*'],
     ["NEAR(x y) AND -z *", '"near"* "x"* "y"* "and"* "z"*'],
-    ["col:value", '"col"* "value"*'],
+    ["col:value", '"col"* ("value"* OR "valü"*)'],
+    ["Kueche", '("kueche"* OR "küche"*)'],
+    ["kuechenfeuer", '("kuechenfeuer"* OR "küchenfeuer"*)'],
+    ["Bauer", '"bauer"*'],
+    ["Mueller Oel", '("mueller"* OR "müller"*) ("oel"* OR "öl"*)'],
   ])("%j -> %s", (input, expected) => {
     expect(ftsExpression(input)).toBe(expected);
   });
@@ -121,6 +125,14 @@ describe("search", () => {
     expect(byType[t.id]!.url).toBe(`/tasks/${t.id}`);
     expect(byType[p.id]!.snippet).toContain("Ventil im Keller");
     expect(byType[p.id]!.snippet).not.toContain("**");
+  });
+
+  it("finds an umlaut word typed without umlauts", async () => {
+    const room = createRoom(ctx(), { name: "Küche" });
+    const task = await makeTask(ctx(), { title: "Schränke ausmisten" });
+    expect(find("kueche").map((h) => h.id)).toEqual([room.id]);
+    expect(find("Küche").map((h) => h.id)).toEqual([room.id]);
+    expect(find("schraenke").map((h) => h.id)).toEqual([task.id]);
   });
 
   describe("defects, contacts, parts and care hints", () => {

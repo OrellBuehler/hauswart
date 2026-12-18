@@ -221,7 +221,7 @@
         {#if target.canManage}
           <a
             href={resolve("settings/integrations")}
-            class="text-foreground mt-1 block font-medium underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-10 pointer-coarse:items-center"
+            class="text-foreground tap-area mt-1 block font-medium underline underline-offset-4"
           >
             {m.caltargets_noconn_action_member()}
           </a>

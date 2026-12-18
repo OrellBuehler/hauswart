@@ -16,15 +16,17 @@ struct InboxScreen: View {
             .toolbar {
                 if state.financeConnected {
                     ToolbarItem(placement: .topBarTrailing) {
-                        if state.syncing {
-                            ProgressView()
-                        } else {
-                            Button {
-                                model.store.sync()
-                            } label: {
+                        // The button stays where it is; a spinner takes the place of the icon while it runs.
+                        Button {
+                            model.store.sync()
+                        } label: {
+                            if state.syncing {
+                                ProgressView()
+                            } else {
                                 Label(tr("finance_sync"), systemImage: "arrow.triangle.2.circlepath")
                             }
                         }
+                        .disabled(state.syncing)
                     }
                 }
             }
@@ -130,7 +132,7 @@ struct InboxScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 }
 
@@ -191,7 +193,7 @@ private struct SuggestionLine: View {
                 Spacer(minLength: 8)
                 if let amount = suggestion.amount {
                     Text(amount)
-                        .foregroundStyle(suggestion.refund ? Color.green : Color.primary)
+                        .foregroundStyle(suggestion.refund ? Tone.green : Color.primary)
                         .lineLimit(1)
                 }
             }

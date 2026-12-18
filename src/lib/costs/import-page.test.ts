@@ -20,7 +20,6 @@ import {
   bookingRefusal,
   bookingWhat,
   clampOffset,
-  currencyInput,
   defaultCurrencyNote,
   doneWording,
   failureClearsAnswer,
@@ -119,8 +118,6 @@ function state(over: Partial<PageState> = {}): PageState {
     waitSeconds: 0,
     failure: null,
     problem: undefined,
-    currencyError: undefined,
-    currencyUncommitted: false,
     ...over,
   };
 }
@@ -130,10 +127,9 @@ describe("previewStale", () => {
     expect(previewStale(state())).toBe(false);
   });
 
-  it("is stale while a request runs, the form changed or the currency is not committed", () => {
+  it("is stale while a request runs or the form changed", () => {
     expect(previewStale(state({ pending: true }))).toBe(true);
     expect(previewStale(state({ form: newImportForm("b2") }))).toBe(true);
-    expect(previewStale(state({ currencyUncommitted: true }))).toBe(true);
   });
 });
 
@@ -151,12 +147,6 @@ describe("bookingBlock", () => {
       "failed",
     ],
     ["per-person columns the server would refuse", { problem: "x" }, "problem"],
-    ["an invalid currency", { currencyError: "x" }, "currency"],
-    [
-      "a currency typed but not committed",
-      { currencyUncommitted: true },
-      "currency_pending",
-    ],
     [
       "a form changed since the answer",
       { form: newImportForm("b2") },
@@ -411,18 +401,6 @@ describe("clampOffset", () => {
     [200, 0, 200, 0],
   ])("offset %s of %s rows in pages of %s: %s", (offset, total, size, out) => {
     expect(clampOffset(offset, total, size)).toBe(out);
-  });
-});
-
-describe("currencyInput", () => {
-  it.each<[string, { value?: string; error?: string }]>([
-    ["eur", { value: "EUR" }],
-    [" chf ", { value: "CHF" }],
-    ["", { value: "" }],
-    ["EU", { error: m.cost_currency_invalid() }],
-    ["E1R", { error: m.cost_currency_invalid() }],
-  ])("%j", (text, out) => {
-    expect(currencyInput(text)).toEqual(out);
   });
 });
 

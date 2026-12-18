@@ -19,7 +19,9 @@ struct RecordOdometerSheet: View {
         SheetForm(
             title: tr("vehicle_record_odometer"),
             saveLabel: model.store.isForced(form: form) ? tr("vehicle_odometer_save_anyway") : tr("common_save"),
-            saving: state.saving || !filled,
+            saving: state.saving,
+            canSave: filled,
+            draft: filled ? AnyHashable(form) : nil,
             onSave: { model.store.save(form: form) }
         ) {
             if let error = state.loadError {
@@ -36,6 +38,11 @@ struct RecordOdometerSheet: View {
                     Text(tr("vehicle_odometer_dialog_description"))
                         .font(.footnote)
                     FieldError(text: state.refusalText)
+                    if model.store.isForced(form: form) {
+                        Button(tr("vehicle_odometer_save_anyway")) { model.store.save(form: form) }
+                            .buttonStyle(.bordered)
+                            .disabled(state.saving)
+                    }
                     TextEntry(
                         label: tr("vehicle_odometer_value", ["unit": state.unit]),
                         text: $value,
@@ -155,7 +162,7 @@ struct OdometerScreen: View {
                     }
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 

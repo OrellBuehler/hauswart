@@ -32,6 +32,12 @@
         "icon-lg": "size-10 pointer-coarse:min-h-11 pointer-coarse:min-w-11",
       },
     },
+    compoundVariants: [
+      {
+        variant: "link",
+        class: "tap-area pointer-coarse:min-h-0",
+      },
+    ],
     defaultVariants: {
       variant: "default",
       size: "default",

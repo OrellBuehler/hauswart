@@ -320,6 +320,7 @@
   submitLabel={m.receipts_dismiss()}
   pendingLabel={m.receipts_dismissing()}
   onsubmit={dismiss}
+  dirty={reason.trim() !== ""}
 >
   <Field
     id="dismiss-reason"

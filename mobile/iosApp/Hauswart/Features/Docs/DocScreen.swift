@@ -127,6 +127,7 @@ struct DocScreen: View {
             } label: {
                 HStack {
                     Image(systemName: "list.bullet")
+                        .accessibilityHidden(true)
                     Text(tr("docs_toc"))
                         .font(.subheadline.weight(.semibold))
                     Spacer()

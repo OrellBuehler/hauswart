@@ -7,6 +7,7 @@ import ch.orellbuehler.hauswart.api.generated.AppointmentsUpdateRequest
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.core.relativeDays
 import ch.orellbuehler.hauswart.i18n.tr
@@ -552,7 +553,20 @@ data class AppointmentEditState(
     val fieldErrors: Map<String, String> = emptyMap(),
     /** The id of the saved appointment; the screen closes when it is set. */
     val savedId: String? = null,
-)
+) {
+    /** A field in "Weitere Angaben" has an error, also one the server reported: the section has to be open. */
+    val moreHasError: Boolean get() = anyErrorIn(fieldErrors, APPOINTMENT_MORE_FIELDS)
+
+    /**
+     * The line under "Weitere Angaben" for what the section holds that changes what happens: the task the appointment is for,
+     * because completing the appointment completes it, too.
+     */
+    fun moreSummary(form: AppointmentForm): String {
+        if (form.taskId.isEmpty()) return ""
+        val title = tasks.firstOrNull { it.id == form.taskId }?.label ?: return ""
+        return tr("appointment_more_summary_task", "title" to title)
+    }
+}
 
 /**
  * Creates an appointment (`id` empty) or edits one. A new one can start for a task, device or contact

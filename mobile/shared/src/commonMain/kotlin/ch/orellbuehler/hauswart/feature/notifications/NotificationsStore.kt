@@ -7,6 +7,7 @@ import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.applink.AppLink
 import ch.orellbuehler.hauswart.feature.applink.LINK_TASK
+import ch.orellbuehler.hauswart.feature.applink.LINK_TASKS
 import ch.orellbuehler.hauswart.feature.applink.routeForUrl
 import ch.orellbuehler.hauswart.feature.files.nowMillis
 import ch.orellbuehler.hauswart.feature.files.relativeInstant
@@ -76,7 +77,8 @@ data class NotificationsState(
 )
 
 /**
- * The caller's notifications, unread first. Tapping one: call [markRead], then follow its `link`.
+ * The caller's notifications, newest first (a row keeps its place when it is marked read). Tapping one: call
+ * [markRead], then follow its `link`.
  * After a change `notifications` is reported, which updates the bell on the home screen.
  */
 class NotificationsStore(
@@ -180,11 +182,18 @@ class NotificationsStore(
                     whenText = relativeInstant(n.createdAt, zone, now),
                     whenFull = Dates.dateTime(n.createdAt, zone),
                     unread = n.readAt == null,
-                    link = routeForUrl(n.url) ?: n.taskId?.let { AppLink(LINK_TASK, it) },
+                    link = linkOf(n),
                 )
             }
         update { it.copy(rows = rows, unreadCount = unread.toInt(), hasMore = cursor != null) }
     }
+
+    /**
+     * The daily digest points at the dashboard, which is where the list was opened from: following it would look like
+     * being sent back. It leads to the tasks it counts instead.
+     */
+    private fun linkOf(n: Notification): AppLink? =
+        if (n.kind == "digest") AppLink(LINK_TASKS, null) else routeForUrl(n.url) ?: n.taskId?.let { AppLink(LINK_TASK, it) }
 
     private companion object {
         const val PAGE_SIZE = 30L

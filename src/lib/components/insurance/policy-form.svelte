@@ -2,7 +2,7 @@
   import BellRingIcon from "@lucide/svelte/icons/bell-ring";
   import CalendarClockIcon from "@lucide/svelte/icons/calendar-clock";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "svelte-sonner";
@@ -18,7 +18,10 @@
     MAX_NOTICE_MONTHS,
     type InsurancePolicy,
   } from "#lib/api/schemas/insurance.ts";
+  import CurrencySelect from "#lib/components/app/currency-select.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
+  import LeaveGuard from "#lib/components/app/leave-guard.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import ContactSelect from "#lib/components/contacts/contact-select.svelte";
   import Field from "#lib/components/tasks/field.svelte";
@@ -41,6 +44,10 @@
     newDraft,
     type PolicyDraft,
   } from "#lib/insurance/form.ts";
+  import {
+    insuranceMore,
+    insuranceMoreInvalid,
+  } from "#lib/insurance/form-more.ts";
   import {
     insuranceTypeLabels,
     premiumPeriodLabels,
@@ -84,6 +91,12 @@
   let formError = $state<string | undefined>();
   let pending = $state(false);
   let formEl = $state<HTMLFormElement | null>(null);
+  let moreOpen = $state(false);
+  /** The form as it opened, to tell whether anything was typed; false after a save, which navigates away. */
+  const opened = untrack(() => JSON.stringify(draft));
+  let saved = $state(false);
+  const changed = $derived(!saved && JSON.stringify(draft) !== opened);
+  const more = $derived(insuranceMore({ draft, currency }));
 
   const items = $derived(coverableAssets(assets, policy));
   const typeOptions = INSURANCE_TYPES.map((type) => ({
@@ -111,20 +124,13 @@
   const deadline = $derived(draftDeadline(draft));
   const deadlineTone = $derived(deadlineInfo(deadline, today));
 
-  function onCurrencyInput(event: Event & { currentTarget: HTMLInputElement }) {
-    draft.currency = event.currentTarget.value
-      .toUpperCase()
-      .replace(/[^A-Z]/g, "");
-  }
-
-  function focusFirstError() {
-    queueMicrotask(() => {
-      const invalid = formEl?.querySelector<HTMLElement>(
-        "[aria-invalid='true']",
-      );
-      invalid?.scrollIntoView({ block: "center" });
-      invalid?.focus();
-    });
+  // Two ticks: the error opens "Weitere Angaben", whose content is shown only after its own update.
+  async function focusFirstError() {
+    await tick();
+    await tick();
+    const invalid = formEl?.querySelector<HTMLElement>("[aria-invalid='true']");
+    invalid?.scrollIntoView({ block: "center" });
+    invalid?.focus();
   }
 
   async function submit(event: SubmitEvent) {
@@ -147,7 +153,7 @@
     }
     pending = true;
     try {
-      const saved = policy
+      const result = policy
         ? await api.call(endpoints.insurancePoliciesUpdate, {
             params: { id: policy.id },
             body: built.body as never,
@@ -157,10 +163,11 @@
           });
       toast.success(
         policy
-          ? m.insurance_saved_toast({ title: saved.title })
-          : m.insurance_created_toast({ title: saved.title }),
+          ? m.insurance_saved_toast({ title: result.title })
+          : m.insurance_created_toast({ title: result.title }),
       );
-      await goto(insuranceHref(saved.id), { refreshAll: true });
+      saved = true;
+      await goto(insuranceHref(result.id), { refreshAll: true });
     } catch (err) {
       errors = apiFieldErrors(err);
       formError = apiErrorMessage(err);
@@ -174,6 +181,8 @@
     policy ? insuranceHref(policy.id) : resolve("insurance"),
   );
 </script>
+
+<LeaveGuard dirty={changed} />
 
 <form
   bind:this={formEl}
@@ -205,96 +214,27 @@
           />
         {/snippet}
       </Field>
+      <Field
+        id="policy-type"
+        label={m.insurance_type_label()}
+        error={errors.type}
+      >
+        {#snippet children({ describedby, invalid })}
+          <OptionSelect
+            id="policy-type"
+            bind:value={draft.type}
+            options={typeOptions}
+            {invalid}
+            {describedby}
+          />
+        {/snippet}
+      </Field>
       <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <Field
-          id="policy-type"
-          label={m.insurance_type_label()}
-          error={errors.type}
-        >
-          {#snippet children({ describedby, invalid })}
-            <OptionSelect
-              id="policy-type"
-              bind:value={draft.type}
-              options={typeOptions}
-              {invalid}
-              {describedby}
-            />
-          {/snippet}
-        </Field>
-        <Field
-          id="policy-number"
-          label={m.insurance_policy_number_label()}
-          optional
-          error={errors.policyNumber}
-        >
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="policy-number"
-              class="h-10"
-              maxlength={100}
-              autocomplete="off"
-              spellcheck={false}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              bind:value={draft.policyNumber}
-            />
-          {/snippet}
-        </Field>
-      </div>
-      <Field
-        id="policy-insurer"
-        label={m.insurance_insurer_label()}
-        optional
-        hint={m.insurance_insurer_hint()}
-        error={errors.insurerContactId}
-      >
-        <ContactSelect
-          id="policy-insurer"
-          preferKind="insurance"
-          bind:value={draft.insurerContactId}
-        />
-      </Field>
-      <a
-        href={resolve("contacts")}
-        target="_blank"
-        rel="noopener"
-        class="text-brand -mt-3 w-fit text-sm font-medium underline underline-offset-4"
-      >
-        {m.insurance_insurer_new()}
-      </a>
-    </Card.Content>
-  </Card.Root>
-
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.insurance_form_cover()}</Card.Title>
-      <Card.Description>{m.insurance_assets_hint()}</Card.Description>
-    </Card.Header>
-    <Card.Content>
-      <AssetMultiPicker
-        id="policy-assets"
-        {items}
-        bind:selected={draft.assetIds}
-        label={m.insurance_assets_label()}
-        emptyText={m.insurance_assets_empty()}
-      />
-      {#if errors.assetIds}
-        <p class="text-destructive mt-2 text-xs text-pretty">
-          {errors.assetIds}
-        </p>
-      {/if}
-    </Card.Content>
-  </Card.Root>
-
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.insurance_form_premium()}</Card.Title>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-5">
-      <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-4">
-        <Field
           id="policy-premium"
-          label={m.insurance_premium_label()}
+          label={m.insurance_premium_currency_label({
+            currency: draft.currency,
+          })}
           error={errors.premiumMinor}
         >
           {#snippet children({ describedby, invalid })}
@@ -313,50 +253,24 @@
           {/snippet}
         </Field>
         <Field
-          id="policy-currency"
-          label={m.insurance_currency_label()}
-          error={errors.currency}
+          id="policy-period"
+          label={m.insurance_period_label()}
+          error={errors.premiumPeriod}
         >
           {#snippet children({ describedby, invalid })}
-            <Input
-              id="policy-currency"
-              class="h-10 uppercase"
-              maxlength={3}
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck={false}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              value={draft.currency}
-              oninput={onCurrencyInput}
+            <OptionSelect
+              id="policy-period"
+              bind:value={draft.premiumPeriod}
+              options={periodOptions}
+              {invalid}
+              {describedby}
             />
           {/snippet}
         </Field>
       </div>
-      {#if otherCurrency}
-        <p
-          class="text-muted-foreground -mt-2 text-xs text-pretty"
-          aria-live="polite"
-        >
-          {m.insurance_currency_other_hint({ currency })}
-        </p>
-      {/if}
-      <Field
-        id="policy-period"
-        label={m.insurance_period_label()}
-        hint={m.insurance_premium_hint()}
-        error={errors.premiumPeriod}
-      >
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="policy-period"
-            bind:value={draft.premiumPeriod}
-            options={periodOptions}
-            {invalid}
-            {describedby}
-          />
-        {/snippet}
-      </Field>
+      <p class="text-muted-foreground -mt-2 text-xs text-pretty">
+        {m.insurance_premium_hint()}
+      </p>
       {#if annual !== null && draft.premiumPeriod !== "annual"}
         <p
           class="text-muted-foreground -mt-2 text-sm tabular-nums"
@@ -367,35 +281,6 @@
           })}
         </p>
       {/if}
-      <Field
-        id="policy-deductible"
-        label={m.insurance_deductible_label()}
-        optional
-        hint={m.insurance_deductible_hint()}
-        error={errors.deductibleMinor}
-      >
-        {#snippet children({ describedby, invalid })}
-          <Input
-            id="policy-deductible"
-            class="h-10 text-end tabular-nums sm:max-w-48"
-            type="text"
-            inputmode="decimal"
-            autocomplete="off"
-            placeholder="0.00"
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedby}
-            bind:value={draft.deductible}
-          />
-        {/snippet}
-      </Field>
-    </Card.Content>
-  </Card.Root>
-
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.insurance_form_term()}</Card.Title>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-5">
       <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
         <Field
           id="policy-start"
@@ -435,160 +320,254 @@
       <p class="text-muted-foreground -mt-2 text-xs text-pretty">
         {m.insurance_end_label_hint()}
       </p>
-
-      <div class="flex flex-col gap-2">
-        <span class="text-sm leading-none font-medium">
-          {m.insurance_renewal_label()}
-        </span>
-        <Segmented
-          options={renewalOptions}
-          bind:value={draft.renewal}
-          label={m.insurance_renewal_label()}
-        />
-        <p class="text-muted-foreground text-xs text-pretty">
-          {m.insurance_renewal_hint()}
-        </p>
-      </div>
-
-      {#if draft.renewal === "auto"}
+      <FormMore
+        bind:open={moreOpen}
+        filled={more.filled}
+        summary={more.summary}
+        invalid={insuranceMoreInvalid(errors)}
+      >
+        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <Field
+            id="policy-number"
+            label={m.insurance_policy_number_label()}
+            optional
+            error={errors.policyNumber}
+          >
+            {#snippet children({ describedby, invalid })}
+              <Input
+                id="policy-number"
+                class="h-10"
+                maxlength={100}
+                autocomplete="off"
+                spellcheck={false}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedby}
+                bind:value={draft.policyNumber}
+              />
+            {/snippet}
+          </Field>
+          <Field
+            id="policy-currency"
+            label={m.insurance_currency_label()}
+            error={errors.currency}
+          >
+            {#snippet children({ describedby, invalid })}
+              <CurrencySelect
+                id="policy-currency"
+                household={currency}
+                bind:value={draft.currency}
+                {invalid}
+                {describedby}
+              />
+            {/snippet}
+          </Field>
+        </div>
+        {#if otherCurrency}
+          <p
+            class="text-muted-foreground -mt-3 text-xs text-pretty"
+            aria-live="polite"
+          >
+            {m.insurance_currency_other_hint({ currency })}
+          </p>
+        {/if}
         <Field
-          id="policy-notice"
-          label={m.insurance_notice_label()}
+          id="policy-deductible"
+          label={m.insurance_deductible_label()}
           optional
-          hint={m.insurance_notice_hint()}
-          error={errors.cancellationNoticeMonths}
+          hint={m.insurance_deductible_hint()}
+          error={errors.deductibleMinor}
         >
           {#snippet children({ describedby, invalid })}
             <Input
-              id="policy-notice"
-              class="h-10 tabular-nums sm:max-w-32"
+              id="policy-deductible"
+              class="h-10 text-end tabular-nums sm:max-w-48"
               type="text"
-              inputmode="numeric"
-              maxlength={String(MAX_NOTICE_MONTHS).length}
+              inputmode="decimal"
               autocomplete="off"
+              placeholder="0.00"
               aria-invalid={invalid || undefined}
               aria-describedby={describedby}
-              bind:value={draft.noticeMonths}
+              bind:value={draft.deductible}
             />
           {/snippet}
         </Field>
-      {/if}
-
-      <div
-        class="bg-muted/40 flex items-start gap-3 rounded-lg border p-3"
-        aria-live="polite"
-      >
-        <CalendarClockIcon
-          class="text-muted-foreground mt-0.5 size-5 shrink-0"
-          aria-hidden="true"
-        />
-        <div class="flex min-w-0 flex-col gap-1 text-sm">
-          <p class="font-medium">{m.insurance_deadline_preview_title()}</p>
-          {#if draft.renewal === "fixed"}
-            <p class="text-muted-foreground text-pretty">
-              {m.insurance_deadline_preview_fixed()}
-            </p>
-          {:else if deadline && deadlineTone}
-            <p
-              class={cn(
-                "tabular-nums",
-                deadlineTone.tone === "ok"
-                  ? ""
-                  : deadlineTones[deadlineTone.tone],
-              )}
-            >
-              {deadlineTone.tone === "overdue"
-                ? m.insurance_deadline_preview_overdue({
-                    date: formatDateShort(deadline, { today }),
-                  })
-                : m.insurance_deadline_preview({
-                    date: formatDateShort(deadline, { today }),
-                  })}
-              <span class="text-muted-foreground font-normal">
-                ({formatRelativeDays(deadlineTone.days)})
-              </span>
-            </p>
-            {#if deadlineTone.tone !== "overdue"}
-              <p
-                class="text-muted-foreground flex items-center gap-1.5 text-xs"
-              >
-                <BellRingIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                {m.insurance_deadline_preview_reminder()}
-              </p>
-            {/if}
-          {:else}
-            <p class="text-muted-foreground text-pretty">
-              {m.insurance_deadline_preview_missing()}
+        <Field
+          id="policy-insurer"
+          label={m.insurance_insurer_label()}
+          optional
+          hint={m.insurance_insurer_hint()}
+          error={errors.insurerContactId}
+        >
+          <ContactSelect
+            id="policy-insurer"
+            preferKind="insurance"
+            bind:value={draft.insurerContactId}
+          />
+        </Field>
+        <a
+          href={resolve("contacts")}
+          target="_blank"
+          rel="noopener"
+          class="text-brand -mt-3 w-fit text-sm font-medium underline underline-offset-4"
+        >
+          {m.insurance_insurer_new()}
+        </a>
+        <div class="flex min-w-0 flex-col gap-2">
+          <AssetMultiPicker
+            id="policy-assets"
+            {items}
+            bind:selected={draft.assetIds}
+            label={m.insurance_assets_label()}
+            emptyText={m.insurance_assets_empty()}
+          />
+          <p class="text-muted-foreground text-xs text-pretty">
+            {m.insurance_assets_hint()}
+          </p>
+          {#if errors.assetIds}
+            <p class="text-destructive text-xs text-pretty">
+              {errors.assetIds}
             </p>
           {/if}
         </div>
-      </div>
-    </Card.Content>
-  </Card.Root>
-
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.insurance_form_help()}</Card.Title>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-5">
-      <Field
-        id="policy-assistance"
-        label={m.insurance_assistance_label()}
-        optional
-        hint={m.insurance_assistance_hint()}
-        error={errors.assistancePhone}
-      >
-        {#snippet children({ describedby, invalid })}
-          <Input
-            id="policy-assistance"
-            class="h-10"
-            type="tel"
-            maxlength={60}
-            autocomplete="off"
-            placeholder="+41 00 000 00 00"
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedby}
-            bind:value={draft.assistancePhone}
+        <div class="flex flex-col gap-2">
+          <span class="text-sm leading-none font-medium">
+            {m.insurance_renewal_label()}
+          </span>
+          <Segmented
+            options={renewalOptions}
+            bind:value={draft.renewal}
+            label={m.insurance_renewal_label()}
           />
-        {/snippet}
-      </Field>
-      <SwitchField
-        id="policy-emergency"
-        bind:checked={draft.showOnEmergency}
-        label={m.insurance_emergency_label()}
-        hint={m.insurance_emergency_hint()}
-      />
-    </Card.Content>
-  </Card.Root>
+          <p class="text-muted-foreground text-xs text-pretty">
+            {m.insurance_renewal_hint()}
+          </p>
+        </div>
 
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.insurance_form_more()}</Card.Title>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-3">
-      <Field
-        id="policy-notes"
-        hint={m.common_markdown_hint()}
-        label={m.insurance_notes_label()}
-        optional
-        error={errors.notes}
-      >
-        {#snippet children({ describedby, invalid })}
-          <Textarea
-            id="policy-notes"
-            rows={4}
-            maxlength={10000}
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedby}
-            bind:value={draft.notes}
+        {#if draft.renewal === "auto"}
+          <Field
+            id="policy-notice"
+            label={m.insurance_notice_label()}
+            optional
+            hint={m.insurance_notice_hint()}
+            error={errors.cancellationNoticeMonths}
+          >
+            {#snippet children({ describedby, invalid })}
+              <Input
+                id="policy-notice"
+                class="h-10 tabular-nums sm:max-w-32"
+                type="text"
+                inputmode="numeric"
+                maxlength={String(MAX_NOTICE_MONTHS).length}
+                autocomplete="off"
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedby}
+                bind:value={draft.noticeMonths}
+              />
+            {/snippet}
+          </Field>
+        {/if}
+
+        <div
+          class="bg-muted/40 flex items-start gap-3 rounded-lg border p-3"
+          aria-live="polite"
+        >
+          <CalendarClockIcon
+            class="text-muted-foreground mt-0.5 size-5 shrink-0"
+            aria-hidden="true"
           />
-        {/snippet}
-      </Field>
-      {#if !policy}
-        <p class="text-muted-foreground text-xs text-pretty">
-          {m.insurance_files_after_create()}
-        </p>
-      {/if}
+          <div class="flex min-w-0 flex-col gap-1 text-sm">
+            <p class="font-medium">{m.insurance_deadline_preview_title()}</p>
+            {#if draft.renewal === "fixed"}
+              <p class="text-muted-foreground text-pretty">
+                {m.insurance_deadline_preview_fixed()}
+              </p>
+            {:else if deadline && deadlineTone}
+              <p
+                class={cn(
+                  "tabular-nums",
+                  deadlineTone.tone === "ok"
+                    ? ""
+                    : deadlineTones[deadlineTone.tone],
+                )}
+              >
+                {deadlineTone.tone === "overdue"
+                  ? m.insurance_deadline_preview_overdue({
+                      date: formatDateShort(deadline, { today }),
+                    })
+                  : m.insurance_deadline_preview({
+                      date: formatDateShort(deadline, { today }),
+                    })}
+                <span class="text-muted-foreground font-normal">
+                  ({formatRelativeDays(deadlineTone.days)})
+                </span>
+              </p>
+              {#if deadlineTone.tone !== "overdue"}
+                <p
+                  class="text-muted-foreground flex items-center gap-1.5 text-xs"
+                >
+                  <BellRingIcon class="size-3.5 shrink-0" aria-hidden="true" />
+                  {m.insurance_deadline_preview_reminder()}
+                </p>
+              {/if}
+            {:else}
+              <p class="text-muted-foreground text-pretty">
+                {m.insurance_deadline_preview_missing()}
+              </p>
+            {/if}
+          </div>
+        </div>
+
+        <Field
+          id="policy-assistance"
+          label={m.insurance_assistance_label()}
+          optional
+          hint={m.insurance_assistance_hint()}
+          error={errors.assistancePhone}
+        >
+          {#snippet children({ describedby, invalid })}
+            <Input
+              id="policy-assistance"
+              class="h-10"
+              type="tel"
+              maxlength={60}
+              autocomplete="off"
+              placeholder="+41 00 000 00 00"
+              aria-invalid={invalid || undefined}
+              aria-describedby={describedby}
+              bind:value={draft.assistancePhone}
+            />
+          {/snippet}
+        </Field>
+        <SwitchField
+          id="policy-emergency"
+          bind:checked={draft.showOnEmergency}
+          label={m.insurance_emergency_label()}
+          hint={m.insurance_emergency_hint()}
+        />
+        <Field
+          id="policy-notes"
+          hint={m.common_markdown_hint()}
+          label={m.insurance_notes_label()}
+          optional
+          error={errors.notes}
+        >
+          {#snippet children({ describedby, invalid })}
+            <Textarea
+              id="policy-notes"
+              rows={4}
+              maxlength={10000}
+              aria-invalid={invalid || undefined}
+              aria-describedby={describedby}
+              bind:value={draft.notes}
+            />
+          {/snippet}
+        </Field>
+        {#if !policy}
+          <p class="text-muted-foreground text-xs text-pretty">
+            {m.insurance_files_after_create()}
+          </p>
+        {/if}
+      </FormMore>
     </Card.Content>
   </Card.Root>
 

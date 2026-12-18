@@ -9,7 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
@@ -36,6 +35,7 @@ import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
+import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
@@ -97,9 +97,7 @@ fun AssetDetailScreen(
                             store.toggleArchive()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text(tr("common_delete")) },
-                        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                    DeleteMenuItem(
                         enabled = !state.busy,
                         onClick = {
                             menu = false

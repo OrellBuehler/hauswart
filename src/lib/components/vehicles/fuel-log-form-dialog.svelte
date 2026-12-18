@@ -1,5 +1,4 @@
 <script lang="ts">
-  import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
   import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
@@ -13,7 +12,9 @@
   import type { FuelLog } from "#lib/api/schemas/fuel-logs.ts";
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
   import type { OdometerSummary } from "#lib/api/schemas/vehicles.ts";
+  import CurrencySelect from "#lib/components/app/currency-select.svelte";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import BookPicker from "#lib/components/costs/book-picker.svelte";
   import GroupBooksNote from "#lib/components/costs/group-books-note.svelte";
@@ -21,7 +22,6 @@
   import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import Segmented from "#lib/components/tasks/segmented.svelte";
-  import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { resolve } from "$app/paths";
@@ -41,6 +41,7 @@
     type FuelDraft,
   } from "#lib/vehicles/fuel-form.ts";
   import { formatOdometer } from "#lib/vehicles/format.ts";
+  import { fuelMore, fuelMoreInvalid } from "#lib/vehicles/fuel-more.ts";
   import { fuelUnitLabels } from "#lib/vehicles/labels.ts";
   import {
     refusedMessage,
@@ -94,6 +95,9 @@
   );
   let errors = $state<Record<string, string>>({});
   let moreOpen = $state(false);
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const changed = $derived(JSON.stringify(draft) !== opened);
 
   const editing = $derived(log !== undefined);
   const unitOptions = FUEL_UNITS.map((value) => ({
@@ -114,15 +118,32 @@
     selectableBooks.length > 1 &&
       (!log || log.bookId !== null || amountMinor !== undefined),
   );
-  const MORE_FIELDS = [
-    "currency",
-    "shares",
-    "paidByUserId",
-    "station",
-    "notes",
-    "unit",
-    "splitMode",
-  ];
+  /** What a new fill starts with, to tell what the section holds beyond its defaults. */
+  const blank = $derived(
+    newFuelDraft({
+      today,
+      unit: defaultFuelUnit(fuelType),
+      currency,
+      paidByUserId: people.some((p) => p.id === currentUserId)
+        ? currentUserId
+        : "",
+      userIds,
+      books,
+      vehicleBookId,
+    }),
+  );
+  const more = $derived(
+    fuelMore({
+      draft,
+      blank,
+      editing,
+      showBook,
+      free: readMoney(draft.amount, draft.currency) === 0,
+      currentUserId,
+      payerName:
+        people.find((p) => p.id === draft.paidByUserId)?.displayName ?? null,
+    }),
+  );
 
   $effect(() => {
     if (!open) return;
@@ -141,9 +162,8 @@
             vehicleBookId,
           });
       errors = {};
-      moreOpen = Boolean(
-        log && (log.station || log.notes || log.missedPrevious),
-      );
+      moreOpen = false;
+      opened = JSON.stringify(draft);
     });
   });
 
@@ -164,9 +184,6 @@
 
   function show(found: Record<string, string>) {
     errors = found;
-    if (Object.keys(found).some((key) => MORE_FIELDS.includes(key))) {
-      moreOpen = true;
-    }
   }
 
   async function submit(): Promise<string | void> {
@@ -213,6 +230,7 @@
   submitLabel={editing ? m.common_save() : m.fuel_save()}
   pendingLabel={m.common_saving()}
   onsubmit={submit}
+  dirty={changed}
 >
   <div class="grid grid-cols-2 gap-4">
     <Field
@@ -305,146 +323,134 @@
       />
     {/snippet}
   </Field>
-  {#if showBook}
-    <BookPicker
-      id="fuel-book"
-      compact
-      books={selectableBooks}
-      bind:value={draft.bookId}
-      hint={m.fuel_book_hint()}
-      error={errors.bookId}
-      onchange={pickBook}
-    />
-    <GroupBooksNote {books} class="-mt-3" />
-  {/if}
-
-  <Collapsible.Root bind:open={moreOpen} class="flex flex-col gap-5">
-    <Collapsible.Trigger
-      type="button"
-      class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 -mx-2 flex min-h-10 w-fit items-center gap-1.5 rounded-md px-2 text-sm font-medium outline-none focus-visible:ring-[3px] [&[data-state=open]>svg]:rotate-180"
-    >
-      <ChevronDownIcon
-        class="size-4 transition-transform motion-reduce:transition-none"
-        aria-hidden="true"
+  <FormMore
+    bind:open={moreOpen}
+    filled={more.filled}
+    summary={more.summary}
+    invalid={fuelMoreInvalid(errors)}
+  >
+    {#if showBook}
+      <BookPicker
+        id="fuel-book"
+        compact
+        books={selectableBooks}
+        bind:value={draft.bookId}
+        hint={m.fuel_book_hint()}
+        error={errors.bookId}
+        onchange={pickBook}
       />
-      {m.fuel_more()}
-    </Collapsible.Trigger>
-    <Collapsible.Content class="flex flex-col gap-5">
-      <div class="flex flex-col gap-2">
-        <span class="text-sm leading-none font-medium">{m.fuel_unit()}</span>
-        <Segmented
-          label={m.fuel_unit()}
-          options={unitOptions}
-          bind:value={draft.unit}
-        />
-        {#if errors.unit}
-          <p class="text-destructive text-xs">{errors.unit}</p>
-        {/if}
-      </div>
-      <Field
-        id="fuel-station"
-        label={m.fuel_station()}
-        optional
-        error={errors.station}
-      >
-        {#snippet children({ describedby, invalid })}
-          <Input
-            id="fuel-station"
-            class="h-10"
-            autocomplete="off"
-            maxlength={120}
-            placeholder={m.fuel_station_placeholder()}
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedby}
-            bind:value={draft.station}
-          />
-        {/snippet}
-      </Field>
-      <SwitchField
-        id="fuel-missed"
-        bind:checked={draft.missedPrevious}
-        label={m.fuel_missed_previous()}
-        hint={m.fuel_missed_previous_hint()}
+      <GroupBooksNote {books} class="-mt-3" />
+    {/if}
+    <div class="flex flex-col gap-2">
+      <span class="text-sm leading-none font-medium">{m.fuel_unit()}</span>
+      <Segmented
+        label={m.fuel_unit()}
+        options={unitOptions}
+        bind:value={draft.unit}
       />
-      <Field
-        id="fuel-notes"
-        hint={m.common_markdown_hint()}
-        label={m.fuel_notes()}
-        optional
-        error={errors.notes}
-      >
-        {#snippet children({ describedby, invalid })}
-          <Textarea
-            id="fuel-notes"
-            rows={2}
-            maxlength={2000}
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedby}
-            bind:value={draft.notes}
-          />
-        {/snippet}
-      </Field>
-      <div class="grid gap-5 sm:grid-cols-2">
-        <Field
-          id="fuel-payer"
-          label={m.cost_paid_by()}
-          error={errors.paidByUserId}
-        >
-          {#snippet children({ describedby, invalid })}
-            <OptionSelect
-              id="fuel-payer"
-              bind:value={draft.paidByUserId}
-              options={payerOptions}
-              {invalid}
-              {describedby}
-            />
-          {/snippet}
-        </Field>
-        <Field
-          id="fuel-currency"
-          label={m.cost_currency()}
-          error={errors.currency}
-        >
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="fuel-currency"
-              class="h-10 uppercase"
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck={false}
-              maxlength={3}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              bind:value={draft.currency}
-            />
-          {/snippet}
-        </Field>
-      </div>
-      {#if editing}
-        {#if log?.costEntryId}
-          <p class="text-muted-foreground text-xs text-pretty">
-            {m.fuel_cost_entry_hint()}
-            <a
-              href={resolve(`costs/${log.costEntryId}`)}
-              class="text-brand font-medium underline underline-offset-4"
-            >
-              {m.fuel_cost_entry_open()}
-            </a>
-          </p>
-        {/if}
-      {:else}
-        <SplitEditor
-          id="fuel-split"
-          bind:mode={draft.splitMode}
-          bind:shares={draft.shares}
-          {people}
-          {amountMinor}
-          currency={draft.currency}
-          error={errors.shares}
-          allowParticipants={false}
-          onmodechange={() => (draft.splitTouched = true)}
-        />
+      {#if errors.unit}
+        <p class="text-destructive text-xs">{errors.unit}</p>
       {/if}
-    </Collapsible.Content>
-  </Collapsible.Root>
+    </div>
+    <Field
+      id="fuel-station"
+      label={m.fuel_station()}
+      optional
+      error={errors.station}
+    >
+      {#snippet children({ describedby, invalid })}
+        <Input
+          id="fuel-station"
+          class="h-10"
+          autocomplete="off"
+          maxlength={120}
+          placeholder={m.fuel_station_placeholder()}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          bind:value={draft.station}
+        />
+      {/snippet}
+    </Field>
+    <SwitchField
+      id="fuel-missed"
+      bind:checked={draft.missedPrevious}
+      label={m.fuel_missed_previous()}
+      hint={m.fuel_missed_previous_hint()}
+    />
+    <Field
+      id="fuel-notes"
+      hint={m.common_markdown_hint()}
+      label={m.fuel_notes()}
+      optional
+      error={errors.notes}
+    >
+      {#snippet children({ describedby, invalid })}
+        <Textarea
+          id="fuel-notes"
+          rows={2}
+          maxlength={2000}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          bind:value={draft.notes}
+        />
+      {/snippet}
+    </Field>
+    <div class="grid gap-5 sm:grid-cols-2">
+      <Field
+        id="fuel-payer"
+        label={m.cost_paid_by()}
+        error={errors.paidByUserId}
+      >
+        {#snippet children({ describedby, invalid })}
+          <OptionSelect
+            id="fuel-payer"
+            bind:value={draft.paidByUserId}
+            options={payerOptions}
+            {invalid}
+            {describedby}
+          />
+        {/snippet}
+      </Field>
+      <Field
+        id="fuel-currency"
+        label={m.cost_currency()}
+        error={errors.currency}
+      >
+        {#snippet children({ describedby, invalid })}
+          <CurrencySelect
+            id="fuel-currency"
+            bind:value={draft.currency}
+            household={currency}
+            {invalid}
+            {describedby}
+          />
+        {/snippet}
+      </Field>
+    </div>
+    {#if editing}
+      {#if log?.costEntryId}
+        <p class="text-muted-foreground text-xs text-pretty">
+          {m.fuel_cost_entry_hint()}
+          <a
+            href={resolve(`costs/${log.costEntryId}`)}
+            class="text-brand font-medium underline underline-offset-4"
+          >
+            {m.fuel_cost_entry_open()}
+          </a>
+        </p>
+      {/if}
+    {:else}
+      <SplitEditor
+        id="fuel-split"
+        bind:mode={draft.splitMode}
+        bind:shares={draft.shares}
+        {people}
+        {amountMinor}
+        currency={draft.currency}
+        error={errors.shares}
+        allowParticipants={false}
+        onmodechange={() => (draft.splitTouched = true)}
+      />
+    {/if}
+  </FormMore>
 </FormDialog>

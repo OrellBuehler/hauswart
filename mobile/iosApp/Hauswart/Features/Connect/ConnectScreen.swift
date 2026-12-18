@@ -7,6 +7,12 @@ struct ConnectScreen: View {
     @State private var server = ""
     @State private var username = ""
     @State private var password = ""
+    @FocusState private var focus: Field?
+
+    private enum Field {
+        case username
+        case password
+    }
 
     var body: some View {
         let state = model.state
@@ -27,6 +33,7 @@ struct ConnectScreen: View {
                     loginStep(state)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .onAppear {
             if server.isEmpty { server = state.serverUrl }
@@ -82,8 +89,13 @@ struct ConnectScreen: View {
                 .textContentType(.username)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
+                .focused($focus, equals: .username)
+                .submitLabel(.next)
+                .onSubmit { focus = .password }
             SecureField(tr("auth_password"), text: $password)
                 .textContentType(.password)
+                .focused($focus, equals: .password)
+                .submitLabel(.go)
                 .onSubmit { model.store.signIn(username: username, password: password) }
             FieldError(text: state.error)
         }

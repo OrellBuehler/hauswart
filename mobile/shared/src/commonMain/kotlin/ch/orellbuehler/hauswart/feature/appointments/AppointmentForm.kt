@@ -5,6 +5,7 @@ import ch.orellbuehler.hauswart.api.generated.Appointment
 import ch.orellbuehler.hauswart.api.generated.AppointmentsCreateRequest
 import ch.orellbuehler.hauswart.api.generated.AppointmentsUpdateRequest
 import ch.orellbuehler.hauswart.core.Dates
+import ch.orellbuehler.hauswart.core.countFilled
 import ch.orellbuehler.hauswart.i18n.tr
 
 private val timePattern = Regex("^([01]\\d|2[0-3]):([0-5]\\d)$")
@@ -31,7 +32,14 @@ data class AppointmentForm(
     val contactId: String,
     /** The occurrence of the task the appointment is for; only a new appointment sends it. */
     val occurrenceKey: String,
-)
+) {
+    /** How many of the fields in "Weitere Angaben" (Ort, Aufgabe, Gerät, Kontakt, Notizen) hold something. */
+    fun moreFilled(): Int =
+        countFilled(location.isNotBlank(), taskId.isNotEmpty(), assetId.isNotEmpty(), contactId.isNotEmpty(), notes.isNotBlank())
+}
+
+/** The fields of the appointment form that sit in "Weitere Angaben", by the names of the request. */
+internal val APPOINTMENT_MORE_FIELDS = setOf("location", "notes", "taskId", "assetId", "contactId", "occurrenceKey")
 
 /** The engine's placeholders for a task that shows no occurrence at all: there is nothing an appointment could be for. */
 private val noOccurrenceKeys = listOf("none", "s:none")
@@ -167,6 +175,8 @@ internal fun draftWhen(
 data class AppointmentPreview(
     val text: String,
     val hint: String,
+    /** The hint is something wrong (an end before the start), not only what is still missing: shown in red. */
+    val problem: Boolean = false,
 )
 
 internal fun previewOf(
@@ -180,12 +190,11 @@ internal fun previewOf(
     if ("startDate" in draft.errors || "startTime" in draft.errors) {
         return AppointmentPreview("", tr(if (form.allDay) "appointment_preview_missing_day" else "appointment_preview_missing"))
     }
-    return AppointmentPreview(
-        "",
+    val error =
         draft.errors.values
             .firstOrNull()
-            .orEmpty(),
-    )
+            .orEmpty()
+    return AppointmentPreview("", error, problem = error.isNotEmpty())
 }
 
 /** A request, or the errors (by form field) that stop it. */

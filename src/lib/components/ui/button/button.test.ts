@@ -54,3 +54,21 @@ describe("button sizes on coarse pointers", () => {
     expect(buttonVariants({ size: "icon" })).toContain("size-9");
   });
 });
+
+describe("link button on coarse pointers", () => {
+  // A link button sits inside a sentence or a label/value row: its tap area must not make the line taller.
+  it("gets its tap area without a minimum height", () => {
+    const classes = buttonVariants({ variant: "link" }).split(/\s+/);
+    expect(classes).not.toContain("pointer-coarse:min-h-10");
+    expect(classes).toContain("pointer-coarse:min-h-0");
+    expect(classes).toContain("tap-area");
+  });
+
+  it("keeps the minimum height for the other variants", () => {
+    for (const variant of ["default", "outline", "ghost"] as const) {
+      expect(buttonVariants({ variant }).split(/\s+/)).toContain(
+        "pointer-coarse:min-h-10",
+      );
+    }
+  });
+});

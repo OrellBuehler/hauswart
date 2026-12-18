@@ -69,7 +69,7 @@
         <span class="text-muted-foreground mx-1" aria-hidden="true">·</span>
         <a
           href={taskHref(completion.taskId)}
-          class="focus-visible:ring-ring/50 rounded outline-none hover:underline focus-visible:ring-[3px]"
+          class="focus-visible:ring-ring/50 tap-area rounded outline-none hover:underline focus-visible:ring-[3px]"
         >
           {completion.taskTitle}
         </a>

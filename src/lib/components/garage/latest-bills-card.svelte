@@ -9,7 +9,6 @@
   import { categoryLabels } from "#lib/costs/labels.ts";
   import { formatDay } from "#lib/format.ts";
   import { formatMoney } from "#lib/format-money.ts";
-  import { garageCostsHref } from "#lib/garage/links.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { newVehicleCostHref } from "#lib/vehicles/links.ts";
 
@@ -73,26 +72,6 @@
           </li>
         {/each}
       </ul>
-      <div class="flex flex-wrap gap-2">
-        <Button
-          href={garageCostsHref(assetId)}
-          variant="outline"
-          size="lg"
-          class="max-sm:w-full"
-        >
-          <ReceiptIcon />{m.vehicle_costs_show_all()}
-        </Button>
-        {#if canAddCost}
-          <Button
-            href={newVehicleCostHref(assetId)}
-            variant="outline"
-            size="lg"
-            class="max-sm:w-full"
-          >
-            <PlusIcon />{m.vehicle_costs_add()}
-          </Button>
-        {/if}
-      </div>
     {/if}
   </Card.Content>
 </Card.Root>

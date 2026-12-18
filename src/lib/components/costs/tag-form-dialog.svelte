@@ -43,6 +43,9 @@
   let name = $state("");
   let color = $state<CostTagColor>("gray");
   let errors = $state<Record<string, string>>({});
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const changed = $derived(JSON.stringify([name, color]) !== opened);
 
   const editing = $derived(tag !== undefined);
 
@@ -53,6 +56,7 @@
       name = tag?.name ?? "";
       color = tag?.color ?? nextTagColor(tags);
       errors = {};
+      opened = JSON.stringify([name, color]);
     });
   });
 
@@ -103,6 +107,7 @@
     : m.costtag_create_description()}
   submitLabel={editing ? m.common_save() : m.common_create()}
   onsubmit={submit}
+  dirty={changed}
   class="sm:max-w-md"
 >
   <Field id="costtag-name" label={m.costtag_name()} error={errors.name}>

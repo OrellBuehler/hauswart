@@ -7,6 +7,7 @@
   import { endpoints } from "#lib/api/registry.ts";
   import { api } from "#lib/api/browser.ts";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import LeaveGuard from "#lib/components/app/leave-guard.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
@@ -41,6 +42,8 @@
   );
   const localeChanged = $derived(locale !== data.user.locale);
   const dirty = $derived(nameChanged || localeChanged);
+  /** True once a changed language is saved: the page reloads itself, which must not ask about what was just saved. */
+  let reloading = $state(false);
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -56,12 +59,14 @@
       });
       displayName = user.displayName ?? "";
       if (localeChanged) {
+        reloading = true;
         await applyLocale(user.locale);
         return;
       }
       await refreshAll();
       toast.success(m.account_saved());
     } catch (err) {
+      reloading = false;
       error = apiErrorMessage(err);
     } finally {
       pending = false;
@@ -72,6 +77,8 @@
 <svelte:head>
   <title>{m.account_title()} · {m.settings_title()} · {m.app_name()}</title>
 </svelte:head>
+
+<LeaveGuard dirty={dirty && !reloading} />
 
 <div class="flex flex-col gap-6">
   <Card.Root>

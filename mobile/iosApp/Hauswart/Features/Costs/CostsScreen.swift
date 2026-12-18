@@ -271,7 +271,9 @@ struct CostsScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
+        // The quick-entry button floats over the list: room under the last entry so that its amount stays readable.
+        .contentMargins(.bottom, reviewAll || state.selecting ? 0 : 88, for: .scrollContent)
     }
 
     private func yearRow(_ state: CostsListState) -> some View {

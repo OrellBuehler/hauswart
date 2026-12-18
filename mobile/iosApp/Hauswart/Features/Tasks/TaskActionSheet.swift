@@ -21,19 +21,18 @@ struct TaskActionSheet: View {
             content(state)
                 .navigationTitle(state.title)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("task_completing") : state.submitLabel) {
-                            if let form {
-                                model.store.save(form: form)
-                            }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: form != nil,
+                    saveLabel: state.submitLabel,
+                    draft: form.map { AnyHashable($0) },
+                    onCancel: { dismiss() },
+                    onSave: {
+                        if let form {
+                            model.store.save(form: form)
                         }
-                        .disabled(state.saving || form == nil)
                     }
-                }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in
@@ -55,6 +54,11 @@ struct TaskActionSheet: View {
             LoadingView()
         } else {
             Form {
+                if let error = state.error {
+                    Section {
+                        ErrorBanner(error: error)
+                    }
+                }
                 Section {
                     Text(state.description_)
                         .font(.footnote)
@@ -64,11 +68,6 @@ struct TaskActionSheet: View {
                     snoozeFields(state)
                 } else {
                     completeFields(state)
-                }
-                if let error = state.error {
-                    Section {
-                        ErrorBanner(error: error)
-                    }
                 }
             }
         }
@@ -89,6 +88,7 @@ struct TaskActionSheet: View {
                         }
                     }
                 }
+                .selectedTrait(value("date") == preset.date)
             }
         }
         Section {
@@ -101,9 +101,6 @@ struct TaskActionSheet: View {
         if mode == TaskActionStoreKt.ACTION_COMPLETE {
             Section {
                 DateEntry(label: tr("task_complete_date"), value: bind("date"), error: state.fieldErrors["date"], clearable: false)
-                Text(tr("task_complete_date_hint"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
                 if let label = state.odometerLabel {
                     TextEntry(
                         label: label,
@@ -175,6 +172,7 @@ struct TaskActionSheet: View {
                                 .foregroundStyle(Color.primary)
                         }
                     }
+                    .selectedTrait(isNoteChosen(note.value))
                 }
             }
         }

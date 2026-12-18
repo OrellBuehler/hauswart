@@ -1,15 +1,22 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { CONTACT_KINDS, type ContactKind } from "#lib/api/enums.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { Contact } from "#lib/api/schemas/contacts.ts";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import {
+    contactMoreFilled,
+    contactMoreInvalid,
+    contactMoreSummary,
+  } from "#lib/contacts/form-more.ts";
   import { contactKindLabels } from "#lib/contacts/labels.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -41,8 +48,33 @@
   let emergency = $state(false);
   let guestVisible = $state(false);
   let fieldErrors = $state<Record<string, string>>({});
+  let moreOpen = $state(false);
+  let opened = $state("");
 
   const editing = $derived(contact !== undefined);
+  const moreInput = $derived({
+    company,
+    url,
+    address,
+    notes,
+    emergency,
+    guestVisible,
+  });
+  const moreInvalid = $derived(contactMoreInvalid(fieldErrors));
+  const snapshot = () =>
+    JSON.stringify([
+      kind,
+      name,
+      company,
+      phone,
+      email,
+      url,
+      address,
+      notes,
+      emergency,
+      guestVisible,
+    ]);
+  const dirty = $derived(open && snapshot() !== opened);
   const kindOptions = CONTACT_KINDS.map((value) => ({
     value,
     label: contactKindLabels[value](),
@@ -61,6 +93,8 @@
     emergency = contact?.emergency ?? initialKind === "emergency";
     guestVisible = contact?.guestVisible ?? false;
     fieldErrors = {};
+    moreOpen = false;
+    opened = untrack(snapshot);
   });
 
   async function submit(): Promise<string | void> {
@@ -111,17 +145,8 @@
   submitLabel={editing ? m.common_save() : m.common_create()}
   pendingLabel={editing ? m.common_saving() : m.common_creating()}
   onsubmit={submit}
+  {dirty}
 >
-  <Field id="contact-kind" label={m.contact_kind()}>
-    {#snippet children({ describedby })}
-      <OptionSelect
-        id="contact-kind"
-        options={kindOptions}
-        bind:value={kind}
-        {describedby}
-      />
-    {/snippet}
-  </Field>
   <Field id="contact-name" label={m.contact_name()} error={fieldErrors.name}>
     {#snippet children({ describedby, invalid })}
       <Input
@@ -135,21 +160,13 @@
       />
     {/snippet}
   </Field>
-  <Field
-    id="contact-company"
-    label={m.contact_company()}
-    optional
-    error={fieldErrors.company}
-  >
-    {#snippet children({ describedby, invalid })}
-      <Input
-        id="contact-company"
-        autocomplete="off"
-        maxlength={160}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedby}
-        class="h-10"
-        bind:value={company}
+  <Field id="contact-kind" label={m.contact_kind()}>
+    {#snippet children({ describedby })}
+      <OptionSelect
+        id="contact-kind"
+        options={kindOptions}
+        bind:value={kind}
+        {describedby}
       />
     {/snippet}
   </Field>
@@ -195,80 +212,105 @@
       {/snippet}
     </Field>
   </div>
-  <Field
-    id="contact-url"
-    label={m.contact_url()}
-    optional
-    hint={m.contact_url_hint()}
-    error={fieldErrors.url}
+  <FormMore
+    bind:open={moreOpen}
+    filled={contactMoreFilled(moreInput)}
+    summary={contactMoreSummary(moreInput)}
+    invalid={moreInvalid}
   >
-    {#snippet children({ describedby, invalid })}
-      <Input
-        id="contact-url"
-        type="url"
-        autocomplete="off"
-        autocapitalize="none"
-        spellcheck={false}
-        maxlength={2048}
-        placeholder="https://"
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedby}
-        class="h-10"
-        bind:value={url}
+    <Field
+      id="contact-company"
+      label={m.contact_company()}
+      optional
+      error={fieldErrors.company}
+    >
+      {#snippet children({ describedby, invalid })}
+        <Input
+          id="contact-company"
+          autocomplete="off"
+          maxlength={160}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          class="h-10"
+          bind:value={company}
+        />
+      {/snippet}
+    </Field>
+    <Field
+      id="contact-url"
+      label={m.contact_url()}
+      optional
+      hint={m.contact_url_hint()}
+      error={fieldErrors.url}
+    >
+      {#snippet children({ describedby, invalid })}
+        <Input
+          id="contact-url"
+          type="url"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck={false}
+          maxlength={2048}
+          placeholder="https://"
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          class="h-10"
+          bind:value={url}
+        />
+      {/snippet}
+    </Field>
+    <Field
+      id="contact-address"
+      label={m.contact_address()}
+      optional
+      error={fieldErrors.address}
+    >
+      {#snippet children({ describedby, invalid })}
+        <Textarea
+          id="contact-address"
+          rows={2}
+          maxlength={500}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          bind:value={address}
+        />
+      {/snippet}
+    </Field>
+    <Field
+      id="contact-notes"
+      hint={m.common_markdown_hint()}
+      label={m.contact_notes()}
+      optional
+      error={fieldErrors.notes}
+    >
+      {#snippet children({ describedby, invalid })}
+        <Textarea
+          id="contact-notes"
+          rows={3}
+          maxlength={10000}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          bind:value={notes}
+        />
+      {/snippet}
+    </Field>
+    <div class="flex flex-col gap-4">
+      <SwitchField
+        id="contact-emergency"
+        bind:checked={emergency}
+        label={m.contact_emergency()}
+        hint={m.contact_emergency_hint()}
       />
-    {/snippet}
-  </Field>
-  <Field
-    id="contact-address"
-    label={m.contact_address()}
-    optional
-    error={fieldErrors.address}
-  >
-    {#snippet children({ describedby, invalid })}
-      <Textarea
-        id="contact-address"
-        rows={2}
-        maxlength={500}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedby}
-        bind:value={address}
+      <SwitchField
+        id="contact-guest"
+        bind:checked={guestVisible}
+        label={m.contact_guest_visible()}
+        hint={m.contact_guest_visible_hint()}
+        link={{
+          href: "/settings/guest-links",
+          label: m.guest_links_manage(),
+        }}
       />
-    {/snippet}
-  </Field>
-  <Field
-    id="contact-notes"
-    hint={m.common_markdown_hint()}
-    label={m.contact_notes()}
-    optional
-    error={fieldErrors.notes}
-  >
-    {#snippet children({ describedby, invalid })}
-      <Textarea
-        id="contact-notes"
-        rows={3}
-        maxlength={10000}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedby}
-        bind:value={notes}
-      />
-    {/snippet}
-  </Field>
-  <div class="flex flex-col gap-4">
-    <SwitchField
-      id="contact-emergency"
-      bind:checked={emergency}
-      label={m.contact_emergency()}
-      hint={m.contact_emergency_hint()}
-    />
-    <SwitchField
-      id="contact-guest"
-      bind:checked={guestVisible}
-      label={m.contact_guest_visible()}
-      hint={m.contact_guest_visible_hint()}
-      link={{
-        href: "/settings/guest-links",
-        label: m.guest_links_manage(),
-      }}
-    />
-  </div>
+    </div>
+  </FormMore>
 </FormDialog>

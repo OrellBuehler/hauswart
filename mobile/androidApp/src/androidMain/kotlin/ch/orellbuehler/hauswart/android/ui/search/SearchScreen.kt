@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
@@ -28,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -49,6 +52,8 @@ fun SearchScreen(nav: NavController) {
     val store = rememberStore { SearchStore(it) }
     val state = store.collect()
     val focus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { if (state.query.isEmpty()) focus.requestFocus() }
 
     AppScaffold(title = tr("search_page_title"), onBack = { nav.popBackStack() }) { padding ->
@@ -62,10 +67,19 @@ fun SearchScreen(nav: NavController) {
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
-                        IconButton(onClick = { store.setQuery("") }) { Icon(Icons.Outlined.Clear, contentDescription = tr("m_date_clear")) }
+                        IconButton(onClick = { store.setQuery("") }) {
+                            Icon(Icons.Outlined.Clear, contentDescription = tr("docs_search_clear"))
+                        }
                     }
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions =
+                    KeyboardActions(
+                        onSearch = {
+                            keyboard?.hide()
+                            focusManager.clearFocus()
+                        },
+                    ),
             )
             val error = state.error
             when {

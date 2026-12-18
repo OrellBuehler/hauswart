@@ -103,7 +103,7 @@ struct FuelLogScreen: View {
                 .padding()
             }
             .background(Color(.systemGroupedBackground))
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 
@@ -270,6 +270,7 @@ private struct FuelFormSheet: View {
             title: logId == nil ? tr("fuel_create_title") : tr("fuel_edit_title"),
             saveLabel: logId == nil ? tr("fuel_save") : tr("common_save"),
             saving: state.saving,
+            draft: AnyHashable(form),
             onSave: { store.save(id: logId, form: form) }
         ) {
             Section {
@@ -284,59 +285,56 @@ private struct FuelFormSheet: View {
                 ToggleEntry(label: tr("fuel_full_tank"), isOn: $fullTank, hint: tr("fuel_full_tank_hint"))
                 DateEntry(label: tr("fuel_date"), value: $date, error: state.fieldErrors["date"], clearable: false)
             }
-            Section {
-                if view.showBook {
-                    ChoiceEntry(label: tr("cost_book"), selection: $bookId, options: vehicleChoices(store.bookChoices(editingId: logId)))
-                    Text(tr("fuel_book_hint"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    FieldError(text: state.fieldErrors["bookId"])
-                }
-                ChoiceEntry(label: tr("fuel_unit"), selection: $unit, options: vehicleChoices(store.unitChoices()))
-                TextEntry(label: tr("fuel_station"), text: $station, error: state.fieldErrors["station"])
-                ToggleEntry(label: tr("fuel_missed_previous"), isOn: $missedPrevious, hint: tr("fuel_missed_previous_hint"))
-                TextEntry(label: tr("fuel_notes"), text: $notes, error: state.fieldErrors["notes"], multiline: true)
-                ChoiceEntry(
-                    label: tr("cost_paid_by"),
-                    selection: $paidByUserId,
-                    options: vehicleChoices(store.payerChoices(editing: logId != nil))
-                )
-                TextEntry(
-                    label: tr("cost_currency"),
-                    text: $currency,
-                    error: state.fieldErrors["currency"],
-                    capitalization: .characters
-                )
-            }
-            if view.showSplit {
-                Section(tr("cost_split")) {
+            MoreSections(filled: Int(view.moreFilled), summary: view.moreSummary, invalid: view.moreInvalid) {
+                Section {
+                    if view.showBook {
+                        ChoiceEntry(label: tr("cost_book"), selection: $bookId, options: vehicleChoices(store.bookChoices(editingId: logId)))
+                        Text(tr("fuel_book_hint"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        FieldError(text: state.fieldErrors["bookId"])
+                    }
+                    ChoiceEntry(label: tr("fuel_unit"), selection: $unit, options: vehicleChoices(store.unitChoices()))
+                    TextEntry(label: tr("fuel_station"), text: $station, error: state.fieldErrors["station"])
+                    ToggleEntry(label: tr("fuel_missed_previous"), isOn: $missedPrevious, hint: tr("fuel_missed_previous_hint"))
+                    TextEntry(label: tr("fuel_notes"), text: $notes, error: state.fieldErrors["notes"], multiline: true)
                     ChoiceEntry(
-                        label: tr("cost_split"),
-                        selection: Binding(get: { splitMode }, set: { next in
-                            splitMode = next
-                            splitTouched = true
-                        }),
-                        options: vehicleChoices(store.splitChoices())
+                        label: tr("cost_paid_by"),
+                        selection: $paidByUserId,
+                        options: vehicleChoices(store.payerChoices(editing: logId != nil))
                     )
-                    Text(view.splitHint)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                    if view.showShares {
-                        ForEach(state.people, id: \.value) { person in
-                            TextEntry(
-                                label: tr("cost_shares_person", ["name": person.label]),
-                                text: Binding(get: { shares[person.value] ?? "" }, set: { shares[person.value] = $0 }),
-                                keyboard: .decimalPad
-                            )
+                    CurrencyEntry(label: tr("cost_currency"), selection: $currency, error: state.fieldErrors["currency"])
+                }
+                if view.showSplit {
+                    Section(tr("cost_split")) {
+                        ChoiceEntry(
+                            label: tr("cost_split"),
+                            selection: Binding(get: { splitMode }, set: { next in
+                                splitMode = next
+                                splitTouched = true
+                            }),
+                            options: vehicleChoices(store.splitChoices())
+                        )
+                        Text(view.splitHint)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if view.showShares {
+                            ForEach(state.people, id: \.value) { person in
+                                TextEntry(
+                                    label: tr("cost_shares_person", ["name": person.label]),
+                                    text: Binding(get: { shares[person.value] ?? "" }, set: { shares[person.value] = $0 }),
+                                    keyboard: .decimalPad
+                                )
+                            }
+                            Button(tr("cost_shares_equalize")) {
+                                shares = store.equalizeShares(form: form).shares
+                            }
+                            if let status = view.sharesStatus {
+                                Text(status)
+                                    .font(.footnote)
+                            }
+                            FieldError(text: state.fieldErrors["shares"])
                         }
-                        Button(tr("cost_shares_equalize")) {
-                            shares = store.equalizeShares(form: form).shares
-                        }
-                        if let status = view.sharesStatus {
-                            Text(status)
-                                .font(.footnote)
-                        }
-                        FieldError(text: state.fieldErrors["shares"])
                     }
                 }
             }
@@ -355,10 +353,6 @@ private struct FuelFormSheet: View {
         }
         .onChange(of: bookId) { _, next in
             splitMode = store.withBook(form: form, bookId: next, creating: logId == nil).splitMode
-        }
-        .onChange(of: currency) { _, next in
-            let cleaned = store.withCurrency(form: form, text: next).currency
-            if cleaned != next { currency = cleaned }
         }
     }
 

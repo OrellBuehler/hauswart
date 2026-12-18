@@ -2,7 +2,6 @@ package ch.orellbuehler.hauswart.android.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
@@ -92,8 +92,6 @@ fun IntegrationScreen(
                     if (state.details.isNotEmpty()) {
                         SectionCard { state.details.forEach { LabeledValue(it.label, it.value) } }
                     }
-                    state.test?.let { OutcomeBox(it) }
-                    state.sync?.let { OutcomeBox(it) }
                     if (state.canEdit) {
                         TextField(
                             label = tr("integration_ha_url"),
@@ -132,7 +130,7 @@ fun IntegrationScreen(
                             enabled = !state.testing,
                         )
                         if (state.configured) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChipRow {
                                 OutlinedButton(onClick = store::test, enabled = !state.testing && !state.saving) {
                                     Text(tr(if (state.testing) "integration_testing" else "integration_test"), maxLines = 1)
                                 }
@@ -145,6 +143,8 @@ fun IntegrationScreen(
                                     }
                                 }
                             }
+                            state.test?.let { OutcomeBox(it) }
+                            state.sync?.let { OutcomeBox(it) }
                             TextButton(
                                 onClick = { confirmDisconnect = true },
                                 enabled = !state.disconnecting,

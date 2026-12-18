@@ -135,7 +135,7 @@ fun clampedMonths(rule: RecurrenceRule): List<Int> {
     return booking.filter { month -> rule.dayOfMonth > daysInMonth(2027, month) || (month == 2 && rule.dayOfMonth == 29) }
 }
 
-private fun ordinalDay(day: Int): String {
+internal fun ordinalDay(day: Int): String {
     if (I18n.locale == "de") return "$day."
     val suffix =
         when {

@@ -84,17 +84,25 @@ fun routeOf(link: AppLink): String? {
 
 private val tabRoutes = setOf(Routes.HOME, Routes.TASKS, Routes.COSTS)
 
-/** Opens what [link] points at; a tab is switched to, anything else is pushed. Returns false when the app has no screen for it. */
-fun NavController.open(link: AppLink): Boolean {
+/**
+ * Opens what [link] points at. From inside the app a screen is pushed, a tab as well (it lands on the list itself, and back
+ * returns to where the person was). A link from outside ([fromOutside]: a notification, a shortcut) switches to the tab
+ * instead of pushing it, but never brings back what that tab showed before. Returns false when the app has no screen for it.
+ */
+fun NavController.open(
+    link: AppLink,
+    fromOutside: Boolean = false,
+): Boolean {
     val route = routeOf(link) ?: return false
-    if (route in tabRoutes) {
-        navigate(route) {
-            popUpTo(graph.findStartDestination().id) { saveState = true }
-            launchSingleTop = true
-            restoreState = true
-        }
-    } else {
-        navigate(route)
+    when {
+        route !in tabRoutes -> navigate(route)
+        fromOutside ->
+            navigate(route) {
+                popUpTo(graph.findStartDestination().id) { saveState = true }
+                launchSingleTop = true
+                restoreState = false
+            }
+        else -> navigate(route) { launchSingleTop = true }
     }
     return true
 }

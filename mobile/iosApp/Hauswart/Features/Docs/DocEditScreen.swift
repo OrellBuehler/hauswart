@@ -20,7 +20,6 @@ struct DocEditScreen: View {
     @State private var guestVisible = false
     @State private var text = ""
     @State private var previewing = false
-    @State private var confirmingLeave = false
     @State private var inserting = false
 
     init(
@@ -48,21 +47,15 @@ struct DocEditScreen: View {
             content(state)
                 .navigationTitle(tr(state.isNew ? "editor_new_title" : "editor_edit_title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) {
-                            if dirty(state) { confirmingLeave = true } else { dismiss() }
-                        }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("common_saving") : tr("common_save")) {
-                            model.store.save(form: form)
-                        }
-                        .disabled(state.saving || !loaded)
-                    }
-                }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: loaded,
+                    // Whether the form differs from the page as loaded: it stays right after the conflict reload, too.
+                    draft: loaded ? AnyHashable(dirty(state)) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.save(form: form) }
+                )
         }
-        .interactiveDismissDisabled(dirty(state))
         .onAppear { fill(state) }
         .onChange(of: state.initialVersion) { _, _ in
             fill(model.state)
@@ -72,12 +65,6 @@ struct DocEditScreen: View {
                 onSaved(slug)
                 dismiss()
             }
-        }
-        .confirmationDialog(tr("editor_leave_title"), isPresented: $confirmingLeave, titleVisibility: .visible) {
-            Button(tr("editor_leave_confirm"), role: .destructive) { dismiss() }
-            Button(tr("common_cancel"), role: .cancel) {}
-        } message: {
-            Text(tr("editor_leave_description"))
         }
         .alert(tr("editor_conflict_title"), isPresented: conflictBinding) {
             Button(tr("editor_conflict_keep")) { model.store.keepMine(form: form) }
@@ -153,23 +140,6 @@ struct DocEditScreen: View {
             }
             Section {
                 TextEntry(label: tr("docs_field_title"), text: $title, error: state.fieldErrors["title"])
-                ChoiceEntry(label: tr("docs_field_section"), selection: $section, options: sections)
-                PickEntry(
-                    label: tr("docs_field_asset"),
-                    noneLabel: tr("docs_field_none"),
-                    options: state.assets.map { PickChoice(id: $0.id, label: $0.label, detail: "") },
-                    selection: $assetId,
-                    error: state.fieldErrors["assetId"]
-                )
-                PickEntry(
-                    label: tr("docs_field_room"),
-                    noneLabel: tr("docs_field_none"),
-                    options: state.rooms.map { PickChoice(id: $0.id, label: $0.label, detail: "") },
-                    selection: $roomId,
-                    error: state.fieldErrors["roomId"]
-                )
-                ToggleEntry(label: tr("docs_field_pinned"), isOn: $pinned, hint: tr("docs_field_pinned_hint"))
-                ToggleEntry(label: tr("docs_field_guest"), isOn: $guestVisible, hint: tr("docs_field_guest_hint"))
             }
             Section(tr("editor_text")) {
                 TextField(tr("editor_placeholder"), text: $text, axis: .vertical)
@@ -183,6 +153,31 @@ struct DocEditScreen: View {
                 if !state.pageId.isEmpty {
                     Button(tr("editor_insert_attachment")) { inserting = true }
                         .buttonStyle(.borderless)
+                }
+            }
+            MoreSections(
+                filled: Int(form.moreFilled()),
+                summary: state.moreSummary(form: form),
+                invalid: state.moreHasError
+            ) {
+                Section {
+                    ChoiceEntry(label: tr("docs_field_section"), selection: $section, options: sections)
+                    PickEntry(
+                        label: tr("docs_field_asset"),
+                        noneLabel: tr("docs_field_none"),
+                        options: state.assets.map { PickChoice(id: $0.id, label: $0.label, detail: "") },
+                        selection: $assetId,
+                        error: state.fieldErrors["assetId"]
+                    )
+                    PickEntry(
+                        label: tr("docs_field_room"),
+                        noneLabel: tr("docs_field_none"),
+                        options: state.rooms.map { PickChoice(id: $0.id, label: $0.label, detail: "") },
+                        selection: $roomId,
+                        error: state.fieldErrors["roomId"]
+                    )
+                    ToggleEntry(label: tr("docs_field_pinned"), isOn: $pinned, hint: tr("docs_field_pinned_hint"))
+                    ToggleEntry(label: tr("docs_field_guest"), isOn: $guestVisible, hint: tr("docs_field_guest_hint"))
                 }
             }
             if state.pageId.isEmpty {

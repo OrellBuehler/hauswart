@@ -12,8 +12,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -91,6 +93,21 @@ fun EmptyState(
             Spacer(Modifier.height(8.dp))
             action()
         }
+    }
+}
+
+/**
+ * A reload that failed while the screen still shows what it had ([hasData]): say so in a snackbar. A screen without data
+ * shows the error itself, with a retry button. The stores clear the error when a load starts, so every failure shows once.
+ */
+@Composable
+fun ReloadErrorEffect(
+    error: UiError?,
+    hasData: Boolean,
+    snackbar: SnackbarHostState,
+) {
+    LaunchedEffect(error) {
+        if (error != null && hasData) snackbar.showSnackbar(error.message)
     }
 }
 

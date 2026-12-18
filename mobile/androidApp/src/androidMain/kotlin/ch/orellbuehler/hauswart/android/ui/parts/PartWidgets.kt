@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.feature.parts.PartChoice
 import ch.orellbuehler.hauswart.feature.parts.PartRow
@@ -35,7 +36,7 @@ internal fun PartListRow(
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (row.subtitle.isNotBlank()) Text(row.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ChipRow {
                     StatusChip(row.stockLabel, tone = row.stockTone)
                     row.orderedLabel?.let { StatusChip(it) }
                     if (row.archived) StatusChip(tr("part_archived"))

@@ -23,7 +23,7 @@ struct CalendarTargetsScreen: View {
                     model.store.dismissMessages()
                 }
             }
-            .noticeAlert($notice)
+            .noticeBar($notice)
     }
 
     @ViewBuilder
@@ -56,13 +56,13 @@ struct CalendarTargetsScreen: View {
                     BrowserRow(title: tr("settings_tab_calendar"), url: state.browserUrl)
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 
     private func targetSection(_ row: CalendarTargetRow) -> some View {
         Section(row.name) {
-            HStack {
+            FlowLayout(spacing: 6) {
                 Badge(text: row.stateText, color: Tone.color(row.stateTone))
                 Badge(text: row.level)
             }

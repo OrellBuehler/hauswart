@@ -87,8 +87,8 @@ struct RecurringDetailScreen: View {
                         .foregroundStyle(.secondary)
                     Text(r.amount)
                         .font(.title2.weight(.semibold))
-                        .foregroundStyle(r.refund ? Color.green : Color.primary)
-                    HStack(spacing: 6) {
+                        .foregroundStyle(r.refund ? Tone.green : Color.primary)
+                    FlowLayout(spacing: 6) {
                         Badge(text: r.stateLabel, color: Tone.color(r.stateTone))
                         ForEach(r.tags, id: \.id) { tag in
                             Badge(text: tag.name)
@@ -98,7 +98,7 @@ struct RecurringDetailScreen: View {
                 if let error = r.error {
                     Text(error)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Tone.red)
                 }
             }
             if r.canPause || r.canResume || r.canRun {
@@ -180,7 +180,7 @@ struct RecurringDetailScreen: View {
                 Text(tr("recurrence_facts"))
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 }
 

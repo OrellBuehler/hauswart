@@ -87,6 +87,27 @@ class HouseholdTest {
         }
 
     @Test
+    fun theCurrencyChoicesStartWithTheHouseholdsAndTheEntrysOwn() =
+        runTest {
+            // an older server does not name the currencies: the list the app was built with stands in
+            server.household()
+            server.app.household.get()
+            val choices = server.app.household.currencyChoices("KWD")
+            assertEquals(listOf("CHF", "KWD"), choices.take(2))
+            assertEquals(choices.distinct(), choices)
+            assertTrue("EUR" in choices)
+
+            server.on(
+                "GET",
+                "/api/v1/household",
+                """{"name":"Example Home","timezone":"Europe/Zurich","currency":"EUR","currencies":["CHF","EUR","SEK"],"handoverDate":null,
+                    "settings":{"dueSoonDays":7,"digestTime":"07:00","defectDeadlineMonths":24},"updatedAt":"2026-01-01T00:00:00.000Z"}""",
+            )
+            server.app.household.refresh()
+            assertEquals(listOf("EUR", "CHF", "SEK"), server.app.household.currencyChoices())
+        }
+
+    @Test
     fun withNothingKeptTheFailureIsTheCallersToShow() =
         runTest {
             server.offline = true

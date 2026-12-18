@@ -13,17 +13,15 @@ type Db = Pick<ServiceContext, "db">;
 const visibleTo = (userId: string): SQL =>
   or(eq(notifications.userId, userId), isNull(notifications.userId)) as SQL;
 
-const unreadFirst = sql`(${notifications.readAt} is null)`;
-
+/** Cursors issued while unread items came first also carry `u`; it is dropped and the position is (t, id). */
 const cursorSchema = z.object({
-  u: z.number().int().min(0).max(1),
   t: z.number().int(),
   id: z.string(),
 });
 
 /**
- * Unread first, then newest first. Keyset paging on (unread, createdAt, id):
- * marking items read between two requests cannot make a page repeat or skip.
+ * Newest first, read or not, so a row keeps its place when it is marked read. Keyset paging on
+ * (createdAt, id): marking items read between two requests cannot make a page repeat or skip.
  */
 export function listNotifications(
   ctx: Db,
@@ -37,13 +35,8 @@ export function listNotifications(
     const at = decodeCursor(page.cursor, cursorSchema);
     where.push(
       or(
-        sql`${unreadFirst} < ${at.u}`,
+        sql`${notifications.createdAt} < ${at.t}`,
         and(
-          sql`${unreadFirst} = ${at.u}`,
-          sql`${notifications.createdAt} < ${at.t}`,
-        ),
-        and(
-          sql`${unreadFirst} = ${at.u}`,
           sql`${notifications.createdAt} = ${at.t}`,
           sql`${notifications.id} < ${at.id}`,
         ),
@@ -51,22 +44,17 @@ export function listNotifications(
     );
   }
   const rows = ctx.db
-    .select({ row: notifications, unread: sql<number>`${unreadFirst}` })
+    .select()
     .from(notifications)
     .where(and(...where))
-    .orderBy(
-      desc(unreadFirst),
-      desc(notifications.createdAt),
-      desc(notifications.id),
-    )
+    .orderBy(desc(notifications.createdAt), desc(notifications.id))
     .limit(page.limit + 1)
     .all();
   const paged = pageOf(rows, page.limit, (r) => ({
-    u: Number(r.unread),
-    t: r.row.createdAt.getTime(),
-    id: r.row.id,
+    t: r.createdAt.getTime(),
+    id: r.id,
   }));
-  return { items: paged.items.map((r) => r.row), nextCursor: paged.nextCursor };
+  return { items: paged.items, nextCursor: paged.nextCursor };
 }
 
 export function unreadCount(ctx: Db, userId: string): number {

@@ -18,12 +18,21 @@
   import { DocumentSystem } from "#lib/documents/system.svelte.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { cn } from "#lib/utils.ts";
-  import type { PageProps } from "./$types";
+  import type { PageProps, Snapshot } from "./$types";
 
   let { data }: PageProps = $props();
 
   let q = $state("");
   let emergencyOnly = $state(false);
+
+  /** Coming back from a contact keeps the search and the filter. */
+  export const snapshot: Snapshot<{ q: string; emergencyOnly: boolean }> = {
+    capture: () => ({ q, emergencyOnly }),
+    restore: (value) => {
+      q = value.q;
+      emergencyOnly = value.emergencyOnly;
+    },
+  };
   let createOpen = $state(false);
   let suggestionsOpen = $state(false);
 

@@ -9891,7 +9891,7 @@
     "/api/v1/notifications": {
       "get": {
         "operationId": "notificationsList",
-        "summary": "The caller's notifications, unread first",
+        "summary": "The caller's notifications, newest first",
         "description": "Own and household-wide notifications. Text is a message key plus params, rendered in the reader's language.",
         "tags": [
           "notifications"
@@ -49993,6 +49993,43 @@
           },
           "currency": {
             "type": "string"
+          },
+          "currencies": {
+            "description": "The currencies forms offer, besides the household's own. Other ISO 4217 codes are accepted too.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CHF",
+                "EUR",
+                "USD",
+                "GBP",
+                "SEK",
+                "NOK",
+                "DKK",
+                "ISK",
+                "PLN",
+                "CZK",
+                "HUF",
+                "RON",
+                "TRY",
+                "CAD",
+                "AUD",
+                "NZD",
+                "JPY",
+                "CNY",
+                "HKD",
+                "SGD",
+                "THB",
+                "IDR",
+                "INR",
+                "KRW",
+                "ZAR",
+                "AED",
+                "MXN",
+                "BRL"
+              ]
+            }
           },
           "handoverDate": {
             "anyOf": [

@@ -37,17 +37,13 @@ struct InsuranceEditScreen: View {
             content(state)
                 .navigationTitle(tr(state.isNew ? "insurance_new" : "insurance_edit_title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("common_saving") : tr("common_save")) {
-                            model.store.save(form: form)
-                        }
-                        .disabled(state.saving || !loaded)
-                    }
-                }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: loaded,
+                    draft: loaded ? AnyHashable(form) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.save(form: form) }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in
@@ -69,6 +65,7 @@ struct InsuranceEditScreen: View {
             LoadingView()
         } else {
             let preview = model.store.preview(form: form)
+            let more = model.store.more(form: form)
             let errors = state.fieldErrors
             Form {
                 if state.error != nil {
@@ -76,126 +73,124 @@ struct InsuranceEditScreen: View {
                         ErrorBanner(error: state.error)
                     }
                 }
-                Section(tr("insurance_form_basics")) {
+                Section {
                     TextEntry(label: tr("insurance_title_label"), text: $title, error: errors["title"])
                     ChoiceEntry(label: tr("insurance_type_label"), selection: $type, options: typeChoices)
-                    TextEntry(
-                        label: tr("insurance_policy_number_label"),
-                        text: $policyNumber,
-                        error: errors["policyNumber"],
-                        capitalization: .never
+                    MoneyEntry(
+                        label: tr("insurance_premium_currency_label", ["currency": currency]),
+                        text: $premium,
+                        currency: currency,
+                        error: errors["premiumMinor"]
                     )
-                    PickEntry(
-                        label: tr("insurance_insurer_label"),
-                        noneLabel: tr("m_insurance_insurer_none"),
-                        options: state.contacts.map { PickChoice(id: $0.id, label: $0.label, detail: $0.detail) },
-                        selection: $insurerContactId,
-                        error: errors["insurerContactId"]
-                    )
-                    Text(tr("insurance_insurer_hint"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                Section {
-                    MultiPickEntry(
-                        label: tr("insurance_assets_label"),
-                        emptyText: tr("insurance_assets_none"),
-                        options: state.assets.map { PickChoice(id: $0.id, label: $0.label, detail: $0.detail) },
-                        selection: $assetIds,
-                        error: errors["assetIds"]
-                    )
-                } header: {
-                    Text(tr("insurance_form_cover"))
-                } footer: {
-                    Text(tr("insurance_assets_hint"))
-                }
-                Section(tr("insurance_form_premium")) {
-                    MoneyEntry(label: tr("insurance_premium_label"), text: $premium, currency: currency, error: errors["premiumMinor"])
-                    TextEntry(
-                        label: tr("insurance_currency_label"),
-                        text: currencyBinding,
-                        error: errors["currency"],
-                        capitalization: .characters
-                    )
-                    if !preview.otherCurrency.isEmpty {
-                        Text(preview.otherCurrency)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
                     ChoiceEntry(label: tr("insurance_period_label"), selection: $premiumPeriod, options: periodChoices)
                     if !preview.annual.isEmpty {
                         Text(preview.annual)
                     }
-                    MoneyEntry(
-                        label: tr("insurance_deductible_label"),
-                        text: $deductible,
-                        currency: currency,
-                        error: errors["deductibleMinor"]
-                    )
-                }
-                Section {
                     DateEntry(label: tr("insurance_start_label"), value: $startDate, error: errors["startDate"], clearable: false)
                     DateEntry(label: tr("insurance_end_label"), value: $endDate, error: errors["endDate"])
-                    ChoiceEntry(label: tr("insurance_renewal_label"), selection: $renewal, options: renewalChoices)
-                    if renewal == "auto" {
-                        TextEntry(
-                            label: tr("insurance_notice_label"),
-                            text: noticeBinding,
-                            error: errors["cancellationNoticeMonths"],
-                            keyboard: .numberPad
-                        )
-                    }
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("insurance_deadline_preview_title"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(preview.deadline)
-                            .foregroundStyle(Tone.color(preview.deadlineTone))
-                        if !preview.reminder.isEmpty {
-                            Text(preview.reminder)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
                 } header: {
-                    Text(tr("insurance_form_term"))
+                    Text(tr("insurance_form_basics"))
                 } footer: {
                     Text(tr("insurance_end_label_hint"))
                 }
-                Section(tr("insurance_form_help")) {
-                    TextEntry(
-                        label: tr("insurance_assistance_label"),
-                        text: $assistancePhone,
-                        error: errors["assistancePhone"],
-                        keyboard: .phonePad
-                    )
-                    ToggleEntry(
-                        label: tr("insurance_emergency_label"),
-                        isOn: $showOnEmergency,
-                        hint: tr("insurance_emergency_hint")
-                    )
-                }
-                Section {
-                    TextEntry(label: tr("insurance_notes_label"), text: $notes, error: errors["notes"], multiline: true)
-                } header: {
-                    Text(tr("insurance_form_more"))
-                } footer: {
-                    if state.isNew {
-                        Text(tr("insurance_files_after_create"))
+                MoreSections(
+                    filled: Int(more.filled),
+                    summary: more.summary,
+                    invalid: FormsKt.anyErrorIn(errors: errors, fields: InsuranceFormMoreKt.INSURANCE_MORE_FIELDS)
+                ) {
+                    Section {
+                        TextEntry(
+                            label: tr("insurance_policy_number_label"),
+                            text: $policyNumber,
+                            error: errors["policyNumber"],
+                            capitalization: .never
+                        )
+                        PickEntry(
+                            label: tr("insurance_insurer_label"),
+                            noneLabel: tr("m_insurance_insurer_none"),
+                            options: state.contacts.map { PickChoice(id: $0.id, label: $0.label, detail: $0.detail) },
+                            selection: $insurerContactId,
+                            error: errors["insurerContactId"]
+                        )
+                        Text(tr("insurance_insurer_hint"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Section {
+                        MultiPickEntry(
+                            label: tr("insurance_assets_label"),
+                            emptyText: tr("insurance_assets_none"),
+                            options: state.assets.map { PickChoice(id: $0.id, label: $0.label, detail: $0.detail) },
+                            selection: $assetIds,
+                            error: errors["assetIds"]
+                        )
+                    } header: {
+                        Text(tr("insurance_form_cover"))
+                    } footer: {
+                        Text(tr("insurance_assets_hint"))
+                    }
+                    Section {
+                        CurrencyEntry(label: tr("insurance_currency_label"), selection: $currency, error: errors["currency"])
+                        if !preview.otherCurrency.isEmpty {
+                            Text(preview.otherCurrency)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        MoneyEntry(
+                            label: tr("insurance_deductible_label"),
+                            text: $deductible,
+                            currency: currency,
+                            error: errors["deductibleMinor"]
+                        )
+                    }
+                    Section {
+                        ChoiceEntry(label: tr("insurance_renewal_label"), selection: $renewal, options: renewalChoices)
+                        if renewal == "auto" {
+                            TextEntry(
+                                label: tr("insurance_notice_label"),
+                                text: noticeBinding,
+                                error: errors["cancellationNoticeMonths"],
+                                keyboard: .numberPad
+                            )
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(tr("insurance_deadline_preview_title"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text(preview.deadline)
+                                .foregroundStyle(Tone.color(preview.deadlineTone))
+                            if !preview.reminder.isEmpty {
+                                Text(preview.reminder)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } footer: {
+                        Text(tr("insurance_renewal_hint"))
+                    }
+                    Section {
+                        TextEntry(
+                            label: tr("insurance_assistance_label"),
+                            text: $assistancePhone,
+                            error: errors["assistancePhone"],
+                            keyboard: .phonePad
+                        )
+                        ToggleEntry(
+                            label: tr("insurance_emergency_label"),
+                            isOn: $showOnEmergency,
+                            hint: tr("insurance_emergency_hint")
+                        )
+                    }
+                    Section {
+                        TextEntry(label: tr("insurance_notes_label"), text: $notes, error: errors["notes"], multiline: true)
+                    } footer: {
+                        if state.isNew {
+                            Text(tr("insurance_files_after_create"))
+                        }
                     }
                 }
             }
         }
-    }
-
-    private var currencyBinding: Binding<String> {
-        Binding(
-            get: { currency },
-            set: { value in
-                let letters = value.uppercased().filter { character in character >= "A" && character <= "Z" }
-                currency = String(letters.prefix(3))
-            }
-        )
     }
 
     private var noticeBinding: Binding<String> {

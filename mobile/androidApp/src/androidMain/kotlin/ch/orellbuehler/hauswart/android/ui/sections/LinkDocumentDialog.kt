@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -107,6 +108,7 @@ internal fun LinkDocumentDialog(
                         onChange = store::setQuery,
                         hint = if (state.query.isBlank()) tr("document_link_search_hint") else tr("document_link_search_live"),
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        imeAction = ImeAction.Search,
                     )
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {

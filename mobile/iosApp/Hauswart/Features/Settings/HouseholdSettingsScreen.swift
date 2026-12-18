@@ -41,7 +41,7 @@ struct HouseholdSettingsScreen: View {
                     BrowserRow(title: tr("settings_tab_household"), url: state.browserUrl)
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 }

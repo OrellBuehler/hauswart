@@ -43,6 +43,7 @@
             date={defect.deadlineDate}
             status={defect.status}
             {today}
+            labelled
           />
         </span>
       </span>

@@ -189,6 +189,65 @@ describe("overlay history", () => {
     expect(state().at).toBe(0);
   });
 
+  it("keeps an overlay open that holds the back button back, and gives it a new entry", async () => {
+    let hold = true;
+    let asked = 0;
+    const overlay: Overlay = { id: "a", open: true, owned: false, closed: 0 };
+    overlays.set("a", overlay);
+    history.open(
+      "a",
+      () => {
+        overlay.open = false;
+        overlay.closed += 1;
+        history.release("a");
+      },
+      (owned) => (overlay.owned = owned),
+      () => {
+        asked += 1;
+        return hold;
+      },
+    );
+    await browser.settle();
+    expect(state()).toEqual({ at: 1, overlay: "a", entries: 2 });
+
+    browser.userBack();
+    await browser.settle();
+    expect(asked).toBe(1);
+    expect(overlay.open).toBe(true);
+    expect(overlay.closed).toBe(0);
+    expect(overlay.owned).toBe(true);
+    expect(state()).toEqual({ at: 1, overlay: "a", entries: 2 });
+
+    // the next back button closes it once it lets go
+    hold = false;
+    browser.userBack();
+    await browser.settle();
+    expect(asked).toBe(2);
+    expect(overlay.open).toBe(false);
+    expect(overlay.closed).toBe(1);
+    expect(state().at).toBe(0);
+  });
+
+  it("does not ask a closed overlay whether the back button may close it", async () => {
+    let asked = 0;
+    const overlay: Overlay = { id: "a", open: true, owned: false, closed: 0 };
+    overlays.set("a", overlay);
+    history.open(
+      "a",
+      () => (overlay.closed += 1),
+      (owned) => (overlay.owned = owned),
+      () => {
+        asked += 1;
+        return true;
+      },
+    );
+    await browser.settle();
+    close("a");
+    await browser.settle();
+    expect(asked).toBe(0);
+    expect(browser.goCalls).toEqual([-1]);
+  });
+
   it("pops its entry when it closes within the same task as it opened", async () => {
     open("a");
     close("a");
@@ -382,6 +441,32 @@ describe("overlay history", () => {
     // the entry of the closed sheet is current now and is popped as well
     expect(browser.goCalls).toEqual([-1]);
     expect(state().at).toBe(0);
+  });
+
+  it("says whether an open overlay holds a navigation back, asking only until one does", async () => {
+    const asked: string[] = [];
+    for (const [id, hold] of [
+      ["a", true],
+      ["b", true],
+    ] as const) {
+      history.open(
+        id,
+        () => history.release(id),
+        undefined,
+        () => {
+          asked.push(id);
+          return hold;
+        },
+      );
+    }
+    await browser.settle();
+    expect(history.holdsBack()).toBe(true);
+    expect(asked).toEqual(["a"]);
+
+    history.release("a");
+    history.release("b");
+    await browser.settle();
+    expect(history.holdsBack()).toBe(false);
   });
 
   describe("popAll", () => {

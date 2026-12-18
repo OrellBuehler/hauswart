@@ -5,6 +5,7 @@
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import LeaveGuard from "#lib/components/app/leave-guard.svelte";
   import HostChipsInput from "#lib/components/app/host-chips-input.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
@@ -83,6 +84,8 @@
 <svelte:head>
   <title>{m.household_title()} · {m.settings_title()} · {m.app_name()}</title>
 </svelte:head>
+
+<LeaveGuard dirty={canEdit && dirty} />
 
 <Card.Root>
   <Card.Header>

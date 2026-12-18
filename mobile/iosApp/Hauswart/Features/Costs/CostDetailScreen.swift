@@ -69,7 +69,7 @@ struct CostDetailScreen: View {
                         HStack {
                             Label(message, systemImage: "checkmark.circle")
                                 .font(.footnote)
-                                .foregroundStyle(.green)
+                                .foregroundStyle(Tone.green)
                             Spacer()
                             Button {
                                 model.store.dismissReviewedMessage()
@@ -90,7 +90,7 @@ struct CostDetailScreen: View {
                             .font(.title3.weight(.semibold))
                         Text(cost.amount)
                             .font(.title2.weight(.semibold))
-                            .foregroundStyle(cost.refund ? Color.green : Color.primary)
+                            .foregroundStyle(cost.refund ? Tone.green : Color.primary)
                         CostBadges(badges: cost.badges, tags: cost.tags)
                         if let hint = cost.fuelHint {
                             Text(hint)
@@ -140,7 +140,7 @@ struct CostDetailScreen: View {
                 }
                 CostExtras(costId: cost.id)
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {

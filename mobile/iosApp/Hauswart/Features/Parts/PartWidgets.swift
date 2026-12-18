@@ -23,7 +23,7 @@ struct PartRowView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-            HStack(spacing: 6) {
+            FlowLayout(spacing: 6) {
                 Badge(text: row.stockLabel, color: Tone.color(row.stockTone))
                 if let ordered = row.orderedLabel {
                     Badge(text: ordered)
@@ -50,21 +50,25 @@ struct PartNoticeBar: View {
                 .lineLimit(3)
             Spacer(minLength: 8)
             if let partId = notice.undoPartId {
-                Button(tr("toast_undo")) { onUndo(partId) }
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.yellow)
+                Button {
+                    onUndo(partId)
+                } label: {
+                    Text(tr("toast_undo"))
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.yellow)
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
+        .padding(.vertical, notice.undoPartId == nil ? 12 : 4)
+        .background(Color.toastBackground, in: RoundedRectangle(cornerRadius: 12))
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
-        .onAppear {
-            let message = notice.message
-            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
-                if message == notice.message { onDismiss() }
-            }
+        .task(id: notice.message) {
+            try? await _Concurrency.Task.sleep(for: .seconds(6))
+            if !_Concurrency.Task.isCancelled { onDismiss() }
         }
     }
 }
@@ -95,9 +99,11 @@ struct PartChoiceList: View {
                     if selection == option.value {
                         Image(systemName: "checkmark")
                             .foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true)
                     }
                 }
             }
+            .selectedTrait(selection == option.value)
         }
     }
 }

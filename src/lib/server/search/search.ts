@@ -27,10 +27,26 @@ export type SearchHit = z.input<typeof searchHitSchema>;
 const MAX_WORDS = 8;
 const MAX_WORD_LENGTH = 64;
 
+const UMLAUTS: Record<string, string> = { ae: "ä", oe: "ö", ue: "ü" };
+
+/**
+ * A word typed without umlauts ("kueche") also matches the umlaut spelling ("küche"). A pair after a vowel stays
+ * as it is: "feuer" and "bauer" are no umlauts, so "kuechenfeuer" finds "küchenfeuer".
+ */
+function term(word: string): string {
+  const text = word.slice(0, MAX_WORD_LENGTH);
+  const umlauts = text.replace(
+    /(?<![aeiouäöü])(?:ae|oe|ue)/g,
+    (pair) => UMLAUTS[pair]!,
+  );
+  return umlauts === text ? `"${text}"*` : `("${text}"* OR "${umlauts}"*)`;
+}
+
 /**
  * FTS5 expression for free text: every word (letters and digits only, so no operator or quote
- * can get through) becomes a quoted prefix term, all of them must match. Null when the text has
- * no searchable word.
+ * can get through) becomes a quoted prefix term, all of them must match. A word with "ae", "oe"
+ * or "ue" may stand for an umlaut and matches both spellings. Null when the text has no
+ * searchable word.
  */
 export function ftsExpression(text: string): string | null {
   const words = text
@@ -38,10 +54,7 @@ export function ftsExpression(text: string): string | null {
     .toLowerCase()
     .match(/[\p{L}\p{N}]+/gu);
   if (!words) return null;
-  return words
-    .slice(0, MAX_WORDS)
-    .map((word) => `"${word.slice(0, MAX_WORD_LENGTH)}"*`)
-    .join(" ");
+  return words.slice(0, MAX_WORDS).map(term).join(" ");
 }
 
 interface Row {

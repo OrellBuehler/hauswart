@@ -2,8 +2,11 @@ package ch.orellbuehler.hauswart.android.ui.tasks
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -14,7 +17,6 @@ import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.AlarmOff
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.MoreVert
@@ -44,13 +46,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.appointments.AppointmentsSection
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
+import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
@@ -172,9 +177,7 @@ fun TaskDetailScreen(
                             store.toggleArchive()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text(tr("common_delete"), color = MaterialTheme.colorScheme.error) },
-                        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    DeleteMenuItem(
                         onClick = {
                             menu = false
                             confirmDelete = true
@@ -260,24 +263,24 @@ private fun DetailBody(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(view.title, style = MaterialTheme.typography.headlineSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        ChipRow {
             StatusChip(view.statusLabel, tone = view.tone)
             if (view.dueText.isNotBlank()) Text(view.dueText, style = MaterialTheme.typography.bodyMedium)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ChipRow {
             view.chips.forEach { StatusChip(it.label, tone = it.tone) }
         }
         view.progress?.let { ProgressLine(it) }
         view.appointment?.let { chip -> AppointmentBadge(chip, onClick = { nav.navigate(Routes.appointment(chip.id)) }) }
     }
     if (!view.archived) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onComplete, enabled = !state.busy, modifier = Modifier.weight(1f)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onComplete, enabled = !state.busy, modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Icon(Icons.Outlined.Check, contentDescription = null)
                 Text(tr("task_complete"), Modifier.padding(start = 8.dp), maxLines = 1)
             }
-            FilledTonalButton(onClick = onNote, enabled = !state.busy, modifier = Modifier.weight(1f)) {
-                Text(tr("task_complete_with_note"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            FilledTonalButton(onClick = onNote, enabled = !state.busy, modifier = Modifier.weight(1f).fillMaxHeight()) {
+                Text(tr("task_complete_with_note"), maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
         }
     }

@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
@@ -106,6 +107,7 @@ fun DocumentsScreen(nav: NavController) {
                                     onChange = store::setQuery,
                                     hint = tr(if (state.query.isBlank()) "document_link_search_hint" else "document_link_search_live"),
                                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                    imeAction = ImeAction.Search,
                                 )
                             }
                         }

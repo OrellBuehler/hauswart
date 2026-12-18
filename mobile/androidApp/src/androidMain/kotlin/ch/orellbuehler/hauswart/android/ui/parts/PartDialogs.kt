@@ -27,10 +27,13 @@ import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MoneyField
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.inventory.FormDialog
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
+import ch.orellbuehler.hauswart.feature.parts.PART_MORE_FIELDS
 import ch.orellbuehler.hauswart.feature.parts.PART_MOVEMENT_REASONS
 import ch.orellbuehler.hauswart.feature.parts.PartAssetLinkStore
 import ch.orellbuehler.hauswart.feature.parts.PartEditStore
@@ -38,6 +41,7 @@ import ch.orellbuehler.hauswart.feature.parts.PartOrderedStore
 import ch.orellbuehler.hauswart.feature.parts.PartStockStore
 import ch.orellbuehler.hauswart.feature.parts.PartTaskLinkStore
 import ch.orellbuehler.hauswart.feature.parts.PartTaskQtyStore
+import ch.orellbuehler.hauswart.feature.parts.partMoreFilled
 import ch.orellbuehler.hauswart.feature.parts.partMovementReasonLabel
 import ch.orellbuehler.hauswart.i18n.tr
 
@@ -71,6 +75,7 @@ internal fun PartFormDialog(
         onSave = { form?.let(store::save) },
         pending = state.saving || form == null,
         saveLabel = tr(if (state.isNew) "common_create" else "common_save"),
+        dirty = form != null && form != initial,
     ) {
         val current = form
         when {
@@ -86,33 +91,6 @@ internal fun PartFormDialog(
                     error = state.fieldErrors["name"],
                     capitalization = KeyboardCapitalization.Sentences,
                 )
-                TextField(
-                    label = tr("part_number"),
-                    value = current.partNumber,
-                    onChange = { form = current.copy(partNumber = it) },
-                    error = state.fieldErrors["partNumber"],
-                )
-                TextField(
-                    label = tr("part_supplier"),
-                    value = current.supplier,
-                    onChange = { form = current.copy(supplier = it) },
-                    error = state.fieldErrors["supplier"],
-                    capitalization = KeyboardCapitalization.Words,
-                )
-                TextField(
-                    label = tr("part_shop_url"),
-                    value = current.shopUrl,
-                    onChange = { form = current.copy(shopUrl = it) },
-                    error = state.fieldErrors["shopUrl"],
-                    keyboardType = KeyboardType.Uri,
-                )
-                MoneyField(
-                    label = tr("part_unit_price"),
-                    value = current.price,
-                    onChange = { form = current.copy(price = it) },
-                    currency = state.currency,
-                    error = state.fieldErrors["unitPriceMinor"],
-                )
                 if (state.isNew) {
                     NumberInput(tr("part_initial_stock"), current.stockCount, state.fieldErrors["stockCount"]) {
                         form =
@@ -120,28 +98,65 @@ internal fun PartFormDialog(
                     }
                 }
                 NumberInput(tr("part_min_stock"), current.minStock, state.fieldErrors["minStock"]) { form = current.copy(minStock = it) }
-                NumberInput(tr("part_reorder_qty"), current.reorderQty, state.fieldErrors["reorderQty"]) {
-                    form =
-                        current.copy(reorderQty = it)
-                }
-                NumberInput(tr("part_lead_time"), current.leadTimeDays, state.fieldErrors["leadTimeDays"]) {
-                    form =
-                        current.copy(leadTimeDays = it)
-                }
                 Text(
                     tr("part_stock_fields_hint"),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextField(
-                    label = tr("part_notes"),
-                    value = current.notes,
-                    onChange = { form = current.copy(notes = it) },
-                    error = state.fieldErrors["notes"],
-                    singleLine = false,
-                    minLines = 3,
-                    capitalization = KeyboardCapitalization.Sentences,
-                )
+                MoreFields(
+                    filled = partMoreFilled(current),
+                    invalid = anyErrorIn(state.fieldErrors, PART_MORE_FIELDS),
+                ) {
+                    TextField(
+                        label = tr("part_number"),
+                        value = current.partNumber,
+                        onChange = { form = current.copy(partNumber = it) },
+                        error = state.fieldErrors["partNumber"],
+                    )
+                    TextField(
+                        label = tr("part_supplier"),
+                        value = current.supplier,
+                        onChange = { form = current.copy(supplier = it) },
+                        error = state.fieldErrors["supplier"],
+                        capitalization = KeyboardCapitalization.Words,
+                    )
+                    TextField(
+                        label = tr("part_shop_url"),
+                        value = current.shopUrl,
+                        onChange = { form = current.copy(shopUrl = it) },
+                        error = state.fieldErrors["shopUrl"],
+                        keyboardType = KeyboardType.Uri,
+                    )
+                    MoneyField(
+                        label = tr("part_price", "currency" to state.currency),
+                        value = current.price,
+                        onChange = { form = current.copy(price = it) },
+                        currency = state.currency,
+                        error = state.fieldErrors["unitPriceMinor"],
+                    )
+                    NumberInput(tr("part_reorder_qty"), current.reorderQty, state.fieldErrors["reorderQty"]) {
+                        form =
+                            current.copy(reorderQty = it)
+                    }
+                    NumberInput(tr("part_lead_time"), current.leadTimeDays, state.fieldErrors["leadTimeDays"]) {
+                        form =
+                            current.copy(leadTimeDays = it)
+                    }
+                    Text(
+                        tr("part_lead_time_hint"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextField(
+                        label = tr("part_notes"),
+                        value = current.notes,
+                        onChange = { form = current.copy(notes = it) },
+                        error = state.fieldErrors["notes"],
+                        singleLine = false,
+                        minLines = 3,
+                        capitalization = KeyboardCapitalization.Sentences,
+                    )
+                }
                 state.error?.let { InlineError(it.message) }
             }
             state.loadError != null -> LoadFailure(state.loadError!!, store::retry)
@@ -180,6 +195,7 @@ internal fun PartStockDialog(
         onSave = { form?.let(store::save) },
         pending = state.saving || form == null,
         saveLabel = tr("part_stock_submit"),
+        dirty = form != null && form != initial,
     ) {
         val current = form
         when {
@@ -248,6 +264,7 @@ internal fun PartOrderedDialog(
         onSave = { store.save(qty) },
         pending = state.saving || state.loading,
         saveLabel = tr("part_ordered_submit"),
+        dirty = !state.loading && qty != state.initialQty,
     ) {
         when {
             state.loading && state.loadError == null -> LoadingBox()
@@ -284,6 +301,7 @@ internal fun PartAssetLinkDialog(
         onSave = { store.link(chosen) },
         pending = state.saving || state.loading,
         saveLabel = tr("part_link_submit"),
+        dirty = chosen != "",
     ) {
         Column(verticalArrangement = FieldGap) {
             Text(tr("part_link_asset_description"), style = MaterialTheme.typography.bodyMedium)
@@ -317,6 +335,7 @@ internal fun PartTaskLinkDialog(
         onSave = { store.link(chosen, qty) },
         pending = state.saving || state.loading,
         saveLabel = tr("part_link_submit"),
+        dirty = chosen != "" || (!state.loading && qty != state.initialQty),
     ) {
         Column(verticalArrangement = FieldGap) {
             Text(tr("task_part_link_description"), style = MaterialTheme.typography.bodyMedium)
@@ -359,6 +378,7 @@ internal fun PartTaskQtyDialog(
         onDismiss = onDismiss,
         onSave = { store.save(qty) },
         pending = state.saving,
+        dirty = qty != initialQty.toString(),
     ) {
         Column(verticalArrangement = FieldGap) {
             Text(state.intro, style = MaterialTheme.typography.bodyMedium)

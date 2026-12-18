@@ -230,6 +230,8 @@ data class HouseholdInfo(
     val timezone: String,
     val currency: String,
     val members: List<Member>,
+    /** The currencies forms offer, as the server lists them (what this app was built with, from an older server). */
+    val currencies: List<String> = Household.CURRENCIES_VALUES,
 )
 
 /**
@@ -249,6 +251,16 @@ class HouseholdContext internal constructor(
     val timezone: String get() = _info.value?.timezone ?: "UTC"
     val currency: String get() = _info.value?.currency ?: "CHF"
     val members: List<Member> get() = _info.value?.members ?: emptyList()
+
+    /**
+     * What a currency picker lists: the household's currency first, then [current] (an entry keeps a currency that is not
+     * on the list), then the rest, each once. Nobody types a code.
+     */
+    fun currencyChoices(current: String = ""): List<String> {
+        val info = _info.value
+        val own = listOf(currency, current).filter { it.isNotEmpty() }
+        return (own + (info?.currencies ?: Household.CURRENCIES_VALUES)).distinct()
+    }
 
     /** Today in the household's time zone. */
     fun today(): String = Dates.today(timezone)
@@ -282,6 +294,7 @@ class HouseholdContext internal constructor(
                 timezone = household.timezone,
                 currency = household.currency,
                 members = directory.items.map { Member(it.id, it.displayName, it.ownershipBps) },
+                currencies = household.currencies ?: Household.CURRENCIES_VALUES,
             )
         fromDevice = reads.staleSince != null
         askedAt = TimeSource.Monotonic.markNow()

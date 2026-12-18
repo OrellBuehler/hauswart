@@ -81,7 +81,7 @@ struct GarageScreen: View {
                     Text(state.countText)
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 

@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,7 +18,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -28,13 +25,17 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ButtonSpinner
+import ch.orellbuehler.hauswart.android.ui.components.CheckboxRow
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.costs.MultiChips
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.costs.CostOption
@@ -55,9 +56,10 @@ fun SuggestionAcceptScreen(
 
     LaunchedEffect(state.done) { if (state.done != null) nav.popBackStack() }
 
+    val leave = rememberFormLeave(dirty = form != null && form != initial, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = state.dialogTitle.ifEmpty { tr("finance_inbox_title") },
-        onBack = { nav.popBackStack() },
+        onBack = leave,
         bottomBar = {
             if (form != null) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -66,7 +68,7 @@ fun SuggestionAcceptScreen(
                         enabled = !state.saving,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 12.dp),
                     ) {
-                        if (state.saving) CircularProgressIndicator(Modifier.padding(end = 8.dp), strokeWidth = 2.dp)
+                        if (state.saving) ButtonSpinner(Modifier.padding(end = 8.dp))
                         Text(if (state.saving) tr("finance_accepting") else state.submitLabel, maxLines = 1)
                     }
                 }
@@ -122,106 +124,107 @@ fun SuggestionAcceptScreen(
                                 options = state.categories.pairs(),
                                 onChange = { form = store.withCategory(current, it) },
                             )
-                            ChoiceField(
-                                label = tr("cost_paid_by"),
-                                value = current.paidByUserId,
-                                options = listOf("" to tr("cost_payer_none")) + state.people.map { it.id to it.name },
-                                onChange = { form = current.copy(paidByUserId = it) },
-                            )
-                            ChoiceField(
-                                label = tr("cost_asset"),
-                                value = current.assetId,
-                                options = listOf("" to tr("cost_no_asset")) + state.assets.pairs(),
-                                onChange = { form = current.copy(assetId = it) },
-                            )
-                            ChoiceField(
-                                label = tr("cost_room"),
-                                value = current.roomId,
-                                options = listOf("" to tr("cost_no_room")) + state.rooms.pairs(),
-                                onChange = { form = current.copy(roomId = it) },
-                            )
-                            ChoiceField(
-                                label = tr("cost_split"),
-                                value = current.splitMode,
-                                options = state.splitModes.pairs(),
-                                onChange = { form = store.withSplitMode(current, it) },
-                            )
-                            if (view.splitHint.isNotEmpty()) {
-                                Text(
-                                    view.splitHint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            MoreFields(filled = view.moreFilled, summary = view.moreSummary, invalid = view.moreInvalid) {
+                                ChoiceField(
+                                    label = tr("cost_paid_by"),
+                                    value = current.paidByUserId,
+                                    options = listOf("" to tr("cost_payer_none")) + state.people.map { it.id to it.name },
+                                    onChange = { form = current.copy(paidByUserId = it) },
+                                    error = errors["paidByUserId"],
                                 )
-                            }
-                            if (view.showParticipants) {
-                                state.people.forEach { person ->
-                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                        Checkbox(
+                                ChoiceField(
+                                    label = tr("cost_split"),
+                                    value = current.splitMode,
+                                    options = state.splitModes.pairs(),
+                                    onChange = { form = store.withSplitMode(current, it) },
+                                )
+                                if (view.splitHint.isNotEmpty()) {
+                                    Text(
+                                        view.splitHint,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (view.showParticipants) {
+                                    state.people.forEach { person ->
+                                        CheckboxRow(
+                                            label = person.name,
                                             checked = person.id in current.participants,
-                                            onCheckedChange = { form = store.toggleParticipant(current, person.id) },
+                                            onChange = { form = store.toggleParticipant(current, person.id) },
                                         )
-                                        Text(person.name)
+                                    }
+                                    errors["participantIds"]?.let { InlineError(it) }
+                                }
+                                if (view.showShares) {
+                                    state.people.forEach { person ->
+                                        TextField(
+                                            label = tr("cost_shares_person", "name" to person.name),
+                                            value = current.shares[person.id].orEmpty(),
+                                            onChange = { form = store.withShare(current, person.id, it) },
+                                            keyboardType = KeyboardType.Decimal,
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { form = store.equalizeShares(current) },
+                                    ) { Text(tr("cost_shares_equalize"), maxLines = 1) }
+                                    view.sharesStatus?.let {
+                                        Text(
+                                            it,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = shareStatusColor(view.sharesOk),
+                                        )
+                                    }
+                                    errors["shares"]?.let { InlineError(it) }
+                                }
+                                view.preview.forEach { line ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(line.name + " · " + line.percent, style = MaterialTheme.typography.bodyMedium)
+                                        Text(line.amount, style = MaterialTheme.typography.bodyMedium)
                                     }
                                 }
-                                errors["participantIds"]?.let { InlineError(it) }
-                            }
-                            if (view.showShares) {
-                                state.people.forEach { person ->
-                                    TextField(
-                                        label = tr("cost_shares_person", "name" to person.name),
-                                        value = current.shares[person.id].orEmpty(),
-                                        onChange = { form = store.withShare(current, person.id, it) },
-                                        keyboardType = KeyboardType.Decimal,
+                                SwitchField(
+                                    label = tr("cost_counts_as_expense"),
+                                    hint = tr("cost_counts_as_expense_hint"),
+                                    checked = current.countsAsExpense,
+                                    onChange = { form = store.withCounts(current, it) },
+                                )
+                                if (view.taxClassApplies) {
+                                    ChoiceField(
+                                        label = tr("cost_deductible"),
+                                        value = current.deductible,
+                                        options = state.deductibles.pairs(),
+                                        onChange = { form = current.copy(deductible = it) },
                                     )
                                 }
-                                TextButton(
-                                    onClick = { form = store.equalizeShares(current) },
-                                ) { Text(tr("cost_shares_equalize"), maxLines = 1) }
-                                view.sharesStatus?.let {
-                                    Text(
-                                        it,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = shareStatusColor(view.sharesOk),
-                                    )
-                                }
-                                errors["shares"]?.let { InlineError(it) }
-                            }
-                            view.preview.forEach { line ->
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(line.name + " · " + line.percent, style = MaterialTheme.typography.bodyMedium)
-                                    Text(line.amount, style = MaterialTheme.typography.bodyMedium)
-                                }
-                            }
-                            SwitchField(
-                                label = tr("cost_counts_as_expense"),
-                                hint = tr("cost_counts_as_expense_hint"),
-                                checked = current.countsAsExpense,
-                                onChange = { form = store.withCounts(current, it) },
-                            )
-                            if (view.taxClassApplies) {
                                 ChoiceField(
-                                    label = tr("cost_deductible"),
-                                    value = current.deductible,
-                                    options = state.deductibles.pairs(),
-                                    onChange = { form = current.copy(deductible = it) },
+                                    label = tr("cost_asset"),
+                                    value = current.assetId,
+                                    options = listOf("" to tr("cost_no_asset")) + state.assets.pairs(),
+                                    onChange = { form = current.copy(assetId = it) },
+                                )
+                                ChoiceField(
+                                    label = tr("cost_room"),
+                                    value = current.roomId,
+                                    options = listOf("" to tr("cost_no_room")) + state.rooms.pairs(),
+                                    onChange = { form = current.copy(roomId = it) },
+                                )
+                                if (state.tags.isNotEmpty()) {
+                                    Text(tr("costtag_picker_label"), style = MaterialTheme.typography.labelLarge)
+                                    MultiChips(
+                                        options = state.tags.map { CostOption(it.id, it.name) },
+                                        selected = current.tagIds,
+                                        onToggle = { form = store.toggleTag(current, it) },
+                                    )
+                                }
+                                TextField(
+                                    label = tr("cost_notes"),
+                                    value = current.notes,
+                                    onChange = { form = current.copy(notes = it) },
+                                    singleLine = false,
+                                    minLines = 2,
+                                    capitalization = KeyboardCapitalization.Sentences,
                                 )
                             }
-                            if (state.tags.isNotEmpty()) {
-                                Text(tr("costtag_picker_label"), style = MaterialTheme.typography.labelLarge)
-                                MultiChips(
-                                    options = state.tags.map { CostOption(it.id, it.name) },
-                                    selected = current.tagIds,
-                                    onToggle = { form = store.toggleTag(current, it) },
-                                )
-                            }
-                            TextField(
-                                label = tr("cost_notes"),
-                                value = current.notes,
-                                onChange = { form = current.copy(notes = it) },
-                                singleLine = false,
-                                minLines = 2,
-                                capitalization = KeyboardCapitalization.Sentences,
-                            )
                         }
                     }
                     state.error?.let { InlineError(it) }

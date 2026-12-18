@@ -4,7 +4,6 @@ import SwiftUI
 struct NotificationsScreen: View {
     @StateObject private var model = Observed(NotificationsStore(app: AppEnv.app))
     @Environment(\.pushRoute) private var pushRoute
-    @Environment(\.popToRoot) private var popToRoot
 
     var body: some View {
         let state = model.state
@@ -61,7 +60,7 @@ struct NotificationsScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 
     /// A button, not a `NavigationLink` with a gesture that marks it read: in a list that gesture takes the tap away
@@ -76,11 +75,9 @@ struct NotificationsScreen: View {
         }
     }
 
-    /// Goes where the notification leads; nil when it leads nowhere. Home (the daily digest) is the root of the tab.
+    /// Opens what the notification leads to; nil when it leads nowhere.
     private func opener(_ row: NotificationRow) -> (() -> Void)? {
-        guard let link = row.link else { return nil }
-        if link.kind == AppLinkKt.LINK_HOME { return popToRoot }
-        guard let route = Route.from(link: link), let push = pushRoute else { return nil }
+        guard let link = row.link, let route = Route.from(link: link), let push = pushRoute else { return nil }
         return { push(route) }
     }
 

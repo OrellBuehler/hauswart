@@ -133,17 +133,13 @@ struct CostEditScreen: View {
             content(state)
                 .navigationTitle(state.isNew && !editsPending ? tr("cost_new") : tr("cost_edit_title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.saving ? tr("common_saving") : tr("common_save")) {
-                            model.store.save(form: fields.kotlin)
-                        }
-                        .disabled(state.saving || !loaded || state.queued)
-                    }
-                }
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: loaded && !state.queued,
+                    draft: loaded && !state.queued ? AnyHashable(fields.kotlin) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.save(form: fields.kotlin) }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in
@@ -206,15 +202,6 @@ struct CostEditScreen: View {
                     error: errors["amountMinor"]
                 )
                 .disabled(state.fuelOwned)
-                ToggleEntry(label: tr("cost_kind_refund"), isOn: $fields.refund, hint: tr("cost_kind_refund_hint"))
-                    .disabled(state.fuelOwned)
-                TextEntry(
-                    label: tr("cost_currency"),
-                    text: currencyBinding,
-                    error: errors["currency"],
-                    capitalization: .characters
-                )
-                .disabled(state.fuelOwned)
                 DateEntry(label: tr("cost_date"), value: $fields.date, error: errors["date"], clearable: false)
                     .disabled(state.fuelOwned)
                 ChoiceEntry(
@@ -227,120 +214,137 @@ struct CostEditScreen: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-            } header: {
-                FormHeading(text: tr("cost_form_basics"))
-            }
-            if let conversion = view.conversion {
-                Section {
-                    ConversionEditor(
-                        conversion: conversion,
-                        onRate: { fields = CostFields(model.store.withRate(form: fields.kotlin, text: $0)) },
-                        onConverted: {
-                            fields = CostFields(model.store.withConvertedAmount(form: fields.kotlin, text: $0))
-                        },
-                        onClear: { fields = CostFields(model.store.clearConversion(form: fields.kotlin)) }
-                    )
-                } header: {
-                    FormHeading(text: tr("m_conversion_title", ["currency": conversion.householdCurrency]))
-                }
-            }
-            Section {
-                if view.payers != nil {
-                    Toggle(tr("m_payers_several"), isOn: severalPayersBinding)
-                }
-                if let payers = view.payers, payers.several {
-                    PayersEditor(
-                        payers: payers,
-                        error: state.payerError,
-                        onAmount: { personId, text in
-                            fields = CostFields(
-                                model.store.withPayerAmount(form: fields.kotlin, userId: personId, text: text)
-                            )
-                        },
-                        onRest: { fields = CostFields(model.store.takePayerRest(form: fields.kotlin, userId: $0)) }
-                    )
-                } else {
-                    Picker(tr("cost_paid_by"), selection: $fields.paidByUserId) {
-                        Text(tr("cost_payer_none")).tag("")
-                        ForEach(state.people, id: \.id) { person in
-                            Text(person.label).tag(person.id)
-                        }
-                    }
-                    FieldError(text: state.payerError)
-                    if fields.paidByUserId.isEmpty {
-                        Text(tr("cost_payer_missing_hint"))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Picker(tr("cost_split"), selection: splitBinding) {
-                    ForEach(state.splitModes, id: \.value) { mode in
-                        Text(mode.label).tag(mode.value)
-                    }
-                }
-                if !view.splitHint.isEmpty {
-                    Text(view.splitHint)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                if view.showParticipants {
-                    ForEach(state.people, id: \.id) { person in
-                        Toggle(person.label, isOn: participantBinding(person.id))
-                    }
-                    FieldError(text: state.participantsError)
-                }
-                if let split = view.customSplit {
-                    CustomSplitEditor(
-                        split: split,
-                        error: state.splitError,
-                        onSplitBy: { fields = CostFields(model.store.withSplitBy(form: fields.kotlin, splitBy: $0)) },
-                        onValue: { userId, text in
-                            fields = CostFields(model.store.withShare(form: fields.kotlin, userId: userId, text: text))
-                        },
-                        onSpread: { fields = CostFields(model.store.equalizeShares(form: fields.kotlin)) },
-                        onRest: { fields = CostFields(model.store.takeRest(form: fields.kotlin, userId: $0)) }
-                    )
-                }
-                ForEach(view.preview, id: \.userId) { line in
-                    LabeledContent(line.name + " · " + line.percent, value: line.amount)
-                        .font(.subheadline)
-                }
-            } header: {
-                FormHeading(text: tr("cost_form_payment"))
-            }
-            Section {
-                Picker(tr("cost_asset"), selection: $fields.assetId) {
-                    Text(tr("cost_no_asset")).tag("")
-                    ForEach(state.assets, id: \.value) { asset in
-                        Text(asset.label).tag(asset.value)
-                    }
-                }
-                .disabled(state.fuelOwned)
-                TextEntry(label: tr("cost_payee"), text: $fields.payee, error: errors["payee"], capitalization: .words)
-                TextEntry(label: tr("cost_notes"), text: $fields.notes, error: errors["notes"], multiline: true)
-                if !state.tags.isEmpty {
-                    CostChipGrid(
-                        options: state.tags.map { Choice(value: $0.id, label: $0.name) },
-                        isSelected: { fields.tagIds.contains($0) },
-                        onTap: { fields = CostFields(model.store.toggleTag(form: fields.kotlin, tagId: $0)) }
-                    )
-                }
-                ToggleEntry(label: tr("cost_counts_as_expense"), isOn: countsBinding, hint: view.countsHint)
-                if view.taxClassApplies {
-                    ChoiceEntry(
-                        label: tr("cost_deductible"),
-                        selection: $fields.deductible,
-                        options: state.deductibles.map { Choice(value: $0.value, label: $0.label) }
-                    )
-                }
-            } header: {
-                FormHeading(text: tr("cost_form_links"))
             }
             BankMatchesSection(
                 matches: state.matches,
                 onChoose: { model.store.chooseMatch(id: $0) },
                 onRetry: { model.store.matchesFor(form: fields.kotlin) }
             )
+            MoreSections(filled: Int(view.moreFilled), summary: view.moreSummary, invalid: view.moreInvalid) {
+                Section {
+                    ToggleEntry(label: tr("cost_kind_refund"), isOn: $fields.refund, hint: tr("cost_kind_refund_hint"))
+                        .disabled(state.fuelOwned)
+                    CurrencyEntry(
+                        label: tr("cost_currency"),
+                        selection: currencyBinding,
+                        error: errors["currency"]
+                    )
+                    .disabled(state.fuelOwned)
+                } header: {
+                    FormHeading(text: tr("cost_amount"))
+                }
+                if let conversion = view.conversion {
+                    Section {
+                        ConversionEditor(
+                            conversion: conversion,
+                            onRate: { fields = CostFields(model.store.withRate(form: fields.kotlin, text: $0)) },
+                            onConverted: {
+                                fields = CostFields(model.store.withConvertedAmount(form: fields.kotlin, text: $0))
+                            },
+                            onClear: { fields = CostFields(model.store.clearConversion(form: fields.kotlin)) }
+                        )
+                    } header: {
+                        FormHeading(text: tr("m_conversion_title", ["currency": conversion.householdCurrency]))
+                    }
+                }
+                Section {
+                    if view.payers != nil {
+                        Toggle(tr("m_payers_several"), isOn: severalPayersBinding)
+                    }
+                    if let payers = view.payers, payers.several {
+                        PayersEditor(
+                            payers: payers,
+                            error: state.payerError,
+                            onAmount: { personId, text in
+                                fields = CostFields(
+                                    model.store.withPayerAmount(form: fields.kotlin, userId: personId, text: text)
+                                )
+                            },
+                            onRest: { fields = CostFields(model.store.takePayerRest(form: fields.kotlin, userId: $0)) }
+                        )
+                    } else {
+                        Picker(tr("cost_paid_by"), selection: $fields.paidByUserId) {
+                            Text(tr("cost_payer_none")).tag("")
+                            ForEach(state.people, id: \.id) { person in
+                                Text(person.label).tag(person.id)
+                            }
+                        }
+                        FieldError(text: state.payerError)
+                        if fields.paidByUserId.isEmpty {
+                            Text(tr("cost_payer_missing_hint"))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    Picker(tr("cost_split"), selection: splitBinding) {
+                        ForEach(state.splitModes, id: \.value) { mode in
+                            Text(mode.label).tag(mode.value)
+                        }
+                    }
+                    if !view.splitHint.isEmpty {
+                        Text(view.splitHint)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if view.showParticipants {
+                        ForEach(state.people, id: \.id) { person in
+                            Toggle(person.label, isOn: participantBinding(person.id))
+                        }
+                        FieldError(text: state.participantsError)
+                    }
+                    if let split = view.customSplit {
+                        CustomSplitEditor(
+                            split: split,
+                            error: state.splitError,
+                            onSplitBy: { fields = CostFields(model.store.withSplitBy(form: fields.kotlin, splitBy: $0)) },
+                            onValue: { userId, text in
+                                fields = CostFields(model.store.withShare(form: fields.kotlin, userId: userId, text: text))
+                            },
+                            onSpread: { fields = CostFields(model.store.equalizeShares(form: fields.kotlin)) },
+                            onRest: { fields = CostFields(model.store.takeRest(form: fields.kotlin, userId: $0)) }
+                        )
+                    }
+                    ForEach(view.preview, id: \.userId) { line in
+                        LabeledContent(line.name + " · " + line.percent, value: line.amount)
+                            .font(.subheadline)
+                    }
+                    TextEntry(
+                        label: tr("cost_payee"),
+                        text: $fields.payee,
+                        error: errors["payee"],
+                        capitalization: .words
+                    )
+                    ToggleEntry(label: tr("cost_counts_as_expense"), isOn: countsBinding, hint: view.countsHint)
+                    if view.taxClassApplies {
+                        ChoiceEntry(
+                            label: tr("cost_deductible"),
+                            selection: $fields.deductible,
+                            options: state.deductibles.map { Choice(value: $0.value, label: $0.label) }
+                        )
+                    }
+                } header: {
+                    FormHeading(text: tr("cost_form_payment"))
+                }
+                Section {
+                    Picker(tr("cost_asset"), selection: $fields.assetId) {
+                        Text(tr("cost_no_asset")).tag("")
+                        ForEach(state.assets, id: \.value) { asset in
+                            Text(asset.label).tag(asset.value)
+                        }
+                    }
+                    .disabled(state.fuelOwned)
+                    if !state.tags.isEmpty {
+                        CostChipGrid(
+                            options: state.tags.map { Choice(value: $0.id, label: $0.name) },
+                            isSelected: { fields.tagIds.contains($0) },
+                            onTap: { fields = CostFields(model.store.toggleTag(form: fields.kotlin, tagId: $0)) }
+                        )
+                    }
+                    TextEntry(label: tr("cost_notes"), text: $fields.notes, error: errors["notes"], multiline: true)
+                } header: {
+                    FormHeading(text: tr("cost_form_links"))
+                }
+            }
         }
     }
 

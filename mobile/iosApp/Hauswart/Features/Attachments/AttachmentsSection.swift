@@ -46,7 +46,7 @@ struct AttachmentsSection: View {
             } else if let error = state.error, state.rows.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(error.message)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Tone.red)
                     Button(tr("common_retry")) { model.store.refresh() }
                         .buttonStyle(.borderless)
                 }
@@ -91,7 +91,7 @@ struct AttachmentsSection: View {
             if let notice {
                 Text(notice)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Tone.red)
             }
         }
         .photosPicker(isPresented: $choosingPhoto, selection: $photoItem, matching: .images)
@@ -187,7 +187,7 @@ private struct UploadItemView: View {
         HStack(spacing: 12) {
             if upload.failed {
                 Image(systemName: "exclamationmark.triangle")
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Tone.red)
             } else {
                 ProgressView()
             }
@@ -196,7 +196,7 @@ private struct UploadItemView: View {
                     .lineLimit(1)
                 Text(upload.failed ? upload.error : tr("m_attach_uploading"))
                     .font(.footnote)
-                    .foregroundStyle(upload.failed ? Color.red : Color.secondary)
+                    .foregroundStyle(upload.failed ? Tone.red : Color.secondary)
             }
             Spacer(minLength: 0)
             if upload.failed {
@@ -265,7 +265,7 @@ private struct AttachmentRowView: View {
             if let notice {
                 Text(notice)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(Tone.red)
             }
         }
         .quickLookPreview($preview)
@@ -324,6 +324,7 @@ private struct AttachmentRowView: View {
             }
         } label: {
             Image(systemName: "ellipsis.circle")
+                .iconButtonTarget()
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(tr("attach_actions_aria", ["name": row.label]))
@@ -386,17 +387,12 @@ private struct CaptionSheet: View {
             }
             .navigationTitle(tr("attach_edit_caption"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("common_cancel")) { isPresented = false }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(state.captionSaving ? tr("common_saving") : tr("common_save")) {
-                        store.saveCaption(id: row.id, caption: caption)
-                    }
-                    .disabled(state.captionSaving)
-                }
-            }
+            .formToolbar(
+                saving: state.captionSaving,
+                draft: AnyHashable(caption),
+                onCancel: { isPresented = false },
+                onSave: { store.saveCaption(id: row.id, caption: caption) }
+            )
         }
     }
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
-  import { untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "svelte-sonner";
@@ -18,6 +18,8 @@
   } from "#lib/api/schemas/defects.ts";
   import type { Room } from "#lib/api/schemas/rooms.ts";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
+  import LeaveGuard from "#lib/components/app/leave-guard.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import Segmented from "#lib/components/tasks/segmented.svelte";
@@ -26,14 +28,18 @@
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { addMonths } from "#lib/dates.ts";
+  import {
+    defectMoreFilled,
+    defectMoreInvalid,
+    defectMoreSummary,
+    type DeadlineMode,
+  } from "#lib/defects/form-more.ts";
   import { severityLabels } from "#lib/defects/labels.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { formatDay } from "#lib/format.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { apiFieldErrors, issuesToErrors } from "#lib/tasks/field-errors.ts";
   import { cn } from "#lib/utils.ts";
-
-  type DeadlineMode = "auto" | "manual" | "none";
 
   let {
     defect,
@@ -97,6 +103,21 @@
   let pending = $state(false);
   let formEl = $state<HTMLFormElement | null>(null);
 
+  let moreOpen = $state(false);
+  const moreInput = $derived({
+    locationDetail,
+    discoveredOn,
+    today,
+    contactId,
+    mode,
+    deadlineDate,
+    handoverDate,
+    deadlineMonths,
+  });
+  const moreFilled = $derived(defectMoreFilled(moreInput));
+  const moreSummary = $derived(defectMoreSummary(moreInput));
+  const moreInvalid = $derived(defectMoreInvalid(errors));
+
   const autoDate = $derived(
     handoverDate ? addMonths(handoverDate, deadlineMonths) : null,
   );
@@ -156,6 +177,17 @@
       : { ...base, deadlineDate: mode === "manual" ? deadlineDate : null };
   }
 
+  /** The form as it opened (taken again after the first render), to tell whether anything was typed. */
+  let opened = $state(untrack(() => JSON.stringify(requestBody())));
+  let submitted = $state(false);
+  const dirty = $derived(
+    !submitted && JSON.stringify(requestBody()) !== opened,
+  );
+  onMount(async () => {
+    await tick();
+    opened = untrack(() => JSON.stringify(requestBody()));
+  });
+
   function validate(body: ReturnType<typeof requestBody>) {
     const result = (
       defect ? updateDefectRequestSchema : createDefectRequestSchema
@@ -171,14 +203,13 @@
       : { data: undefined, errors: found };
   }
 
-  function focusFirstError() {
-    queueMicrotask(() => {
-      const invalid = formEl?.querySelector<HTMLElement>(
-        "[aria-invalid='true']",
-      );
-      invalid?.scrollIntoView({ block: "center" });
-      invalid?.focus();
-    });
+  /** The section is opened by its errors first (`invalid`), so the field that is wrong is on screen when it is looked for. */
+  async function focusFirstError() {
+    await tick();
+    await tick();
+    const invalid = formEl?.querySelector<HTMLElement>("[aria-invalid='true']");
+    invalid?.scrollIntoView({ block: "center" });
+    invalid?.focus();
   }
 
   async function submit(event: SubmitEvent) {
@@ -208,6 +239,7 @@
           ? m.defect_saved_toast({ number: saved.number })
           : m.defect_created_toast({ number: saved.number }),
       );
+      submitted = true;
       await goto(resolve(`defects/${saved.id}`), {
         refreshAll: true,
       });
@@ -224,6 +256,8 @@
     defect ? resolve(`defects/${defect.id}`) : resolve("defects"),
   );
 </script>
+
+<LeaveGuard {dirty} />
 
 <form
   bind:this={formEl}
@@ -286,91 +320,30 @@
     <Card.Header>
       <Card.Title>{m.defect_form_place()}</Card.Title>
     </Card.Header>
-    <Card.Content class="grid gap-5 sm:grid-cols-2">
-      <Field id="defect-room" label={m.defect_room()} error={errors.roomId}>
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="defect-room"
-            bind:value={roomId}
-            options={roomOptions}
-            {invalid}
-            {describedby}
-          />
-        {/snippet}
-      </Field>
-      <Field id="defect-asset" label={m.defect_asset()} error={errors.assetId}>
-        {#snippet children({ describedby, invalid })}
-          <OptionSelect
-            id="defect-asset"
-            bind:value={assetId}
-            options={assetOptions}
-            onchange={pickAsset}
-            {invalid}
-            {describedby}
-          />
-        {/snippet}
-      </Field>
-      <Field
-        id="defect-location"
-        label={m.defect_location_detail()}
-        optional
-        class="sm:col-span-2"
-        error={errors.locationDetail}
-      >
-        {#snippet children({ describedby, invalid })}
-          <Input
-            id="defect-location"
-            class="h-10"
-            maxlength={500}
-            autocomplete="off"
-            placeholder={m.defect_location_detail_placeholder()}
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedby}
-            bind:value={locationDetail}
-          />
-        {/snippet}
-      </Field>
-    </Card.Content>
-  </Card.Root>
-
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.defect_form_handling()}</Card.Title>
-    </Card.Header>
     <Card.Content class="flex flex-col gap-5">
       <div class="grid gap-5 sm:grid-cols-2">
-        <Field
-          id="defect-discovered"
-          label={m.defect_discovered_on()}
-          error={errors.discoveredOn}
-        >
+        <Field id="defect-room" label={m.defect_room()} error={errors.roomId}>
           {#snippet children({ describedby, invalid })}
-            <Input
-              id="defect-discovered"
-              class="h-10"
-              type="date"
-              required
-              max={today}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              bind:value={discoveredOn}
+            <OptionSelect
+              id="defect-room"
+              bind:value={roomId}
+              options={roomOptions}
+              {invalid}
+              {describedby}
             />
           {/snippet}
         </Field>
         <Field
-          id="defect-contact"
-          label={m.defect_responsible()}
-          optional
-          hint={contacts.length === 0
-            ? m.defect_responsible_empty()
-            : undefined}
-          error={errors.responsibleContactId}
+          id="defect-asset"
+          label={m.defect_asset()}
+          error={errors.assetId}
         >
           {#snippet children({ describedby, invalid })}
             <OptionSelect
-              id="defect-contact"
-              bind:value={contactId}
-              options={contactOptions}
+              id="defect-asset"
+              bind:value={assetId}
+              options={assetOptions}
+              onchange={pickAsset}
               {invalid}
               {describedby}
             />
@@ -378,66 +351,132 @@
         </Field>
       </div>
 
-      <div class="flex flex-col gap-2">
-        <span class="text-sm leading-none font-medium">
-          {m.defect_deadline()}
-        </span>
-        <Segmented
-          options={modeOptions}
-          bind:value={mode}
-          label={m.defect_deadline()}
-        />
-        {#if mode === "auto" && autoDate}
-          <p
-            class="text-muted-foreground text-xs text-pretty"
-            aria-live="polite"
-          >
-            {m.defect_deadline_auto_hint({
-              date: formatDay(autoDate),
-              handover: formatDay(handoverDate ?? autoDate),
-              months: deadlineMonths,
-            })}
-          </p>
-        {:else if mode === "manual"}
+      <FormMore
+        bind:open={moreOpen}
+        filled={moreFilled}
+        summary={moreSummary}
+        invalid={moreInvalid}
+      >
+        <Field
+          id="defect-location"
+          label={m.defect_location_detail()}
+          optional
+          error={errors.locationDetail}
+        >
+          {#snippet children({ describedby, invalid })}
+            <Input
+              id="defect-location"
+              class="h-10"
+              maxlength={500}
+              autocomplete="off"
+              placeholder={m.defect_location_detail_placeholder()}
+              aria-invalid={invalid || undefined}
+              aria-describedby={describedby}
+              bind:value={locationDetail}
+            />
+          {/snippet}
+        </Field>
+        <div class="grid gap-5 sm:grid-cols-2">
           <Field
-            id="defect-deadline"
-            label={m.defect_deadline_date()}
-            error={errors.deadlineDate}
-            class="max-w-xs"
+            id="defect-discovered"
+            label={m.defect_discovered_on()}
+            error={errors.discoveredOn}
           >
             {#snippet children({ describedby, invalid })}
               <Input
-                id="defect-deadline"
+                id="defect-discovered"
                 class="h-10"
                 type="date"
                 required
+                max={today}
                 aria-invalid={invalid || undefined}
                 aria-describedby={describedby}
-                bind:value={deadlineDate}
+                bind:value={discoveredOn}
               />
             {/snippet}
           </Field>
-        {:else if mode === "none"}
-          <p class="text-muted-foreground text-xs text-pretty">
-            {m.defect_deadline_none_hint()}
-          </p>
-        {/if}
-        {#if !handoverDate}
-          <p class="text-muted-foreground text-xs text-pretty">
-            {m.defect_deadline_no_handover()}
-            <a
-              href={resolve("settings/household")}
-              class="text-foreground underline underline-offset-2"
+          <Field
+            id="defect-contact"
+            label={m.defect_responsible()}
+            optional
+            hint={contacts.length === 0
+              ? m.defect_responsible_empty()
+              : undefined}
+            error={errors.responsibleContactId}
+          >
+            {#snippet children({ describedby, invalid })}
+              <OptionSelect
+                id="defect-contact"
+                bind:value={contactId}
+                options={contactOptions}
+                {invalid}
+                {describedby}
+              />
+            {/snippet}
+          </Field>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <span class="text-sm leading-none font-medium">
+            {m.defect_deadline()}
+          </span>
+          <Segmented
+            options={modeOptions}
+            bind:value={mode}
+            label={m.defect_deadline()}
+          />
+          {#if mode === "auto" && autoDate}
+            <p
+              class="text-muted-foreground text-xs text-pretty"
+              aria-live="polite"
             >
-              {m.defect_deadline_no_handover_link()}
-            </a>
-          </p>
-        {:else if mode !== "none"}
-          <p class="text-muted-foreground text-xs text-pretty">
-            {m.defect_deadline_reminder_hint()}
-          </p>
-        {/if}
-      </div>
+              {m.defect_deadline_auto_hint({
+                date: formatDay(autoDate),
+                handover: formatDay(handoverDate ?? autoDate),
+                months: deadlineMonths,
+              })}
+            </p>
+          {:else if mode === "manual"}
+            <Field
+              id="defect-deadline"
+              label={m.defect_deadline_date()}
+              error={errors.deadlineDate}
+              class="max-w-xs"
+            >
+              {#snippet children({ describedby, invalid })}
+                <Input
+                  id="defect-deadline"
+                  class="h-10"
+                  type="date"
+                  required
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={describedby}
+                  bind:value={deadlineDate}
+                />
+              {/snippet}
+            </Field>
+          {:else if mode === "none"}
+            <p class="text-muted-foreground text-xs text-pretty">
+              {m.defect_deadline_none_hint()}
+            </p>
+          {/if}
+          {#if !handoverDate}
+            <p class="text-muted-foreground text-xs text-pretty">
+              {m.defect_deadline_no_handover()}
+              <a
+                href={resolve("settings/household")}
+                class="text-foreground underline underline-offset-2"
+              >
+                {m.defect_deadline_no_handover_link()}
+              </a>
+            </p>
+          {:else if mode !== "none"}
+            <p class="text-muted-foreground text-xs text-pretty">
+              {m.defect_deadline_reminder_hint()}
+            </p>
+          {/if}
+        </div>
+      </FormMore>
     </Card.Content>
   </Card.Root>
 

@@ -64,12 +64,14 @@ struct DocumentDetailScreen: View {
                                 model.store.open()
                             } label: {
                                 Label(tr("document_open_preview"), systemImage: "eye")
+                                    .labelStyle(.filledButton)
                             }
                             .buttonStyle(.bordered)
                             Button {
                                 model.store.openOriginal()
                             } label: {
                                 Label(tr("document_download_original"), systemImage: "square.and.arrow.up")
+                                    .labelStyle(.filledButton)
                             }
                             .buttonStyle(.bordered)
                         }
@@ -100,7 +102,7 @@ struct DocumentDetailScreen: View {
                     }
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {

@@ -1,9 +1,7 @@
 package ch.orellbuehler.hauswart.android.ui.contacts
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,20 +13,24 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
+import ch.orellbuehler.hauswart.android.ui.components.ReloadErrorEffect
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionTitle
@@ -43,9 +45,12 @@ fun ContactsScreen(nav: NavController) {
     val store = rememberStore { ContactsListStore(it) }
     val state = store.collect()
     val error = state.error
+    val snackbar = remember { SnackbarHostState() }
+    ReloadErrorEffect(error, state.total > 0, snackbar)
     AppScaffold(
         title = tr("nav_contacts"),
         onBack = { nav.popBackStack() },
+        snackbarHostState = snackbar,
         floatingActionButton = {
             FloatingActionButton(onClick = { nav.openContactNew() }) {
                 Icon(Icons.Outlined.Add, contentDescription = tr("contacts_create"))
@@ -65,15 +70,12 @@ fun ContactsScreen(nav: NavController) {
                                     value = state.query,
                                     onChange = store::search,
                                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                    imeAction = ImeAction.Search,
                                 )
                             }
                         }
                         item {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = ScreenPadding),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
+                            ChipRow(Modifier.padding(horizontal = ScreenPadding)) {
                                 FilterChip(
                                     selected = state.emergencyOnly,
                                     onClick = { store.setEmergencyOnly(!state.emergencyOnly) },

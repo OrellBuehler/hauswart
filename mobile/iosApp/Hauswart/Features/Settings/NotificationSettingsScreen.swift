@@ -6,6 +6,8 @@ struct NotificationSettingsScreen: View {
     @StateObject private var model = Observed(NotificationSettingsStore(app: AppEnv.app))
     @State private var manual = ""
     @State private var notice: String?
+    @State private var confirmingDiscard = false
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let state = model.state
@@ -13,6 +15,23 @@ struct NotificationSettingsScreen: View {
             .navigationTitle(tr("settings_tab_notifications"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // Unsaved changes: cancel stands in for the back button, so leaving asks first.
+                if state.dirty || state.saving {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            if state.dirty { confirmingDiscard = true } else { dismiss() }
+                        } label: {
+                            Label(tr("common_cancel"), systemImage: "xmark")
+                                .labelStyle(.iconOnly)
+                        }
+                        .confirmationDialog(
+                            tr("form_discard_title"), isPresented: $confirmingDiscard, titleVisibility: .visible
+                        ) {
+                            Button(tr("form_discard_confirm"), role: .destructive) { dismiss() }
+                            Button(tr("form_discard_keep"), role: .cancel) {}
+                        }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(state.saving ? tr("common_saving") : tr("common_save")) {
                         model.store.save()
@@ -20,13 +39,14 @@ struct NotificationSettingsScreen: View {
                     .disabled(!state.dirty || state.saving || state.loading)
                 }
             }
+            .navigationBarBackButtonHidden(state.dirty || state.saving)
             .onChange(of: state.justSaved) { _, saved in
                 if saved {
                     notice = tr("notify_saved")
                     model.store.consumeSaved()
                 }
             }
-            .noticeAlert($notice)
+            .noticeBar($notice)
     }
 
     @ViewBuilder
@@ -60,23 +80,47 @@ struct NotificationSettingsScreen: View {
                         )
                     }
                 }
-                Section {
-                    ToggleEntry(
-                        label: tr("notify_quiet_title"),
-                        isOn: binding(state.quietOn) { model.store.setQuietOn(value: $0) },
-                        hint: state.quietHint
-                    )
-                    if state.quietOn {
-                        ChoiceEntry(
-                            label: tr("notify_quiet_start"),
-                            selection: stringBinding(state.quietStart) { model.store.setQuietStart(value: $0) },
-                            options: settingsChoices(state.timeOptions)
+                MoreSections(
+                    filled: moreFilled(state),
+                    summary: state.moreSummary,
+                    invalid: state.moreInvalid
+                ) {
+                    Section(tr("notify_manual_title")) {
+                        HStack(alignment: .top) {
+                            TextEntry(
+                                label: tr("notify_manual_label"),
+                                text: $manual,
+                                error: state.manualError,
+                                capitalization: .never
+                            )
+                            Button(tr("common_add")) {
+                                // Emptied when the entry was taken; kept for a correction when the store found fault with it.
+                                if model.store.addManual(name: manual) { manual = "" }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                        Text(tr("notify_manual_hint"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Section {
+                        ToggleEntry(
+                            label: tr("notify_quiet_title"),
+                            isOn: binding(state.quietOn) { model.store.setQuietOn(value: $0) },
+                            hint: state.quietHint
                         )
-                        ChoiceEntry(
-                            label: tr("notify_quiet_end"),
-                            selection: stringBinding(state.quietEnd) { model.store.setQuietEnd(value: $0) },
-                            options: settingsChoices(state.timeOptions)
-                        )
+                        if state.quietOn {
+                            ChoiceEntry(
+                                label: tr("notify_quiet_start"),
+                                selection: stringBinding(state.quietStart) { model.store.setQuietStart(value: $0) },
+                                options: settingsChoices(state.timeOptions)
+                            )
+                            ChoiceEntry(
+                                label: tr("notify_quiet_end"),
+                                selection: stringBinding(state.quietEnd) { model.store.setQuietEnd(value: $0) },
+                                options: settingsChoices(state.timeOptions)
+                            )
+                        }
                     }
                 }
                 if let saveError = state.saveError {
@@ -117,28 +161,17 @@ struct NotificationSettingsScreen: View {
                     hint: row.missing ? row.service + " · " + tr("notify_target_missing") : row.service
                 )
             }
-            HStack(alignment: .top) {
-                TextEntry(
-                    label: tr("notify_manual_label"),
-                    text: $manual,
-                    error: state.manualError,
-                    capitalization: .never
-                )
-                Button(tr("common_add")) {
-                    model.store.addManual(name: manual)
-                    manual = ""
-                }
-                .buttonStyle(.bordered)
-            }
-            Text(tr("notify_manual_hint"))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
             if state.noTarget {
                 Text(tr("notify_no_target"))
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
         }
+    }
+
+    private func moreFilled(_ state: NotificationSettingsState) -> Int {
+        let typed = !manual.trimmingCharacters(in: .whitespaces).isEmpty
+        return Int(NotificationFormMoreKt.notifyMoreFilled(quietOn: state.quietOn, manualTyped: typed))
     }
 
     private func binding(_ value: Bool, set: @escaping (Bool) -> Void) -> Binding<Bool> {

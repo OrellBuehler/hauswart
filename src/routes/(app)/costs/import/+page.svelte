@@ -48,7 +48,6 @@
     bookingRefusal,
     bookingWhat,
     clampOffset,
-    currencyInput,
     defaultCurrencyNote,
     failureClearsAnswer,
     previewStale,
@@ -94,9 +93,6 @@
   let waitUntil = $state(0);
   /** The sheets of the workbook as last told (by an answer or a refusal), so another sheet can always be picked. */
   let knownSheets = $state.raw<CostImportResult["sheets"]>([]);
-  /** The currency as typed and not committed yet (null: the field shows what goes out), and why it cannot go out. */
-  let currencyDraft = $state<string | null>(null);
-  let currencyError = $state<string | undefined>();
   /** A booking got no answer: it is unclear whether it booked, so the next booking's done card words it accordingly. */
   let lostAnswer = $state(false);
   let afterLostAnswer = $state(false);
@@ -180,8 +176,6 @@
     waitSeconds: budgetSeconds,
     failure,
     problem,
-    currencyError,
-    currencyUncommitted: currencyDraft !== null && currencyError === undefined,
   });
   /** The answer on screen is not the one for what the form says now. */
   const stale = $derived(previewStale(pageState));
@@ -221,8 +215,6 @@
     failure = null;
     skipInvalid = false;
     knownSheets = [];
-    currencyDraft = null;
-    currencyError = undefined;
     lostAnswer = false;
     afterLostAnswer = false;
     const problem = fileProblem(picked);
@@ -244,32 +236,9 @@
     answeredForm = null;
     failure = null;
     knownSheets = [];
-    currencyDraft = null;
-    currencyError = undefined;
     lostAnswer = false;
     afterLostAnswer = false;
     form = newImportForm(form.defaults.bookId);
-  }
-
-  function currencyTyped(text: string) {
-    currencyDraft = text;
-    currencyError = undefined;
-  }
-
-  /** The currency field was left: a code goes out, anything else stays in the field with its error and keeps booking off. */
-  function currencyCommit() {
-    if (currencyDraft === null) return;
-    const input = currencyInput(currencyDraft);
-    if (input.error !== undefined) {
-      currencyError = input.error;
-      return;
-    }
-    currencyDraft = null;
-    currencyError = undefined;
-    const currency = input.value ?? "";
-    if (currency !== form.defaults.currency) {
-      update({ ...form, defaults: { ...form.defaults, currency } });
-    }
   }
 
   function retry() {
@@ -422,11 +391,8 @@
           {mapping}
           books={data.books}
           people={data.people}
-          {currencyDraft}
-          {currencyError}
+          household={data.currency}
           onchange={update}
-          oncurrencyinput={currencyTyped}
-          oncurrencycommit={currencyCommit}
         />
         <ImportUnmatched
           {result}
@@ -480,8 +446,7 @@
             <span
               class={cn(
                 "text-pretty",
-                (block.reason === "problem" || block.reason === "currency") &&
-                  "text-destructive",
+                block.reason === "problem" && "text-destructive",
               )}
             >
               {block.text}

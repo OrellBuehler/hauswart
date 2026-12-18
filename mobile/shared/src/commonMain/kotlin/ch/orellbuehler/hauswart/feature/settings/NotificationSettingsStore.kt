@@ -7,6 +7,7 @@ import ch.orellbuehler.hauswart.api.generated.NotificationSettingsPutRequest
 import ch.orellbuehler.hauswart.api.generated.NotificationSettingsPutRequestTargetsItem
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.core.uiErrorOf
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.CancellationException
@@ -66,7 +67,13 @@ data class NotificationSettingsState(
     val saveError: String? = null,
     /** True after a save; the screen shows a notice and calls [NotificationSettingsStore.consumeSaved]. */
     val justSaved: Boolean = false,
-)
+    /** What the closed section "Weitere Angaben" names: the quiet hours (see [notifyMoreSummary]). */
+    val moreSummary: String = "",
+) {
+    /** A field inside the closed section has an error, so the section opens. */
+    val moreInvalid: Boolean
+        get() = anyErrorIn(listOfNotNull(manualError?.let { "manual" to it }).toMap(), NOTIFY_MORE_FIELDS)
+}
 
 private data class TargetDraft(
     val target: String,
@@ -150,10 +157,10 @@ class NotificationSettingsStore(
         render()
     }
 
-    /** Adds a service by name (the part after `notify.`), checking it as the server does. */
-    fun addManual(name: String) {
+    /** Adds a service by name (the part after `notify.`), checking it as the server does; false when it was not added. */
+    fun addManual(name: String): Boolean {
         val target = name.trim()
-        if (target.isEmpty()) return
+        if (target.isEmpty()) return false
         val error =
             when {
                 !targetPattern.matches(target) || target.length > 100 -> tr("notify_manual_invalid")
@@ -167,9 +174,10 @@ class NotificationSettingsStore(
             }
         if (error != null) {
             update { it.copy(manualError = error) }
-            return
+            return false
         }
         setTarget(target, true)
+        return true
     }
 
     fun consumeSaved() {
@@ -288,6 +296,7 @@ class NotificationSettingsStore(
                 quietStart = quietStart,
                 quietEnd = quietEnd,
                 quietHint = tr("notify_quiet_hint", "zone" to timeZone),
+                moreSummary = notifyMoreSummary(quietOn, quietStart, quietEnd),
                 timeOptions = timeOptions(quietStart, quietEnd),
                 stages = stageRows,
                 targets = targets,

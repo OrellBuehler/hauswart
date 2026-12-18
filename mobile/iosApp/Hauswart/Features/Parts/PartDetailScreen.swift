@@ -120,7 +120,7 @@ struct PartDetailScreen: View {
                 AttachmentsSection(ownerType: "part", ownerId: id)
                 DocumentLinksSection(ownerType: "part", ownerId: id)
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {
@@ -133,7 +133,7 @@ struct PartDetailScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(view.name)
                     .font(.title3.weight(.semibold))
-                HStack(spacing: 6) {
+                FlowLayout(spacing: 6) {
                     Badge(text: view.stockLabel, color: Tone.color(view.stockTone))
                     if let ordered = view.orderedLabel {
                         Badge(text: ordered)
@@ -165,6 +165,7 @@ struct PartDetailScreen: View {
                     model.store.quick(used: true)
                 } label: {
                     Label(tr("part_quick_used"), systemImage: "minus")
+                        .labelStyle(.filledButton)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
@@ -173,6 +174,7 @@ struct PartDetailScreen: View {
                     model.store.quick(used: false)
                 } label: {
                     Label(tr("part_quick_bought"), systemImage: "plus")
+                        .labelStyle(.filledButton)
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
@@ -219,7 +221,7 @@ struct PartDetailScreen: View {
                 HStack(alignment: .top, spacing: 12) {
                     Text(movement.deltaText)
                         .font(.headline)
-                        .foregroundStyle(movement.positive ? Color.green : Color.primary)
+                        .foregroundStyle(movement.positive ? Tone.green : Color.primary)
                         .frame(minWidth: 44, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(movement.reasonLabel)

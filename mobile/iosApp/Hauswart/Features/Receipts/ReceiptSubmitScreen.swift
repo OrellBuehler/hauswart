@@ -32,15 +32,9 @@ struct ReceiptSubmitScreen: View {
                 .navigationTitle(tr("receipts_submit"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    if state.createdId == nil, !state.undone, !state.queued {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(state.saving ? tr("quick_receipt_sending") : tr("quick_receipt_submit")) {
-                                model.store.submit(form: fields.kotlin)
-                            }
-                            .disabled(state.saving || state.loading || state.fileProblem != nil)
+                    if !showsForm(state) {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(tr("common_close")) { dismiss() }
                         }
                     }
                 }
@@ -112,7 +106,20 @@ struct ReceiptSubmitScreen: View {
             sent(state)
         } else {
             form(state)
+                .formToolbar(
+                    saving: state.saving,
+                    canSave: state.fileProblem == nil,
+                    saveLabel: tr("quick_receipt_submit"),
+                    draft: AnyHashable([fields.note, fields.bookId, fields.assetId, state.fileName ?? ""]),
+                    onCancel: { dismiss() },
+                    onSave: { model.store.submit(form: fields.kotlin) }
+                )
         }
+    }
+
+    /// The form itself is on screen (not a failed load, the sent notice or the queued one).
+    private func showsForm(_ state: ReceiptSubmitState) -> Bool {
+        !state.queued && state.loadError == nil && !state.loading && state.createdId == nil && !state.undone
     }
 
     private func sent(_ state: ReceiptSubmitState) -> some View {

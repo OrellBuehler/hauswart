@@ -83,11 +83,12 @@ export function hasAutoComplete(
   );
 }
 
+/** In the order of the picker: what most tasks need first, the types that need Home Assistant last. */
 export const EDITABLE_TYPES: TriggerType[] = [
   "interval",
   "calendar",
-  "min_per_period",
   "one_off",
+  "min_per_period",
   "warranty",
   "counter_delta",
   "state_condition",

@@ -70,10 +70,9 @@ paths:
   replace it, only the latest answer is applied; changes within 400 ms go out as one and at most 15 a minute, `IMPORT_PACING`, below the server's 20,
   so a booking and a retry still fit, the wait shown as "Vorschau in n s"; a new file or leaving the page drops what runs). The page's decisions are
   pure functions in `lib/costs/import-page.ts`: the answer on screen is stale (`previewStale`: dimmed, `aria-busy`, booking off) until the answer for
-  the current form is in, and the booking bar says why booking is off (`bookingBlock`: waiting, updating, failed preview, per-person problem, a
-  currency that is no code, a currency typed and not committed, nothing new, nothing to book). The currency field is the page's: sent when it is
-  left, never per keystroke (`currencyInput`); a draft makes the preview stale, a text that is no code keeps booking off with its error. While a
-  new file, sheet or header row is read the page says so ("Datei wird gelesen" or the wait).
+  the current form is in, and the booking bar says why booking is off (`bookingBlock`: waiting, updating, failed preview, per-person problem,
+  nothing new, nothing to book). The default currency is a `CurrencySelect` (a code the household does not offer stays on the list), so there is
+  no draft to commit and no code to get wrong. While a new file, sheet or header row is read the page says so ("Datei wird gelesen" or the wait).
   `ImportForm` (`lib/costs/import-form.ts`) holds only what the person decided and `importOptions` turns it into `options` (the proposal does the
   rest): `columns` the fields assigned (a column or null), `persons` the per-person columns as a whole once touched, `dateOrder`, `decimalSeparator`,
   `defaults`, the three maps, `payments`, `includeDuplicates`, `rowOverrides`, `preview` (200 rows a request, rendered 50 at a time, so
@@ -121,12 +120,14 @@ paths:
   open books as chips, else a select), category chips ranked by `rankCategories` (the book's recent entries first, then all recent entries, then a
   fixed order, the apartment's for a tax relevant book; the form asks `GET /costs/recent-categories` once it is on screen - `loadRecentCategories`, not part of the page load,
   and the chips keep their fixed order without it or once a category was picked), eight
-  shown and "more" for the rest, none chosen at the start; payer chips (default me); "für wen" chips: as the book has them (everybody, nobody for a
+  shown and "more" for the rest, none chosen at the start. **The essentials are the amount, the book (chips, only with several) and the category**; everything
+  else is in "Weitere Angaben" (`FormMore`, `quickMoreFilled` / `quickMoreSummary` / `needsMoreSection` in `lib/costs/more.ts` and `quick.ts`, the same functions in `CostsFormMore.kt`): payer chips
+  (default me), "für wen" chips, receipt, tags, date, payee, title (empty = payee, else the category) and device. The closed section says who pays and how it is split
+  when that is not the default ("Bezahlt von dir, nach Eigentum geteilt", `payerPhrase` / `splitPhrase`) and opens by itself when a field in it has an error. "für wen" chips: as the book has them (everybody, nobody for a
   book that does not share) sends no split so the book's own applies, any other choice is `equal` among the ticked (`quickSplit`). **Nobody ticked is not guessed**: in a book that shares it is `unchosen`
   (a warning under the chips, the save refused with an error on `participants`) until the person ticks somebody or taps the chip "Nicht teilen" (`notShared`, which
   sends `none`; ticking a person ends it); in a book that does not share, nobody ticked is the book's own "not shared" and the chip is on. A sentence under the
-  chips says what the chips mean. Date, payee, title (empty = payee, else the category) and device sit behind "Datum, Titel und
-  mehr" (an error on any of them opens the section, `needsMoreSection`, and the device shows its error like the others). `POST /costs`, then `uploadAttachment` (owner `cost`): done = `/costs?book=` plus a 10 s toast with "Rückgängig" (`DELETE`) and "Noch eine";
+  chips says what the chips mean. The link "Ausführliches Formular" carries no hint. `LeaveGuard` asks before a typed amount, a picked receipt or another choice is thrown away; it is switched off once the entry is booked. `POST /costs`, then `uploadAttachment` (owner `cost`): done = `/costs?book=` plus a 10 s toast with "Rückgängig" (`DELETE`) and "Noch eine";
   a failed upload keeps the entry and offers retry, "ohne Beleg fertig" and undo. **Every draft has a key** (`newIdempotencyKey()`,
   `lib/idempotency.ts`; sent as `idempotencyKey` with `POST /costs` and `POST /ai-tasks`): a save that got no answer is simply tried again with
   the same key (the words say so: the entry is not booked twice), the key is renewed after the entry is booked and when the server answers
@@ -206,3 +207,13 @@ paths:
   entry split by ownership), worded by `moveFailure` with the number of entries (`entryCount`).
 - **Notes** (cost entry, recurring cost, accepting a suggestion): the detail pages show `notesHtml` through `NoteText` (plain text when the
   server sent none), the textareas say `common_markdown_hint` under them; see "Notes and descriptions as Markdown" in `parts-defects-comments.md`.
+- **Fewer fields at once** (`.claude/rules/ui.md`, "Forms"; the apps do the same and use the same decisions, `CostsFormMore.kt` mirrors `lib/costs/more.ts` and both have the same test table): every form shows its essentials and puts the rest into one
+  "Weitere Angaben" (`FormMore`, closed for a new and an existing entry, "n ausgefüllt", the summary line for who pays and how it is split, opens on a field error also the server's).
+  `lib/costs/more.ts` holds one tested pair per form (`costMoreFilled` / `costMoreSummary`, `recurrenceMore*`, `acceptMore*`, `quickMore*`, `settlementMore*`, `bookMore*`) and the list of request fields inside
+  (`COST_MORE_FIELDS`, ...): a server error on one of them opens the section (`hasMoreError`).
+  **Cost form**: Buch (only with several books), Titel, Betrag (the label names the currency, `cost_amount_in`, while the picker sits behind the section), Datum, Kategorie, the bank matches directly under; "Betrag" (Art, Währung,
+  Umrechnung), "Bezahlung und Aufteilung" (payer or several payers, split, who, payee, counts as expense, tax class) and "Zuordnung" (device, room, defect, service entry, tags, notes) are inside. **Recurring cost**: Buch, Titel, Betrag, Kategorie,
+  Häufigkeit, Beginn and the rule preview; inside Art, Währung, "Abstand" (a select 1 to 12 with the unit) and "Tag im Monat" (a select 1 to 31, 31 is "Letzter Tag des Monats"), Ende and the rest. **Payment**: Von, swap, An, Betrag;
+  inside the book (the summary says "Gilt für alle Bücher" or the book), currency, date, note. **Book**: name and people; icon, default split (one hint for the chosen way) and tax relevance inside. **Accepting a suggestion** (cost): Titel, Buch, Kategorie;
+  payer, split, device, room, flags, tags and notes inside. Budget, tag, "move" and the receipt dialog stay as they are. A currency is always picked (`CurrencySelect`: cost form, recurring cost, payment, import defaults).
+  Closing a changed form asks first: `FormDialog` has `dirty` (a snapshot of the draft taken when it opens), the pages (cost form, recurring cost, quick entry, quick receipt) have `LeaveGuard` and set `leaving` before their own `goto`.

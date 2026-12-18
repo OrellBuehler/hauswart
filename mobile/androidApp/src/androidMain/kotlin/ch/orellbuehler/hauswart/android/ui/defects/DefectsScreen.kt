@@ -16,7 +16,6 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -34,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
@@ -41,6 +41,7 @@ import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
+import ch.orellbuehler.hauswart.android.ui.components.IconSpinner
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -83,7 +84,7 @@ fun DefectsScreen(nav: NavController) {
         snackbarHostState = snackbar,
         actions = {
             if (state.exporting) {
-                CircularProgressIndicator(Modifier.padding(12.dp), strokeWidth = 2.dp)
+                IconSpinner()
             } else {
                 IconButton(onClick = store::exportPdf, enabled = !state.loading) {
                     Icon(Icons.Outlined.PictureAsPdf, contentDescription = tr("defects_pdf"))
@@ -112,6 +113,7 @@ fun DefectsScreen(nav: NavController) {
                                     value = state.query,
                                     onChange = store::search,
                                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                    imeAction = ImeAction.Search,
                                 )
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     DEFECT_STATUSES.forEach { status ->

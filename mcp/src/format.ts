@@ -188,7 +188,7 @@ const NOTIFICATION_TEXT: Record<
   notification_due_notes: (p) =>
     `"${p.title}" is due (${p.date}); ${plural(Number(p.notes), "open note")}`,
   notification_overdue: (p) =>
-    `"${p.title}" has been overdue for ${p.days} days (was due ${p.date})`,
+    `"${p.title}" has been overdue for ${plural(Number(p.days), "day")} (was due ${p.date})`,
   notification_digest: (p) =>
     `Today: ${p.overdue} overdue, ${p.due} due, ${p.soon} due soon`,
   notification_info: (p) => String(p.message),

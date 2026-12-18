@@ -12,6 +12,8 @@ import ch.orellbuehler.hauswart.api.generated.PagesUpdateRequest
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
+import ch.orellbuehler.hauswart.core.countFilled
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.files.FilePayload
 import ch.orellbuehler.hauswart.feature.files.formatBytes
@@ -431,7 +433,10 @@ data class DocForm(
     val pinned: Boolean,
     val guestVisible: Boolean,
     val body: String,
-)
+) {
+    /** How many of the fields in "Weitere Angaben" (Bereich, Gerät, Raum, Angeheftet, Für Gäste sichtbar) hold something other than their default. */
+    fun moreFilled(): Int = countFilled(section != "general", assetId.isNotEmpty(), roomId.isNotEmpty(), pinned, guestVisible)
+}
 
 data class DocEditState(
     val isNew: Boolean,
@@ -455,7 +460,20 @@ data class DocEditState(
     val previewHtml: String = "",
     val previewLoading: Boolean = false,
     val previewError: String? = null,
-)
+) {
+    /** A field in "Weitere Angaben" has an error, also one the server reported: the section has to be open. */
+    val moreHasError: Boolean get() = anyErrorIn(fieldErrors, setOf("section", "assetId", "roomId", "pinned", "guestVisible", "slug"))
+
+    /** The line under "Weitere Angaben": where the page belongs ("Anleitung · Waschmaschine · Küche"), then what is switched on. */
+    fun moreSummary(form: DocForm): String =
+        listOf(
+            docSectionLabel(form.section),
+            assets.firstOrNull { it.id == form.assetId }?.label,
+            rooms.firstOrNull { it.id == form.roomId }?.label,
+            if (form.pinned) tr("docs_pinned") else null,
+            if (form.guestVisible) tr("docs_guest_visible_short") else null,
+        ).filterNotNull().filter { it.isNotEmpty() }.joinToString(" · ")
+}
 
 /** Creates a page ([slug] null) or edits one. */
 class DocEditStore(

@@ -33,11 +33,6 @@ export function newAccessoryHref(vehicleId: string) {
   return resolve(`assets/new?${new URLSearchParams({ vehicle: vehicleId })}`);
 }
 
-/** The costs of a vehicle, every year. */
-export function garageCostsHref(assetId: string) {
-  return resolve(`costs?${new URLSearchParams({ asset: assetId })}`);
-}
-
 /**
  * The open notes of an asset, whatever its kind. A device has them in the card with the anchor `#notes`; the
  * old address of a vehicle forwards to its Garage page and keeps the query, so `part=service` lands on the

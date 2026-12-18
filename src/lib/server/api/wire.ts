@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import { toIso } from "#lib/api/schemas/common.ts";
+import { CURRENCIES } from "#lib/currencies.ts";
 import type { userSchema } from "#lib/api/schemas/auth.ts";
 import type { adminUserSchema } from "#lib/api/schemas/users.ts";
 import type { apiTokenSchema } from "#lib/api/schemas/tokens.ts";
@@ -472,6 +473,7 @@ export function wireHousehold(
     name: household.name,
     timezone: household.timezone,
     currency: household.currency,
+    currencies: [...CURRENCIES],
     handoverDate: household.handoverDate,
     settings: options.showHostAllowlist
       ? { ...settings, integrationHostAllowlist }

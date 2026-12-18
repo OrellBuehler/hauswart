@@ -105,7 +105,7 @@
         <BellIcon />
         {#if unread.count > 0}
           <span
-            class="bg-destructive absolute end-1 top-1 flex min-w-4.5 items-center justify-center rounded-full px-1 text-[10px] leading-4.5 font-semibold text-white tabular-nums"
+            class="bg-destructive text-destructive-foreground absolute end-1 top-1 flex min-w-4.5 items-center justify-center rounded-full px-1 text-[10px] leading-4.5 font-semibold tabular-nums"
             aria-hidden="true"
           >
             {unread.count > 99 ? "99+" : unread.count}

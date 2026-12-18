@@ -7,6 +7,7 @@ import ch.orellbuehler.hauswart.api.generated.TriggerIntervalAutoCompleteItem
 import ch.orellbuehler.hauswart.api.generated.TriggerIntervalSeasonsItem
 import ch.orellbuehler.hauswart.api.generated.TriggerStateConditionEstimateFrom
 import ch.orellbuehler.hauswart.core.Dates
+import ch.orellbuehler.hauswart.core.countFilled
 import ch.orellbuehler.hauswart.core.monthName
 import ch.orellbuehler.hauswart.core.monthShort
 import ch.orellbuehler.hauswart.core.weekdayShort
@@ -305,10 +306,60 @@ data class TriggerForm(
     /** The index of the preset the interval matches, or -1. */
     fun activeIntervalPreset(): Int = INTERVAL_PRESETS.indexOfFirst { it.first.toString() == every.trim() && it.second == unit }
 
-    /** True when the interval has options beyond "every N units" set, so that the extras show open. */
-    fun hasIntervalExtras(today: String): Boolean =
-        anchor == "schedule" || seasons.isNotEmpty() || (startDate.isNotEmpty() && startDate > today)
+    /**
+     * True when the type has fields for "Rhythmus im Detail", the part of the task form that sits in its section "Weitere
+     * Angaben": everything but a one-off date. The essentials stay with the type's own fields (see `.claude/rules/tasks.md`).
+     */
+    val hasMore: Boolean get() = type != TRIGGER_ONE_OFF
+
+    /** How many of the fields of [hasMore] hold something other than their default (a first date that is still today is none). */
+    fun moreFilled(today: String): Int {
+        val rules = autoComplete.isNotEmpty() || (type == TRIGGER_COUNTER_DELTA && legacyResetDrop.isNotEmpty())
+        val later = startDate.isNotEmpty() && startDate > today
+        return when (type) {
+            TRIGGER_INTERVAL -> countFilled(anchor == "schedule", later, seasons.isNotEmpty(), rules)
+            TRIGGER_CALENDAR -> countFilled(later, rules)
+            TRIGGER_WARRANTY -> countFilled(extendedUntil.isNotEmpty(), leadDays.isNotEmpty())
+            TRIGGER_COUNTER_DELTA -> countFilled(orEvery, rules)
+            TRIGGER_STATE_CONDITION -> countFilled(estimate, rules)
+            TRIGGER_HA_CALENDAR -> countFilled(summaryMatch.isNotBlank(), rules)
+            TRIGGER_MIN_PER_PERIOD -> countFilled(rules)
+            else -> 0
+        }
+    }
+
+    /**
+     * The default of the first date, which changes what a new task does (it is due on that day): "Erster Termin heute",
+     * "Erster Termin 12.01.2027"; "Beginn …" for a calendar rule. Empty for the other types and for a date in the past,
+     * which only an existing task has and which says nothing about the next date.
+     */
+    fun startSummary(today: String): String {
+        if (startDate.isEmpty() || startDate < today || (type != TRIGGER_INTERVAL && type != TRIGGER_CALENDAR)) return ""
+        val date = if (startDate == today) tr("task_more_summary_today") else Dates.format(startDate)
+        return tr(if (type == TRIGGER_INTERVAL) "task_more_summary_start" else "task_more_summary_begin", "date" to date)
+    }
 }
+
+/**
+ * Whether an error of the trigger (its key without the `trigger.` prefix: `every`, `seasons.0.unit`, `autoComplete.1.to`)
+ * belongs to a field in "Rhythmus im Detail", so that the section opens.
+ */
+fun isTriggerMoreError(key: String): Boolean = key in TRIGGER_MORE_FIELDS || TRIGGER_MORE_PREFIXES.any { key.startsWith(it) }
+
+private val TRIGGER_MORE_FIELDS =
+    setOf(
+        "anchor",
+        "startDate",
+        "extendedUntil",
+        "leadDays",
+        "orEveryEvery",
+        "orEveryUnit",
+        "estimateEntityId",
+        "estimateTarget",
+        "estimateDirection",
+        "summaryMatch",
+    )
+private val TRIGGER_MORE_PREFIXES = listOf("seasons.", "autoComplete.")
 
 private val INTERVAL_PRESETS: List<Pair<Int, String>> = listOf(1 to "week", 1 to "month", 3 to "month", 6 to "month", 1 to "year")
 
@@ -331,12 +382,13 @@ data class TriggerTypeOption(
     val advanced: Boolean,
 )
 
+/** In the order of the picker: what most tasks need first, the types that need Home Assistant last. */
 val EDITABLE_TRIGGER_TYPES: List<String> =
     listOf(
         TRIGGER_INTERVAL,
         TRIGGER_CALENDAR,
-        TRIGGER_MIN_PER_PERIOD,
         TRIGGER_ONE_OFF,
+        TRIGGER_MIN_PER_PERIOD,
         TRIGGER_WARRANTY,
         TRIGGER_COUNTER_DELTA,
         TRIGGER_STATE_CONDITION,

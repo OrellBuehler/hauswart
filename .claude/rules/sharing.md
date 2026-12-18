@@ -76,3 +76,9 @@ same-origin` to everything under `/g/` (the token in the path never leaves the s
   is the link's `locale` (explicit `{locale}` option, not the visitor's). A visit counts (`viewCount`, `lastViewedAt`) at most every 10 minutes.
   Guest HTML is `renderedHtmlGuest` with `fillGuestToken`; with `includeSecrets` it is rendered live
   (60 s in-memory cache). Rendered HTML is the only `{@html}` (`components/guest/guest-html.svelte`).
+
+## Forms
+
+The guest link dialog has Bezeichnung, "Gültig bis" (with 7, 14, 30 and 90 day shortcuts) and the PIN outside, and "Weitere Angaben" holds the start,
+the sections, single pages, secrets and the language; its summary names sections, pages, secrets and language. The feed dialog has name and scope
+outside and the content switches, reminder and language inside (`lib/share/form-more.ts`, tested). Both pass `dirty` to `FormDialog`.

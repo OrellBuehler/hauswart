@@ -360,7 +360,7 @@
         {m.entity_picker_manual()}
         <a
           href={resolve("settings/integrations")}
-          class="text-foreground underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-10 pointer-coarse:items-center"
+          class="text-foreground tap-area underline underline-offset-2"
         >
           {m.entity_picker_connect()}
         </a>

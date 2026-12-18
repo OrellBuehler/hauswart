@@ -34,12 +34,14 @@ import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.costs.CostOption
@@ -60,16 +62,16 @@ fun QuickEntryScreen(
     val loadError = state.loadError
     var form by remember(initial) { mutableStateOf(initial) }
     var expanded by remember { mutableStateOf(false) }
-    var more by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(state.savedId) { if (state.savedId != null) nav.popBackStack() }
     LaunchedEffect(initial) { if (initial != null) focus.requestFocus() }
     LaunchedEffect(form?.amount, form?.date) { form?.let(store::matchesFor) }
 
+    val leave = rememberFormLeave(dirty = form != null && form != initial, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = tr("quick_title"),
-        onBack = { nav.popBackStack() },
+        onBack = leave,
         bottomBar = {
             val current = form
             if (current != null && !state.queued) {
@@ -107,63 +109,68 @@ fun QuickEntryScreen(
                         suffix = { Text(state.currency) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
                     )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Label(tr("cost_category"))
-                        SingleChips(view.categoryChips, current.category, { form = store.chooseCategory(current, it) })
-                        if (view.canExpand) TextButton(onClick = { expanded = !expanded }) { Text(view.expandLabel, maxLines = 1) }
-                        state.fieldErrors["category"]?.let { InlineError(it) }
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Label(tr("cost_paid_by"))
-                        SingleChips(state.payers, current.paidByUserId, { form = current.copy(paidByUserId = it) })
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Label(tr("cost_for_whom"))
-                        val split = view.customSplit
-                        if (split == null) {
-                            MultiChips(
-                                options = state.people.map { CostOption(it.id, it.name) },
-                                selected = current.participants,
-                                onToggle = { form = store.toggleParticipant(current, it) },
-                                extra = {
-                                    FilterChip(
-                                        selected = view.notSharedOn,
-                                        onClick = { form = store.chooseNotShared(current) },
-                                        label = { Text(tr("quick_split_not_shared"), maxLines = 1) },
-                                    )
-                                },
-                            )
-                            Text(
-                                view.splitText,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (view.unchosen) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            state.fieldErrors["participants"]?.let { InlineError(it) }
-                        }
-                        SwitchField(
-                            label = tr("quick_split_custom"),
-                            checked = current.splitCustom,
-                            onChange = { form = store.withCustomSplit(current, it) },
-                        )
-                        if (split != null) {
-                            CustomSplitEditor(
-                                split = split,
-                                error = state.splitError,
-                                onSplitBy = { form = store.withSplitBy(current, it) },
-                                onValue = { userId, text -> form = store.withShare(current, userId, text) },
-                                onSpread = { form = store.equalizeShares(current) },
-                                onRest = { form = store.takeRest(current, it) },
-                            )
-                        }
-                    }
+                    BankMatchesSection(state.matches, store::chooseMatch, onRetry = { store.matchesFor(current) })
                     if (view.bookChips.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Label(tr("cost_book"))
                             SingleChips(view.bookChips, current.bookId, { form = store.withBook(current, it) })
                         }
                     }
-                    TextButton(onClick = { more = !more }) { Text(tr("quick_more"), maxLines = 1) }
-                    if (more) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Label(tr("cost_category"))
+                        SingleChips(view.categoryChips, current.category, { form = store.chooseCategory(current, it) })
+                        if (view.canExpand) TextButton(onClick = { expanded = !expanded }) { Text(view.expandLabel, maxLines = 1) }
+                        state.fieldErrors["category"]?.let { InlineError(it) }
+                    }
+                    MoreFields(filled = view.moreFilled, summary = view.moreSummary, invalid = view.moreInvalid) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Label(tr("cost_paid_by"))
+                            SingleChips(state.payers, current.paidByUserId, { form = current.copy(paidByUserId = it) })
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Label(tr("cost_for_whom"))
+                            val split = view.customSplit
+                            if (split == null) {
+                                MultiChips(
+                                    options = state.people.map { CostOption(it.id, it.name) },
+                                    selected = current.participants,
+                                    onToggle = { form = store.toggleParticipant(current, it) },
+                                    extra = {
+                                        FilterChip(
+                                            selected = view.notSharedOn,
+                                            onClick = { form = store.chooseNotShared(current) },
+                                            label = { Text(tr("quick_split_not_shared"), maxLines = 1) },
+                                        )
+                                    },
+                                )
+                                Text(
+                                    view.splitText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color =
+                                        if (view.unchosen) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                )
+                                state.fieldErrors["participants"]?.let { InlineError(it) }
+                            }
+                            SwitchField(
+                                label = tr("quick_split_custom"),
+                                checked = current.splitCustom,
+                                onChange = { form = store.withCustomSplit(current, it) },
+                            )
+                            if (split != null) {
+                                CustomSplitEditor(
+                                    split = split,
+                                    error = state.splitError,
+                                    onSplitBy = { form = store.withSplitBy(current, it) },
+                                    onValue = { userId, text -> form = store.withShare(current, userId, text) },
+                                    onSpread = { form = store.equalizeShares(current) },
+                                    onRest = { form = store.takeRest(current, it) },
+                                )
+                            }
+                        }
                         DateField(
                             label = tr("cost_date"),
                             value = current.date,
@@ -190,7 +197,6 @@ fun QuickEntryScreen(
                     TextButton(onClick = { nav.navigate(Routes.costNew(bookOf(current))) }) {
                         Text(tr("quick_full_form"), maxLines = 1)
                     }
-                    BankMatchesSection(state.matches, store::chooseMatch, onRetry = { store.matchesFor(current) })
                     state.error?.let { InlineError(it.message) }
                 }
             }

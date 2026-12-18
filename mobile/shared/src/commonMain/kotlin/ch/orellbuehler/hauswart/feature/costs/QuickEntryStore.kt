@@ -12,6 +12,7 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitInputs
 import ch.orellbuehler.hauswart.feature.costsplit.CustomSplitView
 import ch.orellbuehler.hauswart.feature.costsplit.SPLIT_BY_PERCENT
@@ -193,6 +194,12 @@ data class QuickView(
     val unchosen: Boolean,
     val saveLabel: String,
     val customSplit: CustomSplitView?,
+    /** How many fields of the section "Weitere Angaben" hold something other than their default. */
+    val moreFilled: Int = 0,
+    /** Who paid and how the entry is split, while the section is closed: "Bezahlt von dir, nach Eigentum geteilt". */
+    val moreSummary: String = "",
+    /** A field of the section has an error: it opens. */
+    val moreInvalid: Boolean = false,
 )
 
 data class QuickEntryState(
@@ -230,6 +237,7 @@ class QuickEntryStore(
     private var people: List<PersonOption> = emptyList()
     private var history: List<RecentCategoriesItemsItem> = emptyList()
     private var key: String = newIdempotencyKey()
+    private var today = ""
     private var amountsUnsupported = false
     private val bank = BankMatching(app)
     private var matchJob: Job? = null
@@ -360,6 +368,15 @@ class QuickEntryStore(
         val userIds = people.map { it.id }
         val split = quickSplit(book, form.participants, userIds, form.notShared)
         val amount = parseAmountText(form.amount, current.currency)
+        val me = app.session.user?.id
+        val more =
+            QuickMore(
+                defaultPayer = if (me != null && me in userIds) me else "",
+                people = people,
+                bookMode = book?.defaultSplitMode ?: "ownership",
+                split = split,
+                today = today,
+            )
         return QuickView(
             categoryChips = chipCategories(ranked, form.category, expanded).map { CostOption(it, costCategoryLabel(it)) },
             canExpand = ranked.size > VISIBLE_CATEGORIES,
@@ -373,6 +390,9 @@ class QuickEntryStore(
                     ?: tr("quick_save"),
             customSplit =
                 if (form.splitCustom) customSplitView(splitOf(form), people, amount.minor, current.currency, amountsUnsupported) else null,
+            moreFilled = quickMoreFilled(form, more),
+            moreSummary = quickMoreSummary(form, more),
+            moreInvalid = anyErrorIn(current.fieldErrors, QUICK_MORE_FIELDS),
         )
     }
 
@@ -576,6 +596,7 @@ class QuickEntryStore(
                 return@launch
             }
             people = household.members.map { PersonOption(it.id, it.name, it.ownershipBps) }
+            today = Dates.today(household.timezone)
             history = recent
             val userIds = people.map { it.id }
             val bookId =
@@ -583,7 +604,7 @@ class QuickEntryStore(
             val me = app.session.user?.id
             val form =
                 QuickForm(
-                    date = Dates.today(household.timezone),
+                    date = today,
                     bookId = bookId,
                     paidByUserId = if (me != null && me in userIds) me else "",
                     participants = defaultParticipants(books.firstOrNull { it.id == bookId }, userIds),

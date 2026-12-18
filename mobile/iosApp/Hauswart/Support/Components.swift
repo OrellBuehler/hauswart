@@ -33,6 +33,9 @@ struct EmptyStateView: View {
         } description: {
             Text(message)
         }
+        // Inside a list the state is not a card on a grey row; outside one these do nothing.
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
     }
 }
 
@@ -54,7 +57,7 @@ struct FieldError: View {
         if let text, !text.isEmpty {
             Text(text)
                 .font(.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(Tone.red)
         }
     }
 }
@@ -67,7 +70,7 @@ struct ErrorBanner: View {
         if let error {
             Label(error.message, systemImage: "exclamationmark.triangle")
                 .font(.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(Tone.red)
         }
     }
 }
@@ -85,14 +88,17 @@ struct TextEntry: View {
             Text(label)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             if multiline {
                 TextField("", text: $text, axis: .vertical)
                     .lineLimit(3 ... 10)
+                    .accessibilityLabel(label)
             } else {
                 TextField("", text: $text)
                     .keyboardType(keyboard)
                     .textInputAutocapitalization(capitalization)
                     .autocorrectionDisabled(keyboard != .default)
+                    .accessibilityLabel(label)
             }
             FieldError(text: error)
         }
@@ -137,12 +143,14 @@ struct ToggleEntry: View {
     }
 }
 
-/// A calendar date as the server keeps it: `YYYY-MM-DD`, or "" for none.
+/// A calendar date as the server keeps it: `YYYY-MM-DD`, or "" for none. An empty date offers a picker that starts on
+/// today and sets nothing until the person confirms a day.
 struct DateEntry: View {
     let label: String
     @Binding var value: String
     var error: String? = nil
     var clearable = true
+    @State private var picking = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -151,7 +159,7 @@ struct DateEntry: View {
                     Text(label)
                     Spacer()
                     Button(tr("m_date_pick")) {
-                        value = AppEnv.app.household.today()
+                        picking = true
                     }
                     .buttonStyle(.borderless)
                 }
@@ -166,10 +174,17 @@ struct DateEntry: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.borderless)
+                        .accessibilityLabel(tr("m_date_clear"))
                     }
                 }
             }
             FieldError(text: error)
+        }
+        .environment(\.locale, AppLocale.current)
+        .sheet(isPresented: $picking) {
+            DatePickSheet(title: label, start: IsoDate.date(from: AppEnv.app.household.today()) ?? Date()) { date in
+                value = IsoDate.string(from: date)
+            }
         }
     }
 
@@ -178,6 +193,53 @@ struct DateEntry: View {
             get: { IsoDate.date(from: value) ?? Date() },
             set: { value = IsoDate.string(from: $0) }
         )
+    }
+}
+
+/// The calendar a person picks a first date from; the date is only handed back with the check mark.
+private struct DatePickSheet: View {
+    let title: String
+    let onPick: (Date) -> Void
+    @State private var date: Date
+    @Environment(\.dismiss) private var dismiss
+
+    init(title: String, start: Date, onPick: @escaping (Date) -> Void) {
+        self.title = title
+        self.onPick = onPick
+        _date = State(initialValue: start)
+    }
+
+    var body: some View {
+        NavigationStack {
+            DatePicker(title, selection: $date, displayedComponents: .date)
+                .datePickerStyle(.graphical)
+                .labelsHidden()
+                .padding(.horizontal)
+                .frame(maxHeight: .infinity, alignment: .top)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Label(tr("common_cancel"), systemImage: "xmark")
+                                .labelStyle(.iconOnly)
+                        }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button {
+                            onPick(date)
+                            dismiss()
+                        } label: {
+                            Label(tr("m_common_ok"), systemImage: "checkmark")
+                                .labelStyle(.iconOnly)
+                        }
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
+        .environment(\.locale, AppLocale.current)
     }
 }
 
@@ -213,13 +275,95 @@ struct MoneyEntry: View {
             Text(label)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
             HStack {
                 TextField("", text: $text)
                     .keyboardType(.decimalPad)
+                    .accessibilityLabel(label)
                 Text(currency)
                     .foregroundStyle(.secondary)
             }
             FieldError(text: error)
+        }
+    }
+}
+
+/// A currency, always chosen from the household's list (`HouseholdContext.currencyChoices`), never typed.
+struct CurrencyEntry: View {
+    let label: String
+    @Binding var selection: String
+    var error: String? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Picker(label, selection: $selection) {
+                ForEach(AppEnv.app.household.currencyChoices(current: selection), id: \.self) { code in
+                    Text(Self.title(code)).tag(code)
+                }
+            }
+            FieldError(text: error)
+        }
+    }
+
+    /// "CHF – Schweizer Franken" in the language of the app.
+    private static func title(_ code: String) -> String {
+        guard let name = AppLocale.current.localizedString(forCurrencyCode: code), name != code else { return code }
+        return code + " – " + name
+    }
+}
+
+/// The optional part of a form, after the sections everybody needs (mobile/CLAUDE.md, "Forms"). A row opens and closes the
+/// sections in `content`; `filled` says how many of their fields hold something other than the default, `summary` names a
+/// default that changes the meaning of the entry, and `invalid` (a field inside has an error) opens it; it stays open when the
+/// error is corrected.
+struct MoreSections<Content: View>: View {
+    var filled: Int = 0
+    var summary: String = ""
+    var invalid = false
+    @ViewBuilder let content: () -> Content
+
+    @State private var open = false
+
+    private var isOpen: Bool { open || invalid }
+
+    var body: some View {
+        Section {
+            Button {
+                withAnimation { open = invalid || !open }
+            } label: {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("form_more"))
+                            .foregroundStyle(Color.primary)
+                        if !summary.isEmpty {
+                            Text(summary)
+                                .font(.footnote)
+                                .foregroundStyle(Color.secondary)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if filled > 0 {
+                        Text(tr("form_more_filled", ["count": filled]))
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondary)
+                    }
+                    Image(systemName: "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .accessibilityValue(tr(isOpen ? "m_form_more_open" : "m_form_more_closed"))
+            .onAppear { if invalid { open = true } }
+            .onChange(of: invalid) { _, value in
+                if value { open = true }
+            }
+        }
+        if isOpen {
+            content()
         }
     }
 }
@@ -279,7 +423,115 @@ extension LabelStyle where Self == FilledButtonLabelStyle {
     static var filledButton: FilledButtonLabelStyle { FilledButtonLabelStyle() }
 }
 
+extension Color {
+    /// The bar at the bottom that tells what was done: dark on a light screen, a little lighter than black on a dark one,
+    /// so it stays apart from the screen in both.
+    static let toastBackground = Color(uiColor: UIColor {
+        $0.userInterfaceStyle == .dark ? UIColor(white: 0.24, alpha: 0.97) : UIColor(white: 0.0, alpha: 0.85)
+    })
+}
+
+/// Cancel and save of a form sheet; see `View.formToolbar`.
+private struct FormToolbar: ViewModifier {
+    let saving: Bool
+    let canSave: Bool
+    let saveLabel: String
+    let draft: AnyHashable?
+    let pushed: Bool
+    let onCancel: () -> Void
+    let onSave: () -> Void
+    @State private var untouched: AnyHashable?
+    @State private var confirmingDiscard = false
+
+    private var dirty: Bool {
+        guard let draft, let untouched else { return false }
+        return draft != untouched
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                // A pushed form has its back button; once something was typed, cancel stands in for it so leaving asks.
+                if !pushed || dirty || saving {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            if dirty { confirmingDiscard = true } else { onCancel() }
+                        } label: {
+                            Label(tr("common_cancel"), systemImage: "xmark")
+                                .labelStyle(.iconOnly)
+                        }
+                        .confirmationDialog(
+                            tr("form_discard_title"), isPresented: $confirmingDiscard, titleVisibility: .visible
+                        ) {
+                            Button(tr("form_discard_confirm"), role: .destructive, action: onCancel)
+                            Button(tr("form_discard_keep"), role: .cancel) {}
+                        }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if saving {
+                        ProgressView()
+                            .accessibilityLabel(tr("common_saving"))
+                    } else {
+                        Button(action: onSave) {
+                            Label(saveLabel, systemImage: "checkmark")
+                                .labelStyle(.iconOnly)
+                        }
+                        .disabled(!canSave)
+                    }
+                }
+                // Once per form, so the bars of several fields never pile up. The number pads have no return key.
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(tr("m_keyboard_done")) {
+                        UIApplication.shared.sendAction(
+                            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
+                        )
+                    }
+                }
+            }
+            .interactiveDismissDisabled(dirty || saving)
+            .navigationBarBackButtonHidden(pushed && (dirty || saving))
+            // A sheet does not reliably take the language set on the root view; its date pickers must follow the app.
+            .environment(\.locale, AppLocale.current)
+            .onAppear { if untouched == nil { untouched = draft } }
+            .onChange(of: draft) { _, value in
+                if untouched == nil { untouched = value }
+            }
+    }
+}
+
 extension View {
+    /// Tells VoiceOver that a chip or a row that is a choice is the chosen one.
+    func selectedTrait(_ selected: Bool) -> some View {
+        accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// A small icon button gets the 44 pt target Apple asks for, without making the icon bigger.
+    func iconButtonTarget() -> some View {
+        frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+    }
+
+    /// Cancel and save in the bar of a form sheet. They are icons: next to two words there is no room for the title.
+    /// While `saving` a spinner stands in for the save button; a form that is still loading sets `canSave` to false.
+    /// `draft` is what the form holds now, nil while it is loading: once it differs from the first one, closing the
+    /// sheet asks before the input is lost. A `pushed` form keeps its back button until something was typed.
+    func formToolbar(
+        saving: Bool,
+        canSave: Bool = true,
+        saveLabel: String = tr("common_save"),
+        draft: AnyHashable? = nil,
+        pushed: Bool = false,
+        onCancel: @escaping () -> Void,
+        onSave: @escaping () -> Void
+    ) -> some View {
+        modifier(FormToolbar(
+            saving: saving, canSave: canSave, saveLabel: saveLabel, draft: draft, pushed: pushed,
+            onCancel: onCancel, onSave: onSave
+        ))
+    }
+
     /// The standard confirmation before something is deleted.
     func confirmDelete(
         _ title: String,

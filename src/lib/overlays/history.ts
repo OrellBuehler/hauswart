@@ -40,6 +40,8 @@ type Entry = {
   id: string;
   close: () => void;
   owned?: (owned: boolean) => void;
+  /** Asked when the back button takes the entry away: true keeps the overlay open, and it gets a new entry. */
+  holdBack?: () => boolean;
   /** The overlay is closed; its entry is popped as soon as it is the newest one. */
   released: boolean;
 };
@@ -66,10 +68,19 @@ export class OverlayHistory {
     this.#env = env;
   }
 
-  /** Called when an overlay opens. `owned`, if given, hears whether it has a history entry. */
-  open(id: string, close: () => void, owned?: (owned: boolean) => void): void {
+  /**
+   * Called when an overlay opens. `owned`, if given, hears whether it has a history entry. `holdBack`, if
+   * given, is asked when the back button took the entry: returning true leaves the overlay open (it
+   * asks whether to discard its input, say) and it gets a fresh entry.
+   */
+  open(
+    id: string,
+    close: () => void,
+    owned?: (owned: boolean) => void,
+    holdBack?: () => boolean,
+  ): void {
     if (this.#find(id) || this.#queue.some((entry) => entry.id === id)) return;
-    const entry: Entry = { id, close, owned, released: false };
+    const entry: Entry = { id, close, owned, holdBack, released: false };
     if (this.#traversal || this.#draining || !this.#env.stable()) {
       this.#queue.push(entry);
       this.#drain();
@@ -96,9 +107,16 @@ export class OverlayHistory {
     if (this.#traversal) return;
     const current = this.#env.current();
     const keep = current === undefined ? -1 : this.#lastIndex(current);
+    const held: Entry[] = [];
     for (const entry of this.#stack.splice(keep + 1)) {
       entry.owned?.(false);
-      if (!entry.released) entry.close();
+      if (entry.released) continue;
+      if (entry.holdBack?.()) held.push(entry);
+      else entry.close();
+    }
+    if (held.length > 0) {
+      this.#queue.push(...held);
+      this.#drain();
     }
     if (this.#stack.at(-1)?.released) this.#scheduleFlush();
   }
@@ -125,6 +143,16 @@ export class OverlayHistory {
   /** Called after a navigation: the entries we added are behind the new page, not ours to pop. */
   navigated(): void {
     for (const entry of this.#stack.splice(0)) entry.owned?.(false);
+  }
+
+  /**
+   * Asks the open overlays whether one stays open for a navigation from inside it (unsaved input): it
+   * then asks the person itself, and true says the navigation must not go on.
+   */
+  holdsBack(): boolean {
+    return this.#stack.some(
+      (entry) => !entry.released && entry.holdBack?.() === true,
+    );
   }
 
   /**

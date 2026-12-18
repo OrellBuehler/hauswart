@@ -44,22 +44,9 @@ struct DefectEditScreen: View {
 
     private var screen: some View {
         let state = model.state
-        return content(state)
+        return bar(content(state), state)
             .navigationTitle(state.isNew ? tr("defect_new") : tr("defect_edit_title", ["number": state.number]))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if !embedded {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(state.saving ? tr("common_saving") : tr("common_save")) {
-                        model.store.save(form: form)
-                    }
-                    .disabled(state.saving || !loaded)
-                }
-            }
             .onAppear { fill(state.initial) }
             .onChange(of: state.initial) { _, initial in
                 fill(initial)
@@ -70,6 +57,18 @@ struct DefectEditScreen: View {
                     dismiss()
                 }
             }
+    }
+
+    /// Cancel and save; a pushed screen keeps its back button until something was typed.
+    private func bar<V: View>(_ view: V, _ state: DefectEditState) -> some View {
+        view.formToolbar(
+            saving: state.saving,
+            canSave: loaded,
+            draft: loaded ? AnyHashable(form) : nil,
+            pushed: embedded,
+            onCancel: { dismiss() },
+            onSave: { model.store.save(form: form) }
+        )
     }
 
     @ViewBuilder
@@ -106,46 +105,52 @@ struct DefectEditScreen: View {
                         selection: assetBinding,
                         options: defectChoices(state.assets)
                     )
-                    TextEntry(
-                        label: tr("defect_location_detail"),
-                        text: $locationDetail,
-                        error: state.fieldErrors["locationDetail"]
-                    )
                 }
-                Section(tr("defect_form_handling")) {
-                    DateEntry(
-                        label: tr("defect_discovered_on"),
-                        value: $discoveredOn,
-                        error: state.fieldErrors["discoveredOn"],
-                        clearable: false
-                    )
-                    ChoiceEntry(
-                        label: tr("defect_responsible"),
-                        selection: $contactId,
-                        options: defectChoices(state.contacts)
-                    )
-                    if state.noContacts {
-                        Text(tr("defect_responsible_empty"))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    ChoiceEntry(
-                        label: tr("defect_deadline"),
-                        selection: $deadlineMode,
-                        options: defectChoices(state.deadlineModes)
-                    )
-                    if deadlineMode == DefectLogicKt.DEADLINE_MODE_MANUAL {
+                MoreSections(
+                    filled: Int(state.moreFilled(form: form)),
+                    summary: state.moreSummary(form: form),
+                    invalid: state.moreHasError
+                ) {
+                    Section {
+                        TextEntry(
+                            label: tr("defect_location_detail"),
+                            text: $locationDetail,
+                            error: state.fieldErrors["locationDetail"]
+                        )
                         DateEntry(
-                            label: tr("defect_deadline_date"),
-                            value: $deadlineDate,
-                            error: state.fieldErrors["deadlineDate"],
+                            label: tr("defect_discovered_on"),
+                            value: $discoveredOn,
+                            error: state.fieldErrors["discoveredOn"],
                             clearable: false
                         )
-                    }
-                    ForEach(model.store.deadlineHints(form: form), id: \.self) { hint in
-                        Text(hint)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                        ChoiceEntry(
+                            label: tr("defect_responsible"),
+                            selection: $contactId,
+                            options: defectChoices(state.contacts)
+                        )
+                        if state.noContacts {
+                            Text(tr("defect_responsible_empty"))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                        ChoiceEntry(
+                            label: tr("defect_deadline"),
+                            selection: $deadlineMode,
+                            options: defectChoices(state.deadlineModes)
+                        )
+                        if deadlineMode == DefectLogicKt.DEADLINE_MODE_MANUAL {
+                            DateEntry(
+                                label: tr("defect_deadline_date"),
+                                value: $deadlineDate,
+                                error: state.fieldErrors["deadlineDate"],
+                                clearable: false
+                            )
+                        }
+                        ForEach(model.store.deadlineHints(form: form), id: \.self) { hint in
+                            Text(hint)
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
             }

@@ -406,6 +406,8 @@ data class AssetForm(
 data class AssetEditState(
     val isNew: Boolean,
     val loading: Boolean,
+    /** A new plant or vehicle: the entry point says what the asset is, so the form does not ask for its kind. */
+    val kindFixed: Boolean = false,
     val loadError: UiError? = null,
     val initial: AssetForm? = null,
     val kindOptions: List<InventoryChoice> = ASSET_KINDS.map { InventoryChoice(it, assetKindLabel(it)) },
@@ -441,6 +443,7 @@ class AssetEditStore(
         AssetEditState(
             isNew = id == null,
             loading = true,
+            kindFixed = id == null && (kind == "plant" || kind == "vehicle"),
         ),
     ) {
     private var created: Asset? = null

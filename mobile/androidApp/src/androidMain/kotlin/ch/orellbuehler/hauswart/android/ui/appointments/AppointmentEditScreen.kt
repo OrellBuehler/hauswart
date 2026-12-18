@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,10 +27,12 @@ import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.appointments.APPOINTMENT_LOCATION_MAX
 import ch.orellbuehler.hauswart.feature.appointments.APPOINTMENT_NOTES_MAX
@@ -63,10 +66,20 @@ fun AppointmentEditScreen(
 
     LaunchedEffect(state.savedId) { if (state.savedId != null) nav.popBackStack() }
 
+    val leave = rememberFormLeave(dirty = form != null && form != initial, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = tr(if (state.isNew) "appointment_create_title" else "appointment_edit_title"),
-        onBack = { nav.popBackStack() },
-        bottomBar = { if (form != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
+        onBack = leave,
+        bottomBar = {
+            if (form != null) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column {
+                        state.error?.let { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding).padding(top = 12.dp)) }
+                        SaveBar(onSave = { form?.let(store::save) }, pending = state.saving)
+                    }
+                }
+            }
+        },
     ) { padding ->
         val current = form
         when {
@@ -79,8 +92,8 @@ fun AppointmentEditScreen(
                     TextField(
                         label = tr("appointment_title_label"),
                         value = current.title,
-                        onChange = { form = current.copy(title = it.take(APPOINTMENT_TITLE_MAX + 20)) },
-                        error = errors["title"],
+                        onChange = { form = current.copy(title = it) },
+                        error = errors["title"] ?: tooLong(current.title, APPOINTMENT_TITLE_MAX),
                         hint = tr("appointment_title_placeholder"),
                         capitalization = KeyboardCapitalization.Sentences,
                     )
@@ -98,80 +111,84 @@ fun AppointmentEditScreen(
                     Text(
                         tr("appointment_preview_title") + ": " + preview.text.ifEmpty { preview.hint },
                         style = MaterialTheme.typography.bodyMedium,
-                        color =
-                            if (preview.text.isEmpty() &&
-                                preview.hint.isNotEmpty()
-                            ) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                        color = if (preview.problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextField(
-                        label = tr("appointment_location_label"),
-                        value = current.location,
-                        onChange = { form = current.copy(location = it.take(APPOINTMENT_LOCATION_MAX + 20)) },
-                        error = errors["location"],
-                        hint = tr("appointment_location_placeholder"),
-                        capitalization = KeyboardCapitalization.Words,
-                    )
-                    PickerField(
-                        label = tr("appointment_task_label"),
-                        value = current.taskId,
-                        options = state.tasks,
-                        noneLabel = tr("appointment_task_none"),
-                        onChange = { form = store.taskChosen(current, it) },
-                        loading = state.choicesLoading,
-                        error = errors["taskId"],
-                    )
-                    if (current.taskId.isNotEmpty()) {
-                        Text(
-                            tr("appointment_task_hint"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    MoreFields(
+                        filled = current.moreFilled(),
+                        summary = state.moreSummary(current),
+                        invalid = state.moreHasError,
+                    ) {
+                        TextField(
+                            label = tr("appointment_location_label"),
+                            value = current.location,
+                            onChange = { form = current.copy(location = it) },
+                            error = errors["location"] ?: tooLong(current.location, APPOINTMENT_LOCATION_MAX),
+                            hint = tr("appointment_location_placeholder"),
+                            capitalization = KeyboardCapitalization.Words,
+                        )
+                        PickerField(
+                            label = tr("appointment_task_label"),
+                            value = current.taskId,
+                            options = state.tasks,
+                            noneLabel = tr("appointment_task_none"),
+                            onChange = { form = store.taskChosen(current, it) },
+                            loading = state.choicesLoading,
+                            error = errors["taskId"],
+                        )
+                        if (current.taskId.isNotEmpty()) {
+                            Text(
+                                tr("appointment_task_hint"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        PickerField(
+                            label = tr("appointment_asset_label"),
+                            value = current.assetId,
+                            options = state.assets,
+                            noneLabel = tr("appointment_asset_none"),
+                            onChange = { form = current.copy(assetId = it) },
+                            loading = state.choicesLoading,
+                            error = errors["assetId"],
+                        )
+                        PickerField(
+                            label = tr("appointment_contact_label"),
+                            value = current.contactId,
+                            options = state.contacts,
+                            noneLabel = tr("m_appt_contact_none"),
+                            onChange = { form = current.copy(contactId = it) },
+                            loading = state.choicesLoading,
+                            error = errors["contactId"],
+                        )
+                        state.choicesError?.let {
+                            Row(Modifier.fillMaxWidth()) {
+                                InlineError(tr("m_appt_choices_failed"), Modifier.weight(1f))
+                                TextButton(onClick = store::retry) { Text(tr("common_retry")) }
+                            }
+                        }
+                        TextField(
+                            label = tr("appointment_notes_label"),
+                            value = current.notes,
+                            onChange = { form = current.copy(notes = it) },
+                            error = errors["notes"] ?: tooLong(current.notes, APPOINTMENT_NOTES_MAX),
+                            hint = tr("common_markdown_hint"),
+                            singleLine = false,
+                            minLines = 3,
+                            capitalization = KeyboardCapitalization.Sentences,
                         )
                     }
-                    PickerField(
-                        label = tr("appointment_asset_label"),
-                        value = current.assetId,
-                        options = state.assets,
-                        noneLabel = tr("appointment_asset_none"),
-                        onChange = { form = current.copy(assetId = it) },
-                        loading = state.choicesLoading,
-                        error = errors["assetId"],
-                    )
-                    PickerField(
-                        label = tr("appointment_contact_label"),
-                        value = current.contactId,
-                        options = state.contacts,
-                        noneLabel = tr("m_appt_contact_none"),
-                        onChange = { form = current.copy(contactId = it) },
-                        loading = state.choicesLoading,
-                        error = errors["contactId"],
-                    )
-                    state.choicesError?.let {
-                        Row(Modifier.fillMaxWidth()) {
-                            InlineError(tr("m_appt_choices_failed"), Modifier.weight(1f))
-                            TextButton(onClick = store::retry) { Text(tr("common_retry")) }
-                        }
-                    }
-                    TextField(
-                        label = tr("appointment_notes_label"),
-                        value = current.notes,
-                        onChange = { form = current.copy(notes = it.take(APPOINTMENT_NOTES_MAX + 50)) },
-                        error = errors["notes"],
-                        hint = tr("appointment_notes_hint"),
-                        singleLine = false,
-                        minLines = 3,
-                        capitalization = KeyboardCapitalization.Sentences,
-                    )
-                    state.error?.let { InlineError(it.message) }
                 }
             loadError != null -> ErrorBox(loadError, Modifier.padding(padding), onRetry = store::retry)
             else -> LoadingBox(Modifier.padding(padding))
         }
     }
 }
+
+/** The limit of a text, said while it is typed instead of cutting what goes beyond it. */
+private fun tooLong(
+    text: String,
+    max: Int,
+): String? = if (text.trim().length > max) tr("field_too_long", "max" to max) else null
 
 @Composable
 private fun TimesFields(

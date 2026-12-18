@@ -81,9 +81,10 @@ paths:
   mentions "secret" anywhere. Hit `url`s are the UI routes (`/docs/<slug>`, `/assets/<id>` also for
   plants and hints, `/rooms/<id>`, `/tasks/<id>`, `/defects/<id>`, `/parts/<id>`, `/contacts/<id>`, `/insurance/<id>`, `/appointments/<id>`).
   New searchable entities need their own triggers in a new migration and an entry in `URLS`
-  (`search/search.ts`). Queries become quoted prefix terms (`ftsExpression`), so no FTS syntax reaches SQLite.
+  (`search/search.ts`). Queries become quoted prefix terms (`ftsExpression`), so no FTS syntax reaches SQLite. A word with `ae`, `oe` or `ue` also matches its umlaut spelling (`kueche` finds `Küche`), as `("kueche"* OR "küche"*)`.
 - **Backup** (`backup/`): on by default (`HAUSWART_BACKUP_DIR` default `./data/backups`, set it empty
   to turn off; `HAUSWART_BACKUP_KEEP` default 14). Hourly check: a `VACUUM INTO` copy
   (`hauswart-backup-<UTC>.db`) when the newest is a day old, then `mirrorFiles` copies the stored
   files missing in `<dir>/files` (never overwrites, never deletes). Every file of the files directory is copied, whatever owns it, so the 3D models are covered
   (their rows are in the `VACUUM INTO` copy).
+- **The page editor** asks for the title and the text; section, device, room, "pinned" and "visible to guests" are in "Weitere Angaben" below the text on every width (`docMoreFilled` / `docMoreSummary` / `docMoreInvalid` in `lib/docs/form-more.ts`, `DocForm.moreFilled`, `DocEditState.moreSummary` / `moreHasError` in the apps). The editor keeps its own guard against losing input (it also knows the conflict reload).

@@ -21,6 +21,7 @@
     type CalendarTarget,
   } from "#lib/api/schemas/calendar-sync.ts";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import NumberField from "#lib/components/tasks/number-field.svelte";
@@ -39,6 +40,10 @@
     type TargetDraft,
   } from "#lib/calendar-sync/form.ts";
   import { saveFailure } from "#lib/calendar-sync/errors.ts";
+  import {
+    targetMore,
+    targetMoreInvalid,
+  } from "#lib/calendar-sync/form-more.ts";
   import {
     calendarKindHints,
     calendarKindLabels,
@@ -74,6 +79,11 @@
   let remoteCalendarId = $state("");
   let chosen = $state<ExternalCalendar | undefined>();
   let fieldErrors = $state<Record<string, string>>({});
+  let moreOpen = $state(false);
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const snapshot = () => JSON.stringify([draft, provider, remoteCalendarId]);
+  const changed = $derived(snapshot() !== opened);
 
   const editing = $derived(target !== undefined);
   const level = $derived(target ? target.level : INTEGRATION_LEVELS[provider]);
@@ -81,6 +91,9 @@
     target ? target.capabilities : (chosen?.capabilities ?? null),
   );
   const alarms = $derived(alarmsSupported(capabilities));
+  const more = $derived(
+    targetMore({ draft, level, alarms, locale: getLocale() }),
+  );
   const usedIds = $derived(
     targets
       .filter((t) => t.provider === provider)
@@ -124,6 +137,8 @@
       remoteCalendarId = target?.remoteCalendarId ?? "";
       chosen = undefined;
       fieldErrors = {};
+      moreOpen = false;
+      opened = snapshot();
     });
   });
 
@@ -191,6 +206,7 @@
   submitLabel={editing ? m.common_save() : m.common_add()}
   pendingLabel={editing ? m.common_saving() : m.common_creating()}
   onsubmit={submit}
+  dirty={changed}
 >
   <p class="text-muted-foreground flex items-start gap-2 text-sm text-pretty">
     <ArrowRightIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
@@ -300,158 +316,165 @@
     {/if}
   </fieldset>
 
-  {#if level === "user"}
+  <FormMore
+    bind:open={moreOpen}
+    filled={more.filled}
+    summary={more.summary}
+    invalid={targetMoreInvalid(fieldErrors)}
+  >
+    {#if level === "user"}
+      <div class="flex flex-col gap-2">
+        <span class="text-sm leading-none font-medium">
+          {m.caltargets_scope()}
+        </span>
+        <Segmented
+          options={scopeOptions}
+          bind:value={draft.scope}
+          label={m.caltargets_scope()}
+        />
+        <p class="text-muted-foreground text-xs text-pretty">
+          {draft.scope === "mine"
+            ? m.caltargets_scope_mine_hint()
+            : m.caltargets_scope_all_hint()}
+        </p>
+      </div>
+    {/if}
+
     <div class="flex flex-col gap-2">
       <span class="text-sm leading-none font-medium">
-        {m.caltargets_scope()}
+        {m.caltargets_timing()}
       </span>
       <Segmented
-        options={scopeOptions}
-        bind:value={draft.scope}
-        label={m.caltargets_scope()}
+        options={timedOptions}
+        bind:value={draft.timedMode}
+        label={m.caltargets_timing()}
       />
       <p class="text-muted-foreground text-xs text-pretty">
-        {draft.scope === "mine"
-          ? m.caltargets_scope_mine_hint()
-          : m.caltargets_scope_all_hint()}
+        {draft.timedMode === "timed"
+          ? m.caltargets_timing_hint_timed()
+          : m.caltargets_timing_hint_all_day()}
       </p>
+      {#if draft.timedMode === "timed"}
+        <div class="mt-1 grid gap-4 sm:grid-cols-2">
+          <Field
+            id="caltarget-due-time"
+            label={m.caltargets_due_time()}
+            error={fieldErrors.dueTime}
+          >
+            {#snippet children({ describedby, invalid })}
+              <Input
+                id="caltarget-due-time"
+                type="time"
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedby}
+                class="h-10"
+                bind:value={draft.dueTime}
+              />
+            {/snippet}
+          </Field>
+          <Field
+            id="caltarget-due-duration"
+            label={m.caltargets_due_duration()}
+            error={fieldErrors.dueDurationMinutes}
+          >
+            {#snippet children({ describedby, invalid })}
+              <NumberField
+                id="caltarget-due-duration"
+                bind:value={draft.dueDurationMinutes}
+                {invalid}
+                {describedby}
+              />
+            {/snippet}
+          </Field>
+        </div>
+      {/if}
     </div>
-  {/if}
 
-  <div class="flex flex-col gap-2">
-    <span class="text-sm leading-none font-medium">
-      {m.caltargets_timing()}
-    </span>
-    <Segmented
-      options={timedOptions}
-      bind:value={draft.timedMode}
-      label={m.caltargets_timing()}
-    />
-    <p class="text-muted-foreground text-xs text-pretty">
-      {draft.timedMode === "timed"
-        ? m.caltargets_timing_hint_timed()
-        : m.caltargets_timing_hint_all_day()}
-    </p>
-    {#if draft.timedMode === "timed"}
-      <div class="mt-1 grid gap-4 sm:grid-cols-2">
+    <fieldset class="flex flex-col gap-4">
+      <legend class="mb-3 text-sm font-medium">{m.caltargets_alarm()}</legend>
+      <SwitchField
+        id="caltarget-alarm"
+        bind:checked={
+          () => draft.alarmOn && alarms, (value) => (draft.alarmOn = value)
+        }
+        disabled={!alarms}
+        label={m.caltargets_alarm_enable()}
+        hint={alarms
+          ? m.caltargets_alarm_enable_hint()
+          : m.caltargets_alarm_unsupported({
+              provider: providerName(target?.provider ?? provider),
+            })}
+      />
+      {#if draft.alarmOn && alarms}
         <Field
-          id="caltarget-due-time"
-          label={m.caltargets_due_time()}
-          error={fieldErrors.dueTime}
-        >
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="caltarget-due-time"
-              type="time"
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              class="h-10"
-              bind:value={draft.dueTime}
-            />
-          {/snippet}
-        </Field>
-        <Field
-          id="caltarget-due-duration"
-          label={m.caltargets_due_duration()}
-          error={fieldErrors.dueDurationMinutes}
+          id="caltarget-alarm-minutes"
+          label={m.caltargets_alarm_minutes()}
+          error={fieldErrors.alarmMinutes}
         >
           {#snippet children({ describedby, invalid })}
             <NumberField
-              id="caltarget-due-duration"
-              bind:value={draft.dueDurationMinutes}
+              id="caltarget-alarm-minutes"
+              bind:value={draft.alarmMinutes}
               {invalid}
               {describedby}
             />
           {/snippet}
         </Field>
-      </div>
-    {/if}
-  </div>
+      {/if}
+    </fieldset>
 
-  <fieldset class="flex flex-col gap-4">
-    <legend class="mb-3 text-sm font-medium">{m.caltargets_alarm()}</legend>
-    <SwitchField
-      id="caltarget-alarm"
-      bind:checked={
-        () => draft.alarmOn && alarms, (value) => (draft.alarmOn = value)
-      }
-      disabled={!alarms}
-      label={m.caltargets_alarm_enable()}
-      hint={alarms
-        ? m.caltargets_alarm_enable_hint()
-        : m.caltargets_alarm_unsupported({
-            provider: providerName(target?.provider ?? provider),
-          })}
-    />
-    {#if draft.alarmOn && alarms}
-      <Field
-        id="caltarget-alarm-minutes"
-        label={m.caltargets_alarm_minutes()}
-        error={fieldErrors.alarmMinutes}
-      >
-        {#snippet children({ describedby, invalid })}
-          <NumberField
-            id="caltarget-alarm-minutes"
-            bind:value={draft.alarmMinutes}
-            {invalid}
-            {describedby}
-          />
-        {/snippet}
-      </Field>
-    {/if}
-  </fieldset>
+    <Field
+      id="caltarget-prefix"
+      label={m.caltargets_title_prefix()}
+      hint={m.caltargets_title_prefix_hint()}
+      error={fieldErrors.titlePrefix}
+      optional
+    >
+      {#snippet children({ describedby, invalid })}
+        <Input
+          id="caltarget-prefix"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck={false}
+          maxlength={MAX_TITLE_PREFIX}
+          placeholder="hauswart: "
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          class="h-10"
+          bind:value={draft.titlePrefix}
+        />
+      {/snippet}
+    </Field>
 
-  <Field
-    id="caltarget-prefix"
-    label={m.caltargets_title_prefix()}
-    hint={m.caltargets_title_prefix_hint()}
-    error={fieldErrors.titlePrefix}
-    optional
-  >
-    {#snippet children({ describedby, invalid })}
-      <Input
-        id="caltarget-prefix"
-        autocomplete="off"
-        autocapitalize="none"
-        spellcheck={false}
-        maxlength={MAX_TITLE_PREFIX}
-        placeholder="hauswart: "
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedby}
-        class="h-10"
-        bind:value={draft.titlePrefix}
+    <div class="flex flex-col gap-2">
+      <span class="text-sm leading-none font-medium">
+        {m.caltargets_remote_delete()}
+      </span>
+      <Segmented
+        options={deleteOptions}
+        bind:value={draft.onRemoteDelete}
+        label={m.caltargets_remote_delete()}
       />
-    {/snippet}
-  </Field>
+      <p class="text-muted-foreground text-xs text-pretty">
+        {remoteDeleteHints[draft.onRemoteDelete]()}
+      </p>
+    </div>
 
-  <div class="flex flex-col gap-2">
-    <span class="text-sm leading-none font-medium">
-      {m.caltargets_remote_delete()}
-    </span>
-    <Segmented
-      options={deleteOptions}
-      bind:value={draft.onRemoteDelete}
-      label={m.caltargets_remote_delete()}
-    />
-    <p class="text-muted-foreground text-xs text-pretty">
-      {remoteDeleteHints[draft.onRemoteDelete]()}
-    </p>
-  </div>
-
-  <Field
-    id="caltarget-locale"
-    label={m.caltargets_locale()}
-    hint={m.caltargets_locale_hint()}
-  >
-    {#snippet children({ describedby })}
-      <OptionSelect
-        id="caltarget-locale"
-        options={localeOptions}
-        bind:value={
-          () => draft.locale, (value) => (draft.locale = value as UserLocale)
-        }
-        {describedby}
-      />
-    {/snippet}
-  </Field>
+    <Field
+      id="caltarget-locale"
+      label={m.caltargets_locale()}
+      hint={m.caltargets_locale_hint()}
+    >
+      {#snippet children({ describedby })}
+        <OptionSelect
+          id="caltarget-locale"
+          options={localeOptions}
+          bind:value={
+            () => draft.locale, (value) => (draft.locale = value as UserLocale)
+          }
+          {describedby}
+        />
+      {/snippet}
+    </Field>
+  </FormMore>
 </FormDialog>

@@ -12,6 +12,7 @@
     type Appointment,
   } from "#lib/api/schemas/appointments.ts";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import ContactSelect from "#lib/components/contacts/contact-select.svelte";
   import Field from "#lib/components/tasks/field.svelte";
@@ -30,6 +31,11 @@
     type AppointmentDefaults,
     type AppointmentDraft,
   } from "#lib/appointments/form.ts";
+  import {
+    appointmentMoreFilled,
+    appointmentMoreInvalid,
+    appointmentMoreSummary,
+  } from "#lib/appointments/form-more.ts";
   import { pinnableOccurrenceKey } from "#lib/appointments/occurrence.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -63,6 +69,9 @@
   let errors = $state<Record<string, string>>({});
   /** The end date field is shown: the appointment ends on another day than it starts. */
   let showEndDate = $state(false);
+  let moreOpen = $state(false);
+  /** What the form opened with, to tell whether it holds input that is not saved. */
+  let opened = $state("");
 
   let tasks = $state.raw<(Choice & { assetId: string | null })[]>([]);
   let assets = $state.raw<Choice[]>([]);
@@ -89,6 +98,15 @@
   });
   const taskLabel = $derived(appointment?.taskTitle ?? defaults.taskTitle);
   const assetLabel = $derived(appointment?.assetName ?? defaults.assetName);
+  const moreFilled = $derived(appointmentMoreFilled(draft));
+  const moreSummary = $derived(
+    appointmentMoreSummary(
+      draft.taskId,
+      tasks.find((task) => task.value === draft.taskId)?.label ?? taskLabel,
+    ),
+  );
+  const moreInvalid = $derived(appointmentMoreInvalid(errors));
+  const dirty = $derived(open && JSON.stringify(draft) !== opened);
 
   $effect(() => {
     if (!open) return;
@@ -98,6 +116,8 @@
         : newDraft({ today, ...defaults });
       showEndDate = !draft.allDay && draft.endDate !== "";
       errors = {};
+      moreOpen = false;
+      opened = JSON.stringify(draft);
       void loadRefs();
     });
   });
@@ -207,6 +227,7 @@
   submitLabel={editing ? m.common_save() : m.common_create()}
   pendingLabel={editing ? m.common_saving() : m.common_creating()}
   onsubmit={submit}
+  {dirty}
 >
   <Field
     id="appointment-title"
@@ -376,109 +397,114 @@
     </div>
   </div>
 
-  <Field
-    id="appointment-location"
-    label={m.appointment_location_label()}
-    optional
-    error={errors.location}
+  <FormMore
+    bind:open={moreOpen}
+    filled={moreFilled}
+    summary={moreSummary}
+    invalid={moreInvalid}
   >
-    {#snippet children({ describedby, invalid })}
-      <Input
-        id="appointment-location"
-        class="h-10"
-        autocomplete="off"
-        maxlength={APPOINTMENT_LOCATION_MAX}
-        placeholder={m.appointment_location_placeholder()}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedby}
-        bind:value={draft.location}
-      />
-    {/snippet}
-  </Field>
-
-  <Field
-    id="appointment-task"
-    label={m.appointment_task_label()}
-    optional
-    hint={m.appointment_task_hint()}
-    error={errors.taskId}
-  >
-    {#snippet children({ describedby, invalid })}
-      <LinkSelect
-        id="appointment-task"
-        bind:value={draft.taskId}
-        items={tasks}
-        noneLabel={m.appointment_task_none()}
-        fallbackLabel={taskLabel ?? null}
-        loading={loadingRefs}
-        {invalid}
-        {describedby}
-        onchange={taskChosen}
-      />
-    {/snippet}
-  </Field>
-
-  <Field
-    id="appointment-asset"
-    label={m.appointment_asset_label()}
-    optional
-    error={errors.assetId}
-  >
-    {#snippet children({ describedby, invalid })}
-      <LinkSelect
-        id="appointment-asset"
-        bind:value={draft.assetId}
-        items={assets}
-        noneLabel={m.appointment_asset_none()}
-        fallbackLabel={assetLabel ?? null}
-        loading={loadingRefs}
-        {invalid}
-        {describedby}
-      />
-    {/snippet}
-  </Field>
-
-  <Field
-    id="appointment-contact"
-    label={m.appointment_contact_label()}
-    optional
-    error={errors.contactId}
-  >
-    <ContactSelect id="appointment-contact" bind:value={draft.contactId} />
-  </Field>
-
-  {#if refsError}
-    <p
-      class="text-destructive -mt-3 flex flex-wrap items-center gap-x-2 text-xs"
+    <Field
+      id="appointment-location"
+      label={m.appointment_location_label()}
+      optional
+      error={errors.location}
     >
-      <span>{refsError}</span>
-      <Button
-        type="button"
-        variant="link"
-        class="h-auto min-h-10 p-0 text-xs"
-        onclick={() => void loadRefs()}
-      >
-        {m.common_retry()}
-      </Button>
-    </p>
-  {/if}
+      {#snippet children({ describedby, invalid })}
+        <Input
+          id="appointment-location"
+          class="h-10"
+          autocomplete="off"
+          maxlength={APPOINTMENT_LOCATION_MAX}
+          placeholder={m.appointment_location_placeholder()}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          bind:value={draft.location}
+        />
+      {/snippet}
+    </Field>
 
-  <Field
-    id="appointment-notes"
-    label={m.appointment_notes_label()}
-    optional
-    hint={m.common_markdown_hint()}
-    error={errors.notes}
-  >
-    {#snippet children({ describedby, invalid })}
-      <Textarea
-        id="appointment-notes"
-        rows={3}
-        maxlength={APPOINTMENT_NOTES_MAX}
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedby}
-        bind:value={draft.notes}
-      />
-    {/snippet}
-  </Field>
+    <Field
+      id="appointment-task"
+      label={m.appointment_task_label()}
+      optional
+      hint={m.appointment_task_hint()}
+      error={errors.taskId}
+    >
+      {#snippet children({ describedby, invalid })}
+        <LinkSelect
+          id="appointment-task"
+          bind:value={draft.taskId}
+          items={tasks}
+          noneLabel={m.appointment_task_none()}
+          fallbackLabel={taskLabel ?? null}
+          loading={loadingRefs}
+          {invalid}
+          {describedby}
+          onchange={taskChosen}
+        />
+      {/snippet}
+    </Field>
+
+    <Field
+      id="appointment-asset"
+      label={m.appointment_asset_label()}
+      optional
+      error={errors.assetId}
+    >
+      {#snippet children({ describedby, invalid })}
+        <LinkSelect
+          id="appointment-asset"
+          bind:value={draft.assetId}
+          items={assets}
+          noneLabel={m.appointment_asset_none()}
+          fallbackLabel={assetLabel ?? null}
+          loading={loadingRefs}
+          {invalid}
+          {describedby}
+        />
+      {/snippet}
+    </Field>
+
+    <Field
+      id="appointment-contact"
+      label={m.appointment_contact_label()}
+      optional
+      error={errors.contactId}
+    >
+      <ContactSelect id="appointment-contact" bind:value={draft.contactId} />
+    </Field>
+
+    {#if refsError}
+      <p class="text-destructive flex flex-wrap items-center gap-x-2 text-xs">
+        <span>{refsError}</span>
+        <Button
+          type="button"
+          variant="link"
+          class="h-auto min-h-10 p-0 text-xs"
+          onclick={() => void loadRefs()}
+        >
+          {m.common_retry()}
+        </Button>
+      </p>
+    {/if}
+
+    <Field
+      id="appointment-notes"
+      label={m.appointment_notes_label()}
+      optional
+      hint={m.common_markdown_hint()}
+      error={errors.notes}
+    >
+      {#snippet children({ describedby, invalid })}
+        <Textarea
+          id="appointment-notes"
+          rows={3}
+          maxlength={APPOINTMENT_NOTES_MAX}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedby}
+          bind:value={draft.notes}
+        />
+      {/snippet}
+    </Field>
+  </FormMore>
 </FormDialog>

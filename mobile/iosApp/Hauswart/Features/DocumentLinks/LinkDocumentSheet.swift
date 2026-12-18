@@ -32,17 +32,14 @@ struct LinkDocumentSheet: View {
                 .onChange(of: state.linked) { _, _ in
                     dismiss()
                 }
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_cancel")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.submitting ? tr("common_saving") : tr("document_link_submit")) {
-                            model.store.submit(form: LinkDocumentForm(role: role, label: label))
-                        }
-                        .disabled(state.submitting || state.selectedId.isEmpty)
-                    }
-                }
+                .formToolbar(
+                    saving: state.submitting,
+                    canSave: !state.selectedId.isEmpty,
+                    saveLabel: tr("document_link_submit"),
+                    draft: AnyHashable([state.selectedId, role, label]),
+                    onCancel: { dismiss() },
+                    onSave: { model.store.submit(form: LinkDocumentForm(role: role, label: label)) }
+                )
         }
     }
 
@@ -144,5 +141,6 @@ struct LinkDocumentSheet: View {
                 }
             }
         }
+        .selectedTrait(state.selectedId == row.id)
     }
 }

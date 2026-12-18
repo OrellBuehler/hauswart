@@ -40,6 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -48,11 +51,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ch.orellbuehler.hauswart.android.ui.LocalApp
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.dateOfPickerMillis
 import ch.orellbuehler.hauswart.core.pickerMillisOf
 import ch.orellbuehler.hauswart.core.pickerYearRange
+import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.i18n.tr
+import java.util.Currency
+import java.util.Locale
 
 private fun supporting(
     error: String?,
@@ -91,6 +98,8 @@ fun TextField(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     var visible by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     OutlinedTextField(
         value = value,
         onValueChange = onChange,
@@ -123,7 +132,19 @@ fun TextField(
                 imeAction = if (singleLine) imeAction else ImeAction.Default,
                 autoCorrectEnabled = !secret && keyboardType != KeyboardType.Uri && keyboardType != KeyboardType.Email,
             ),
-        keyboardActions = if (onImeAction != null) KeyboardActions(onAny = { onImeAction() }) else KeyboardActions.Default,
+        keyboardActions =
+            if (onImeAction != null) {
+                KeyboardActions(onAny = { onImeAction() })
+            } else {
+                // Next on the last field and Search end the typing instead of doing nothing.
+                KeyboardActions(
+                    onNext = { if (!focusManager.moveFocus(FocusDirection.Next)) focusManager.clearFocus() },
+                    onSearch = {
+                        keyboard?.hide()
+                        focusManager.clearFocus()
+                    },
+                )
+            },
     )
 }
 
@@ -245,20 +266,22 @@ fun DateField(
         )
     }
     if (open) {
-        val state = rememberDatePickerState(initialSelectedDateMillis = pickerMillisOf(value), yearRange = pickerYearRange(value))
-        DatePickerDialog(
-            onDismissRequest = { open = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        state.selectedDateMillis?.let { onChange(dateOfPickerMillis(it)) }
-                        open = false
-                    },
-                ) { Text(tr("m_common_ok")) }
-            },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(tr("common_cancel")) } },
-        ) {
-            DatePicker(state = state)
+        WithAppLocale {
+            val state = rememberDatePickerState(initialSelectedDateMillis = pickerMillisOf(value), yearRange = pickerYearRange(value))
+            DatePickerDialog(
+                onDismissRequest = { open = false },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            state.selectedDateMillis?.let { onChange(dateOfPickerMillis(it)) }
+                            open = false
+                        },
+                    ) { Text(tr("m_common_ok")) }
+                },
+                dismissButton = { TextButton(onClick = { open = false }) { Text(tr("common_cancel")) } },
+            ) {
+                DatePicker(state = state)
+            }
         }
     }
 }
@@ -286,4 +309,29 @@ fun MoneyField(
         suffix = { Text(currency) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
     )
+}
+
+/** A currency, always chosen from the household's list (`HouseholdContext.currencyChoices`), never typed. */
+@Composable
+fun CurrencyField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+    enabled: Boolean = true,
+) {
+    val household = LocalApp.current.household
+    val language = I18n.locale
+    val options = remember(value, language) { household.currencyChoices(value).map { it to currencyTitle(it, language) } }
+    ChoiceField(label, value, options, onChange, modifier, error = error, enabled = enabled)
+}
+
+/** "CHF – Schweizer Franken" in the language of the app. */
+private fun currencyTitle(
+    code: String,
+    language: String,
+): String {
+    val currency = Currency.getAvailableCurrencies().firstOrNull { it.currencyCode == code } ?: return code
+    return "$code – ${currency.getDisplayName(Locale.forLanguageTag(language))}"
 }

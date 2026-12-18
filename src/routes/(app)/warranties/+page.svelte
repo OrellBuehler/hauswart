@@ -141,7 +141,7 @@
             ></span>
           {/if}
           {chip.label}
-          <span class="text-xs tabular-nums opacity-80">{chip.count}</span>
+          <span class="text-xs tabular-nums">{chip.count}</span>
         </button>
       {/each}
     </div>

@@ -82,7 +82,7 @@ struct EmergencyScreen: View {
                 }
                 sheetSection(state)
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 
@@ -108,6 +108,7 @@ struct EmergencyScreen: View {
                     open(ContactLinksKt.mailUri(email: contact.email))
                 } label: {
                     Label(contact.email, systemImage: "envelope")
+                        .labelStyle(.filledButton)
                         .lineLimit(1)
                 }
                 .buttonStyle(.bordered)
@@ -136,6 +137,7 @@ struct EmergencyScreen: View {
                     open(ContactLinksKt.telUri(phone: policy.insurerPhone))
                 } label: {
                     Label(policy.insurerPhone + " · " + tr("emergency_insurance_insurer"), systemImage: "phone")
+                        .labelStyle(.filledButton)
                         .lineLimit(1)
                 }
                 .buttonStyle(.bordered)

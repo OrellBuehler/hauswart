@@ -137,7 +137,7 @@ struct CarScreen: View {
                 }
                 .scrollDisabled(carModel.state.free)
                 .background(Color(.systemGroupedBackground))
-                .refreshable { model.store.refresh() }
+                .pullToRefresh { model.store.refresh() }
                 .onChange(of: carModel.state.selectedMenuPart) { _, part in
                     if let part {
                         withAnimation { proxy.scrollTo(part) }
@@ -190,6 +190,7 @@ struct CarScreen: View {
                 recording = true
             } label: {
                 Label(tr("vehicle_record_odometer"), systemImage: "gauge")
+                    .labelStyle(.filledButton)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
@@ -279,7 +280,7 @@ struct CarScreen: View {
                         }
                         Spacer()
                         Text(bill.amount)
-                            .foregroundStyle(bill.refund ? Color.green : Color.primary)
+                            .foregroundStyle(bill.refund ? Tone.green : Color.primary)
                     }
                 }
                 Divider()

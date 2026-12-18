@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,9 +25,11 @@ import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.defects.DEADLINE_MODE_MANUAL
@@ -56,10 +59,20 @@ fun DefectEditScreen(
         }
     }
 
+    val leave = rememberFormLeave(dirty = form != null && form != initial, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = if (state.isNew) tr("defect_new") else tr("defect_edit_title", "number" to state.number),
-        onBack = { nav.popBackStack() },
-        bottomBar = { if (form != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
+        onBack = leave,
+        bottomBar = {
+            if (form != null) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    Column {
+                        state.error?.let { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding).padding(top = 12.dp)) }
+                        SaveBar(onSave = { form?.let(store::save) }, pending = state.saving)
+                    }
+                }
+            }
+        },
     ) { padding ->
         val current = form
         when {
@@ -105,53 +118,58 @@ fun DefectEditScreen(
                         onChange = { form = store.withAsset(current, it) },
                         error = state.fieldErrors["assetId"],
                     )
-                    TextField(
-                        label = tr("defect_location_detail"),
-                        value = current.locationDetail,
-                        onChange = { form = current.copy(locationDetail = it) },
-                        error = state.fieldErrors["locationDetail"],
-                        hint = tr("defect_location_detail_placeholder"),
-                    )
-                    DateField(
-                        label = tr("defect_discovered_on"),
-                        value = current.discoveredOn,
-                        onChange = { form = current.copy(discoveredOn = it) },
-                        error = state.fieldErrors["discoveredOn"],
-                        clearable = false,
-                    )
-                    ChoiceField(
-                        label = tr("defect_responsible"),
-                        value = current.contactId,
-                        options = state.contacts.pairs(),
-                        onChange = { form = current.copy(contactId = it) },
-                        error = state.fieldErrors["responsibleContactId"],
-                    )
-                    if (state.noContacts) {
-                        Text(
-                            tr("defect_responsible_empty"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    MoreFields(
+                        filled = state.moreFilled(current),
+                        summary = state.moreSummary(current),
+                        invalid = state.moreHasError,
+                    ) {
+                        TextField(
+                            label = tr("defect_location_detail"),
+                            value = current.locationDetail,
+                            onChange = { form = current.copy(locationDetail = it) },
+                            error = state.fieldErrors["locationDetail"],
+                            hint = tr("defect_location_detail_placeholder"),
                         )
-                    }
-                    ChoiceField(
-                        label = tr("defect_deadline"),
-                        value = current.deadlineMode,
-                        options = state.deadlineModes.pairs(),
-                        onChange = { form = current.copy(deadlineMode = it) },
-                    )
-                    if (current.deadlineMode == DEADLINE_MODE_MANUAL) {
                         DateField(
-                            label = tr("defect_deadline_date"),
-                            value = current.deadlineDate,
-                            onChange = { form = current.copy(deadlineDate = it) },
-                            error = state.fieldErrors["deadlineDate"],
+                            label = tr("defect_discovered_on"),
+                            value = current.discoveredOn,
+                            onChange = { form = current.copy(discoveredOn = it) },
+                            error = state.fieldErrors["discoveredOn"],
                             clearable = false,
                         )
+                        ChoiceField(
+                            label = tr("defect_responsible"),
+                            value = current.contactId,
+                            options = state.contacts.pairs(),
+                            onChange = { form = current.copy(contactId = it) },
+                            error = state.fieldErrors["responsibleContactId"],
+                        )
+                        if (state.noContacts) {
+                            Text(
+                                tr("defect_responsible_empty"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        ChoiceField(
+                            label = tr("defect_deadline"),
+                            value = current.deadlineMode,
+                            options = state.deadlineModes.pairs(),
+                            onChange = { form = current.copy(deadlineMode = it) },
+                        )
+                        if (current.deadlineMode == DEADLINE_MODE_MANUAL) {
+                            DateField(
+                                label = tr("defect_deadline_date"),
+                                value = current.deadlineDate,
+                                onChange = { form = current.copy(deadlineDate = it) },
+                                error = state.fieldErrors["deadlineDate"],
+                                clearable = false,
+                            )
+                        }
+                        store.deadlineHints(current).forEach {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    store.deadlineHints(current).forEach {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    state.error?.let { InlineError(it.message) }
                 }
             loadError != null -> ErrorBox(loadError, Modifier.padding(padding), onRetry = store::retry)
             else -> LoadingBox(Modifier.padding(padding))

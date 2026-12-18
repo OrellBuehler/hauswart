@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CURRENCIES } from "#lib/currencies.ts";
 import { normalizeHostEntry } from "#lib/hosts.ts";
 import {
   atLeastOne,
@@ -71,6 +72,12 @@ export const householdSchema = z
     /** Set by `HAUSWART_TZ`; read-only through the API. */
     timezone: z.string(),
     currency: z.string(),
+    currencies: z
+      .array(z.enum(CURRENCIES))
+      .optional()
+      .describe(
+        "The currencies forms offer, besides the household's own. Other ISO 4217 codes are accepted too.",
+      ),
     handoverDate: dateSchema.nullable(),
     settings: publicHouseholdSettingsSchema,
     updatedAt: isoTimestampSchema,

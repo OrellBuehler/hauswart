@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.TireRepair
@@ -39,12 +38,14 @@ import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.DateField
+import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -54,9 +55,12 @@ import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.inventory.ErrorEffect
 import ch.orellbuehler.hauswart.android.ui.inventory.FormDialog
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.core.anyErrorIn
+import ch.orellbuehler.hauswart.feature.vehicles.TIRE_MORE_FIELDS
 import ch.orellbuehler.hauswart.feature.vehicles.TireSetRow
 import ch.orellbuehler.hauswart.feature.vehicles.TireSetsState
 import ch.orellbuehler.hauswart.feature.vehicles.TireSetsStore
+import ch.orellbuehler.hauswart.feature.vehicles.tireMoreFilled
 import ch.orellbuehler.hauswart.i18n.tr
 
 private sealed interface TireDialog {
@@ -236,9 +240,7 @@ private fun TireSetCard(
                             if (row.retired) onRestore() else onRetire()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text(tr("common_delete")) },
-                        leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                    DeleteMenuItem(
                         onClick = {
                             menu = false
                             onDelete()
@@ -271,7 +273,8 @@ private fun TireSetFormDialog(
     id: String?,
     onDismiss: () -> Unit,
 ) {
-    var form by remember { mutableStateOf(if (id == null) store.blankForm("winter") else store.editForm(id) ?: store.blankForm("winter")) }
+    val start = remember { if (id == null) store.blankForm("winter") else store.editForm(id) ?: store.blankForm("winter") }
+    var form by remember { mutableStateOf(start) }
     val errors = state.fieldErrors
     FormDialog(
         title = tr(if (id == null) "tire_form_create_title" else "tire_form_edit_title"),
@@ -279,6 +282,7 @@ private fun TireSetFormDialog(
         onSave = { store.save(id, form) },
         pending = state.saving,
         saveLabel = tr(if (id == null) "common_create" else "common_save"),
+        dirty = form != start,
     ) {
         Text(tr("tire_form_description"), style = MaterialTheme.typography.bodySmall)
         ChoiceField(
@@ -289,7 +293,6 @@ private fun TireSetFormDialog(
             error = errors["season"],
         )
         TextField(tr("tire_brand"), form.brand, { form = form.copy(brand = it) }, error = errors["brand"])
-        TextField(tr("tire_model"), form.model, { form = form.copy(model = it) }, error = errors["model"])
         TextField(
             tr("tire_size"),
             form.size,
@@ -297,41 +300,54 @@ private fun TireSetFormDialog(
             error = errors["size"],
             hint = tr("vehicle_tire_placeholder"),
         )
-        TextField(
-            tr("tire_dot"),
-            form.dot,
-            { form = form.copy(dot = it) },
-            error = errors["dot"],
-            hint = tr("tire_dot_hint"),
-            keyboardType = KeyboardType.Number,
-        )
-        if (id == null) {
+        MoreFields(
+            filled = tireMoreFilled(form, editing = id != null),
+            invalid = anyErrorIn(errors, TIRE_MORE_FIELDS),
+        ) {
+            TextField(tr("tire_model"), form.model, { form = form.copy(model = it) }, error = errors["model"])
             TextField(
-                tr("tire_tread_first"),
-                form.treadDepth,
-                { form = form.copy(treadDepth = it) },
-                error = errors["treadDepthMm"],
-                hint = tr("tire_tread_first_hint"),
-                keyboardType = KeyboardType.Decimal,
+                tr("tire_dot"),
+                form.dot,
+                { form = form.copy(dot = it) },
+                error = errors["dot"],
+                hint = tr("tire_dot_hint"),
+                keyboardType = KeyboardType.Number,
             )
-            if (form.treadDepth.isNotBlank()) {
-                DateField(tr("tire_tread_date"), form.treadMeasuredOn, {
-                    form = form.copy(treadMeasuredOn = it)
-                }, error = errors["treadMeasuredOn"], clearable = false)
+            if (id == null) {
+                TextField(
+                    tr("tire_tread_first"),
+                    form.treadDepth,
+                    { form = form.copy(treadDepth = it) },
+                    error = errors["treadDepthMm"],
+                    hint = tr("tire_tread_first_hint"),
+                    keyboardType = KeyboardType.Decimal,
+                )
+                if (form.treadDepth.isNotBlank()) {
+                    DateField(tr("tire_tread_date"), form.treadMeasuredOn, {
+                        form = form.copy(treadMeasuredOn = it)
+                    }, error = errors["treadMeasuredOn"], clearable = false)
+                }
             }
+            TextField(tr("tire_storage"), form.storageLocation, {
+                form = form.copy(storageLocation = it)
+            }, error = errors["storageLocation"], hint = tr("tire_storage_placeholder"))
+            ChoiceField(
+                label = tr("tire_storage_contact"),
+                value = form.storageContactId,
+                options = state.contacts.pairs().ifEmpty { listOf("" to tr("m_vehicle_none")) },
+                onChange = { form = form.copy(storageContactId = it) },
+                error = errors["storageContactId"],
+            )
+            DateField(tr("tire_purchased"), form.purchasedOn, { form = form.copy(purchasedOn = it) }, error = errors["purchasedOn"])
+            TextField(
+                tr("tire_notes"),
+                form.notes,
+                { form = form.copy(notes = it) },
+                error = errors["notes"],
+                singleLine = false,
+                minLines = 3,
+            )
         }
-        TextField(tr("tire_storage"), form.storageLocation, {
-            form = form.copy(storageLocation = it)
-        }, error = errors["storageLocation"], hint = tr("tire_storage_placeholder"))
-        ChoiceField(
-            label = tr("tire_storage_contact"),
-            value = form.storageContactId,
-            options = state.contacts.pairs().ifEmpty { listOf("" to tr("m_vehicle_none")) },
-            onChange = { form = form.copy(storageContactId = it) },
-            error = errors["storageContactId"],
-        )
-        DateField(tr("tire_purchased"), form.purchasedOn, { form = form.copy(purchasedOn = it) }, error = errors["purchasedOn"])
-        TextField(tr("tire_notes"), form.notes, { form = form.copy(notes = it) }, error = errors["notes"], singleLine = false, minLines = 3)
         state.formError?.let { InlineError(it.message) }
     }
 }
@@ -343,13 +359,15 @@ private fun TireMountDialog(
     id: String,
     onDismiss: () -> Unit,
 ) {
-    var form by remember { mutableStateOf(store.blankMountForm()) }
+    val start = remember { store.blankMountForm() }
+    var form by remember { mutableStateOf(start) }
     FormDialog(
         title = tr("tire_mount_title"),
         onDismiss = onDismiss,
         onSave = { store.mount(id, form) },
         pending = state.saving,
         saveLabel = tr("tire_mount_submit"),
+        dirty = form != start,
     ) {
         Text(tr("tire_mount_description", "name" to store.titleOf(id)), style = MaterialTheme.typography.bodySmall)
         DateField(
@@ -378,12 +396,14 @@ private fun TireMeasureDialog(
     id: String,
     onDismiss: () -> Unit,
 ) {
-    var form by remember { mutableStateOf(store.blankTreadForm()) }
+    val start = remember { store.blankTreadForm() }
+    var form by remember { mutableStateOf(start) }
     FormDialog(
         title = tr("tire_tread_title"),
         onDismiss = onDismiss,
         onSave = { store.measure(id, form) },
         pending = state.saving,
+        dirty = form != start,
     ) {
         Text(tr("tire_tread_description", "name" to store.titleOf(id)), style = MaterialTheme.typography.bodySmall)
         TextField(

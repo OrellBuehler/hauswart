@@ -10,6 +10,7 @@ private struct BookTarget: Identifiable {
 /// The cost books: the ones that take entries in their order, and the archived ones.
 struct CostBooksScreen: View {
     @StateObject private var model = Observed(CostBooksStore(app: AppEnv.app))
+    @Environment(\.pushRoute) private var pushRoute
     @State private var target: BookTarget?
     @State private var deleteId: String?
     @State private var confirmingDelete = false
@@ -89,38 +90,50 @@ struct CostBooksScreen: View {
                 }
             }
         }
-        .refreshable { model.store.refresh() }
+        .pullToRefresh { model.store.refresh() }
     }
 
     private func bookRow(_ book: BookRowView, busy: Bool) -> some View {
         HStack {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(book.name)
-                    .lineLimit(2)
-                HStack(spacing: 6) {
-                    if book.isDefault {
-                        Badge(text: tr("costbook_default_badge"), color: .green)
-                    }
-                    if book.archived {
-                        Badge(text: tr("costbook_archived_badge"))
-                    }
-                    if book.taxRelevant {
-                        Badge(text: tr("costbook_tax_badge"))
-                    }
-                    if book.group {
-                        Badge(text: tr("costbook_badge_group"))
-                    }
+            // As on the web: the row opens the book's costs, editing is in the menu.
+            Button {
+                if let pushRoute {
+                    model.store.open(id: book.id)
+                    pushRoute(.costs)
+                } else {
+                    target = BookTarget(bookId: book.id)
                 }
-                Text(book.meta)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                if let people = book.people {
-                    Text(people)
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(book.name)
+                        .lineLimit(2)
+                    FlowLayout(spacing: 6) {
+                        if book.isDefault {
+                            Badge(text: tr("costbook_default_badge"), color: Tone.green)
+                        }
+                        if book.archived {
+                            Badge(text: tr("costbook_archived_badge"))
+                        }
+                        if book.taxRelevant {
+                            Badge(text: tr("costbook_tax_badge"))
+                        }
+                        if book.group {
+                            Badge(text: tr("costbook_badge_group"))
+                        }
+                    }
+                    Text(book.meta)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    if let people = book.people {
+                        Text(people)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            Spacer(minLength: 8)
+            .buttonStyle(.plain)
             if busy {
                 ProgressView()
             } else {
@@ -172,6 +185,7 @@ struct CostBooksScreen: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis.circle")
+                        .iconButtonTarget()
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("costbook_actions", ["name": book.name]))

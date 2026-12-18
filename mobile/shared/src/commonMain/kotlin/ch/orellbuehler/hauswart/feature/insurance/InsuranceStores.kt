@@ -52,7 +52,7 @@ class InsuranceListStore(
     private var active: List<InsurancePolicy> = emptyList()
     private var archivedPolicies: List<InsurancePolicy> = emptyList()
     private var today = ""
-    private var currency = "CHF"
+    private var currency = app.household.currency
     private var commentCounts: Map<String, Int> = emptyMap()
 
     init {
@@ -353,6 +353,12 @@ data class PolicyPreview(
     val otherCurrency: String,
 )
 
+/** What the closed section "Weitere Angaben" shows in its header: how many fields hold something, and how the policy ends. */
+data class PolicyMore(
+    val filled: Int,
+    val summary: String,
+)
+
 data class InsuranceEditState(
     val isNew: Boolean,
     val loading: Boolean = true,
@@ -376,7 +382,7 @@ class InsuranceEditStore(
 ) : Store<InsuranceEditState>(InsuranceEditState(isNew = id == null)) {
     private var original: InsurancePolicy? = null
     private var today = ""
-    private var householdCurrency = "CHF"
+    private var householdCurrency = app.household.currency
 
     init {
         load()
@@ -385,6 +391,9 @@ class InsuranceEditStore(
     fun retry() {
         load()
     }
+
+    /** The header of the closed section for [form]. */
+    fun more(form: PolicyForm): PolicyMore = PolicyMore(insuranceMoreFilled(form, householdCurrency), insuranceMoreSummary(form))
 
     /** The derived values of [form] for the live hints below the fields. */
     fun preview(form: PolicyForm): PolicyPreview {

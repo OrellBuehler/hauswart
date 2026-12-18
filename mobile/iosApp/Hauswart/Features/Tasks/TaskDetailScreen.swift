@@ -80,9 +80,7 @@ struct TaskDetailScreen: View {
                 }
             }
             .sheet(isPresented: $editing) {
-                NavigationStack {
-                    TaskEditScreen(id: id, assetId: nil)
-                }
+                TaskEditScreen(id: id, assetId: nil)
             }
             .sheet(item: $action) { request in
                 TaskActionSheet(taskId: request.taskId, mode: request.mode) { notice in
@@ -176,7 +174,7 @@ struct TaskDetailScreen: View {
                     ValueRow(label: tr("task_created"), value: view.created)
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {
@@ -194,9 +192,11 @@ struct TaskDetailScreen: View {
                         .font(.subheadline)
                 }
             }
-            HStack(spacing: 6) {
-                ForEach(view.chips, id: \.label) { chip in
-                    Badge(text: chip.label, color: Tone.color(chip.tone))
+            if !view.chips.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(view.chips, id: \.label) { chip in
+                        Badge(text: chip.label, color: Tone.color(chip.tone))
+                    }
                 }
             }
             if let progress = view.progress {
@@ -266,6 +266,7 @@ struct TaskDetailScreen: View {
                             model.store.completePreparation(prepId: prep.id)
                         } label: {
                             Image(systemName: "checkmark.circle")
+                                .iconButtonTarget()
                         }
                         .buttonStyle(.borderless)
                         .disabled(state.busy)
@@ -350,6 +351,7 @@ struct TaskDetailScreen: View {
                             model.store.undoCompletion(completionId: item.id)
                         } label: {
                             Image(systemName: "arrow.uturn.backward")
+                                .iconButtonTarget()
                         }
                         .buttonStyle(.borderless)
                         .disabled(state.busy)
@@ -415,6 +417,7 @@ private struct TaskPartSheet: View {
                                     }
                                 }
                             }
+                            .selectedTrait(chosen == choice.value)
                         }
                     }
                 }
@@ -433,24 +436,22 @@ private struct TaskPartSheet: View {
             }
             .navigationTitle(request == nil ? tr("task_part_link_title") : tr("task_part_edit_title"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("common_cancel")) {
-                        model.store.partDialogClosed()
-                        dismiss()
+            .formToolbar(
+                saving: state.partSaving,
+                saveLabel: request == nil ? tr("part_link_submit") : tr("common_save"),
+                draft: AnyHashable(chosen + "|" + qty),
+                onCancel: {
+                    model.store.partDialogClosed()
+                    dismiss()
+                },
+                onSave: {
+                    if let partId = request {
+                        model.store.setPartQty(partId: partId, qty: qty)
+                    } else {
+                        model.store.linkPart(partId: chosen, qty: qty)
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(request == nil ? tr("part_link_submit") : tr("common_save")) {
-                        if let partId = request {
-                            model.store.setPartQty(partId: partId, qty: qty)
-                        } else {
-                            model.store.linkPart(partId: chosen, qty: qty)
-                        }
-                    }
-                    .disabled(state.partSaving)
-                }
-            }
+            )
         }
         .onChange(of: state.partSaved) { _, saved in
             if saved {
@@ -458,5 +459,6 @@ private struct TaskPartSheet: View {
                 dismiss()
             }
         }
+        .onDisappear { model.store.partDialogClosed() }
     }
 }

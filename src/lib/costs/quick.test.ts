@@ -820,9 +820,11 @@ describe("the part of the form that is folded away", () => {
     ["title", true],
     ["payee", true],
     ["assetId", true],
+    ["paidByUserId", true],
+    ["participants", true],
+    ["tagIds", true],
     ["amountMinor", false],
     ["category", false],
-    ["participants", false],
     ["bookId", false],
   ])("opens for an error on %s: %s", (field, opens) => {
     expect(needsMoreSection({ [field]: "Nicht gut." })).toBe(opens);

@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -20,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import ch.orellbuehler.hauswart.android.ui.components.CheckboxRow
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.costs.SingleChips
@@ -61,8 +62,12 @@ fun BookPeopleSection(
             Text(tr("costbook_people_members"), style = MaterialTheme.typography.labelLarge)
             people.members.forEach { member ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = member.ticked, onCheckedChange = { onForm(store.toggleMember(form, member.userId)) })
-                    Text(member.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    CheckboxRow(
+                        label = member.name,
+                        checked = member.ticked,
+                        onChange = { onForm(store.toggleMember(form, member.userId)) },
+                        modifier = Modifier.weight(1f),
+                    )
                     if (member.ticked) {
                         TextButton(onClick = { onForm(store.setPersonArchived(form, member.key, !member.archived)) }) {
                             Text(member.archiveLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -87,7 +92,7 @@ fun BookPeopleSection(
                         error = row.nameError,
                         capitalization = KeyboardCapitalization.Words,
                     )
-                    Row {
+                    ChipRow {
                         TextButton(onClick = { onForm(store.setPersonArchived(form, row.key, !row.archived)) }) {
                             Text(row.archiveLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }

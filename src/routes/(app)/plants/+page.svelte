@@ -91,7 +91,9 @@
       {/snippet}
     </EmptyState>
   {:else}
-    <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <ul
+      class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-3"
+    >
       {#each plants as plant (plant.id)}
         {@const task = waterTasks[plant.id]}
         <li
@@ -115,16 +117,16 @@
             <div class="min-w-0 flex-1">
               <a
                 href={resolve(`assets/${plant.id}`)}
-                class="focus-visible:ring-ring/50 focus-visible:after:ring-ring/50 block truncate rounded-sm font-medium outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px]"
+                class="focus-visible:ring-ring/50 focus-visible:after:ring-ring/50 block rounded-sm font-medium wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-[3px]"
               >
                 {plant.name}
               </a>
               {#if plant.species}
-                <p class="text-muted-foreground truncate text-sm italic">
+                <p class="text-muted-foreground text-sm wrap-anywhere italic">
                   {plant.species}
                 </p>
               {/if}
-              <p class="text-muted-foreground mt-0.5 truncate text-xs">
+              <p class="text-muted-foreground mt-0.5 text-xs wrap-anywhere">
                 {[plant.roomName, plant.light].filter(Boolean).join(" · ") ||
                   m.plants_no_room()}
               </p>

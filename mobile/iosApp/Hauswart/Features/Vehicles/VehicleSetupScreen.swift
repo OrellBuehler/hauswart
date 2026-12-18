@@ -26,17 +26,14 @@ struct VehicleSetupScreen: View {
             content(state)
                 .navigationTitle(tr("m_vehicle_setup_title"))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("common_close")) { dismiss() }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(state.running ? tr("vehicle_setup_pending") : tr("vehicle_setup_submit")) {
-                            model.store.submit(form: form)
-                        }
-                        .disabled(state.running || !loaded || state.nothingLeft)
-                    }
-                }
+                .formToolbar(
+                    saving: state.running,
+                    canSave: loaded && !state.nothingLeft,
+                    saveLabel: tr("vehicle_setup_submit"),
+                    draft: loaded ? AnyHashable(form) : nil,
+                    onCancel: { dismiss() },
+                    onSave: { model.store.submit(form: form) }
+                )
         }
         .onAppear { fill(state.initial) }
         .onChange(of: state.initial) { _, initial in

@@ -284,6 +284,12 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   English message, and `refusedMessage` names the reading in the way for `lower_than_previous` and `higher_than_next`. Only the record
   dialog (`POST /assets/{id}/odometer`) can send `force`, so only it offers "save anyway", for both codes; the other forms
   (completion, fuel log, tire mount and tread, service log) show the explanation.
+- **Forms hold essentials and one closed "Weitere Angaben"** (`ui.md`, "Forms"; the same fields in the same order on the web and both apps, `filled` /
+  `summary` / "invalid opens it" from one tested function per form): the new-vehicle asset form (name, make, model; the rest incl. papers, tires, units and
+  the cost book with a summary in `lib/assets/form-more.ts` / `VehicleFormMore.kt`), tire set (season, brand, size; `lib/vehicles/tire-more.ts` /
+  `TireFormMore.kt`), fuel log entry (`fuel-more.ts` / `FuelFormMore.kt`, the section's summary says who paid and how it is split). The dialogs and
+  screens pass `dirty` (a changed form asks before it closes). In the odometer dialog "save anyway" is a visible button in the warning row on the web and
+  in the iOS sheet. The apps do not take the vehicle details in the asset form and have no room picker for a vehicle.
 - **Tire change offer**: `completeTask` hands the task the server answers with to `tireOffers` (`lib/vehicles/tire-offer.svelte.ts`);
   if `tireChange(task)` (`tire-task.ts`) says it is a tire change, `TireMountOffer` (in the app layout) offers to mount a set. The
   template mark decides (`tires_winter` / `tires_summer`, any other template never offers); an unmarked task is judged by its title

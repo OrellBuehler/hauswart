@@ -28,7 +28,9 @@ struct PartFormSheet: View {
         SheetForm(
             title: tr(state.isNew ? "part_create_title" : "part_edit_title"),
             saveLabel: tr(state.isNew ? "common_create" : "common_save"),
-            saving: state.saving || !loaded,
+            saving: state.saving,
+            canSave: loaded,
+            draft: loaded ? AnyHashable(form) : nil,
             onSave: { model.store.save(form: form) }
         ) {
             content(state)
@@ -62,28 +64,6 @@ struct PartFormSheet: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                 TextEntry(label: tr("part_name"), text: $name, error: state.fieldErrors["name"])
-                TextEntry(label: tr("part_number"), text: $partNumber, error: state.fieldErrors["partNumber"])
-                TextEntry(
-                    label: tr("part_supplier"),
-                    text: $supplier,
-                    error: state.fieldErrors["supplier"],
-                    capitalization: .words
-                )
-                TextEntry(
-                    label: tr("part_shop_url"),
-                    text: $shopUrl,
-                    error: state.fieldErrors["shopUrl"],
-                    keyboard: .URL,
-                    capitalization: .never
-                )
-                MoneyEntry(
-                    label: tr("part_unit_price"),
-                    text: $price,
-                    currency: state.currency,
-                    error: state.fieldErrors["unitPriceMinor"]
-                )
-            }
-            Section {
                 if state.isNew {
                     TextEntry(
                         label: tr("part_initial_stock"),
@@ -98,24 +78,56 @@ struct PartFormSheet: View {
                     error: state.fieldErrors["minStock"],
                     keyboard: .numberPad
                 )
-                TextEntry(
-                    label: tr("part_reorder_qty"),
-                    text: $reorderQty,
-                    error: state.fieldErrors["reorderQty"],
-                    keyboard: .numberPad
-                )
-                TextEntry(
-                    label: tr("part_lead_time"),
-                    text: $leadTimeDays,
-                    error: state.fieldErrors["leadTimeDays"],
-                    keyboard: .numberPad
-                )
                 Text(tr("part_stock_fields_hint"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            Section {
-                TextEntry(label: tr("part_notes"), text: $notes, error: state.fieldErrors["notes"], multiline: true)
+            MoreSections(
+                filled: Int(PartFormMoreKt.partMoreFilled(form: form)),
+                invalid: FormsKt.anyErrorIn(errors: state.fieldErrors, fields: PartFormMoreKt.PART_MORE_FIELDS)
+            ) {
+                Section {
+                    TextEntry(label: tr("part_number"), text: $partNumber, error: state.fieldErrors["partNumber"])
+                    TextEntry(
+                        label: tr("part_supplier"),
+                        text: $supplier,
+                        error: state.fieldErrors["supplier"],
+                        capitalization: .words
+                    )
+                    TextEntry(
+                        label: tr("part_shop_url"),
+                        text: $shopUrl,
+                        error: state.fieldErrors["shopUrl"],
+                        keyboard: .URL,
+                        capitalization: .never
+                    )
+                    MoneyEntry(
+                        label: tr("part_price", ["currency": state.currency]),
+                        text: $price,
+                        currency: state.currency,
+                        error: state.fieldErrors["unitPriceMinor"]
+                    )
+                }
+                Section {
+                    TextEntry(
+                        label: tr("part_reorder_qty"),
+                        text: $reorderQty,
+                        error: state.fieldErrors["reorderQty"],
+                        keyboard: .numberPad
+                    )
+                    TextEntry(
+                        label: tr("part_lead_time"),
+                        text: $leadTimeDays,
+                        error: state.fieldErrors["leadTimeDays"],
+                        keyboard: .numberPad
+                    )
+                    Text(tr("part_lead_time_hint"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section {
+                    TextEntry(label: tr("part_notes"), text: $notes, error: state.fieldErrors["notes"], multiline: true)
+                }
             }
             if state.error != nil {
                 Section {
@@ -180,7 +192,9 @@ struct PartStockSheet: View {
         SheetForm(
             title: tr("part_stock_dialog_title"),
             saveLabel: tr("part_stock_submit"),
-            saving: state.saving || !loaded,
+            saving: state.saving,
+            canSave: loaded,
+            draft: loaded ? AnyHashable(form) : nil,
             onSave: { model.store.save(form: form) }
         ) {
             content(state)
@@ -291,7 +305,9 @@ struct PartOrderedSheet: View {
         SheetForm(
             title: tr("part_ordered_dialog_title"),
             saveLabel: tr("part_ordered_submit"),
-            saving: state.saving || state.loading,
+            saving: state.saving,
+            canSave: !state.loading,
+            draft: loaded ? AnyHashable(qty) : nil,
             onSave: { model.store.save(qtyText: qty) }
         ) {
             if let error = state.loadError {
@@ -353,7 +369,9 @@ struct PartAssetLinkSheet: View {
         SheetForm(
             title: tr("part_link_asset_title"),
             saveLabel: tr("part_link_submit"),
-            saving: state.saving || state.loading,
+            saving: state.saving,
+            canSave: !state.loading,
+            draft: state.loading ? nil : AnyHashable(chosen),
             onSave: { model.store.link(assetId: chosen) }
         ) {
             Section {
@@ -408,7 +426,9 @@ struct PartTaskLinkSheet: View {
         SheetForm(
             title: tr("part_link_task_title"),
             saveLabel: tr("part_link_submit"),
-            saving: state.saving || state.loading,
+            saving: state.saving,
+            canSave: !state.loading,
+            draft: state.loading ? nil : AnyHashable([chosen, qty]),
             onSave: { model.store.link(taskId: chosen, qtyText: qty) }
         ) {
             Section {
@@ -479,6 +499,7 @@ struct PartTaskQtySheet: View {
         SheetForm(
             title: tr("task_part_edit_title"),
             saving: state.saving,
+            draft: AnyHashable(qty),
             onSave: { model.store.save(qtyText: qty) }
         ) {
             Section {

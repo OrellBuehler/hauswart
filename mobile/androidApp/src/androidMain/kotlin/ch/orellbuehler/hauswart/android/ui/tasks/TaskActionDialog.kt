@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -33,15 +32,19 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ch.orellbuehler.hauswart.android.ui.LocalApp
 import ch.orellbuehler.hauswart.android.ui.collect
+import ch.orellbuehler.hauswart.android.ui.components.ButtonSpinner
+import ch.orellbuehler.hauswart.android.ui.components.CheckboxRow
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.feature.tasks.ACTION_COMPLETE
 import ch.orellbuehler.hauswart.feature.tasks.ACTION_SNOOZE
 import ch.orellbuehler.hauswart.feature.tasks.TaskActionForm
+import ch.orellbuehler.hauswart.feature.tasks.TaskActionState
 import ch.orellbuehler.hauswart.feature.tasks.TaskActionStore
 import ch.orellbuehler.hauswart.feature.tasks.TaskNotice
 import ch.orellbuehler.hauswart.feature.tasks.serviceKindOptions
@@ -69,7 +72,8 @@ fun TaskActionDialog(
             onDismiss()
         }
     }
-    Dialog(onDismissRequest = { if (!state.saving) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val leave = rememberFormLeave(dirty = form != null && form != state.initial, onLeave = onDismiss)
+    Dialog(onDismissRequest = { if (!state.saving) leave() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
             modifier = Modifier.padding(16.dp).fillMaxWidth().imePadding(),
             shape = MaterialTheme.shapes.extraLarge,
@@ -105,11 +109,14 @@ fun TaskActionDialog(
                             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            OutlinedButton(onClick = onDismiss, enabled = !state.saving, modifier = Modifier.weight(1f)) {
+                            OutlinedButton(onClick = leave, enabled = !state.saving, modifier = Modifier.weight(1f)) {
                                 Text(tr("common_cancel"), maxLines = 1)
                             }
                             Button(onClick = { store.save(current) }, enabled = !state.saving, modifier = Modifier.weight(1f)) {
-                                Text(if (state.saving) tr("task_completing") else state.submitLabel, maxLines = 1)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (state.saving) ButtonSpinner()
+                                    Text(if (state.saving) state.savingLabel else state.submitLabel, maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -122,7 +129,7 @@ fun TaskActionDialog(
 @Composable
 private fun ActionFields(
     store: TaskActionStore,
-    state: ch.orellbuehler.hauswart.feature.tasks.TaskActionState,
+    state: TaskActionState,
     form: TaskActionForm,
     onChange: (TaskActionForm) -> Unit,
 ) {
@@ -150,7 +157,6 @@ private fun ActionFields(
         DateField(tr("task_complete_date"), form.date, {
             onChange(form.withField("date", it))
         }, error = state.fieldErrors["date"], clearable = false)
-        Text(tr("task_complete_date_hint"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         state.odometerLabel?.let { label ->
             TextField(
                 label = label,
@@ -186,7 +192,7 @@ private fun ActionFields(
 
 @Composable
 private fun ServiceLogFields(
-    state: ch.orellbuehler.hauswart.feature.tasks.TaskActionState,
+    state: TaskActionState,
     form: TaskActionForm,
     onChange: (TaskActionForm) -> Unit,
 ) {
@@ -236,10 +242,7 @@ private fun ServiceLogFields(
         Text(tr("asset_notes_picker_title"), style = MaterialTheme.typography.labelLarge)
         Text(tr("asset_notes_picker_hint"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         state.notes.forEach { note ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = note.value in form.logNoteIds, onCheckedChange = { onChange(form.toggleNote(note.value)) })
-                Text(note.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            }
+            CheckboxRow(note.label, note.value in form.logNoteIds, { onChange(form.toggleNote(note.value)) })
         }
     }
 }

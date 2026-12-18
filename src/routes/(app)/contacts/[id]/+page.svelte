@@ -28,7 +28,6 @@
     assetContactRoleLabels,
     contactKindIcons,
     contactKindLabels,
-    telHref,
   } from "#lib/contacts/labels.ts";
   import { assetHref } from "#lib/links.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -151,20 +150,6 @@
           <dl
             class="grid grid-cols-[minmax(5rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm sm:gap-x-6"
           >
-            <dt class="text-muted-foreground">{m.contact_phone()}</dt>
-            <dd class="font-medium wrap-anywhere tabular-nums">
-              {#if contact.phone}
-                <Button
-                  href={telHref(contact.phone)}
-                  variant="link"
-                  class="h-auto p-0 font-medium"
-                >
-                  {contact.phone}
-                </Button>
-              {:else}
-                <span class="text-muted-foreground font-normal">–</span>
-              {/if}
-            </dd>
             <dt class="text-muted-foreground">{m.contact_email()}</dt>
             <dd class="font-medium wrap-anywhere">
               {#if contact.email}

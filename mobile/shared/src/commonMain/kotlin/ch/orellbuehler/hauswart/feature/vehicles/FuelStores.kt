@@ -14,6 +14,7 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.core.formatNumber
 import ch.orellbuehler.hauswart.feature.costs.MAX_COST_MINOR
@@ -138,6 +139,12 @@ data class FuelFormView(
     val sharesStatus: String?,
     /** For an existing fill: the cost entry that holds the split and the receipts. */
     val costEntryHint: String?,
+    /** How many fields of the section "Weitere Angaben" hold something other than their default. */
+    val moreFilled: Int,
+    /** Who pays and how the cost is split, when that is what the form starts with; shown while the section is closed. */
+    val moreSummary: String,
+    /** A field of the section has an error: it opens. */
+    val moreInvalid: Boolean,
 )
 
 private fun fuelBookOf(
@@ -400,16 +407,27 @@ class FuelLogStore(
                     else -> error
                 }
             }
+        val showsBook = log == null || log.bookId != null || (amount != null && amount > 0)
         return FuelFormView(
             amountLabel = tr("fuel_amount", "currency" to form.currency),
             quantityLabel = tr("fuel_quantity", "unit" to form.unit),
             odometerLabel = tr("vehicle_odometer_value", "unit" to current.unit),
-            showBook = choices.size > 1 && (log == null || log.bookId != null || (amount != null && amount > 0)),
+            showBook = choices.size > 1 && showsBook,
             showSplit = editingId == null,
             showShares = editingId == null && custom,
             splitHint = tr("cost_split_${form.splitMode}_hint"),
             sharesStatus = if (editingId == null) status else null,
             costEntryHint = if (log?.costEntryId != null) tr("fuel_cost_entry_hint") else null,
+            moreFilled = fuelMoreFilled(form, blankForm(), choices.size > 1 && showsBook, editingId != null),
+            moreSummary =
+                fuelMoreSummary(
+                    form,
+                    app.session.user?.id,
+                    current.people.firstOrNull { it.value == form.paidByUserId }?.label,
+                    editingId != null,
+                    amount == 0L,
+                ),
+            moreInvalid = anyErrorIn(current.fieldErrors, FUEL_MORE_FIELDS),
         )
     }
 

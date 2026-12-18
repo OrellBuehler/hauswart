@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { encodeCursor } from "#lib/server/pagination.ts";
 import { createTestUser } from "#lib/testing/auth.ts";
 import { useTestDB } from "#lib/testing/db.ts";
 import { ctxAt, NOW } from "#lib/testing/domain.ts";
@@ -67,16 +68,19 @@ describe("notifications", () => {
     expect(unreadCount(ctx(), anna.id)).toBe(2);
   });
 
-  it("lists unread first, then newest first", async () => {
+  it("lists newest first, and a row marked read keeps its place", async () => {
     const user = await createTestUser();
     const old = make(user.id, {}, NOW - 3000);
     const mid = make(user.id, {}, NOW - 2000);
     const fresh = make(user.id, {}, NOW - 1000);
+    const order = () => ids(user.id).items.map((r) => r.id);
+    expect(order()).toEqual([fresh.id, mid.id, old.id]);
     markRead(ctx(), user.id, fresh.id);
-    expect(ids(user.id).items.map((r) => r.id)).toEqual([
-      mid.id,
+    expect(order()).toEqual([fresh.id, mid.id, old.id]);
+    markRead(ctx(), user.id, mid.id);
+    expect(order()).toEqual([fresh.id, mid.id, old.id]);
+    expect(ids(user.id, { unread: true }).items.map((r) => r.id)).toEqual([
       old.id,
-      fresh.id,
     ]);
   });
 
@@ -89,7 +93,7 @@ describe("notifications", () => {
     expect(ids(user.id, { unread: false }).items).toHaveLength(2);
   });
 
-  it("pages without losing anything when items are marked read in between", async () => {
+  it("pages in order without losing anything when items are marked read in between", async () => {
     const user = await createTestUser();
     const all = Array.from({ length: 7 }, (_, i) =>
       make(user.id, {}, NOW - i * 1000),
@@ -98,8 +102,6 @@ describe("notifications", () => {
     expect(first.items.map((r) => r.id)).toEqual(
       all.slice(0, 3).map((r) => r.id),
     );
-    // Reading the first page moves those items behind the unread ones, so they
-    // may turn up again later, but nothing unread is skipped.
     for (const row of first.items) markRead(ctx(), user.id, row.id);
     const seen = first.items.map((r) => r.id);
     let cursor = first.nextCursor ?? undefined;
@@ -108,16 +110,10 @@ describe("notifications", () => {
       seen.push(...page.items.map((r) => r.id));
       cursor = page.nextCursor ?? undefined;
     }
-    expect(new Set(seen)).toEqual(new Set(all.map((r) => r.id)));
-    expect(seen.slice(3, 7).sort()).toEqual(
-      all
-        .slice(3)
-        .map((r) => r.id)
-        .sort(),
-    );
+    expect(seen).toEqual(all.map((r) => r.id));
   });
 
-  it("pages across the unread/read boundary and through equal timestamps", async () => {
+  it("pages through equal timestamps and read rows", async () => {
     const user = await createTestUser();
     const rows = Array.from({ length: 6 }, () => make(user.id));
     for (const row of rows.slice(0, 3)) markRead(ctx(), user.id, row.id);
@@ -128,14 +124,23 @@ describe("notifications", () => {
       seen.push(...page.items.map((r) => r.id));
       cursor = page.nextCursor ?? undefined;
     } while (cursor);
-    expect(new Set(seen).size).toBe(6);
-    const unreadSeen = seen.slice(0, 3);
-    expect(unreadSeen.sort()).toEqual(
-      rows
-        .slice(3)
-        .map((r) => r.id)
-        .sort(),
+    expect(seen).toEqual(
+      rows.map((r) => r.id).sort((a, b) => (a < b ? 1 : -1)),
     );
+  });
+
+  it("still reads a cursor issued while unread items came first", async () => {
+    const user = await createTestUser();
+    const all = Array.from({ length: 5 }, (_, i) =>
+      make(user.id, {}, NOW - i * 1000),
+    );
+    const old = encodeCursor({
+      u: 1,
+      t: all[1].createdAt.getTime(),
+      id: all[1].id,
+    });
+    const page = ids(user.id, {}, { limit: 10, cursor: old });
+    expect(page.items.map((r) => r.id)).toEqual(all.slice(2).map((r) => r.id));
   });
 
   it("marks one read, keeping the first read time", async () => {

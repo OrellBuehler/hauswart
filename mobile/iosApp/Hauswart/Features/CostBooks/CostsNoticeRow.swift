@@ -20,8 +20,10 @@ struct CostsNoticeRow: View {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
+                    .iconButtonTarget()
             }
             .buttonStyle(.borderless)
+            .accessibilityLabel(tr("common_close"))
         }
     }
 }

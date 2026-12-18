@@ -60,7 +60,7 @@ describe("notifications API", () => {
     expect(body.items[0].titleKey).toMatch(/^notification_/);
   });
 
-  it("puts unread first, filters unread and pages", async () => {
+  it("lists newest first, filters unread and pages", async () => {
     const { user, call } = await member();
     const [a, b, c] = [
       notify(user.id, 1000),
@@ -71,7 +71,7 @@ describe("notifications API", () => {
     const all = (await call("GET", "/api/v1/notifications")).body as {
       items: N[];
     };
-    expect(all.items.map((n) => n.id)).toEqual([b.id, a.id, c.id]);
+    expect(all.items.map((n) => n.id)).toEqual([c.id, b.id, a.id]);
     const unread = (await call("GET", "/api/v1/notifications?unread=true"))
       .body as { items: N[] };
     expect(unread.items.map((n) => n.id)).toEqual([b.id, a.id]);
@@ -79,14 +79,14 @@ describe("notifications API", () => {
       items: N[];
       nextCursor: string;
     };
-    expect(page.items.map((n) => n.id)).toEqual([b.id, a.id]);
+    expect(page.items.map((n) => n.id)).toEqual([c.id, b.id]);
     const rest = (
       await call(
         "GET",
         `/api/v1/notifications?limit=2&cursor=${page.nextCursor}`,
       )
     ).body as { items: N[]; nextCursor: null };
-    expect(rest.items.map((n) => n.id)).toEqual([c.id]);
+    expect(rest.items.map((n) => n.id)).toEqual([a.id]);
     expect(rest.nextCursor).toBeNull();
   });
 

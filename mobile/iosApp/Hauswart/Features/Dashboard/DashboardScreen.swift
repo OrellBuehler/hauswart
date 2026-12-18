@@ -106,7 +106,7 @@ struct DashboardScreen: View {
                     recentSection(view.recent)
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {
@@ -283,7 +283,7 @@ struct DashboardScreen: View {
                     if let budget = card.budgetText {
                         Label(budget, systemImage: "exclamationmark.triangle")
                             .font(.footnote)
-                            .foregroundStyle(card.budgetExceeded ? Color.red : Color.orange)
+                            .foregroundStyle(card.budgetExceeded ? Tone.red : Tone.orange)
                     }
                 }
             }
@@ -329,7 +329,8 @@ private struct CountTileView: View {
             Text(tile.label)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)

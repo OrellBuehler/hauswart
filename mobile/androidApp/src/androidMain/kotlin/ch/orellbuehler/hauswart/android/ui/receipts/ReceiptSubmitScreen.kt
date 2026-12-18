@@ -7,7 +7,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
+import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
@@ -44,6 +44,7 @@ import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.android.ui.sections.captureUri
@@ -89,9 +90,15 @@ fun ReceiptSubmitScreen(nav: NavController) {
             if (taken && path != null) pick(context.captureUri(path))
         }
 
+    val sent = state.createdId != null || state.undone || state.queued
+    val leave =
+        rememberFormLeave(
+            dirty = !sent && !state.saving && (note.isNotBlank() || state.fileName != null),
+            onLeave = { nav.popBackStack() },
+        )
     AppScaffold(
         title = tr("receipts_submit"),
-        onBack = { nav.popBackStack() },
+        onBack = leave,
         bottomBar = {
             if (!state.loading && state.createdId == null && !state.queued) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -162,7 +169,7 @@ fun ReceiptSubmitScreen(nav: NavController) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(tr("quick_receipt_file"), style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChipRow {
                         FilledTonalButton(enabled = !state.saving, onClick = {
                             val target = context.newCaptureTarget()
                             capture = target.first.path

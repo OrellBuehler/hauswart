@@ -106,7 +106,7 @@ struct AssetDetailScreen: View {
                 .padding()
             }
             .background(Color(.systemGroupedBackground))
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {

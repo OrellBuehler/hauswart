@@ -49,7 +49,7 @@ struct OutcomeView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(outcome.title, systemImage: outcome.ok ? "checkmark.circle" : "exclamationmark.triangle")
-                .foregroundStyle(outcome.ok ? Color.green : Color.red)
+                .foregroundStyle(outcome.ok ? Tone.green : Tone.red)
             ForEach(outcome.lines, id: \.self) { line in
                 Text(line)
                     .font(.footnote)
@@ -60,16 +60,13 @@ struct OutcomeView: View {
 }
 
 extension View {
-    /// Shows a one-shot message from a store; clears it when dismissed.
-    func noticeAlert(_ text: Binding<String?>) -> some View {
-        alert(
-            text.wrappedValue ?? "",
-            isPresented: Binding(
-                get: { text.wrappedValue != nil },
-                set: { if !$0 { text.wrappedValue = nil } }
-            )
-        ) {
-            Button(tr("m_common_ok")) {}
+    /// Shows a one-shot message from a store at the bottom of the screen, like the other screens do, and clears it
+    /// after a few seconds. No alert: "Saved" is not something the person has to confirm.
+    func noticeBar(_ text: Binding<String?>) -> some View {
+        safeAreaInset(edge: .bottom) {
+            if let message = text.wrappedValue {
+                KnowledgeNoticeBar(text: message) { text.wrappedValue = nil }
+            }
         }
     }
 }

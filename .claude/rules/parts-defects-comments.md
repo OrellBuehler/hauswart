@@ -81,8 +81,9 @@ paths:
   them, other renderers), the emergency PDF and the guest pages (the member emergency page shows the contacts' `notesHtml`), completion, odometer, stock and settlement notes, receipt queue
   notes, an asset's `waterNotes`, `light` and `species`, task step `body` (`task-steps.md`), the global `GET /service-log`, and the
   `events` of `GET /defects/{id}` (the timeline has the HTML). Notes never reach the iCal feed or a synced calendar. **Forms**: every
-  textarea of these fields says `common_markdown_hint` under it (no preview); `appointment_notes_hint` stays for the mobile apps.
+  textarea of these fields says `common_markdown_hint` under it (no preview).
   **MCP**: the writing tools say "Markdown" in the field description (`server.test.ts` checks them). The mobile apps render the
   source natively and ignore the HTML (`mobile/CLAUDE.md`, "Markdown text"); their generated models carry the optional fields. Tests: `docs/note-html.test.ts`, `routes/api/v1/notes-html.test.ts`.
 - **Hint reactions** (`signalReactionSchema`, type `signal_change`) are stored with the hint
   (`GET /hints?reactive=true`) and executed by `signals/reactions.ts`, see `signals-integrations.md`.
+- **The defect form** (`DefectForm`, the apps' `DefectEditScreen`) asks for the essentials first: title, description, severity, room, device. "Weitere Angaben" holds the exact place, the discovery date, the responsible contact and the deadline (`defectMoreFilled` / `defectMoreSummary` / `defectMoreInvalid` in `lib/defects/form-more.ts`, `DefectEditState.moreFilled` / `moreSummary` / `moreHasError` in the apps, the same rules); the closed section names the deadline when it is not "none" ("Frist 12.03.2027, aus dem Übergabedatum") because that decides the reminder. Status and correspondence dialogs ask before they drop typed text (`FormDialog` `dirty`; a note is 10000 characters, a resolution 50000).

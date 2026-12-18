@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
@@ -180,6 +181,7 @@ private fun PickerDialog(
                     value = query,
                     onChange = { query = it },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    imeAction = ImeAction.Search,
                 )
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
                     if (noneLabel != null) {

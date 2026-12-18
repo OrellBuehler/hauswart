@@ -1,5 +1,5 @@
 import type { Notification } from "#lib/api/schemas/notifications.ts";
-import { formatDate } from "#lib/format.ts";
+import { formatDateShort } from "#lib/format.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 type Render = (params: Record<string, string | number>) => string;
@@ -11,7 +11,7 @@ export function notificationText(notification: Notification): string {
   const params: Record<string, string | number> = { ...notification.params };
   if (typeof params.date === "string") {
     params.date = CALENDAR_DATE.test(params.date)
-      ? formatDate(params.date)
+      ? formatDateShort(params.date)
       : "–";
   }
   const render = m[notification.titleKey] as unknown as Render;

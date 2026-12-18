@@ -11,11 +11,19 @@
     type Settlement,
   } from "#lib/api/schemas/settlements.ts";
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
+  import CurrencySelect from "#lib/components/app/currency-select.svelte";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
+  import FormMore from "#lib/components/app/form-more.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
+  import {
+    SETTLEMENT_MORE_FIELDS,
+    hasMoreError,
+    settlementMoreFilled,
+    settlementMoreSummary,
+  } from "#lib/costs/more.ts";
   import {
     exchangeForCurrency,
     exchangeView,
@@ -79,6 +87,10 @@
     untrack(() => emptySettlementDraft(defaults)),
   );
   let errors = $state<Record<string, string>>({});
+  let moreOpen = $state(false);
+  /** The form as it opened, to tell whether anything was typed. */
+  let opened = $state("");
+  const changed = $derived(JSON.stringify(draft) !== opened);
 
   const editing = $derived(settlement !== undefined);
 
@@ -89,6 +101,8 @@
         ? draftFromSettlement(settlement, defaults.currency)
         : (prefill ?? emptySettlementDraft(defaults));
       errors = {};
+      moreOpen = false;
+      opened = JSON.stringify(draft);
     });
   });
 
@@ -131,6 +145,17 @@
       : undefined,
   );
 
+  const moreFilled = $derived(
+    settlementMoreFilled(draft, {
+      household: defaults.currency,
+      today: defaults.today,
+      bookId: settlement ? (settlement.bookId ?? "") : defaults.bookId,
+      books,
+    }),
+  );
+  const moreSummary = $derived(settlementMoreSummary(draft, { books }));
+  const moreInvalid = $derived(hasMoreError(errors, SETTLEMENT_MORE_FIELDS));
+
   const nameOf = (id: string) => nameOfPerson(bookPeople, id);
 
   /** A person the new book does not have is let go, so the form never names somebody the server would refuse. */
@@ -144,18 +169,13 @@
     if (!has(draft.toUserId)) draft.toUserId = "";
   }
 
-  function onCurrencyInput(event: Event & { currentTarget: HTMLInputElement }) {
-    const next = event.currentTarget.value.toUpperCase().replace(/[^A-Z]/g, "");
-    const changed = next !== draft.currency;
-    draft.currency = next;
-    if (changed) {
-      draft.exchange = exchangeForCurrency({
-        currency: next,
-        household: defaults.currency,
-        rates,
-        original: originalExchange,
-      });
-    }
+  function pickCurrency(next: string) {
+    draft.exchange = exchangeForCurrency({
+      currency: next,
+      household: defaults.currency,
+      rates,
+      original: originalExchange,
+    });
   }
 
   const options = $derived({
@@ -209,26 +229,9 @@
   description={m.settlement_dialog_description()}
   submitLabel={editing ? m.common_save() : m.settlement_submit()}
   onsubmit={submit}
+  dirty={changed}
   class="sm:max-w-lg"
 >
-  <Field
-    id="settlement-book"
-    label={m.cost_book()}
-    hint={m.settlement_book_hint()}
-    error={errors.bookId}
-  >
-    {#snippet children({ describedby, invalid })}
-      <OptionSelect
-        id="settlement-book"
-        bind:value={draft.bookId}
-        options={bookOptions}
-        onchange={pickBook}
-        {invalid}
-        {describedby}
-      />
-    {/snippet}
-  </Field>
-
   <div
     class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-x-2 gap-y-5 max-sm:grid-cols-1"
   >
@@ -274,93 +277,110 @@
     </Field>
   </div>
 
-  <div class="grid grid-cols-[minmax(0,1fr)_6rem] gap-4">
-    <Field
-      id="settlement-amount"
-      label={m.cost_amount()}
-      error={errors.amountMinor}
-    >
-      {#snippet children({ describedby, invalid })}
-        <Input
-          id="settlement-amount"
-          class="h-10 text-end tabular-nums"
-          type="text"
-          inputmode="decimal"
-          required
-          autocomplete="off"
-          placeholder="0.00"
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedby}
-          bind:value={draft.amount}
-        />
-      {/snippet}
-    </Field>
-    <Field
-      id="settlement-currency"
-      label={m.cost_currency()}
-      error={errors.currency}
-    >
-      {#snippet children({ describedby, invalid })}
-        <Input
-          id="settlement-currency"
-          class="h-10 uppercase"
-          maxlength={3}
-          autocomplete="off"
-          autocapitalize="characters"
-          spellcheck={false}
-          aria-invalid={invalid || undefined}
-          aria-describedby={describedby}
-          value={draft.currency}
-          oninput={onCurrencyInput}
-        />
-      {/snippet}
-    </Field>
-  </div>
-
-  <Field id="settlement-date" label={m.cost_date()} error={errors.date}>
-    {#snippet children({ describedby, invalid })}
-      <Input
-        id="settlement-date"
-        class="h-10"
-        type="date"
-        required
-        aria-invalid={invalid || undefined}
-        aria-describedby={describedby}
-        bind:value={draft.date}
-      />
-    {/snippet}
-  </Field>
-
-  {#if exchange.applies}
-    <ExchangeFields
-      id="settlement-exchange"
-      bind:draft={draft.exchange}
-      view={exchange}
-      from={draft.currency}
-      to={defaults.currency}
-      amountMinor={amount.ok ? amount.amountMinor : undefined}
-      {rates}
-      payment
-    />
-  {/if}
-
   <Field
-    id="settlement-note"
-    label={m.settlement_note()}
-    optional
-    error={errors.note}
+    id="settlement-amount"
+    label={m.cost_amount_in({ currency: draft.currency })}
+    error={errors.amountMinor}
   >
     {#snippet children({ describedby, invalid })}
       <Input
-        id="settlement-note"
-        class="h-10"
+        id="settlement-amount"
+        class="h-10 text-end tabular-nums"
+        type="text"
+        inputmode="decimal"
+        required
         autocomplete="off"
-        maxlength={SETTLEMENT_NOTE_MAX}
-        placeholder={m.settlement_note_placeholder()}
+        placeholder="0.00"
         aria-invalid={invalid || undefined}
         aria-describedby={describedby}
-        bind:value={draft.note}
+        bind:value={draft.amount}
       />
     {/snippet}
   </Field>
+
+  <FormMore
+    bind:open={moreOpen}
+    filled={moreFilled}
+    summary={moreSummary}
+    invalid={moreInvalid}
+  >
+    <div class="flex flex-col gap-5">
+      <Field id="settlement-book" label={m.cost_book()} error={errors.bookId}>
+        {#snippet children({ describedby, invalid })}
+          <OptionSelect
+            id="settlement-book"
+            bind:value={draft.bookId}
+            options={bookOptions}
+            onchange={pickBook}
+            {invalid}
+            {describedby}
+          />
+        {/snippet}
+      </Field>
+
+      <Field
+        id="settlement-currency"
+        label={m.cost_currency()}
+        error={errors.currency}
+      >
+        {#snippet children({ describedby, invalid })}
+          <CurrencySelect
+            id="settlement-currency"
+            value={draft.currency}
+            household={defaults.currency}
+            onchange={pickCurrency}
+            {invalid}
+            {describedby}
+          />
+        {/snippet}
+      </Field>
+
+      {#if exchange.applies}
+        <ExchangeFields
+          id="settlement-exchange"
+          bind:draft={draft.exchange}
+          view={exchange}
+          from={draft.currency}
+          to={defaults.currency}
+          amountMinor={amount.ok ? amount.amountMinor : undefined}
+          {rates}
+          payment
+        />
+      {/if}
+
+      <Field id="settlement-date" label={m.cost_date()} error={errors.date}>
+        {#snippet children({ describedby, invalid })}
+          <Input
+            id="settlement-date"
+            class="h-10"
+            type="date"
+            required
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedby}
+            bind:value={draft.date}
+          />
+        {/snippet}
+      </Field>
+
+      <Field
+        id="settlement-note"
+        label={m.settlement_note()}
+        optional
+        error={errors.note}
+      >
+        {#snippet children({ describedby, invalid })}
+          <Input
+            id="settlement-note"
+            class="h-10"
+            autocomplete="off"
+            maxlength={SETTLEMENT_NOTE_MAX}
+            placeholder={m.settlement_note_placeholder()}
+            aria-invalid={invalid || undefined}
+            aria-describedby={describedby}
+            bind:value={draft.note}
+          />
+        {/snippet}
+      </Field>
+    </div>
+  </FormMore>
 </FormDialog>

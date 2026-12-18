@@ -49,6 +49,7 @@
   "m_relative_in_years": "{count, plural, one {in 1 Jahr} other {in {count} Jahren}}",
   "m_relative_years_ago": "{count, plural, one {vor 1 Jahr} other {vor {count} Jahren}}",
   "m_settings_server": "Server",
+  "m_settings_server_address": "Adresse",
   "m_settings_server_version": "Serverversion",
   "m_settings_app_version": "App-Version",
   "m_settings_about": "Info",
@@ -91,5 +92,7 @@
   "m_weekday_long_6": "Samstag",
   "m_weekday_short_6": "Sa",
   "m_weekday_long_7": "Sonntag",
-  "m_weekday_short_7": "So"
+  "m_weekday_short_7": "So",
+  "m_form_more_open": "geöffnet",
+  "m_form_more_closed": "geschlossen"
 }

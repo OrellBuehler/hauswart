@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.android
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,6 +22,12 @@ class MainActivity : ComponentActivity() {
             offerLink(intent)
         }
         setContent { HauswartRoot(application.app) }
+    }
+
+    /** The manifest keeps the activity through rotation and a theme change (a form keeps its input); the bars follow the theme. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
     }
 
     override fun onNewIntent(intent: Intent) {

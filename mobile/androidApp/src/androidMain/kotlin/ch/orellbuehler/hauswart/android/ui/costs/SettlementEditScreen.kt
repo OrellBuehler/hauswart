@@ -24,14 +24,17 @@ import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
+import ch.orellbuehler.hauswart.android.ui.components.CurrencyField
 import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MoneyField
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.costs.SettlementEditStore
 import ch.orellbuehler.hauswart.i18n.tr
@@ -57,9 +60,10 @@ fun SettlementEditScreen(
 
     LaunchedEffect(state.savedId) { if (state.savedId != null) nav.popBackStack() }
 
+    val leave = rememberFormLeave(dirty = form != null && form != initial, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = tr(if (state.isNew) "settlement_create_title" else "settlement_edit_title"),
-        onBack = { nav.popBackStack() },
+        onBack = leave,
         bottomBar = { if (form != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
     ) { padding ->
         val current = form
@@ -71,16 +75,6 @@ fun SettlementEditScreen(
                     Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(ScreenPadding),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ChoiceField(
-                        label = tr("cost_book"),
-                        value = current.bookId,
-                        options = state.books.map { it.value to it.label },
-                        onChange = { form = store.withBook(current, it) },
-                        error = errors["bookId"],
-                    )
-                    state.bookNote?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
                     ChoiceField(
                         label = tr("settlement_from"),
                         value = current.fromUserId,
@@ -105,40 +99,50 @@ fun SettlementEditScreen(
                         currency = current.currency,
                         error = errors["amountMinor"],
                     )
-                    TextField(
-                        label = tr("cost_currency"),
-                        value = current.currency,
-                        onChange = { form = store.withCurrency(current, it) },
-                        error = errors["currency"],
-                    )
-                    view.conversion?.let { conversion ->
-                        Text(
-                            tr("m_conversion_title", "currency" to conversion.householdCurrency),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                    MoreFields(filled = view.moreFilled, summary = view.moreSummary, invalid = view.moreInvalid) {
+                        ChoiceField(
+                            label = tr("cost_book"),
+                            value = current.bookId,
+                            options = state.books.map { it.value to it.label },
+                            onChange = { form = store.withBook(current, it) },
+                            error = errors["bookId"],
                         )
-                        ConversionEditor(
-                            conversion = conversion,
-                            onRate = { form = store.withRate(current, it) },
-                            onConverted = { form = store.withConvertedAmount(current, it) },
-                            onClear = { form = store.clearConversion(current) },
+                        state.bookNote?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        CurrencyField(
+                            label = tr("cost_currency"),
+                            value = current.currency,
+                            onChange = { form = store.withCurrency(current, it) },
+                            error = errors["currency"],
+                        )
+                        view.conversion?.let { conversion ->
+                            Text(
+                                tr("m_conversion_title", "currency" to conversion.householdCurrency),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            ConversionEditor(
+                                conversion = conversion,
+                                onRate = { form = store.withRate(current, it) },
+                                onConverted = { form = store.withConvertedAmount(current, it) },
+                                onClear = { form = store.clearConversion(current) },
+                            )
+                        }
+                        DateField(
+                            label = tr("cost_date"),
+                            value = current.date,
+                            onChange = { form = current.copy(date = it) },
+                            error = errors["date"],
+                            clearable = false,
+                        )
+                        TextField(
+                            label = tr("settlement_note"),
+                            value = current.note,
+                            onChange = { form = current.copy(note = it) },
+                            error = errors["note"],
+                            capitalization = KeyboardCapitalization.Sentences,
                         )
                     }
-                    DateField(
-                        label = tr("cost_date"),
-                        value = current.date,
-                        onChange = { form = current.copy(date = it) },
-                        error = errors["date"],
-                        clearable = false,
-                    )
-                    TextField(
-                        label = tr("settlement_note"),
-                        value = current.note,
-                        onChange = { form = current.copy(note = it) },
-                        error = errors["note"],
-                        hint = tr("settlement_book_hint"),
-                        capitalization = KeyboardCapitalization.Sentences,
-                    )
                     state.error?.let { InlineError(it.message) }
                 }
             }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
@@ -256,6 +257,7 @@ private fun LinkAccessoryDialog(
         },
         pending = linking,
         saveLabel = tr("garage_accessory_link_submit"),
+        dirty = selected != null,
     ) {
         Text(
             tr("garage_accessory_link_description", "vehicle" to carName),
@@ -279,6 +281,7 @@ private fun LinkAccessoryDialog(
                         onChange = { query = it },
                         hint = null,
                         leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        imeAction = ImeAction.Search,
                     )
                 }
                 shown.forEach { candidate ->

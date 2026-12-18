@@ -3,7 +3,6 @@ import { vehicleSetupHref } from "#lib/assets/links.ts";
 import { fuelLogHref } from "#lib/vehicles/links.ts";
 import {
   assetNotesHref,
-  garageCostsHref,
   garageHref,
   garageListHref,
   newAccessoryHref,
@@ -45,10 +44,6 @@ describe("the other addresses of the Garage", () => {
   it("opens the form of a new device that belongs to the car", () => {
     expect(newAccessoryHref("abc")).toBe("/assets/new?vehicle=abc");
     expect(newAccessoryHref("a b&c")).toBe("/assets/new?vehicle=a+b%26c");
-  });
-
-  it("opens the costs of a car for every year", () => {
-    expect(garageCostsHref("abc")).toBe("/costs?asset=abc");
   });
 
   it("sends the fuel log to the energy part, at its card", () => {

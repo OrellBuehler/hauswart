@@ -74,7 +74,7 @@ struct DocRevisionsScreen: View {
                     Text(tr("docs_history_description"))
                 }
             }
-            .refreshable { model.store.refresh() }
+            .pullToRefresh { model.store.refresh() }
         }
     }
 

@@ -10,35 +10,42 @@
   let {
     trigger = $bindable(),
     errors,
-  }: { trigger: HaCalendarDraft; errors: Record<string, string> } = $props();
+    part = "essentials",
+  }: {
+    trigger: HaCalendarDraft;
+    errors: Record<string, string>;
+    part?: "essentials" | "more";
+  } = $props();
 
   let match = $state(trigger.summaryMatch ?? "");
 
   $effect(() => {
-    trigger.summaryMatch = match.trim() === "" ? undefined : match;
+    if (part === "more") {
+      trigger.summaryMatch = match.trim() === "" ? undefined : match;
+    }
   });
 </script>
 
 <div class="flex flex-col gap-4">
-  <AdvancedNote />
-  <Field
-    id="trigger-entity"
-    label={m.trigger_form_calendar_entity()}
-    hint={m.trigger_form_calendar_entity_hint()}
-    error={errors.entityId}
-  >
-    {#snippet children({ describedby, invalid })}
-      <EntityPicker
-        id="trigger-entity"
-        source="calendars"
-        bind:value={trigger.entityId}
-        placeholder="calendar.example_waste"
-        {invalid}
-        {describedby}
-      />
-    {/snippet}
-  </Field>
-  <div class="grid gap-4 sm:grid-cols-2">
+  {#if part === "essentials"}
+    <AdvancedNote />
+    <Field
+      id="trigger-entity"
+      label={m.trigger_form_calendar_entity()}
+      hint={m.trigger_form_calendar_entity_hint()}
+      error={errors.entityId}
+    >
+      {#snippet children({ describedby, invalid })}
+        <EntityPicker
+          id="trigger-entity"
+          source="calendars"
+          bind:value={trigger.entityId}
+          placeholder="calendar.example_waste"
+          {invalid}
+          {describedby}
+        />
+      {/snippet}
+    </Field>
     <Field
       id="trigger-offset"
       label={m.trigger_form_offset()}
@@ -54,6 +61,7 @@
         />
       {/snippet}
     </Field>
+  {:else}
     <Field
       id="trigger-match"
       label={m.trigger_form_summary_match()}
@@ -71,5 +79,5 @@
         />
       {/snippet}
     </Field>
-  </div>
+  {/if}
 </div>

@@ -94,3 +94,8 @@ paths:
   `NoteChoices` is the picker for the completion and service log dialogs and `OpenNotesBadge` the count on task rows and the task
   page. After `bun run check` or `bun run i18n` restart a running `bun dev`: regenerated route nodes and message modules leave the
   dev client with a stale manifest.
+- **Forms** follow `ui.md` ("Forms"): the policy form is one card with the essentials (title, kind, premium with its currency named, payment
+  period, start, end) and "Weitere Angaben" (number, currency, deductible, insurer, covered devices, renewal, notice period, assistance phone,
+  emergency page, notes); its summary names the renewal and the notice period (`lib/insurance/form-more.ts`, `InsuranceFormMore.kt`,
+  `InsuranceEditStore.more`), the form has `<LeaveGuard>`. The device's own service log form keeps title and date outside the section
+  (`lib/assets/service-more.ts`, `ServiceFormMore.kt`; it no longer reuses `service-log-fields.svelte`, which only the completion dialog uses).

@@ -21,6 +21,15 @@ import kotlinx.coroutines.delay
 
 const val TASK_TITLE_MAX = 200
 
+private val TASK_MORE_FIELDS =
+    setOf("descriptionMd", "category", "priority", "effortMinutes", "roomId", "notifyMode", "graceDays", "dueSoonDays")
+
+/** Whether the error of the request field [key] (`trigger.<field>`, `prep.<key>.title`, ...) belongs to a field in "Weitere Angaben". */
+fun isTaskMoreError(key: String): Boolean =
+    key in TASK_MORE_FIELDS ||
+        key.startsWith("prep.") ||
+        (key.startsWith("trigger.") && isTriggerMoreError(key.removePrefix("trigger.")))
+
 /** An asset to pick for the task; a vehicle can be the source of an odometer counter. */
 data class AssetOption(
     val id: String,
@@ -51,6 +60,8 @@ data class TaskEditState(
     val rooms: List<ChoiceOption> = emptyList(),
     val assets: List<AssetOption> = emptyList(),
     val people: List<ChoiceOption> = emptyList(),
+    /** The person using the app: ticked when the task is handed to fixed people and nobody is ticked yet. */
+    val currentUserId: String? = null,
     val today: String = "",
     val dueSoonDefault: Long = 7,
     /** False for a rhythm this build cannot edit (a bill's, a newer server's): it is shown and left as it is. */
@@ -68,7 +79,24 @@ data class TaskEditState(
 ) {
     fun triggerError(field: String): String? = fieldErrors["trigger.$field"] ?: if (field.isEmpty()) fieldErrors["trigger"] else null
 
+    /** A field in "Weitere Angaben" has an error, also one the server reported: the section has to be open. */
+    val moreHasError: Boolean get() = fieldErrors.keys.any { isTaskMoreError(it) } || preparationsFailed
+
     fun vehicleOf(assetId: String): AssetOption? = assets.firstOrNull { it.id == assetId && it.isVehicle }
+
+    /** The form with another way of handing the task out; "fixed people" ticks the person using the app when nobody is ticked yet. */
+    fun withAssignMode(
+        form: TaskForm,
+        mode: String,
+    ): TaskForm {
+        val changed = form.withField("assignMode", mode)
+        val me = currentUserId
+        return if (mode == "fixed" && changed.assigneeUserIds.isEmpty() && me != null && people.any { it.value == me }) {
+            changed.toggleAssignee(me)
+        } else {
+            changed
+        }
+    }
 }
 
 /** Creates a task ([id] null, optionally for [assetId]) or edits one. */
@@ -158,6 +186,7 @@ class TaskEditStore(
                             )
                         },
                     people = household.members.map { m -> ChoiceOption(m.id, m.name) },
+                    currentUserId = app.session.user?.id,
                     triggerEditable = t == null || editable != null,
                     triggerSummary = t?.let { describeTrigger(it.trigger) }.orEmpty(),
                     billManaged = t?.externalSource == FINANCE_BILL_SOURCE,

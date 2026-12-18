@@ -229,7 +229,7 @@
         {m.glinks_info_emergency()}
         <a
           href={resolve("emergency")}
-          class="text-brand font-medium underline underline-offset-4 pointer-coarse:inline-flex pointer-coarse:min-h-10 pointer-coarse:items-center"
+          class="text-brand tap-area font-medium underline underline-offset-4"
         >
           {m.glinks_info_emergency_link()}
         </a>
