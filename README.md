@@ -396,8 +396,9 @@ which also has the scopes and the tool list.
 ## Mobile apps
 
 Native apps for Android and iOS live in [`mobile/`](mobile/) (Kotlin Multiplatform: shared logic,
-Jetpack Compose and SwiftUI on top). They are in testing and not yet in the public stores: iOS builds go
-to TestFlight, Android builds to a closed test on Google Play. At first start the app asks for the address of your hauswart
+Jetpack Compose and SwiftUI on top). They are in testing and not yet in the public stores: the iPhone app
+is a public beta on TestFlight ([join the beta](https://testflight.apple.com/join/exR3BAu7)), the
+Android app is in a closed test on Google Play that is not open yet. At first start the app asks for the address of your hauswart
 server, then signs in with your user name and password and keeps a device token (listed under
 Settings, Devices in the web app, where it can be revoked). The apps cover the same areas as the web
 app and remind you of due tasks and appointments with local notifications; nothing passes through a
