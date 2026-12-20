@@ -30,8 +30,8 @@ struct ContactEditScreen: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .formToolbar(
                     saving: state.saving,
-                    canSave: loaded,
-                    draft: loaded ? AnyHashable(form) : nil,
+                    canSave: loaded && !state.queued,
+                    draft: loaded && !state.queued ? AnyHashable(form) : nil,
                     onCancel: { dismiss() },
                     onSave: { model.store.save(form: form) }
                 )
@@ -47,7 +47,9 @@ struct ContactEditScreen: View {
 
     @ViewBuilder
     private func content(_ state: ContactEditState) -> some View {
-        if let error = state.loadError {
+        if state.queued {
+            QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+        } else if let error = state.loadError {
             ErrorView(error: error) { model.store.retry() }
         } else if !loaded {
             LoadingView()

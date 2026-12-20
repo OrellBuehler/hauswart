@@ -8,6 +8,7 @@ import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.costs.CostFact
+import ch.orellbuehler.hauswart.feature.costs.CostKeys
 import ch.orellbuehler.hauswart.feature.costs.TagView
 import ch.orellbuehler.hauswart.feature.costs.costCategoryLabel
 import ch.orellbuehler.hauswart.feature.costs.costDeductibleLabel
@@ -174,6 +175,8 @@ private fun failure(
     }
 
 data class RecurringListState(
+    /** "Offline. Stand: ..." while the screen comes from the copy on the device. */
+    val offlineText: String? = null,
     val loading: Boolean = true,
     val error: UiError? = null,
     val sections: List<RecurringSection> = emptyList(),
@@ -216,11 +219,11 @@ class RecurringListStore(
         update { it.copy(busyId = id, busyAction = action, actionError = null) }
         launch({ e ->
             update { it.copy(busyId = null, busyAction = null, actionError = failure(e, recurrence, action)) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }) {
             val notice = perform(app, recurrence, action)
             update { it.copy(busyId = null, busyAction = null, notice = notice) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }
     }
 
@@ -237,7 +240,7 @@ class RecurringListStore(
                     notice = RecurringNotice(tr("recurrence_deleted_toast", "title" to recurrence.title), null),
                 )
             }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }
     }
 
@@ -256,10 +259,8 @@ class RecurringListStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             app.household.get()
             val today = app.household.today()
-            all =
-                app.api.costs
-                    .costRecurrencesList()
-                    .items
+            val reads = app.reads()
+            all = reads.read(CostKeys.RECURRING) { app.api.costs.costRecurrencesList() }.items
             val rows = all.map { rowOf(it, today) }
             val sections =
                 listOf("active", "paused", "finished").mapNotNull { state ->
@@ -272,6 +273,7 @@ class RecurringListStore(
                     sections = sections,
                     total = all.size,
                     countText = tr("recurrence_count", "count" to all.size),
+                    offlineText = reads.hint(),
                 )
             }
         }
@@ -305,6 +307,8 @@ data class RecurringDetailView(
 )
 
 data class RecurringDetailState(
+    /** "Offline. Stand: ..." while the screen comes from the copy on the device. */
+    val offlineText: String? = null,
     val loading: Boolean = true,
     val error: UiError? = null,
     val recurrence: RecurringDetailView? = null,
@@ -341,11 +345,11 @@ class RecurringDetailStore(
         update { it.copy(busyAction = action, actionError = null) }
         launch({ e ->
             update { it.copy(busyAction = null, actionError = failure(e, recurrence, action)) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }) {
             val notice = perform(app, recurrence, action)
             update { it.copy(busyAction = null, notice = notice) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }
     }
 
@@ -356,7 +360,7 @@ class RecurringDetailStore(
         launch({ e -> update { it.copy(busyAction = null, actionError = e) } }) {
             app.api.costs.costRecurrencesDelete(recurrence.id)
             update { it.copy(busyAction = null, deleted = true) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }
     }
 
@@ -375,9 +379,15 @@ class RecurringDetailStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             app.household.get()
             val today = app.household.today()
-            val r = app.api.costs.costRecurrencesGet(id)
+            val reads = app.reads()
+            val r =
+                reads.readPart(
+                    CostKeys.RECURRING,
+                    { app.api.costs.costRecurrencesGet(id) },
+                    { all -> all.items.firstOrNull { it.id == id } },
+                )
             loaded = r
-            update { it.copy(loading = false, recurrence = view(r, today)) }
+            update { it.copy(loading = false, recurrence = view(r, today), offlineText = reads.hint()) }
         }
     }
 

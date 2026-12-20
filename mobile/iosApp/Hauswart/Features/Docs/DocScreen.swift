@@ -85,6 +85,11 @@ struct DocScreen: View {
             }
         } else if !state.pageId.isEmpty {
             VStack(spacing: 0) {
+                if let text = state.offlineText {
+                    OfflineNote(text: text)
+                        .padding(.horizontal)
+                        .padding(.vertical, 4)
+                }
                 Picker("", selection: $extras) {
                     Text(tr("m_docs_tab_page")).tag(false)
                     Text(tr("m_docs_tab_extras")).tag(true)

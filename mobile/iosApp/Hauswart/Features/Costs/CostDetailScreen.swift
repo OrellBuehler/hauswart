@@ -59,6 +59,11 @@ struct CostDetailScreen: View {
     private func content(_ state: CostDetailState) -> some View {
         if let cost = state.cost {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if state.actionError != nil {
                     Section {
                         ErrorBanner(error: state.actionError)
@@ -99,7 +104,12 @@ struct CostDetailScreen: View {
                         }
                     }
                 }
-                if cost.reviewNeeded {
+                if cost.reviewNeeded && state.reviewWaiting {
+                    Section {
+                        Text(tr("m_cost_review_waiting"))
+                            .font(.subheadline)
+                    }
+                } else if cost.reviewNeeded {
                     Section {
                         Label(tr("cost_review_title"), systemImage: "eye")
                             .font(.headline)

@@ -68,5 +68,16 @@
   "m_defect_resolution_offline_title": "The resolution needs a connection",
   "m_defect_resolution_offline_text": "The resolution text changes the defect and cannot be saved without a connection. Only the status is saved and sent once the connection is back.",
   "m_defect_resolution_offline_save": "Save status anyway",
-  "m_defect_photos_total": "The photos together are too large (at most {max})."
+  "m_defect_photos_total": "The photos together are too large (at most {max}).",
+  "m_outbox_label_contact_new": "New contact: {name}",
+  "m_outbox_label_page_new": "New page: {title}",
+  "m_outbox_label_policy_new": "New policy: {title}",
+  "m_outbox_label_payment": "Payment: {amount} to {name}",
+  "m_outbox_label_cost_review": "Entry reviewed: {title}",
+  "m_outbox_label_suggestion_dismiss": "Dismiss suggestion: {title}",
+  "m_search_needs_connection_title": "Search needs a connection",
+  "m_search_needs_connection_body": "Searching happens on the server. It goes on as soon as the connection is back.",
+  "m_balances_payment_waiting": "{count, plural, one {1 payment is waiting to be sent; the balances do not show it yet} other {{count} payments are waiting to be sent; the balances do not show them yet}}",
+  "m_docs_offline_search_note": "Without a connection only titles and excerpts are searched.",
+  "m_cost_review_waiting": "The review is waiting to be sent."
 }

@@ -12,8 +12,8 @@ import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.anyErrorIn
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -66,6 +66,9 @@ data class SettlementEditState(
     /** Messages per field: `fromUserId`, `toUserId`, `amountMinor`, `currency`, `date`, `bookId`, `note`, `exchangeRate`, `convertedAmountMinor`. */
     val fieldErrors: Map<String, String> = emptyMap(),
     val savedId: String? = null,
+    /** The payment was kept on the device and waits for a connection; the screen closes. */
+    val queued: Boolean = false,
+    val offlineText: String? = null,
 )
 
 /**
@@ -257,8 +260,9 @@ class SettlementEditStore(
             val existing = settlement
             val savedId =
                 if (id == null || existing == null) {
-                    app.api.costs
-                        .settlementsCreate(
+                    val delivery =
+                        newPaymentDelivery(
+                            app,
                             SettlementsCreateRequest(
                                 bookId = form.bookId.ifEmpty { null },
                                 fromUserId = form.fromUserId.takeIf { !outside(it) },
@@ -273,7 +277,15 @@ class SettlementEditStore(
                                 note = note,
                                 idempotencyKey = key,
                             ),
-                        ).id
+                            key,
+                            Money.format(minor, form.currency),
+                            people.firstOrNull { it.id == form.toUserId }?.label.orEmpty(),
+                        )
+                    if (delivery !is Delivery.Sent) {
+                        update { it.copy(saving = false, queued = true) }
+                        return@launch
+                    }
+                    delivery.value.id
                 } else {
                     val change =
                         if (advanced) {
@@ -320,7 +332,7 @@ class SettlementEditStore(
                             .id
                     }
                 }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
             update { it.copy(saving = false, savedId = savedId) }
         }
     }
@@ -332,13 +344,7 @@ class SettlementEditStore(
             val reads = app.reads()
             val (bookList, existing, rateTable) =
                 coroutineScope {
-                    val books =
-                        async {
-                            fetchAll { cursor ->
-                                val page = app.api.costs.costBooksList(cursor = cursor, limit = 200, includeArchived = true)
-                                page.items to page.nextCursor
-                            }
-                        }
+                    val books = async { reads.read(CostKeys.BOOKS) { fetchAllBooks(app) } }
                     val existing = id?.let { wanted -> async { app.api.costs.settlementsGet(wanted) } }
                     val rateTable = async { if (knowsBookPeople(books.await())) fetchRates(app, reads) else null }
                     Triple(books.await(), existing?.await(), rateTable.await())
@@ -380,6 +386,7 @@ class SettlementEditStore(
                     people = people.map { p -> CostOption(p.id, p.label) },
                     books = listOf(CostOption("", tr("costbook_all"))) + bookList.map { b -> CostOption(b.id, bookLabel(b)) },
                     advanced = advanced,
+                    offlineText = reads.hint(),
                 )
             }
         }

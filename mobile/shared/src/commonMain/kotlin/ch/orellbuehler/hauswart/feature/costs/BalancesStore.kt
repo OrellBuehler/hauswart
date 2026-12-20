@@ -7,11 +7,15 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.outbox.PendingGroup
+import ch.orellbuehler.hauswart.feature.outbox.discardPending
+import ch.orellbuehler.hauswart.feature.outbox.pendingGroupOf
+import ch.orellbuehler.hauswart.feature.outbox.retryPending
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 data class PersonBalanceView(
     /** The person's id: a member's user id, or the id of a person outside the household in a group book. */
@@ -61,6 +65,10 @@ data class BalancesState(
     /** True while the balances and payments are being read, also on a reload that keeps showing the old ones. */
     val refreshing: Boolean = true,
     val error: UiError? = null,
+    /** Payments that wait for a connection: the balances do not count them yet. */
+    val pending: PendingGroup = PendingGroup(),
+    /** "1 payment is waiting to be sent; the balances do not show it yet"; null without one. */
+    val pendingNote: String? = null,
     val books: List<BookOption> = emptyList(),
     val bookId: String = ALL_BOOKS,
     val showSwitcher: Boolean = false,
@@ -110,6 +118,28 @@ class BalancesStore(
     init {
         onChange(app, "costs") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect {
+                val group = pendingGroupOf(app, PAYMENTS_NEW)
+                val waiting = group.rows.size
+                update { s ->
+                    s.copy(pending = group, pendingNote = if (waiting == 0) null else tr("m_balances_payment_waiting", "count" to waiting))
+                }
+            }
+        }
+    }
+
+    fun sendPending() {
+        scope.launch { app.outbox.sendNow() }
+    }
+
+    fun retryPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.retryPending(id) }
+    }
+
+    fun discardPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.discardPending(id) }
     }
 
     fun refresh() {
@@ -160,7 +190,7 @@ class BalancesStore(
         update { it.copy(deleting = true, actionError = null) }
         launch({ e -> update { it.copy(deleting = false, actionError = e) } }) {
             app.api.costs.settlementsDelete(id)
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
             update { it.copy(deleting = false) }
         }
     }
@@ -193,20 +223,7 @@ class BalancesStore(
                             }
                         val settlements =
                             async {
-                                reads.read(settlementsKey(bookId, year, person)) {
-                                    fetchAll { cursor ->
-                                        val page =
-                                            app.api.costs.settlementsList(
-                                                cursor = cursor,
-                                                limit = 200,
-                                                bookId = bookFilter,
-                                                year = year.takeIf { it != 0 }?.toLong(),
-                                                userId = person.ifEmpty { null },
-                                                includeOutside = if (group) true else null,
-                                            )
-                                        page.items to page.nextCursor
-                                    }
-                                }
+                                reads.settlements(app, bookId, year, person, group)
                             }
                         balances.await() to settlements.await()
                     }

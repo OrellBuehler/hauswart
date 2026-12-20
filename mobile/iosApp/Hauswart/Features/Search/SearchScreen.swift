@@ -28,6 +28,12 @@ struct SearchScreen: View {
                 message: tr("search_idle"),
                 systemImage: "magnifyingglass"
             )
+        } else if state.needsConnection {
+            EmptyStateView(
+                title: tr("m_search_needs_connection_title"),
+                message: tr("m_search_needs_connection_body"),
+                systemImage: "icloud.slash"
+            )
         } else if let error = state.error {
             ErrorView(error: error) { model.store.retry() }
         } else if state.loading, state.groups.isEmpty {

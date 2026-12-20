@@ -519,7 +519,7 @@ class QuickEntryStore(
                 }
             if (form.bookId.isNotEmpty()) app.settings.save(QUICK_BOOK_MEMORY, form.bookId)
             key = newIdempotencyKey()
-            app.changed("costs")
+            app.changedAt("costs/${form.bookId.ifEmpty { "all" }}", "costs")
             update { it.copy(saving = false, savedId = savedId) }
         }
     }

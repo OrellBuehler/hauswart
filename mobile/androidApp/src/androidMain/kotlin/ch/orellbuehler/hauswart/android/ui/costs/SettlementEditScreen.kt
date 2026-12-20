@@ -31,6 +31,7 @@ import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MoneyField
 import ch.orellbuehler.hauswart.android.ui.components.MoreFields
+import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.TextField
@@ -60,14 +61,16 @@ fun SettlementEditScreen(
 
     LaunchedEffect(state.savedId) { if (state.savedId != null) nav.popBackStack() }
 
-    val leave = rememberFormLeave(dirty = form != null && form != initial, onLeave = { nav.popBackStack() })
+    val leave = rememberFormLeave(dirty = form != null && form != initial && !state.queued, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = tr(if (state.isNew) "settlement_create_title" else "settlement_edit_title"),
         onBack = leave,
-        bottomBar = { if (form != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
+        bottomBar = { if (form != null && !state.queued) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
     ) { padding ->
         val current = form
         when {
+            state.queued ->
+                QueuedNotice(tr("m_outbox_queued_change"), onClose = { nav.popBackStack() }, modifier = Modifier.padding(padding))
             current != null -> {
                 val errors = state.fieldErrors
                 val view = store.view(current)

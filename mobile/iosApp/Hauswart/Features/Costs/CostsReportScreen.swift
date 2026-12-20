@@ -33,6 +33,11 @@ struct CostsReportScreen: View {
 
     private func list(_ state: CostsReportState) -> some View {
         List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             if state.showSwitcher {
                 Section {
                     BookChips(options: bookChoices(state.books), selected: state.bookId) { id in

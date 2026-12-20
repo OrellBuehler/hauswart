@@ -65,7 +65,7 @@ fun CostEditScreen(
     LaunchedEffect(state.savedId) { if (state.savedId != null) nav.popBackStack() }
     LaunchedEffect(form?.amount, form?.refund, form?.currency, form?.date) { form?.let(store::matchesFor) }
 
-    val leave = rememberFormLeave(dirty = form != null && form != initial, onLeave = { nav.popBackStack() })
+    val leave = rememberFormLeave(dirty = form != null && form != initial && !state.queued, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = tr(if (state.isNew && outboxId == null) "cost_new" else "cost_edit_title"),
         onBack = leave,

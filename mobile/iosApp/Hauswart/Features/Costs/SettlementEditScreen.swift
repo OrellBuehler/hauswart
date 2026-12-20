@@ -77,8 +77,8 @@ struct SettlementEditScreen: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .formToolbar(
                     saving: state.saving,
-                    canSave: loaded,
-                    draft: loaded ? AnyHashable(fields.kotlin) : nil,
+                    canSave: loaded && !state.queued,
+                    draft: loaded && !state.queued ? AnyHashable(fields.kotlin) : nil,
                     onCancel: { dismiss() },
                     onSave: { model.store.save(form: fields.kotlin) }
                 )
@@ -94,7 +94,9 @@ struct SettlementEditScreen: View {
 
     @ViewBuilder
     private func content(_ state: SettlementEditState) -> some View {
-        if let error = state.loadError {
+        if state.queued {
+            QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+        } else if let error = state.loadError {
             ErrorView(error: error) { model.store.retry() }
         } else if !loaded {
             LoadingView()

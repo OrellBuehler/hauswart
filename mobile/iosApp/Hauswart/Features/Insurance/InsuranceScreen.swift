@@ -6,6 +6,7 @@ struct InsuranceScreen: View {
     @State private var query = ""
     @State private var creating = false
     @State private var opened: Route? = nil
+    @State private var discardingPending: String?
 
     var body: some View {
         let state = model.state
@@ -35,9 +36,9 @@ struct InsuranceScreen: View {
     private func content(_ state: InsuranceListState) -> some View {
         if state.loading {
             LoadingView()
-        } else if let error = state.error, !state.hasAny {
+        } else if let error = state.error, state.showEmpty {
             ErrorView(error: error) { model.store.refresh() }
-        } else if !state.hasAny {
+        } else if state.showEmpty {
             EmptyStateView(title: tr("insurance_empty_title"), message: tr("insurance_empty_body"), systemImage: "umbrella")
         } else {
             list(state)
@@ -50,6 +51,22 @@ struct InsuranceScreen: View {
 
     private func list(_ state: InsuranceListState) -> some View {
         List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
+            PendingGroupSection(
+                group: state.pending,
+                discarding: $discardingPending,
+                onSendNow: { model.store.sendPending() },
+                onRetry: { id in model.store.retryPending(id: id) }
+            )
+            if state.actionError != nil {
+                Section {
+                    ErrorBanner(error: state.actionError)
+                }
+            }
             Section {
                 Picker(tr("insurance_type_label"), selection: typeBinding) {
                     Text(tr("insurance_filter_type_all")).tag("")
@@ -75,7 +92,7 @@ struct InsuranceScreen: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if state.rows.isEmpty {
+            if state.rows.isEmpty && state.hasAny {
                 if state.filtered {
                     EmptyStateView(
                         title: tr("insurance_empty_filtered_title"),
@@ -101,6 +118,7 @@ struct InsuranceScreen: View {
             }
         }
         .pullToRefresh { model.store.refresh() }
+        .pendingDiscardDialog($discardingPending) { id in model.store.discardPending(id: id) }
     }
 
     private var typeBinding: Binding<String> {

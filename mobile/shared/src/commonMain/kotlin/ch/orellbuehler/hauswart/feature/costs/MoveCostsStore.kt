@@ -81,7 +81,7 @@ class MoveCostsStore(
         launch({ e -> failed(e) }) {
             val result =
                 app.api.costs.costsMoveToBook(CostsMoveToBookRequest(bookId = bookId, ids = pick.ids.distinct()))
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
             update { it.copy(moving = false, doneText = moveSummary(result, book.name)) }
         }
     }

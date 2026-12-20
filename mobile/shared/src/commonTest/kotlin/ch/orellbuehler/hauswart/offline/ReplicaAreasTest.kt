@@ -1,7 +1,10 @@
 package ch.orellbuehler.hauswart.offline
 
+import ch.orellbuehler.hauswart.feature.costs.costBook
+import ch.orellbuehler.hauswart.feature.costs.costEntry
 import ch.orellbuehler.hauswart.feature.garage.GarageCarStore
 import ch.orellbuehler.hauswart.feature.garage.GarageListStore
+import ch.orellbuehler.hauswart.feature.inbox.dismissTarget
 import ch.orellbuehler.hauswart.feature.inventory.AssetContactsStore
 import ch.orellbuehler.hauswart.feature.inventory.AssetDetailStore
 import ch.orellbuehler.hauswart.feature.inventory.AssetHintsStore
@@ -301,7 +304,7 @@ class ReplicaAreasTest {
     @Test
     fun aFuelEntryMadeOnAVehicleOpenedFromTheCopyWaitsAndIsSentOnceWhenTheConnectionIsBack() =
         runTest {
-            copyThenGoOffline()
+            copyThenGoOffline(afterPublish = { first.on("GET", "/api/v1/cost-books", page()) })
             val store = FuelLogStore(second.app, "a1")
             store.await { !it.loading }
             val form = store.blankForm().copy(odometer = "45600", quantity = "38", amount = "69.30", paidByUserId = "")
@@ -379,6 +382,21 @@ class ReplicaAreasTest {
                 server.on("GET", "/api/v1/assets/$id/vehicle/stats", statsJson())
                 server.on("GET", "/api/v1/assets/$id/insurance-policies", page())
             }
+            // three books of 600 entries in each of the two years the copy holds, 200 to a page
+            val books = listOf("b1", "b2", "b3")
+            val bookRows = books.map { costBook(it, "Book $it", isDefault = it == "b1", entryCount = 1200) }
+            server.on("GET", "/api/v1/cost-books", page(*bookRows.toTypedArray()))
+            books.forEach { book ->
+                listOf(2026, 2025).forEach { year ->
+                    (1..3).forEach { number ->
+                        val items = (1..200).map { costEntry("$book-$year-$number-$it", bookId = book, date = "$year-06-15") }
+                        val next = if (number < 3) "\"c${number + 1}\"" else "null"
+                        val body = """{"items":[${items.joinToString(",")}],"nextCursor":$next}"""
+                        val cursor = if (number == 1) "" else "cursor=c$number&"
+                        server.onQuery("GET", "/api/v1/costs", "${cursor}limit=200&bookId=$book&year=$year", body)
+                    }
+                }
+            }
             server.on("GET", "/api/v1/parts", page(*parts.map { partJson(it, "Part $it") }.toTypedArray()))
             parts.forEach { id ->
                 server.on(
@@ -408,7 +426,17 @@ class ReplicaAreasTest {
             val start = first.requests.size
             replica.syncAndAwait()
             val firstPass = world.since(start)
-            assertTrue(firstPass.size in 500..540, "first pass ${firstPass.size}")
+            // 3 cost books of 600 entries in each of 2 years: the books (1), 18 list pages, 8 summaries, 8 balances and payment lists, 7 extras, 2 for the inbox; the documents' connection is the 575th and counts with them below
+            assertEquals(575, firstPass.size, "first pass")
+            assertEquals(
+                45,
+                firstPass.count {
+                    it.contains("cost") ||
+                        it.contains("settlements") ||
+                        it.contains("finance") ||
+                        it.contains("integrations")
+                },
+            )
 
             var before = first.requests.size
             replica.syncAndAwait()
@@ -420,14 +448,24 @@ class ReplicaAreasTest {
             before = first.requests.size
             replica.syncAndAwait()
             val newDay = world.since(before)
-            assertTrue(newDay.size in 60..75, "new day ${newDay.size}")
+            assertEquals(87, newDay.size, "new day")
+            assertEquals(
+                18,
+                newDay.count {
+                    it.contains("cost") ||
+                        it.contains("settlements") ||
+                        it.contains("finance") ||
+                        it.contains("integrations")
+                },
+                "the new day moves the costs token: the books, the extras, the review list and the two ledgers of the rolling quota (their list pages and summaries), no more",
+            )
 
             // one part's change moves the token of the parts: the lists again, the details of the rows that changed and the day's quota
             before = first.requests.size
             world.move("parts")
             replica.syncAndAwait()
             val partChange = world.since(before)
-            assertTrue(partChange.size in 3..10, "part change ${partChange.size}")
+            assertEquals(7, partChange.size, "part change")
 
             before = first.requests.size
             world.move("assets")
@@ -444,7 +482,35 @@ class ReplicaAreasTest {
             replica.sync(setOf("assets"))
             replica.idle()
             val ownWrite = world.since(before)
-            assertEquals(9, ownWrite.size, ownWrite.toString())
+            assertEquals(10, ownWrite.size, ownWrite.toString())
+
+            before = first.requests.size
+            first.app.changedAt("costs/b1", "costs")
+            world.move("costs")
+            replica.sync(setOf("costs"))
+            replica.idle()
+            val ownEntry = world.since(before)
+            // the books' own ledger (two years of 3 pages and a summary, balances, payments), the union's two summaries, balances and payments,
+            // and what every move of the costs token runs: the books, 7 extras, 2 for the inbox, the dashboard
+            assertEquals(26, ownEntry.size, ownEntry.toString())
+
+            // a payment of one book whose token has not moved yet: that book's ledger and the union, nothing of the other books
+            before = first.requests.size
+            first.app.changedAt("costs/b1", "costs")
+            replica.sync(setOf("costs"))
+            replica.idle()
+            val ownPayment = world.since(before)
+            assertEquals(15, ownPayment.size, ownPayment.toString())
+            assertTrue(ownPayment.none { it.contains("b2") || it.contains("b3") }, ownPayment.toString())
+
+            // a dismissed suggestion changes nothing in the ledger: the sync state and the two requests of the inbox
+            before = first.requests.size
+            first.app.changedAt(dismissTarget("s1"), "costs")
+            replica.sync(setOf("costs"))
+            replica.idle()
+            val dismissal = world.since(before)
+            assertEquals(3, dismissal.size, dismissal.toString())
+            assertTrue(dismissal.none { it.contains("/costs") || it.contains("settlements") }, dismissal.toString())
             assertTrue(ownWrite.contains("GET /api/v1/assets/d5/service-log"))
         }
 

@@ -107,7 +107,7 @@ class ReplicaTest {
             var before = server.requests.size
             world.move("contacts")
             pass()
-            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/contacts"), world.since(before))
+            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/emergency", "GET /api/v1/contacts"), world.since(before))
 
             before = server.requests.size
             world.move("notifications")
@@ -137,7 +137,23 @@ class ReplicaTest {
             before = server.requests.size
             world.move("costs")
             pass()
-            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/cost-books", "GET /api/v1/dashboard"), world.since(before))
+            assertEquals(
+                listOf(
+                    "GET /api/v1/sync/state",
+                    "GET /api/v1/cost-books",
+                    "GET /api/v1/cost-tags",
+                    "GET /api/v1/costs/exchange-rates",
+                    "GET /api/v1/costs/recent-categories",
+                    "GET /api/v1/costs",
+                    "GET /api/v1/cost-budgets",
+                    "GET /api/v1/costs/budgets/status",
+                    "GET /api/v1/cost-recurrences",
+                    "GET /api/v1/integrations",
+                    "GET /api/v1/finance/suggestions",
+                    "GET /api/v1/dashboard",
+                ),
+                world.since(before),
+            )
 
             before = server.requests.size
             world.move("parts")
@@ -444,7 +460,7 @@ class ReplicaTest {
             app.replica.sync(setOf("contacts"))
             app.replica.idle()
             val made = world.since(before)
-            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/contacts"), made)
+            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/emergency", "GET /api/v1/contacts"), made)
         }
 
     @Test
@@ -456,7 +472,7 @@ class ReplicaTest {
             val before = server.requests.size
             app.changed("contacts")
             app.replica.idle()
-            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/contacts"), world.since(before))
+            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/emergency", "GET /api/v1/contacts"), world.since(before))
             assertTrue(slept.contains(app.replica.debounceMs))
         }
 

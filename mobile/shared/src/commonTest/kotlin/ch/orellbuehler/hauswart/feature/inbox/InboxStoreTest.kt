@@ -6,9 +6,15 @@ import ch.orellbuehler.hauswart.feature.costs.costBook
 import ch.orellbuehler.hauswart.feature.costs.page
 import ch.orellbuehler.hauswart.feature.costsplit.settle
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import ch.orellbuehler.hauswart.offline.sendUntil
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonNull
 import kotlin.test.AfterTest
@@ -308,6 +314,57 @@ class InboxStoreTest {
             val body = server.requestsTo("POST", "/api/v1/finance/suggestions/s1/accept").single().json
             assertNull(body["assetId"])
             assertNull(body["paidByUserId"])
+            settle()
+            store.close()
+        }
+
+    private suspend fun queueDismissalOffline(
+        id: String,
+        title: String,
+    ) {
+        server.household(features = listOf("idempotency"))
+        app.household.get()
+        server.offline = true
+        assertEquals(Delivery.Queued, dismissDelivery(app, id, title))
+        server.offline = false
+    }
+
+    @Test
+    fun aWaitingDismissalDoesNotShowTheNotConnectedStateBeforeTheFirstLoadHasFinished() =
+        runTest {
+            server.on("GET", "/api/v1/integrations", integrations(true))
+            server.on("GET", "/api/v1/finance/suggestions", page(cost("s1"), cost("s2")))
+            queueDismissalOffline("s1", "Beispiel Markt")
+            server.latencyMillis = 300
+            val store = InboxStore(app)
+            val state = store.await { !it.loading }
+            assertTrue(state.financeConnected)
+            assertEquals(1, state.total)
+            settle()
+            store.close()
+        }
+
+    @Test
+    fun aSentDismissalStaysOutOfTheListUntilTheReloadHasLanded() =
+        runTest {
+            server.on("GET", "/api/v1/integrations", integrations(true))
+            server.on("GET", "/api/v1/finance/suggestions", page(cost("s1"), cost("s2")))
+            server.on("POST", "/api/v1/finance/suggestions/s1/dismiss", cost("s1"))
+            queueDismissalOffline("s1", "Beispiel Markt")
+            val store = InboxStore(app)
+            store.await { !it.loading && it.total == 1 }
+            val seen = MutableStateFlow(emptyList<List<String>>())
+            val watching =
+                launch(Dispatchers.Unconfined) {
+                    store.state.collect { s -> seen.update { it + listOf(s.groups.flatMap { g -> g.items.map { v -> v.id } }) } }
+                }
+            // the server drops it once the dismissal is sent and has a new one; the reload that brings the list is slow
+            server.on("GET", "/api/v1/finance/suggestions", page(cost("s2"), cost("s3")))
+            server.latencyMillis = 300
+            app.outbox.sendUntil { it.items.isEmpty() }
+            store.await { it.total == 2 }
+            watching.cancel()
+            assertTrue(seen.value.none { "s1" in it }, "the dismissed suggestion never came back: ${seen.value}")
             settle()
             store.close()
         }

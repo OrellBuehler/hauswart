@@ -73,6 +73,8 @@ data class EmergencyState(
     val exporting: Boolean = false,
     val exportError: UiError? = null,
     val sheet: EmergencySheet? = null,
+    /** "Offline. Stand: ..." while the page is the copy on the device, else null; the printable sheet needs the server then. */
+    val offlineText: String? = null,
 )
 
 /** The emergency page: emergency contacts and insurances, important devices with their pinned hints, and the emergency and rules pages. */
@@ -115,7 +117,8 @@ class EmergencyStore(
     private fun load() {
         update { it.copy(loading = it.description.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            val e = app.api.emergency.emergencyGet()
+            val reads = app.reads()
+            val e = reads.read(EmergencyKeys.PAGE) { app.api.emergency.emergencyGet() }
             val contacts =
                 e.contacts.map {
                     EmergencyContactRow(
@@ -168,6 +171,7 @@ class EmergencyStore(
                     assets = assets,
                     pages = pages,
                     empty = contacts.isEmpty() && insurance.isEmpty() && assets.isEmpty() && pages.isEmpty(),
+                    offlineText = reads.hint(),
                 )
             }
         }

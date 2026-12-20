@@ -322,7 +322,7 @@ class RecurringEditStore(
                             .id
                     }
                 }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
             update { it.copy(saving = false, savedId = savedId) }
         }
     }

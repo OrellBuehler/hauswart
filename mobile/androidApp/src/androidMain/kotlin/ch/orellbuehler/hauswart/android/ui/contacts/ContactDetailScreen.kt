@@ -41,6 +41,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
@@ -104,6 +105,7 @@ fun ContactDetailScreen(
                         Modifier.verticalScroll(rememberScrollState()).padding(ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        OfflineNote(state.offlineText)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(contact.name, style = MaterialTheme.typography.headlineSmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

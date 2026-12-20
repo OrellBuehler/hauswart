@@ -34,6 +34,11 @@ struct EmergencyScreen: View {
             ErrorView(error: error) { model.store.refresh() }
         } else {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 Section {
                     Text(state.description_)
                         .foregroundStyle(.secondary)

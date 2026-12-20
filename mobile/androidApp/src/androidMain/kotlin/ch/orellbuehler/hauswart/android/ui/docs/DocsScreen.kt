@@ -18,10 +18,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -33,12 +35,15 @@ import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionTitle
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.pendingItems
+import ch.orellbuehler.hauswart.android.ui.inventory.ErrorEffect
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.docs.DOC_SECTIONS
@@ -51,9 +56,12 @@ fun DocsScreen(nav: NavController) {
     val store = rememberStore { DocsListStore(it) }
     val state = store.collect()
     val error = state.error
+    val snackbar = remember { SnackbarHostState() }
+    ErrorEffect(state.actionError, snackbar, store::dismissActionError)
     AppScaffold(
         title = tr("nav_docs"),
         onBack = { nav.popBackStack() },
+        snackbarHostState = snackbar,
         floatingActionButton = {
             FloatingActionButton(onClick = { nav.openDocNew(state.section) }) {
                 Icon(Icons.Outlined.Add, contentDescription = tr("docs_new"))
@@ -66,6 +74,24 @@ fun DocsScreen(nav: NavController) {
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") {
+                                OfflineNote(
+                                    if (state.query.isBlank()) text else text + " " + tr("m_docs_offline_search_note"),
+                                    Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        pendingItems(
+                            state.pending.rows,
+                            null,
+                            null,
+                            state.pending.canSendNow,
+                            store::sendPending,
+                            store::retryPending,
+                            store::discardPending,
+                            onEdit = {},
+                        )
                         item {
                             Row(Modifier.padding(horizontal = ScreenPadding, vertical = 8.dp)) {
                                 TextField(
@@ -125,7 +151,7 @@ fun DocsScreen(nav: NavController) {
                         error?.let {
                             item { Text(it.message, Modifier.padding(ScreenPadding), color = MaterialTheme.colorScheme.error) }
                         }
-                        if (state.groups.isEmpty()) {
+                        if (state.groups.isEmpty() && state.pending.rows.isEmpty()) {
                             item {
                                 if (state.filtered || state.archived) {
                                     EmptyState(

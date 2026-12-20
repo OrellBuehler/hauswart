@@ -243,7 +243,7 @@ class SuggestionAcceptStore(
                     done = InboxNotice(tr(key, "title" to title), result.entity.type, result.entity.id),
                 )
             }
-            app.changed("costs", "assets", "tasks")
+            app.changedAt("costs/all", "costs", "assets", "tasks")
         }
     }
 
@@ -255,7 +255,7 @@ class SuggestionAcceptStore(
         val text =
             if (conflict) tr(if (s is FinanceSuggestion.Link) "finance_link_conflict" else "finance_conflict") else e.message
         update { it.copy(saving = false, error = if (e.fields.isEmpty()) text else null, fieldErrors = e.fields) }
-        if (conflict) app.changed("costs")
+        if (conflict) app.changedAt(FINANCE_INBOX, "costs")
     }
 
     /** The request with only what the person changed; null (with the errors shown) when the form does not hold together. */

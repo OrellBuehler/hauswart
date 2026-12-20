@@ -55,6 +55,11 @@ internal class OutboxRequest(
      */
     val stampField: String? = null,
     val existingId: String? = null,
+    /**
+     * What else the copy on the device must fetch again once it got through (`costs/<book>` for a payment or a review, whose
+     * [target] only names the screen that shows the waiting row); see [ch.orellbuehler.hauswart.offline.Replica.invalidate].
+     */
+    val invalidates: String? = null,
 )
 
 /** A file of a [KIND_REQUEST] item: [file] is its name in the outbox folder. */

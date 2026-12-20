@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.feature.search
 
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.generated.SearchHit
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
@@ -49,6 +50,8 @@ data class SearchState(
     val idle: Boolean = true,
     val loading: Boolean = false,
     val error: UiError? = null,
+    /** The search could not reach the server: it needs a connection (there is no copy to search on the device). Not an error. */
+    val needsConnection: Boolean = false,
     /** The kind shown; empty for all. */
     val type: String = "",
     /** Chips for "all" and every kind that has hits; empty while there are fewer than two kinds. */
@@ -60,7 +63,7 @@ data class SearchState(
     val shown: Int = 0,
 ) {
     /** A search ran and found nothing. */
-    val empty: Boolean get() = !idle && !loading && error == null && total == 0
+    val empty: Boolean get() = !idle && !loading && error == null && !needsConnection && total == 0
 }
 
 /** Full-text search over pages, devices, rooms, tasks, defects, contacts, parts, hints and more. */
@@ -70,6 +73,11 @@ class SearchStore(
     private var hits: List<SearchHit> = emptyList()
     private var running: Job? = null
     private var generation = 0
+
+    init {
+        // the server answers again: the search that needed it is run once more
+        onChange(app) { if (current.needsConnection) run() }
+    }
 
     fun setQuery(query: String) {
         if (query == current.query) return
@@ -95,14 +103,26 @@ class SearchStore(
             update { SearchState(query = it.query) }
             return
         }
-        update { it.copy(idle = false, loading = true, error = null) }
+        update { it.copy(idle = false, loading = true, error = null, needsConnection = false) }
         running =
-            launch({ e -> if (ticket == generation) update { it.copy(loading = false, error = e) } }) {
+            launch({ e ->
+                if (ticket == generation) {
+                    update { it.copy(loading = false, error = e, needsConnection = false) }
+                }
+            }) {
                 delay(DELAY_MS)
-                val result = app.api.search.search(q = text, limit = LIMIT)
+                // a proxy's page or a gateway's error gives no answer either: "needs a connection", not an error of the server's
+                val result =
+                    try {
+                        app.api.search.search(q = text, limit = LIMIT)
+                    } catch (e: ApiException) {
+                        if (!e.isUnreachable) throw e
+                        if (ticket == generation) update { it.copy(loading = false, error = null, needsConnection = true) }
+                        return@launch
+                    }
                 if (ticket != generation) return@launch
                 hits = result.items.filter { safe(it.url) }
-                update { it.copy(loading = false) }
+                update { it.copy(loading = false, needsConnection = false) }
                 show()
             }
     }

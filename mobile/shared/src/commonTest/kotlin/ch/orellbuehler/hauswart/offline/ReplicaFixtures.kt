@@ -1,10 +1,18 @@
 package ch.orellbuehler.hauswart.offline
 
+import ch.orellbuehler.hauswart.feature.costs.balances
+import ch.orellbuehler.hauswart.feature.costs.costBook
+import ch.orellbuehler.hauswart.feature.costs.costEntry
+import ch.orellbuehler.hauswart.feature.costs.settlement
+import ch.orellbuehler.hauswart.feature.costs.summary
 import ch.orellbuehler.hauswart.feature.defects.attachmentJson
 import ch.orellbuehler.hauswart.feature.defects.commentJson
 import ch.orellbuehler.hauswart.feature.defects.defectDetailJson
 import ch.orellbuehler.hauswart.feature.defects.defectJson
+import ch.orellbuehler.hauswart.feature.docs.docPageJson
+import ch.orellbuehler.hauswart.feature.docs.docSummaryJson
 import ch.orellbuehler.hauswart.feature.garage.appointmentJson
+import ch.orellbuehler.hauswart.feature.garage.policyJson
 import ch.orellbuehler.hauswart.feature.inventory.assetJson
 import ch.orellbuehler.hauswart.feature.inventory.contactJson
 import ch.orellbuehler.hauswart.feature.inventory.hintJson
@@ -41,6 +49,8 @@ internal val TOPICS =
         "notifications",
         "vehicles",
         "insurance",
+        "docs",
+        "documents",
     )
 
 /**
@@ -115,6 +125,12 @@ internal class ReplicaWorld(
         server.on("GET", "/api/v1/rooms", page(roomJson("r1", "Kitchen")))
         server.on("GET", "/api/v1/assets", page(assetJson("a1", "Car", kind = "vehicle"), assetJson("a2", "Oven")))
         server.on("GET", "/api/v1/contacts", page(contactJson("k1", "Plumber")))
+        server.on("GET", "/api/v1/contacts/k1", contactJson("k1", "Plumber").dropLast(1) + ""","assets":[]}""")
+        server.on("GET", "/api/v1/insurance-policies", page(policyJson("ins1", title = "Household")))
+        server.on("GET", "/api/v1/insurance-policies/ins1", policyJson("ins1", title = "Household"))
+        server.on("GET", "/api/v1/emergency", EMERGENCY)
+        server.on("GET", "/api/v1/pages", page(docSummaryJson("boiler", "Boiler")))
+        server.on("GET", "/api/v1/pages/boiler", docPageJson("boiler", "Boiler"))
         server.on("GET", "/api/v1/assets/a1/vehicle", vehicleJson())
         server.on("GET", "/api/v1/assets/a2/notes", page(noteJson("n1", "Crumbs")))
         server.on("GET", "/api/v1/assets/a1/notes", page())
@@ -131,7 +147,23 @@ internal class ReplicaWorld(
         server.on("GET", "/api/v1/tire-sets/s1", tireSetJson("s1", mounted = true).dropLast(1) + ""","events":[]}""")
         server.on("GET", "/api/v1/assets/a1/vehicle/stats", statsJson())
         server.on("GET", "/api/v1/assets/a1/insurance-policies", page())
-        server.on("GET", "/api/v1/cost-books", page())
+        server.on(
+            "GET",
+            "/api/v1/cost-books",
+            page(costBook("b1", "Haushalt", isDefault = true, entryCount = 2), costBook("b2", "Wohnung", entryCount = 1)),
+        )
+        server.on("GET", "/api/v1/costs", page(costEntry("e1", bookId = "b1"), costEntry("e2", bookId = "b1", date = "2026-10-01")))
+        server.on("GET", "/api/v1/costs/summary", summary())
+        server.on("GET", "/api/v1/costs/balances", balances())
+        server.on("GET", "/api/v1/settlements", page(settlement("s1")))
+        server.on("GET", "/api/v1/cost-tags", """{"items":[]}""")
+        server.on("GET", "/api/v1/costs/exchange-rates", """{"baseCurrency":"CHF","items":[]}""")
+        server.on("GET", "/api/v1/costs/recent-categories", """{"entriesPerBook":100,"items":[]}""")
+        server.on("GET", "/api/v1/cost-budgets", """{"items":[]}""")
+        server.on("GET", "/api/v1/costs/budgets/status", """{"year":2026,"month":11,"currency":"CHF","warningPercent":80,"items":[]}""")
+        server.on("GET", "/api/v1/cost-recurrences", """{"items":[]}""")
+        server.on("GET", "/api/v1/integrations", page())
+        server.on("GET", "/api/v1/finance/suggestions", page())
         server.on("GET", "/api/v1/parts", page(partJson("p1", "Filter")))
         server.on("GET", "/api/v1/parts/order-now", """{"items":[]}""")
         server.on("GET", "/api/v1/parts/p1", partJson("p1", "Filter").dropLast(1) + ""","assets":[],"tasks":[],"recentMovements":[]}""")
@@ -171,6 +203,9 @@ internal class ReplicaWorld(
         val NOTIFICATION =
             """{"id":"n1","kind":"due","taskId":"t2","titleKey":"notification_due","params":{"title":"Clean oven","date":"2026-11-20"},
             "url":"/tasks/t2","createdAt":"2026-11-20T10:00:00.000Z","readAt":null}"""
+
+        val EMERGENCY =
+            """{"household":{"name":"Example Home"},"pages":[],"contacts":[],"assets":[],"insurance":[]}"""
 
         val DASHBOARD =
             """{"today":"$TODAY","generatedAt":"${TODAY}T08:00:00.000Z",

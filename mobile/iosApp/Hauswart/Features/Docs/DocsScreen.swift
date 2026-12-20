@@ -6,6 +6,7 @@ struct DocsScreen: View {
     @State private var query = ""
     @State private var creating = false
     @State private var opened: Route? = nil
+    @State private var discardingPending: String?
 
     var body: some View {
         let state = model.state
@@ -43,6 +44,22 @@ struct DocsScreen: View {
             ErrorView(error: error) { model.store.refresh() }
         } else {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                        if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                            Text(tr("m_docs_offline_search_note"))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                PendingGroupSection(
+                    group: state.pending,
+                    discarding: $discardingPending,
+                    onSendNow: { model.store.sendPending() },
+                    onRetry: { id in model.store.retryPending(id: id) }
+                )
                 Section {
                     Picker(tr("docs_field_section"), selection: sectionBinding) {
                         Text(tr("docs_filter_all_sections")).tag("")
@@ -66,7 +83,7 @@ struct DocsScreen: View {
                         ErrorBanner(error: error)
                     }
                 }
-                if state.groups.isEmpty {
+                if state.showEmpty {
                     if state.filtered || state.archived {
                         EmptyStateView(
                             title: tr("docs_no_results_title"),
@@ -92,6 +109,7 @@ struct DocsScreen: View {
                 }
             }
             .pullToRefresh { model.store.refresh() }
+            .pendingDiscardDialog($discardingPending) { id in model.store.discardPending(id: id) }
         }
     }
 

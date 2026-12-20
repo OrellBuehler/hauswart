@@ -5,6 +5,7 @@ struct ContactsScreen: View {
     @StateObject private var model = Observed(ContactsListStore(app: AppEnv.app))
     @State private var query = ""
     @State private var creating = false
+    @State private var discardingPending: String?
 
     var body: some View {
         let state = model.state
@@ -33,9 +34,9 @@ struct ContactsScreen: View {
     private func content(_ state: ContactsListState) -> some View {
         if state.loading {
             LoadingView()
-        } else if let error = state.error, state.total == 0 {
+        } else if let error = state.error, state.showEmpty {
             ErrorView(error: error) { model.store.refresh() }
-        } else if state.total == 0 {
+        } else if state.showEmpty {
             EmptyStateView(
                 title: tr("contacts_empty_title"),
                 message: tr("contacts_empty_body"),
@@ -43,10 +44,26 @@ struct ContactsScreen: View {
             )
         } else {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
+                PendingGroupSection(
+                    group: state.pending,
+                    discarding: $discardingPending,
+                    onSendNow: { model.store.sendPending() },
+                    onRetry: { id in model.store.retryPending(id: id) }
+                )
+                if state.actionError != nil {
+                    Section {
+                        ErrorBanner(error: state.actionError)
+                    }
+                }
                 Section {
                     Toggle(tr("contacts_emergency_only"), isOn: emergencyOnly)
                 }
-                if state.groups.isEmpty {
+                if state.groups.isEmpty && state.total > 0 {
                     EmptyStateView(
                         title: tr("contacts_no_results_title"),
                         message: tr("contacts_no_results_body"),
@@ -64,6 +81,7 @@ struct ContactsScreen: View {
                 }
             }
             .pullToRefresh { model.store.refresh() }
+            .pendingDiscardDialog($discardingPending) { id in model.store.discardPending(id: id) }
         }
     }
 

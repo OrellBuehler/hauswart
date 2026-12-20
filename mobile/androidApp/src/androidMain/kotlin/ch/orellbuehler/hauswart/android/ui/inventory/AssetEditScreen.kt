@@ -74,7 +74,7 @@ fun AssetEditScreen(
     }
 
     val current = form
-    val leave = rememberFormLeave(dirty = current != null && current != initial, onLeave = { nav.popBackStack() })
+    val leave = rememberFormLeave(dirty = current != null && current != initial && !state.queued, onLeave = { nav.popBackStack() })
     AppScaffold(
         title =
             tr(

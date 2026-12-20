@@ -664,7 +664,17 @@ class CostEditStore(
                         }
                     }
                 }
-            app.changed("costs")
+            val before = entry
+            app.changedAt(
+                "costs/${if (before == null) {
+                    form.bookId.ifEmpty { "all" }
+                } else if (before.bookId == form.bookId) {
+                    before.bookId
+                } else {
+                    "all"
+                }}",
+                "costs",
+            )
             update { it.copy(saving = false, savedId = savedId) }
         }
     }

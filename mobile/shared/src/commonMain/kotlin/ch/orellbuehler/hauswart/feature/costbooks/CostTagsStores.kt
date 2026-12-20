@@ -80,7 +80,7 @@ class CostTagsStore(
         launch({ e -> update { it.copy(busyId = null, actionError = e) } }) {
             app.api.costs.costTagsDelete(id)
             update { it.copy(busyId = null, notice = tr("costtag_deleted_toast", "name" to tag.name)) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }
     }
 
@@ -210,7 +210,7 @@ class TagEditStore(
                         )
                     if (request == CostTagsUpdateRequest()) before else app.api.costs.costTagsUpdate(before.id, request)
                 }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
             update { it.copy(saving = false, savedId = saved.id) }
         }
     }

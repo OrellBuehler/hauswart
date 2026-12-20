@@ -47,6 +47,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ReloadErrorEffect
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
+import ch.orellbuehler.hauswart.android.ui.components.pendingItems
 import ch.orellbuehler.hauswart.android.ui.components.toneColor
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.costs.ALL_BOOKS
@@ -96,6 +97,16 @@ fun BalancesScreen(
                         state.offlineText?.let { text ->
                             item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding)) }
                         }
+                        pendingItems(
+                            state.pending.rows,
+                            state.pendingNote,
+                            null,
+                            state.pending.canSendNow,
+                            store::sendPending,
+                            store::retryPending,
+                            store::discardPending,
+                            onEdit = {},
+                        )
                         if (state.showSwitcher) {
                             item(key = "books") { BookSwitcher(state.books, state.bookId, store::selectBook, Modifier.padding(top = 8.dp)) }
                         }

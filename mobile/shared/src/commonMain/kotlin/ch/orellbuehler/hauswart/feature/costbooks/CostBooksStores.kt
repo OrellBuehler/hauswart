@@ -9,12 +9,13 @@ import ch.orellbuehler.hauswart.api.generated.CostBooksUpdateRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.anyErrorIn
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.costs.BOOK_MORE_FIELDS
+import ch.orellbuehler.hauswart.feature.costs.CostKeys
 import ch.orellbuehler.hauswart.feature.costs.CostOption
 import ch.orellbuehler.hauswart.feature.costs.bookMoreFilled
 import ch.orellbuehler.hauswart.feature.costs.bookMoreSummary
 import ch.orellbuehler.hauswart.feature.costs.costSplitLabel
+import ch.orellbuehler.hauswart.feature.costs.fetchAllBooks
 import ch.orellbuehler.hauswart.feature.costs.isGroupBook
 import ch.orellbuehler.hauswart.feature.costs.knowsBookPeople
 import ch.orellbuehler.hauswart.feature.costs.rememberBook
@@ -82,6 +83,8 @@ data class BookRowView(
 )
 
 data class CostBooksState(
+    /** "Offline. Stand: ..." while the screen comes from the copy on the device. */
+    val offlineText: String? = null,
     val loading: Boolean = true,
     val error: UiError? = null,
     val open: List<BookRowView> = emptyList(),
@@ -188,7 +191,7 @@ class CostBooksStore(
         update { it.copy(busyId = id, actionError = null) }
         launch({ e ->
             update { it.copy(busyId = null, actionError = e) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }) {
             order.forEachIndexed { position, book ->
                 if (book.sortOrder != position.toLong()) {
@@ -196,7 +199,7 @@ class CostBooksStore(
                 }
             }
             update { it.copy(busyId = null) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }
     }
 
@@ -209,11 +212,11 @@ class CostBooksStore(
         update { it.copy(busyId = id, actionError = null) }
         launch({ e ->
             update { it.copy(busyId = null, actionError = explain(e)?.let { text -> UiError(text, e.code) } ?: e) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }) {
             val message = block()
             update { it.copy(busyId = null, notice = message) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }
     }
 
@@ -228,15 +231,13 @@ class CostBooksStore(
     private fun load() {
         update { it.copy(loading = books.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            books =
-                fetchAll { cursor ->
-                    val page = app.api.costs.costBooksList(cursor = cursor, limit = 200, includeArchived = true)
-                    page.items to page.nextCursor
-                }
+            val reads = app.reads()
+            books = reads.read(CostKeys.BOOKS) { fetchAllBooks(app) }
             val open = books.filter { it.archivedAt == null }
             update {
                 it.copy(
                     loading = false,
+                    offlineText = reads.hint(),
                     open = open.mapIndexed { i, b -> row(b, i > 0, i < open.size - 1) },
                     archived = books.filter { b -> b.archivedAt != null }.map { b -> row(b, false, false) },
                     total = books.size,
@@ -458,7 +459,7 @@ class BookEditStore(
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap(), conflicts = emptyList()) }
         launch({ e -> failed(e) }) {
             val saved = book?.let { change(it, name, request) } ?: create(name, request)
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
             update { it.copy(saving = false, savedId = saved.id) }
         }
     }

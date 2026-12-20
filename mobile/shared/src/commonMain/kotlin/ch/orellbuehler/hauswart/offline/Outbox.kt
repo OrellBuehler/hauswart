@@ -120,6 +120,8 @@ internal data class OutboxItem(
     val stampField: String? = null,
     /** Only files: [createdId] is the thing they belong to, which exists already, so there is no request to send (see [OutboxRequest.existingId]). */
     val standalone: Boolean = false,
+    /** What else the copy on the device fetches again once it got through, see [OutboxRequest.invalidates]. */
+    val invalidates: String? = null,
 )
 
 /** The request of the item made something that exists on the server and its files are still on their way (or were refused). */
@@ -293,6 +295,8 @@ private fun rejectionBaseText(
                 item.label?.params?.get("unit") ?: "km",
                 canForce = false,
             )
+        rejection.detailCode == "settlement_receiver_only" -> tr("settlement_receiver_only")
+        rejection.code == "conflict" && rejection.detailCode == "suggestion_decided" -> tr("finance_conflict")
         rejection.code == "invalid_request" || rejection.code == "conflict" -> rejection.message
         else -> uiErrorOf(ApiException(0, rejection.code, rejection.message)).message
     }
@@ -528,6 +532,7 @@ class Outbox internal constructor(
             stampField = request.stampField,
             createdId = request.existingId,
             standalone = request.existingId != null,
+            invalidates = request.invalidates,
         )
     }
 
@@ -1046,7 +1051,13 @@ class Outbox internal constructor(
                 }
             }
         if (outcome is Outcome.Sent) {
-            if (item.kind == KIND_REQUEST) item.target?.let { app.replica.invalidate(it) }
+            if (item.kind == KIND_REQUEST) {
+                item.target?.let { app.replica.invalidate(it) }
+                item.invalidates?.let { app.replica.invalidate(it) }
+            } else {
+                val book = (item.request?.get("bookId") as? JsonPrimitive)?.contentOrNull
+                app.replica.invalidate("costs/${if (book.isNullOrEmpty()) "all" else book}")
+            }
             val topics = if (item.kind == KIND_REQUEST) item.topics else listOf("costs")
             app.changed(*topics.toTypedArray())
         }

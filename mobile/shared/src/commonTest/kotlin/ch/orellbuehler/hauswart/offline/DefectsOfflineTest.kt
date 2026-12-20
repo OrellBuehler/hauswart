@@ -150,7 +150,8 @@ class DefectsOfflineTest {
             copyThenGoOffline()
             val links = DocumentLinksStore(second.app, "defect", "d1")
             val state = links.await { !it.loading }
-            assertEquals(tr("m_offline_unavailable"), state.error?.message)
+            assertNull(state.error)
+            assertTrue(state.offlineText.orEmpty().isNotBlank())
             links.close()
         }
 

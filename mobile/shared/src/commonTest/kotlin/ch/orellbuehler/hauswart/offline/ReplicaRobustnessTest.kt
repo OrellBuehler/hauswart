@@ -1,8 +1,8 @@
 package ch.orellbuehler.hauswart.offline
 
 import ch.orellbuehler.hauswart.api.ApiException
+import ch.orellbuehler.hauswart.api.generated.CostEntry
 import ch.orellbuehler.hauswart.feature.contacts.ContactKeys
-import ch.orellbuehler.hauswart.feature.costs.CostKeys
 import ch.orellbuehler.hauswart.feature.tasks.TASKS_SERIALIZER
 import ch.orellbuehler.hauswart.feature.tasks.TasksListStore
 import ch.orellbuehler.hauswart.testing.TestApp
@@ -122,10 +122,11 @@ class ReplicaRobustnessTest {
             reads.read(ContactKeys.ALL) { throw ApiException(0, ApiException.NETWORK, "offline") }
             assertEquals(clockMs, reads.staleSince, "the list was checked now, although its file is three weeks old")
 
-            app.offline.save(CostKeys.REVIEW.name, CostKeys.REVIEW.serializer, emptyList(), app.offlineOwner().orEmpty())
+            val seen = CacheKey("costs.seen-only", ListSerializer(CostEntry.serializer()))
+            app.offline.save(seen.name, seen.serializer, emptyList(), app.offlineOwner().orEmpty())
             val costs = app.reads()
-            costs.read(CostKeys.REVIEW) { throw ApiException(0, ApiException.NETWORK, "offline") }
-            assertEquals(1_000L, costs.staleSince, "no source owns the costs: the file's own time")
+            costs.read(seen) { throw ApiException(0, ApiException.NETWORK, "offline") }
+            assertEquals(1_000L, costs.staleSince, "no source owns the key: the file's own time")
         }
 
     @Test

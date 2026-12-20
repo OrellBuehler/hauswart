@@ -8,9 +8,11 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.costs.costCategoryLabel
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import ch.orellbuehler.hauswart.offline.STATUS_PENDING
+import kotlinx.coroutines.launch
 
 /** The kinds of suggestion in the order the inbox shows them. */
 val SUGGESTION_KINDS: List<String> = listOf("cost", "bill_task", "asset", "link")
@@ -193,6 +195,10 @@ data class InboxState(
     val syncing: Boolean = false,
     val syncError: String? = null,
     val notice: InboxNotice? = null,
+    /** "Offline. Stand: ..." while the inbox comes from the copy on the device. */
+    val offlineText: String? = null,
+    /** The suggestions whose dismissal waits for a connection: they are not shown. */
+    val dismissing: Set<String> = emptySet(),
 )
 
 /** The suggestions of the connected finance app that wait for a decision. */
@@ -200,10 +206,40 @@ class InboxStore(
     private val app: HauswartApp,
 ) : Store<InboxState>(InboxState()) {
     private var raw: List<FinanceSuggestion> = emptyList()
+    private var offline: String? = null
+    private var connected = false
+    private var loadsStarted = 0
+    private var loadedOnce = false
+
+    /** Suggestions that left the outbox and the load, by number, that has to start after them before they may show again. */
+    private val settling = HashMap<String, Int>()
 
     init {
         onChange(app, "costs") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { state ->
+                val own = state.items.filter { it.target?.startsWith(DISMISS_TARGET) == true }
+                val waiting =
+                    own
+                        .filter { it.status == STATUS_PENDING }
+                        .mapNotNull { it.target?.removePrefix(DISMISS_TARGET) }
+                        .toSet()
+                val kept = own.mapNotNull { it.target?.removePrefix(DISMISS_TARGET) }.toSet()
+                // gone from the outbox (sent, or thrown away): the list still holds it until it was read again, so it stays out of
+                // the way until that reload has landed (a refused one is still in the outbox and shows again at once)
+                val left = current.dismissing - waiting - kept
+                if (left.isNotEmpty()) {
+                    left.forEach { settling[it] = loadsStarted }
+                    load()
+                }
+                if (waiting != current.dismissing) {
+                    update { it.copy(dismissing = waiting) }
+                    if (loadedOnce) show()
+                }
+            }
+        }
     }
 
     fun refresh() {
@@ -224,7 +260,7 @@ class InboxStore(
                     notice = InboxNotice(acceptedMessage(suggestion, result.entity.type), result.entity.type, result.entity.id),
                 )
             }
-            app.changed("costs", "assets", "tasks")
+            app.changedAt("costs/all", "costs", "assets", "tasks")
         }
     }
 
@@ -233,10 +269,11 @@ class InboxStore(
         if (current.busyId != null) return
         update { it.copy(busyId = id, busyAction = "dismiss", actionError = null) }
         launch({ e -> failed(e, suggestion) }) {
-            app.api.finance.financeSuggestionsDismiss(id)
+            val delivery = dismissDelivery(app, id, titleOf(suggestion))
             val key = if (suggestion is FinanceSuggestion.Link) "finance_dismissed_link_toast" else "finance_dismissed_toast"
-            update { it.copy(busyId = null, busyAction = null, notice = InboxNotice(tr(key, "title" to titleOf(suggestion)), null, null)) }
-            app.changed("costs")
+            val text = if (delivery is Delivery.Sent) tr(key, "title" to titleOf(suggestion)) else tr("m_outbox_queued_change")
+            update { it.copy(busyId = null, busyAction = null, notice = InboxNotice(text, null, null)) }
+            if (delivery is Delivery.Sent) app.changedAt(dismissTarget(id), "costs")
         }
     }
 
@@ -266,7 +303,7 @@ class InboxStore(
             } else {
                 update { it.copy(syncing = false, syncError = tr("finance_sync_failed", "code" to (result.error?.code ?: "unknown"))) }
             }
-            app.changed("costs")
+            app.changedAt(FINANCE_INBOX, "costs")
         }
     }
 
@@ -314,19 +351,21 @@ class InboxStore(
 
     private fun load() {
         update { it.copy(loading = it.total == 0 && it.groups.isEmpty(), error = null) }
+        val number = ++loadsStarted
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            val connected =
-                hasFinanceConnection(
-                    app.api.integrations
-                        .integrationsList()
-                        .items,
-                )
-            raw =
-                fetchAll { cursor ->
-                    val page = app.api.finance.financeSuggestionsList(status = "pending", limit = 200, cursor = cursor)
-                    page.items to page.nextCursor
-                }
-            val views = raw.mapNotNull(::suggestionView)
+            val reads = app.reads()
+            connected = reads.read(FinanceKeys.CONNECTED) { fetchConnected(app) }
+            raw = reads.read(FinanceKeys.SUGGESTIONS) { fetchSuggestions(app) }
+            offline = reads.hint()
+            loadedOnce = true
+            settling.entries.removeAll { it.value < number }
+            show()
+        }
+    }
+
+    private fun show() {
+        run {
+            val views = raw.filter { idOf(it) !in current.dismissing && idOf(it) !in settling }.mapNotNull(::suggestionView)
             val groups =
                 SUGGESTION_KINDS.mapNotNull { kind ->
                     val items = views.filter { it.kind == kind }
@@ -345,6 +384,7 @@ class InboxStore(
                 it.copy(
                     loading = false,
                     financeConnected = connected,
+                    offlineText = offline,
                     groups = groups,
                     total = views.size,
                     countText = tr("finance_count", "count" to views.size),

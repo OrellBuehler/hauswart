@@ -59,6 +59,11 @@ struct DocumentsScreen: View {
 
     private func list(_ state: DocumentsListState) -> some View {
         List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             if !state.connectionWarning.isEmpty {
                 Section {
                     Text(state.connectionWarning)

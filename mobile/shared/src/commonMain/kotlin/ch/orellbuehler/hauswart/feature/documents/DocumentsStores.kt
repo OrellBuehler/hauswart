@@ -26,9 +26,6 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** The document systems the app knows; only Paperless-ngx so far. */
-private const val DOCUMENT_PROVIDER = "paperless"
-
 const val DOCUMENTS_LINKED_ALL = "all"
 const val DOCUMENTS_LINKED_YES = "yes"
 const val DOCUMENTS_LINKED_NO = "no"
@@ -103,6 +100,8 @@ data class DocumentsListState(
     val correspondents: List<DocumentFilterOption> = emptyList(),
     /** The tags and correspondents could not be read; the other filters still work. */
     val filterError: UiError? = null,
+    /** "Offline. Stand: ..." while the list is the first page the copy on the device holds. */
+    val offlineText: String? = null,
 ) {
     val filtered: Boolean get() = query.isNotBlank() || linked != DOCUMENTS_LINKED_ALL || tag.isNotEmpty() || correspondent.isNotEmpty()
 }
@@ -122,9 +121,11 @@ class DocumentsListStore(
             parallel = 3,
             changes = app.changes,
             fetch = { id ->
-                app.api.documents
-                    .documentsThumb(provider, id)
-                    .bytes
+                cachedFile(app, "doc-thumb.$provider.$id", "image/webp") {
+                    app.api.documents
+                        .documentsThumb(provider, id)
+                        .bytes
+                }
             },
             changed = { update { it.copy(thumbs = it.thumbs + 1) } },
         )
@@ -205,18 +206,15 @@ class DocumentsListStore(
     private fun connect() {
         update { it.copy(loading = true, error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            val connection =
-                app.api.integrations
-                    .integrationsList()
-                    .items
-                    .firstOrNull { it.kind == DOCUMENT_PROVIDER && it.available && it.configured && it.enabled }
-            if (connection == null) {
-                update { it.copy(loading = false, connected = false) }
+            val reads = app.reads()
+            val connection = reads.connection(app)
+            if (!connection.connected) {
+                update { it.copy(loading = false, connected = false, offlineText = reads.hint()) }
                 return@launch
             }
-            provider = connection.kind
-            val warning = if (connection.status == "error") tr("documents_connection_error") + " " + connection.lastError.orEmpty() else ""
-            update { it.copy(connected = true, connectionWarning = warning.trim()) }
+            provider = connection.provider
+            val warning = if (connection.status == "error") tr("documents_connection_error") + " " + connection.lastError else ""
+            update { it.copy(connected = true, connectionWarning = warning.trim(), offlineText = reads.hint()) }
             search(false)
             loadFilters()
         }
@@ -249,12 +247,32 @@ class DocumentsListStore(
         job =
             launch({ e -> if (ticket == generation) update { it.copy(loading = false, error = e) } }) {
                 if (delayed && current.query.isNotBlank()) delay(SEARCH_DELAY_MS)
-                val page = request(null)
-                if (ticket != generation) return@launch
-                documents = page.items
-                cursor = page.nextCursor
-                show()
-                update { it.copy(loading = false) }
+                val state = current
+                val unfiltered =
+                    state.query.isBlank() && state.linked == DOCUMENTS_LINKED_ALL && state.tag.isEmpty() && state.correspondent.isEmpty()
+                if (unfiltered) {
+                    // the first page without filters is what the copy on the device holds; the rest asks the document system
+                    val reads = app.reads()
+                    val first =
+                        reads.read(DocumentKeys.FIRST) {
+                            val page = request(null)
+                            cursor = page.nextCursor
+                            page.items
+                        }
+                    if (ticket != generation) return@launch
+                    documents = first
+                    show()
+                    update { it.copy(loading = false, offlineText = reads.hint()) }
+                    if (reads.hint() != null) cursor = null
+                    show()
+                } else {
+                    val page = request(null)
+                    if (ticket != generation) return@launch
+                    documents = page.items
+                    cursor = page.nextCursor
+                    show()
+                    update { it.copy(loading = false, offlineText = null) }
+                }
             }
     }
 

@@ -212,4 +212,29 @@ class BudgetsStoresTest {
             settle()
             store.close()
         }
+
+    @Test
+    fun aMonthThatCannotBeLoadedWithoutAConnectionKeepsTheShownOneAndSaysSo() =
+        runTest {
+            prepare()
+            val store = BudgetsStore(app)
+            val first = store.await { !it.loading && it.rows.isNotEmpty() }
+            val next = BudgetPeriodView(first.period, first.year, first.month).shifted(1)
+            assertNotNull(next)
+            server.offline = true
+            store.next()
+            val failed = store.await { it.actionError != null }
+            assertTrue(failed.actionError?.isNetwork == true)
+            assertEquals(first.periodLabel, failed.periodLabel)
+            assertEquals(first.month, failed.month)
+            assertEquals(first.rows.map { it.id }, failed.rows.map { it.id })
+
+            server.offline = false
+            store.dismissActionError()
+            store.next()
+            val moved = store.await { it.year == next.year && it.month == next.month && !it.loading }
+            assertNull(moved.actionError)
+            settle()
+            store.close()
+        }
 }
