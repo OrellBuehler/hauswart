@@ -120,9 +120,13 @@ internal class OfflineFileCache(
                 if (!OfflineFiles.write(Path(folder, nameOf(key)), bytes)) return@withContext false
                 current.entries[key] = FileEntry(bytes.size.toLong(), nextUse(current), type)
                 var total = current.entries.values.sumOf { it.size }
-                for ((name, _) in current.entries.entries
-                    .filter { it.key != key }
-                    .sortedBy { it.value.use }) {
+                val oldestFirst =
+                    current.entries
+                        .toList()
+                        .filter { it.first != key }
+                        .sortedBy { it.second.use }
+                        .map { it.first }
+                for (name in oldestFirst) {
                     if (total <= maxBytes) break
                     total -= current.entries.remove(name)?.size ?: 0L
                     OfflineFiles.delete(Path(folder, nameOf(name)))

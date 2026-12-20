@@ -126,8 +126,8 @@ class AttachmentsStoreTest {
             store.close()
             server.awaitRequest("POST", "/api/v1/attachments")
             withContext(Dispatchers.Default) { withTimeout(60.seconds) { change.await() } }
-            assertTrue(store.value.uploads.isEmpty())
-            assertEquals(listOf("a9"), store.value.rows.map { it.id })
+            // The change is told when the upload is through, before the store has taken the answer and read the list again.
+            server.awaitUntil { store.value.uploads.isEmpty() && store.value.rows.map { it.id } == listOf("a9") }
         }
 
     @Test
