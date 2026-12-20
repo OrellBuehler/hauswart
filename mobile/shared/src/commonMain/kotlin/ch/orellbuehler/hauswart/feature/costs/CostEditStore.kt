@@ -9,7 +9,6 @@ import ch.orellbuehler.hauswart.api.generated.Asset
 import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.CostEntry
 import ch.orellbuehler.hauswart.api.generated.CostTag
-import ch.orellbuehler.hauswart.api.generated.CostTagsListResponse
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestShareAmountsItem
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestSharesItem
@@ -44,6 +43,8 @@ import ch.orellbuehler.hauswart.feature.costsplit.spread
 import ch.orellbuehler.hauswart.feature.costsplit.switchedTo
 import ch.orellbuehler.hauswart.feature.costsplit.withInput
 import ch.orellbuehler.hauswart.feature.costsplit.withRest
+import ch.orellbuehler.hauswart.feature.inventory.InventoryKeys
+import ch.orellbuehler.hauswart.feature.inventory.fetchAllAssets
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.offline.Change
 import ch.orellbuehler.hauswart.offline.KIND_COST
@@ -977,9 +978,9 @@ class CostEditStore(
             val pending = outboxId?.let { pendingRequest(it) }
             val loaded =
                 coroutineScope {
-                    val bookList = async { reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) } }
-                    val tagList = async { reads.read(TAGS_KEY, CostTagsListResponse.serializer()) { app.api.costs.costTagsList() } }
-                    val assetList = async { reads.read(ASSETS_KEY, ASSETS_SERIALIZER) { fetchAllAssets(app) } }
+                    val bookList = async { reads.read(CostKeys.BOOKS) { fetchAllBooks(app) } }
+                    val tagList = async { reads.read(CostKeys.TAGS) { app.api.costs.costTagsList() } }
+                    val assetList = async { reads.read(InventoryKeys.ASSETS) { fetchAllAssets(app) } }
                     val existing = id?.let { wanted -> async { app.api.costs.costsGet(wanted) } }
                     val connected = async { if (pending == null) bank.connected() else false }
                     val rateList = async { if (knowsBookPeople(bookList.await())) fetchRates(app, reads) else null }

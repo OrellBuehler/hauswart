@@ -32,7 +32,7 @@ shared/src/commonMain/kotlin/ch/orellbuehler/hauswart/
   core/                       Store (base of every screen's logic), UiError, Money, Dates, fetchAll
   i18n/                       I18n / tr(): the message files compiled into the module
   session/, platform/         who is signed in to which server; secure and plain storage per platform
-  offline/                    Outbox (entries, receipts and requests made without the server), sendOrQueue, OfflineCache + OfflineReads (last answers), OfflineFiles
+  offline/                    Outbox (entries, receipts and requests made without the server), sendOrQueue, OfflineCache + OfflineReads (last answers), CacheKeys (CacheKey, KeyGroup: every cache key), OfflineFiles, Replica + ReplicaSources (the copy of the household's data)
   HauswartApp.kt              the root object (api, session, household, changed()); one per process
   feature/<name>/             the stores of a feature, one package per feature
 androidApp/src/androidMain/kotlin/ch/orellbuehler/hauswart/android/
@@ -366,7 +366,7 @@ Not testable without a phone (and, for Swift, a Mac); the Swift of these screens
 - Offline: with the connection off, a group-book entry with two payers and a conversion is saved on the device, shown as waiting, changed
   in the form (nothing lost), and sent once when the connection is back.
 
-## Offline: the outbox and the read cache
+## Offline: the outbox, the read cache and the copy on the device
 
 New cost entries (quick entry, the full form when creating), receipts with their photo, and (generic requests, see below) completing,
 skipping and snoozing a task can be made without a connection.
@@ -375,8 +375,8 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
 `pendingFor(target)`, `pendingCount`), `feature/tasks/TaskOutbox.kt` (the task requests and what a screen says about them). Strings: `messages/{de,en}/outbox.json`.
 
 - **Scope.** New cost entries and receipts (their own kinds) and the generic kind `request` (below), which today only the task actions
-  complete, skip and snooze use. Everything else is not built offline and needs the server, failing as before: **offline reads outside costs**
-  (the tasks list still fails offline; the apps show a last answer only for the costs screens), **editing and deleting** existing things, payments,
+  complete, skip and snooze use. Everything else is not built offline and needs the server, failing as before: **offline reads outside costs, tasks,
+  the dashboard, appointments and notifications** (the copy on the device, below, covers these; the other areas still fail offline), **editing and deleting** existing things, payments,
   every other create. Converting the other stores is "one request each": build an `OutboxRequest` and call `sendOrQueue`.
   Against a server without the `idempotency` feature (`features` of `GET /household`, `app.household.idempotency` / `supports`) nothing new is ever
   queued: the stores behave as before. `supports` answers from what is known (the household of the session, or the device's copy while the server
@@ -500,10 +500,92 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
   the platforms call `app.connectionMayBeBack()` when the system reports a connection (Android `registerDefaultNetworkCallback`,
   iOS `NWPathMonitor` via `OutboxRunner.syncNow`) and when the app comes forward (`MainActivity.onStart`, `RootView.syncNow`): with the
   flag set it makes one read (`household.refresh()`), otherwise nothing. No timer: a probe that fails waits for the next report.
-- **The read cache.** `OfflineReads` (one per load of a screen): each answer of the server is kept as `<offlineDirectory>/cache/<key>.json` (`version`,
+- **The read cache.** `OfflineReads` (one per load of a screen): each answer of the server is kept as `<offlineDirectory>/cache/<name>.json` (`version`,
   `owner`, `savedAt`, `data`); when the server is unreachable the last one is read instead, and once one read found no server the others of that load
-  go straight to the device (no timeout each). The screen shows "Offline. Stand: ..." (`offlineText`). Kept: the household and members, cost books, entries per
-  book and year, the summary, balances, settlements, tags, devices, the review list. It is read only after the screen was open once online.
+  go straight to the device (no timeout each). The screen shows "Offline. Stand: ..." (`offlineText = reads.hint()`, an `OfflineNote` on both platforms).
+  A key is kept as the file name when every character is `a-z`, digit, `-` or `.` and it is at most 100 long; any other key becomes the cleaned name
+  plus `-` plus 12 hex characters of an FNV-1a hash of the whole key (so `a/b` and `a_b` no longer share a file, and upper case does not clash on a
+  case-insensitive file system). Files written under the old rule are not found any more and are fetched again. `OfflineReads.readPart(key, serializer, fetch, part)`
+  is for a part of a kept whole: online it asks the server for the part and keeps nothing, offline it derives the part from the whole. The files are
+  JSON with `ApiHttp.JSON` (with the generated serializers module, so a sealed value such as a `Trigger` the app does not know yet still round-trips).
+  **Keys are typed.** `OfflineReads.read` takes a `CacheKey<T>` (name and serializer), made only by a `KeyGroup` (`offline/CacheKeys.kt`): an `object` in the area's
+  `<Feature>Offline.kt` (`TaskKeys`, `InventoryKeys`, `CostKeys`, `HouseholdKeys`, ...) with `key(name, serializer)` for one key and `family(prefix, serializer)` for keys
+  that differ in an id (`.of(id)`). Make the serializer inside the group, never from a top-level value of the file (the file's sources read the group: a cycle). Every group is listed in
+  `KEY_GROUPS` (`ReplicaSources.kt`).
+  **How old an answer is:** the "Stand" is the later of the file's `savedAt` and when the replica last found the source that owns the key up to date (`Replica.verifiedAt`, kept per
+  source in the index), because the replica rewrites a file only when its data moved; a key no source owns (costs) shows its file's own time.
+  **Hygiene:** `usage.json` notes when each file was last read or written; at the end of a replica pass `OfflineCache.sweep` removes what nothing used for 90
+  days (files it never saw count from the first sight), but never the whole-list files of a registered source nor the detail files the index names (a list that only a dialog reads,
+  such as the contacts, is not unused). `usage.json` and `replica.json` (the replica's index) are reserved names.
+  The costs screens keep their answers this way only (see `NOT_YET_REPLICATED`): after the screen was open once online.
+
+### The copy on the device (replica)
+
+A copy of the household's data, kept current while online, so a converted screen opens offline even if it was never opened before. **Converted:**
+tasks (list, archived list, each task's detail, history first page, linked parts, the vehicle and open device notes the action dialog needs), rooms, devices
+(assets), contacts, appointments (upcoming, past, planned; a single appointment and the cards on a task, device or contact are derived from these), the
+dashboard, notifications (the first page of all and of unread, and the count), the household and the people. Code: `offline/Replica.kt` (the engine, held as
+`app.replica`), `offline/ReplicaSources.kt` (the one list of sources and of key groups), `feature/<area>/<Area>Offline.kt` (keys, fetchers and the area's `ReplicaSource`).
+
+- **How a pass works.** `GET /sync/state` gives an opaque token per topic (only when `household.supports(FEATURE_SYNC)`; an older server gets no copy and the
+  stores behave as before). Each source declares its `topics`; a source is fetched again only when one of its tokens differs from the stamp kept for it, when the
+  files of its whole lists are gone (`isCurrent` checks that they exist), or (for a `daily` source such as appointments) when the day changed. The stamp is stored only when the whole
+  source succeeded, so a failed source is tried again next time. **A topic without a token** (a server that does not send it, or sends `""`) is unknown: it is never stored (not even
+  as an empty string, which would equal itself for ever) and its source is fetched once a day. One unchanged pass costs one request. `syncAll()` ("Jetzt abgleichen") ignores every stamp.
+  **Nothing escapes a pass:** any exception of a source or of one item (a file that cannot be decoded, not only an `ApiException`) is counted in `ReplicaState.problems` (the kind of
+  error only, never its text) and the pass goes on with the next source; the pass runs in `app.background` without a handler, so one that threw would end the app.
+- **Triggers.** `replica.sync()` (fire and forget, single flight: requests during a pass ask for one more, run once) on app start, coming forward
+  (Android `MainActivity.onStart`, iOS `RootView.syncNow` through `OutboxRunner.syncNow`), when the connection is back (Android network callback, iOS
+  `NWPathMonitor`, and `TOPIC_RECONNECTED`), after the app's own writes (`app.changed(topics)` is debounced for 3 seconds and starts a pass limited to the
+  sources of those topics), and in the background: Android `ReminderWork` (six hourly, `syncAndAwait(240)`; `OutboxWork` does **not** run it: that unique work is kept while it runs and
+  a long run would hold up the retry of a failed send), iOS `OutboxRunner.sendInBackground(replicaSeconds:)` (the refresh task through `ReminderRunner`: 20 s, as iOS gives it about 30 in all;
+  the processing task: 180 s) calls `syncAndWait(deadlineSeconds, onDone)`. Signing in starts a pass; signing out (`release()`) ends it (see "Time, threads and the session").
+  **A background run may not finish a first or a daily copy** (a first copy at 100 tasks is about 220 requests, two minutes at the budget): it stops cleanly at its deadline with the index
+  written and the next run, the foreground or the next background run, resumes where it was. The copy also runs on mobile data: a first copy is about 1 to 2 MB at 100 tasks (details are
+  a few KB each), a pass that finds nothing moved one tiny request.
+- **Budget and stops.** The replica's requests are paced to 120 a minute (a sliding window in a `RequestPacing` coroutine-context element checked in
+  `ApiHttp.execute`; the fetchers do not know about it, and a request made outside the pass, such as a store's, is never paced), so the person's own use keeps its room
+  under the device token's 300 a minute. "No answer" ends the pass quietly; a 429 stops it and the pass resumes after the `Retry-After` (header or `details.retryAfterSeconds`);
+  any other error skips that item or source and shows in `ReplicaState.problems`. **Request counts with about 100 tasks (10 with preparations, 15 of them
+  fetched by the rolling quota):** a first full pass is about 220 requests (sync state, household 2, the task list 1, **2 per task** (detail and parts; the history page is
+  derived from the detail, one more request only for a task whose detail holds a full page of 20), the other lists about 12), an unchanged pass 1, after one own completion about
+  5 (state, list, the task's 2, dashboard), a full pass after another person changed a task about 5 plus 30 for the quota, on a new day about 55 (list, the 10 tasks with preparations 20,
+  the quota 30, appointments 3, dashboard); it was about 300 on a new day before.
+- **Details by change (the detail rule).** A list is one request; the per-item details (tasks: the task, its history first page, its parts) follow the list row:
+  `taskStamp` is a hash of the row with `evaluatedAt` blanked (the server moves that every five minutes). They are fetched when missing, when the stamp changed, when a file is gone,
+  when the kept detail has **preparations** and was fetched on another day (preparation `state` is the only part of a detail that follows the date; checked against the server: `tasksGet`
+  adds `preparations`, `recentCompletions`, `steps`, `stepsSource` and the description's HTML to the row, and only the preparations' state is computed from `today`), and by a **rolling quota**:
+  a _full_ pass (not the pass of an own write) fetches again the 15 non-archived details whose last verification is oldest (`Replica.DETAIL_QUOTA`, `verifiedAt` per detail in the index).
+  **The history page** is the detail's `recentCompletions` when those are fewer than 20 (`RECENT_COMPLETIONS_IN_DETAIL`, the same number as the history page, unchanged since the endpoint exists; both are the
+  newest non-revoked completions of the task, newest first, in the same wire shape), with no cursor; a full list may have more behind it and the page is asked for. Details go in order of urgency
+  (overdue first), the quota ones last, and the index is flushed every 5 details or every 5 seconds, so a killed process loses little.
+  **Accepted staleness**, precisely: (1) the _text of the steps_ when their count stays and (2) the _stock of a linked part_ shown on a task (both change the topic token, steps of `tasks` and stock of `parts`, but
+  not the task's row, so the stamp does not see them; the preparation of an order-part task follows the stock too) are at most (non-archived tasks / 15) full runs of the tasks source old (at most 7 at 100 tasks;
+  the `tasks` token carries the date, so there is at least one run a day, and any edit of a task moves it too); "Jetzt abgleichen" refetches everything; archived tasks' details only when their row changes or on "Jetzt abgleichen";
+  (3) a preparation's lead value that follows a live reading, as on the server (`.claude/rules/sync.md`). The person's own writes are seen at once because every write of a task changes its row.
+- **Time, threads and the session.** A pass runs on `Dispatchers.Default` (it writes 3 files per task and hashes every list row; the stores and the state flows it touches are safe
+  from any thread: `OfflineCache` serialises on one lock, the index is only touched by the pass and published to readers as an immutable snapshot, `release()` only touches volatile fields and
+  clears the main-thread-only sets on `app.background`). Waits and the 429's block use a monotonic clock (`useTimeSource`; a clock set back does not make it sleep for hours); the wall clock
+  (`clock`) is only for what is shown. A call with a deadline (`syncAndAwait(seconds)`) bounds the pass: it stops cleanly (no further request or file) and writes the index; `stop()`
+  does the same at once for the expiration handler of an iOS background task (a wait is cut into one-second pieces so that it notices). `release()` bumps a **generation**
+  (like the outbox's); a pass that began in an earlier one writes nothing more and its index is not flushed, **checked under `OfflineCache`'s lock** (`save(..., valid)`, `remove(..., valid)`)
+  which `clear()` takes too, so a person who signs out and in again during a pass (the same owner string) cannot get the old pass's files over the wiped cache. Files of another owner are deleted unread by `OfflineCache.load` (the owner is the server address and the user id, as for the outbox) and `signedOut()` empties the folder with `clear()`; the replica has no owner check of its own beyond the pass's ticket.
+- **The household source** asks the server itself (`api.household`, `api.users`), keeps both answers and installs them in `HouseholdContext` (`install`), so a dropped connection fails the source
+  (`HouseholdContext.refresh()` would fall back to the device's copy and stamp it current) and `HouseholdContext`'s lock is never held across the replica's paced requests.
+- **The index** is `cache/replica.json`: per source the stamp (the tokens the server sent, the day, `verifiedAt`), per detail group and id its stamp, the day, `verifiedAt`, whether it is day dependent and the keys written
+  (so a detail whose id left the list is removed), `firstCopyAt` and `lastPassAt`. A detail is stamped only when everything of it was kept (a failed write leaves it unstamped). `replica.state` (running, last success,
+  first copy done, supported, problems) feeds the Settings row "Offline-Kopie" and its action "Jetzt abgleichen".
+- **Paged lists offline:** the copy holds the first page only (notifications, a task's history), so "more" is not offered while the screen shows the device's copy (`hasMore` / `moreHistory` need `offlineText == null`).
+- **Reminders.** `ReminderSync` still reads the server directly and keeps its last plan when that fails; planning from the copy would only reproduce the old plan or
+  revive reminders of tasks done elsewhere.
+- **Adding an area.** (1) In `feature/<area>/<Area>Offline.kt` define a `KeyGroup` object (keys with their serializers) and the fetchers (the same function the store calls through `reads.read(Keys.X)`), then a
+  `ReplicaSource(name, topics, keysOf(...), daily) { ... keep(key, value) / details(...) }`; (2) add the group to `KEY_GROUPS` and the source to `REPLICA_SOURCES` (after any source it reads from) and take
+  its keys out of `NOT_YET_REPLICATED`; (3) make the area's stores read through `app.reads()` with `offlineText = reads.hint()` and put an `OfflineNote` on both platforms; (4) make
+  sure the topics are in `SYNC_TOPICS`. `ReplicaSourcesTest` fails for a declared key that no source writes and `NOT_YET_REPLICATED` does not list (and for a source key that no group declares, and for a source that
+  does not write what it declares); `ReplicaKeysTest` (android unit test) fails for a `KeyGroup` that is missing from `KEY_GROUPS` and for a `CacheKey(` made outside a group.
+- **Not built:** the costs areas (their keys are declared in `CostKeys` and listed in `NOT_YET_REPLICATED`), devices detail, vehicles, defects, parts, documentation, documents and insurance, search, offline edits and
+  deletes (conflicts), files and photos (only the data), a copy of older notification pages or older history pages.
+
 - **Changing the cost form.** The outbox stores the request, not the form: a new request field travels without a change, but add it to
   `formOfPending` (request to form) as well as to `createRequest` (form to request), or editing a waiting item loses it. A field the
   form does not edit but a request may carry goes in `Outbox.KEPT_FIELDS`. Anything that changes what the server counts as the same
@@ -537,7 +619,11 @@ Not testable without a phone; check before a release that ships offline entries.
 - Flight mode on, complete, skip and snooze a task (list, detail, dashboard, dialog): each says it is saved on the device, the row shows "Wartet auf den Versand" and no
   action; More shows "Noch nicht gesendet" with the count; switch the connection on with the app closed (Android: a few minutes at most; iOS: whenever iOS runs the task, force-quit
   stops it): the server holds each once, the badge goes. Against a server without `idempotency` nothing is queued and the actions fail offline as before.
-- Offline, open the dashboard and the tasks tab (they show the error or the "Offline. Stand" line), switch the connection back on, come back
+- Fresh install or sign-in online, wait for Settings > "Offline-Kopie" to say it is current (the first pass takes minutes with many tasks), flight mode on,
+  kill the app, start it: the dashboard, the tasks list, a task never opened before, its action dialog, appointments and notifications open with the "Offline. Stand" line.
+  Complete a task offline: it is kept as above; switch the connection on: the list and dashboard follow without a pull. "Jetzt abgleichen" fetches everything again.
+  A second person completes a task on the server: after the next pass (foreground, reconnect, or the six-hourly background run) the copy shows it.
+- Offline, open the costs tab (it shows the error or the "Offline. Stand" line after it was open once), switch the connection back on, come back
   to the tab: fresh data, no hint, without a pull to refresh. Also with a screen further down the stack, and after the app was in the
   background while the connection changed. On a network that only reaches the server through a VPN: nothing reloads before the VPN is up.
 - A refused task action (change the task on the server so the action is refused, then send): the row says "Konnte nicht gesendet werden" with the reason, not "waiting", the

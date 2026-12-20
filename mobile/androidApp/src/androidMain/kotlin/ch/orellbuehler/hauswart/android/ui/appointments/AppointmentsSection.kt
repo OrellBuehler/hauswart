@@ -20,6 +20,7 @@ import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
@@ -48,6 +49,7 @@ fun AppointmentsSection(
     val state = store.collect()
     SectionCard(modifier = modifier, title = tr("appointments_card_title")) {
         val error = state.error
+        state.offlineText?.let { OfflineNote(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         when {
             state.loading -> CircularProgressIndicator(Modifier.padding(16.dp).align(Alignment.CenterHorizontally))
             error != null && state.rows.isEmpty() ->

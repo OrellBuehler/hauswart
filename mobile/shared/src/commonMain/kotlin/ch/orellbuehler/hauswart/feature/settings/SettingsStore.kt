@@ -4,9 +4,15 @@ import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.connect.sessionExpiryOf
+import ch.orellbuehler.hauswart.feature.files.nowMillis
+import ch.orellbuehler.hauswart.feature.files.relativeInstant
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.offline.OutboxWarning
+import ch.orellbuehler.hauswart.offline.ReplicaState
+import kotlinx.coroutines.launch
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 data class LanguageOption(
     val code: String,
@@ -32,6 +38,10 @@ data class SettingsState(
     val entries: List<SettingsEntry> = emptyList(),
     /** What only the web app can do, as rows that open the browser. */
     val browserLinks: List<SettingsBrowserLink> = emptyList(),
+    /** What the copy of the household's data on the device says of itself: "Aktuell, zuletzt abgeglichen: vor 5 Minuten", "Wird geladen …". */
+    val replicaText: String = "",
+    /** "Jetzt abgleichen" can be asked for: the server can say what changed and no pass is running. */
+    val replicaCanSync: Boolean = false,
 )
 
 class SettingsStore(
@@ -52,7 +62,18 @@ class SettingsStore(
         },
     ) {
     init {
+        scope.launch {
+            app.replica.ensureLoaded()
+            app.replica.state.collect { replica ->
+                update { it.copy(replicaText = replicaText(app, replica), replicaCanSync = replica.supported != false && !replica.running) }
+            }
+        }
         load()
+    }
+
+    /** "Jetzt abgleichen": fetches every part of the copy on the device again. */
+    fun syncReplica() {
+        app.replica.syncAll()
     }
 
     fun refresh() {
@@ -118,3 +139,26 @@ class SettingsStore(
 
 private fun signedInUntil(app: HauswartApp): String? =
     sessionExpiryOf(app.session.state.value.tokenExpiresAt, app.household.today(), app.household.timezone)?.dateText
+
+/** The line of the settings row "Offline-Kopie": what the copy on the device is doing, or when it was last found up to date. */
+@OptIn(ExperimentalTime::class)
+internal fun replicaText(
+    app: HauswartApp,
+    state: ReplicaState,
+): String {
+    val last =
+        state.lastSuccessAt?.let {
+            relativeInstant(
+                Instant.fromEpochMilliseconds(it).toString(),
+                app.household.timezone,
+                nowMillis(),
+            )
+        }
+    return when {
+        state.supported == false -> tr("m_replica_unsupported")
+        state.running -> tr(if (state.firstCopyDone) "m_replica_running" else "m_replica_loading")
+        state.problems > 0 -> tr("m_replica_incomplete", "count" to state.problems)
+        last != null -> tr("m_replica_current", "when" to last)
+        else -> tr("m_replica_none")
+    }
+}

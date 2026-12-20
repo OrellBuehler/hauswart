@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,14 @@ fun SettingsScreen(nav: NavController) {
                         )
                     }
                 }
+            }
+            SectionCard(title = tr("m_replica_title")) {
+                ListRow(title = state.replicaText, subtitle = tr("m_replica_hint"), subtitleLines = 3, titleLines = 3)
+                ListRow(
+                    title = tr("m_replica_sync_now"),
+                    trailing = { RowIcon(Icons.Outlined.Refresh) },
+                    onClick = if (state.replicaCanSync) store::syncReplica else null,
+                )
             }
             if (state.browserLinks.isNotEmpty()) {
                 SectionCard(title = tr("m_settings_section_browser")) {

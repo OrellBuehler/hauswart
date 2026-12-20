@@ -1,7 +1,6 @@
 package ch.orellbuehler.hauswart.feature.costs
 
 import ch.orellbuehler.hauswart.HauswartApp
-import ch.orellbuehler.hauswart.api.generated.CostBalances
 import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.Settlement
 import ch.orellbuehler.hauswart.core.Dates
@@ -13,7 +12,6 @@ import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.serialization.builtins.ListSerializer
 
 data class PersonBalanceView(
     /** The person's id: a member's user id, or the id of a person outside the household in a group book. */
@@ -174,7 +172,7 @@ class BalancesStore(
             launch({ e -> update { it.copy(loading = false, refreshing = false, error = e) } }) {
                 val household = app.household.get()
                 val reads = app.reads()
-                books = reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) }
+                books = reads.read(CostKeys.BOOKS) { fetchAllBooks(app) }
                 val bookId = chooseBook(chosen, app.rememberedBook(), books)
                 chosen = bookId
                 val bookFilter = bookId.ifEmpty { null }
@@ -185,7 +183,7 @@ class BalancesStore(
                     coroutineScope {
                         val balances =
                             async {
-                                reads.read(balancesKey(bookId), CostBalances.serializer()) {
+                                reads.read(balancesKey(bookId)) {
                                     if (bookFilter == null) {
                                         app.api.costs.costsBalances(all = true)
                                     } else {
@@ -195,7 +193,7 @@ class BalancesStore(
                             }
                         val settlements =
                             async {
-                                reads.read(settlementsKey(bookId, year, person), ListSerializer(Settlement.serializer())) {
+                                reads.read(settlementsKey(bookId, year, person)) {
                                     fetchAll { cursor ->
                                         val page =
                                             app.api.costs.settlementsList(

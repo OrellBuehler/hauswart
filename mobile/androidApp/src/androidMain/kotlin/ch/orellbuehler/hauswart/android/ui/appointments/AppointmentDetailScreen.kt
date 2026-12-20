@@ -39,6 +39,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
@@ -101,6 +102,7 @@ fun AppointmentDetailScreen(
                         Modifier.verticalScroll(rememberScrollState()).padding(ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        state.offlineText?.let { OfflineNote(it) }
                         Header(detail)
                         Actions(detail, state.busy, store)
                         state.completion?.let { completion ->

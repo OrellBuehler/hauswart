@@ -5,7 +5,7 @@ import SwiftUI
 import UIKit
 
 /// Sends what waits in the outbox (entries, receipts and changes made without the server): when the device gets a
-/// connection and the app is open (`NWPathMonitor`, `RootView`), for a moment after the app went to the background, and
+/// connection and the app is open (`NWPathMonitor`, `RootView`; the copy of the server's data is brought up to date with it), for a moment after the app went to the background, and
 /// in the background through a `BGProcessingTask` that iOS starts when it likes (it decides the time, and may not at all:
 /// low power mode, an app the person never opens, a task that was ended early). The sending itself is in the shared module.
 @MainActor
@@ -46,6 +46,7 @@ enum OutboxRunner {
             }
         }
         AppEnv.app.connectionMayBeBack()
+        AppEnv.app.replica.sync()
     }
 
     /// Registers the launch handler of the processing task. Must run before the app finishes launching.
@@ -89,6 +90,7 @@ enum OutboxRunner {
             // iOS calls this on the main thread when the time is up and ends the app if the task is still open when it returns:
             // the task is ended here, not on a later turn of the run loop.
             MainActor.assumeIsolated {
+                AppEnv.app.replica.stop()
                 endBackgroundTime()
             }
         }
@@ -102,16 +104,27 @@ enum OutboxRunner {
         }
     }
 
-    /// Sends what waits and says when that is over; asks for a later run when something is left. For the background
-    /// refresh, which has the app awake anyway.
-    static func sendInBackground(done: @escaping () -> Void) {
+    /// Time the copy on the device gets in the background refresh task (iOS gives it about 30 seconds in all) and in the processing task.
+    static let refreshReplicaSeconds: Int64 = 20
+    static let processingReplicaSeconds: Int64 = 180
+
+    /// Sends what waits, then brings the copy on the device up to date for at most `replicaSeconds` (it stops cleanly there and goes on
+    /// at the next run), and says when that is over; asks for a later run when something is left to send. For the background refresh
+    /// and the processing task, which have the app awake anyway.
+    static func sendInBackground(replicaSeconds: Int64, done: @escaping () -> Void) {
         AppEnv.app.outbox.sendAndWait { remaining in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     if (remaining as NSNumber).intValue > 0 {
                         scheduleProcessing()
                     }
-                    done()
+                    AppEnv.app.replica.syncAndWait(deadlineSeconds: replicaSeconds) {
+                        DispatchQueue.main.async {
+                            MainActor.assumeIsolated {
+                                done()
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -131,12 +144,13 @@ enum OutboxRunner {
         task.expirationHandler = {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    AppEnv.app.replica.stop()
                     scheduleProcessing()
                     finish(task, success: false)
                 }
             }
         }
-        sendInBackground {
+        sendInBackground(replicaSeconds: processingReplicaSeconds) {
             finish(task, success: true)
         }
     }

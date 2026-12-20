@@ -148,6 +148,7 @@ class TestApp(
         ).also {
             it.outbox.autoRetry = false
             it.outbox.sendOnSignIn = false
+            it.replica.automatic = false
         }
 
     /** Answers `METHOD path` (without the query) with [body] and [status]. */

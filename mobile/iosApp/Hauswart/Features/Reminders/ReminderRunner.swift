@@ -69,6 +69,7 @@ enum ReminderRunner {
         task.expirationHandler = {
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
+                    AppEnv.app.replica.stop()
                     finish(task, success: false)
                 }
             }
@@ -84,7 +85,7 @@ enum ReminderRunner {
             // The same run brings the phone's contacts up to date; it cannot ask for permission here.
             PhoneContactRunner.syncNow(mayAsk: false) { _, _ in
                 // And what was made without the server goes out now that the app is awake with a network.
-                OutboxRunner.sendInBackground {
+                OutboxRunner.sendInBackground(replicaSeconds: OutboxRunner.refreshReplicaSeconds) {
                     finish(task, success: true)
                 }
             }

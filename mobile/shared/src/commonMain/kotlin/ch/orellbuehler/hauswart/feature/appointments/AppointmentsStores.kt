@@ -11,6 +11,7 @@ import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.core.relativeDays
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.OfflineReads
 
 /** One appointment as a row of a list. */
 data class ApptItem(
@@ -88,6 +89,8 @@ data class AppointmentsListState(
     val olderNone: Boolean = false,
     val loadingOlder: Boolean = false,
     val olderError: UiError? = null,
+    /** "Offline. Stand: ..." while the list is the last answer kept on the device, else null. */
+    val offlineText: String? = null,
 )
 
 /**
@@ -161,16 +164,14 @@ class AppointmentsListStore(
         update { it.copy(loading = loaded.isEmpty(), error = null) }
         launch({ e -> if (ticket == generation) update { it.copy(loading = false, error = e) } }) {
             app.household.get()
-            val (from, to) = viewRange(current.view, app.household.today())
+            val view = current.view
+            val reads = app.reads()
             val items =
-                fetchAll { cursor ->
-                    val page = app.api.appointments.appointmentsList(cursor = cursor, limit = 200, from = from, to = to)
-                    page.items to page.nextCursor
-                }
+                reads.read(appointmentsKeyOf(view)) { fetchAppointmentsOf(app, view, app.household.today()) }
             if (ticket != generation) return@launch
             loaded = items
             show()
-            update { it.copy(loading = false) }
+            update { it.copy(loading = false, offlineText = reads.hint()) }
         }
     }
 
@@ -217,6 +218,8 @@ data class AppointmentsSectionState(
     val rows: List<ApptSectionRow> = emptyList(),
     /** What the empty card says: it differs for a task, a device and a contact. */
     val emptyBody: String = "",
+    /** "Offline. Stand: ..." while the card is the last answer kept on the device, else null. */
+    val offlineText: String? = null,
 )
 
 /**
@@ -252,26 +255,33 @@ class AppointmentsSectionStore(
         update { it.copy(loading = it.rows.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             app.household.get()
+            val reads = app.reads()
             val items =
-                fetchAll { cursor ->
-                    val page =
-                        app.api.appointments.appointmentsList(
-                            cursor = cursor,
-                            limit = 200,
-                            taskId = taskId.ifEmpty { null },
-                            assetId = assetId.ifEmpty { null },
-                            contactId = contactId.ifEmpty { null },
-                            status = "planned",
-                        )
-                    page.items to page.nextCursor
-                }
+                reads.readPart(
+                    AppointmentKeys.PLANNED,
+                    fetch = {
+                        fetchAll { cursor ->
+                            val page =
+                                app.api.appointments.appointmentsList(
+                                    cursor = cursor,
+                                    limit = 200,
+                                    taskId = taskId.ifEmpty { null },
+                                    assetId = assetId.ifEmpty { null },
+                                    contactId = contactId.ifEmpty { null },
+                                    status = "planned",
+                                )
+                            page.items to page.nextCursor
+                        }
+                    },
+                    part = { plannedOf(it, taskId, assetId, contactId) },
+                )
             val zone = app.household.timezone
             val today = app.household.today()
             val rows =
                 items
                     .sortedWith(compareByStart(zone))
                     .map { ApptSectionRow(it.id, it.title, formatWhen(it, zone, today), it.location.orEmpty()) }
-            update { it.copy(loading = false, rows = rows) }
+            update { it.copy(loading = false, rows = rows, offlineText = reads.hint()) }
         }
     }
 }
@@ -333,6 +343,8 @@ data class AppointmentDetailState(
     val completion: ApptCompletion? = null,
     val deleting: Boolean = false,
     val deleted: Boolean = false,
+    /** "Offline. Stand: ..." while the screen shows what the device kept, else null. */
+    val offlineText: String? = null,
 )
 
 class AppointmentDetailStore(
@@ -434,12 +446,30 @@ class AppointmentDetailStore(
     private fun load() {
         update { it.copy(loading = it.detail == null, error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            appointment = app.api.appointments.appointmentsGet(id)
+            val reads = app.reads()
+            appointment = readAppointment(reads)
             app.household.get()
             show()
-            update { it.copy(loading = false) }
+            update { it.copy(loading = false, offlineText = reads.hint()) }
         }
     }
+
+    /** The appointment from the server, or, without it, out of the lists kept on the device (a list item and the detail are the same answer). */
+    private suspend fun readAppointment(reads: OfflineReads): Appointment =
+        reads.readPart(
+            AppointmentKeys.PLANNED,
+            fetch = { app.api.appointments.appointmentsGet(id) },
+            part = { planned ->
+                findAppointment(
+                    listOf(planned) +
+                        listOfNotNull(
+                            app.offline.load(AppointmentKeys.UPCOMING.name, AppointmentKeys.UPCOMING.serializer)?.value,
+                            app.offline.load(AppointmentKeys.PAST.name, AppointmentKeys.PAST.serializer)?.value,
+                        ),
+                    id,
+                )
+            },
+        )
 
     private fun show() {
         val a = appointment ?: return

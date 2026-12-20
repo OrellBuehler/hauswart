@@ -8,9 +8,11 @@ import ch.orellbuehler.hauswart.api.generated.TasksCompleteResponse
 import ch.orellbuehler.hauswart.api.generated.TasksSnoozeRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_NORMAL
 import ch.orellbuehler.hauswart.feature.dashboard.taskTone
+import ch.orellbuehler.hauswart.feature.inventory.InventoryKeys
+import ch.orellbuehler.hauswart.feature.inventory.fetchAllAssets
+import ch.orellbuehler.hauswart.feature.inventory.fetchAllRooms
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.offline.Delivery
 import ch.orellbuehler.hauswart.offline.sendOrQueue
@@ -115,6 +117,8 @@ data class TasksListState(
     val busyId: String? = null,
     val notice: TaskNotice? = null,
     val actionError: UiError? = null,
+    /** "Offline. Stand: ..." while the list is the last answer kept on the device, else null. */
+    val offlineText: String? = null,
 ) {
     /** How many of the filters in the filter panel are set. */
     val filterCount: Int
@@ -195,24 +199,14 @@ class TasksListStore(
             val household = app.household.get()
             people = household.members.associate { it.id to it.name }
             val includeArchived = current.archived
+            val reads = app.reads()
             all =
-                fetchAll { cursor ->
-                    val page = app.api.tasks.tasksList(cursor = cursor, limit = 200, includeArchived = if (includeArchived) true else null)
-                    page.items to page.nextCursor
+                reads.read(if (includeArchived) TaskKeys.ARCHIVED else TaskKeys.LIST) {
+                    fetchAllTasks(app, includeArchived)
                 }
             if (!placesLoaded) {
-                val rooms =
-                    fetchAll { cursor ->
-                        app.api.rooms
-                            .roomsList(cursor = cursor, limit = 200)
-                            .let { it.items to it.nextCursor }
-                    }
-                val assets =
-                    fetchAll { cursor ->
-                        app.api.assets
-                            .assetsList(cursor = cursor, limit = 200)
-                            .let { it.items to it.nextCursor }
-                    }
+                val rooms = reads.read(InventoryKeys.ROOMS) { fetchAllRooms(app) }
+                val assets = reads.read(InventoryKeys.ASSETS) { fetchAllAssets(app) }
                 placesLoaded = true
                 update {
                     it.copy(
@@ -221,6 +215,7 @@ class TasksListStore(
                     )
                 }
             }
+            update { it.copy(offlineText = reads.hint()) }
             update { it.copy(today = app.household.today()) }
             show()
             update { it.copy(loading = false) }

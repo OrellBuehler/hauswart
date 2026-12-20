@@ -48,6 +48,7 @@ import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.toneColor
@@ -94,6 +95,7 @@ fun NotificationsScreen(nav: NavController) {
                     label = { Text(tr("notifications_filter_unread"), maxLines = 1) },
                 )
             }
+            state.offlineText?.let { OfflineNote(it, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
             when {
                 state.loading -> LoadingBox()
                 error != null && state.rows.isEmpty() -> ErrorBox(error, onRetry = store::refresh)

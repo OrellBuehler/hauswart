@@ -54,6 +54,11 @@ struct TaskActionSheet: View {
             LoadingView()
         } else {
             Form {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if let error = state.error {
                     Section {
                         ErrorBanner(error: error)

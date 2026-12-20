@@ -116,6 +116,11 @@ struct TaskDetailScreen: View {
     private func content(_ state: TaskDetailState) -> some View {
         if let view = state.view {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if let error = state.actionError {
                     Section {
                         ErrorBanner(error: error)

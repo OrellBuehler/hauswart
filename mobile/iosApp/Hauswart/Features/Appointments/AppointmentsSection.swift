@@ -31,6 +31,9 @@ struct AppointmentsSection: View {
     var body: some View {
         let state = model.state
         Section {
+            if let text = state.offlineText {
+                OfflineNote(text: text)
+            }
             if state.loading {
                 ProgressView()
                     .frame(maxWidth: .infinity)

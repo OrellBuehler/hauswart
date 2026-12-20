@@ -80,6 +80,7 @@ class HauswartApplication : Application() {
                         scope.launch {
                             app.outbox.sendNow()
                             app.connectionMayBeBack()
+                            app.replica.sync()
                         }
                     }
                 },

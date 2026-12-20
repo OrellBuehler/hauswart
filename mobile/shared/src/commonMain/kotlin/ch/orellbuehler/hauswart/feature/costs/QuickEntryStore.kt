@@ -6,7 +6,6 @@ import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestShareAmountsItem
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequestSharesItem
-import ch.orellbuehler.hauswart.api.generated.RecentCategories
 import ch.orellbuehler.hauswart.api.generated.RecentCategoriesItemsItem
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
@@ -573,12 +572,12 @@ class QuickEntryStore(
             val reads = app.reads()
             val (bookList, recent, connected) =
                 coroutineScope {
-                    val bookList = async { reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) } }
+                    val bookList = async { reads.read(CostKeys.BOOKS) { fetchAllBooks(app) } }
                     val recent =
                         async {
                             try {
                                 reads
-                                    .read(RECENT_KEY, RecentCategories.serializer()) { app.api.costs.costsRecentCategories() }
+                                    .read(CostKeys.RECENT) { app.api.costs.costsRecentCategories() }
                                     .items
                             } catch (e: CancellationException) {
                                 throw e

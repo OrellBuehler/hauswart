@@ -8,9 +8,11 @@ import ch.orellbuehler.hauswart.api.generated.UsersDirectoryResponse
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.feature.garage.ModelCache
 import ch.orellbuehler.hauswart.i18n.I18n
+import ch.orellbuehler.hauswart.offline.HouseholdKeys
 import ch.orellbuehler.hauswart.offline.OfflineCache
 import ch.orellbuehler.hauswart.offline.OfflineReads
 import ch.orellbuehler.hauswart.offline.Outbox
+import ch.orellbuehler.hauswart.offline.Replica
 import ch.orellbuehler.hauswart.platform.DeviceInfo
 import ch.orellbuehler.hauswart.platform.KeyValueStore
 import ch.orellbuehler.hauswart.session.Session
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -126,6 +129,12 @@ class HauswartApp(
     val changes: SharedFlow<String> = _changes.asSharedFlow()
 
     /**
+     * The copy of the household's data on the device (see [Replica]): kept current while the server can be reached, read by the
+     * stores through [reads] when it cannot. Follows [changes] and the session by itself.
+     */
+    val replica: Replica = Replica(this).also { it.watch() }
+
+    /**
      * Tells every open screen that data of [topics] changed, e.g. `changed("contacts")` after a
      * contact was saved. Topics are the plural domain names: tasks, appointments, assets, rooms,
      * contacts, defects, parts, costs, docs, documents, insurance, vehicles, notifications. [TOPIC_RECONNECTED] is reserved
@@ -201,6 +210,7 @@ class HauswartApp(
     internal fun signedOut(discardUnsent: Boolean = false) {
         session.signOut()
         household.clear()
+        replica.release()
         background.launch {
             outbox.release()
             modelCache.clear()
@@ -253,7 +263,11 @@ class HouseholdContext internal constructor(
     private val mutex = Mutex()
     private val _info = MutableStateFlow<HouseholdInfo?>(null)
     val info: StateFlow<HouseholdInfo?> = _info.asStateFlow()
+
+    @Volatile
     private var fromDevice = false
+
+    @Volatile
     private var askedAt: TimeMark? = null
 
     val timezone: String get() = _info.value?.timezone ?: "UTC"
@@ -282,7 +296,7 @@ class HouseholdContext internal constructor(
             return feature in known.features
         }
         if (app.connection.unreachable) {
-            val kept = app.offline.load("household", Household.serializer())?.value
+            val kept = app.offline.load(HouseholdKeys.HOUSEHOLD.name, HouseholdKeys.HOUSEHOLD.serializer)?.value
             return kept != null && feature in (kept.features ?: emptyList())
         }
         return try {
@@ -345,21 +359,40 @@ class HouseholdContext internal constructor(
 
     private suspend fun load(): HouseholdInfo {
         val reads = app.reads()
-        val household: Household = reads.read("household", Household.serializer()) { app.api.household.householdGet() }
-        val directory = reads.read("users.directory", UsersDirectoryResponse.serializer()) { app.api.users.usersDirectory() }
-        val loaded =
-            HouseholdInfo(
-                name = household.name,
-                timezone = household.timezone,
-                currency = household.currency,
-                members = directory.items.map { Member(it.id, it.displayName, it.ownershipBps) },
-                currencies = household.currencies ?: Household.CURRENCIES_VALUES,
-                features = household.features ?: emptyList(),
-            )
+        val household: Household = reads.read(HouseholdKeys.HOUSEHOLD) { app.api.household.householdGet() }
+        val directory = reads.read(HouseholdKeys.USERS) { app.api.users.usersDirectory() }
+        val loaded = infoOf(household, directory)
         fromDevice = reads.staleSince != null
         askedAt = TimeSource.Monotonic.markNow()
         _info.value = loaded
         return loaded
+    }
+
+    private fun infoOf(
+        household: Household,
+        directory: UsersDirectoryResponse,
+    ) = HouseholdInfo(
+        name = household.name,
+        timezone = household.timezone,
+        currency = household.currency,
+        members = directory.items.map { Member(it.id, it.displayName, it.ownershipBps) },
+        currencies = household.currencies ?: Household.CURRENCIES_VALUES,
+        features = household.features ?: emptyList(),
+    )
+
+    /**
+     * Takes what the replica fetched as the household of this session. The replica asks the server itself (a failure must fail its
+     * source, which [refresh] through the device's copy would hide) and keeps the answers in the cache; this only makes them the
+     * household everything else reads, without the lock that [get] holds while it loads (the replica's requests wait for their budget).
+     */
+    internal fun install(
+        household: Household,
+        directory: UsersDirectoryResponse,
+    ) {
+        val loaded = infoOf(household, directory)
+        fromDevice = false
+        askedAt = TimeSource.Monotonic.markNow()
+        _info.value = loaded
     }
 
     private companion object {

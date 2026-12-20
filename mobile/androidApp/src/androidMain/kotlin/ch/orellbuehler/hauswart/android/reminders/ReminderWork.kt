@@ -13,18 +13,26 @@ import androidx.work.WorkerParameters
 import ch.orellbuehler.hauswart.android.HauswartApplication
 import java.util.concurrent.TimeUnit
 
-/** Plans the reminders in the background: every six hours while there is a network. */
+/**
+ * Plans the reminders in the background and keeps the copy on the device current: every six hours while there is a network. The copy
+ * gets [ReminderWork.REPLICA_SECONDS] and then stops cleanly (the next run goes on where it was); WorkManager would end the worker at 10 minutes.
+ */
 class ReminderWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        (applicationContext as HauswartApplication).reminders.syncNow()
+        val application = applicationContext as HauswartApplication
+        application.reminders.syncNow()
+        application.app.replica.syncAndAwait(ReminderWork.REPLICA_SECONDS)
         return Result.success()
     }
 }
 
 object ReminderWork {
+    /** How long a background run may spend on the copy of the server's data. */
+    const val REPLICA_SECONDS = 240L
+
     private const val PERIODIC = "hauswart_reminders"
     private const val ONCE = "hauswart_reminders_once"
 
