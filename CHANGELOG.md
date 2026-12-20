@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.1.0
+
+**Back up `/data` before you upgrade**; one new database migration runs at start (a table for the keys of repeated requests).
+Update the server before the apps: an app in front of an older server works as before, with a connection only.
+
+### Added
+
+- **The mobile apps work without a connection.** They keep a copy of the household on the device and bring it up to date
+  while the server can be reached, also in the background. Every list and detail screen opens from that copy, also one that was
+  never opened before, with a line that says from when it is: tasks and the home screen, appointments, notifications, devices,
+  plants, vehicles and the garage, spare parts, defects, contacts, documentation pages, insurance policies, the emergency page,
+  costs of this and last year with balances, budgets and recurring costs, and the finance inbox. Files and pictures are kept
+  once they were opened (up to 200 MB). Search, older cost years and the files of the document system need a connection.
+- **New things and quick actions are kept and sent later, once.** Without a connection the apps keep them on the device and
+  send them when the server is back, also while the app is closed: completing, skipping and snoozing a task, a new appointment,
+  a fuel entry, an odometer reading, a tread measurement, a service log entry, a note on a device, a stock change, a new spare
+  part, device, plant or room, a new defect with photos, its status and correspondence, a comment, a photo or file added to
+  something, a new contact, insurance policy or documentation page, a payment, marking a cost entry reviewed and dismissing a
+  finance suggestion. What waits is marked where it belongs and listed under "Noch nicht gesendet"; what the server refuses
+  later stays there with the reason. Changing and deleting existing things still need a connection.
+- **A new defect can take photos right in its form** in the mobile apps.
+- **API: `Idempotency-Key` header.** Every POST a signed-in client makes may carry it; a repeat with the same key and the
+  same request gets the first answer again (`Idempotency-Replayed: true`) instead of a second entry. Another request under the
+  same key is a 409.
+- **API: `GET /sync/state`** gives one token per area that changes when something in it changed, and `GET /household` lists
+  what the server can do in `features`.
+
 ## 1.0.2
 
 No database migration.
