@@ -111,6 +111,7 @@ describe("registry", () => {
         "POST /api/v1/notifications/read-all both",
         "POST /api/v1/notifications/{id}/read both",
         "GET /api/v1/household both",
+        "GET /api/v1/sync/state both",
         "PATCH /api/v1/household both",
         "GET /api/v1/users/directory both",
         "POST /api/v1/users/{id}/revoke-tokens session",
@@ -486,6 +487,104 @@ describe("defineEndpoint", () => {
     expect(e.bodyType).toBe("json");
     expect(e.errors).toEqual([]);
     expect(e.setsSession).toBe(false);
+  });
+});
+
+describe("the Idempotency-Key header", () => {
+  const base = {
+    id: "thing",
+    method: "POST",
+    path: "/api/v1/things",
+    summary: "s",
+    tags: ["t"],
+    auth: "both",
+    scopes: [],
+    response: z.object({ ok: z.boolean() }),
+  } as const;
+
+  it("is taken by default by an authenticated POST that answers JSON", () => {
+    expect(defineEndpoint(base).idempotencyKey).toBe(true);
+    expect(defineEndpoint({ ...base, auth: "session" }).idempotencyKey).toBe(
+      true,
+    );
+    expect(defineEndpoint({ ...base, auth: "bearer" }).idempotencyKey).toBe(
+      true,
+    );
+  });
+
+  it("is not taken by a GET, a PUT, a PATCH, a DELETE, a public endpoint or a file answer", () => {
+    for (const method of ["GET", "PUT", "PATCH", "DELETE"] as const) {
+      expect(defineEndpoint({ ...base, method }).idempotencyKey, method).toBe(
+        false,
+      );
+    }
+    expect(defineEndpoint({ ...base, auth: "public" }).idempotencyKey).toBe(
+      false,
+    );
+    expect(
+      defineEndpoint({
+        ...base,
+        responseType: "binary",
+        contentTypes: ["application/pdf"],
+      }).idempotencyKey,
+    ).toBe(false);
+  });
+
+  it("can be switched off, and cannot be forced where it does not apply", () => {
+    expect(
+      defineEndpoint({ ...base, idempotencyKey: false }).idempotencyKey,
+    ).toBe(false);
+    expect(() =>
+      defineEndpoint({ ...base, method: "PUT", idempotencyKey: true }),
+    ).toThrow(/Idempotency-Key/);
+    expect(() =>
+      defineEndpoint({ ...base, auth: "public", idempotencyKey: true }),
+    ).toThrow(/Idempotency-Key/);
+    expect(() =>
+      defineEndpoint({
+        ...base,
+        responseType: "binary",
+        contentTypes: ["application/pdf"],
+        idempotencyKey: true,
+      }),
+    ).toThrow(/Idempotency-Key/);
+  });
+
+  it("is taken by every POST of the registry but the listed ones", () => {
+    const withoutKey = endpointList
+      .filter((e) => e.method === "POST" && !e.idempotencyKey)
+      .map((e) => e.id)
+      .sort();
+    expect(withoutKey).toEqual(
+      [
+        "authChangePassword",
+        "authLogin",
+        "authLogout",
+        "authToken",
+        "calendarFeedsCreate",
+        "calendarFeedsRotate",
+        "calendarTargetsSync",
+        "costRecurrencesRun",
+        "costsImport",
+        "financeSync",
+        "guestLinksCreate",
+        "guestLinksRotate",
+        "integrationsTest",
+        "mcp",
+        "pagesPreview",
+        "setup",
+        "tasksPreview",
+        "tokensCreate",
+        "usersCreate",
+        "usersRevokeTokens",
+      ].sort(),
+    );
+  });
+
+  it("is never taken by an endpoint that is not a POST", () => {
+    for (const e of endpointList) {
+      if (e.method !== "POST") expect(e.idempotencyKey, e.id).toBe(false);
+    }
   });
 });
 

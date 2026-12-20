@@ -64,6 +64,14 @@ export interface SuggestionInput {
 }
 
 /**
+ * Whether a read of the same item brought nothing new. Such a read writes nothing, so `updatedAt` of a waiting suggestion
+ * moves only when the provider's data does (and the inbox does not read as changed after every sync).
+ */
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/**
  * Records what a provider offers one person. A new item becomes `pending`; an
  * item seen before keeps its status (a dismissed one stays dismissed, an
  * accepted one stays accepted) and only a pending one takes the fresh
@@ -88,6 +96,12 @@ export function recordSuggestion(
   );
   if (existing) {
     if (existing.status !== "pending") return { row: existing, created: false };
+    if (
+      sameJson(existing.payloadJson, input.payload) &&
+      sameJson(existing.billRefsJson, input.billRefs ?? [])
+    ) {
+      return { row: existing, created: false };
+    }
     const row = ctx.db
       .update(financeSuggestions)
       .set({
@@ -150,10 +164,17 @@ function refreshLink(
   const payload = costSuggestionPayloadSchema.safeParse(input.payload);
   if (link.status !== "pending" || !payload.success) return link;
   const { entryId } = payloadOf(link) as { entryId: string };
+  const next = { entryId, transaction: payload.data };
+  if (
+    sameJson(link.payloadJson, next) &&
+    sameJson(link.billRefsJson, input.billRefs ?? [])
+  ) {
+    return link;
+  }
   return ctx.db
     .update(financeSuggestions)
     .set({
-      payloadJson: { entryId, transaction: payload.data },
+      payloadJson: next,
       billRefsJson: input.billRefs ?? [],
     })
     .where(eq(financeSuggestions.id, link.id))

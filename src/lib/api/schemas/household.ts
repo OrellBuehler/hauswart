@@ -81,6 +81,12 @@ export const householdSchema = z
     handoverDate: dateSchema.nullable(),
     settings: publicHouseholdSettingsSchema,
     updatedAt: isoTimestampSchema,
+    features: z
+      .array(z.string())
+      .optional()
+      .describe(
+        "What this server can do beyond the first API, by name (`idempotency`: the `Idempotency-Key` header of POST requests; `sync`: `GET /sync/state`). Names are only added; an older server leaves the field out.",
+      ),
   })
   .meta({ id: "Household" });
 export type Household = z.infer<typeof householdSchema>;

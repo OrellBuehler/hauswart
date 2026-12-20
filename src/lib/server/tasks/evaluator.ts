@@ -206,10 +206,31 @@ function writeState(
     .values(values)
     .onConflictDoUpdate({
       target: taskState.taskId,
-      set: { ...values, updatedAt: new Date(now) },
+      set: {
+        ...values,
+        updatedAt:
+          prev && sameVerdict(prev, values) ? prev.updatedAt : new Date(now),
+      },
     })
     .returning()
     .get();
+}
+
+/**
+ * Whether a run found what the last one did, apart from when it looked (`evaluatedAt`). Such a run keeps `updatedAt`, so
+ * the row only moves when the verdict does and `GET /sync/state` is not changed by the scheduler's five-minute rounds.
+ */
+function sameVerdict(
+  prev: StateRow,
+  values: Omit<typeof taskState.$inferInsert, "updatedAt" | "createdAt">,
+): boolean {
+  for (const [key, value] of Object.entries(values)) {
+    if (key === "evaluatedAt") continue;
+    if (JSON.stringify(prev[key as keyof StateRow]) !== JSON.stringify(value)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 async function buildBatch(

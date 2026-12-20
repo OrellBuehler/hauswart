@@ -5,6 +5,10 @@ import {
   isSupportedDate,
   isSupportedInstant,
 } from "../../dates";
+import {
+  IDEMPOTENCY_KEY_MAX_LENGTH,
+  IDEMPOTENCY_KEY_MIN_LENGTH,
+} from "../constants";
 import { ERROR_CODES } from "../errors";
 import { SCOPES } from "../scopes";
 
@@ -33,6 +37,12 @@ export const inputDateSchema = z.stringFormat("date", isSupportedDate, {
 });
 
 export const idSchema = z.string().min(1).max(64);
+
+/** The key a client chooses to make a retried request take effect once: the header `Idempotency-Key`, or `idempotencyKey` in some bodies. */
+export const idempotencyKeySchema = z
+  .string()
+  .min(IDEMPOTENCY_KEY_MIN_LENGTH)
+  .max(IDEMPOTENCY_KEY_MAX_LENGTH);
 
 /** An `http://` or `https://` address with a host and without a user name or password. */
 export function isHttpUrl(value: string): boolean {

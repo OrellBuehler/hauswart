@@ -5,6 +5,7 @@ Where things live, file by file. `CLAUDE.md` has the short version; the behaviou
 
 ```
 src/lib/api/enums.ts             roles, locales, token kinds — client-safe constants
+src/lib/api/features.ts          `API_FEATURES`: what the server can do beyond the first API, sent as `features` by `GET /household` (see `sync.md`)
 src/lib/api/scopes.ts            scope enum (read, write, docs:write, costs:write, ha:action, admin)
 src/lib/api/errors.ts            stable error codes + ApiError
 src/lib/api/schemas/             Zod request/response schemas per domain — the contract, client-safe
@@ -12,7 +13,7 @@ src/lib/api/registry.ts          defineEndpoint() + `endpoints`: method, path, s
 src/lib/api/client.ts            createApiClient(fetch, baseUrl?, {token?}) -> api.call(endpoint, input)
 src/lib/api/browser.ts           `api`: the client for event handlers in the browser
 src/lib/api/openapi.ts           registry -> OpenAPI 3.1; `bun run openapi` writes docs/openapi.json
-src/lib/server/api/bind.ts       bind(endpoint, handler): authn/authz, scopes, CSRF, Zod, errors
+src/lib/server/api/bind.ts       bind(endpoint, handler): authn/authz, scopes, CSRF, Zod, the `Idempotency-Key` header, errors
 src/lib/server/api/handlers/     handlers: ({ ctx, params, query, body, event }) -> response body
 src/lib/server/auth/             sessions, passwords (+ change-password.ts), login + rate limits, API tokens, guards, routing,
                                  origin.ts (cross-site write check for everything outside /api/v1)
@@ -35,6 +36,10 @@ src/lib/tasks/engine/            pure due-date engine (client-safe): evaluateTas
 src/lib/server/service.ts        ServiceContext {db, now}, notFound/conflict/invalidField, isUniqueViolation
 src/lib/server/pagination.ts     opaque cursors: paginateArray (offset) and pageOf (keyset)
 src/lib/server/household/        the singleton household row: name, time zone (follows HAUSWART_TZ), settings
+src/lib/server/idempotency/      the `Idempotency-Key` header of POSTs: keys.ts (`claimKey`, `completeKey` and `releaseKey` which take the claim, `pruneIdempotencyKeys`; table
+                                 `idempotency_keys`), digest.ts (`requestDigest`: what makes two requests the same, the caller's privileges included; `privilegesOf`); pruned by `auth/purge.ts` (see `sync.md`)
+src/lib/server/sync/             `GET /sync/state`: state.ts (`TOPIC_TABLES`: which tables stand behind which topic, `NOT_SYNCED`, `syncState`: one token per topic
+                                 from row counts and newest change times); state.test.ts holds the guard that every table is placed (see `sync.md`)
 src/lib/server/rooms/            rooms CRUD, slugs; areas.ts takes the areas of a connected system over as rooms (see "Signals,
                                  integrations and delivery")
 src/lib/server/assets/           assets (devices, plants, fixtures), slugs, QR slugs, archive, the vehicle an accessory belongs to

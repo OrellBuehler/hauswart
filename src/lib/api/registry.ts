@@ -39,6 +39,7 @@ import {
   revokeTokensResponseSchema,
   updateUserRequestSchema,
 } from "./schemas/users";
+import { syncStateSchema } from "./schemas/sync";
 import { healthResponseSchema, openApiDocumentSchema } from "./schemas/system";
 import { mcpRequestSchema } from "./schemas/mcp";
 import {
@@ -492,6 +493,13 @@ export interface EndpointDef<
   maxBodyBytes?: number;
   /** `error.details` of the 413 when the request body is larger than `maxBodyBytes`; none when left out. */
   tooLargeDetails?: Readonly<Record<string, unknown>>;
+  /**
+   * Whether the endpoint takes the `Idempotency-Key` header. By default every POST that answers JSON to an authenticated
+   * caller does. `false` opts out one where no key belongs: where the answer holds a secret (a password, a token or an
+   * address that is shown once, which must not be stored again), where a repeat must run again (a connection test, a sync,
+   * a revocation, a booking that is due now) or where nothing is written (a preview). Only a POST can take it.
+   */
+  idempotencyKey?: boolean;
 }
 
 export interface Endpoint<
@@ -523,6 +531,7 @@ export interface Endpoint<
   readonly setsSession: boolean;
   readonly maxBodyBytes: number;
   readonly tooLargeDetails?: Readonly<Record<string, unknown>>;
+  readonly idempotencyKey: boolean;
 }
 
 export type AnyEndpoint = Endpoint;
@@ -551,6 +560,16 @@ export function defineEndpoint<
   }
   if (def.body && (def.method === "GET" || def.method === "DELETE")) {
     throw new Error(`${def.id}: ${def.method} endpoints cannot have a body`);
+  }
+  if (
+    def.idempotencyKey === true &&
+    (def.method !== "POST" ||
+      def.auth === "public" ||
+      def.responseType === "binary")
+  ) {
+    throw new Error(
+      `${def.id}: only a POST that an authenticated caller makes and that answers JSON can take an Idempotency-Key`,
+    );
   }
   const status = def.status ?? 200;
   if (def.responseType === "binary") {
@@ -583,6 +602,11 @@ export function defineEndpoint<
     setsSession: def.setsSession ?? false,
     maxBodyBytes: def.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES,
     ...(def.tooLargeDetails ? { tooLargeDetails: def.tooLargeDetails } : {}),
+    idempotencyKey:
+      def.idempotencyKey ??
+      (def.method === "POST" &&
+        def.auth !== "public" &&
+        def.responseType !== "binary"),
   };
 }
 
@@ -701,6 +725,7 @@ export const endpoints = {
     scopes: [],
     response: emptySchema,
     status: 204,
+    idempotencyKey: false,
   }),
 
   authMe: defineEndpoint({
@@ -741,6 +766,7 @@ export const endpoints = {
     response: emptySchema,
     status: 204,
     errors: ["rate_limited"],
+    idempotencyKey: false,
   }),
 
   authToken: defineEndpoint({
@@ -796,6 +822,7 @@ export const endpoints = {
     body: createTokenRequestSchema,
     response: createdTokenSchema,
     status: 201,
+    idempotencyKey: false,
   }),
 
   tokensRevoke: defineEndpoint({
@@ -836,6 +863,7 @@ export const endpoints = {
     response: adminUserEnvelopeSchema,
     status: 201,
     errors: ["conflict"],
+    idempotencyKey: false,
   }),
 
   usersUpdate: defineEndpoint({
@@ -1068,6 +1096,7 @@ export const endpoints = {
     scopes: ["read"],
     body: previewTaskRequestSchema,
     response: dueResultSchema,
+    idempotencyKey: false,
   }),
 
   tasksGet: defineEndpoint({
@@ -1359,6 +1388,19 @@ export const endpoints = {
     errors: ["not_found"],
   }),
 
+  syncState: defineEndpoint({
+    id: "syncState",
+    method: "GET",
+    path: "/api/v1/sync/state",
+    summary: "Which parts of the data changed: one token per topic",
+    description:
+      "For a client that keeps a copy of the household's data: ask first, then read again only the topics whose token differs from the one it saved. `topics` maps each topic (`household`, `tasks`, `appointments`, `assets`, `rooms`, `contacts`, `defects`, `parts`, `costs`, `docs`, `documents`, `insurance`, `vehicles`, `notifications`) to an opaque token; only equality means anything. A token moves when a row behind the topic is added, changed or deleted, and, for the topics whose screens show something relative to the date (`tasks`, `assets`, `parts`, `costs`, `vehicles`), when the household's day changes (`today`). A topic covers the lists, details and worked-out numbers of that part of the data (the dashboard is the tasks, costs, defects and parts together) and the names of other rows its screens show (a task shows its device's name, so a renamed device moves the `tasks` token too). `notifications` and `documents` are the caller's own; every other topic is the same for every member. The token is a hash over the number of rows and the newest change time of each table behind the topic, so a change that leaves both as they were (a second edit within the same millisecond, a write that keeps the change time on purpose) is not seen, and a client that must be sure reads the topic again. Cheap enough to ask whenever the app comes to the front.",
+    tags: ["sync"],
+    auth: "both",
+    scopes: ["read"],
+    response: syncStateSchema,
+  }),
+
   householdGet: defineEndpoint({
     id: "householdGet",
     method: "GET",
@@ -1408,6 +1450,7 @@ export const endpoints = {
     params: idParamsSchema,
     response: revokeTokensResponseSchema,
     errors: ["not_found"],
+    idempotencyKey: false,
   }),
 
   contactsList: defineEndpoint({
@@ -2296,7 +2339,7 @@ export const endpoints = {
     path: "/api/v1/costs/import",
     summary: "Import cost entries from a spreadsheet",
     description:
-      "multipart/form-data with `file` (an Excel workbook, .xlsx or legacy .xls, or a CSV file; at most 5 MiB; judged by its bytes, never its name) and optionally `options`, JSON text (`CostImportOptions`). Stateless: nothing is stored, the client sends the same file again to book. With `dryRun` (the default) nothing is written and the answer is a preview: the workbook's `sheets` and the one read (`sheet`, by name; else the first visible one with values), the recognised `layout` (`hauswart_csv` = the CSV export of `GET /costs/export.csv`, `splid`, `splitwise`, `tricount`, `generic`), the `headerRow` (found in the first 20 rows, or `options.headerRow`, the row number as the spreadsheet shows it; 0 = none), the `columns` (index, letter, header, three sample values, kind), the `mapping` used (the proposal, with every part the request gives taking its place: send it back changed to remap), the `defaults` applied, the data rows of `options.preview` (`offset`, `limit` up to 500, 100 by default) and every row with an error, a warning or the duplicate flag in `issues` (at most 500), each with what it would book (`entries` as `POST /costs` would get them, one per payer when several paid; or a `payment` between two people as `POST /settlements` would get it) and `errors`/`warnings` (`field`, `code`, an English `message`, the cell text in `value`), plus `counts` (data rows: `rows = entryRows + payments + skipped = valid + invalid`; empty rows and total lines apart) and `totals` per currency over the whole sheet, how text dates and amounts were read (`dates`, `amounts`: whether `mapping.dateOrder` or `mapping.decimalSeparator` is needed), the texts that matched nothing (`unmatched`: categories, books, people; `categoryMap`, `bookMap`, `personMap` map them), the map entries that resolved texts of the sheet (`mapped`, with their row counts and what they stand for) and the tags booking would create (`newTags`). Per-person columns (`mapping.persons`): `share` (one column per person: amount, percent or weight), `paid_and_share` (what each paid and their share), `net` (each person's balance change); a column of somebody who is not a member must be empty or zero. Parts that add up to the amount to the minor unit are booked as they are, parts off by at most one minor unit per person or with more decimals than the currency are divided by largest remainder (`shares_as_weights`); parts equal to the equal split are booked as `equal` (with `participantIds` when not everybody shares), others as `custom` with `shareAmounts`. Several payers book one entry per payer (`several_payers`). Payments between two people (a type column saying so, the category `Payment`/`Zahlung`, or a payment word as the title of a row where one person paid what one other bears) are recorded as payments, or left out with `payments: skip`; as for `POST /settlements` only the person who receives a payment (or an administrator) records it, so a payment row the caller may not record is left out too, as `payments_skipped`, in the preview as well; a row that only looks like one is booked as an entry with the warning `looks_like_payment` (`rowOverrides` decides single rows). With `dryRun: false` the rows to book are booked in one transaction, all or nothing; while rows have errors that is refused with 400 `invalid_request` `details.code` `invalid_rows` unless `skipInvalid`. Rows that look like an entry that exists (same book, date, amount, currency and title; for a payment the same people too) are `duplicate` and left out unless `includeDuplicates`. Every entry and payment gets an idempotency key made of the file's SHA-256, the sheet and the row: a row of the same file booked before by the same person under any of its keys (as entries or as a payment, with whatever mapping) is `alreadyImported` and books nothing again, with the warning `imported_differently` when this run would book it otherwise; only a row of several payers some of whose entries were deleted since books the missing ones, while the rest is as this run books it (else the row error `imported_partially`). Entries are booked with `source` `manual`. Refusals are 400 `invalid_request` with `details.code` (`COST_IMPORT_ERROR_CODES`): `empty`, `too_large` (413; `details.limit` (`COST_IMPORT_TOO_LARGE_LIMITS`) `request` (the request body is over its limit), `file`, `entries` (zip entries), `unzipped`, `sheets`, `cells`, `strings`, `styles`, `memory` (the parser process went past its memory budget) or `costs` (more entries to book than the household's cap, 15000 up to six members and 100000 / members beyond; `details.max`, `details.entries`)), `unsupported_type` (415: HTML, XML, PDF, xlsb, ods, ... are not read), `encrypted`, `unreadable`, `timeout` (reading took more than 5 s), `too_many_rows` (more than 5000 data rows; never cut), `too_many_columns` (a value beyond column 64), `no_header_row` (`details.rows`: the first 20 rows as text, to pick one); these three carry `details.sheets` and `details.sheet` as in the answer, to pick another sheet; `unknown_sheet` (`details.sheets`), `mapping_invalid` (`details.field`), `invalid_rows`; `busy` is a 503 `internal` (also for a second import of the same person while the first is read). Each file is read in a parser process of its own under the kernel's limits, killed after 5 s or at its memory budget. At most 20 imports per person and minute (429). When booked, `booked` names the entries, payments and tags written and the `years` they fall in; `counts.skippedBy` counts the skipped data rows by reason; total lines left out are listed in `issues` too. Rows hidden in the workbook and dated rows titled with a total word are read, with the warnings `hidden_row` and `looks_like_total`. A cost book with people outside the household takes no import: named in a sheet it is `unknown_book`, as `defaults.bookId` it is a `mapping_invalid`; entries and payments are booked without a conversion, as before.",
+      "multipart/form-data with `file` (an Excel workbook, .xlsx or legacy .xls, or a CSV file; at most 5 MiB; judged by its bytes, never its name) and optionally `options`, JSON text (`CostImportOptions`). Stateless: nothing is stored, the client sends the same file again to book. With `dryRun` (the default) nothing is written and the answer is a preview: the workbook's `sheets` and the one read (`sheet`, by name; else the first visible one with values), the recognised `layout` (`hauswart_csv` = the CSV export of `GET /costs/export.csv`, `splid`, `splitwise`, `tricount`, `generic`), the `headerRow` (found in the first 20 rows, or `options.headerRow`, the row number as the spreadsheet shows it; 0 = none), the `columns` (index, letter, header, three sample values, kind), the `mapping` used (the proposal, with every part the request gives taking its place: send it back changed to remap), the `defaults` applied, the data rows of `options.preview` (`offset`, `limit` up to 500, 100 by default) and every row with an error, a warning or the duplicate flag in `issues` (at most 500), each with what it would book (`entries` as `POST /costs` would get them, one per payer when several paid; or a `payment` between two people as `POST /settlements` would get it) and `errors`/`warnings` (`field`, `code`, an English `message`, the cell text in `value`), plus `counts` (data rows: `rows = entryRows + payments + skipped = valid + invalid`; empty rows and total lines apart) and `totals` per currency over the whole sheet, how text dates and amounts were read (`dates`, `amounts`: whether `mapping.dateOrder` or `mapping.decimalSeparator` is needed), the texts that matched nothing (`unmatched`: categories, books, people; `categoryMap`, `bookMap`, `personMap` map them), the map entries that resolved texts of the sheet (`mapped`, with their row counts and what they stand for) and the tags booking would create (`newTags`). Per-person columns (`mapping.persons`): `share` (one column per person: amount, percent or weight), `paid_and_share` (what each paid and their share), `net` (each person's balance change); a column of somebody who is not a member must be empty or zero. Parts that add up to the amount to the minor unit are booked as they are, parts off by at most one minor unit per person or with more decimals than the currency are divided by largest remainder (`shares_as_weights`); parts equal to the equal split are booked as `equal` (with `participantIds` when not everybody shares), others as `custom` with `shareAmounts`. Several payers book one entry per payer (`several_payers`). Payments between two people (a type column saying so, the category `Payment`/`Zahlung`, or a payment word as the title of a row where one person paid what one other bears) are recorded as payments, or left out with `payments: skip`; as for `POST /settlements` only the person who receives a payment (or an administrator) records it, so a payment row the caller may not record is left out too, as `payments_skipped`, in the preview as well; a row that only looks like one is booked as an entry with the warning `looks_like_payment` (`rowOverrides` decides single rows). With `dryRun: false` the rows to book are booked in one transaction, all or nothing; while rows have errors that is refused with 400 `invalid_request` `details.code` `invalid_rows` unless `skipInvalid`. Rows that look like an entry that exists (same book, date, amount, currency and title; for a payment the same people too) are `duplicate` and left out unless `includeDuplicates`. Every entry and payment gets an idempotency key made of the file's SHA-256, the sheet and the row: a row of the same file booked before by the same person under any of its keys (as entries or as a payment, with whatever mapping) is `alreadyImported` and books nothing again, with the warning `imported_differently` when this run would book it otherwise; only a row of several payers some of whose entries were deleted since books the missing ones, while the rest is as this run books it (else the row error `imported_partially`). Entries are booked with `source` `manual`. Refusals are 400 `invalid_request` with `details.code` (`COST_IMPORT_ERROR_CODES`): `empty`, `too_large` (413; `details.limit` (`COST_IMPORT_TOO_LARGE_LIMITS`) `request` (the request body is over its limit), `file`, `entries` (zip entries), `unzipped`, `sheets`, `cells`, `strings`, `styles`, `memory` (the parser process went past its memory budget) or `costs` (more entries to book than the household's cap, 15000 up to six members and 100000 / members beyond; `details.max`, `details.entries`)), `unsupported_type` (415: HTML, XML, PDF, xlsb, ods, ... are not read), `encrypted`, `unreadable`, `timeout` (reading took more than 5 s), `too_many_rows` (more than 5000 data rows; never cut), `too_many_columns` (a value beyond column 64), `no_header_row` (`details.rows`: the first 20 rows as text, to pick one); these three carry `details.sheets` and `details.sheet` as in the answer, to pick another sheet; `unknown_sheet` (`details.sheets`), `mapping_invalid` (`details.field`), `invalid_rows`; `busy` is a 503 `internal` (also for a second import of the same person while the first is read). Each file is read in a parser process of its own under the kernel's limits, killed after 5 s or at its memory budget. At most 20 imports per person and minute (429). When booked, `booked` names the entries, payments and tags written and the `years` they fall in; `counts.skippedBy` counts the skipped data rows by reason; total lines left out are listed in `issues` too. Rows hidden in the workbook and dated rows titled with a total word are read, with the warnings `hidden_row` and `looks_like_total`. A cost book with people outside the household takes no import: named in a sheet it is `unknown_book`, as `defaults.bookId` it is a `mapping_invalid`; entries and payments are booked without a conversion, as before. Takes no `Idempotency-Key` header: the preview is stateless and can be large, and the rows' own keys make booking the same file again safe.",
     tags: ["costs"],
     auth: "both",
     scopes: ["costs:write"],
@@ -2312,6 +2355,7 @@ export const endpoints = {
     },
     response: costImportResultSchema,
     errors: ["rate_limited"],
+    idempotencyKey: false,
   }),
 
   costsExport: defineEndpoint({
@@ -2743,6 +2787,7 @@ export const endpoints = {
     params: idParamsSchema,
     response: runCostRecurrenceResultSchema,
     errors: ["not_found"],
+    idempotencyKey: false,
   }),
 
   settlementsList: defineEndpoint({
@@ -2894,6 +2939,7 @@ export const endpoints = {
     scopes: ["costs:write"],
     response: financeSyncResponseSchema,
     errors: ["not_found"],
+    idempotencyKey: false,
   }),
 
   defectsList: defineEndpoint({
@@ -3502,6 +3548,7 @@ export const endpoints = {
     maxBodyBytes: MAX_MARKDOWN_REQUEST_BYTES,
     response: previewPageResponseSchema,
     errors: ["rate_limited"],
+    idempotencyKey: false,
   }),
 
   pagesGet: defineEndpoint({
@@ -3843,6 +3890,7 @@ export const endpoints = {
     params: integrationKindParamsSchema,
     response: testIntegrationResponseSchema,
     errors: ["forbidden", "not_found"],
+    idempotencyKey: false,
   }),
 
   integrationsEntities: defineEndpoint({
@@ -4237,6 +4285,7 @@ export const endpoints = {
     response: calendarFeedSchema,
     status: 201,
     errors: ["conflict"],
+    idempotencyKey: false,
   }),
 
   calendarFeedsUpdate: defineEndpoint({
@@ -4281,6 +4330,7 @@ export const endpoints = {
     params: idParamsSchema,
     response: calendarFeedSchema,
     errors: ["not_found"],
+    idempotencyKey: false,
   }),
 
   calendarTargetsList: defineEndpoint({
@@ -4358,6 +4408,7 @@ export const endpoints = {
     params: idParamsSchema,
     response: calendarSyncResponseSchema,
     errors: ["forbidden", "not_found"],
+    idempotencyKey: false,
   }),
 
   emergencyGet: defineEndpoint({
@@ -4415,6 +4466,7 @@ export const endpoints = {
     body: createGuestLinkRequestSchema,
     response: createdGuestLinkSchema,
     status: 201,
+    idempotencyKey: false,
   }),
 
   guestLinksUpdate: defineEndpoint({
@@ -4462,6 +4514,7 @@ export const endpoints = {
     params: idParamsSchema,
     response: createdGuestLinkSchema,
     errors: ["not_found", "conflict"],
+    idempotencyKey: false,
   }),
 
   aiTasksCreate: defineEndpoint({

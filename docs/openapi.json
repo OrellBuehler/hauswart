@@ -3,7 +3,7 @@
   "info": {
     "title": "hauswart API",
     "version": "1.0.0",
-    "description": "Versioned JSON API of hauswart, used by the web app, the mobile app and integrations. Errors share one envelope: `{ error: { code, message, details? } }`. Cookie-authenticated requests that change state must send an `Origin` header equal to the app origin and `Content-Type: application/json`; bearer requests are exempt."
+    "description": "Versioned JSON API of hauswart, used by the web app, the mobile app and integrations. Errors share one envelope: `{ error: { code, message, details? } }`. Cookie-authenticated requests that change state must send an `Origin` header equal to the app origin and `Content-Type: application/json`; bearer requests are exempt. Repeating a request: the POST endpoints that change something for an authenticated caller take an optional `Idempotency-Key` header (8 to 128 characters, chosen by the client, unique per person whatever credential they use). A request repeated with the same key and the same content (operation, path, query and body; a multipart body by its fields and the SHA-256 of each file) is not carried out again: the first answer comes back with status 200 (204 for an answer without a body) and the response header `Idempotency-Replayed: true`. The same key for another operation, other content or a caller with other privileges (another role or other scopes than the first request had: a stored answer is only repeated to a caller who may do what the first one did) is a 409 `conflict` whose `details.code` is `idempotency_key_reused`; the same request while the first is still being carried out is a 409 with `details.code` `idempotency_in_progress` and a `Retry-After` header (also `details.retryAfterSeconds`): the seconds left, at least 1, until a request that was cut off is carried out again, which is a minute after it began. A request that fails with any error leaves the key free, so a corrected retry under the same key works. A key that is not 8 to 128 characters, or a body nested more than 64 levels deep, is a 400 `invalid_request` (send the deep body without a key). Keys are kept for 90 days. An endpoint whose request body has its own `idempotencyKey` (cost entries, payments, receipts, task completions and skips) uses that one and ignores the header when the body carries a key. An endpoint takes no header, and lists none, where the answer holds a secret that is shown once (a password, an API token, an address), where a repeat must run again (a connection test, a sync, a revocation, booking a recurring cost that is due) or where nothing is written (a preview); the spreadsheet import takes none either, its rows have keys of their own."
   },
   "tags": [
     {
@@ -38,6 +38,9 @@
     },
     {
       "name": "notifications"
+    },
+    {
+      "name": "sync"
     },
     {
       "name": "household"
@@ -2143,7 +2146,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Room"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -2723,6 +2760,19 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -2730,6 +2780,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RoomAreaImport"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -2766,6 +2827,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -3065,7 +3136,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Asset"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -4336,7 +4441,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -7982,9 +8121,65 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "completion": {
+                      "$ref": "#/components/schemas/Completion"
+                    },
+                    "task": {
+                      "$ref": "#/components/schemas/Task"
+                    },
+                    "serviceLog": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/ServiceLogEntry"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "completion",
+                    "task",
+                    "serviceLog"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -8252,9 +8447,65 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "completion": {
+                      "$ref": "#/components/schemas/Completion"
+                    },
+                    "task": {
+                      "$ref": "#/components/schemas/Task"
+                    },
+                    "serviceLog": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/components/schemas/ServiceLogEntry"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "completion",
+                    "task",
+                    "serviceLog"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -8459,6 +8710,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -8468,6 +8730,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Task"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -8504,6 +8777,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -8735,9 +9018,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preparation"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -8780,6 +9095,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -9326,6 +9651,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -9335,6 +9671,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Preparation"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -9371,6 +9718,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -10132,6 +10489,19 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -10152,6 +10522,27 @@
                   "additionalProperties": false
                 }
               }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
             }
           },
           "401": {
@@ -10166,6 +10557,16 @@
           },
           "403": {
             "description": "Error: `forbidden`, `csrf_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -10228,6 +10629,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -10237,6 +10649,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Notification"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -10273,6 +10696,91 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error: `rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error: `internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sync/state": {
+      "get": {
+        "operationId": "syncState",
+        "summary": "Which parts of the data changed: one token per topic",
+        "description": "For a client that keeps a copy of the household's data: ask first, then read again only the topics whose token differs from the one it saved. `topics` maps each topic (`household`, `tasks`, `appointments`, `assets`, `rooms`, `contacts`, `defects`, `parts`, `costs`, `docs`, `documents`, `insurance`, `vehicles`, `notifications`) to an opaque token; only equality means anything. A token moves when a row behind the topic is added, changed or deleted, and, for the topics whose screens show something relative to the date (`tasks`, `assets`, `parts`, `costs`, `vehicles`), when the household's day changes (`today`). A topic covers the lists, details and worked-out numbers of that part of the data (the dashboard is the tasks, costs, defects and parts together) and the names of other rows its screens show (a task shows its device's name, so a renamed device moves the `tasks` token too). `notifications` and `documents` are the caller's own; every other topic is the same for every member. The token is a hash over the number of rows and the newest change time of each table behind the topic, so a change that leaves both as they were (a second edit within the same millisecond, a write that keeps the change time on purpose) is not seen, and a client that must be sure reads the topic again. Cheap enough to ask whenever the app comes to the front.",
+        "tags": [
+          "sync"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": [
+              "read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "read"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error: `unauthenticated`, `setup_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: `forbidden`",
             "content": {
               "application/json": {
                 "schema": {
@@ -10926,7 +11434,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Contact"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -11779,9 +12321,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetContact"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -12227,7 +12801,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Part"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -12260,6 +12868,16 @@
           },
           "403": {
             "description": "Error: `forbidden`, `csrf_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -12945,6 +13563,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -12954,6 +13583,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Part"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -12990,6 +13630,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -13259,6 +13909,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -13268,6 +13929,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Part"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -13304,6 +13976,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -13549,9 +14231,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetPart"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -13963,9 +14677,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskPart"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -14726,9 +15472,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceLogEntry"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -14771,6 +15549,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -16743,9 +17531,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FuelLog"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -17624,9 +18444,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TireSetDetail"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -17669,6 +18521,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -18316,6 +19178,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -18325,6 +19198,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TireSetDetail"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -18475,9 +19359,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TireSetDetail"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -18520,6 +19436,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -18779,9 +19705,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OdometerReading"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -18824,6 +19782,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -19321,7 +20289,41 @@
         "x-required-scopes": [
           "costs:write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostEntry"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -20070,6 +21072,19 @@
         "x-required-scopes": [
           "costs:write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -20077,6 +21092,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MoveCostsToBookResult"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -20103,6 +21129,16 @@
           },
           "403": {
             "description": "Error: `forbidden`, `csrf_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -20197,7 +21233,7 @@
       "post": {
         "operationId": "costsImport",
         "summary": "Import cost entries from a spreadsheet",
-        "description": "multipart/form-data with `file` (an Excel workbook, .xlsx or legacy .xls, or a CSV file; at most 5 MiB; judged by its bytes, never its name) and optionally `options`, JSON text (`CostImportOptions`). Stateless: nothing is stored, the client sends the same file again to book. With `dryRun` (the default) nothing is written and the answer is a preview: the workbook's `sheets` and the one read (`sheet`, by name; else the first visible one with values), the recognised `layout` (`hauswart_csv` = the CSV export of `GET /costs/export.csv`, `splid`, `splitwise`, `tricount`, `generic`), the `headerRow` (found in the first 20 rows, or `options.headerRow`, the row number as the spreadsheet shows it; 0 = none), the `columns` (index, letter, header, three sample values, kind), the `mapping` used (the proposal, with every part the request gives taking its place: send it back changed to remap), the `defaults` applied, the data rows of `options.preview` (`offset`, `limit` up to 500, 100 by default) and every row with an error, a warning or the duplicate flag in `issues` (at most 500), each with what it would book (`entries` as `POST /costs` would get them, one per payer when several paid; or a `payment` between two people as `POST /settlements` would get it) and `errors`/`warnings` (`field`, `code`, an English `message`, the cell text in `value`), plus `counts` (data rows: `rows = entryRows + payments + skipped = valid + invalid`; empty rows and total lines apart) and `totals` per currency over the whole sheet, how text dates and amounts were read (`dates`, `amounts`: whether `mapping.dateOrder` or `mapping.decimalSeparator` is needed), the texts that matched nothing (`unmatched`: categories, books, people; `categoryMap`, `bookMap`, `personMap` map them), the map entries that resolved texts of the sheet (`mapped`, with their row counts and what they stand for) and the tags booking would create (`newTags`). Per-person columns (`mapping.persons`): `share` (one column per person: amount, percent or weight), `paid_and_share` (what each paid and their share), `net` (each person's balance change); a column of somebody who is not a member must be empty or zero. Parts that add up to the amount to the minor unit are booked as they are, parts off by at most one minor unit per person or with more decimals than the currency are divided by largest remainder (`shares_as_weights`); parts equal to the equal split are booked as `equal` (with `participantIds` when not everybody shares), others as `custom` with `shareAmounts`. Several payers book one entry per payer (`several_payers`). Payments between two people (a type column saying so, the category `Payment`/`Zahlung`, or a payment word as the title of a row where one person paid what one other bears) are recorded as payments, or left out with `payments: skip`; as for `POST /settlements` only the person who receives a payment (or an administrator) records it, so a payment row the caller may not record is left out too, as `payments_skipped`, in the preview as well; a row that only looks like one is booked as an entry with the warning `looks_like_payment` (`rowOverrides` decides single rows). With `dryRun: false` the rows to book are booked in one transaction, all or nothing; while rows have errors that is refused with 400 `invalid_request` `details.code` `invalid_rows` unless `skipInvalid`. Rows that look like an entry that exists (same book, date, amount, currency and title; for a payment the same people too) are `duplicate` and left out unless `includeDuplicates`. Every entry and payment gets an idempotency key made of the file's SHA-256, the sheet and the row: a row of the same file booked before by the same person under any of its keys (as entries or as a payment, with whatever mapping) is `alreadyImported` and books nothing again, with the warning `imported_differently` when this run would book it otherwise; only a row of several payers some of whose entries were deleted since books the missing ones, while the rest is as this run books it (else the row error `imported_partially`). Entries are booked with `source` `manual`. Refusals are 400 `invalid_request` with `details.code` (`COST_IMPORT_ERROR_CODES`): `empty`, `too_large` (413; `details.limit` (`COST_IMPORT_TOO_LARGE_LIMITS`) `request` (the request body is over its limit), `file`, `entries` (zip entries), `unzipped`, `sheets`, `cells`, `strings`, `styles`, `memory` (the parser process went past its memory budget) or `costs` (more entries to book than the household's cap, 15000 up to six members and 100000 / members beyond; `details.max`, `details.entries`)), `unsupported_type` (415: HTML, XML, PDF, xlsb, ods, ... are not read), `encrypted`, `unreadable`, `timeout` (reading took more than 5 s), `too_many_rows` (more than 5000 data rows; never cut), `too_many_columns` (a value beyond column 64), `no_header_row` (`details.rows`: the first 20 rows as text, to pick one); these three carry `details.sheets` and `details.sheet` as in the answer, to pick another sheet; `unknown_sheet` (`details.sheets`), `mapping_invalid` (`details.field`), `invalid_rows`; `busy` is a 503 `internal` (also for a second import of the same person while the first is read). Each file is read in a parser process of its own under the kernel's limits, killed after 5 s or at its memory budget. At most 20 imports per person and minute (429). When booked, `booked` names the entries, payments and tags written and the `years` they fall in; `counts.skippedBy` counts the skipped data rows by reason; total lines left out are listed in `issues` too. Rows hidden in the workbook and dated rows titled with a total word are read, with the warnings `hidden_row` and `looks_like_total`. A cost book with people outside the household takes no import: named in a sheet it is `unknown_book`, as `defaults.bookId` it is a `mapping_invalid`; entries and payments are booked without a conversion, as before.",
+        "description": "multipart/form-data with `file` (an Excel workbook, .xlsx or legacy .xls, or a CSV file; at most 5 MiB; judged by its bytes, never its name) and optionally `options`, JSON text (`CostImportOptions`). Stateless: nothing is stored, the client sends the same file again to book. With `dryRun` (the default) nothing is written and the answer is a preview: the workbook's `sheets` and the one read (`sheet`, by name; else the first visible one with values), the recognised `layout` (`hauswart_csv` = the CSV export of `GET /costs/export.csv`, `splid`, `splitwise`, `tricount`, `generic`), the `headerRow` (found in the first 20 rows, or `options.headerRow`, the row number as the spreadsheet shows it; 0 = none), the `columns` (index, letter, header, three sample values, kind), the `mapping` used (the proposal, with every part the request gives taking its place: send it back changed to remap), the `defaults` applied, the data rows of `options.preview` (`offset`, `limit` up to 500, 100 by default) and every row with an error, a warning or the duplicate flag in `issues` (at most 500), each with what it would book (`entries` as `POST /costs` would get them, one per payer when several paid; or a `payment` between two people as `POST /settlements` would get it) and `errors`/`warnings` (`field`, `code`, an English `message`, the cell text in `value`), plus `counts` (data rows: `rows = entryRows + payments + skipped = valid + invalid`; empty rows and total lines apart) and `totals` per currency over the whole sheet, how text dates and amounts were read (`dates`, `amounts`: whether `mapping.dateOrder` or `mapping.decimalSeparator` is needed), the texts that matched nothing (`unmatched`: categories, books, people; `categoryMap`, `bookMap`, `personMap` map them), the map entries that resolved texts of the sheet (`mapped`, with their row counts and what they stand for) and the tags booking would create (`newTags`). Per-person columns (`mapping.persons`): `share` (one column per person: amount, percent or weight), `paid_and_share` (what each paid and their share), `net` (each person's balance change); a column of somebody who is not a member must be empty or zero. Parts that add up to the amount to the minor unit are booked as they are, parts off by at most one minor unit per person or with more decimals than the currency are divided by largest remainder (`shares_as_weights`); parts equal to the equal split are booked as `equal` (with `participantIds` when not everybody shares), others as `custom` with `shareAmounts`. Several payers book one entry per payer (`several_payers`). Payments between two people (a type column saying so, the category `Payment`/`Zahlung`, or a payment word as the title of a row where one person paid what one other bears) are recorded as payments, or left out with `payments: skip`; as for `POST /settlements` only the person who receives a payment (or an administrator) records it, so a payment row the caller may not record is left out too, as `payments_skipped`, in the preview as well; a row that only looks like one is booked as an entry with the warning `looks_like_payment` (`rowOverrides` decides single rows). With `dryRun: false` the rows to book are booked in one transaction, all or nothing; while rows have errors that is refused with 400 `invalid_request` `details.code` `invalid_rows` unless `skipInvalid`. Rows that look like an entry that exists (same book, date, amount, currency and title; for a payment the same people too) are `duplicate` and left out unless `includeDuplicates`. Every entry and payment gets an idempotency key made of the file's SHA-256, the sheet and the row: a row of the same file booked before by the same person under any of its keys (as entries or as a payment, with whatever mapping) is `alreadyImported` and books nothing again, with the warning `imported_differently` when this run would book it otherwise; only a row of several payers some of whose entries were deleted since books the missing ones, while the rest is as this run books it (else the row error `imported_partially`). Entries are booked with `source` `manual`. Refusals are 400 `invalid_request` with `details.code` (`COST_IMPORT_ERROR_CODES`): `empty`, `too_large` (413; `details.limit` (`COST_IMPORT_TOO_LARGE_LIMITS`) `request` (the request body is over its limit), `file`, `entries` (zip entries), `unzipped`, `sheets`, `cells`, `strings`, `styles`, `memory` (the parser process went past its memory budget) or `costs` (more entries to book than the household's cap, 15000 up to six members and 100000 / members beyond; `details.max`, `details.entries`)), `unsupported_type` (415: HTML, XML, PDF, xlsb, ods, ... are not read), `encrypted`, `unreadable`, `timeout` (reading took more than 5 s), `too_many_rows` (more than 5000 data rows; never cut), `too_many_columns` (a value beyond column 64), `no_header_row` (`details.rows`: the first 20 rows as text, to pick one); these three carry `details.sheets` and `details.sheet` as in the answer, to pick another sheet; `unknown_sheet` (`details.sheets`), `mapping_invalid` (`details.field`), `invalid_rows`; `busy` is a 503 `internal` (also for a second import of the same person while the first is read). Each file is read in a parser process of its own under the kernel's limits, killed after 5 s or at its memory budget. At most 20 imports per person and minute (429). When booked, `booked` names the entries, payments and tags written and the `years` they fall in; `counts.skippedBy` counts the skipped data rows by reason; total lines left out are listed in `issues` too. Rows hidden in the workbook and dated rows titled with a total word are read, with the warnings `hidden_row` and `looks_like_total`. A cost book with people outside the household takes no import: named in a sheet it is `unknown_book`, as `defaults.bookId` it is a `mapping_invalid`; entries and payments are booked without a conversion, as before. Takes no `Idempotency-Key` header: the preview is stateless and can be large, and the rows' own keys make booking the same file again safe.",
         "tags": [
           "costs"
         ],
@@ -23923,6 +24959,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -23932,6 +24979,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CostEntry"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -23968,6 +25026,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -24276,7 +25344,41 @@
         "x-required-scopes": [
           "costs:write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostBook"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -25148,7 +26250,41 @@
         "x-required-scopes": [
           "costs:write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostTag"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -25753,7 +26889,41 @@
         "x-required-scopes": [
           "costs:write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostBudget"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -26582,7 +27752,41 @@
         "x-required-scopes": [
           "costs:write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostRecurrence"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -27771,7 +28975,41 @@
         "x-required-scopes": [
           "costs:write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settlement"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -28553,6 +29791,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -28562,6 +29811,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FinanceSuggestionAccepted"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -28895,6 +30155,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -28904,6 +30175,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/FinanceSuggestion"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -29541,7 +30823,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Defect"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -29574,6 +30890,16 @@
           },
           "403": {
             "description": "Error: `forbidden`, `csrf_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -30340,6 +31666,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -30349,6 +31686,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DefectDetail"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -30515,9 +31863,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefectEvent"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -30560,6 +31940,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -30959,7 +32349,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsurancePolicy"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -30992,6 +32416,16 @@
           },
           "403": {
             "description": "Error: `forbidden`, `csrf_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -32047,9 +33481,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetNote"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -32092,6 +33558,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -32446,9 +33922,54 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "note": {
+                      "$ref": "#/components/schemas/AssetNote"
+                    },
+                    "defect": {
+                      "$ref": "#/components/schemas/Defect"
+                    }
+                  },
+                  "required": [
+                    "note",
+                    "defect"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -32752,7 +34273,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Appointment"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -32785,6 +34340,16 @@
           },
           "403": {
             "description": "Error: `forbidden`, `csrf_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -33423,6 +34988,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -33467,6 +35043,17 @@
                     "replayed"
                   ],
                   "additionalProperties": false
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -33920,7 +35507,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -33963,6 +35584,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -34493,9 +36124,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hint"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -34538,6 +36201,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -35429,7 +37102,41 @@
         "x-required-scopes": [
           "docs:write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocPage"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -36443,6 +38150,17 @@
               "minimum": 1,
               "maximum": 9007199254740991
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -36452,6 +38170,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DocPage"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -36488,6 +38217,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -36681,7 +38420,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -36714,6 +38487,16 @@
           },
           "403": {
             "description": "Error: `forbidden`, `csrf_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -37007,7 +38790,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -37040,6 +38857,16 @@
           },
           "403": {
             "description": "Error: `forbidden`, `csrf_failed`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -41428,7 +43255,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentLink"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -41749,9 +43610,41 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentUpload"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "202": {
             "description": "Success",
             "content": {
@@ -41794,6 +43687,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -42177,6 +44080,19 @@
         "x-required-scopes": [
           "ha:action"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Success",
@@ -42184,6 +44100,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/NotificationActionResult"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -42220,6 +44147,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -42993,7 +44930,41 @@
         "x-required-scopes": [
           "write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarTarget"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -44545,7 +46516,41 @@
         "x-required-scopes": [
           "costs:write"
         ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "description": "Repeat of an earlier request with the same `Idempotency-Key`: the stored answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTask"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
+                }
+              }
+            }
+          },
           "201": {
             "description": "Success",
             "content": {
@@ -45333,6 +47338,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -45342,6 +47358,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AiTask"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -45378,6 +47405,16 @@
           },
           "404": {
             "description": "Error: `not_found`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error: `conflict`",
             "content": {
               "application/json": {
                 "schema": {
@@ -45440,6 +47477,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -45449,6 +47497,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AiTask"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -45619,6 +47678,17 @@
               "minLength": 1,
               "maxLength": 64
             }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "A key you choose (8 to 128 characters, unique per person) that makes a retried request take effect once. See \"Repeating a request\" in the API description. Left out, the request is carried out every time.",
+            "schema": {
+              "type": "string",
+              "minLength": 8,
+              "maxLength": 128
+            }
           }
         ],
         "responses": {
@@ -45628,6 +47698,17 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AiTask"
+                }
+              }
+            },
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "true"
+                  ]
                 }
               }
             }
@@ -49982,6 +52063,31 @@
           ]
         }
       },
+      "SyncState": {
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date",
+            "description": "Today in the household's time zone, the day the date-dependent topics were worked out for."
+          },
+          "topics": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "One opaque token per topic (`SYNC_TOPICS`: household, tasks, appointments, assets, rooms, contacts, defects, parts, costs, docs, documents, insurance, vehicles, notifications). A token is equal to an earlier one exactly when nothing a screen of that topic shows changed in between (a client compares, never parses). A newer server may add topics; read the record, not a fixed list."
+          }
+        },
+        "required": [
+          "today",
+          "topics"
+        ],
+        "additionalProperties": false
+      },
       "Household": {
         "type": "object",
         "properties": {
@@ -50048,6 +52154,13 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "features": {
+            "description": "What this server can do beyond the first API, by name (`idempotency`: the `Idempotency-Key` header of POST requests; `sync`: `GET /sync/state`). Names are only added; an older server leaves the field out.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

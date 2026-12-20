@@ -92,6 +92,40 @@ describe("finance suggestions", () => {
       ).toBe(true);
     });
 
+    it("keeps updatedAt of a pending suggestion that is read again unchanged, and moves it when the data changed", async () => {
+      const a = await owner();
+      const first = record(a);
+      const old = new Date(first.row.updatedAt.getTime() - 60_000);
+      test.db
+        .update(financeSuggestions)
+        .set({ updatedAt: old })
+        .where(eq(financeSuggestions.id, first.row.id))
+        .run();
+      const updatedAt = () =>
+        test.db
+          .select()
+          .from(financeSuggestions)
+          .where(eq(financeSuggestions.id, first.row.id))
+          .get()!.updatedAt;
+      record(a);
+      record(a, { billRefs: [] });
+      expect(updatedAt()).toEqual(old);
+      record(a, { payload: costPayload({ title: "Korrigiert" }) });
+      expect(updatedAt().getTime()).toBeGreaterThan(old.getTime());
+      const moved = updatedAt();
+      test.db
+        .update(financeSuggestions)
+        .set({ updatedAt: old })
+        .where(eq(financeSuggestions.id, first.row.id))
+        .run();
+      record(a, {
+        payload: costPayload({ title: "Korrigiert" }),
+        billRefs: ["b1"],
+      });
+      expect(updatedAt().getTime()).toBeGreaterThan(old.getTime());
+      expect(moved.getTime()).toBeGreaterThan(old.getTime());
+    });
+
     it("never revives a dismissed suggestion and never changes an accepted one", async () => {
       const a = await owner();
       const { row } = record(a);

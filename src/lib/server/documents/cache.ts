@@ -30,6 +30,37 @@ export function toMeta(row: CachedDocument): ExternalDocumentMeta {
 
 const CHUNK = 100;
 
+/**
+ * Writes one row. A row that is read again unchanged (every sync reads the documents a link points at) only moves
+ * `syncedAt`: `updatedAt` stays, so `GET /sync/state` does not report a change for the sync's rounds.
+ */
+function store(ctx: Now, row: typeof externalDocuments.$inferInsert): void {
+  const existing = findCached(ctx, row.connectionId, row.externalId);
+  const unchanged =
+    existing !== undefined &&
+    Object.entries(row).every(
+      ([key, value]) =>
+        key === "syncedAt" ||
+        JSON.stringify(existing[key as keyof CachedDocument]) ===
+          JSON.stringify(value),
+    );
+  ctx.db
+    .insert(externalDocuments)
+    .values({
+      ...row,
+      createdAt: new Date(ctx.now),
+      updatedAt: new Date(ctx.now),
+    })
+    .onConflictDoUpdate({
+      target: [externalDocuments.connectionId, externalDocuments.externalId],
+      set: {
+        ...row,
+        updatedAt: unchanged ? existing.updatedAt : new Date(ctx.now),
+      },
+    })
+    .run();
+}
+
 /** Stores what a connection's account saw of these documents (insert or update, visible). */
 export function upsertDocuments(
   ctx: Now,
@@ -59,19 +90,7 @@ export function upsertDocuments(
       ownerVisible: true,
       syncedAt: new Date(ctx.now),
     }));
-    for (const row of rows) {
-      ctx.db
-        .insert(externalDocuments)
-        .values(row)
-        .onConflictDoUpdate({
-          target: [
-            externalDocuments.connectionId,
-            externalDocuments.externalId,
-          ],
-          set: { ...row, updatedAt: new Date(ctx.now) },
-        })
-        .run();
-    }
+    for (const row of rows) store(ctx, row);
   }
 }
 
@@ -101,14 +120,7 @@ export function markInvisible(
       ownerVisible: false,
       syncedAt: new Date(ctx.now),
     };
-    ctx.db
-      .insert(externalDocuments)
-      .values({ provider, connectionId, externalId, ...cleared })
-      .onConflictDoUpdate({
-        target: [externalDocuments.connectionId, externalDocuments.externalId],
-        set: { ...cleared, updatedAt: new Date(ctx.now) },
-      })
-      .run();
+    store(ctx, { provider, connectionId, externalId, ...cleared });
   }
 }
 

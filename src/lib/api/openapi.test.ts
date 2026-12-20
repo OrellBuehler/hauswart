@@ -181,6 +181,7 @@ describe("openapi document", () => {
       "StepsSource",
       "StepsSourceAttachment",
       "SuggestedTransfer",
+      "SyncState",
       "Task",
       "TaskDetail",
       "TaskPart",
@@ -402,6 +403,120 @@ describe("openapi document", () => {
         expect(op.responses["415"], e.id).toBeUndefined();
       }
     }
+  });
+
+  describe("the Idempotency-Key header", () => {
+    type Op = {
+      parameters?: { name: string; in: string; required?: boolean }[];
+      responses: Record<
+        string,
+        {
+          description: string;
+          headers?: Record<string, unknown>;
+          content?: Record<string, { schema: unknown }>;
+        }
+      >;
+    };
+    const operation = (e: { path: string; method: string }) =>
+      doc.paths[e.path][e.method.toLowerCase()] as unknown as Op;
+
+    it("is an optional header parameter of exactly the endpoints that take it", () => {
+      for (const e of endpointList) {
+        const header = operation(e).parameters?.find(
+          (p) => p.name === "Idempotency-Key",
+        );
+        if (e.idempotencyKey) {
+          expect(header, e.id).toMatchObject({ in: "header", required: false });
+        } else {
+          expect(header, e.id).toBeUndefined();
+        }
+      }
+    });
+
+    it("describes the key as 8 to 128 characters", () => {
+      const op = doc.paths["/api/v1/defects"].post as unknown as {
+        parameters: { name: string; schema: unknown }[];
+      };
+      expect(
+        op.parameters.find((p) => p.name === "Idempotency-Key")?.schema,
+      ).toEqual({ type: "string", minLength: 8, maxLength: 128 });
+    });
+
+    it("documents the stored answer as a 200 with the same body next to the 201", () => {
+      const op = operation(endpoints.defectsCreate);
+      expect(Object.keys(op.responses).slice(0, 2)).toEqual(["200", "201"]);
+      expect(op.responses["200"].content).toEqual(op.responses["201"].content);
+      expect(op.responses["200"].headers).toHaveProperty(
+        "Idempotency-Replayed",
+      );
+      expect(op.responses["201"].headers).toBeUndefined();
+    });
+
+    it("adds the replay header to a 200 answer and documents a stored 204", () => {
+      const stock = operation(endpoints.partsStock);
+      expect(stock.responses["200"].headers).toHaveProperty(
+        "Idempotency-Replayed",
+      );
+      const withEmpty = defineEndpoint({
+        id: "emptyPost",
+        method: "POST",
+        path: "/api/v1/empty-post",
+        summary: "x",
+        tags: ["x"],
+        auth: "both",
+        scopes: [],
+        response: z.object({}),
+        status: 204,
+      });
+      const document = buildOpenApiDocument([withEmpty]) as Doc;
+      const empty = document.paths["/api/v1/empty-post"].post as unknown as Op;
+      expect(empty.responses["204"].headers).toHaveProperty(
+        "Idempotency-Replayed",
+      );
+    });
+
+    it("lists the conflict and invalid-request errors on those endpoints", () => {
+      for (const e of endpointList.filter((x) => x.idempotencyKey)) {
+        expect(errorCodesFor(e), e.id).toEqual(
+          expect.arrayContaining(["conflict", "invalid_request"]),
+        );
+        expect(operation(e).responses["409"], e.id).toBeDefined();
+      }
+    });
+
+    it("explains the semantics once, in the API description", () => {
+      expect(doc.info.description).toContain("Idempotency-Key");
+      expect(doc.info.description).toContain("idempotency_key_reused");
+      expect(doc.info.description).toContain("idempotency_in_progress");
+      expect(doc.info.description).toContain("Retry-After");
+      expect(doc.info.description).toContain("privileges");
+      expect(doc.info.description).toContain("90 days");
+    });
+
+    it("states where no key belongs, and the endpoints that follow it list none", () => {
+      expect(doc.info.description).toContain("holds a secret");
+      expect(doc.info.description).toContain("a repeat must run again");
+      expect(doc.info.description).toContain("nothing is written");
+      for (const e of [
+        endpoints.costsImport,
+        endpoints.integrationsTest,
+        endpoints.financeSync,
+        endpoints.calendarTargetsSync,
+        endpoints.costRecurrencesRun,
+        endpoints.usersRevokeTokens,
+      ]) {
+        const op = operation(e);
+        expect(
+          op.parameters?.some((p) => p.name === "Idempotency-Key"),
+          e.id,
+        ).toBeFalsy();
+        for (const response of Object.values(op.responses)) {
+          expect(response.headers ?? {}, e.id).not.toHaveProperty(
+            "Idempotency-Replayed",
+          );
+        }
+      }
+    });
   });
 
   it("rejects a named schema that renders differently as input and output", () => {

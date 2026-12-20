@@ -28,6 +28,28 @@ describe("household API", () => {
     });
   });
 
+  it("names what the server can do in `features`, to every member and every credential, and after a change", async () => {
+    const { user, call } = await as("admin");
+    const expected = ["idempotency", "sync"];
+    expect((await call("GET", "/api/v1/household")).body).toMatchObject({
+      features: expected,
+    });
+    const viaToken = createCaller({
+      bearer: createTestToken(user, { scopes: ["read"] }).token,
+    });
+    expect((await viaToken("GET", "/api/v1/household")).body).toMatchObject({
+      features: expected,
+    });
+    const member = await as("member");
+    expect((await member.call("GET", "/api/v1/household")).body).toMatchObject({
+      features: expected,
+    });
+    const changed = await call("PATCH", "/api/v1/household", {
+      json: { name: "Musterwohnung" },
+    });
+    expect(changed.body).toMatchObject({ features: expected });
+  });
+
   it("lets an administrator change it", async () => {
     const { call } = await as("admin");
     const r = await call("PATCH", "/api/v1/household", {

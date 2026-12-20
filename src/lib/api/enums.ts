@@ -154,6 +154,42 @@ export const COST_CONFLICT_CODES = [
 export type CostConflictCode = (typeof COST_CONFLICT_CODES)[number];
 
 /**
+ * The parts of the household's data that `GET /sync/state` gives a token for: the token changes when anything a screen of
+ * that part shows changed, so a client with a copy of the data reads again only the topics whose token moved. A newer
+ * server may add a topic; clients read the record they get, not this list.
+ */
+export const SYNC_TOPICS = [
+  "household",
+  "tasks",
+  "appointments",
+  "assets",
+  "rooms",
+  "contacts",
+  "defects",
+  "parts",
+  "costs",
+  "docs",
+  "documents",
+  "insurance",
+  "vehicles",
+  "notifications",
+] as const;
+export type SyncTopic = (typeof SYNC_TOPICS)[number];
+
+/**
+ * Which kind of 409 the `Idempotency-Key` header of a POST answers, in `error.details.code`: the key was used for another
+ * request (another operation, other content or a caller with other privileges), or the request that used it is still being
+ * carried out (`details.retryAfterSeconds`, also sent as `Retry-After`: the seconds until it is taken over). A key already
+ * used by the same request is no error: its first answer is repeated.
+ */
+export const IDEMPOTENCY_CONFLICT_CODES = [
+  "idempotency_key_reused",
+  "idempotency_in_progress",
+] as const;
+export type IdempotencyConflictCode =
+  (typeof IDEMPOTENCY_CONFLICT_CODES)[number];
+
+/**
  * Which kind of 403 the settlement endpoints answer, in `error.details.code`: a payment is recorded, changed and deleted
  * by the person who receives it (any member when the receiver has no account, an administrator always), so the person
  * who paid, or anybody else, is refused. A 403 without a code is a missing scope or credential kind.

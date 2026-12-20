@@ -1667,6 +1667,37 @@ export const notificationDeliveries = sqliteTable(
   ],
 );
 
+export const IDEMPOTENCY_KEY_STATES = ["pending", "done"] as const;
+export type IdempotencyKeyState = (typeof IDEMPOTENCY_KEY_STATES)[number];
+
+/**
+ * The `Idempotency-Key` header of a state-changing request, per person: what the key stood for (the operation and a digest of
+ * the request) and, once the request was carried out, the answer to repeat. A `pending` row is a request that is being
+ * carried out (or crashed doing so); `done` holds the status and the JSON body of the answer. Pruned after 90 days.
+ */
+export const idempotencyKeys = sqliteTable(
+  "idempotency_keys",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    operation: text("operation").notNull(),
+    requestDigest: text("request_digest").notNull(),
+    state: text("state", { enum: IDEMPOTENCY_KEY_STATES })
+      .notNull()
+      .default("pending"),
+    status: integer("status"),
+    response: text("response"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("idempotency_keys_user_key_idx").on(t.userId, t.key),
+    index("idempotency_keys_created_at_idx").on(t.createdAt),
+  ],
+);
+
 /** Where a person wants outward notifications to go (one row per phone or speaker). */
 export const notificationTargets = sqliteTable(
   "notification_targets",

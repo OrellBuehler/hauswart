@@ -105,5 +105,8 @@ newPassword}`, 204; `auth/change-password.ts`, form in `settings/account`): the 
   mobile app) and can revoke under `/settings/tokens`; the reset revokes them because the account may be
   taken over. Records the auth event `password_changed` (actor = the user; `AUTH_EVENT_TYPES` is plain
   text in the database, so a new type needs no migration).
+- **Retrying a POST**: an authenticated POST takes an optional `Idempotency-Key` header (8 to 128 characters), handled once in `bind` after
+  authorisation, CSRF and validation; a repeat answers the first answer (200, `Idempotency-Replayed: true`), another request under the same key (other content, or a caller with other privileges) is a 409. The flag is `idempotencyKey` on the registry entry; the rules, the exclusions and the pruning are in `sync.md`. `GET /sync/state` and the
+  `features` of `GET /household` are there too.
 - Not built yet, structure kept: TOTP, passkeys and recovery codes (extend `AUTH_EVENT_TYPES`, add
   a step after `verifyCredentials` in `auth/login.ts`).
