@@ -228,6 +228,7 @@ class OutboxRequestTest {
             assertTrue(row.canRetry)
             // no loop on its own: one create, one refused upload, however long it waits
             outbox.sendNow()
+            server.awaitRequest("POST", "/api/v1/attachments")
             outbox.state.awaitValue { it.sendingId == null }
             assertEquals(1, posts().size)
             // sent again by the person: the entry is not created a second time
@@ -376,13 +377,15 @@ class OutboxRequestTest {
             server.on("POST", "/api/v1/attachments", """{"id":"f"}""", HttpStatusCode.Created)
             outbox.add(request(uploads = listOf(photo("a.jpg"), photo("b.jpg"))))
             outbox.sendNow()
+            // first the requests (recorded before the answer), then the state; the files go after the item left the state
+            server.awaitUntil { server.requestsTo("POST", "/api/v1/attachments").size >= 2 }
             outbox.state.awaitValue { it.items.isEmpty() }
             val uploads = server.requestsTo("POST", "/api/v1/attachments")
             assertEquals(listOf("request-key-0001:f0", "request-key-0001:f1"), uploads.map { it.headers["idempotency-key"] })
             assertTrue(uploads.all { "d1" in it.body })
-            assertTrue(
-                OfflineFiles.list(Path(server.offlineDirectory, "outbox")).none { it.name.endsWith(".bin") },
-            )
+            server.awaitUntil {
+                OfflineFiles.list(Path(server.offlineDirectory, "outbox")).none { it.name.endsWith(".bin") }
+            }
         }
 
     @Test
