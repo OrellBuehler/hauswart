@@ -105,6 +105,16 @@ struct PartDetailScreen: View {
     private func content(_ state: PartDetailState) -> some View {
         if let view = state.view {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
+                if state.waitingText != nil || state.refusedText != nil {
+                    Section {
+                        PendingHints(waitingText: state.waitingText, refusedText: state.refusedText)
+                    }
+                }
                 if state.actionError != nil {
                     Section {
                         ErrorBanner(error: state.actionError)

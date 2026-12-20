@@ -12,6 +12,7 @@ struct RoomsScreen: View {
     @State private var sheet: RoomSheet?
     @State private var deleting: RoomItem?
     @State private var confirmingDelete = false
+    @State private var discardingPending: String?
 
     var body: some View {
         let state = model.state
@@ -43,12 +44,24 @@ struct RoomsScreen: View {
     private func content(_ state: RoomsState) -> some View {
         if state.loading {
             LoadingView()
-        } else if let error = state.error, state.rooms.isEmpty {
+        } else if let error = state.error, state.showEmpty {
             ErrorView(error: error) { model.store.refresh() }
-        } else if state.rooms.isEmpty {
-            EmptyStateView(title: tr("rooms_empty_title"), message: tr("rooms_empty_body"), systemImage: "door.left.hand.open")
         } else {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
+                PendingGroupSection(
+                    group: state.pending,
+                    discarding: $discardingPending,
+                    onSendNow: { model.store.sendPending() },
+                    onRetry: { id in model.store.retryPending(id: id) }
+                )
+                if state.showEmpty {
+                    EmptyStateView(title: tr("rooms_empty_title"), message: tr("rooms_empty_body"), systemImage: "door.left.hand.open")
+                }
                 if state.notice != nil {
                     Section {
                         NoticeBanner(notice: state.notice, dismiss: { model.store.dismissNotice() })
@@ -107,6 +120,7 @@ struct RoomsScreen: View {
                 }
             }
             .pullToRefresh { model.store.refresh() }
+            .pendingDiscardDialog($discardingPending) { id in model.store.discardPending(id: id) }
         }
     }
 }
@@ -155,11 +169,13 @@ struct RoomEditScreen: View {
         SheetForm(
             title: state.isNew ? tr("rooms_create_title") : tr("rooms_edit_title"),
             saving: state.saving,
-            canSave: loaded,
-            draft: loaded ? AnyHashable(RoomForm(name: name, icon: icon, notes: notes)) : nil,
+            canSave: loaded && !state.queued,
+            draft: loaded && !state.queued ? AnyHashable(RoomForm(name: name, icon: icon, notes: notes)) : nil,
             onSave: { model.store.save(form: RoomForm(name: name, icon: icon, notes: notes)) }
         ) {
-            if let error = state.loadError {
+            if state.queued {
+                QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+            } else if let error = state.loadError {
                 ErrorView(error: error) { model.store.retry() }
             } else if !loaded {
                 ProgressView()

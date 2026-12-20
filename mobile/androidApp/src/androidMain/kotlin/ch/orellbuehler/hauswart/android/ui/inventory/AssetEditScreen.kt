@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +27,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MoreFields
+import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
@@ -83,9 +85,15 @@ fun AssetEditScreen(
                 },
             ),
         onBack = leave,
-        bottomBar = { if (current != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
+        bottomBar = { if (current != null && !state.queued) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
     ) { padding ->
         when {
+            state.queued ->
+                QueuedNotice(
+                    tr("m_outbox_queued_change"),
+                    onClose = { nav.popBackStack() },
+                    modifier = Modifier.padding(padding),
+                )
             current != null -> {
                 val isPlant = current.kind == "plant"
                 val isVehicle = current.kind == "vehicle"
@@ -310,6 +318,14 @@ fun AssetEditScreen(
                         }
                     }
                     state.error?.let { InlineError(it.message) }
+                    if (state.planNeedsConnection) {
+                        Text(
+                            tr("m_asset_plan_needs_connection"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                        OutlinedButton(onClick = { form?.let(store::saveWithoutPlan) }) { Text(tr("m_asset_plan_save_without")) }
+                    }
                 }
             }
             loadError != null -> ErrorBox(loadError, Modifier.padding(padding), onRetry = store::retry)

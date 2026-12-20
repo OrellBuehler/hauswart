@@ -91,6 +91,10 @@ data class PartRow(
     val orderedLabel: String?,
     val archived: Boolean,
     val priceText: String?,
+    /** "Wartet auf den Versand" while a stock change or an order mark of the part waits in the outbox. */
+    val waitingText: String? = null,
+    /** A change of the part was refused by the server and is still in the outbox (with the reason). */
+    val refusedText: String? = null,
 )
 
 fun partRow(part: Part): PartRow {

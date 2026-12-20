@@ -4,5 +4,8 @@
   "m_hint_reaction_edit_web": "Die Reaktion lässt sich nur im Browser ändern.",
   "m_asset_share_notes": "Liste teilen",
   "m_room_new_asset": "Gerät hinzufügen",
-  "m_asset_extras": "Termine, Dateien, Dokumente, Kommentare"
+  "m_asset_extras": "Termine, Dateien, Dokumente, Kommentare",
+  "m_asset_plan_needs_connection": "Der Giessplan braucht eine Verbindung zum Server. Die Pflanze kannst du jetzt ohne Plan speichern; den Plan legst du später bei der Pflanze an.",
+  "m_asset_plan_save_without": "Ohne Giessplan speichern",
+  "m_asset_vehicle_needs_connection": "Ein neues Fahrzeug braucht eine Verbindung zum Server. Versuch es noch einmal, sobald du online bist."
 }

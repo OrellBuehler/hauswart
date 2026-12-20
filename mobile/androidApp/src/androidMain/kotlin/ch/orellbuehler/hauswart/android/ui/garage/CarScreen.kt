@@ -60,6 +60,8 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.PendingHints
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -149,6 +151,8 @@ fun CarScreen(
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         error?.let { InlineError(it.message) }
+                        OfflineNote(state.offlineText)
+                        PendingHints(state.waitingText, state.refusedText, nav)
                         CarHeaderCard(car, modelStore, model, onRecord = { recording = true })
                         SectionCard {
                             state.parts.forEach { row ->
@@ -172,7 +176,7 @@ fun CarScreen(
                             )
                         }
                         AssetNotesSection(nav, id, snackbar)
-                        BillsCard(state.bills, onOpen = { nav.navigate(Routes.cost(it)) })
+                        BillsCard(state.bills, state.billsUnavailable, onOpen = { nav.navigate(Routes.cost(it)) })
                         SectionCard {
                             ListRow(
                                 title = tr("m_vehicle_link_stats"),
@@ -304,10 +308,18 @@ private fun PartRow(
 @Composable
 private fun BillsCard(
     bills: List<CarBill>,
+    unavailable: String?,
     onOpen: (String) -> Unit,
 ) {
     SectionCard(title = tr("garage_bills_title")) {
-        if (bills.isEmpty()) {
+        if (unavailable != null) {
+            Text(
+                unavailable,
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else if (bills.isEmpty()) {
             EmptyState(tr("garage_bills_empty_title"), tr("garage_bills_empty_body"))
         }
         bills.forEach { bill ->

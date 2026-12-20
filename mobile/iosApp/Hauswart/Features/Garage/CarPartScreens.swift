@@ -72,6 +72,7 @@ private struct CarPoliciesCard: View {
     var body: some View {
         let state = model.state
         CardSection(title: tr("insurance_title")) {
+            OfflineNote(text: state.offlineText)
             if let error = state.error {
                 ErrorBanner(error: error)
                 Button(tr("common_retry")) { model.store.refresh() }

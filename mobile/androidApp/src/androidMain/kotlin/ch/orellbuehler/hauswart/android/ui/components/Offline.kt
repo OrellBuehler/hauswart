@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.android.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -13,6 +14,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
+import ch.orellbuehler.hauswart.android.ui.nav.open
+import ch.orellbuehler.hauswart.feature.applink.AppLink
+import ch.orellbuehler.hauswart.feature.applink.LINK_OUTBOX
 import ch.orellbuehler.hauswart.i18n.tr
 
 /** "Offline. Stand: ..." above what is the last answer the device kept; nothing while [text] is null. The caller pads it. */
@@ -47,5 +52,27 @@ fun QueuedNotice(
         Text(text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         extra?.invoke()
         PrimaryButton(text = tr("common_close"), onClick = onClose)
+    }
+}
+
+/**
+ * What a thing says about the changes of it that wait in the outbox: "Wartet auf den Versand", or that one was refused (with its
+ * reason), which opens the screen "Noch nicht gesendet" where it can be sent again or discarded. Nothing while both are null.
+ */
+@Composable
+fun PendingHints(
+    waitingText: String?,
+    refusedText: String?,
+    nav: NavController,
+    modifier: Modifier = Modifier,
+) {
+    waitingText?.let { Text(it, modifier, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    refusedText?.let {
+        Text(
+            it,
+            modifier.clickable { nav.open(AppLink(LINK_OUTBOX, null)) },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }

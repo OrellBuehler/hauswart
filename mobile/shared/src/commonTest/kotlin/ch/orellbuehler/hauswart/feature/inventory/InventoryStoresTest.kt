@@ -250,13 +250,7 @@ class InventoryStoresTest {
             val body = server.requestsTo("POST", "/api/v1/rooms").single().json
             assertEquals("Keller", body.getValue("name").jsonPrimitive.content)
             assertEquals("warehouse", body.getValue("icon").jsonPrimitive.content)
-            assertEquals(
-                5L,
-                body
-                    .getValue("sortOrder")
-                    .jsonPrimitive.content
-                    .toLong(),
-            )
+            assertNull(body["sortOrder"], "the server appends a new room")
             assertNull(body["notes"])
             store.close()
 

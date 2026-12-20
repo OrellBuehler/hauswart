@@ -28,6 +28,8 @@ import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MoneyField
 import ch.orellbuehler.hauswart.android.ui.components.MoreFields
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.inventory.FormDialog
 import ch.orellbuehler.hauswart.android.ui.rememberStore
@@ -73,12 +75,13 @@ internal fun PartFormDialog(
         title = tr(if (state.isNew) "part_create_title" else "part_edit_title"),
         onDismiss = onDismiss,
         onSave = { form?.let(store::save) },
-        pending = state.saving || form == null,
+        pending = state.saving || form == null || state.queued,
         saveLabel = tr(if (state.isNew) "common_create" else "common_save"),
         dirty = form != null && form != initial,
     ) {
         val current = form
         when {
+            state.queued -> QueuedNotice(tr("m_outbox_queued_change"), onClose = onDismiss)
             current != null -> {
                 Text(
                     tr(if (state.isNew) "part_create_description" else "part_edit_description"),
@@ -188,18 +191,20 @@ internal fun PartStockDialog(
     val state = store.collect()
     val initial = state.initial
     var form by remember(initial) { mutableStateOf(initial) }
-    LaunchedEffect(state.done) { if (state.done) onDismiss() }
+    LaunchedEffect(state.done) { if (state.done && !state.queued) onDismiss() }
     FormDialog(
         title = tr("part_stock_dialog_title"),
         onDismiss = onDismiss,
         onSave = { form?.let(store::save) },
-        pending = state.saving || form == null,
+        pending = state.saving || form == null || state.queued,
         saveLabel = tr("part_stock_submit"),
         dirty = form != null && form != initial,
     ) {
         val current = form
         when {
+            state.queued -> QueuedNotice(tr("m_outbox_queued_change"), onClose = onDismiss)
             current != null -> {
+                state.offlineText?.let { OfflineNote(it) }
                 Text(state.intro, style = MaterialTheme.typography.bodyMedium)
                 ChoiceField(
                     label = tr("part_stock_reason"),
@@ -257,19 +262,21 @@ internal fun PartOrderedDialog(
     val store = rememberStore(key = "part-ordered-$id-$nonce") { PartOrderedStore(it, id) }
     val state = store.collect()
     var qty by remember(state.initialQty) { mutableStateOf(state.initialQty) }
-    LaunchedEffect(state.done) { if (state.done) onDismiss() }
+    LaunchedEffect(state.done) { if (state.done && !state.queued) onDismiss() }
     FormDialog(
         title = tr("part_ordered_dialog_title"),
         onDismiss = onDismiss,
         onSave = { store.save(qty) },
-        pending = state.saving || state.loading,
+        pending = state.saving || state.loading || state.queued,
         saveLabel = tr("part_ordered_submit"),
         dirty = !state.loading && qty != state.initialQty,
     ) {
         when {
             state.loading && state.loadError == null -> LoadingBox()
+            state.queued -> QueuedNotice(tr("m_outbox_queued_change"), onClose = onDismiss)
             state.loadError != null -> LoadFailure(state.loadError!!, store::retry)
             else -> {
+                state.offlineText?.let { OfflineNote(it) }
                 Text(state.intro, style = MaterialTheme.typography.bodyMedium)
                 TextField(
                     label = tr("part_ordered_qty"),

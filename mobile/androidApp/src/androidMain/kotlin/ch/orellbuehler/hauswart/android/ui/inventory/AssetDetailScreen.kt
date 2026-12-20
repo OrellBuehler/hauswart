@@ -41,6 +41,8 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.PendingHints
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -115,6 +117,8 @@ fun AssetDetailScreen(
                         Modifier.verticalScroll(rememberScrollState()).padding(ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        state.offlineText?.let { OfflineNote(it) }
+                        PendingHints(state.waitingText, state.refusedText, nav)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(asset.name, style = MaterialTheme.typography.headlineSmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

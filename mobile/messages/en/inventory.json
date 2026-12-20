@@ -4,5 +4,8 @@
   "m_hint_reaction_edit_web": "The reaction can only be changed in the browser.",
   "m_asset_share_notes": "Share list",
   "m_room_new_asset": "Add device",
-  "m_asset_extras": "Appointments, files, documents, comments"
+  "m_asset_extras": "Appointments, files, documents, comments",
+  "m_asset_plan_needs_connection": "The watering plan needs a connection to the server. You can save the plant without a plan now and add the plan later on the plant's screen.",
+  "m_asset_plan_save_without": "Save without watering plan",
+  "m_asset_vehicle_needs_connection": "A new vehicle needs a connection to the server. Try again once you are online."
 }

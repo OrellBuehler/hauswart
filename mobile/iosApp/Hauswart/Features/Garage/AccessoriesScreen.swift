@@ -38,6 +38,11 @@ struct AccessoriesScreen: View {
             ErrorView(error: error) { model.store.refresh() }
         } else {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if state.notice != nil {
                     Section {
                         NoticeBanner(notice: state.notice, undo: { model.store.undo() }, dismiss: { model.store.dismissNotice() })

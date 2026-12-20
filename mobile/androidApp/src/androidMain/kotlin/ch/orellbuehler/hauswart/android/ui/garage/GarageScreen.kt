@@ -32,6 +32,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -61,21 +62,29 @@ fun GarageScreen(nav: NavController) {
         when {
             state.loading -> LoadingBox(Modifier.padding(padding))
             error != null && state.carCount == 0 -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
-            state.carCount == 0 ->
-                EmptyState(
-                    title = tr("garage_empty_title"),
-                    body = tr("garage_empty_body"),
-                    icon = Icons.Outlined.DirectionsCar,
-                    modifier = Modifier.padding(padding),
-                    action = {
-                        Button(onClick = { nav.navigate(Routes.assetNew("vehicle")) }) { Text(tr("vehicle_create"), maxLines = 1) }
-                    },
-                )
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
+                        }
                         error?.let {
                             item { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding, vertical = 8.dp)) }
+                        }
+                        if (state.carCount == 0) {
+                            item {
+                                EmptyState(
+                                    title = tr("garage_empty_title"),
+                                    body = tr("garage_empty_body"),
+                                    icon = Icons.Outlined.DirectionsCar,
+                                    action = {
+                                        Button(
+                                            onClick = { nav.navigate(Routes.assetNew("vehicle")) },
+                                        ) { Text(tr("vehicle_create"), maxLines = 1) }
+                                    },
+                                )
+                            }
+                            return@LazyColumn
                         }
                         if (state.hasArchived) {
                             item {

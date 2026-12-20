@@ -47,12 +47,14 @@ import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.pendingItems
 import ch.orellbuehler.hauswart.android.ui.components.rememberUriOpener
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
@@ -110,6 +112,19 @@ fun PartsScreen(nav: NavController) {
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
+                        }
+                        pendingItems(
+                            state.pending.rows,
+                            null,
+                            null,
+                            state.pending.canSendNow,
+                            store::sendPending,
+                            store::retryPending,
+                            store::discardPending,
+                            onEdit = {},
+                        )
                         if (state.orderNow.isNotEmpty()) {
                             item {
                                 SectionCard(
@@ -205,7 +220,7 @@ fun PartsScreen(nav: NavController) {
                                     )
                                 }
                             }
-                            items(state.rows, key = { it.id }) { row -> PartListRow(row) { nav.navigate(Routes.part(row.id)) } }
+                            items(state.rows, key = { it.id }) { row -> PartListRow(row, nav) { nav.navigate(Routes.part(row.id)) } }
                         }
                     }
                 }

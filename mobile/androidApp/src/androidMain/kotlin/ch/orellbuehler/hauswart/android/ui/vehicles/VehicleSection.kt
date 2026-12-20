@@ -20,6 +20,7 @@ import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
@@ -45,6 +46,7 @@ fun VehicleDetailsCard(
                 TextButton(onClick = store::refresh, Modifier.padding(horizontal = 8.dp)) { Text(tr("common_retry")) }
             }
             else -> {
+                OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding))
                 if (state.facts.isEmpty()) {
                     Text(
                         tr("vehicle_facts_empty"),

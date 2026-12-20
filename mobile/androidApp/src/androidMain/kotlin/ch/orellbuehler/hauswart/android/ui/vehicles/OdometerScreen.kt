@@ -36,8 +36,12 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.PendingHints
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
+import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
+import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.inventory.ErrorEffect
@@ -71,12 +75,18 @@ internal fun OdometerRecordDialog(
         title = tr("vehicle_record_odometer"),
         onDismiss = onDismiss,
         onSave = { current?.let(store::save) },
-        pending = state.saving || current == null,
+        pending = state.saving || current == null || state.queued,
         saveLabel = tr(if (current != null && store.isForced(current)) "vehicle_odometer_save_anyway" else "common_save"),
         dirty = current != null && current != initial,
     ) {
         when {
+            state.queued ->
+                QueuedNotice(tr("m_outbox_queued_change"), onClose = {
+                    store.ackSaved()
+                    onDismiss()
+                })
             current != null -> {
+                OfflineNote(state.offlineText)
                 Text(tr("vehicle_odometer_dialog_description"), style = MaterialTheme.typography.bodyMedium)
                 state.refusalText?.let { InlineError(it) }
                 TextField(
@@ -139,6 +149,13 @@ fun OdometerScreen(
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                        OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp))
+                        PendingHints(
+                            state.waitingText,
+                            state.refusedText,
+                            nav,
+                            Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp),
+                        )
                         if (state.lines.isEmpty()) {
                             EmptyState(
                                 tr("vehicle_history_empty"),

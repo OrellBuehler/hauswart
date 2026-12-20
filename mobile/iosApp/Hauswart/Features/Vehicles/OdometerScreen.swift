@@ -20,11 +20,13 @@ struct RecordOdometerSheet: View {
             title: tr("vehicle_record_odometer"),
             saveLabel: model.store.isForced(form: form) ? tr("vehicle_odometer_save_anyway") : tr("common_save"),
             saving: state.saving,
-            canSave: filled,
-            draft: filled ? AnyHashable(form) : nil,
+            canSave: filled && !state.queued,
+            draft: filled && !state.queued ? AnyHashable(form) : nil,
             onSave: { model.store.save(form: form) }
         ) {
-            if let error = state.loadError {
+            if state.queued {
+                QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+            } else if let error = state.loadError {
                 Section {
                     ErrorBanner(error: error)
                     Button(tr("common_retry")) { model.store.reset() }
@@ -35,6 +37,7 @@ struct RecordOdometerSheet: View {
                 }
             } else {
                 Section {
+                    OfflineNote(text: state.offlineText)
                     Text(tr("vehicle_odometer_dialog_description"))
                         .font(.footnote)
                     FieldError(text: state.refusalText)
@@ -137,6 +140,16 @@ struct OdometerScreen: View {
             ErrorView(error: error) { model.store.refresh() }
         } else {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
+                if state.waitingText != nil || state.refusedText != nil {
+                    Section {
+                        PendingHints(waitingText: state.waitingText, refusedText: state.refusedText)
+                    }
+                }
                 if state.notice != nil {
                     Section {
                         VehicleNotice(text: state.notice, dismiss: { model.store.dismissNotice() })

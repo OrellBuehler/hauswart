@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.feature.inventory
 
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.Patch
 import ch.orellbuehler.hauswart.api.generated.Asset
 import ch.orellbuehler.hauswart.api.generated.AssetsCreateRequest
@@ -15,12 +16,16 @@ import ch.orellbuehler.hauswart.api.generated.Warranty
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.garage.vehicleChoices
 import ch.orellbuehler.hauswart.feature.garage.vehicleKindError
+import ch.orellbuehler.hauswart.feature.outbox.hintsFor
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import ch.orellbuehler.hauswart.offline.OfflineReads
+import ch.orellbuehler.hauswart.offline.newRequestKey
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 data class WarrantyRow(
     val assetId: String,
@@ -46,6 +51,8 @@ data class WarrantiesState(
     val chips: List<WarrantyChip> = emptyList(),
     val rows: List<WarrantyRow> = emptyList(),
     val total: Int = 0,
+    /** "Offline. Stand: ..." while the list is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 /** Warranties that need attention first (soonest end first), then valid ones, then expired ones (latest first). */
@@ -91,15 +98,10 @@ class WarrantiesStore(
     private fun load() {
         update { it.copy(loading = all.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            all =
-                sortWarranties(
-                    fetchAll { cursor ->
-                        val page = app.api.warranties.warrantiesList(cursor = cursor, limit = 200)
-                        page.items to page.nextCursor
-                    },
-                )
+            val reads = app.reads()
+            all = sortWarranties(reads.read(InventoryKeys.WARRANTIES) { fetchAllWarranties(app) })
             show()
-            update { it.copy(loading = false) }
+            update { it.copy(loading = false, offlineText = reads.hint()) }
         }
     }
 
@@ -160,6 +162,8 @@ data class RoomEditState(
     val error: UiError? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
     val savedId: String? = null,
+    /** A new room was kept on the device (no server): the screen says so; the room shows as waiting above the list. */
+    val queued: Boolean = false,
 )
 
 /** Creates a room ([id] null; it goes to the end of the list) or edits one. */
@@ -188,16 +192,19 @@ class RoomEditStore(
         }) {
             val icon = form.icon.ifEmpty { null }
             val notes = form.notes.trim().ifEmpty { null }
-            val saved =
-                if (id == null) {
-                    val next = (fetchRooms(app).maxOfOrNull { it.sortOrder } ?: -1) + 1
-                    app.api.rooms.roomsCreate(RoomsCreateRequest(name = form.name.trim(), icon = icon, notes = notes, sortOrder = next))
-                } else {
-                    app.api.rooms.roomsUpdate(
-                        id,
-                        RoomsUpdateRequest(name = form.name.trim(), icon = Patch.of(icon), notes = Patch.of(notes)),
-                    )
+            if (id == null) {
+                // no sortOrder: the server puts the room at the end, also when several wait for it (a value worked out here would be the same for all)
+                when (val delivery = newRoomDelivery(app, RoomsCreateRequest(name = form.name.trim(), icon = icon, notes = notes))) {
+                    is Delivery.Sent -> update { it.copy(saving = false, savedId = delivery.value.id) }
+                    Delivery.Queued -> update { it.copy(saving = false, queued = true) }
                 }
+                return@launch
+            }
+            val saved =
+                app.api.rooms.roomsUpdate(
+                    id,
+                    RoomsUpdateRequest(name = form.name.trim(), icon = Patch.of(icon), notes = Patch.of(notes)),
+                )
             update { it.copy(saving = false, savedId = saved.id) }
             app.changed("rooms")
         }
@@ -302,6 +309,12 @@ data class AssetDetailState(
     val notice: InventoryNotice? = null,
     /** True once the asset is gone: the screen closes. */
     val deleted: Boolean = false,
+    /** "Offline. Stand: ..." while the screen is the copy on the device, else null. */
+    val offlineText: String? = null,
+    /** "Wartet auf den Versand" while a service entry, note, fill or reading of the asset waits in the outbox. */
+    val waitingText: String? = null,
+    /** An entry of the asset was refused by the server and is still in the outbox (with the reason). */
+    val refusedText: String? = null,
 )
 
 class AssetDetailStore(
@@ -312,6 +325,13 @@ class AssetDetailStore(
         // a vehicle is shown by the car screen, which loads for itself: this store stays as it is
         onChange(app, "assets", "tasks") { if (!current.deleted && current.asset?.isVehicle != true) load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect {
+                val (waiting, refused) = hintsFor(app, "assets/$id")
+                update { s -> s.copy(waitingText = waiting, refusedText = refused) }
+            }
+        }
     }
 
     fun refresh() {
@@ -359,10 +379,11 @@ class AssetDetailStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             app.household.get()
             val today = app.household.today()
+            val reads = app.reads()
             val (asset, tasks) =
                 coroutineScope {
-                    val a = async { app.api.assets.assetsGet(id) }
-                    val t = async { fetchTasks(app, assetId = id) }
+                    val a = async { reads.asset(app, id) }
+                    val t = async { reads.tasks(app, assetId = id) }
                     val loaded = a.await()
                     if (loaded.kind == "vehicle") {
                         t.cancel()
@@ -371,7 +392,14 @@ class AssetDetailStore(
                         loaded to t.await()
                     }
                 }
-            update { it.copy(loading = false, asset = assetView(asset, today), tasks = sortTasks(tasks).map(::taskLine)) }
+            update {
+                it.copy(
+                    loading = false,
+                    asset = assetView(asset, today),
+                    tasks = sortTasks(tasks).map(::taskLine),
+                    offlineText = reads.hint(),
+                )
+            }
         }
     }
 }
@@ -425,6 +453,14 @@ data class AssetEditState(
     val savedId: String? = null,
     /** A new accessory was saved and still belongs to the car the form started with: the screen goes back to the car. */
     val returnToVehicle: Boolean = false,
+    /** A new device or plant was kept on the device (no server): the screen says so; it shows as waiting above the list. */
+    val queued: Boolean = false,
+    /**
+     * A new plant with a watering plan got no answer (or none was to be expected: the server is known to be unreachable): the screen says
+     * that the plan needs a connection and offers [AssetEditStore.saveWithoutPlan], which keeps the plant alone on the device; the plan is
+     * then added from the plant's screen. Nothing was kept before.
+     */
+    val planNeedsConnection: Boolean = false,
 ) {
     /** The household has a car, or the asset is linked to one: the picker is worth showing (not for a vehicle). */
     val canChooseParent: Boolean get() = parentOptions.size > 1
@@ -448,8 +484,17 @@ class AssetEditStore(
     ) {
     private var created: Asset? = null
 
+    /** The key and body of the last create that was sent for a plant with a plan: the plant kept alone afterwards is that same request. */
+    private var attempt: Pair<String, AssetsCreateRequest>? = null
+
     init {
         load()
+    }
+
+    /** The plant is saved without its watering plan: kept on the device when there is no connection (the plan is made later, on the plant's screen). */
+    fun saveWithoutPlan(form: AssetForm) {
+        update { it.copy(planNeedsConnection = false) }
+        save(form.copy(makePlan = false))
     }
 
     fun retry() {
@@ -479,7 +524,7 @@ class AssetEditStore(
             update { it.copy(fieldErrors = errors, error = null) }
             return
         }
-        update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
+        update { it.copy(saving = true, error = null, fieldErrors = emptyMap(), planNeedsConnection = false) }
         launch({ e ->
             val taken = if (e.code == "conflict") e.copy(message = tr("asset_error_name_taken")) else e
             val fields = e.fields.mapValues { (field, message) -> fieldMessage(field, message) }
@@ -495,7 +540,24 @@ class AssetEditStore(
                 } else {
                     current.initial?.parentAssetId.orEmpty()
                 }
-            val saved = if (existing != null) updateAsset(existing, form, startedWith) else createAsset(form)
+            // a device or a plant without a watering plan is kept on the device without a server; a vehicle and a plan need the new id
+            val queueable = existing == null && form.kind != "vehicle" && !planned
+            val saved =
+                if (existing != null) {
+                    updateAsset(existing, form, startedWith)
+                } else if (queueable) {
+                    val body = createRequest(form)
+                    val key = attempt?.takeIf { it.second == body }?.first
+                    when (val delivery = newAssetDelivery(app, body, key)) {
+                        is Delivery.Sent -> delivery.value
+                        Delivery.Queued -> {
+                            update { it.copy(saving = false, queued = true) }
+                            return@launch
+                        }
+                    }
+                } else {
+                    createWithFollowUp(form, planned) ?: return@launch
+                }
             created = saved
             if (planned && every != null) {
                 try {
@@ -513,7 +575,7 @@ class AssetEditStore(
                 }
                 app.changed("tasks")
             }
-            app.changed("assets")
+            if (!queueable) app.changed("assets")
             val wantedParent = if (form.kind == "vehicle") "" else form.parentAssetId
             val linkSent = wantedParent.isNotEmpty() && (existing == null || wantedParent != startedWith)
             if (linkSent && saved.parentAssetId != wantedParent) {
@@ -543,27 +605,54 @@ class AssetEditStore(
 
     private fun validInterval(value: Long?): Boolean = value != null && value in 1..MAX_INTERVAL_DAYS
 
-    private suspend fun createAsset(form: AssetForm): Asset =
-        app.api.assets.assetsCreate(
-            AssetsCreateRequest(
-                kind = form.kind,
-                name = form.name.trim(),
-                roomId = form.roomId.ifEmpty { null },
-                parentAssetId = if (form.kind == "vehicle") null else form.parentAssetId.ifEmpty { null },
-                category = form.category.clean(),
-                manufacturer = form.manufacturer.clean(),
-                model = form.model.clean(),
-                serialNumber = form.serialNumber.clean(),
-                purchaseDate = form.purchaseDate.ifEmpty { null },
-                installedDate = form.installedDate.ifEmpty { null },
-                warrantyUntil = form.warrantyUntil.ifEmpty { null },
-                warrantyExtendedUntil = form.warrantyExtendedUntil.ifEmpty { null },
-                showOnEmergency = form.showOnEmergency,
-                notes = form.notes.clean(),
-                species = form.species.clean(),
-                light = form.light.clean(),
-                waterNotes = form.waterNotes.clean(),
-            ),
+    /**
+     * A create that a second request follows (a plant's plan) or that cannot be kept for later (a vehicle) needs the server: when it gets
+     * no answer, or the server is known to be out of reach, the screen says what is needed instead of the generic failure, and nothing is
+     * queued (half a create is never kept). Null then; the saving state is reset.
+     */
+    private suspend fun createWithFollowUp(
+        form: AssetForm,
+        planned: Boolean,
+    ): Asset? {
+        val body = createRequest(form)
+        val key = attempt?.takeIf { it.second == body }?.first ?: newRequestKey()
+        attempt = key to body
+        if (!app.connection.unreachable) {
+            try {
+                return createAssetNow(app, body, key)
+            } catch (e: ApiException) {
+                if (!e.isUnreachable) throw e
+            }
+        }
+        update {
+            if (planned) {
+                it.copy(saving = false, planNeedsConnection = true)
+            } else {
+                it.copy(saving = false, error = UiError(tr("m_asset_vehicle_needs_connection"), "needs_connection"))
+            }
+        }
+        return null
+    }
+
+    private fun createRequest(form: AssetForm): AssetsCreateRequest =
+        AssetsCreateRequest(
+            kind = form.kind,
+            name = form.name.trim(),
+            roomId = form.roomId.ifEmpty { null },
+            parentAssetId = if (form.kind == "vehicle") null else form.parentAssetId.ifEmpty { null },
+            category = form.category.clean(),
+            manufacturer = form.manufacturer.clean(),
+            model = form.model.clean(),
+            serialNumber = form.serialNumber.clean(),
+            purchaseDate = form.purchaseDate.ifEmpty { null },
+            installedDate = form.installedDate.ifEmpty { null },
+            warrantyUntil = form.warrantyUntil.ifEmpty { null },
+            warrantyExtendedUntil = form.warrantyExtendedUntil.ifEmpty { null },
+            showOnEmergency = form.showOnEmergency,
+            notes = form.notes.clean(),
+            species = form.species.clean(),
+            light = form.light.clean(),
+            waterNotes = form.waterNotes.clean(),
         )
 
     /**
@@ -635,11 +724,12 @@ class AssetEditStore(
     private fun load() {
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
+            val reads = app.reads()
             val (rooms, asset, cars) =
                 coroutineScope {
-                    val r = async { fetchRooms(app) }
+                    val r = async { reads.rooms(app) }
                     val a = async { id?.let { app.api.assets.assetsGet(it) } }
-                    val v = async { loadCars() }
+                    val v = async { loadCars(reads) }
                     Triple(r.await(), a.await(), v.await())
                 }
             app.household.get()
@@ -712,9 +802,9 @@ class AssetEditStore(
         }
 
     /** Every car, archived ones too, for the picker; null when they cannot be read (the form still works without the picker). */
-    private suspend fun loadCars(): List<Asset>? =
+    private suspend fun loadCars(reads: OfflineReads): List<Asset>? =
         try {
-            fetchAssets(app, kind = "vehicle", includeArchived = true)
+            reads.assets(app, kind = "vehicle", includeArchived = true)
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
             throw e
         } catch (e: Exception) {

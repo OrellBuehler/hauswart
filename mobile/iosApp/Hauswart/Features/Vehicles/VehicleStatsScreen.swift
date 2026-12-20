@@ -29,6 +29,8 @@ struct VehicleStatsScreen: View {
         } else {
             ScrollView {
                 VStack(spacing: 16) {
+                    OfflineNote(text: state.offlineText)
+                    OfflineNote(text: state.allTimeNote)
                     CardSection(title: "") {
                         ChoiceEntry(label: tr("vehicle_costs_year"), selection: yearBinding(state), options: vehicleChoices(state.years))
                         if state.yearError != nil {

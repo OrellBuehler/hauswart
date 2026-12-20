@@ -61,6 +61,11 @@ struct RoomDetailScreen: View {
     private func content(_ state: RoomDetailState) -> some View {
         if let room = state.room {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if state.actionError != nil {
                     Section {
                         ErrorBanner(error: state.actionError)

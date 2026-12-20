@@ -369,15 +369,24 @@ Not testable without a phone (and, for Swift, a Mac); the Swift of these screens
 ## Offline: the outbox, the read cache and the copy on the device
 
 New cost entries (quick entry, the full form when creating), receipts with their photo, and (generic requests, see below) completing,
-skipping and snoozing a task can be made without a connection.
+skipping and snoozing a task, a fuel entry, an odometer reading, a tread measurement, a service entry, a device note, a stock change and the order mark of a part, and a new
+part, device, plant or room can be made without a connection.
 Code: `shared/.../offline/` (`Outbox`, `OutboxRequests`, `SendOrQueue`, `OfflineCache`, `OfflineReads`, `OfflineFiles`), `feature/costs/CostsOffline.kt` (the cache keys
 and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the rows of a waiting item, `PendingStore`: the screen "Noch nicht gesendet",
-`pendingFor(target)`, `pendingCount`), `feature/tasks/TaskOutbox.kt` (the task requests and what a screen says about them). Strings: `messages/{de,en}/outbox.json`.
+`pendingFor(target)`, `pendingCount`, `PendingTargets.kt`: waiting/refused texts and the rows of several targets for a screen), `feature/tasks/TaskOutbox.kt` (the task requests and what a screen says about them),
+`feature/{inventory,vehicles,parts}/*Outbox.kt` and the stores of fuel, odometer and tires (the converted requests of those areas). Strings: `messages/{de,en}/outbox.json`.
 
-- **Scope.** New cost entries and receipts (their own kinds) and the generic kind `request` (below), which today only the task actions
-  complete, skip and snooze use. Everything else is not built offline and needs the server, failing as before: **offline reads outside costs, tasks,
-  the dashboard, appointments and notifications** (the copy on the device, below, covers these; the other areas still fail offline), **editing and deleting** existing things, payments,
-  every other create. Converting the other stores is "one request each": build an `OutboxRequest` and call `sendOrQueue`.
+- **Scope.** New cost entries and receipts (their own kinds) and the generic kind `request` (below), which the task actions
+  complete, skip and snooze use, and (target in brackets, topics as before the outbox) a **fuel entry** (`assets/<id>`), an **odometer reading without `force`** (`assets/<id>`), a **tread
+  measurement** (`tire-sets/<id>`), a **service entry** and a **device note** (`assets/<id>`), a **stock change** and the **order mark** of a part (`parts/<id>`; the order mark is not offered while one waits), a **new part**
+  (`parts/new`), a **new device or plant** (`assets/new/device|plant`) and a **new room** (`rooms/new`); a new row waits above its list as a row of its own, the others show "Wartet auf den Versand" on the thing
+  (`withHints`, `waitingTextFor`, `PendingHints` on Android and iOS; several waiting items of one thing say "2 Änderungen warten auf den Versand", refused ones are counted likewise and shown next to the waiting line, never hidden by it; a refusal a form received is `handed` (in memory, `OutboxState.handed`) and not shown as a row or a hint, so nothing flashes between the refusal and the discard), and a form of them says it was kept (`QueuedNotice`) or closes with the notice. **Not converted, on purpose:** an odometer reading with
+  `force` (the person decides after seeing a refusal, online), a tire mount, link and unlink, edits, deletes, vehicle details, the model upload, warranty edits, clearing an order. **A new plant with a watering plan and a new vehicle** are made in two requests (the new id is needed for the second), so they need the server: offline the
+  form says so (`AssetEditState.planNeedsConnection`, or the error `needs_connection` for a vehicle) and offers "Ohne Giessplan speichern" (`saveWithoutPlan`), which queues the plant alone; the key of
+  the failed first attempt is reused (`attempt`), so a create that did reach the server is never made twice. Half a create is never queued. A new room sends no `sortOrder` (the server appends). Everything else is not built offline and needs the server, failing as before: **offline reads of the costs areas**
+  (only after a screen was open once online; see `NOT_YET_REPLICATED`), documentation, documents, defects, search, **editing and deleting** existing things, payments,
+  every other create. **Dates are pinned:** where the request has an optional date that defaults to today on the server (fuel, odometer, tread, service entry) the store always sends the form's date, so a send on
+  Wednesday still says Monday. A stock movement, a note and the order mark have no date in the request: the server stamps the time of the send (a change that needs a date there needs a server change). Converting the other stores is "one request each": build an `OutboxRequest` and call `sendOrQueue`.
   Against a server without the `idempotency` feature (`features` of `GET /household`, `app.household.idempotency` / `supports`) nothing new is ever
   queued: the stores behave as before. `supports` answers from what is known (the household of the session, or the device's copy while the server
   is known to be unreachable) without waiting for the network, so the first action offline is kept at once; an old device copy is asked
@@ -419,7 +428,7 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
   `attempts`, one try per run, the run goes on with the next item), then refused. Every other answer is the server's decision: the form shows
   it as before; an item already in the outbox is kept as `rejected` with the reason, never dropped, and does not hold up the items after it.
   An item that gets no answer `MISS_CAP` (3) times in a row (`misses`) goes behind the others (the order is kept otherwise), so one request
-  a proxy never answers does not block the rest. **Only a 401 with the envelope ends the session** (`ApiHttp` calls `onUnauthenticated`
+  a proxy never answers does not block the rest. **Order for one target:** a request whose `target` has another item still waiting is queued behind it, not sent directly (`Inserted.Added.behind`; the form gets `Submitted.Queued` and a run sends both in the order they were made), so an "ordered" mark made offline is never overtaken by a "bought" made when the connection is back. `armTimer(advance = false)` returns early only while the retry job is still active. **Only a 401 with the envelope ends the session** (`ApiHttp` calls `onUnauthenticated`
   for nothing else); a proxy's bare 401 is no answer.
 - **Write ahead.** A form hands a new entry to `Outbox.submitCost` (a receipt to `submitReceipt`), which writes it to the device first (with
   its key) and sends it from `app.background`: leaving the screen, or the system ending the app mid-send, loses nothing. The result is
@@ -524,7 +533,9 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
 A copy of the household's data, kept current while online, so a converted screen opens offline even if it was never opened before. **Converted:**
 tasks (list, archived list, each task's detail, history first page, linked parts, the vehicle and open device notes the action dialog needs), rooms, devices
 (assets), contacts, appointments (upcoming, past, planned; a single appointment and the cards on a task, device or contact are derived from these), the
-dashboard, notifications (the first page of all and of unread, and the count), the household and the people. Code: `offline/Replica.kt` (the engine, held as
+dashboard, notifications (the first page of all and of unread, and the count), the household and the people, **rooms, devices, plants and vehicles (one request for all with the archived), warranties, hints,
+and per asset its open notes, first page of the service log, linked contacts and linked parts; per vehicle the details, the first page of odometer readings and of fuel entries, the statistics (all and of this year),
+tire sets with their details, insurance policies; parts (list, order-now, per part the detail and the first page of movements)**. Code: `offline/Replica.kt` (the engine, held as
 `app.replica`), `offline/ReplicaSources.kt` (the one list of sources and of key groups), `feature/<area>/<Area>Offline.kt` (keys, fetchers and the area's `ReplicaSource`).
 
 - **How a pass works.** `GET /sync/state` gives an opaque token per topic (only when `household.supports(FEATURE_SYNC)`; an older server gets no copy and the
@@ -562,7 +573,7 @@ dashboard, notifications (the first page of all and of unread, and the count), t
   **Accepted staleness**, precisely: (1) the _text of the steps_ when their count stays and (2) the _stock of a linked part_ shown on a task (both change the topic token, steps of `tasks` and stock of `parts`, but
   not the task's row, so the stamp does not see them; the preparation of an order-part task follows the stock too) are at most (non-archived tasks / 15) full runs of the tasks source old (at most 7 at 100 tasks;
   the `tasks` token carries the date, so there is at least one run a day, and any edit of a task moves it too); "Jetzt abgleichen" refetches everything; archived tasks' details only when their row changes or on "Jetzt abgleichen";
-  (3) a preparation's lead value that follows a live reading, as on the server (`.claude/rules/sync.md`). The person's own writes are seen at once because every write of a task changes its row.
+  (3) a preparation's lead value that follows a live reading, as on the server (`.claude/rules/sync.md`). The person's own writes are seen at the next pass because every write of a task changes its row and invalidates `tasks/<id>`.
 - **Time, threads and the session.** A pass runs on `Dispatchers.Default` (it writes 3 files per task and hashes every list row; the stores and the state flows it touches are safe
   from any thread: `OfflineCache` serialises on one lock, the index is only touched by the pass and published to readers as an immutable snapshot, `release()` only touches volatile fields and
   clears the main-thread-only sets on `app.background`). Waits and the 429's block use a monotonic clock (`useTimeSource`; a clock set back does not make it sleep for hours); the wall clock
@@ -575,6 +586,7 @@ dashboard, notifications (the first page of all and of unread, and the count), t
 - **The index** is `cache/replica.json`: per source the stamp (the tokens the server sent, the day, `verifiedAt`), per detail group and id its stamp, the day, `verifiedAt`, whether it is day dependent and the keys written
   (so a detail whose id left the list is removed), `firstCopyAt` and `lastPassAt`. A detail is stamped only when everything of it was kept (a failed write leaves it unstamped). `replica.state` (running, last success,
   first copy done, supported, problems) feeds the Settings row "Offline-Kopie" and its action "Jetzt abgleichen".
+- **Reads stay concurrent.** A store that needs two or three lists loads them with `coroutineScope { async { reads.… } }`; `OfflineReads` is safe for that (`unreachable` and `staleSince` are volatile, `staleSince` is lowered under a lock). A `Pending` list screen that can be empty uses `showEmpty` (empty and no waiting row) so a queued create is never hidden by the empty state; on iOS the discard `.confirmationDialog` of a waiting group hangs on the list (`pendingDiscardDialog`), never on a `Section`.
 - **Paged lists offline:** the copy holds the first page only (notifications, a task's history), so "more" is not offered while the screen shows the device's copy (`hasMore` / `moreHistory` need `offlineText == null`).
 - **Reminders.** `ReminderSync` still reads the server directly and keeps its last plan when that fails; planning from the copy would only reproduce the old plan or
   revive reminders of tasks done elsewhere.
@@ -583,7 +595,24 @@ dashboard, notifications (the first page of all and of unread, and the count), t
   its keys out of `NOT_YET_REPLICATED`; (3) make the area's stores read through `app.reads()` with `offlineText = reads.hint()` and put an `OfflineNote` on both platforms; (4) make
   sure the topics are in `SYNC_TOPICS`. `ReplicaSourcesTest` fails for a declared key that no source writes and `NOT_YET_REPLICATED` does not list (and for a source key that no group declares, and for a source that
   does not write what it declares); `ReplicaKeysTest` (android unit test) fails for a `KeyGroup` that is missing from `KEY_GROUPS` and for a `CacheKey(` made outside a group.
-- **Not built:** the costs areas (their keys are declared in `CostKeys` and listed in `NOT_YET_REPLICATED`), devices detail, vehicles, defects, parts, documentation, documents and insurance, search, offline edits and
+- **Inventory, vehicles and parts (detail rules).** `ASSETS_SOURCE` makes one request for every asset with the archived. `ASSET_DETAILS_SOURCE` fetches the hints once and, per asset, 4 requests (open notes, service
+  log page, contacts, parts) when the asset's row changed (`assetStamp`: the row incl. `commentCount`, `updatedAt` and a vehicle's newest reading) and the rolling quota of 3 assets on a full pass. `VEHICLES_SOURCE`
+  (topics `vehicles`, `assets`, `insurance`) keeps per vehicle the detail, the first odometer and fuel page (stamp: the asset row; quota 1), the statistics of all time and of the day's year and the tire sets (stamp: the `vehicles` token,
+  which carries the date), a tire set's detail (stamp: its row without the age) and the policies (stamp: the `insurance` token). `PARTS_SOURCE` keeps the list and order-now on every run and per part the detail and the first
+  page of movements (the detail's `recentMovements` while fewer than 20) when its row changed, plus a quota of 3.
+  **Accepted staleness:** a note, service entry, contact or part link another person added without any change to the asset's row is seen after at most (assets / 3) full runs; a fill another person added without a change to the vehicle
+  row after at most (vehicles / 1) runs; the links of a part to assets and tasks after at most (parts / 3) runs. **The person's own writes** are seen at the next pass, whatever the row says: a store that writes calls
+  `app.changedAt("assets/<id>", topics...)` (`Outbox.settle` and `sendOrQueue`'s direct path do the same for the `target` of a sent request), which calls `Replica.invalidate(target)` (`assets/<id>`, `parts/<id>`,
+  `tire-sets/<id>`, `tasks/<id>`); the next pass (`applyInvalidations`) clears the stamps of that target's details and of its owning source (`INVALIDATED_GROUPS`) and fetches them again, even when the topic token did not
+  move. The open notes of an asset follow the `openNoteCount` of its tasks (part of the asset detail's stamp; the source also runs when `tasks` moved, one more request for the hints), and the parts and people of an asset offline are
+  the current rows of the whole-list copies (`assetParts`, `assetContacts`), so a renamed part or person shows without a request. A fuel entry needs the cost books: `COST_BOOKS_SOURCE` keeps them (one request per `costs` token
+  move) and the form omits `splitMode` when no book is known, so the server picks. Not copied (the screen shows its own error or empty state, never takes the screen down): the hints of an archived asset, other years of a vehicle's
+  statistics (offline the all-time numbers show with a note, `allTimeNote`), the second page of readings, fuel entries, service entries and movements, resolved notes, a car's bills (the car screen says "Ohne Verbindung nicht
+  verfügbar", `billsUnavailable`, never "no costs"). "More" is hidden offline. The 3D model file (`ModelCache`) is its own cache and is left as it is. **Request counts** for 60 assets (3 vehicles), 40 parts and 100 tasks, measured by
+  `ReplicaAreasTest` (the whole world, `world.extend` keeps the big household when a token moves): a first pass about 520 requests (with 200 assets the details alone are about 800 requests, about 7 minutes at the 120 a minute
+  budget, resumed across runs), an unchanged pass 1, a new day (every topic moved, with the rolling quotas: 15 tasks x 2, 3 assets x 4, 1 vehicle, 3 parts) about 70, one part change about 7, after an own write to one device 9
+  (state, assets, warranties, hints, its 4 details, dashboard). A pass that runs for any moved token pays the rolling quotas, so they stay small (`ASSET_QUOTA` 3, `PART_QUOTA` 3, `VEHICLE_QUOTA` 1, `DETAIL_QUOTA` 15).
+- **Not built:** the costs areas (their keys are declared in `CostKeys` and listed in `NOT_YET_REPLICATED`), defects, documentation, documents, search, offline edits and
   deletes (conflicts), files and photos (only the data), a copy of older notification pages or older history pages.
 
 - **Changing the cost form.** The outbox stores the request, not the form: a new request field travels without a change, but add it to
@@ -629,6 +658,10 @@ Not testable without a phone; check before a release that ships offline entries.
 - A refused task action (change the task on the server so the action is refused, then send): the row says "Konnte nicht gesendet werden" with the reason, not "waiting", the
   actions are back, the detail link opens the pending screen. Complete on Monday offline, send on Wednesday: the completion is dated Monday (older than 5 minutes) and
   settles the occurrence shown on Monday. A cost or task whose photos failed after the create: "photos missing" text, discard keeps the entry.
+- Fresh sign-in, wait for the copy, flight mode on, kill the app, start it: the inventory (devices, plants, rooms, warranties), a device never opened with its notes, hints, service log, contacts and parts, the garage, a vehicle with
+  readings, fuel entries, statistics and tire sets, and the parts list and a part open with the "Offline. Stand" line. Offline: add a fuel entry, an odometer reading (a lower one than the last is refused on sending, with the
+  reading named), a tread measurement, a service entry, a note, a stock change, an order mark (a second one is not offered), a new part, device, plant and room: each says it is saved on the device, shows "Wartet auf den Versand" on its
+  thing or as a row above its list, and goes once when the connection is back (also with the app closed). The server holds each once; a fill entered on Monday and sent on Wednesday is dated Monday.
 - iOS only: the folder is excluded from the iCloud backup, `NWPathMonitor` reports a path after the connection returns, the sheet's notice
   closes the sheet. Swift for this feature is compiled only by CI.
 

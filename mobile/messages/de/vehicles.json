@@ -17,5 +17,6 @@
   "m_tire_event_mounted": "Aufgezogen",
   "m_tire_event_unmounted": "Abgenommen",
   "m_tire_event_tread_measured": "Profil gemessen",
-  "m_tire_event_unknown": "Ereignis"
+  "m_tire_event_unknown": "Ereignis",
+  "m_vehicle_stats_all_time": "Für {year} sind ohne Verbindung keine Zahlen gespeichert. Gezeigt werden die Zahlen über die gesamte Zeit."
 }

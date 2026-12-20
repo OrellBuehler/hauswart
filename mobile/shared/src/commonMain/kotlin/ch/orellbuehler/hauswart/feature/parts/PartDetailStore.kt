@@ -6,11 +6,12 @@ import ch.orellbuehler.hauswart.api.generated.PartsStockRequest
 import ch.orellbuehler.hauswart.api.generated.PartsUpdateRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.feature.outbox.hintsFor
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-
-private const val MOVEMENTS_PAGE = 20L
+import kotlinx.coroutines.launch
 
 data class PartDetailState(
     val loading: Boolean = true,
@@ -24,6 +25,12 @@ data class PartDetailState(
     val actionError: UiError? = null,
     val notice: PartNotice? = null,
     val deleted: Boolean = false,
+    /** "Offline. Stand: ..." while the screen is the copy on the device, else null; further movements and other changes need the server. */
+    val offlineText: String? = null,
+    /** "Wartet auf den Versand" while a stock change or an order mark of the part waits in the outbox. */
+    val waitingText: String? = null,
+    /** A change of the part was refused by the server and is still in the outbox (with the reason). */
+    val refusedText: String? = null,
 )
 
 class PartDetailStore(
@@ -36,6 +43,13 @@ class PartDetailStore(
     init {
         onChange(app, "parts", "assets", "tasks") { if (!current.deleted) load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect {
+                val (waiting, refused) = hintsFor(app, partTarget(id))
+                update { s -> s.copy(waitingText = waiting, refusedText = refused) }
+            }
+        }
     }
 
     fun refresh() {
@@ -59,12 +73,16 @@ class PartDetailStore(
     fun quick(used: Boolean) {
         val view = current.view ?: return
         if (used && !view.canUseOne) return
-        write {
-            app.api.parts.partsStock(
-                id,
-                PartsStockRequest(delta = if (used) -1 else 1, reason = if (used) "used" else "bought"),
-            )
-            null
+        write(changed = false) {
+            val delivery =
+                stockDelivery(
+                    app,
+                    id,
+                    view.name,
+                    PartsStockRequest(delta = if (used) -1 else 1, reason = if (used) "used" else "bought"),
+                    listOf("parts", "assets", "tasks"),
+                )
+            if (delivery is Delivery.Queued) tr("m_outbox_queued_change") else null
         }
     }
 
@@ -114,7 +132,7 @@ class PartDetailStore(
         launch({ e -> update { it.copy(busy = false, actionError = e) } }) {
             app.api.parts.partsDelete(id)
             update { it.copy(busy = false, deleted = true) }
-            app.changed("parts", "assets", "tasks")
+            app.changedAt("parts/$id", "parts", "assets", "tasks")
         }
     }
 
@@ -126,13 +144,17 @@ class PartDetailStore(
         update { it.copy(actionError = null) }
     }
 
-    private fun write(block: suspend () -> String?) {
+    /** Runs a change; [changed]: tell the screens afterwards (the outbox does it for what it sends). */
+    private fun write(
+        changed: Boolean = true,
+        block: suspend () -> String?,
+    ) {
         if (current.busy) return
         update { it.copy(busy = true, actionError = null) }
         launch({ e -> update { it.copy(busy = false, actionError = e) } }) {
             val message = block()
             update { it.copy(busy = false, notice = message?.let { m -> PartNotice(m) }) }
-            app.changed("parts", "assets", "tasks")
+            if (changed) app.changedAt("parts/$id", "parts", "assets", "tasks")
         }
     }
 
@@ -141,16 +163,23 @@ class PartDetailStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             app.household.get()
             val zone = app.household.timezone
+            val reads = app.reads()
             val (part, movements) =
                 coroutineScope {
-                    val p = async { app.api.parts.partsGet(id) }
-                    val m = async { app.api.parts.partsMovements(id, limit = MOVEMENTS_PAGE) }
+                    val p = async { reads.partDetail(app, id) }
+                    val m = async { reads.partMovements(app, id) }
                     p.await() to m.await()
                 }
             loaded = movements.items.map { partMovementRow(it, zone) }
-            cursor = movements.nextCursor
+            cursor = if (reads.hint() == null) movements.nextCursor else null
             update {
-                it.copy(loading = false, view = partView(part, zone), movements = loaded, moreMovements = cursor != null)
+                it.copy(
+                    loading = false,
+                    view = partView(part, zone),
+                    movements = loaded,
+                    moreMovements = cursor != null,
+                    offlineText = reads.hint(),
+                )
             }
         }
     }

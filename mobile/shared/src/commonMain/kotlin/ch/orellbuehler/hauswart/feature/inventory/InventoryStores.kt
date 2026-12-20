@@ -10,9 +10,14 @@ import ch.orellbuehler.hauswart.api.generated.TasksCompleteRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.outbox.PendingGroup
+import ch.orellbuehler.hauswart.feature.outbox.discardPending
+import ch.orellbuehler.hauswart.feature.outbox.pendingGroupOf
+import ch.orellbuehler.hauswart.feature.outbox.retryPending
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /**
  * Every asset the filters name. A server from before `parentAssetId` ignores that filter and answers every asset, so
@@ -72,8 +77,19 @@ data class InventoryState(
     val hasArchived: Boolean = false,
     /** "12 Einträge" or "3 von 12 Einträgen". */
     val countText: String = "",
+    /** "Offline. Stand: ..." while the list is the copy on the device, else null. */
+    val offlineText: String? = null,
+    /** New devices that wait in the outbox: shown above the list; they cannot be opened until they are sent. */
+    val pending: PendingGroup = PendingGroup(),
+    val actionError: UiError? = null,
 ) {
     val filtered: Boolean get() = filter.active
+
+    /** There is no device at all: the list, its filters and its count are not shown. */
+    val empty: Boolean get() = assetCount == 0
+
+    /** The empty state is shown (with the offline note and the waiting rows above it): nothing is listed and nothing waits for a send. */
+    val showEmpty: Boolean get() = empty && pending.rows.isEmpty()
 }
 
 /** The inventory: every asset but the plants, with search and filters. */
@@ -95,10 +111,30 @@ class InventoryStore(
     init {
         onChange(app, "assets", "rooms") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { update { s -> s.copy(pending = pendingGroupOf(app, newAssetTarget("device"))) } }
+        }
     }
 
     fun refresh() {
         load()
+    }
+
+    fun sendPending() {
+        scope.launch { app.outbox.sendNow() }
+    }
+
+    fun retryPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.retryPending(id) }
+    }
+
+    fun discardPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.discardPending(id) }
+    }
+
+    fun dismissActionError() {
+        update { it.copy(actionError = null) }
     }
 
     fun search(query: String) = setFilter { it.copy(query = query) }
@@ -123,10 +159,11 @@ class InventoryStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             app.household.get()
             today = app.household.today()
+            val reads = app.reads()
             val (assets, rooms) =
                 coroutineScope {
-                    val a = async { fetchAssets(app, includeArchived = true) }
-                    val r = async { fetchRooms(app) }
+                    val a = async { reads.assets(app, includeArchived = true) }
+                    val r = async { reads.rooms(app) }
                     a.await() to r.await()
                 }
             all = assets.filter { it.kind != "plant" && it.kind != "vehicle" }
@@ -137,7 +174,7 @@ class InventoryStore(
                 )
             }
             show()
-            update { it.copy(loading = false) }
+            update { it.copy(loading = false, offlineText = reads.hint()) }
         }
     }
 
@@ -194,7 +231,14 @@ data class PlantsState(
     val actionError: UiError? = null,
     /** "«Ficus» gegossen." with an undo; the screen shows it for a moment and calls [PlantsStore.dismissNotice]. */
     val notice: InventoryNotice? = null,
-)
+    /** "Offline. Stand: ..." while the screen is the copy on the device, else null. */
+    val offlineText: String? = null,
+    /** New plants that wait in the outbox: shown above the list; they cannot be opened until they are sent. */
+    val pending: PendingGroup = PendingGroup(),
+) {
+    /** The empty state is shown (with the offline note and the waiting rows above it): no plant is listed and none waits for a send. */
+    val showEmpty: Boolean get() = plants.isEmpty() && pending.rows.isEmpty()
+}
 
 /** The plant view of the assets: care hints and a "water" button that completes the watering task. */
 class PlantsStore(
@@ -206,10 +250,26 @@ class PlantsStore(
     init {
         onChange(app, "assets", "tasks") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { update { s -> s.copy(pending = pendingGroupOf(app, newAssetTarget("plant"))) } }
+        }
     }
 
     fun refresh() {
         load()
+    }
+
+    fun sendPending() {
+        scope.launch { app.outbox.sendNow() }
+    }
+
+    fun retryPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.retryPending(id) }
+    }
+
+    fun discardPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.discardPending(id) }
     }
 
     fun water(plantId: String) {
@@ -247,21 +307,16 @@ class PlantsStore(
     private fun load() {
         update { it.copy(loading = !loaded, error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
+            val reads = app.reads()
             val (plants, tasks, hints) =
                 coroutineScope {
-                    val p = async { fetchAssets(app, kind = "plant") }
-                    val t = async { fetchTasks(app, category = "plant") }
-                    val h =
-                        async {
-                            fetchAll { cursor ->
-                                val page = app.api.hints.hintsList(cursor = cursor, limit = 200)
-                                page.items to page.nextCursor
-                            }
-                        }
+                    val p = async { reads.assets(app, kind = "plant") }
+                    val t = async { reads.tasks(app, category = "plant") }
+                    val h = async { reads.read(InventoryKeys.HINTS) { fetchAllHints(app) } }
                     Triple(p.await(), t.await(), h.await())
                 }
             loaded = true
-            update { it.copy(loading = false, plants = plantItems(plants, tasks, hints)) }
+            update { it.copy(loading = false, plants = plantItems(plants, tasks, hints), offlineText = reads.hint()) }
         }
     }
 }
@@ -324,7 +379,14 @@ data class RoomsState(
     val busy: Boolean = false,
     val actionError: UiError? = null,
     val notice: InventoryNotice? = null,
-)
+    /** "Offline. Stand: ..." while the screen is the copy on the device, else null; moving and deleting need the server then. */
+    val offlineText: String? = null,
+    /** New rooms that wait in the outbox: shown above the list; they cannot be opened until they are sent. */
+    val pending: PendingGroup = PendingGroup(),
+) {
+    /** The empty state is shown (with the offline note and the waiting rows above it): no room is listed and none waits for a send. */
+    val showEmpty: Boolean get() = rooms.isEmpty() && pending.rows.isEmpty()
+}
 
 /** The room list with counts, moving up and down, and deleting. Creating and editing is [RoomEditStore]. */
 class RoomsStore(
@@ -336,10 +398,26 @@ class RoomsStore(
     init {
         onChange(app, "rooms", "assets", "tasks") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { update { s -> s.copy(pending = pendingGroupOf(app, ROOMS_NEW)) } }
+        }
     }
 
     fun refresh() {
         load()
+    }
+
+    fun sendPending() {
+        scope.launch { app.outbox.sendNow() }
+    }
+
+    fun retryPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.retryPending(id) }
+    }
+
+    fun discardPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.discardPending(id) }
     }
 
     fun move(
@@ -388,11 +466,12 @@ class RoomsStore(
     private fun load() {
         update { it.copy(loading = !loaded, error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
+            val reads = app.reads()
             val (loadedRooms, assets, tasks) =
                 coroutineScope {
-                    val r = async { fetchRooms(app) }
-                    val a = async { fetchAssets(app) }
-                    val t = async { fetchTasks(app) }
+                    val r = async { reads.rooms(app) }
+                    val a = async { reads.assets(app) }
+                    val t = async { reads.tasks(app) }
                     Triple(r.await(), a.await(), t.await())
                 }
             rooms = loadedRooms
@@ -401,6 +480,7 @@ class RoomsStore(
             update {
                 it.copy(
                     loading = false,
+                    offlineText = reads.hint(),
                     rooms =
                         loadedRooms.mapIndexed { index, room ->
                             val s = stats[room.id]
@@ -430,6 +510,8 @@ data class RoomDetailState(
     val deleting: Boolean = false,
     val actionError: UiError? = null,
     val deleted: Boolean = false,
+    /** "Offline. Stand: ..." while the screen is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 class RoomDetailStore(
@@ -464,12 +546,21 @@ class RoomDetailStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             app.household.get()
             val today = app.household.today()
+            val reads = app.reads()
             val data =
                 coroutineScope {
-                    val room = async { app.api.rooms.roomsGet(id) }
-                    val inRoom = async { fetchAssets(app, roomId = id) }
-                    val allAssets = async { fetchAssets(app) }
-                    val tasks = async { fetchTasks(app) }
+                    val room =
+                        async {
+                            reads.readPart(InventoryKeys.ROOMS, { app.api.rooms.roomsGet(id) }, { all ->
+                                all.firstOrNull { r ->
+                                    r.id ==
+                                        id
+                                }
+                            })
+                        }
+                    val inRoom = async { reads.assets(app, roomId = id) }
+                    val allAssets = async { reads.assets(app) }
+                    val tasks = async { reads.tasks(app) }
                     RoomData(room.await(), inRoom.await(), allAssets.await(), tasks.await())
                 }
             val room = data.room
@@ -480,6 +571,7 @@ class RoomDetailStore(
             update {
                 it.copy(
                     loading = false,
+                    offlineText = reads.hint(),
                     room = room,
                     assets =
                         inRoom

@@ -2,6 +2,7 @@ package ch.orellbuehler.hauswart.feature.vehicles
 
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
+import ch.orellbuehler.hauswart.api.ApiHttp
 import ch.orellbuehler.hauswart.api.Patch
 import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.FuelLog
@@ -15,7 +16,6 @@ import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.anyErrorIn
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.core.formatNumber
 import ch.orellbuehler.hauswart.feature.costs.MAX_COST_MINOR
 import ch.orellbuehler.hauswart.feature.costs.SHARE_BPS_TOTAL
@@ -29,10 +29,15 @@ import ch.orellbuehler.hauswart.feature.costs.isCurrencyCode
 import ch.orellbuehler.hauswart.feature.costs.openOrdinaryBooks
 import ch.orellbuehler.hauswart.feature.costs.parseSharePercent
 import ch.orellbuehler.hauswart.feature.costs.shareToInput
+import ch.orellbuehler.hauswart.feature.outbox.hintsFor
+import ch.orellbuehler.hauswart.feature.outbox.requestOf
 import ch.orellbuehler.hauswart.feature.tasks.parseOdometer
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import ch.orellbuehler.hauswart.offline.OutboxLabel
+import ch.orellbuehler.hauswart.offline.sendOrQueue
+import kotlinx.coroutines.launch
 
-private const val FUEL_PAGE = 20L
 const val FUEL_STATION_MAX = 120
 const val FUEL_NOTES_MAX = 2000
 
@@ -104,6 +109,12 @@ data class FuelLogState(
     val done: Boolean = false,
     val actionError: UiError? = null,
     val notice: String? = null,
+    /** "Offline. Stand: ..." while the screen is the copy on the device, else null; further pages, editing and deleting need the server. */
+    val offlineText: String? = null,
+    /** "Wartet auf den Versand" while a fill of the vehicle waits in the outbox. */
+    val waitingText: String? = null,
+    /** A fill of the vehicle was refused by the server and is still in the outbox (with the reason). */
+    val refusedText: String? = null,
 )
 
 /** What the fill form holds, as typed. [paidByUserId] and [bookId] are "" for none. */
@@ -165,6 +176,13 @@ class FuelLogStore(
     init {
         onChange(app, "vehicles", "costs") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect {
+                val (waiting, refused) = hintsFor(app, "assets/$assetId")
+                update { s -> s.copy(waitingText = waiting, refusedText = refused) }
+            }
+        }
     }
 
     fun refresh() {
@@ -229,17 +247,14 @@ class FuelLogStore(
         update { it.copy(loading = it.rows.isEmpty() && it.panels.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             val household = app.household.get()
-            val v = app.api.vehicles.vehiclesGet(assetId)
+            val reads = app.reads()
+            val v = reads.vehicle(app, assetId)
             vehicle = v
-            val stats = app.api.vehicles.vehicleStats(assetId)
-            val page = app.api.vehicles.fuelLogsList(assetId, limit = FUEL_PAGE)
-            books =
-                fetchAll { c ->
-                    val booksPage = app.api.costs.costBooksList(cursor = c, limit = 200, includeArchived = true)
-                    booksPage.items to booksPage.nextCursor
-                }
+            val stats = reads.stats(app, assetId, null)
+            val page = reads.fuelPage(app, assetId)
+            books = reads.booksOrNone(app)
             logs = page.items
-            cursor = page.nextCursor
+            cursor = if (reads.hint() == null) page.nextCursor else null
             val latest = v.odometer
             update {
                 it.copy(
@@ -262,6 +277,7 @@ class FuelLogStore(
                         },
                     books = openOrdinaryBooks(books).map { b -> VehicleChoice(b.id, b.name) },
                     people = household.members.map { m -> VehicleChoice(m.id, m.name) },
+                    offlineText = reads.hint(),
                 )
             }
         }
@@ -513,27 +529,44 @@ class FuelLogStore(
         val station = form.station.trim().ifEmpty { null }
         val notes = form.notes.trim().ifEmpty { null }
         if (id == null) {
-            send(tr("fuel_created_toast")) {
-                createFuelLogRaw(
-                    app,
-                    assetId,
-                    FuelLogsCreateRequest(
-                        date = form.date,
-                        odometer = odometer,
-                        quantity = quantity,
-                        unit = form.unit,
-                        amountMinor = amount,
-                        currency = form.currency,
-                        fullTank = form.fullTank,
-                        missedPrevious = form.missedPrevious,
-                        station = station,
-                        notes = notes,
-                        bookId = form.bookId.ifEmpty { null },
-                        paidByUserId = form.paidByUserId.ifEmpty { null },
-                        splitMode = form.splitMode,
-                        shares = if (custom) shares?.first?.map { FuelLogsCreateRequestSharesItem(it.userId, it.shareBps) } else null,
-                    ),
+            val body =
+                FuelLogsCreateRequest(
+                    date = form.date,
+                    odometer = odometer,
+                    quantity = quantity,
+                    unit = form.unit,
+                    amountMinor = amount,
+                    currency = form.currency,
+                    fullTank = form.fullTank,
+                    missedPrevious = form.missedPrevious,
+                    station = station,
+                    notes = notes,
+                    bookId = form.bookId.ifEmpty { null },
+                    paidByUserId = form.paidByUserId.ifEmpty { null },
+                    // with no book known (no copy of the books and no connection) the form cannot know the book's default: say nothing then
+                    splitMode = form.splitMode.takeIf { form.bookId.isNotEmpty() || form.splitTouched },
+                    shares = if (custom) shares?.first?.map { FuelLogsCreateRequestSharesItem(it.userId, it.shareBps) } else null,
                 )
+            send(tr("fuel_created_toast"), changed = false) {
+                val label =
+                    OutboxLabel(
+                        "m_outbox_label_fuel",
+                        mapOf(
+                            "name" to assetNameOf(app, assetId),
+                            "quantity" to formatNumber(quantity),
+                            "fuelUnit" to form.unit,
+                            "unit" to current.unit,
+                        ),
+                    )
+                val request =
+                    requestOf(
+                        "/api/v1/assets/${ApiHttp.segment(assetId)}/fuel-logs",
+                        fuelCreateBody(body),
+                        listOf("vehicles", "costs", "tasks", "assets"),
+                        label,
+                        "assets/$assetId",
+                    )
+                sendOrQueue(app, request, FuelLog.serializer()) { createFuelLogRaw(app, assetId, body) } is Delivery.Queued
             }
             return
         }
@@ -560,12 +593,17 @@ class FuelLogStore(
             update { it.copy(done = true) }
             return
         }
-        send(tr("fuel_saved_toast")) { app.api.vehicles.fuelLogsUpdate(id, request) }
+        send(tr("fuel_saved_toast")) {
+            app.api.vehicles.fuelLogsUpdate(id, request)
+            false
+        }
     }
 
+    /** Runs the dialog's request; [call] says whether the change was kept on the device (true) instead of sent. [changed]: tell the screens (the outbox does it for a create). */
     private fun send(
         success: String,
-        call: suspend () -> Unit,
+        changed: Boolean = true,
+        call: suspend () -> Boolean,
     ) {
         update { it.copy(saving = true, formError = null, fieldErrors = emptyMap()) }
         launch({ e ->
@@ -577,21 +615,26 @@ class FuelLogStore(
                 )
             }
         }) {
-            try {
-                call()
-            } catch (e: ApiException) {
-                val refusal = odometerRefusalOf(e)?.takeIf { it.field == "odometer" } ?: throw e
-                update {
-                    it.copy(
-                        saving = false,
-                        formError = UiError(tr("form_check_fields"), e.code),
-                        fieldErrors = mapOf("odometer" to odometerRefusalText(refusal, current.unit, canForce = false)),
-                    )
+            val queued =
+                try {
+                    call()
+                } catch (e: ApiException) {
+                    val refusal = odometerRefusalOf(e)?.takeIf { it.field == "odometer" } ?: throw e
+                    update {
+                        it.copy(
+                            saving = false,
+                            formError = UiError(tr("form_check_fields"), e.code),
+                            fieldErrors = mapOf("odometer" to odometerRefusalText(refusal, current.unit, canForce = false)),
+                        )
+                    }
+                    return@launch
                 }
-                return@launch
+            if (queued) {
+                update { it.copy(saving = false, done = true, notice = tr("m_outbox_queued_change")) }
+            } else {
+                update { it.copy(saving = false, done = true, notice = success) }
+                if (changed) app.changedAt("assets/$assetId", "vehicles", "costs", "tasks", "assets")
             }
-            update { it.copy(saving = false, done = true, notice = success) }
-            app.changed("vehicles", "costs", "tasks", "assets")
         }
     }
 
@@ -600,7 +643,7 @@ class FuelLogStore(
         launch({ e -> update { it.copy(actionError = e) } }) {
             app.api.vehicles.fuelLogsDelete(id)
             update { it.copy(notice = tr("fuel_deleted_toast")) }
-            app.changed("vehicles", "costs", "tasks", "assets")
+            app.changedAt("assets/$assetId", "vehicles", "costs", "tasks", "assets")
         }
     }
 }

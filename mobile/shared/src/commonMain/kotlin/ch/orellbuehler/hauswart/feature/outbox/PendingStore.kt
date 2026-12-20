@@ -87,9 +87,10 @@ class PendingStore(
 }
 
 /** The items that wait for [target] (`tasks/<id>`): a screen says so and does not offer the same action again. */
-internal fun HauswartApp.pendingFor(target: String): List<OutboxItem> =
-    outbox.state.value.items
-        .filter { it.target == target }
+internal fun HauswartApp.pendingFor(target: String): List<OutboxItem> {
+    val state = outbox.state.value
+    return state.items.filter { it.target == target && it.id !in state.handed }
+}
 
 /** How many items wait or were refused, for a badge. */
 val HauswartApp.pendingCount: Int get() = outbox.state.value.items.size

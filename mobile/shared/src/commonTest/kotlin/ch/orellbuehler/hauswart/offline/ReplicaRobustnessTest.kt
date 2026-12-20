@@ -10,6 +10,9 @@ import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -119,9 +122,9 @@ class ReplicaRobustnessTest {
             reads.read(ContactKeys.ALL) { throw ApiException(0, ApiException.NETWORK, "offline") }
             assertEquals(clockMs, reads.staleSince, "the list was checked now, although its file is three weeks old")
 
-            app.offline.save(CostKeys.BOOKS.name, CostKeys.BOOKS.serializer, emptyList(), app.offlineOwner().orEmpty())
+            app.offline.save(CostKeys.REVIEW.name, CostKeys.REVIEW.serializer, emptyList(), app.offlineOwner().orEmpty())
             val costs = app.reads()
-            costs.read(CostKeys.BOOKS) { throw ApiException(0, ApiException.NETWORK, "offline") }
+            costs.read(CostKeys.REVIEW) { throw ApiException(0, ApiException.NETWORK, "offline") }
             assertEquals(1_000L, costs.staleSince, "no source owns the costs: the file's own time")
         }
 
@@ -475,5 +478,24 @@ class ReplicaRobustnessTest {
             replica.idle()
             assertNull(app.offline.load(XKeys.TWO.name, TASKS_SERIALIZER))
             assertNull(index())
+        }
+
+    @Test
+    fun manyReadsFailingAtOnceKeepTheOldestStandAndTheFlag() =
+        runTest {
+            app.offline.clock = { 1_000L }
+            app.replica.syncAndAwait()
+            server.offline = true
+            val reads = app.reads()
+            coroutineScope {
+                (1..40)
+                    .map {
+                        async(Dispatchers.Default) {
+                            reads.read(ContactKeys.ALL) { throw ApiException(0, ApiException.NETWORK, "offline") }
+                        }
+                    }.awaitAll()
+            }
+            assertNotNull(reads.hint())
+            assertNotNull(reads.staleSince)
         }
 }

@@ -48,6 +48,8 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.PendingHints
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
@@ -154,6 +156,7 @@ fun PartDetailScreen(
                         Modifier.verticalScroll(rememberScrollState()).padding(ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        state.offlineText?.let { OfflineNote(it) }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(view.name, style = MaterialTheme.typography.headlineSmall)
                             ChipRow {
@@ -162,6 +165,7 @@ fun PartDetailScreen(
                                 if (view.archived) StatusChip(tr("part_archived"))
                             }
                         }
+                        PendingHints(state.waitingText, state.refusedText, nav)
                         StockCard(view, state.busy, show, store::quick, store::clearOrder)
                         SectionCard(title = tr("part_movements_title")) {
                             if (state.movements.isEmpty()) {

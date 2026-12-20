@@ -17,5 +17,6 @@
   "m_tire_event_mounted": "Mounted",
   "m_tire_event_unmounted": "Taken off",
   "m_tire_event_tread_measured": "Tread measured",
-  "m_tire_event_unknown": "Event"
+  "m_tire_event_unknown": "Event",
+  "m_vehicle_stats_all_time": "The numbers for {year} are not stored for use without a connection. The numbers for all time are shown."
 }

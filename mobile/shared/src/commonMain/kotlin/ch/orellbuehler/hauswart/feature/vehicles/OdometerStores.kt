@@ -2,17 +2,23 @@ package ch.orellbuehler.hauswart.feature.vehicles
 
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
+import ch.orellbuehler.hauswart.api.ApiHttp
 import ch.orellbuehler.hauswart.api.generated.OdometerCreateRequest
 import ch.orellbuehler.hauswart.api.generated.OdometerReading
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.formatNumber
+import ch.orellbuehler.hauswart.feature.outbox.hintsFor
+import ch.orellbuehler.hauswart.feature.outbox.requestOf
 import ch.orellbuehler.hauswart.feature.tasks.parseOdometer
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import ch.orellbuehler.hauswart.offline.OutboxLabel
+import ch.orellbuehler.hauswart.offline.sendOrQueue
+import kotlinx.coroutines.launch
 
 const val ODOMETER_NOTE_MAX = 500
-private const val ODOMETER_PAGE = 20L
 
 /** What the record dialog holds, as typed. */
 data class OdometerForm(
@@ -39,6 +45,10 @@ data class OdometerRecordState(
     val refusalText: String? = null,
     /** Set once the reading is saved: the text for the toast; the dialog closes. */
     val savedText: String? = null,
+    /** The reading was kept on the device (no server): the dialog closes and the screen says it is waiting. */
+    val queued: Boolean = false,
+    /** "Offline. Stand: ..." while the latest reading shown is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 /**
@@ -52,7 +62,8 @@ class OdometerRecordStore(
     fun reset() {
         update { OdometerRecordState(loading = true) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
-            val vehicle = app.api.vehicles.vehiclesGet(assetId)
+            val reads = app.reads()
+            val vehicle = reads.vehicle(app, assetId)
             app.household.get()
             val today = app.household.today()
             val latest = vehicle.odometer
@@ -72,6 +83,7 @@ class OdometerRecordStore(
                     unit = vehicle.odometerUnit,
                     today = today,
                     hint = hint,
+                    offlineText = reads.hint(),
                     initial = OdometerForm(date = today),
                 )
             }
@@ -116,25 +128,48 @@ class OdometerRecordStore(
             }
         }) {
             try {
-                val saved =
-                    app.api.vehicles.odometerCreate(
-                        assetId,
-                        OdometerCreateRequest(
-                            date = form.date,
-                            value = reading,
-                            note = form.note.trim().ifEmpty { null },
-                            force = if (force) true else null,
-                        ),
+                val body =
+                    OdometerCreateRequest(
+                        date = form.date,
+                        value = reading,
+                        note = form.note.trim().ifEmpty { null },
+                        force = if (force) true else null,
                     )
-                update {
-                    it.copy(
-                        saving = false,
-                        refusedFor = null,
-                        refusalText = null,
-                        savedText = tr("vehicle_odometer_saved_toast", "value" to odometerText(saved.value, s.unit)),
-                    )
+                // a forced reading is the person's answer to a refusal they have seen: it needs the server and is never kept
+                val delivery =
+                    if (force) {
+                        val saved = app.api.vehicles.odometerCreate(assetId, body)
+                        app.changedAt("assets/$assetId", *ODOMETER_TOPICS)
+                        Delivery.Sent(saved)
+                    } else {
+                        val label =
+                            OutboxLabel(
+                                "m_outbox_label_odometer",
+                                mapOf("name" to assetNameOf(app, assetId), "value" to odometerText(reading, s.unit), "unit" to s.unit),
+                            )
+                        val request =
+                            requestOf(
+                                "/api/v1/assets/${ApiHttp.segment(assetId)}/odometer",
+                                OdometerCreateRequest.serializer(),
+                                body,
+                                ODOMETER_TOPICS.toList(),
+                                label,
+                                "assets/$assetId",
+                            )
+                        sendOrQueue(app, request, OdometerReading.serializer()) { app.api.vehicles.odometerCreate(assetId, body) }
+                    }
+                when (delivery) {
+                    is Delivery.Sent ->
+                        update {
+                            it.copy(
+                                saving = false,
+                                refusedFor = null,
+                                refusalText = null,
+                                savedText = tr("vehicle_odometer_saved_toast", "value" to odometerText(delivery.value.value, s.unit)),
+                            )
+                        }
+                    Delivery.Queued -> update { it.copy(saving = false, refusedFor = null, refusalText = null, queued = true) }
                 }
-                app.changed("vehicles", "tasks", "assets")
             } catch (e: ApiException) {
                 val refusal = odometerRefusalOf(e)?.takeIf { it.field == "value" } ?: throw e
                 update {
@@ -151,9 +186,11 @@ class OdometerRecordStore(
     }
 
     fun ackSaved() {
-        update { it.copy(savedText = null) }
+        update { it.copy(savedText = null, queued = false) }
     }
 }
+
+private val ODOMETER_TOPICS = arrayOf("vehicles", "tasks", "assets")
 
 /** One reading of the history. */
 data class OdometerLine(
@@ -178,6 +215,12 @@ data class OdometerState(
     /** A failed delete; the list stays. */
     val actionError: UiError? = null,
     val notice: String? = null,
+    /** "Offline. Stand: ..." while the history is the copy on the device, else null; further pages and deleting need the server. */
+    val offlineText: String? = null,
+    /** "Wartet auf den Versand" while a reading of the vehicle waits in the outbox. */
+    val waitingText: String? = null,
+    /** A reading of the vehicle was refused by the server and is still in the outbox (with the reason). */
+    val refusedText: String? = null,
 )
 
 /** The odometer history of a vehicle, newest first, with delete. */
@@ -191,6 +234,13 @@ class OdometerStore(
     init {
         onChange(app, "vehicles") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect {
+                val (waiting, refused) = hintsFor(app, "assets/$assetId")
+                update { s -> s.copy(waitingText = waiting, refusedText = refused) }
+            }
+        }
     }
 
     fun refresh() {
@@ -221,12 +271,14 @@ class OdometerStore(
     private fun load() {
         update { it.copy(loading = it.lines.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            val vehicle = app.api.vehicles.vehiclesGet(assetId)
-            val page = app.api.vehicles.odometerList(assetId, limit = ODOMETER_PAGE)
+            val reads = app.reads()
+            val vehicle = reads.vehicle(app, assetId)
+            val page = reads.odometerPage(app, assetId)
             readings = page.items
-            cursor = page.nextCursor
+            // the copy holds the first page only: "more" is not offered (and no cursor kept) while the screen shows the copy
+            cursor = if (reads.hint() == null) page.nextCursor else null
             show(vehicle.odometerUnit)
-            update { it.copy(loading = false) }
+            update { it.copy(loading = false, offlineText = reads.hint()) }
         }
     }
 
@@ -255,7 +307,7 @@ class OdometerStore(
                 return@launch
             }
             update { it.copy(deleting = false, notice = tr("vehicle_history_deleted_toast")) }
-            app.changed("vehicles", "tasks", "assets")
+            app.changedAt("assets/$assetId", "vehicles", "tasks", "assets")
         }
     }
 

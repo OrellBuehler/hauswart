@@ -35,9 +35,11 @@ import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
+import ch.orellbuehler.hauswart.android.ui.components.pendingItems
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.inventory.PlantItem
@@ -64,22 +66,38 @@ fun PlantsScreen(nav: NavController) {
     ) { padding ->
         when {
             state.loading -> LoadingBox(Modifier.padding(padding))
-            error != null && state.plants.isEmpty() -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
-            state.plants.isEmpty() ->
-                EmptyState(
-                    title = tr("plants_empty_title"),
-                    body = tr("plants_empty_body"),
-                    icon = Icons.Outlined.Park,
-                    modifier = Modifier.padding(padding),
-                )
+            error != null && state.showEmpty -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(
-                        contentPadding = PaddingValues(start = ScreenPadding, end = ScreenPadding, top = 8.dp, bottom = 88.dp),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 88.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
+                        }
+                        pendingItems(
+                            state.pending.rows,
+                            null,
+                            null,
+                            state.pending.canSendNow,
+                            store::sendPending,
+                            store::retryPending,
+                            store::discardPending,
+                            onEdit = {},
+                        )
+                        if (state.showEmpty) {
+                            item {
+                                EmptyState(
+                                    title = tr("plants_empty_title"),
+                                    body = tr("plants_empty_body"),
+                                    icon = Icons.Outlined.Park,
+                                )
+                            }
+                        }
                         items(state.plants, key = { it.id }) { plant ->
                             PlantCard(
+                                modifier = Modifier.padding(horizontal = ScreenPadding),
                                 plant = plant,
                                 watering = state.wateringId == plant.id,
                                 busy = state.wateringId != null,
@@ -96,6 +114,7 @@ fun PlantsScreen(nav: NavController) {
 
 @Composable
 private fun PlantCard(
+    modifier: Modifier,
     plant: PlantItem,
     watering: Boolean,
     busy: Boolean,
@@ -104,7 +123,7 @@ private fun PlantCard(
     onPlan: () -> Unit,
 ) {
     Card(
-        Modifier.fillMaxWidth(),
+        modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

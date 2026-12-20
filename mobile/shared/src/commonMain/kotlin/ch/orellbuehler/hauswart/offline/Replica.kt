@@ -184,6 +184,11 @@ internal class ReplicaRun internal constructor(
      */
     fun rollingQuota(): Int = if (full) replica.detailQuota else 0
 
+    /** A source that reads what another one kept finds it missing: it is not done, and is run again with the next pass. */
+    fun markFailed() {
+        failed = true
+    }
+
     /** Called by the fetcher of a detail: what it kept changes with the date alone, so the detail is fetched again on every new day. */
     fun dayDependent() {
         itemDayDependent = true
@@ -363,6 +368,9 @@ class Replica internal constructor(
     /** How long the replica still waits because the server asked it to, in milliseconds (0 when it does not). */
     internal fun blockedForMs(): Long = maxOf(0, blockedUntilMs - monoMs())
 
+    /** Targets whose details must be fetched again at the next pass ([invalidate]); applied to the index by the pass, which alone touches it. */
+    private val invalidated = MutableStateFlow<Set<String>>(emptySet())
+
     private val passLock = Mutex()
     private val indexLock = Mutex()
     private val outstanding = MutableStateFlow(0)
@@ -469,6 +477,16 @@ class Replica internal constructor(
         request(topics)
     }
 
+    /**
+     * Something the person did changed the thing named [target] (`assets/<id>`, `parts/<id>`, `tire-sets/<id>`, `tasks/<id>`) in a way its
+     * row on the list may not show (a note or a service entry of a device, the stock of a part linked to it): its details are fetched
+     * again by the next pass (the one the app's own writes ask for), not only after its row changed or the rolling quota came to it.
+     * May be called from any thread; nothing is written here.
+     */
+    internal fun invalidate(target: String) {
+        invalidated.update { it + target }
+    }
+
     /** Waits until no pass is running or asked for (tests). */
     internal suspend fun idle() {
         outstanding.first { it == 0 }
@@ -501,6 +519,7 @@ class Replica internal constructor(
      */
     internal fun release() {
         generation += 1
+        invalidated.value = emptySet()
         cached = null
         verified = null
         blockedUntilMs = -1
@@ -591,6 +610,7 @@ class Replica internal constructor(
         lastFlushMs = monoMs()
         try {
             val sync = app.api.sync.syncState()
+            applyInvalidations(index)
             if (force) {
                 index.sources.clear()
                 index.details.keys.toList().forEach { name ->
@@ -643,6 +663,30 @@ class Replica internal constructor(
             }
         } finally {
             withContext(NonCancellable) { flush(ticket, index) }
+        }
+    }
+
+    /**
+     * Marks the details of every target told by [invalidate] as out of date (the keys stay, the stamp is blank, so they are fetched
+     * again and read meanwhile), and the source that keeps them as not current. Only the pass calls this.
+     */
+    private fun applyInvalidations(index: ReplicaIndex) {
+        while (true) {
+            val targets = invalidated.value
+            if (targets.isEmpty()) return
+            if (!invalidated.compareAndSet(targets, emptySet())) continue
+            targets.forEach { target ->
+                val kind = target.substringBefore('/')
+                val id = target.substringAfter('/', "")
+                if (id.isEmpty()) return@forEach
+                INVALIDATED_GROUPS[kind].orEmpty().forEach { (group, source) ->
+                    val name = "$group.$id"
+                    val kept = index.details[name] ?: return@forEach
+                    index.details[name] = DetailStamp("", "", kept.keys)
+                    index.sources.remove(source)
+                }
+            }
+            return
         }
     }
 
@@ -814,6 +858,18 @@ class Replica internal constructor(
 
         /** A wait is cut into pieces of this length, so that a stop is noticed. */
         const val STOP_CHECK_MS = 1_000L
+
+        /**
+         * What [invalidate] drops, by the kind of target: the detail groups that hold things of it and the source that keeps each group (a
+         * vehicle's own details, with its readings and fill-ups, are in the groups of its asset).
+         */
+        val INVALIDATED_GROUPS: Map<String, List<Pair<String, String>>> =
+            mapOf(
+                "assets" to listOf("assets" to "asset-details", "vehicles" to "vehicles"),
+                "parts" to listOf("parts" to "parts"),
+                "tire-sets" to listOf("vehicle-tire-sets" to "vehicles"),
+                "tasks" to listOf("tasks" to "tasks"),
+            )
 
         /** The topics `GET /sync/state` has (`SYNC_TOPICS` of the server); a topic the app is told of that is not one of them starts nothing. */
         val SYNC_TOPICS =

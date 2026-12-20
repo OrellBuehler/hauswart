@@ -53,6 +53,8 @@ data class VehicleSectionState(
     val facts: List<VehicleFact> = emptyList(),
     val notes: String? = null,
     val firstRegistration: String? = null,
+    /** "Offline. Stand: ..." while the card is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 /** The summary card of a vehicle on its asset screen. */
@@ -78,8 +80,9 @@ class VehicleSectionStore(
                 update { it.copy(loading = false, error = e) }
             }
         }) {
-            val vehicle = app.api.vehicles.vehiclesGet(assetId)
-            val books = if (vehicle.costBookId != null) loadBooks(app) else emptyList()
+            val reads = app.reads()
+            val vehicle = reads.vehicle(app, assetId)
+            val books = if (vehicle.costBookId != null) reads.booksOrNone(app) else emptyList()
             val latest = vehicle.odometer
             update {
                 it.copy(
@@ -92,6 +95,7 @@ class VehicleSectionStore(
                     facts = vehicleFacts(vehicle, books),
                     notes = vehicle.notes?.takeIf { n -> n.isNotBlank() },
                     firstRegistration = vehicle.firstRegistration,
+                    offlineText = reads.hint(),
                 )
             }
         }

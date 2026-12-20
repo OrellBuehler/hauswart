@@ -6,10 +6,16 @@ import ch.orellbuehler.hauswart.api.generated.Part
 import ch.orellbuehler.hauswart.api.generated.PartsOrderedRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.outbox.PendingGroup
+import ch.orellbuehler.hauswart.feature.outbox.discardPending
+import ch.orellbuehler.hauswart.feature.outbox.hasPendingLabeled
+import ch.orellbuehler.hauswart.feature.outbox.pendingGroupOf
+import ch.orellbuehler.hauswart.feature.outbox.retryPending
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 data class PartsListState(
     val loading: Boolean = true,
@@ -30,6 +36,10 @@ data class PartsListState(
     val busyPartId: String? = null,
     val notice: PartNotice? = null,
     val actionError: UiError? = null,
+    /** "Offline. Stand: ..." while the list is the copy on the device, else null. */
+    val offlineText: String? = null,
+    /** New parts that wait in the outbox: shown above the list; they cannot be opened until they are sent. */
+    val pending: PendingGroup = PendingGroup(),
 ) {
     val filtered: Boolean get() = lowOnly || query.isNotBlank()
     val shown: Int get() = rows.size
@@ -46,6 +56,25 @@ class PartsListStore(
     init {
         onChange(app, "parts", "tasks") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect {
+                update { s -> s.copy(pending = pendingGroupOf(app, PARTS_NEW)) }
+                if (all.isNotEmpty()) show()
+            }
+        }
+    }
+
+    fun sendPending() {
+        scope.launch { app.outbox.sendNow() }
+    }
+
+    fun retryPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.retryPending(id) }
+    }
+
+    fun discardPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.discardPending(id) }
     }
 
     fun refresh() {
@@ -76,16 +105,24 @@ class PartsListStore(
     fun markOrdered(partId: String) {
         val item = items.firstOrNull { it.partId == partId } ?: return
         if (current.busyPartId != null) return
+        if (hasPendingLabeled(app, partTarget(partId), ORDERED_LABEL)) {
+            update { it.copy(actionError = UiError(tr("m_outbox_waiting"), "outbox_waiting")) }
+            return
+        }
         update { it.copy(busyPartId = partId, actionError = null) }
         launch({ e -> update { it.copy(busyPartId = null, actionError = e) } }) {
-            app.api.parts.partsOrdered(partId, PartsOrderedRequest(qty = item.quantity))
+            val delivery = orderedDelivery(app, partId, item.partName, item.quantity)
             update {
                 it.copy(
                     busyPartId = null,
-                    notice = PartNotice(tr("part_ordered_toast_qty", "name" to item.partName, "qty" to item.quantity), undoPartId = partId),
+                    notice =
+                        if (delivery is Delivery.Queued) {
+                            PartNotice(tr("m_outbox_queued_change"))
+                        } else {
+                            PartNotice(tr("part_ordered_toast_qty", "name" to item.partName, "qty" to item.quantity), undoPartId = partId)
+                        },
                 )
             }
-            app.changed("parts")
         }
     }
 
@@ -111,21 +148,16 @@ class PartsListStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             app.household.get()
             today = app.household.today()
+            val reads = app.reads()
             val (parts, order) =
                 coroutineScope {
-                    val p =
-                        async {
-                            fetchAll { cursor ->
-                                val page = app.api.parts.partsList(cursor = cursor, limit = 200, includeArchived = true)
-                                page.items to page.nextCursor
-                            }
-                        }
-                    val o = async { app.api.parts.partsOrderNow() }
+                    val p = async { reads.parts(app) }
+                    val o = async { reads.orderNow(app) }
                     p.await() to o.await()
                 }
             all = parts
-            items = order.items
-            update { it.copy(loading = false) }
+            items = order
+            update { it.copy(loading = false, offlineText = reads.hint()) }
             show()
         }
     }
@@ -142,7 +174,7 @@ class PartsListStore(
             }
         update {
             it.copy(
-                rows = visible.map(::partRow),
+                rows = visible.map { p -> withHints(app, partRow(p)) },
                 total = active.size,
                 none = all.isEmpty(),
                 hasArchived = all.any { p -> p.archivedAt != null },

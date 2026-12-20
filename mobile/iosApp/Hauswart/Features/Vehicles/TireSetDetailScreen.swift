@@ -22,6 +22,16 @@ struct TireSetDetailScreen: View {
     private func content(_ state: TireSetDetailState) -> some View {
         if let row = state.row {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
+                if row.waitingText != nil || row.refusedText != nil {
+                    Section {
+                        PendingHints(waitingText: row.waitingText, refusedText: row.refusedText)
+                    }
+                }
                 Section {
                     if !row.make.isEmpty {
                         Text(row.make)

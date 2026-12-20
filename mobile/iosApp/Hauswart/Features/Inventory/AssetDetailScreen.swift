@@ -82,6 +82,12 @@ struct AssetDetailScreen: View {
         if let asset = state.asset {
             ScrollView {
                 VStack(spacing: 16) {
+                    OfflineNote(text: state.offlineText)
+                    if state.waitingText != nil || state.refusedText != nil {
+                        CardSection(title: "") {
+                            PendingHints(waitingText: state.waitingText, refusedText: state.refusedText)
+                        }
+                    }
                     if state.notice != nil && !state.deleted {
                         CardSection(title: "") {
                             NoticeBanner(notice: state.notice, dismiss: { model.store.dismissNotice() })

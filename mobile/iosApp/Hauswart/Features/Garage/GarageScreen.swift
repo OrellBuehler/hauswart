@@ -42,18 +42,31 @@ struct GarageScreen: View {
         } else if let error = state.error, state.carCount == 0 {
             ErrorView(error: error) { model.store.refresh() }
         } else if state.carCount == 0 {
-            ContentUnavailableView {
-                Label(tr("garage_empty_title"), systemImage: "car")
-            } description: {
-                Text(tr("garage_empty_body"))
-            } actions: {
-                Button(tr("vehicle_create")) {
-                    creating = AssetCreation(kind: "vehicle", roomId: nil)
+            List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
+                ContentUnavailableView {
+                    Label(tr("garage_empty_title"), systemImage: "car")
+                } description: {
+                    Text(tr("garage_empty_body"))
+                } actions: {
+                    Button(tr("vehicle_create")) {
+                        creating = AssetCreation(kind: "vehicle", roomId: nil)
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
             }
+            .pullToRefresh { model.store.refresh() }
         } else {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if state.error != nil {
                     Section {
                         ErrorBanner(error: state.error)

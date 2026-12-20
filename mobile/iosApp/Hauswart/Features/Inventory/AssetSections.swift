@@ -27,6 +27,7 @@ struct AssetHintsSection: View {
     var body: some View {
         let state = model.state
         CardSection(title: tr("asset_hints_title")) {
+            OfflineNote(text: state.offlineText)
             if state.notice != nil {
                 NoticeBanner(notice: state.notice, dismiss: { model.store.dismissNotice() })
             }
@@ -263,6 +264,7 @@ struct AssetNotesSection: View {
     var body: some View {
         let state = model.state
         CardSection(title: tr("asset_notes_title")) {
+            OfflineNote(text: state.offlineText)
             Text(tr("asset_notes_description"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
@@ -478,6 +480,7 @@ struct AssetServiceLogSection: View {
     var body: some View {
         let state = model.state
         CardSection(title: tr("asset_service_title")) {
+            OfflineNote(text: state.offlineText)
             if state.notice != nil {
                 NoticeBanner(notice: state.notice, dismiss: { model.store.dismissNotice() })
             }
@@ -683,6 +686,7 @@ struct AssetContactsSection: View {
     var body: some View {
         let state = model.state
         CardSection(title: tr("asset_contacts_title")) {
+            OfflineNote(text: state.offlineText)
             if state.notice != nil {
                 NoticeBanner(notice: state.notice, undo: { model.store.undo() }, dismiss: { model.store.dismissNotice() })
             }
@@ -787,6 +791,7 @@ struct AssetPartsSection: View {
     var body: some View {
         let state = model.state
         CardSection(title: tr("asset_parts_title")) {
+            OfflineNote(text: state.offlineText)
             if state.notice != nil {
                 NoticeBanner(notice: state.notice, undo: { model.store.undo() }, dismiss: { model.store.dismissNotice() })
             }
