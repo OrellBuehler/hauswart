@@ -77,13 +77,17 @@ internal class DraftFiles(
                 OfflineFiles.list(f).filter { !it.name.endsWith(OfflineFiles.PART) }.map { it.toString() }
             }.orEmpty()
 
-    /** Removes the drafts older than [MAX_AGE_MS], and what a crash left half written. */
+    /**
+     * Removes the drafts older than [MAX_AGE_MS], and what a crash left half written. A half written file younger than [PART_AGE_MS] is
+     * left alone: it may be one that is being written right now.
+     */
     fun cleanup() {
         val folder = folder ?: return Unit.also { sweeps++ }
         val now = clock()
         OfflineFiles.list(folder).forEach { file ->
             val made = file.name.substringBefore('-').toLongOrNull()
-            if (file.name.endsWith(OfflineFiles.PART) || made == null || now - made > MAX_AGE_MS) OfflineFiles.delete(file)
+            val limit = if (file.name.endsWith(OfflineFiles.PART)) PART_AGE_MS else MAX_AGE_MS
+            if (made == null || now - made > limit) OfflineFiles.delete(file)
         }
         sweeps++
     }
@@ -115,6 +119,7 @@ internal class DraftFiles(
 
         /** A draft that is a day old belongs to no form that will be saved. */
         const val MAX_AGE_MS = 24L * 60 * 60 * 1000
+        const val PART_AGE_MS = 10L * 60 * 1000
         const val MAX_NAME = 80
     }
 }

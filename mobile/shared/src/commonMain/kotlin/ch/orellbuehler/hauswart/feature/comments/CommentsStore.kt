@@ -222,6 +222,9 @@ class CommentsStore(
 
     private fun load() {
         update { it.copy(loading = comments.isEmpty() && it.rows.isEmpty(), error = null) }
+        // what left the outbox is noted before this reload is counted: the outbox tells the change right after it let the comment go,
+        // and the reload that follows may begin before this store has seen that it left
+        update { it.copy(waiting = lingering.show(waitingRows())) }
         val number = lingering.started()
         launch({ e -> update { it.copy(loading = false, error = e, canCompose = false) } }) {
             val reads = app.reads()
