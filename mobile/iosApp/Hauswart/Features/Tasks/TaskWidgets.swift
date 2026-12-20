@@ -97,6 +97,18 @@ struct TaskRowView: View {
                     }
                 }
             }
+            if let waiting = row.waitingText {
+                Label(waiting, systemImage: "icloud.slash")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if let refused = row.refusedText {
+                Label(refused, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(Tone.red)
+                    .lineLimit(1)
+            }
             if let assignee = row.assigneeNames {
                 Text(assignee)
                     .font(.caption)

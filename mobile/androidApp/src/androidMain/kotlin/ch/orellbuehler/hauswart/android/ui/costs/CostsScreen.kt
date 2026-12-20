@@ -55,6 +55,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.SectionTitle
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.pendingItems
 import ch.orellbuehler.hauswart.android.ui.components.toneColor
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
@@ -167,7 +168,16 @@ private fun CostsList(
         state.offlineText?.let { text ->
             item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
         }
-        pendingItems(state, store, nav::openOutboxEdit)
+        pendingItems(
+            state.pending,
+            state.pendingNote,
+            state.pendingWarning,
+            state.canSendNow,
+            store::sendPending,
+            store::retryPending,
+            store::discardPending,
+            nav::openOutboxEdit,
+        )
         if (state.showSwitcher && !state.reviewAll) {
             item(key = "books") {
                 BookSwitcher(state.books, state.bookId, store::selectBook, Modifier.padding(top = 8.dp))

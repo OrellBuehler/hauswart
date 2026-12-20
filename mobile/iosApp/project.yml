@@ -73,11 +73,14 @@ targets:
         # the app cannot require TLS for an address it does not know in advance.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        # Local reminders: a background refresh plans them again now and then.
+        # Local reminders: a background refresh plans them again now and then. Entries and changes made without the server
+        # are sent by a processing task that iOS starts once there is a network (`OutboxRunner`).
         UIBackgroundModes:
           - fetch
+          - processing
         BGTaskSchedulerPermittedIdentifiers:
           - ch.orellbuehler.hauswart.refresh
+          - ch.orellbuehler.hauswart.outbox
         NSLocalNetworkUsageDescription: hauswart connects to your own server, which may be on your home network.
         # Attachments: a photo taken for an entry, and photos or files picked for it.
         NSCameraUsageDescription: hauswart uses the camera to take photos that you attach to entries.

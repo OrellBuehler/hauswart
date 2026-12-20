@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import ch.orellbuehler.hauswart.android.reminders.OutboxWork
 import ch.orellbuehler.hauswart.android.ui.HauswartRoot
 import ch.orellbuehler.hauswart.android.ui.nav.PendingLinks
 import ch.orellbuehler.hauswart.feature.applink.AppLink
@@ -45,7 +46,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        (application as HauswartApplication).reminders.foreground = false
+        val application = application as HauswartApplication
+        application.reminders.foreground = false
+        if (application.app.outbox.pendingCount > 0) OutboxWork.ensure(application)
         super.onStop()
     }
 

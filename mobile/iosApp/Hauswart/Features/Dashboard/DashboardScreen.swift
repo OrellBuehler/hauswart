@@ -121,7 +121,7 @@ struct DashboardScreen: View {
                     TaskItemRow(item: item, onOpenAppointment: { appointmentId = $0 })
                 }
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    if item.actionable {
+                    if item.actionable && item.waitingText == nil {
                         Button {
                             complete(item)
                         } label: {
@@ -131,7 +131,7 @@ struct DashboardScreen: View {
                     }
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    if item.actionable {
+                    if item.actionable && item.waitingText == nil {
                         Button {
                             action = TaskActionRequest(taskId: item.id, mode: TaskActionStoreKt.ACTION_SKIP)
                         } label: {
@@ -367,6 +367,18 @@ struct TaskItemRow: View {
             }
             if let chip = item.appointment {
                 AppointmentBadgeView(chip: chip, onOpen: onOpenAppointment)
+            }
+            if let waiting = item.waitingText {
+                Label(waiting, systemImage: "icloud.slash")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if let refused = item.refusedText {
+                Label(refused, systemImage: "exclamationmark.triangle")
+                    .font(.caption)
+                    .foregroundStyle(Tone.red)
+                    .lineLimit(1)
             }
         }
     }

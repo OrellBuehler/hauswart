@@ -20,7 +20,7 @@ class TasksListStoreTest {
     fun tearDown() = server.close()
 
     private fun setup() {
-        server.household()
+        server.household(features = SYNC_FEATURES)
         server.places()
         server.tasks(
             taskJson(
@@ -123,7 +123,7 @@ class TasksListStoreTest {
     @Test
     fun aRowCarriesItsCommentCountAndTheNextAppointment() =
         runTest {
-            server.household()
+            server.household(features = SYNC_FEATURES)
             server.places()
             server.tasks(
                 taskJson(
@@ -231,7 +231,7 @@ class TasksListStoreTest {
     @Test
     fun aFailedLoadSetsTheError() =
         runTest {
-            server.household()
+            server.household(features = SYNC_FEATURES)
             server.onError("GET", "/api/v1/tasks", HttpStatusCode.InternalServerError, "internal_error")
             val store = TasksListStore(app)
             val state = store.await { !it.loading }
@@ -242,7 +242,7 @@ class TasksListStoreTest {
     @Test
     fun aSharedTaskBelongsToEachOfItsPeople() =
         runTest {
-            server.household()
+            server.household(features = SYNC_FEATURES)
             server.places()
             server.on(
                 "GET",

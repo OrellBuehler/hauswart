@@ -3,15 +3,20 @@ package ch.orellbuehler.hauswart.core
 import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.testing.TestApp
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class HouseholdTest {
     private val server = TestApp().also { it.signIn() }
@@ -84,6 +89,39 @@ class HouseholdTest {
                 server.app.household.info.value
                     ?.name,
             )
+        }
+
+    @Test
+    fun theFeaturesAreAnsweredFromTheDeviceWithoutWaitingWhenTheServerIsKnownToBeUnreachable() =
+        runTest {
+            server.household(features = listOf("idempotency", "sync"))
+            server.app.household.get()
+            server.app.household
+                .clear()
+            // a server that takes seconds to answer, and a connection that is known to be down
+            server.latencyMillis = 5_000
+            server.app.connection.lost()
+            val before = server.requestsTo("GET", "/api/v1/household").size
+            withContext(Dispatchers.Default) {
+                withTimeout(2.seconds) {
+                    assertTrue(server.app.household.supports("idempotency"))
+                    assertFalse(server.app.household.supports("something-newer"))
+                }
+            }
+            assertEquals(before, server.requestsTo("GET", "/api/v1/household").size)
+        }
+
+    @Test
+    fun aHouseholdKnownFromTheDeviceAnswersWithoutAskingAgainInTheForeground() =
+        runTest {
+            server.household(features = listOf("idempotency", "sync"))
+            server.app.household.get()
+            server.app.household
+                .clear()
+            server.offline = true
+            // read from the device (the server cannot be reached), then answered from memory
+            assertTrue(server.app.household.supports("sync"))
+            assertTrue(server.app.household.supports("sync"))
         }
 
     @Test

@@ -50,6 +50,11 @@ export const dashboardTaskSchema = z
     odometerAssetId: z.string().nullable(),
     /** The earliest planned appointment of the task (see `/appointments`); null when there is none. */
     nextAppointment: nextAppointmentSchema.nullable(),
+    /**
+     * The occurrence the row stands for (`occurrenceKey` of the task's state), so a client that completes it later, from a
+     * queue, settles this one and not whichever is current by then. Always sent; optional so clients still read older servers.
+     */
+    occurrenceKey: z.string().optional(),
   })
   .meta({ id: "DashboardTask" });
 

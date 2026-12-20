@@ -7,13 +7,13 @@ import ch.orellbuehler.hauswart.api.generated.TaskDetail
 import ch.orellbuehler.hauswart.api.generated.TaskPart
 import ch.orellbuehler.hauswart.api.generated.TaskPartsLinkRequest
 import ch.orellbuehler.hauswart.api.generated.TaskPartsUpdateRequest
-import ch.orellbuehler.hauswart.api.generated.TasksCompleteRequest
 import ch.orellbuehler.hauswart.api.generated.TasksSnoozeRequest
 import ch.orellbuehler.hauswart.api.generated.TasksUpdateRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -39,6 +39,10 @@ data class TaskDetailState(
     val partError: String? = null,
     /** True once a part was linked or its quantity changed; the screen closes its dialog and calls [TaskDetailStore.partDialogClosed]. */
     val partSaved: Boolean = false,
+    /** "Wartet auf den Versand" while an action on the task waits in the outbox: the actions are not offered again. */
+    val waitingText: String? = null,
+    /** "Konnte nicht gesendet werden: <Grund>" while the server refused an action of the task that was kept; the screen links to "Noch nicht gesendet". */
+    val refusedText: String? = null,
 )
 
 @OptIn(ExperimentalTime::class)
@@ -54,6 +58,12 @@ class TaskDetailStore(
 
     init {
         onChange(app, "tasks", "parts") { if (!current.deleted) load() }
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect {
+                update { it.copy(waitingText = taskWaitingText(app, id), refusedText = taskRefusedText(app, id, withReason = true)) }
+            }
+        }
         load()
     }
 
@@ -113,15 +123,11 @@ class TaskDetailStore(
     /** Completes the task without a dialog (not for a task that asks for an odometer reading). */
     fun complete() {
         val title = task?.title ?: return
-        write {
-            val result = app.api.tasks.tasksComplete(id, TasksCompleteRequest(idempotencyKey = newIdempotencyKey()))
-            update {
-                it.copy(
-                    notice = TaskNotice(tr("toast_completed", "title" to title), UndoToken("completion", result.completion.id, id, null)),
-                )
-            }
-            app.changed("tasks", "parts")
+        if (taskWaitingText(app, id) != null) {
+            update { it.copy(actionError = UiError(tr("m_outbox_waiting"), "outbox_waiting")) }
+            return
         }
+        write { completeWithoutDialog(app, id, title, task?.state?.occurrenceKey) { notice -> update { it.copy(notice = notice) } } }
     }
 
     fun unsnooze() {

@@ -8,7 +8,10 @@ import ch.orellbuehler.hauswart.feature.tasks.TaskNotice
 import ch.orellbuehler.hauswart.feature.tasks.UndoToken
 import ch.orellbuehler.hauswart.feature.tasks.completeWithoutDialog
 import ch.orellbuehler.hauswart.feature.tasks.runUndo
+import ch.orellbuehler.hauswart.feature.tasks.taskRefusedText
+import ch.orellbuehler.hauswart.feature.tasks.taskWaitingText
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlinx.coroutines.launch
 
 data class DashboardState(
     val loading: Boolean = true,
@@ -32,8 +35,36 @@ class DashboardStore(
 ) : Store<DashboardState>(DashboardState()) {
     init {
         onChange(app, "tasks", "appointments", "defects", "parts", "costs", "assets", "notifications") { load() }
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect {
+                val view = current.view ?: return@collect
+                update { it.copy(view = withOutboxHints(view)) }
+            }
+        }
         load()
     }
+
+    /** [view] with what waits in the outbox (or was refused) said on the rows of the tasks it concerns. */
+    private fun withOutboxHints(view: DashboardView): DashboardView =
+        view.copy(
+            sections =
+                view.sections.map { section ->
+                    if (section.id == SECTION_PREPARATIONS) {
+                        section
+                    } else {
+                        section.copy(
+                            items =
+                                section.items.map {
+                                    it.copy(
+                                        waitingText = taskWaitingText(app, it.id),
+                                        refusedText = taskRefusedText(app, it.id, withReason = false),
+                                    )
+                                },
+                        )
+                    }
+                },
+        )
 
     fun refresh() {
         load()
@@ -43,17 +74,26 @@ class DashboardStore(
     fun toggleLater() {
         val expanded = !current.laterExpanded
         val dashboard = current.dashboard ?: return
-        val view = dashboardView(dashboard, expanded, app.household.timezone)
+        val view = withOutboxHints(dashboardView(dashboard, expanded, app.household.timezone))
         update { it.copy(laterExpanded = expanded, view = view) }
     }
 
     /** Completes the task without a dialog (not for a task whose row says it [TaskItem.needsReading]). */
     fun complete(taskId: String) {
-        val title = titleOf(taskId) ?: return
+        val item = itemOf(taskId) ?: return
         if (current.busyId != null) return
+        if (taskWaitingText(app, taskId) != null) {
+            update { it.copy(actionError = UiError(tr("m_outbox_waiting"), "outbox_waiting")) }
+            return
+        }
         update { it.copy(busyId = taskId, actionError = null) }
         launch({ e -> update { it.copy(busyId = null, actionError = e) } }) {
-            completeWithoutDialog(app, taskId, title) { notice -> update { it.copy(busyId = null, notice = notice) } }
+            completeWithoutDialog(
+                app,
+                taskId,
+                item.title,
+                item.occurrenceKey,
+            ) { notice -> update { it.copy(busyId = null, notice = notice) } }
         }
     }
 
@@ -78,13 +118,12 @@ class DashboardStore(
         update { it.copy(actionError = null) }
     }
 
-    private fun titleOf(taskId: String): String? =
+    private fun itemOf(taskId: String): TaskItem? =
         current.view
             ?.sections
             ?.filter { it.id != SECTION_PREPARATIONS }
             ?.flatMap { it.items }
             ?.firstOrNull { it.id == taskId }
-            ?.title
 
     private fun load() {
         update { it.copy(loading = it.dashboard == null, error = null) }
@@ -96,7 +135,7 @@ class DashboardStore(
                     .notificationsUnreadCount()
                     .count
             val user = app.session.user
-            val view = dashboardView(dashboard, current.laterExpanded, app.household.timezone)
+            val view = withOutboxHints(dashboardView(dashboard, current.laterExpanded, app.household.timezone))
             update {
                 it.copy(
                     loading = false,

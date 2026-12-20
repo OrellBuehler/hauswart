@@ -26,6 +26,7 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, model.state.signedIn { syncNow() }
+            if phase == .background, model.state.signedIn { OutboxRunner.appWentToBackground() }
         }
         .onChange(of: model.state.signedIn) { _, signedIn in
             if signedIn {

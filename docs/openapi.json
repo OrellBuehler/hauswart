@@ -51301,6 +51301,9 @@
                 "type": "null"
               }
             ]
+          },
+          "occurrenceKey": {
+            "type": "string"
           }
         },
         "required": [

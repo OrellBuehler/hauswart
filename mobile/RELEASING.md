@@ -138,3 +138,11 @@ lists) if an archive ever fails with "maximum number of certificates".
    App Store Connect after processing (usually within half an hour). Add internal testers there;
    they get the build through the TestFlight app. If App Store Connect asks about export
    compliance for a build, answer it once, or declare it in the app's Info.plist.
+
+### Background modes (iOS)
+
+The app declares two background modes in `iosApp/project.yml`: `fetch` (the refresh that plans the local reminders) and `processing` (a
+`BGProcessingTask`, identifier `ch.orellbuehler.hauswart.outbox`, which sends the entries and changes made without the server while the app is
+closed). Both identifiers are listed under `BGTaskSchedulerPermittedIdentifiers`. `processing` needs no capability in the developer portal, but App
+Store Connect may ask why the app uses it when the build is submitted for review: "sends the entries and changes the person made without a
+connection once the network is back". iOS decides when such a task runs (never after the person force-quits the app).

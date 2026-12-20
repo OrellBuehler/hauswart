@@ -25,6 +25,7 @@ enum Route: Hashable {
     case notifications
     case search
     case settings
+    case outbox
 
     // Details other features link to
     case task(String)
@@ -95,6 +96,7 @@ func destination(for route: Route) -> AnyView {
 
     // Settings
     case .settings: return AnyView(SettingsScreen())
+    case .outbox: return AnyView(PendingScreen())
     case .settingsNotifications: return AnyView(NotificationSettingsScreen())
     case .settingsReminders: return AnyView(ReminderSettingsScreen())
     case .settingsContactSync: return AnyView(PhoneContactsScreen())

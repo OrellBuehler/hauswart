@@ -14,10 +14,16 @@ import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.awaitValue
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.serialization.json.Json
@@ -29,10 +35,12 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
 
 class OutboxTest {
     private val server = TestApp().also { it.signIn() }
@@ -194,13 +202,123 @@ class OutboxTest {
             cost("eins")
             server.offline = true
             outbox.sendNow()
-            outbox.state.awaitValue { it.unreachable && it.sendingId == null }
+            // unreachable is set by keeping the item already: the first attempt has ended when it was counted as a miss
+            outbox.state.awaitValue { it.items.singleOrNull()?.misses == 1 && it.sendingId == null }
+            assertTrue(outbox.state.value.unreachable)
             assertEquals(1, outbox.state.value.items.size)
             server.offline = false
             accept()
             outbox.sendNow()
             outbox.state.awaitValue { it.items.isEmpty() }
             assertEquals(1, posts().size)
+        }
+
+    @Test
+    fun aTriggerWhileARunIsLeavingIsNotLost() =
+        runTest {
+            cost("eins")
+            accept()
+            val reached = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            var first = true
+            outbox.runEnding = {
+                if (first) {
+                    first = false
+                    reached.complete(Unit)
+                    gate.await()
+                }
+            }
+            outbox.sendNow()
+            withContext(Dispatchers.Default) { withTimeout(60.seconds) { reached.await() } }
+            // the run has looked at the outbox for the last time; what comes now is only for a trigger to take up
+            cost("zwei")
+            outbox.sendNow()
+            server.awaitUntil { outbox.again }
+            gate.complete(Unit)
+            outbox.state.awaitValue { it.items.isEmpty() && it.sendingId == null }
+            assertEquals(listOf("eins", "zwei"), titles())
+        }
+
+    @Test
+    fun aCallerThatIsCancelledMidSendLeavesTheItemSettled() =
+        runTest {
+            cost("eins")
+            accept()
+            server.latencyMillis = 300
+            val caller = launch(Dispatchers.Default) { outbox.sendAndCount() }
+            server.awaitRequest("POST", "/api/v1/costs")
+            caller.cancel()
+            outbox.state.awaitValue { it.items.isEmpty() && it.sendingId == null }
+            assertEquals(1, posts().size)
+        }
+
+    @Test
+    fun aCancellationWhileTheOutcomeIsAppliedDoesNotLeaveTheItemSending() =
+        runTest {
+            cost("eins")
+            accept()
+            val caller = launch(Dispatchers.Default) { outbox.flush() }
+            outbox.inSettle = {
+                caller.cancel()
+                delay(50)
+            }
+            outbox.sendNow()
+            caller.join()
+            outbox.state.awaitValue { it.items.isEmpty() && it.sendingId == null }
+            assertTrue(
+                outbox.state.value.sending
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun waitingForLaterCountsOnlyWhatNeedsAnotherRun() =
+        runTest {
+            val seen = MutableStateFlow(emptyList<Int>())
+            val job = launch(Dispatchers.Unconfined) { outbox.waitingForLater.collect { n -> seen.update { it + n } } }
+            // an action that gets through online plans nothing
+            accept()
+            assertIs<Submitted.Sent>(outbox.submitCost(request("eins"), "write-ahead-1001"))
+            outbox.state.awaitValue { it.items.isEmpty() }
+            assertEquals(listOf(0), seen.value)
+            // no answer: it waits for a later run
+            server.offline = true
+            assertEquals(Submitted.Queued, outbox.submitCost(request("zwei"), "write-ahead-1002"))
+            seen.awaitValue { it.last() == 1 }
+            // a server error of its own that may pass: also waits for a later run, the answer being there or not
+            server.offline = false
+            server.onError("POST", "/api/v1/costs", HttpStatusCode.InternalServerError, "internal")
+            outbox.sendNow()
+            server.awaitUntil { posts().size >= 2 }
+            outbox.state.awaitValue { it.sendingId == null && it.items.single().attempts == 1 }
+            // gone once it got through
+            accept()
+            outbox.sendNow()
+            outbox.state.awaitValue { it.items.isEmpty() }
+            seen.awaitValue { it.last() == 0 && it.size >= 3 }
+            job.cancel()
+        }
+
+    @Test
+    fun aRetryAfterOfTheServerHoldsTheNextWaitAndLapsesWithTheItem() =
+        runTest {
+            val busy = cost("eins")
+            server.onError(
+                "POST",
+                "/api/v1/costs",
+                HttpStatusCode.Conflict,
+                "conflict",
+                "busy",
+                """{"code":"idempotency_in_progress","retryAfterSeconds":7}""",
+            )
+            outbox.sendNow()
+            server.awaitUntil { (outbox.lastWaitMs ?: 0L) > 6_000L }
+            assertTrue(assertNotNull(outbox.lastWaitMs) in 6_000L..7_000L)
+            assertEquals(STATUS_PENDING, assertNotNull(outbox.itemOf(busy.id)).status)
+            // the item is gone: a wait that has nothing to do with it is not stretched
+            assertEquals(Change.Done, outbox.discard(busy.id))
+            cost("zwei")
+            assertEquals(5_000L, outbox.lastWaitMs)
         }
 
     @Test

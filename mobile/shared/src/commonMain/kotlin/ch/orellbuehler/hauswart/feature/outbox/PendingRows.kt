@@ -1,27 +1,32 @@
-package ch.orellbuehler.hauswart.feature.costs
+package ch.orellbuehler.hauswart.feature.outbox
 
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiHttp
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
+import ch.orellbuehler.hauswart.feature.costs.costCategoryLabel
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.offline.KIND_COST
 import ch.orellbuehler.hauswart.offline.KIND_RECEIPT
+import ch.orellbuehler.hauswart.offline.KIND_REQUEST
 import ch.orellbuehler.hauswart.offline.OutboxItem
 import ch.orellbuehler.hauswart.offline.OutboxState
 import ch.orellbuehler.hauswart.offline.STATUS_REJECTED
+import ch.orellbuehler.hauswart.offline.canSendAgain
 import ch.orellbuehler.hauswart.offline.rejectionTextOf
 import kotlinx.serialization.SerializationException
 
 /**
- * One entry or receipt that was made without the server and is not sent yet, ready to show above the costs list. The
- * first row of [status] says where it stands: waiting, on its way, or refused by the server and why.
+ * One entry, receipt or change that was made without the server and is not sent yet, ready to show in a list. [status] says
+ * where it stands: waiting, on its way, or refused by the server and why.
  */
 data class PendingRowView(
     /** The outbox id; the cost form takes it to change the entry. */
     val id: String,
     val isReceipt: Boolean,
+    /** A cost entry or a receipt: the costs list shows these; the rest only the screen of everything that waits. */
+    val isCost: Boolean,
     val title: String,
     /** Date, category and payee of an entry; file and note of a receipt. */
     val meta: String,
@@ -35,6 +40,8 @@ data class PendingRowView(
     val canEdit: Boolean,
     val canRetry: Boolean,
     val canDiscard: Boolean,
+    /** What the confirmation before a discard says: the item is lost, or, when its entry exists already, only the photos. */
+    val discardText: String = "",
 )
 
 internal fun pendingRowOf(
@@ -56,6 +63,7 @@ internal fun pendingRowOf(
         return PendingRowView(
             id = item.id,
             isReceipt = true,
+            isCost = true,
             title = tr("m_outbox_receipt_title"),
             meta = listOfNotNull(payload?.fileName, payload?.note?.trim()?.takeIf { it.isNotEmpty() }).joinToString(" · "),
             amount = "",
@@ -65,6 +73,25 @@ internal fun pendingRowOf(
             canEdit = false,
             canRetry = rejected && !sending,
             canDiscard = !sending,
+            discardText = tr("m_outbox_discard_text"),
+        )
+    }
+    if (item.kind == KIND_REQUEST) {
+        return PendingRowView(
+            id = item.id,
+            isReceipt = false,
+            isCost = false,
+            title = item.label?.text() ?: tr("m_outbox_request_title"),
+            meta = "",
+            amount = "",
+            status = status,
+            rejected = rejected,
+            sending = sending,
+            canEdit = false,
+            canRetry = canSendAgain(item) && !sending,
+            canDiscard = !sending,
+            discardText =
+                if (item.createdId != null && item.files.isNotEmpty()) tr("m_outbox_discard_photos_text") else tr("m_outbox_discard_text"),
         )
     }
     val request =
@@ -80,6 +107,7 @@ internal fun pendingRowOf(
     return PendingRowView(
         id = item.id,
         isReceipt = item.kind != KIND_COST,
+        isCost = true,
         title = request?.title ?: tr("m_outbox_entry_title"),
         meta =
             request
@@ -97,5 +125,6 @@ internal fun pendingRowOf(
         canEdit = request != null && !sending,
         canRetry = rejected && !sending,
         canDiscard = !sending,
+        discardText = tr("m_outbox_discard_text"),
     )
 }

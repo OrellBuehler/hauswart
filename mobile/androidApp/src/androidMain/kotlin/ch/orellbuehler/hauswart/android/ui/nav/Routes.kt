@@ -30,6 +30,7 @@ object Routes {
     const val NOTIFICATIONS = "notifications"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
+    const val OUTBOX = "outbox"
 
     const val TASK_ROUTE = "tasks/{id}"
     const val TASK_NEW_ROUTE = "tasks/new?assetId={assetId}"

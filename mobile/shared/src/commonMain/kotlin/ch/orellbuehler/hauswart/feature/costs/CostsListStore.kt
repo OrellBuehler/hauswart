@@ -13,8 +13,12 @@ import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_DUE
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_MUTED
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OK
+import ch.orellbuehler.hauswart.feature.outbox.PendingRowView
+import ch.orellbuehler.hauswart.feature.outbox.pendingRowOf
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.offline.Change
+import ch.orellbuehler.hauswart.offline.KIND_COST
+import ch.orellbuehler.hauswart.offline.KIND_RECEIPT
 import ch.orellbuehler.hauswart.offline.OutboxWarning
 import ch.orellbuehler.hauswart.offline.STATUS_PENDING
 import kotlinx.coroutines.CancellationException
@@ -213,8 +217,9 @@ class CostsListStore(
 
     private fun showPending() {
         val outbox = app.outbox.state.value
-        val rows = if (reviewAll) emptyList() else outbox.items.map { pendingRowOf(app, it, outbox) }
-        val waiting = outbox.items.count { it.status == STATUS_PENDING }
+        val mine = outbox.items.filter { it.kind == KIND_COST || it.kind == KIND_RECEIPT }
+        val rows = if (reviewAll) emptyList() else mine.map { pendingRowOf(app, it, outbox) }
+        val waiting = mine.count { it.status == STATUS_PENDING }
         update {
             it.copy(
                 pending = rows,

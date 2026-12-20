@@ -27,7 +27,14 @@ struct MoreScreen: View {
                     ForEach(group.items, id: \.id) { item in
                         if let target = MoreScreen.target(item.id) {
                             NavigationLink(value: target.route) {
-                                Label(item.title, systemImage: target.systemImage)
+                                HStack {
+                                    Label(item.title, systemImage: target.systemImage)
+                                    if let badge = item.badge {
+                                        Spacer()
+                                        Text(badge)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
                             }
                         }
                     }
@@ -49,6 +56,7 @@ struct MoreScreen: View {
 
     private static func target(_ id: String) -> Target? {
         switch id {
+        case "outbox": return Target(route: .outbox, systemImage: "icloud.slash")
         case "appointments": return Target(route: .appointments, systemImage: "calendar.badge.clock")
         case "inventory": return Target(route: .inventory, systemImage: "shippingbox")
         case "garage": return Target(route: .garage, systemImage: "car")

@@ -126,13 +126,16 @@ class OutboxSubmitTest {
         }
 
     @Test
-    fun aServerErrorOfItsOwnIsHandedBackAndTheItemWaitsForAnotherAttempt() =
+    fun aServerErrorOfItsOwnIsHandedBackAndNoRunSendsTheItemAgainBeforeItIsDiscarded() =
         runTest {
             server.onError("POST", "/api/v1/costs", HttpStatusCode.InternalServerError, "internal")
             val result = assertIs<Submitted.Refused>(outbox.submitCost(request("eins"), "write-ahead-0005"))
+            // refused at once, not pending: a run that goes on meanwhile must not send it again before the form discards it
             val item = assertNotNull(outbox.itemOf(result.itemId))
-            assertEquals(STATUS_PENDING, item.status)
+            assertEquals(STATUS_REJECTED, item.status)
             assertEquals(1, item.attempts)
+            assertEquals(0, outbox.sendAndCount())
+            assertEquals(1, server.requestsTo("POST", "/api/v1/costs").size)
         }
 
     @Test

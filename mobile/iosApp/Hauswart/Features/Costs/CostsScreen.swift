@@ -149,13 +149,17 @@ struct CostsScreen: View {
                 }
             }
             if !state.pending.isEmpty || state.pendingWarning != nil {
-                PendingSection(
-                    state: state,
-                    store: model.store,
+                PendingRowsSection(
+                    rows: state.pending,
+                    note: state.pendingNote,
+                    warning: state.pendingWarning,
+                    canSendNow: state.canSendNow,
+                    onSendNow: { model.store.sendPending() },
                     onEdit: { id in
                         pendingId = id
                         editingPending = true
                     },
+                    onRetry: { id in model.store.retryPending(id: id) },
                     onDiscard: { id in
                         pendingId = id
                         confirmingDiscard = true

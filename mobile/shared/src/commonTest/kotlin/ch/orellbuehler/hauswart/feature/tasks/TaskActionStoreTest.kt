@@ -32,7 +32,7 @@ class TaskActionStoreTest {
     }
 
     private fun setup(task: String = taskJson("t1", "Clean filter")) {
-        server.household()
+        server.household(features = SYNC_FEATURES)
         server.on("GET", "/api/v1/tasks/t1", detailJson(task))
     }
 
@@ -245,7 +245,7 @@ class TaskActionStoreTest {
     @Test
     fun aMissingTaskCannotBeActedOn() =
         runTest {
-            server.household()
+            server.household(features = SYNC_FEATURES)
             server.onError("GET", "/api/v1/tasks/t1", HttpStatusCode.NotFound, "not_found")
             val store = TaskActionStore(app, "t1", ACTION_COMPLETE)
             assertTrue(store.await { !it.loading }.loadError!!.isNotFound)

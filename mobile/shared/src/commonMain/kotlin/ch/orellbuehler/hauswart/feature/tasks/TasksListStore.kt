@@ -4,6 +4,7 @@ import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.generated.Task
 import ch.orellbuehler.hauswart.api.generated.TaskState
 import ch.orellbuehler.hauswart.api.generated.TasksCompleteRequest
+import ch.orellbuehler.hauswart.api.generated.TasksCompleteResponse
 import ch.orellbuehler.hauswart.api.generated.TasksSnoozeRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
@@ -11,6 +12,9 @@ import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_NORMAL
 import ch.orellbuehler.hauswart.feature.dashboard.taskTone
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import ch.orellbuehler.hauswart.offline.sendOrQueue
+import kotlinx.coroutines.launch
 
 const val VIEW_STATUS = "status"
 const val VIEW_DUE = "due"
@@ -45,18 +49,42 @@ internal suspend fun runUndo(
 }
 
 /**
- * Completes a task without a dialog (not for one that asks for an odometer reading). [shown] gets the notice with its
- * way back before the other screens are told.
+ * Completes a task without a dialog (not for one that asks for an odometer reading) for the occurrence the screen showed
+ * ([occurrenceKey]; a completion that waits settles that one, whoever settled it since). [shown] gets the notice with its
+ * way back; the other screens are told by the outbox (or, without one, by [sendOrQueue]) when the server took it, which is
+ * before [shown] runs. A completion kept on the device says so, without a way back.
  */
 internal suspend fun completeWithoutDialog(
     app: HauswartApp,
     taskId: String,
     title: String,
+    occurrenceKey: String?,
     shown: (TaskNotice) -> Unit,
 ) {
-    val result = app.api.tasks.tasksComplete(taskId, TasksCompleteRequest(idempotencyKey = newIdempotencyKey()))
-    shown(TaskNotice(tr("toast_completed", "title" to title), UndoToken("completion", result.completion.id, taskId, null)))
-    app.changed("tasks", "parts")
+    val key = newIdempotencyKey()
+    val body = TasksCompleteRequest(occurrenceKey = occurrenceToSend(occurrenceKey))
+    val request =
+        taskRequest(
+            taskId,
+            "complete",
+            title,
+            TasksCompleteRequest.serializer(),
+            body,
+            listOf("tasks", "parts"),
+            key,
+            true,
+        )
+    val delivery =
+        sendOrQueue(app, request, TasksCompleteResponse.serializer()) {
+            app.api.tasks.tasksComplete(taskId, body.copy(idempotencyKey = key))
+        }
+    when (delivery) {
+        is Delivery.Sent ->
+            shown(
+                TaskNotice(tr("toast_completed", "title" to title), UndoToken("completion", delivery.value.completion.id, taskId, null)),
+            )
+        Delivery.Queued -> shown(TaskNotice(tr("m_outbox_queued_task"), null))
+    }
 }
 
 data class TaskGroup(
@@ -118,6 +146,10 @@ class TasksListStore(
 
     init {
         onChange(app, "tasks") { load() }
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { if (all.isNotEmpty()) show() }
+        }
         load()
     }
 
@@ -209,7 +241,12 @@ class TasksListStore(
                         (s.roomId.isEmpty() || t.roomId == s.roomId) &&
                         (s.assetId.isEmpty() || t.assetId == s.assetId) &&
                         (needle.isEmpty() || t.title.lowercase().contains(needle) || t.descriptionMd.lowercase().contains(needle))
-                }.map { taskRowOf(it, today, people, app.household.timezone) }
+                }.map {
+                    taskRowOf(it, today, people, app.household.timezone).copy(
+                        waitingText = taskWaitingText(app, it.id),
+                        refusedText = taskRefusedText(app, it.id, withReason = false),
+                    )
+                }
         val groups =
             when (s.view) {
                 VIEW_STATUS ->
@@ -237,9 +274,18 @@ class TasksListStore(
     fun complete(taskId: String) {
         val task = all.firstOrNull { it.id == taskId } ?: return
         if (current.busyId != null) return
+        if (taskWaitingText(app, taskId) != null) {
+            update { it.copy(actionError = UiError(tr("m_outbox_waiting"), "outbox_waiting")) }
+            return
+        }
         update { it.copy(busyId = taskId, actionError = null) }
         launch({ e -> update { it.copy(busyId = null, actionError = e) } }) {
-            completeWithoutDialog(app, taskId, task.title) { notice -> update { it.copy(busyId = null, notice = notice) } }
+            completeWithoutDialog(
+                app,
+                taskId,
+                task.title,
+                task.state?.occurrenceKey,
+            ) { notice -> update { it.copy(busyId = null, notice = notice) } }
         }
     }
 

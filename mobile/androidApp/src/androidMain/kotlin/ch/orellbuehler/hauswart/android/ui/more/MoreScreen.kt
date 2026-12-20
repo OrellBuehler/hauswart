@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DirectionsCar
@@ -21,6 +22,8 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Umbrella
 import androidx.compose.material.icons.outlined.Yard
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -39,6 +42,7 @@ import ch.orellbuehler.hauswart.i18n.tr
 
 private val destinations: Map<String, Pair<String, ImageVector>> =
     mapOf(
+        "outbox" to (Routes.OUTBOX to Icons.Outlined.CloudOff),
         "appointments" to (Routes.APPOINTMENTS to Icons.AutoMirrored.Outlined.EventNote),
         "inventory" to (Routes.INVENTORY to Icons.Outlined.Category),
         "garage" to (Routes.GARAGE to Icons.Outlined.DirectionsCar),
@@ -78,6 +82,10 @@ fun MoreScreen(nav: NavController) {
                             ListRow(
                                 title = item.title,
                                 leading = { RowIcon(target.second) },
+                                trailing =
+                                    item.badge?.let { badge ->
+                                        { Text(badge, style = MaterialTheme.typography.labelLarge, maxLines = 1) }
+                                    },
                                 onClick = { nav.navigate(target.first) },
                             )
                         }

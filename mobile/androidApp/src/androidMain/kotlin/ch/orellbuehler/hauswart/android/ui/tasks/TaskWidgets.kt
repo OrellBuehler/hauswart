@@ -235,6 +235,12 @@ fun TaskListRow(
                         if (appointment != null) AppointmentBadge(appointment, onClick = { onOpenAppointment(appointment.id) })
                     }
                 }
+                row.waitingText?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+                row.refusedText?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                }
                 val extra = listOfNotNull(row.assigneeNames, row.archivedLabel).joinToString(" · ")
                 if (extra.isNotBlank()) {
                     Text(extra, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -243,7 +249,7 @@ fun TaskListRow(
             }
         },
         trailingContent =
-            if (row.archived) {
+            if (row.archived || row.waitingText != null) {
                 null
             } else {
                 { TaskRowActions(row.title, busy, row.snoozed, onComplete, onSkip, onSnooze, onUnsnooze) }
