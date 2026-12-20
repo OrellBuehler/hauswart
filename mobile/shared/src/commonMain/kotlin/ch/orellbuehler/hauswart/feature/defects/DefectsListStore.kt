@@ -4,9 +4,13 @@ import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.generated.Defect
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.files.FilePayload
+import ch.orellbuehler.hauswart.feature.outbox.PendingGroup
+import ch.orellbuehler.hauswart.feature.outbox.discardPending
+import ch.orellbuehler.hauswart.feature.outbox.pendingGroupOf
+import ch.orellbuehler.hauswart.feature.outbox.retryPending
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlinx.coroutines.launch
 
 /** The PDF of the defect list on its way to the system viewer. A new object for every export. */
 class DefectExport(
@@ -32,7 +36,17 @@ data class DefectsListState(
     val exporting: Boolean = false,
     val exported: DefectExport? = null,
     val actionError: UiError? = null,
+    /** "Offline. Stand: ..." while the list is the copy on the device, else null. */
+    val offlineText: String? = null,
+    /** New defects that wait in the outbox: shown above the list; they cannot be opened until they are sent. */
+    val pending: PendingGroup = PendingGroup(),
 ) {
+    /** The error takes the whole list only when there is nothing to show under it: no row, none waiting. One rule for both platforms. */
+    val showError: Boolean get() = error != null && rows.isEmpty() && pending.rows.isEmpty()
+
+    /** The "nothing recorded" state is shown: nothing is recorded and nothing waits to be sent either. */
+    val showEmpty: Boolean get() = emptyReason == "empty" && pending.rows.isEmpty()
+
     val shown: Int get() = rows.size
 
     private val defaultStatuses: Boolean
@@ -76,6 +90,25 @@ class DefectsListStore(
     init {
         onChange(app, "defects") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect {
+                update { s -> s.copy(pending = pendingGroupOf(app, DEFECTS_NEW)) }
+                if (all.isNotEmpty()) show()
+            }
+        }
+    }
+
+    fun sendPending() {
+        scope.launch { app.outbox.sendNow() }
+    }
+
+    fun retryPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.retryPending(id) }
+    }
+
+    fun discardPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.discardPending(id) }
     }
 
     fun refresh() {
@@ -157,16 +190,13 @@ class DefectsListStore(
     }
 
     private fun load() {
-        update { it.copy(loading = all.isEmpty(), error = null) }
+        update { it.copy(loading = all.isEmpty() && it.rows.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             app.household.get()
             today = app.household.today()
-            all =
-                fetchAll { cursor ->
-                    val page = app.api.defects.defectsList(cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
-                }
-            update { it.copy(loading = false) }
+            val reads = app.reads()
+            all = reads.defects(app)
+            update { it.copy(loading = false, offlineText = reads.hint()) }
             show()
         }
     }
@@ -191,7 +221,7 @@ class DefectsListStore(
         val allChoice = DefectChoice("", tr("defects_filter_all"))
         update {
             it.copy(
-                rows = ordered.map { d -> defectRow(d, today) },
+                rows = ordered.map { d -> withHints(app, defectRow(d, today)) },
                 total = all.size,
                 roomChoices = listOf(allChoice) + rooms.sortedBy { c -> c.label.lowercase() },
                 assetChoices = listOf(allChoice) + assets.sortedBy { c -> c.label.lowercase() },

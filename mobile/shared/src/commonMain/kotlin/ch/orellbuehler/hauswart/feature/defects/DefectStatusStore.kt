@@ -1,12 +1,16 @@
 package ch.orellbuehler.hauswart.feature.defects
 
+import ch.orellbuehler.hauswart.FEATURE_IDEMPOTENCY
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.generated.DefectsAddEventRequest
 import ch.orellbuehler.hauswart.api.generated.DefectsStatusRequest
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.feature.outbox.hasPendingLabeled
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -38,6 +42,15 @@ data class DefectStatusState(
     /** True once the status changed; the sheet closes. */
     val done: Boolean = false,
     val doneMessage: String = "",
+    /** The change is kept on the device and waits for the server (the sheet closes with [doneMessage] saying so). */
+    val queued: Boolean = false,
+    /** "Offline. Stand: ..." while the defect the sheet starts from is the copy on the device, else null. */
+    val offlineText: String? = null,
+    /**
+     * "Fixed" with a resolution text that changed, and the server cannot be reached: the text is a change of the defect and needs a
+     * connection, only the status could be kept. The sheet asks first ([DefectStatusStore.saveWithoutResolution] or cancel).
+     */
+    val resolutionNeedsConnection: Boolean = false,
 )
 
 /** Moves a defect to [target]; the sheet reads the defect first to start with its dates and resolution. */
@@ -48,6 +61,7 @@ class DefectStatusStore(
 ) : Store<DefectStatusState>(DefectStatusState(target = target)) {
     private val target: String = target
     private var resolution = ""
+    private var defectTitle = ""
 
     init {
         load()
@@ -58,6 +72,22 @@ class DefectStatusStore(
     }
 
     fun save(form: DefectStatusForm) {
+        submit(form, withoutResolution = false)
+    }
+
+    /** After [DefectStatusState.resolutionNeedsConnection]: keeps the status change alone, the resolution text is not saved. */
+    fun saveWithoutResolution(form: DefectStatusForm) {
+        submit(form, withoutResolution = true)
+    }
+
+    fun dismissResolutionNotice() {
+        update { it.copy(resolutionNeedsConnection = false) }
+    }
+
+    private fun submit(
+        form: DefectStatusForm,
+        withoutResolution: Boolean,
+    ) {
         if (current.saving) return
         val state = current
         val errors = mutableMapOf<String, String>()
@@ -72,33 +102,67 @@ class DefectStatusStore(
             return
         }
         val text = form.text.trim()
-        update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
+        if (hasPendingLabeled(app, defectTarget(id), DEFECT_STATUS_LABEL)) {
+            update { it.copy(error = UiError(tr("m_outbox_waiting"), "outbox_waiting")) }
+            return
+        }
+        val resolutionChanged = target == "fixed" && text != resolution.trim()
+        update { it.copy(saving = true, error = null, fieldErrors = emptyMap(), resolutionNeedsConnection = false) }
         launch({ e -> update { it.copy(saving = false, error = if (e.fields.isEmpty()) e else null, fieldErrors = e.fields) } }) {
-            // The resolution goes first: when it fails nothing has changed yet, so trying again is safe.
-            if (target == "fixed" && text != resolution.trim()) {
-                patchDefectRaw(app, id, JsonObject(mapOf("resolutionMd" to JsonPrimitive(text))))
+            // The resolution text is an edit of the defect, which is never kept on the device: say so before the status is kept alone.
+            if (resolutionChanged && !withoutResolution && app.household.supports(FEATURE_IDEMPOTENCY) && !serverAnswers()) {
+                update { it.copy(saving = false, resolutionNeedsConnection = true) }
+                return@launch
             }
-            app.api.defects.defectsStatus(
-                id,
-                DefectsStatusRequest(
-                    status = target,
-                    note = text.ifEmpty { null },
-                    reportedOn = if (target == "reported") form.date else null,
-                    fixedOn = if (target == "fixed") form.date else null,
-                ),
-            )
-            app.changed("defects", "tasks")
-            update { it.copy(saving = false, done = true, doneMessage = defectStatusToast(target)) }
+            // As on the web: the status first, then the resolution. A resolution that fails leaves the status changed, and says so.
+            val delivery =
+                statusDelivery(
+                    app,
+                    id,
+                    defectTitle,
+                    DefectsStatusRequest(
+                        status = target,
+                        note = text.ifEmpty { null },
+                        reportedOn = if (target == "reported") form.date else null,
+                        fixedOn = if (target == "fixed") form.date else null,
+                    ),
+                )
+            val queued = delivery is Delivery.Queued
+            var message = if (queued) tr("m_outbox_queued_change") else defectStatusToast(target)
+            if (resolutionChanged) {
+                if (queued) {
+                    message = tr("m_defect_resolution_not_saved")
+                } else {
+                    try {
+                        patchDefectRaw(app, id, JsonObject(mapOf("resolutionMd" to JsonPrimitive(text))))
+                        app.changed("defects")
+                    } catch (e: ApiException) {
+                        message = tr("defect_resolution_failed", "error" to e.message.orEmpty())
+                    }
+                }
+            }
+            update { it.copy(saving = false, done = true, queued = queued, doneMessage = message) }
         }
     }
+
+    /** Whether the server gives an answer at all (any answer; a refusal is one): asked once, before something that needs it is kept without it. */
+    private suspend fun serverAnswers(): Boolean =
+        try {
+            app.api.defects.defectsGet(id)
+            true
+        } catch (e: ApiException) {
+            !e.isUnreachable
+        }
 
     private fun load() {
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
             app.household.get()
             val today = app.household.today()
-            val defect = app.api.defects.defectsGet(id)
+            val reads = app.reads()
+            val defect = reads.defectDetail(app, id)
             resolution = defect.resolutionMd
+            defectTitle = defect.title
             val reopening = target == "open" && (defect.status == "fixed" || defect.status == "rejected")
             val key = if (reopening) "reopen" else target
             val dialog = if (target == "open" && !reopening) "back" else key
@@ -106,6 +170,7 @@ class DefectStatusStore(
             update {
                 it.copy(
                     loading = false,
+                    offlineText = reads.hint(),
                     title = tr("defect_dialog_${dialog}_title"),
                     intro = tr("defect_dialog_${dialog}_description"),
                     submitLabel = defectActionLabel(target, defect.status),
@@ -143,6 +208,8 @@ data class DefectCorrespondenceState(
     val error: UiError? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
     val done: Boolean = false,
+    /** The entry is kept on the device and waits for the server. */
+    val queued: Boolean = false,
 )
 
 /** Notes a letter sent or received on a defect. */
@@ -158,12 +225,14 @@ class DefectCorrespondenceStore(
         }
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
         launch({ e -> update { it.copy(saving = false, error = if (e.fields.isEmpty()) e else null, fieldErrors = e.fields) } }) {
-            app.api.defects.defectsAddEvent(
-                id,
-                DefectsAddEventRequest(bodyMd = form.body.trim(), externalRef = form.reference.trim().ifEmpty { null }),
-            )
-            app.changed("defects")
-            update { it.copy(saving = false, done = true) }
+            val delivery =
+                eventDelivery(
+                    app,
+                    id,
+                    defectTitleOf(app, id),
+                    DefectsAddEventRequest(bodyMd = form.body.trim(), externalRef = form.reference.trim().ifEmpty { null }),
+                )
+            update { it.copy(saving = false, done = true, queued = delivery is Delivery.Queued) }
         }
     }
 }

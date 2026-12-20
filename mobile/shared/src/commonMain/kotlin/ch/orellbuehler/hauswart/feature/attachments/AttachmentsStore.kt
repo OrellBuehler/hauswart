@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.attachments
 
+import ch.orellbuehler.hauswart.FEATURE_IDEMPOTENCY
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.Patch
@@ -7,8 +8,11 @@ import ch.orellbuehler.hauswart.api.generated.Attachment
 import ch.orellbuehler.hauswart.api.generated.AttachmentsUpdateRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.core.uiErrorOf
+import ch.orellbuehler.hauswart.feature.comments.OWNERS_COPIED_WITH_HOST
+import ch.orellbuehler.hauswart.feature.comments.commentExcerpt
+import ch.orellbuehler.hauswart.feature.comments.commentOwnerName
+import ch.orellbuehler.hauswart.feature.costs.newIdempotencyKey
 import ch.orellbuehler.hauswart.feature.files.FilePayload
 import ch.orellbuehler.hauswart.feature.files.MAX_UPLOAD_BYTES
 import ch.orellbuehler.hauswart.feature.files.ThumbnailCache
@@ -19,11 +23,23 @@ import ch.orellbuehler.hauswart.feature.files.formatBytes
 import ch.orellbuehler.hauswart.feature.files.isHeicMime
 import ch.orellbuehler.hauswart.feature.files.isImageMime
 import ch.orellbuehler.hauswart.feature.files.isPdfMime
+import ch.orellbuehler.hauswart.feature.outbox.Lingering
+import ch.orellbuehler.hauswart.feature.outbox.PendingGroup
+import ch.orellbuehler.hauswart.feature.outbox.PendingRowView
+import ch.orellbuehler.hauswart.feature.outbox.discardPending
+import ch.orellbuehler.hauswart.feature.outbox.pendingGroupOf
+import ch.orellbuehler.hauswart.feature.outbox.retryPending
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import ch.orellbuehler.hauswart.offline.OutboxLabel
+import ch.orellbuehler.hauswart.offline.OutboxRequest
+import ch.orellbuehler.hauswart.offline.OutboxUpload
+import ch.orellbuehler.hauswart.offline.sendOrQueue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.json.JsonObject
 
 /** The longest caption the server takes. */
 const val ATTACHMENT_CAPTION_MAX = 500
@@ -44,6 +60,8 @@ data class AttachmentRow(
     val hasThumb: Boolean,
     val sizeText: String,
     val guestVisible: Boolean,
+    /** "Ohne Verbindung nicht verfügbar" while the list is the copy on the device and this file was never opened here; else null. */
+    val unavailableText: String? = null,
 )
 
 /** A file on its way to the server, or one that was refused or failed. */
@@ -67,9 +85,19 @@ class OpenedAttachment(
 
 data class AttachmentsState(
     val loading: Boolean = true,
+    /** Also "Ohne Verbindung nicht verfügbar" when there is no connection and no copy of the list on the device. */
     val error: UiError? = null,
     val rows: List<AttachmentRow> = emptyList(),
+    /** "Offline. Stand: ..." while [rows] are the copy on the device, else null. */
+    val offlineText: String? = null,
     val uploads: List<AttachmentUploadRow> = emptyList(),
+    /**
+     * Adding a file is offered: the list was read, or it could not be for want of a connection and a file can still be kept on the device
+     * (the server takes the `Idempotency-Key`). The rule of the comments' composer; a list that failed for another reason has none.
+     */
+    val canAdd: Boolean = true,
+    /** Files that were added without the server and wait in the outbox (or were refused): shown as tiles of their own. */
+    val waiting: PendingGroup = PendingGroup(),
     /** The owner's files can be marked visible to guests. */
     val guestOwner: Boolean = false,
     /** Changes whenever a thumbnail arrived; the screen asks [AttachmentsStore.thumbnail] again. */
@@ -101,15 +129,14 @@ class AttachmentsStore(
     private val pending = LinkedHashMap<Int, PendingUpload>()
     private var nextUpload = 1
     private val gate = Semaphore(2)
+    private var kept: Set<String> = emptySet()
+    private var offline = false
     private val thumbnails =
         ThumbnailCache(
             scope = scope,
             parallel = 3,
-            fetch = { id ->
-                app.api.attachments
-                    .attachmentsThumb(id)
-                    .bytes
-            },
+            changes = app.changes,
+            fetch = { id -> attachmentThumbnail(app, id) },
             changed = { update { it.copy(thumbs = it.thumbs + 1) } },
         )
 
@@ -120,11 +147,51 @@ class AttachmentsStore(
         var failed: Boolean,
         var error: String,
         var canRetry: Boolean,
+        /** One per file, kept until it was sent: the same file sent twice (a retry, a send that got no answer) is one attachment. */
+        val key: String = newIdempotencyKey(),
     )
+
+    // A file that was sent stays in the waiting tiles, as "being sent", until the reload that brings it into the list has landed.
+    private val lingering =
+        Lingering<PendingRowView>(
+            idOf = { it.id },
+            asSending = {
+                it.copy(
+                    sending = true,
+                    rejected = false,
+                    canRetry = false,
+                    canDiscard = false,
+                    status = tr("m_outbox_sending"),
+                )
+            },
+        )
 
     init {
         onChange(app, "attachments") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { showWaiting() }
+        }
+    }
+
+    private fun showWaiting() {
+        val group = pendingGroupOf(app, attachmentsTarget(ownerType, ownerId))
+        val rows = lingering.show(group.rows)
+        update { it.copy(waiting = group.copy(rows = rows)) }
+    }
+
+    fun sendWaiting() {
+        scope.launch { app.outbox.sendNow() }
+    }
+
+    fun retryWaiting(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.retryPending(id) }
+    }
+
+    fun discardWaiting(id: String) {
+        lingering.discarded(id)
+        launch({ e -> update { it.copy(actionError = e) } }) { app.discardPending(id) }
     }
 
     fun refresh() {
@@ -233,6 +300,7 @@ class AttachmentsStore(
         update { it.copy(busyId = id, actionError = null) }
         launch({ e -> update { it.copy(busyId = null, actionError = e) } }) {
             app.api.attachments.attachmentsDelete(id)
+            forgetFiles(app, listOf(id))
             attachments = attachments.filterNot { it.id == id }
             showRows()
             update { it.copy(busyId = null) }
@@ -266,8 +334,17 @@ class AttachmentsStore(
         val attachment = attachments.firstOrNull { it.id == id } ?: return
         update { it.copy(opening = id, actionError = null) }
         launch({ e -> update { it.copy(opening = null, actionError = e) } }) {
-            val body = app.api.attachments.attachmentsContent(id, if (share) "1" else null)
-            val mime = attachment.mime.ifEmpty { body.contentType.orEmpty() }
+            val body =
+                try {
+                    attachmentContent(app, id, share)
+                } catch (e: ApiException) {
+                    // A file that was never opened here is not on the device: say so instead of "no connection".
+                    if (!e.isUnreachable) throw e
+                    update { it.copy(opening = null, actionError = UiError(tr("m_attach_not_kept"), ApiException.NETWORK)) }
+                    return@launch
+                }
+            kept = kept + id
+            val mime = attachment.mime.ifEmpty { body.type.orEmpty() }
             update { it.copy(opening = null, opened = OpenedAttachment(id, FilePayload(attachment.filename, mime, body.bytes), share)) }
         }
     }
@@ -276,14 +353,7 @@ class AttachmentsStore(
         name: String,
         mime: String,
         size: Long,
-    ): String? =
-        when {
-            isHeicMime(mime, name) -> tr("attach_error_heic")
-            mime !in UPLOAD_MIME_TYPES -> tr("attach_error_unsupported_type")
-            size == 0L -> tr("attach_error_empty")
-            size > MAX_UPLOAD_BYTES -> tr("attach_error_too_large")
-            else -> null
-        }
+    ): String? = uploadProblem(name, mime, size)
 
     private fun start(id: Int) {
         val job = pending[id] ?: return
@@ -294,12 +364,20 @@ class AttachmentsStore(
         app.background.launch {
             try {
                 gate.withPermit {
-                    val created = uploadAttachment(app, ownerType, ownerId, job.name, job.mime, job.bytes)
+                    // Written to the device first when the server takes the Idempotency-Key, so that a file entered without a connection is kept and sent later.
+                    val delivery =
+                        sendOrQueue(app, uploadRequest(job), Attachment.serializer()) {
+                            uploadAttachment(app, ownerType, ownerId, job.name, job.mime, job.bytes)
+                        }
                     pending.remove(id)
-                    attachments = attachments.filterNot { it.id == created.id } + created
-                    showRows()
+                    if (delivery is Delivery.Sent) {
+                        val created = delivery.value
+                        attachments = attachments.filterNot { it.id == created.id } + created
+                        lingering.clear()
+                        showRows()
+                        showWaiting()
+                    }
                     showUploads()
-                    app.changed("attachments")
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -310,6 +388,26 @@ class AttachmentsStore(
                 showUploads()
             }
         }
+    }
+
+    private suspend fun uploadRequest(job: PendingUpload): OutboxRequest {
+        val name = commentOwnerName(app, ownerType, ownerId)
+        val label =
+            if (name == null) {
+                OutboxLabel("m_outbox_label_attachment_plain", mapOf("file" to commentExcerpt(job.name)))
+            } else {
+                OutboxLabel("m_outbox_label_attachment", mapOf("name" to name, "file" to commentExcerpt(job.name)))
+            }
+        return OutboxRequest(
+            path = "/api/v1/attachments",
+            body = JsonObject(emptyMap()),
+            topics = listOf("attachments"),
+            label = label,
+            key = job.key,
+            target = attachmentsTarget(ownerType, ownerId),
+            uploads = listOf(OutboxUpload(ownerType, job.name, job.mime, job.bytes)),
+            existingId = ownerId,
+        )
     }
 
     private fun uploadErrorMessage(e: Exception): String {
@@ -338,14 +436,30 @@ class AttachmentsStore(
 
     private fun load() {
         update { it.copy(loading = it.rows.isEmpty(), error = null) }
-        launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            attachments =
-                fetchAll { cursor ->
-                    val page = app.api.attachments.attachmentsList(cursor = cursor, limit = 200, ownerType = ownerType, ownerId = ownerId)
-                    page.items to page.nextCursor
-                }
+        val number = lingering.started()
+        launch({ e -> update { it.copy(loading = false, error = e, canAdd = false) } }) {
+            val reads = app.reads()
+            try {
+                attachments = reads.attachments(app, ownerType, ownerId)
+            } catch (e: ApiException) {
+                // No connection and nothing kept: the section says so, it is not "no files"; a file can still wait for the server.
+                if (!e.isUnreachable) throw e
+                val queueable = app.household.supports(FEATURE_IDEMPOTENCY)
+                update { it.copy(loading = false, error = UiError(tr("m_offline_unavailable"), ApiException.NETWORK), canAdd = queueable) }
+                return@launch
+            }
+            offline = reads.hint() != null
+            kept = if (offline) attachments.filter { isContentKept(app, it.id) }.map { it.id }.toSet() else emptySet()
             showRows()
-            update { it.copy(loading = false) }
+            update {
+                it.copy(
+                    loading = false,
+                    offlineText = if (ownerType in OWNERS_COPIED_WITH_HOST) null else reads.hint(),
+                    canAdd = true,
+                )
+            }
+            lingering.landed(number)
+            showWaiting()
         }
     }
 
@@ -367,6 +481,7 @@ class AttachmentsStore(
                     hasThumb = a.thumbUrl != null,
                     sizeText = formatBytes(a.size),
                     guestVisible = a.guestVisible,
+                    unavailableText = if (offline && a.id !in kept) tr("m_offline_unavailable") else null,
                 )
             }
         update { it.copy(rows = rows) }
@@ -380,3 +495,23 @@ class AttachmentsStore(
         update { it.copy(uploads = rows) }
     }
 }
+
+/** The target of the files that wait for a thing (`attachments/<ownerType>/<ownerId>`): not the thing's own, whose screen would say "waiting" and hide its actions. */
+internal fun attachmentsTarget(
+    ownerType: String,
+    ownerId: String,
+) = "attachments/$ownerType/$ownerId"
+
+/** Why the server would not take a file of this [name], [mime] type and [size] as an attachment, as a line for the person; null when it would. */
+internal fun uploadProblem(
+    name: String,
+    mime: String,
+    size: Long,
+): String? =
+    when {
+        isHeicMime(mime, name) -> tr("attach_error_heic")
+        mime !in UPLOAD_MIME_TYPES -> tr("attach_error_unsupported_type")
+        size == 0L -> tr("attach_error_empty")
+        size > MAX_UPLOAD_BYTES -> tr("attach_error_too_large")
+        else -> null
+    }

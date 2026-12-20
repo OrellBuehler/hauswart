@@ -1,3 +1,4 @@
+import PhotosUI
 import shared
 import SwiftUI
 
@@ -20,6 +21,10 @@ struct DefectEditScreen: View {
     @State private var contactId = ""
     @State private var deadlineMode = "none"
     @State private var deadlineDate = ""
+    @State private var choosingPhoto = false
+    @State private var takingPhoto = false
+    @State private var photoItem: PhotosPickerItem? = nil
+    @State private var photoNotice: String? = nil
 
     init(id: String?, assetId: String?, roomId: String?, embedded: Bool, onSaved: ((String) -> Void)?) {
         self.embedded = embedded
@@ -63,22 +68,32 @@ struct DefectEditScreen: View {
     private func bar<V: View>(_ view: V, _ state: DefectEditState) -> some View {
         view.formToolbar(
             saving: state.saving,
-            canSave: loaded,
-            draft: loaded ? AnyHashable(form) : nil,
+            canSave: loaded && !state.queued,
+            draft: loaded && !state.queued ? AnyHashable([AnyHashable(form), AnyHashable(state.photos.count)]) : nil,
             pushed: embedded,
-            onCancel: { dismiss() },
+            onCancel: {
+                model.store.discardPhotos()
+                dismiss()
+            },
             onSave: { model.store.save(form: form) }
         )
     }
 
     @ViewBuilder
     private func content(_ state: DefectEditState) -> some View {
-        if let error = state.loadError {
+        if state.queued {
+            QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+        } else if let error = state.loadError {
             ErrorView(error: error) { model.store.retry() }
         } else if !loaded {
             LoadingView()
         } else {
             Form {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if state.error != nil {
                     Section {
                         ErrorBanner(error: state.error)
@@ -105,6 +120,9 @@ struct DefectEditScreen: View {
                         selection: assetBinding,
                         options: defectChoices(state.assets)
                     )
+                }
+                if state.photosEnabled {
+                    photosSection(state)
                 }
                 MoreSections(
                     filled: Int(state.moreFilled(form: form)),
@@ -154,7 +172,112 @@ struct DefectEditScreen: View {
                     }
                 }
             }
+            .photosPicker(isPresented: $choosingPhoto, selection: $photoItem, matching: .images)
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                photoItem = nil
+                _ = item.loadTransferable(type: Data.self) { result in
+                    DispatchQueue.main.async {
+                        switch result {
+                        case let .success(value):
+                            if let data = value {
+                                useLibraryPhoto(data)
+                            } else {
+                                photoNotice = tr("m_attach_cannot_read")
+                            }
+                        case .failure:
+                            photoNotice = tr("m_attach_cannot_read")
+                        }
+                    }
+                }
+            }
+            .fullScreenCover(isPresented: $takingPhoto) {
+                CameraPicker(
+                    onImage: { data in
+                        takingPhoto = false
+                        addPhoto(PickedImages.photoName(), data)
+                    },
+                    onCancel: { takingPhoto = false }
+                )
+                .ignoresSafeArea()
+            }
         }
+    }
+
+    /// The photos of a new defect: sent with it, also later when there is no connection right now.
+    private func photosSection(_ state: DefectEditState) -> some View {
+        Section {
+            ForEach(Array(state.photos.enumerated()), id: \.offset) { index, photo in
+                HStack(spacing: 12) {
+                    Image(systemName: "photo")
+                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(photo.name)
+                            .lineLimit(1)
+                        Text(ByteCountFormatter.string(fromByteCount: photo.size, countStyle: .file))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        photoNotice = nil
+                        model.store.removePhoto(index: Int32(index))
+                    } label: {
+                        Image(systemName: "trash")
+                            .iconButtonTarget()
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(tr("m_defect_photos_remove"))
+                }
+            }
+            Menu {
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button {
+                        takingPhoto = true
+                    } label: {
+                        Label(tr("attach_take_photo"), systemImage: "camera")
+                    }
+                }
+                Button {
+                    choosingPhoto = true
+                } label: {
+                    Label(tr("m_attach_from_library"), systemImage: "photo.on.rectangle")
+                }
+            } label: {
+                Label(tr("m_defect_photos_add"), systemImage: "camera")
+            }
+            FieldError(text: state.photoError)
+            FieldError(text: photoNotice)
+            Text(tr("m_defect_photos_hint"))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        } header: {
+            Text(tr("m_defect_photos_title"))
+        }
+    }
+
+    private func useLibraryPhoto(_ data: Data) {
+        addPhoto(PickedImages.photoName(), data)
+    }
+
+    /// The picture is shrunk and written to a draft file of the store; only its path crosses into the store, which keeps
+    /// the name, type and size. The file goes with the form's cancel or the photo's removal, or moves into the outbox with save.
+    private func addPhoto(_ name: String, _ data: Data) {
+        photoNotice = nil
+        guard let jpeg = PickedImages.downscaledJPEG(from: data),
+              let path = model.store.draftPhotoPath(name: name)
+        else {
+            photoNotice = tr("m_attach_cannot_read")
+            return
+        }
+        do {
+            try jpeg.write(to: URL(fileURLWithPath: path), options: .atomic)
+        } catch {
+            model.store.discardPhoto(path: path)
+            photoNotice = tr("m_attach_cannot_read")
+            return
+        }
+        model.store.adoptPhoto(path: path)
     }
 
     private var assetBinding: Binding<String> {

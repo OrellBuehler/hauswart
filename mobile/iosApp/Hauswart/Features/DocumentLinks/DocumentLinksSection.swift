@@ -36,12 +36,7 @@ struct DocumentLinksSection: View {
         if state.visible {
             Section {
                 if let error = state.error {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(error.message)
-                            .foregroundStyle(.red)
-                        Button(tr("common_retry")) { model.store.refresh() }
-                            .buttonStyle(.borderless)
-                    }
+                    SectionErrorLine(error: error) { model.store.refresh() }
                 }
                 ErrorBanner(error: state.actionError)
                 if state.rows.isEmpty, state.error == nil {

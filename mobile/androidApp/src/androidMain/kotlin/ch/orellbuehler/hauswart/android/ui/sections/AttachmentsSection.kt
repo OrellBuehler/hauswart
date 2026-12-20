@@ -63,7 +63,10 @@ import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.PendingRowItem
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
+import ch.orellbuehler.hauswart.android.ui.components.SectionLoadFailure
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.attachments.ATTACHMENT_CAPTION_MAX
@@ -141,43 +144,46 @@ fun AttachmentsSection(
 
     SectionCard(modifier = modifier, title = tr("attach_title")) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box {
-                FilledTonalButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Outlined.AttachFile, contentDescription = null, Modifier.size(18.dp))
-                    Text(tr("m_attach_add"), Modifier.padding(start = 8.dp), maxLines = 1)
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(tr("attach_take_photo")) },
-                        leadingIcon = { Icon(Icons.Outlined.AddAPhoto, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            val target = context.newCaptureTarget()
-                            capture = target.first.path
-                            try {
-                                takePhoto.launch(target.second)
-                            } catch (_: ActivityNotFoundException) {
-                                capture = null
-                                notice = "m_attach_no_camera"
-                            }
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("m_attach_from_library")) },
-                        leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(tr("attach_choose_file")) },
-                        leadingIcon = { Icon(Icons.Outlined.InsertDriveFile, contentDescription = null) },
-                        onClick = {
-                            menuOpen = false
-                            pickFile.launch(arrayOf("application/pdf", "image/*"))
-                        },
-                    )
+            OfflineNote(state.offlineText)
+            if (state.canAdd) {
+                Box {
+                    FilledTonalButton(onClick = { menuOpen = true }) {
+                        Icon(Icons.Outlined.AttachFile, contentDescription = null, Modifier.size(18.dp))
+                        Text(tr("m_attach_add"), Modifier.padding(start = 8.dp), maxLines = 1)
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(tr("attach_take_photo")) },
+                            leadingIcon = { Icon(Icons.Outlined.AddAPhoto, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                val target = context.newCaptureTarget()
+                                capture = target.first.path
+                                try {
+                                    takePhoto.launch(target.second)
+                                } catch (_: ActivityNotFoundException) {
+                                    capture = null
+                                    notice = "m_attach_no_camera"
+                                }
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(tr("m_attach_from_library")) },
+                            leadingIcon = { Icon(Icons.Outlined.PhotoLibrary, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(tr("attach_choose_file")) },
+                            leadingIcon = { Icon(Icons.Outlined.InsertDriveFile, contentDescription = null) },
+                            onClick = {
+                                menuOpen = false
+                                pickFile.launch(arrayOf("application/pdf", "image/*"))
+                            },
+                        )
+                    }
                 }
             }
             state.uploads.forEach { upload ->
@@ -198,15 +204,20 @@ fun AttachmentsSection(
                 }
             }
         }
+        state.waiting.rows.forEach { row ->
+            PendingRowItem(row, onRetry = store::retryWaiting, onDiscard = store::discardWaiting, onEdit = {})
+        }
+        if (state.waiting.canSendNow) {
+            TextButton(onClick = store::sendWaiting, modifier = Modifier.padding(horizontal = 8.dp)) {
+                Text(tr("m_outbox_send_now"), maxLines = 1)
+            }
+        }
         val error = state.error
         when {
             state.loading -> LoadingBox(Modifier.size(96.dp).align(Alignment.CenterHorizontally))
             error != null && state.rows.isEmpty() ->
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    InlineError(error.message)
-                    TextButton(onClick = store::refresh) { Text(tr("common_retry")) }
-                }
-            state.rows.isEmpty() && state.uploads.isEmpty() ->
+                Column(Modifier.padding(horizontal = 16.dp)) { SectionLoadFailure(error, store::refresh) }
+            state.rows.isEmpty() && state.uploads.isEmpty() && state.waiting.rows.isEmpty() ->
                 Text(
                     tr("attach_empty_title"),
                     Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -332,7 +343,12 @@ private fun AttachmentItem(
     var menu by remember { mutableStateOf(false) }
     ListRow(
         title = row.label,
-        subtitle = listOfNotNull(row.sizeText, if (row.guestVisible) tr("attach_guest_badge") else null).joinToString(" · "),
+        subtitle =
+            listOfNotNull(
+                listOfNotNull(row.sizeText, if (row.guestVisible) tr("attach_guest_badge") else null).joinToString(" · "),
+                row.unavailableText,
+            ).joinToString("\n"),
+        subtitleLines = 2,
         leading = { Thumbnail(row, thumbs, store) },
         trailing = {
             if (busy) {

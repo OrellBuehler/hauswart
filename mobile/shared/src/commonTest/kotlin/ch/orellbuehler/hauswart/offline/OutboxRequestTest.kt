@@ -656,4 +656,73 @@ class OutboxRequestTest {
             assertEquals(0, outbox.sendAndCount())
             assertEquals(1, outbox.state.value.items.size)
         }
+
+    @Test
+    fun filesAloneGoToAThingThatExistsWithoutAnyCreate() =
+        runTest {
+            server.on("POST", "/api/v1/attachments", """{"id":"f"}""", HttpStatusCode.Created)
+            val request =
+                OutboxRequest(
+                    path = "",
+                    body = buildJsonObject { },
+                    topics = listOf("defects"),
+                    label = OutboxLabel("m_outbox_label_attachment_plain", mapOf("file" to "a.jpg")),
+                    key = "request-key-0002",
+                    target = "attachments/defect/d7",
+                    uploads = listOf(photo("a.jpg")),
+                    existingId = "d7",
+                )
+            assertNotNull(outbox.add(request))
+            assertTrue(
+                outbox.state.value.items
+                    .single()
+                    .standalone,
+            )
+            outbox.sendNow()
+            outbox.state.awaitValue { it.items.isEmpty() }
+            assertTrue(posts().isEmpty())
+            val sent = server.requestsTo("POST", "/api/v1/attachments").single()
+            assertEquals("request-key-0002:f0", sent.headers["idempotency-key"])
+            assertTrue("d7" in sent.body)
+        }
+
+    @Test
+    fun morePictureBytesThanTheCapAreNotKeptAndTheBlobIsGone() =
+        runTest {
+            val big = OutboxUpload("defect", "big.jpg", "image/jpeg", ByteArray(1024))
+            // the cap is checked against what is held: fill it with a request that claims the size through many uploads
+            val sizes = (MAX_BLOB_BYTES / (8L * 1024 * 1024)).toInt() + 1
+            val chunk = ByteArray(8 * 1024 * 1024)
+            var full: Submitted = Submitted.Queued
+            server.offline = true
+            for (n in 0 until sizes) {
+                full =
+                    outbox.submit(
+                        request(
+                            key = "request-key-b${n.toString().padStart(3, '0')}",
+                            target = null,
+                            uploads = listOf(OutboxUpload("defect", "c$n.jpg", "image/jpeg", chunk)),
+                        ),
+                    )
+                if (full == Submitted.FullBytes) break
+            }
+            assertEquals(Submitted.FullBytes, full)
+            assertEquals(
+                Submitted.FullBytes,
+                outbox.submit(
+                    request(
+                        key = "request-key-b999",
+                        target = null,
+                        uploads = listOf(big, big, OutboxUpload("defect", "c.jpg", "image/jpeg", chunk)),
+                    ),
+                ),
+            )
+            assertTrue(bytesHeld(outbox.state.value.items) <= MAX_BLOB_BYTES)
+            val folder = Path(server.offlineDirectory, "outbox")
+            assertEquals(
+                outbox.state.value.items
+                    .sumOf { it.files.size },
+                OfflineFiles.list(folder).count { it.name.endsWith(".bin") },
+            )
+        }
 }

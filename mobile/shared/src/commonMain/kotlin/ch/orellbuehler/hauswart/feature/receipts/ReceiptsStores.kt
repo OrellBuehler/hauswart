@@ -208,6 +208,7 @@ class ReceiptsStore(
         ThumbnailCache(
             scope = scope,
             parallel = 3,
+            changes = app.changes,
             fetch = { id ->
                 val task = tasks.first { it.id == id }
                 val attachment = task.attachment

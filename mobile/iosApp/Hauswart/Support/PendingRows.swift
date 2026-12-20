@@ -51,35 +51,43 @@ struct PendingRowLine: View {
     let onRetry: () -> Void
     let onDiscard: () -> Void
 
+    private var content: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.title)
+                    .lineLimit(2)
+                if !row.meta.isEmpty {
+                    Text(row.meta)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Text(row.status)
+                    .font(.footnote)
+                    .foregroundStyle(row.rejected ? Tone.red : Color.secondary)
+                    .lineLimit(3)
+            }
+            Spacer(minLength: 8)
+            if !row.amount.isEmpty {
+                Text(row.amount)
+                    .lineLimit(1)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Button {
-                if row.canEdit { onEdit() }
-            } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.title)
-                            .lineLimit(2)
-                        if !row.meta.isEmpty {
-                            Text(row.meta)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                        Text(row.status)
-                            .font(.footnote)
-                            .foregroundStyle(row.rejected ? Tone.red : Color.secondary)
-                            .lineLimit(3)
-                    }
-                    Spacer(minLength: 8)
-                    if !row.amount.isEmpty {
-                        Text(row.amount)
-                            .lineLimit(1)
-                    }
+            if row.canEdit {
+                Button {
+                    onEdit()
+                } label: {
+                    content
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+            } else {
+                content
             }
-            .buttonStyle(.plain)
             if row.canEdit || row.canRetry || row.canDiscard {
                 Menu {
                     if row.canEdit {

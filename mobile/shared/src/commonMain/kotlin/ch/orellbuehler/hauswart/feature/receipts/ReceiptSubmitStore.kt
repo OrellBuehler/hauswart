@@ -199,6 +199,10 @@ class ReceiptSubmitStore(
                         update { it.copy(saving = false, error = tr("m_outbox_full")) }
                         return@launchIn
                     }
+                    Submitted.FullBytes -> {
+                        update { it.copy(saving = false, error = tr("m_outbox_full_bytes")) }
+                        return@launchIn
+                    }
                     Submitted.NotKept -> uploadReceipt(app, sendName, sendMime, sendBytes, note, form.bookId, form.assetId, sendKey).id
                 }
             if (key == sendKey) key = newIdempotencyKey()

@@ -8,8 +8,10 @@ import ch.orellbuehler.hauswart.api.generated.UsersDirectoryResponse
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.feature.garage.ModelCache
 import ch.orellbuehler.hauswart.i18n.I18n
+import ch.orellbuehler.hauswart.offline.DraftFiles
 import ch.orellbuehler.hauswart.offline.HouseholdKeys
 import ch.orellbuehler.hauswart.offline.OfflineCache
+import ch.orellbuehler.hauswart.offline.OfflineFileCache
 import ch.orellbuehler.hauswart.offline.OfflineReads
 import ch.orellbuehler.hauswart.offline.Outbox
 import ch.orellbuehler.hauswart.offline.Replica
@@ -21,6 +23,7 @@ import io.ktor.client.plugins.HttpTimeout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.Volatile
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
@@ -100,6 +104,12 @@ class HauswartApp(
 
     /** The last answers of the server, so that the costs stay readable without a connection. */
     internal val offline: OfflineCache = OfflineCache(offlineDirectory) { offlineOwner() }
+
+    /** The thumbnails and files of attachments that were shown once, kept for reading without a connection (see [OfflineFileCache]). */
+    internal val files: OfflineFileCache = OfflineFileCache(offlineDirectory, owner = { offlineOwner() })
+
+    /** The photos of a form that is not saved yet, as files (see [DraftFiles]); what an abandoned form left is removed when the app starts. */
+    internal val drafts: DraftFiles = DraftFiles(offlineDirectory)
 
     /** New entries and receipts made without the server, sent when it can be reached again. */
     val outbox: Outbox = Outbox(this, offlineDirectory)
@@ -183,6 +193,8 @@ class HauswartApp(
 
     init {
         I18n.locale = settings.load(LOCALE) ?: session.user?.locale ?: device.language
+        // Photos of a form nobody saved: gone once a day old (a form still open keeps its own).
+        background.launch { withContext(Dispatchers.IO) { drafts.cleanup() } }
         // What a session that ended by itself left in the outbox goes out as soon as the same person is back.
         background.launch {
             session.state
@@ -227,8 +239,12 @@ class HauswartApp(
         background.launch {
             outbox.release()
             modelCache.clear()
-            if (discardUnsent) outbox.clear()
+            if (discardUnsent) {
+                outbox.clear()
+                drafts.clear()
+            }
             offline.clear()
+            files.clear()
         }
     }
 

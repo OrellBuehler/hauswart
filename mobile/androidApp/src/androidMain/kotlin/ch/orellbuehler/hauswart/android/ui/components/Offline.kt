@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,6 +17,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.nav.open
+import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.applink.AppLink
 import ch.orellbuehler.hauswart.feature.applink.LINK_OUTBOX
 import ch.orellbuehler.hauswart.i18n.tr
@@ -75,4 +77,21 @@ fun PendingHints(
             color = MaterialTheme.colorScheme.error,
         )
     }
+}
+
+/**
+ * What a section of a detail screen says when its list could not be read, with a retry: "Ohne Verbindung nicht verfügbar" in muted text
+ * when there is no connection and nothing kept on the device, the error otherwise. It never takes the screen down.
+ */
+@Composable
+fun SectionLoadFailure(
+    error: UiError,
+    onRetry: () -> Unit,
+) {
+    if (error.isNetwork) {
+        Text(error.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    } else {
+        InlineError(error.message)
+    }
+    TextButton(onClick = onRetry) { Text(tr("common_retry")) }
 }

@@ -135,6 +135,10 @@ data class DefectRow(
     val deadlineText: String,
     val deadlineTone: String,
     val commentCount: Int,
+    /** "Wartet auf den Versand" while a change of this defect waits in the outbox; null otherwise. */
+    val waitingText: String? = null,
+    /** "Konnte nicht gesendet werden: ..." while the server refused a change of it. */
+    val refusedText: String? = null,
 )
 
 fun defectRow(

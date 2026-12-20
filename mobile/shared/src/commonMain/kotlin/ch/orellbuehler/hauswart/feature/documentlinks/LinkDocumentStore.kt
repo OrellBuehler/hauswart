@@ -81,6 +81,7 @@ class LinkDocumentStore(
         ThumbnailCache(
             scope = scope,
             parallel = 3,
+            changes = app.changes,
             fetch = { id ->
                 val doc = documents.first { it.externalId.toString() == id }
                 app.api.documents

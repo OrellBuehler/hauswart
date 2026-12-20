@@ -59,23 +59,28 @@ struct CommentsSection: View {
         if state.loading {
             ProgressView()
                 .frame(maxWidth: .infinity)
-        } else if let error = state.error, state.rows.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(error.message)
-                    .foregroundStyle(.red)
-                Button(tr("common_retry")) { model.store.refresh() }
-                    .buttonStyle(.borderless)
-            }
         } else {
-            if state.rows.isEmpty {
+            OfflineNote(text: state.offlineText)
+            if let error = state.error, state.rows.isEmpty {
+                SectionErrorLine(error: error) { model.store.refresh() }
+            } else if state.rows.isEmpty, state.waiting.isEmpty {
                 Text(tr("comments_empty"))
                     .foregroundStyle(.secondary)
             }
             ForEach(state.rows, id: \.id) { row in
                 commentView(row, state)
             }
+            ForEach(state.waiting, id: \.row.id) { item in
+                WaitingCommentView(
+                    item: item,
+                    onRetry: { model.store.retryWaiting(id: item.row.id) },
+                    onDiscard: { model.store.discardWaiting(id: item.row.id) }
+                )
+            }
             ErrorBanner(error: state.actionError)
-            composer(state)
+            if state.canCompose {
+                composer(state)
+            }
         }
     }
 
@@ -166,5 +171,48 @@ struct CommentsSection: View {
                 .disabled(state.adding || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
+    }
+}
+
+/// A comment that was written without the server and waits to be sent (or was refused): its text, where it stands, send
+/// it again, discard it.
+private struct WaitingCommentView: View {
+    let item: CommentWaitingRow
+    let onRetry: () -> Void
+    let onDiscard: () -> Void
+    @State private var confirmingDiscard = false
+
+    var body: some View {
+        let row = item.row
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Label(row.status, systemImage: row.rejected ? "exclamationmark.triangle" : "icloud.slash")
+                    .font(.caption)
+                    .foregroundStyle(row.rejected ? Tone.red : Color.secondary)
+                Spacer(minLength: 0)
+                if row.canRetry {
+                    Button(action: onRetry) {
+                        Image(systemName: "arrow.clockwise")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(tr("m_outbox_retry"))
+                }
+                if row.canDiscard {
+                    Button {
+                        confirmingDiscard = true
+                    } label: {
+                        Image(systemName: "trash")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(tr("m_outbox_discard"))
+                }
+            }
+            MarkdownText(item.body, style: .subheadline)
+        }
+        .discardQuestion(
+            isPresented: $confirmingDiscard,
+            text: row.discardText.isEmpty ? tr("m_outbox_discard_text") : row.discardText,
+            onDiscard: onDiscard
+        )
     }
 }

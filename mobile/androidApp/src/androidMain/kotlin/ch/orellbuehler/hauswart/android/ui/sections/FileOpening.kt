@@ -33,7 +33,9 @@ private fun safeName(name: String): String =
 suspend fun Context.cacheFileUri(file: FilePayload): Uri =
     withContext(Dispatchers.IO) {
         val dir = File(cacheDir, "shared").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
+        // A capture of another form (or of one that was restored after the process died) may still be wanted: only old ones go here.
+        val old = System.currentTimeMillis() - CAPTURE_MAX_AGE_MS
+        dir.listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
         val target = File(dir, safeName(file.name))
         target.writeBytes(file.bytes)
         FileProvider.getUriForFile(this@cacheFileUri, authority(), target)
@@ -70,16 +72,23 @@ suspend fun Context.shareFile(file: FilePayload): Boolean {
     }
 }
 
+private const val CAPTURE_MAX_AGE_MS = 60 * 60 * 1000L
+
 /** A new empty file in the cache for the camera app to write a photo to, and the address it is given. */
 fun Context.newCaptureTarget(): Pair<File, Uri> {
     val dir = File(cacheDir, "captures").apply { mkdirs() }
-    dir.listFiles()?.forEach { it.delete() }
+    // A capture of another form (or of one that was restored after the process died) may still be wanted: only old ones go here.
+    val old = System.currentTimeMillis() - CAPTURE_MAX_AGE_MS
+    dir.listFiles()?.filter { it.lastModified() < old }?.forEach { it.delete() }
     val file = File(dir, "photo-${System.currentTimeMillis()}.jpg")
     return file to FileProvider.getUriForFile(this, authority(), file)
 }
 
 /** The address other apps write the capture at [path] to (the path of a file from [newCaptureTarget]). */
 fun Context.captureUri(path: String): Uri = FileProvider.getUriForFile(this, authority(), File(path))
+
+/** The address the camera writes a draft photo (a file in the drafts folder of the shared module) to. */
+fun Context.draftUri(path: String): Uri = FileProvider.getUriForFile(this, authority(), File(path))
 
 /** Deletes what opening, sharing and capturing left in the cache; called when the app starts. */
 fun Context.deleteLeftoverFiles() {

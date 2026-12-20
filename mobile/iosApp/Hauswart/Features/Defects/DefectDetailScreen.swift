@@ -35,11 +35,13 @@ struct DefectDetailScreen: View {
                             } label: {
                                 Label(tr("common_edit"), systemImage: "pencil")
                             }
-                            ForEach(view.actions.filter { !$0.primary }, id: \.status) { action in
-                                Button {
-                                    statusRequest = DefectStatusRequest(target: action.status)
-                                } label: {
-                                    Label(action.label, systemImage: "arrow.triangle.2.circlepath")
+                            if !state.statusWaiting {
+                                ForEach(view.actions.filter { !$0.primary }, id: \.status) { action in
+                                    Button {
+                                        statusRequest = DefectStatusRequest(target: action.status)
+                                    } label: {
+                                        Label(action.label, systemImage: "arrow.triangle.2.circlepath")
+                                    }
                                 }
                             }
                             Button(role: .destructive) {
@@ -79,12 +81,22 @@ struct DefectDetailScreen: View {
     private func content(_ state: DefectDetailState) -> some View {
         if let view = state.view {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
+                if state.waitingText != nil || state.refusedText != nil {
+                    Section {
+                        PendingHints(waitingText: state.waitingText, refusedText: state.refusedText)
+                    }
+                }
                 if state.actionError != nil {
                     Section {
                         ErrorBanner(error: state.actionError)
                     }
                 }
-                headerSection(view)
+                headerSection(view, statusWaiting: state.statusWaiting)
                 Section {
                     DefectStepperView(steps: view.steps)
                 }
@@ -133,8 +145,8 @@ struct DefectDetailScreen: View {
         }
     }
 
-    private func headerSection(_ view: DefectView) -> some View {
-        let primary = view.actions.filter(\.primary)
+    private func headerSection(_ view: DefectView, statusWaiting: Bool) -> some View {
+        let primary: [DefectAction] = statusWaiting ? [] : view.actions.filter(\.primary)
         return Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(view.title)

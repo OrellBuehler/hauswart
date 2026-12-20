@@ -55,5 +55,18 @@
   "m_outbox_label_room_new": "Neuer Raum: {name}",
   "m_outbox_waiting_count": "{count, plural, one {1 Änderung wartet auf den Versand} other {{count} Änderungen warten auf den Versand}}",
   "m_outbox_refused_count": "{count, plural, one {1 Änderung konnte nicht gesendet werden} other {{count} Änderungen konnten nicht gesendet werden}}",
-  "m_offline_unavailable": "Ohne Verbindung nicht verfügbar"
+  "m_offline_unavailable": "Ohne Verbindung nicht verfügbar",
+  "m_outbox_full_bytes": "Die wartenden Fotos und Dateien sind zusammen zu gross für dieses Gerät. Sende oder verwirf zuerst einige davon.",
+  "m_outbox_label_comment": "Kommentar zu {name}: {text}",
+  "m_outbox_label_comment_plain": "Kommentar: {text}",
+  "m_outbox_label_attachment": "Datei zu {name}: {file}",
+  "m_outbox_label_attachment_plain": "Datei: {file}",
+  "m_outbox_label_defect_new": "Neuer Mangel: {title}",
+  "m_outbox_label_defect_status": "Mangel {title}: {status}",
+  "m_outbox_label_defect_event": "Schriftverkehr: {title}",
+  "m_defect_resolution_not_saved": "Der Status wartet auf den Versand. Der Text der Behebung wurde nicht gespeichert, dafür braucht es eine Verbindung.",
+  "m_defect_resolution_offline_title": "Behebung braucht eine Verbindung",
+  "m_defect_resolution_offline_text": "Der Text der Behebung ändert den Mangel und kann ohne Verbindung nicht gespeichert werden. Gespeichert und gesendet wird nur der Status, sobald die Verbindung zurück ist.",
+  "m_defect_resolution_offline_save": "Status trotzdem speichern",
+  "m_defect_photos_total": "Die Fotos sind zusammen zu gross (höchstens {max})."
 }

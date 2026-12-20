@@ -16,12 +16,17 @@ internal data class OutboxLabel(
     fun text(): String = tr(key, *params.map { it.key to it.value }.toTypedArray())
 }
 
-/** A file that goes to the entity a request made, as an attachment of [ownerType], after the request got through. */
+/**
+ * A file that goes to the entity a request made, as an attachment of [ownerType], after the request got through. Either [bytes] (written
+ * to the outbox's folder) or [sourcePath], a file of the device (a draft of [DraftFiles]) that is **moved** into the folder: a photo
+ * of twelve megapixels is not read into memory to be written again. If the outbox cannot take the item the file is moved back.
+ */
 internal class OutboxUpload(
     val ownerType: String,
     val fileName: String,
     val mime: String,
-    val bytes: ByteArray,
+    val bytes: ByteArray? = null,
+    val sourcePath: String? = null,
 )
 
 /**
@@ -31,7 +36,8 @@ internal class OutboxUpload(
  * a task, payments). [topics] are told to the screens when it got through, [target] (`tasks/<id>`) names what it acts on so that
  * its screen can say that something waits, [label] is the line the list of waiting items shows.
  * [uploads] are sent to the entity the request made (the `id` of its answer) once it exists, each under a key of its own
- * (`<key>:f<n>`).
+ * (`<key>:f<n>`). With [existingId] there is nothing to create: the files go to that thing (a photo for a defect that exists) and
+ * [path] and [body] are not used ([standalone] item).
  */
 internal class OutboxRequest(
     val path: String,
@@ -48,6 +54,7 @@ internal class OutboxRequest(
      * Needs [keyInBody].
      */
     val stampField: String? = null,
+    val existingId: String? = null,
 )
 
 /** A file of a [KIND_REQUEST] item: [file] is its name in the outbox folder. */

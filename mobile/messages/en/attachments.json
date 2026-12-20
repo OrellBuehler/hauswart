@@ -8,5 +8,11 @@
   "m_attach_uploading": "Uploading…",
   "m_attach_retry": "Upload again",
   "m_attach_dismiss": "Dismiss message",
-  "m_attach_no_camera": "No camera app is available on this device."
+  "m_attach_no_camera": "No camera app is available on this device.",
+  "m_attach_not_kept": "This file is not saved on this device. Open it while connected to the server.",
+  "m_defect_photos_max": "At most {count} photos per defect.",
+  "m_defect_photos_title": "Photos",
+  "m_defect_photos_add": "Add photo",
+  "m_defect_photos_remove": "Remove photo",
+  "m_defect_photos_hint": "The photos are sent with the defect, later if there is no connection right now."
 }

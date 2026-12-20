@@ -64,7 +64,7 @@ internal fun LazyListScope.pendingItems(
 }
 
 @Composable
-private fun PendingRowItem(
+internal fun PendingRowItem(
     row: PendingRowView,
     onRetry: (String) -> Unit,
     onDiscard: (String) -> Unit,

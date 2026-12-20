@@ -14,7 +14,17 @@ import kotlinx.serialization.json.JsonObject
 internal suspend fun createDefectRaw(
     app: HauswartApp,
     body: JsonObject,
-): Defect = app.http.json("POST", "/api/v1/defects", emptyList(), JsonObject.serializer(), body, Defect.serializer())
+    key: String? = null,
+): Defect =
+    app.http.json(
+        "POST",
+        "/api/v1/defects",
+        emptyList(),
+        JsonObject.serializer(),
+        body,
+        Defect.serializer(),
+        listOfNotNull(key?.let { ApiHttp.IDEMPOTENCY_KEY to it }),
+    )
 
 internal suspend fun patchDefectRaw(
     app: HauswartApp,

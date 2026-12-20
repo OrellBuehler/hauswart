@@ -8,5 +8,11 @@
   "m_attach_uploading": "Wird hochgeladen …",
   "m_attach_retry": "Erneut hochladen",
   "m_attach_dismiss": "Meldung schliessen",
-  "m_attach_no_camera": "Auf diesem Gerät ist keine Kamera-App vorhanden."
+  "m_attach_no_camera": "Auf diesem Gerät ist keine Kamera-App vorhanden.",
+  "m_attach_not_kept": "Diese Datei wurde auf diesem Gerät nicht gespeichert. Öffne sie mit einer Verbindung zum Server.",
+  "m_defect_photos_max": "Höchstens {count} Fotos pro Mangel.",
+  "m_defect_photos_title": "Fotos",
+  "m_defect_photos_add": "Foto hinzufügen",
+  "m_defect_photos_remove": "Foto entfernen",
+  "m_defect_photos_hint": "Die Fotos werden mit dem Mangel gesendet, auch später, wenn gerade keine Verbindung besteht."
 }

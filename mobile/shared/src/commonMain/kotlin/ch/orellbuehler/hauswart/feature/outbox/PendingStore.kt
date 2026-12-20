@@ -89,7 +89,20 @@ class PendingStore(
 /** The items that wait for [target] (`tasks/<id>`): a screen says so and does not offer the same action again. */
 internal fun HauswartApp.pendingFor(target: String): List<OutboxItem> {
     val state = outbox.state.value
-    return state.items.filter { it.target == target && it.id !in state.handed }
+    return state.items.filter { (it.target == target || it.madeTarget() == target) && it.id !in state.handed }
+}
+
+/** A create (its target is a list's `.../new`) that the server took already: what it made exists, only its files are on their way. */
+internal fun OutboxItem.madeSomething(): Boolean = createdId != null && !standalone && target?.endsWith("/new") == true
+
+/**
+ * The target of the thing a create made, once the server took it (`defects/new` with its id `x` is also `defects/x`): the photos of a new
+ * defect that are still on their way belong to its screen, not only to the list.
+ */
+private fun OutboxItem.madeTarget(): String? {
+    val id = createdId ?: return null
+    val list = target?.takeIf { it.endsWith("/new") } ?: return null
+    return list.removeSuffix("new") + id
 }
 
 /** How many items wait or were refused, for a badge. */
