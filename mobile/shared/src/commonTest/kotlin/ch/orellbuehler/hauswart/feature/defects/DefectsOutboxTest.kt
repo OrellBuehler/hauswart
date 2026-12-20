@@ -640,6 +640,8 @@ class DefectsOutboxTest {
     @Test
     fun aDraftOfAFormNobodySavedIsRemovedWhenTheAppStartsOnceItIsADayOld() =
         runTest {
+            // the app's own start sweeps the folder too: let it finish before anything is written, or it meets a file half written
+            server.awaitUntil { app.drafts.sweeps > 0 }
             val recent = assertNotNull(app.drafts.write("recent.jpg", jpeg))
             app.drafts.clock = { 1_000L }
             val old = assertNotNull(app.drafts.write("older.jpg", jpeg))

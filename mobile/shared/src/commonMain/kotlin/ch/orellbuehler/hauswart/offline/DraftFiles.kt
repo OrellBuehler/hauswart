@@ -4,6 +4,7 @@ import ch.orellbuehler.hauswart.feature.files.nowMillis
 import kotlinx.io.IOException
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
+import kotlin.concurrent.Volatile
 
 /**
  * The photos of a form that is not saved yet (the new defect's), as files on the device instead of bytes in the store: `<directory>/drafts/`.
@@ -21,6 +22,11 @@ internal class DraftFiles(
 
     /** Milliseconds since the epoch; tests move it to age files. */
     internal var clock: () -> Long = { nowMillis() }
+
+    /** How often [cleanup] has run; tests wait for the one the app starts with. */
+    @Volatile
+    internal var sweeps = 0
+        private set
 
     /** Whether there is a folder to keep anything in. */
     val available: Boolean get() = folder != null
@@ -73,12 +79,13 @@ internal class DraftFiles(
 
     /** Removes the drafts older than [MAX_AGE_MS], and what a crash left half written. */
     fun cleanup() {
-        val folder = folder ?: return
+        val folder = folder ?: return Unit.also { sweeps++ }
         val now = clock()
         OfflineFiles.list(folder).forEach { file ->
             val made = file.name.substringBefore('-').toLongOrNull()
             if (file.name.endsWith(OfflineFiles.PART) || made == null || now - made > MAX_AGE_MS) OfflineFiles.delete(file)
         }
+        sweeps++
     }
 
     /** Removes every draft: a sign-out. */

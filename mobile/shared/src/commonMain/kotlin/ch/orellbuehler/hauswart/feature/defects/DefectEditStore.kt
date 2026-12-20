@@ -228,7 +228,18 @@ class DefectEditStore(
                 update { it.copy(photoError = problem) }
                 return@launch
             }
-            update { it.copy(photos = it.photos + DefectPhoto(name, type, size, path), photoError = null) }
+            // two calls for one file may both pass the check above while one of them waits: the state is the judge
+            update {
+                if (it.photos.any { photo -> photo.path == path }) {
+                    it
+                } else {
+                    it.copy(
+                        photos =
+                            it.photos + DefectPhoto(name, type, size, path),
+                        photoError = null,
+                    )
+                }
+            }
         }
     }
 
