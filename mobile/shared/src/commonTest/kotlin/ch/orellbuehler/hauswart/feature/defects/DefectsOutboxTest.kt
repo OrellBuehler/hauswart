@@ -6,6 +6,7 @@ import ch.orellbuehler.hauswart.feature.inventory.assetJson
 import ch.orellbuehler.hauswart.feature.inventory.roomJson
 import ch.orellbuehler.hauswart.feature.tasks.SYNC_FEATURES
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.DraftFiles
 import ch.orellbuehler.hauswart.offline.OfflineFiles
 import ch.orellbuehler.hauswart.offline.OutboxItem
 import ch.orellbuehler.hauswart.offline.STATUS_REJECTED
@@ -646,8 +647,8 @@ class DefectsOutboxTest {
             app.drafts.clock = { 1_000L }
             val old = assertNotNull(app.drafts.write("older.jpg", jpeg))
             app.drafts.clock = { nowMillis() }
-            // what a crash left half written goes too, whatever its age
-            val half = Path(drafts, "${nowMillis()}-9-x.jpg.part")
+            // what a crash left half written goes too, once it cannot be a file that is being written
+            val half = Path(drafts, "${nowMillis() - DraftFiles.PART_AGE_MS - 1_000}-9-x.jpg.part")
             SystemFileSystem.sink(half).buffered().use { it.write(jpeg) }
             val restarted = TestApp(offlineDirectory = server.offlineDirectory, settings = server.settings, secure = server.secure)
             try {

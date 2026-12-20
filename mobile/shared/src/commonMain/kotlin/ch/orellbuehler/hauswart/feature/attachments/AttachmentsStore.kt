@@ -436,6 +436,8 @@ class AttachmentsStore(
 
     private fun load() {
         update { it.copy(loading = it.rows.isEmpty(), error = null) }
+        // what left the outbox is noted before this reload is counted, see CommentsStore
+        showWaiting()
         val number = lingering.started()
         launch({ e -> update { it.copy(loading = false, error = e, canAdd = false) } }) {
             val reads = app.reads()

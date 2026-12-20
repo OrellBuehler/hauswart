@@ -231,7 +231,7 @@ class TestApp(
         matching: (Recorded) -> Boolean = { true },
     ): Recorded =
         withContext(Dispatchers.Default) {
-            withTimeout(60.seconds) {
+            withTimeout(40.seconds) {
                 var found = requestsTo(method, path).firstOrNull(matching)
                 while (found == null) {
                     delay(10)
@@ -244,7 +244,7 @@ class TestApp(
     /** Waits until [predicate] holds, for a condition outside the states (a file that is gone, say). */
     suspend fun awaitUntil(predicate: () -> Boolean) {
         withContext(Dispatchers.Default) {
-            withTimeout(60.seconds) {
+            withTimeout(40.seconds) {
                 while (!predicate()) delay(10)
             }
         }
@@ -282,5 +282,5 @@ suspend fun <S : Any> Store<S>.await(predicate: (S) -> Boolean): S = state.await
 /** Waits until a state flow (the session, say) holds a value that satisfies [predicate]. */
 suspend fun <T> StateFlow<T>.awaitValue(predicate: (T) -> Boolean): T =
     withContext(Dispatchers.Default) {
-        withTimeout(60.seconds) { first(predicate) }
+        withTimeout(40.seconds) { first(predicate) }
     }

@@ -32,7 +32,7 @@ internal class Lingering<T>(
         gone.remove(id)
     }
 
-    /** A reload of the list begins: returns its number for [landed]. */
+    /** A reload of the list begins: returns its number for [landed]. The caller has [show]n what the outbox holds now just before. */
     fun started(): Int = ++loads
 
     /** The reload [number] has been read and shown: what left the outbox before it began is in the list now. */
