@@ -12,6 +12,8 @@ import ch.orellbuehler.hauswart.testing.awaitValue
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.AfterTest
@@ -369,14 +371,15 @@ class InventoryOutboxTest {
             val detail = AssetDetailStore(app, "a1")
             detail.await { !it.loading }
             val seen = mutableListOf<String?>()
-            val collector = launch(Dispatchers.Default) { detail.state.collect { synchronized(seen) { seen += it.refusedText } } }
+            val guard = Mutex()
+            val collector = launch(Dispatchers.Default) { detail.state.collect { guard.withLock { seen += it.refusedText } } }
             val notes = AssetNotesStore(app, "a1")
             notes.await { !it.loading }
             notes.save(null, "Leaks")
             notes.await { it.formError != null }
             outbox.state.awaitValue { it.items.isEmpty() }
             collector.cancel()
-            assertTrue(synchronized(seen) { seen.all { it == null } }, "the refusal belongs to the form")
+            assertTrue(guard.withLock { seen.all { it == null } }, "the refusal belongs to the form")
             detail.close()
             notes.close()
         }
