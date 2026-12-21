@@ -1,7 +1,7 @@
 ---
 name: backend
 description: Implements hauswart's server side — Drizzle schema and migrations, domain services under src/lib/server/<domain>, the pure task engine, the versioned REST API (Zod schemas, registry, bind routes under src/routes/api/v1), authorization and the authz matrix tests. Use for any change whose logic lives in src/lib/server or an API endpoint, including the server half of a new feature.
-tools: Bash, Read, Edit, Write, Grep, Glob, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__plugin_context7_context7__resolve-library-id, mcp__plugin_context7_context7__query-docs
+tools: Bash, Read, Edit, Write, Grep, Glob, mcp__plugin_context7_context7__resolve-library-id, mcp__plugin_context7_context7__query-docs
 model: sonnet
 effort: xhigh
 color: orange
