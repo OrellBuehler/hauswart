@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.dashboard
 
+import ch.orellbuehler.hauswart.feature.tasks.SYNC_FEATURES
 import ch.orellbuehler.hauswart.feature.tasks.completionJson
 import ch.orellbuehler.hauswart.feature.tasks.taskJson
 import ch.orellbuehler.hauswart.i18n.I18n
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -43,11 +45,12 @@ class DashboardViewTest {
         odometerAssetId: String? = null,
         nextAppointment: String = "null",
         assignment: String = """"assigneeUserId":null,"assigneeName":"Anna"""",
+        occurrence: String = "k-$id",
     ) = """{"taskId":"$id","title":"Task $id","category":"cleaning","priority":"normal","assetId":null,"assetName":null,
         "roomId":null,"roomName":${if (room == null) "null" else "\"$room\""},$assignment,"status":"$status",
         "dueKind":"exact","date":${if (date == null) "null" else "\"$date\""},"estimated":false,"estimate":null,"progress":null,
         "stepCount":0,"openNoteCount":0,"odometerAssetId":${if (odometerAssetId == null) "null" else "\"$odometerAssetId\""},
-        "nextAppointment":$nextAppointment}"""
+        "nextAppointment":$nextAppointment,"occurrenceKey":"$occurrence"}"""
 
     private fun dashboard(
         overdue: String = "",
@@ -69,7 +72,7 @@ class DashboardViewTest {
     @Test
     fun loadsTheDashboardIntoSectionsAndCards() =
         runTest {
-            server.household()
+            server.household(features = SYNC_FEATURES)
             server.on("GET", "/api/v1/notifications/unread-count", """{"count":3}""")
             server.on("GET", "/api/v1/dashboard", dashboard(overdue = task("t1", "overdue", "2026-11-19", room = "Kitchen")))
             val store = DashboardStore(server.app)
@@ -123,7 +126,7 @@ class DashboardViewTest {
     fun theLaterSectionFoldsAfterFiveTasks() =
         runTest {
             val later = (1..7).joinToString(",") { task("l$it", "ok", "2026-12-0$it") }
-            server.household()
+            server.household(features = SYNC_FEATURES)
             server.on("GET", "/api/v1/notifications/unread-count", """{"count":0}""")
             server.on("GET", "/api/v1/dashboard", dashboard(later = later))
             val store = DashboardStore(server.app)
@@ -148,7 +151,7 @@ class DashboardViewTest {
         }
 
     private fun load(dashboard: String): DashboardStore {
-        server.household()
+        server.household(features = SYNC_FEATURES)
         server.on("GET", "/api/v1/notifications/unread-count", """{"count":0}""")
         server.on("GET", "/api/v1/dashboard", dashboard)
         return DashboardStore(server.app)
@@ -212,6 +215,61 @@ class DashboardViewTest {
             store.undo(assertNotNull(done.notice?.undo))
             store.await { it.notice != null && it.notice?.undo == null }
             assertEquals(1, server.requestsTo("DELETE", "/api/v1/completions/c1").size)
+            store.close()
+        }
+
+    @Test
+    fun aQuickCompletionSettlesTheOccurrenceTheRowShowedAndLeavesNothingBehind() =
+        runTest {
+            val store = load(dashboard(overdue = task("t1", "overdue", "2026-11-19", occurrence = "o-42")))
+            store.await { it.view != null }
+            server.on(
+                "POST",
+                "/api/v1/tasks/t1/complete",
+                """{"completion":${completionJson("c1", "t1")},"task":${taskJson("t1", "Task t1")},"serviceLog":null}""",
+                HttpStatusCode.Created,
+            )
+            store.complete("t1")
+            val done = store.await { it.notice != null }
+            assertEquals("c1", done.notice?.undo?.completionId)
+            val sent = server.requestsTo("POST", "/api/v1/tasks/t1/complete").single()
+            assertEquals("o-42", sent.json["occurrenceKey"]!!.jsonPrimitive.content)
+            assertTrue(
+                server.app.outbox.state.value.items
+                    .isEmpty(),
+            )
+            store.close()
+        }
+
+    @Test
+    fun aRowSaysThatAnActionWaitsOrWasRefusedAndDoesNotTakeAnotherWhileItWaits() =
+        runTest {
+            val store = load(dashboard(overdue = task("t1", "overdue", "2026-11-19")))
+            store.await { it.view != null }
+            server.offline = true
+            store.complete("t1")
+            store.await { it.notice != null }
+
+            fun item() =
+                store.state.value.view!!
+                    .sections
+                    .first { it.id == SECTION_OVERDUE }
+                    .items
+                    .single()
+            store.await { item().waitingText != null }
+            assertEquals(tr("m_outbox_waiting"), item().waitingText)
+            assertNull(item().refusedText)
+            // not a silent return: the person is told
+            store.complete("t1")
+            assertEquals("outbox_waiting", store.await { it.actionError != null }.actionError?.code)
+            assertEquals(1, server.app.outbox.state.value.items.size)
+
+            server.offline = false
+            server.onError("POST", "/api/v1/tasks/t1/complete", HttpStatusCode.BadRequest, "invalid_request", "Nein")
+            server.app.outbox.sendNow()
+            store.await { item().refusedText != null }
+            assertNull(item().waitingText)
+            assertEquals(tr("m_outbox_task_refused"), item().refusedText)
             store.close()
         }
 

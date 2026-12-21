@@ -27,5 +27,18 @@
   "m_outbox_warning_read": "The unsent entries cannot be read from this device just now. They are still there; the app tries again.",
   "m_settings_signout_unsent": "{count, plural, one {1 entry is not sent yet. Signing out discards it.} other {{count} entries are not sent yet. Signing out discards them.}}",
   "m_settings_signout_unsent_unknown": "Entries that are not sent yet could not be read. Signing out discards them.",
-  "m_settings_signout_discard": "Sign out and discard"
+  "m_settings_signout_discard": "Sign out and discard",
+  "m_outbox_no_owner": "The server did not return an id for the new item, so the photos cannot be attached. Discard the item and check on the server whether it was created.",
+  "m_outbox_request_key_reused": "The server already took a request under this key, with other content or other rights. It may have been carried out already. Check the current state, then discard it.",
+  "m_outbox_queued_task": "Saved on this device. It is sent as soon as the server can be reached again.",
+  "m_outbox_waiting": "Waiting to be sent",
+  "m_outbox_label_task_complete": "Completed: {title}",
+  "m_outbox_label_task_skip": "Skipped: {title}",
+  "m_outbox_label_task_snooze": "Snoozed: {title}",
+  "m_outbox_request_title": "Change",
+  "m_outbox_empty": "Nothing is waiting to be sent.",
+  "m_outbox_task_refused": "Could not be sent",
+  "m_outbox_task_refused_reason": "Could not be sent: {message}",
+  "m_outbox_photos_missing": "The entry exists on the server, but the photos could not be sent: {message}",
+  "m_outbox_discard_photos_text": "If you discard this, the entry stays on the server. Only the photos that have not been sent yet are lost."
 }

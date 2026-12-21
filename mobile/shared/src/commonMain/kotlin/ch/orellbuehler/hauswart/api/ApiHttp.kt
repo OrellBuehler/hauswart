@@ -73,9 +73,13 @@ class ApiHttp(
         bodySerializer: KSerializer<B>,
         body: B,
         response: KSerializer<R>,
-    ): R = decode(send(method, path, query, JSON.encodeToString(bodySerializer, body)), response)
+        headers: List<Pair<String, String>> = emptyList(),
+    ): R = decode(send(method, path, query, JSON.encodeToString(bodySerializer, body), headers = headers), response)
 
-    /** Like [json] with a body, and tells the HTTP status of the answer too (the server answers 200 to the repeat of an idempotent create, 201 to the first). */
+    /**
+     * Like [json] with a body, and tells the HTTP status of the answer too (the server answers 200 to the repeat of an idempotent
+     * create, 201 to the first). [headers] are sent as they are (`Idempotency-Key`, [IDEMPOTENCY_KEY]).
+     */
     suspend fun <B, R> jsonWithStatus(
         method: String,
         path: String,
@@ -83,8 +87,9 @@ class ApiHttp(
         bodySerializer: KSerializer<B>,
         body: B,
         response: KSerializer<R>,
+        headers: List<Pair<String, String>> = emptyList(),
     ): Answer<R> {
-        val answer = send(method, path, query, JSON.encodeToString(bodySerializer, body))
+        val answer = send(method, path, query, JSON.encodeToString(bodySerializer, body), headers = headers)
         return Answer(answer.status.value, decode(answer, response))
     }
 
@@ -137,6 +142,7 @@ class ApiHttp(
         fields: List<Pair<String, String?>>,
         file: UploadFile,
         response: KSerializer<R>,
+        headers: List<Pair<String, String>> = emptyList(),
     ): R {
         val content =
             MultiPartFormDataContent(
@@ -152,7 +158,7 @@ class ApiHttp(
                     )
                 },
             )
-        return decode(execute("POST", path, emptyList(), content, LONG_TRANSFER_MS), response)
+        return decode(execute("POST", path, emptyList(), content, LONG_TRANSFER_MS, headers), response)
     }
 
     internal fun clientForProbe(): HttpClient = client
@@ -166,7 +172,8 @@ class ApiHttp(
         query: List<Pair<String, Any?>>,
         jsonBody: String?,
         timeoutMillis: Long? = null,
-    ): HttpResponse = execute(method, path, query, jsonBody?.let { TextContent(it, ContentType.Application.Json) }, timeoutMillis)
+        headers: List<Pair<String, String>> = emptyList(),
+    ): HttpResponse = execute(method, path, query, jsonBody?.let { TextContent(it, ContentType.Application.Json) }, timeoutMillis, headers)
 
     /** [timeoutMillis] replaces the client's timeouts for this request (uploads and downloads take longer than a JSON call). */
     private suspend fun execute(
@@ -175,6 +182,7 @@ class ApiHttp(
         query: List<Pair<String, Any?>>,
         body: Any?,
         timeoutMillis: Long? = null,
+        headers: List<Pair<String, String>> = emptyList(),
     ): HttpResponse {
         val base = baseUrl() ?: throw ApiException(0, ApiException.NETWORK, "No server configured")
         val bearer = token()
@@ -188,6 +196,7 @@ class ApiHttp(
                     }
                     header(HttpHeaders.Accept, "application/json")
                     if (bearer != null) header(HttpHeaders.Authorization, "Bearer $bearer")
+                    headers.forEach { (name, value) -> header(name, value) }
                     if (body != null) setBody(body)
                     if (timeoutMillis != null) {
                         timeout {
@@ -273,6 +282,9 @@ class ApiHttp(
     companion object {
         /** Uploads and downloads may take far longer than the 30 seconds that suit a JSON call. */
         const val LONG_TRANSFER_MS = 300_000L
+
+        /** The header that makes a repeated POST take effect once (`.claude/rules/sync.md`). */
+        const val IDEMPOTENCY_KEY = "Idempotency-Key"
 
         val JSON: Json =
             Json {

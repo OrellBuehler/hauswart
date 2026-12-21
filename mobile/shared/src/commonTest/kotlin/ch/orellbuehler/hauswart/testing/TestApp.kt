@@ -39,6 +39,8 @@ class Recorded(
     val path: String,
     val query: String,
     val body: String,
+    /** The request headers, names in lower case. */
+    val headers: Map<String, String> = emptyMap(),
 ) {
     /** The request body as JSON. */
     val json: JsonObject get() = Json.parseToJsonElement(body).jsonObject
@@ -122,7 +124,8 @@ class TestApp(
                             val path = request.url.encodedPath
                             val query = request.url.encodedQuery
                             val text = request.body.toByteArray().decodeToString()
-                            recorded = recorded + Recorded(request.method.value, path, query, text)
+                            val sent = request.headers.entries().associate { it.key.lowercase() to it.value.first() }
+                            recorded = recorded + Recorded(request.method.value, path, query, text, sent)
                             // the server decides when the request arrives; the latency is the way back
                             val (status, body) =
                                 bodyReplies.lastOrNull { it.method == request.method.value && it.path == path && it.part in text }?.reply
@@ -198,12 +201,16 @@ class TestApp(
     }
 
     /** Answers the household and its people, which most screens load first. */
-    fun household(name: String = "Example Home") {
+    fun household(
+        name: String = "Example Home",
+        features: List<String>? = null,
+    ) {
+        val list = features?.joinToString(",", prefix = ",\"features\":[", postfix = "]") { "\"$it\"" }.orEmpty()
         on(
             "GET",
             "/api/v1/household",
             """{"name":"$name","timezone":"Europe/Zurich","currency":"CHF","handoverDate":null,
-                "settings":{"dueSoonDays":7,"digestTime":"07:00","defectDeadlineMonths":24},"updatedAt":"2026-01-01T00:00:00.000Z"}""",
+                "settings":{"dueSoonDays":7,"digestTime":"07:00","defectDeadlineMonths":24},"updatedAt":"2026-01-01T00:00:00.000Z"$list}""",
         )
         on("GET", "/api/v1/users/directory", """{"items":[{"id":"u1","displayName":"Anna","ownershipBps":10000}],"nextCursor":null}""")
     }

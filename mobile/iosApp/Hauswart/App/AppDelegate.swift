@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         CacheFiles.removeLeftovers()
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
         ReminderRunner.registerBackgroundTask()
+        OutboxRunner.registerBackgroundTask()
         return true
     }
 }

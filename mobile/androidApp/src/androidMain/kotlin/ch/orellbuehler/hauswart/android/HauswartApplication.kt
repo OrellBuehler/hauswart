@@ -6,6 +6,7 @@ import android.net.Network
 import android.os.Build
 import android.util.Log
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.android.reminders.OutboxWork
 import ch.orellbuehler.hauswart.android.reminders.RemindersController
 import ch.orellbuehler.hauswart.android.ui.LocaleTracker
 import ch.orellbuehler.hauswart.android.ui.StoreRegistry
@@ -50,7 +51,20 @@ class HauswartApplication : Application() {
             app.session.state
                 .map { it.signedIn }
                 .distinctUntilChanged()
-                .collect { signedIn -> if (!signedIn) StoreRegistry.closeAll() }
+                .collect { signedIn ->
+                    if (!signedIn) {
+                        StoreRegistry.closeAll()
+                        OutboxWork.cancel(this@HauswartApplication)
+                    }
+                }
+        }
+        scope.launch {
+            // Items that wait for a later run (kept without sending, or no answer): a worker sends them when there is a network.
+            // An action that goes through online, or an outbox that runs empty, plans and cancels nothing; a worker that finds
+            // nothing to send succeeds, and one that is running is never cancelled under its own send.
+            app.outbox.waitingForLater.collect { waiting ->
+                if (waiting > 0) OutboxWork.ensure(this@HauswartApplication)
+            }
         }
         reminders.start()
         sendWhenConnected()

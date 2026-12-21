@@ -63,6 +63,10 @@ data class TaskRow(
     val category: String,
     val description: String,
     val sortDate: String,
+    /** "Wartet auf den Versand" while an action on the task waits in the outbox: the actions are not offered again. */
+    val waitingText: String? = null,
+    /** "Konnte nicht gesendet werden" while the server refused an action of the task that was kept; the actions are offered again. */
+    val refusedText: String? = null,
 )
 
 fun taskRowOf(

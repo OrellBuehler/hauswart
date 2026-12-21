@@ -32,7 +32,7 @@ shared/src/commonMain/kotlin/ch/orellbuehler/hauswart/
   core/                       Store (base of every screen's logic), UiError, Money, Dates, fetchAll
   i18n/                       I18n / tr(): the message files compiled into the module
   session/, platform/         who is signed in to which server; secure and plain storage per platform
-  offline/                    Outbox (entries and receipts made without the server), OfflineCache + OfflineReads (last answers), OfflineFiles
+  offline/                    Outbox (entries, receipts and requests made without the server), sendOrQueue, OfflineCache + OfflineReads (last answers), OfflineFiles
   HauswartApp.kt              the root object (api, session, household, changed()); one per process
   feature/<name>/             the stores of a feature, one package per feature
 androidApp/src/androidMain/kotlin/ch/orellbuehler/hauswart/android/
@@ -368,13 +368,47 @@ Not testable without a phone (and, for Swift, a Mac); the Swift of these screens
 
 ## Offline: the outbox and the read cache
 
-New cost entries (quick entry, the full form when creating) and receipts with their photo can be made without a connection.
-Code: `shared/.../offline/` (`Outbox`, `OfflineCache`, `OfflineReads`, `OfflineFiles`), `feature/costs/CostsOffline.kt` (the cache keys
-and the calls that fetch them whole), `feature/costs/PendingEntries.kt` (the rows above the list). Strings: `messages/{de,en}/outbox.json`.
+New cost entries (quick entry, the full form when creating), receipts with their photo, and (generic requests, see below) completing,
+skipping and snoozing a task can be made without a connection.
+Code: `shared/.../offline/` (`Outbox`, `OutboxRequests`, `SendOrQueue`, `OfflineCache`, `OfflineReads`, `OfflineFiles`), `feature/costs/CostsOffline.kt` (the cache keys
+and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the rows of a waiting item, `PendingStore`: the screen "Noch nicht gesendet",
+`pendingFor(target)`, `pendingCount`), `feature/tasks/TaskOutbox.kt` (the task requests and what a screen says about them). Strings: `messages/{de,en}/outbox.json`.
 
-- **Scope.** Creating only. Changing or deleting an existing entry, payments and other domains do not exist offline: those need the
-  server and fail as before. **Sending needs the app open**: nothing is sent while the app is closed or in the background of a killed
-  process (no background sync; it would need WorkManager and BGTaskScheduler). What was entered waits on the device until the app runs again.
+- **Scope.** New cost entries and receipts (their own kinds) and the generic kind `request` (below), which today only the task actions
+  complete, skip and snooze use. Everything else is not built offline and needs the server, failing as before: **offline reads outside costs**
+  (the tasks list still fails offline; the apps show a last answer only for the costs screens), **editing and deleting** existing things, payments,
+  every other create. Converting the other stores is "one request each": build an `OutboxRequest` and call `sendOrQueue`.
+  Against a server without the `idempotency` feature (`features` of `GET /household`, `app.household.idempotency` / `supports`) nothing new is ever
+  queued: the stores behave as before. `supports` answers from what is known (the household of the session, or the device's copy while the server
+  is known to be unreachable) without waiting for the network, so the first action offline is kept at once; an old device copy is asked
+  again in the background. Sending while the app is closed: see "Background sending".
+- **Generic requests** (`OutboxRequest`, kind `request`, `OutboxRequests.kt`): a `POST` with `path`, a raw JSON `body` (without the key), the `Idempotency-Key`
+  header (`ApiHttp.IDEMPOTENCY_KEY`, a per-call `headers` argument of `json`, `jsonWithStatus` and `multipart`), `topics` (told through `app.changed` once it got
+  through), `target` (`tasks/<id>`: `pendingFor(target)` lets a screen say that something waits and not offer the action again, see "Where it shows"), a `label` (message key and parameters, put into words when shown) and optional `uploads` (pictures: `POST /attachments` with the `id` of
+  the answer, each under `<key>:f<n>`; the item remembers `createdId` and `uploaded`, so a restart goes on with the remaining files and never creates twice).
+  `keyInBody = true` adds the key as the body field `idempotencyKey` too, for the endpoints that have one of their own (complete and skip a task, payments). A 409
+  `idempotency_in_progress` is no answer (the item stays pending and the next timer waits at least the server's `Retry-After`; the hold belongs to that
+  item and lapses when it is sent, refused or discarded, so it never stretches an unrelated wait). `idempotency_key_reused` refuses the item
+  (`m_outbox_request_key_reused`) and **it can be discarded only, not sent again** (`canSendAgain`, `Outbox.retry` answers `Gone`): the server counts the same
+  request under other privileges (a changed role or token) as another one, so an earlier attempt may have been carried out, and neither the same key (same 409) nor a new one (could do it twice) is safe; the text says it may have been carried out and to check. Other refused items can be sent again and discarded, not changed.
+  **A task action is pinned to when and what it was entered for:** `occurrenceKey` is always sent (the state the screen showed: `TaskDetail.state`,
+  the list's `Task.state`, `DashboardTask.occurrenceKey`, never the placeholder `none`), so a completion entered on Monday and sent on Wednesday settles
+  that occurrence, and when somebody else did meanwhile the server records one more completion for it (it never refuses an occurrence, see
+  `.claude/rules/tasks.md`) instead of settling the next one. `stampField = "completedAt"` (complete and skip, `keyInBody` only: the header's key compares
+  the body, so the body must not change between attempts) makes the sender add the time the item was made as that field when the item is sent
+  **more than five minutes** after it was made and the body has none; a prompt send is unchanged (a fast device clock does nothing), a date the person
+  chose is never replaced, and when the server refuses the stamped time as a future one (a device clock far ahead) the request is sent once more without it.
+  A request that makes something and carries `uploads` tells its `topics` as soon as the create got through, not only at the end; if a picture is then
+  refused for good the item stays refused with "the entry exists, the photos could not be sent" (`m_outbox_photos_missing`) and discarding says that only
+  the pictures are lost. **Downgrade:** a build older than this feature does not know the kind `request`: it keeps the item as refused (`unknown_kind`),
+  but it decodes it without `path`, `body`, `files`, `createdId` and the rest and writes the index again, and it deletes the pictures no item names, so the
+  payload of a `request` item is lost for good once an older build opens the outbox (the person is told to enter it again).
+- **One key, one code path** (`sendOrQueue(app, request, serializer) { online call }`): a store never tries online first and queues afterwards. With the
+  feature it always goes through `Outbox.submit` (written to the device, sent under the key); the answer comes back as `Delivery.Sent(value)` (decoded with the
+  serializer), `Delivery.Queued` (no answer: say so, with a `TaskNotice` or `QueuedNotice`) or a thrown `ApiException` (the server's refusal; the item is discarded, the
+  person corrects it and tries again under the same key). Without the feature, or when nothing can be kept on the device (also a full outbox, as long as the
+  server answers; only a full outbox and no answer is `outbox_full`), the store's own call (`online`) runs and `topics` are told after it. The key belongs to the draft (as for costs), not to the attempt. The topics are told by the outbox, so the store does not
+  call `app.changed` for a request it sent this way.
 - **Unreachable vs rejected.** `ApiException.fromServer` says whether the answer carried the server's own error envelope
   (`{"error":{"code":...}}`, set in `ApiHttp.failureOf`). `ApiException.isUnreachable` is the one test for "no answer": no response at
   all (`network`: no connection, timeout, DNS, TLS), or an answer **without** the envelope that is a redirect (3xx), 401, 407, 408, any 5xx
@@ -391,7 +425,8 @@ and the calls that fetch them whole), `feature/costs/PendingEntries.kt` (the row
   its key) and sends it from `app.background`: leaving the screen, or the system ending the app mid-send, loses nothing. The result is
   `Sent` (the form behaves as without an outbox), `Queued` (no answer: the form shows the "saved on this device" notice; only this shows it),
   `Refused` (the server's decision or error: the form shows it and discards the item), `NotKept` (no folder, nobody signed in, the disk
-  refused: the form sends directly as before) or `Full` (`MAX_ITEMS`, 200). `addCost` and `addReceipt` keep an item without sending it.
+  refused: the form sends directly as before) or `Full` (`MAX_ITEMS`, 200). `addCost` and `addReceipt` keep an item without sending it;
+  `submit(OutboxRequest)` and `add(OutboxRequest)` do the same for a request.
 - **Idempotency.** An item gets its `idempotencyKey` when the form starts the save (`CostEditStore`, `QuickEntryStore`, `ReceiptSubmitStore`
   each keep one per draft) and keeps it for as long as it exists: a send that is repeated returns the first result (200) and the item is
   removed. The key of the first attempt is the key of the queued item. A key stays through a rejection and an edit; only the server's
@@ -411,14 +446,36 @@ and the calls that fetch them whole), `feature/costs/PendingEntries.kt` (the row
   `OutboxRunner`), signing in (`HauswartApp`: the same person back after a session that ended by itself), a pull to refresh of the costs list,
   "send now", and a timer while the app lives (5 s after the first failed run, since a connection that was just reported often is not usable
   yet, then 30 s doubling to 5 minutes; keeping an item does not advance it; `Outbox.autoRetry` and `sendOnSignIn` are off in tests because their
-  clock is virtual). A send that got through calls `app.changed("costs")`.
-- **Where it shows.** The costs list shows "Noch nicht gesendet" above the entries: one row per item with its state (waiting, on its way,
+  clock is virtual). A send that got through calls `app.changed("costs")` (a request: its own topics).
+- **Background sending** (the app closed or in the background; the person never sees it, `Outbox.sendAndWait(onDone: (remaining) -> Unit)` for Swift,
+  `sendAndCount()` for a coroutine; `remaining` counts the items still waiting, refused ones not). **Android**: `reminders/OutboxWork.kt`: a unique one-time
+  `OutboxWorker` (network connected, exponential backoff from 30 s, policy KEEP). It is enqueued when `outbox.waitingForLater` is above 0 (items that are pending, not
+  being sent right now, and either had no answer or already failed once: a send that is under way or has not been tried yet does not count, so a form that is
+  sent at once makes no churn; `HauswartApplication` watches it, also `MainActivity.onStop`). **Nothing cancels the worker except signing out**: a running worker is never
+  cancelled (a worker that finds nothing succeeds). The worker only awaits the send, which runs in `app.background` (`sendAndCount()`), so stopping the worker cannot cut a send in the
+  middle; `settle` and `progress` run under `NonCancellable` so a cancelled caller never leaves an item as "sending". It returns `retry()` whenever items still wait
+  (`remaining > 0`), else success.
+  **iOS** (`Support/OutboxRunner.swift`): (a) the background refresh (`ReminderRunner.handle`) sends the outbox before it completes, (b) a scene going to the background with items
+  waiting asks for background time (`beginBackgroundTask`) around `sendAndWait`; its expiration handler ends the task synchronously (guarded against a second end), and a foreground send that leaves nothing waiting cancels the pending `BGProcessingTaskRequest`, (c) a `BGProcessingTask` (`ch.orellbuehler.hauswart.outbox`, network required, `processing`
+  in `UIBackgroundModes`, see `RELEASING.md`) is requested whenever the app goes to the background with items waiting and again when a run left some. **Limits**: iOS decides
+  when (and whether) a background task runs; nothing runs after the person force-quits the app, or in low power mode; Android may delay work in Doze and battery savers.
+  A foreground app still sends by itself as before.
+- **Triggers are not lost.** `Outbox.run` loops while a trigger arrived during a run (`again`), so one that comes just as the run ends is not dropped; a run that is cancelled
+  midway leaves the item settled. A form's send that fails with a 500 refuses the item at once (the person sees it and decides; no retry loop behind the form).
+- **Where it shows.** A task that has an item waiting says "Wartet auf den Versand" on its list row, its detail and its dashboard row, and the quick action is hidden there
+  (`TaskItem.waitingText`, `TaskRow.waitingText`, `DashboardStore` follows the outbox). A task whose item was **refused** does not look like waiting: a line "Konnte nicht
+  gesendet werden" with the reason (list, detail, dashboard) in the error colour, the actions are offered again, and on the detail it opens the pending screen
+  (`LINK_OUTBOX` / `Route.outbox`). Starting an action while one waits shows `actionError` ("outbox_waiting") instead of doing nothing. The More screen has a row "Noch nicht gesendet" with the number of items while any wait or were refused (`MoreItem.badge`); it opens
+  `PendingScreen` (Android `ui/more/PendingScreen.kt`, iOS `Features/More/PendingScreen.swift`, store `PendingStore`) with everything, an empty state
+  and a pull to send (Android `PullToRefresh` calling `PendingStore.sendNow`, iOS `.refreshable`; the screen is never empty for a frame while the items are read). The rows are the shared `pendingItems` (Android `ui/components/PendingSection.kt`) / `PendingRowsSection` (iOS `Support/PendingRows.swift`).
+  An entry opens in the cost form from there too. The costs list shows its own part (entries and receipts) above the entries: one row per item with its state (waiting, on its way,
   refused and why), a menu (change, send again, discard after a confirmation) and "Jetzt senden". An entry opens in the full form
   (`CostEditStore(..., outboxId)`: it fills the form from the stored request and saving replaces the item and sends); a receipt cannot be
   changed, only discarded (take the photo again). A form that queued shows a notice with a close button (`QueuedNotice`).
 - **On disk.** `<offlineDirectory>/outbox/outbox.json` (`version`, `owner`, `items`) and one `<item>.bin` per receipt photo; every write goes to
-  a `.part` file and is moved into place. An item holds `id`, `kind` (`cost`, `receipt`), `key`, `createdAt`, `status`, `request` (the body of
-  `POST /costs` as the generated client sends it, as raw JSON without the key) or `receipt` (file name, type, size, note, book, asset),
+  a `.part` file and is moved into place. An item holds `id`, `kind` (`cost`, `receipt`, `request`), `key`, `createdAt`, `status`, `request` (the body of
+  `POST /costs` as the generated client sends it, as raw JSON without the key) or `receipt` (file name, type, size, note, book, asset) or, for `request`,
+  `path`, `body`, `keyInBody`, `topics`, `target`, `label`, `files` (one `<item>-<n>.bin` each), `createdId`, `uploaded`,
   `rejection` (`code`, `detailCode`, `message`: the text is worked out when shown, `rejectionTextOf`, so it follows the language), and the
   optional `attempts`, `misses`, `attempted`, `edited` (a file without them reads as before, `OUTBOX_VERSION` stays 1; it is bumped only for
   a change old items cannot be read under). **Reading is three-way** (`OfflineFiles.read`: absent, bytes, failed): a file that cannot be read
@@ -477,9 +534,15 @@ Not testable without a phone; check before a release that ships offline entries.
 - A wrong proxy (a 401 or 502 without the server's JSON in front of the server): items stay waiting, the person is not signed out.
 - Receipt form while saving: the camera, library and file buttons and "Entfernen" are disabled; the upload carries the picked file.
 - Offline, open the costs list, balances and the entry form after they were open online once: they show the last data with the "Offline. Stand" line.
+- Flight mode on, complete, skip and snooze a task (list, detail, dashboard, dialog): each says it is saved on the device, the row shows "Wartet auf den Versand" and no
+  action; More shows "Noch nicht gesendet" with the count; switch the connection on with the app closed (Android: a few minutes at most; iOS: whenever iOS runs the task, force-quit
+  stops it): the server holds each once, the badge goes. Against a server without `idempotency` nothing is queued and the actions fail offline as before.
 - Offline, open the dashboard and the tasks tab (they show the error or the "Offline. Stand" line), switch the connection back on, come back
   to the tab: fresh data, no hint, without a pull to refresh. Also with a screen further down the stack, and after the app was in the
   background while the connection changed. On a network that only reaches the server through a VPN: nothing reloads before the VPN is up.
+- A refused task action (change the task on the server so the action is refused, then send): the row says "Konnte nicht gesendet werden" with the reason, not "waiting", the
+  actions are back, the detail link opens the pending screen. Complete on Monday offline, send on Wednesday: the completion is dated Monday (older than 5 minutes) and
+  settles the occurrence shown on Monday. A cost or task whose photos failed after the create: "photos missing" text, discard keeps the entry.
 - iOS only: the folder is excluded from the iCloud backup, `NWPathMonitor` reports a path after the connection returns, the sheet's notice
   closes the sheet. Swift for this feature is compiled only by CI.
 

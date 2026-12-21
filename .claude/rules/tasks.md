@@ -52,6 +52,12 @@ paths:
   `notification` when it says so); a token is attributed by its kind (`mcp`, `ha`, otherwise
   `api`) and its own `source` field is ignored. `idempotencyKey` makes retries return the first
   completion (200 instead of 201). Undo is a soft revoke within 7 days of recording, by any member.
+  **A given `occurrenceKey` is stored as it is, and never refused**: an occurrence somebody settled already gets a second completion
+  row, and the next one is not settled by it. `completedAt` is checked only against the future (more than 5 minutes ahead is a 400
+  on the field); the idempotency key is looked up before that check and compared by task id only, so a repeat may carry other
+  `completedAt`/`occurrenceKey` values than the first request. The apps queue completions and skips offline and send the
+  occurrence they showed (`occurrenceKey` of the task's state; `DashboardTask.occurrenceKey` for a dashboard row) and, when the item
+  waited more than 5 minutes, the time it was entered as `completedAt`.
 - **Rotation** is computed in the evaluator (`currentAssignees` / `nextAssignee` of `lib/tasks/engine/rotation.ts`); the "fair"
   strategy weighs minutes of work (task effort, 15 if unset) of the last 90 days.
 - **Who a task belongs to.** A `fixed` task has one person or several who are **jointly responsible**: `tasks.assignee_user_ids`

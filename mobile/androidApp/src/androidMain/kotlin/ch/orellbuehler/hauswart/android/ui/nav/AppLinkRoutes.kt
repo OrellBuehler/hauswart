@@ -27,6 +27,7 @@ import ch.orellbuehler.hauswart.feature.applink.LINK_HOME
 import ch.orellbuehler.hauswart.feature.applink.LINK_INSURANCE
 import ch.orellbuehler.hauswart.feature.applink.LINK_INVENTORY
 import ch.orellbuehler.hauswart.feature.applink.LINK_NOTIFICATIONS
+import ch.orellbuehler.hauswart.feature.applink.LINK_OUTBOX
 import ch.orellbuehler.hauswart.feature.applink.LINK_PART
 import ch.orellbuehler.hauswart.feature.applink.LINK_PARTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_PLANTS
@@ -78,6 +79,7 @@ fun routeOf(link: AppLink): String? {
         LINK_NOTIFICATIONS -> Routes.NOTIFICATIONS
         LINK_SEARCH -> Routes.SEARCH
         LINK_SETTINGS -> Routes.SETTINGS
+        LINK_OUTBOX -> Routes.OUTBOX
         else -> null
     }
 }

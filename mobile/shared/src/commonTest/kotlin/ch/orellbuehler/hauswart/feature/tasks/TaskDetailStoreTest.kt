@@ -33,7 +33,7 @@ class TaskDetailStoreTest {
             "archivedAt":null,"createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-01T00:00:00.000Z"}}"""
 
     private fun setup(task: String = taskJson("t1", "Clean filter", roomName = "Kitchen", assetName = "Vent")) {
-        server.household()
+        server.household(features = SYNC_FEATURES)
         server.on("GET", "/api/v1/tasks/t1", detailJson(task, prep))
         server.on("GET", "/api/v1/completions", page(completionJson("c1"), completionJson("c2", kind = "skipped")))
         server.on("GET", "/api/v1/tasks/t1/parts", page(partLink))
@@ -180,7 +180,7 @@ class TaskDetailStoreTest {
     @Test
     fun aMissingTaskIsReported() =
         runTest {
-            server.household()
+            server.household(features = SYNC_FEATURES)
             server.onError("GET", "/api/v1/tasks/t1", HttpStatusCode.NotFound, "not_found")
             val store = TaskDetailStore(app, "t1")
             val state = store.await { !it.loading }
@@ -192,7 +192,7 @@ class TaskDetailStoreTest {
     @Test
     fun aSharedTaskNamesEveryone() =
         runTest {
-            server.household()
+            server.household(features = SYNC_FEATURES)
             server.on(
                 "GET",
                 "/api/v1/users/directory",

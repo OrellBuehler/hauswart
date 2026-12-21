@@ -27,5 +27,18 @@
   "m_outbox_warning_read": "Die nicht gesendeten Einträge lassen sich auf diesem Gerät gerade nicht lesen. Sie sind noch da, die App versucht es erneut.",
   "m_settings_signout_unsent": "{count, plural, one {1 Eintrag ist noch nicht gesendet. Beim Abmelden wird er verworfen.} other {{count} Einträge sind noch nicht gesendet. Beim Abmelden werden sie verworfen.}}",
   "m_settings_signout_unsent_unknown": "Noch nicht gesendete Einträge liessen sich nicht lesen. Beim Abmelden werden sie verworfen.",
-  "m_settings_signout_discard": "Abmelden und verwerfen"
+  "m_settings_signout_discard": "Abmelden und verwerfen",
+  "m_outbox_no_owner": "Der Server hat keine Kennung für das Neue zurückgegeben, die Fotos können nicht angehängt werden. Verwirf den Eintrag und prüfe auf dem Server, ob er angelegt wurde.",
+  "m_outbox_request_key_reused": "Der Server hat unter diesem Schlüssel schon eine Anfrage mit anderem Inhalt oder anderen Rechten entgegengenommen. Sie wurde möglicherweise bereits ausgeführt. Bitte prüfe den Stand und verwirf sie dann.",
+  "m_outbox_queued_task": "Auf diesem Gerät gespeichert. Wird gesendet, sobald der Server wieder erreichbar ist.",
+  "m_outbox_waiting": "Wartet auf den Versand",
+  "m_outbox_label_task_complete": "Erledigt: {title}",
+  "m_outbox_label_task_skip": "Übersprungen: {title}",
+  "m_outbox_label_task_snooze": "Verschoben: {title}",
+  "m_outbox_request_title": "Änderung",
+  "m_outbox_empty": "Es wartet nichts auf den Versand.",
+  "m_outbox_task_refused": "Konnte nicht gesendet werden",
+  "m_outbox_task_refused_reason": "Konnte nicht gesendet werden: {message}",
+  "m_outbox_photos_missing": "Der Eintrag ist auf dem Server, aber die Fotos konnten nicht gesendet werden: {message}",
+  "m_outbox_discard_photos_text": "Wenn du das verwirfst, bleibt der Eintrag auf dem Server. Nur die Fotos, die noch nicht gesendet wurden, gehen verloren."
 }

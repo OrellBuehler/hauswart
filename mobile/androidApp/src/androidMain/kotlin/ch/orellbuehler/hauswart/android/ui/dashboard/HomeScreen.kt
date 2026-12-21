@@ -356,10 +356,16 @@ private fun DashboardTaskRow(
                         if (appointment != null) AppointmentBadge(appointment, onClick = { onOpenAppointment(appointment.id) })
                     }
                 }
+                task.waitingText?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+                task.refusedText?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                }
             }
         },
         trailingContent =
-            if (task.actionable) {
+            if (task.actionable && task.waitingText == null) {
                 { TaskRowActions(task.title, busy, snoozed = false, onComplete, onSkip, onSnooze, onUnsnooze = {}) }
             } else {
                 null

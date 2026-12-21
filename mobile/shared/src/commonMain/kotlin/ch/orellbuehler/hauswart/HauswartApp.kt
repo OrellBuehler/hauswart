@@ -36,6 +36,12 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
+/** The server takes the `Idempotency-Key` header: a request sent again does not do its work twice, so it may be kept and sent later. */
+const val FEATURE_IDEMPOTENCY = "idempotency"
+
+/** The server answers `GET /sync/state`. */
+const val FEATURE_SYNC = "sync"
+
 /** Reserved topic: the server answered again after a request that got no answer. Every store that uses `onChange` also runs its block on it. */
 const val TOPIC_RECONNECTED = "reconnected"
 
@@ -232,6 +238,8 @@ data class HouseholdInfo(
     val members: List<Member>,
     /** The currencies forms offer, as the server lists them (what this app was built with, from an older server). */
     val currencies: List<String> = Household.CURRENCIES_VALUES,
+    /** What the server can do beyond its first API ([FEATURE_IDEMPOTENCY], [FEATURE_SYNC]); empty for a server from before the list. */
+    val features: List<String> = emptyList(),
 )
 
 /**
@@ -251,6 +259,57 @@ class HouseholdContext internal constructor(
     val timezone: String get() = _info.value?.timezone ?: "UTC"
     val currency: String get() = _info.value?.currency ?: "CHF"
     val members: List<Member> get() = _info.value?.members ?: emptyList()
+
+    /** What the server told about itself on the last read (also an old answer of the device); empty before one and for an older server. */
+    val features: List<String> get() = _info.value?.features ?: emptyList()
+
+    /** The server takes the `Idempotency-Key` header, as far as is known now. */
+    val idempotency: Boolean get() = FEATURE_IDEMPOTENCY in features
+
+    /** The server has `GET /sync/state`, as far as is known now. */
+    val sync: Boolean get() = FEATURE_SYNC in features
+
+    /**
+     * Whether the server has [feature]. Answers from what is known without waiting for the network: the household of this session
+     * (when it is only the device's copy and old, it is asked again in the background), or, with the server known to be unreachable,
+     * the device's copy. Only a household that was never read and a server that may be there is asked, once. A server that cannot
+     * be asked and was never asked says no, so nothing is done that only a newer server understands.
+     */
+    suspend fun supports(feature: String): Boolean {
+        val known = _info.value
+        if (known != null) {
+            if (fromDevice && askAgain() && !app.connection.unreachable) askInBackground()
+            return feature in known.features
+        }
+        if (app.connection.unreachable) {
+            val kept = app.offline.load("household", Household.serializer())?.value
+            return kept != null && feature in (kept.features ?: emptyList())
+        }
+        return try {
+            feature in get().features
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            feature in features
+        }
+    }
+
+    private val asking = MutableStateFlow(false)
+
+    private fun askInBackground() {
+        if (!asking.compareAndSet(expect = false, update = true)) return
+        app.background.launch {
+            try {
+                get()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // No answer or an error answer: [HauswartApp.connection] has noted which, and the device's copy stands.
+            } finally {
+                asking.value = false
+            }
+        }
+    }
 
     /**
      * What a currency picker lists: the household's currency first, then [current] (an entry keeps a currency that is not
@@ -295,6 +354,7 @@ class HouseholdContext internal constructor(
                 currency = household.currency,
                 members = directory.items.map { Member(it.id, it.displayName, it.ownershipBps) },
                 currencies = household.currencies ?: Household.CURRENCIES_VALUES,
+                features = household.features ?: emptyList(),
             )
         fromDevice = reads.staleSince != null
         askedAt = TimeSource.Monotonic.markNow()

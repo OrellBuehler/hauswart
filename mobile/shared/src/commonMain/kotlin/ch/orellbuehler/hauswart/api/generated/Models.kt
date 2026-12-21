@@ -857,6 +857,7 @@ data class DashboardTask(
     val stepCount: Long? = null,
     val odometerAssetId: String?,
     val nextAppointment: NextAppointment?,
+    val occurrenceKey: String? = null,
 ) {
     companion object {
         val CATEGORY_VALUES: List<String> = listOf("cleaning", "maintenance", "filter", "plant", "waste", "inspection", "payment", "order", "warranty", "defect", "other")

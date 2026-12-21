@@ -1,34 +1,39 @@
 import shared
 import SwiftUI
 
-/// The entries and receipts made without the server that wait to be sent, at the top of the costs list: a note, a
-/// "send now" button and a row each. A receipt cannot be changed, an entry opens its form (`onEdit`).
-struct PendingSection: View {
-    let state: CostsListState
-    let store: CostsListStore
+/// What was made without the server and waits to be sent, as a section of a list (the costs list shows its entries and
+/// receipts, the screen "Noch nicht gesendet" shows everything): a note, a "send now" button and a row each. A receipt or
+/// a change cannot be changed, an entry opens its form (`onEdit`).
+struct PendingRowsSection: View {
+    let rows: [PendingRowView]
+    let note: String?
+    let warning: String?
+    let canSendNow: Bool
+    let onSendNow: () -> Void
     let onEdit: (String) -> Void
+    let onRetry: (String) -> Void
     let onDiscard: (String) -> Void
 
     var body: some View {
         Section {
-            if let warning = state.pendingWarning {
+            if let warning {
                 Text(warning)
                     .font(.footnote)
                     .foregroundStyle(.red)
             }
-            if let note = state.pendingNote {
+            if let note {
                 Text(note)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
-            if state.canSendNow {
-                Button(tr("m_outbox_send_now")) { store.sendPending() }
+            if canSendNow {
+                Button(tr("m_outbox_send_now")) { onSendNow() }
             }
-            ForEach(state.pending, id: \.id) { row in
+            ForEach(rows, id: \.id) { row in
                 PendingRowLine(
                     row: row,
                     onEdit: { onEdit(row.id) },
-                    onRetry: { store.retryPending(id: row.id) },
+                    onRetry: { onRetry(row.id) },
                     onDiscard: { onDiscard(row.id) }
                 )
             }
@@ -38,7 +43,7 @@ struct PendingSection: View {
     }
 }
 
-/// One entry or receipt that is not sent yet: what it is, where it stands (waiting, on its way, refused and why) and a
+/// One entry, receipt or change that is not sent yet: what it is, where it stands (waiting, on its way, refused and why) and a
 /// menu.
 struct PendingRowLine: View {
     let row: PendingRowView

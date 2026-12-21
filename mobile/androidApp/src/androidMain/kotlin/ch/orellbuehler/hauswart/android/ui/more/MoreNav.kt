@@ -8,4 +8,5 @@ import ch.orellbuehler.hauswart.android.ui.nav.Routes
 fun NavGraphBuilder.moreGraph(nav: NavController) {
     composable(Routes.MORE) { MoreScreen(nav) }
     composable(Routes.SETTINGS) { SettingsScreen(nav) }
+    composable(Routes.OUTBOX) { PendingScreen(nav) }
 }

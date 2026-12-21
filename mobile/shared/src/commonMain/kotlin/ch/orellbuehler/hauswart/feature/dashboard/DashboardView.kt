@@ -63,6 +63,12 @@ data class TaskItem(
     val needsReading: Boolean = false,
     /** A task can be completed, skipped and snoozed from its row; a preparation row only opens its task. */
     val actionable: Boolean = true,
+    /** The occurrence the row was shown for: a completion from the row settles that one, also when it is sent later. */
+    val occurrenceKey: String? = null,
+    /** "Wartet auf den Versand" while an action of the task waits in the outbox: the quick actions are not offered again. */
+    val waitingText: String? = null,
+    /** "Konnte nicht gesendet werden" while the server refused an action of the task that was kept; the actions are offered again. */
+    val refusedText: String? = null,
 )
 
 data class TaskSection(
@@ -331,6 +337,7 @@ private fun taskItem(
         tone = taskTone(task.status),
         appointment = appointmentChipOf(task.nextAppointment, timeZone, today),
         needsReading = task.odometerAssetId != null,
+        occurrenceKey = task.occurrenceKey,
     )
 
 private fun preparationSection(dashboard: Dashboard): TaskSection? {

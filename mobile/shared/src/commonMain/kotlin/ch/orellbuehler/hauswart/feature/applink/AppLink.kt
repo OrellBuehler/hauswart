@@ -49,6 +49,9 @@ const val LINK_NOTIFICATIONS = "notifications"
 const val LINK_SEARCH = "search"
 const val LINK_SETTINGS = "settings"
 
+/** The screen "Noch nicht gesendet": what waits in the outbox. No address of the web app leads here; a hint on a task points at it. */
+const val LINK_OUTBOX = "outbox"
+
 /** The sections of `/costs/<x>` that are pages of their own, not an entry with that id. */
 private val costSections = setOf("balances", "budgets", "inbox", "new", "quick", "receipts", "recurring")
 

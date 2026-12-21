@@ -38,7 +38,7 @@ struct TaskDetailScreen: View {
                             } label: {
                                 Label(tr("common_edit"), systemImage: "pencil")
                             }
-                            if !view.archived {
+                            if !view.archived && state.waitingText == nil {
                                 Button {
                                     action = TaskActionRequest(taskId: id, mode: TaskActionStoreKt.ACTION_COMPLETE)
                                 } label: {
@@ -208,7 +208,20 @@ struct TaskDetailScreen: View {
                         .font(.subheadline)
                 }
             }
-            if !view.archived {
+            if let waiting = state.waitingText {
+                Label(waiting, systemImage: "icloud.slash")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            if let refused = state.refusedText {
+                // the way to "Noch nicht gesendet", where the action can be sent again or discarded
+                NavigationLink(value: Route.outbox) {
+                    Label(refused, systemImage: "exclamationmark.triangle")
+                        .font(.subheadline)
+                        .foregroundStyle(Tone.red)
+                }
+            }
+            if !view.archived && state.waitingText == nil {
                 Button {
                     if view.needsReading {
                         action = TaskActionRequest(taskId: id, mode: TaskActionStoreKt.ACTION_COMPLETE)

@@ -48,6 +48,7 @@ export interface DashboardTaskRecord {
   stepCount: number;
   odometerAssetId: string | null;
   nextAppointment: NextAppointment | null;
+  occurrenceKey: string;
 }
 
 export interface DashboardPreparationRecord {
@@ -191,6 +192,7 @@ export async function getUpcomingTasks(
       stepCount: Number(r.stepCount),
       odometerAssetId: odometerAssetOfTrigger(r.task.trigger),
       nextAppointment: parseNextAppointment(r.nextAppointment),
+      occurrenceKey: r.state.occurrenceKey,
     };
   };
 

@@ -3,11 +3,14 @@ package ch.orellbuehler.hauswart.feature.more
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlinx.coroutines.launch
 
 /** [id] names the destination (`appointments`, `inventory`, ...); the apps map it to a screen. */
 data class MoreItem(
     val id: String,
     val title: String,
+    /** A count to show next to the title (the unsent items), null for none. */
+    val badge: String? = null,
 )
 
 data class MoreGroup(
@@ -21,6 +24,8 @@ data class MoreState(
     val groups: List<MoreGroup>,
     /** The person has a working connection to a document system; the "Documents" row waits for it, as in the web sidebar. */
     val documentSystem: Boolean = false,
+    /** How many items wait in the outbox or were refused; the row "Noch nicht gesendet" shows while it is above 0. */
+    val unsent: Int = 0,
 )
 
 private val DOCUMENT_PROVIDERS = setOf("paperless")
@@ -37,13 +42,21 @@ class MoreStore(
             MoreState(
                 userName = user?.displayName?.ifBlank { null } ?: user?.username ?: "",
                 username = user?.username ?: "",
-                groups = moreGroups(documentSystem = false),
+                groups = moreGroups(documentSystem = false, unsent = app.outbox.state.value.items.size),
+                unsent = app.outbox.state.value.items.size,
             )
         },
     ) {
     init {
         onChange(app, "documents", "integrations") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { outbox ->
+                val unsent = outbox.items.size
+                update { it.copy(unsent = unsent, groups = moreGroups(it.documentSystem, unsent)) }
+            }
+        }
     }
 
     private fun load() {
@@ -58,15 +71,24 @@ class MoreStore(
     }
 
     private fun show(documentSystem: Boolean) {
-        update { it.copy(documentSystem = documentSystem, groups = moreGroups(documentSystem)) }
+        update { it.copy(documentSystem = documentSystem, groups = moreGroups(documentSystem, it.unsent)) }
     }
 }
 
 private fun item(id: String) = MoreItem(id, tr("nav_$id"))
 
-fun moreGroups(documentSystem: Boolean = false): List<MoreGroup> =
+fun moreGroups(
+    documentSystem: Boolean = false,
+    unsent: Int = 0,
+): List<MoreGroup> =
     listOf(
-        MoreGroup(tr("nav_group_overview"), listOf(item("appointments"))),
+        MoreGroup(
+            tr("nav_group_overview"),
+            listOfNotNull(
+                if (unsent > 0) MoreItem("outbox", tr("m_outbox_title"), unsent.toString()) else null,
+                item("appointments"),
+            ),
+        ),
         MoreGroup(
             tr("nav_group_home"),
             listOfNotNull(

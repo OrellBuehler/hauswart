@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.android.ui.tasks
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -70,9 +71,12 @@ import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.components.rememberUriOpener
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
+import ch.orellbuehler.hauswart.android.ui.nav.open
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.android.ui.sections.CommentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.DocumentLinksSection
+import ch.orellbuehler.hauswart.feature.applink.AppLink
+import ch.orellbuehler.hauswart.feature.applink.LINK_OUTBOX
 import ch.orellbuehler.hauswart.feature.tasks.ACTION_COMPLETE
 import ch.orellbuehler.hauswart.feature.tasks.ACTION_SKIP
 import ch.orellbuehler.hauswart.feature.tasks.ACTION_SNOOZE
@@ -127,7 +131,7 @@ fun TaskDetailScreen(
                 IconButton(onClick = { nav.openTaskEdit(id) }) { Icon(Icons.Outlined.Edit, contentDescription = tr("common_edit")) }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = tr("task_more_actions")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (!view.archived) {
+                    if (!view.archived && state.waitingText == null) {
                         DropdownMenuItem(
                             text = { Text(tr("task_complete_with_note")) },
                             leadingIcon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = null) },
@@ -273,7 +277,17 @@ private fun DetailBody(
         view.progress?.let { ProgressLine(it) }
         view.appointment?.let { chip -> AppointmentBadge(chip, onClick = { nav.navigate(Routes.appointment(chip.id)) }) }
     }
-    if (!view.archived) {
+    state.waitingText?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    state.refusedText?.let {
+        // the way to "Noch nicht gesendet", where the action can be sent again or discarded
+        Text(
+            it,
+            Modifier.clickable { nav.open(AppLink(LINK_OUTBOX, null)) },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    if (!view.archived && state.waitingText == null) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onComplete, enabled = !state.busy, modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Icon(Icons.Outlined.Check, contentDescription = null)

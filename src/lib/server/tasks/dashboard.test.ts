@@ -12,7 +12,7 @@ import { getDashboard } from "./dashboard";
 import { createPreparation } from "./preparations";
 import { setSignalProvider } from "./signals";
 import { getStats } from "./stats";
-import { updateTask } from "./tasks";
+import { getTask, updateTask } from "./tasks";
 
 describe("dashboard", () => {
   const test = useTestDB();
@@ -160,6 +160,24 @@ describe("dashboard", () => {
     });
     const d = await getDashboard(ctx());
     expect(d.upcoming.thisWeek.map((i) => i.title)).toEqual(["Aktiv"]);
+  });
+
+  it("names the occurrence of a row, so a completion from a queue settles that one", async () => {
+    const task = await makeTask(ctx(), {
+      title: "Filter",
+      trigger: everyDays(30, "2026-06-16"),
+    });
+    const d = await getDashboard(ctx());
+    const row = [
+      ...d.upcoming.overdue,
+      ...d.upcoming.today,
+      ...d.upcoming.thisWeek,
+      ...d.upcoming.later,
+    ].find((i) => i.taskId === task.id);
+    expect(row?.occurrenceKey).toBe(
+      getTask(ctx(), task.id).state?.occurrenceKey,
+    );
+    expect(row?.occurrenceKey).toBeTruthy();
   });
 
   it("shows tasks without a date as signal-based", async () => {

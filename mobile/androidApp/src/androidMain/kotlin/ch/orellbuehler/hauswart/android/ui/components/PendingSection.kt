@@ -1,4 +1,4 @@
-package ch.orellbuehler.hauswart.android.ui.costs
+package ch.orellbuehler.hauswart.android.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,46 +27,47 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
-import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
-import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
-import ch.orellbuehler.hauswart.android.ui.components.SectionTitle
-import ch.orellbuehler.hauswart.feature.costs.CostsListState
-import ch.orellbuehler.hauswart.feature.costs.CostsListStore
-import ch.orellbuehler.hauswart.feature.costs.PendingRowView
+import ch.orellbuehler.hauswart.feature.outbox.PendingRowView
 import ch.orellbuehler.hauswart.i18n.tr
 
 /**
- * The entries and receipts that were made without the server and wait to be sent, at the top of the costs list: a note, a
- * "send now" button and one row each. [onEdit] opens the form of an entry (a receipt cannot be changed).
+ * What was made without the server and waits to be sent, as rows of a list (the costs list shows its entries and receipts above
+ * the entries, the screen "Noch nicht gesendet" shows everything): a note, a "send now" button and one row each. [onEdit] opens
+ * the form of an entry (a receipt or a change cannot be changed).
  */
 internal fun LazyListScope.pendingItems(
-    state: CostsListState,
-    store: CostsListStore,
+    rows: List<PendingRowView>,
+    note: String?,
+    warning: String?,
+    canSendNow: Boolean,
+    onSendNow: () -> Unit,
+    onRetry: (String) -> Unit,
+    onDiscard: (String) -> Unit,
     onEdit: (String) -> Unit,
 ) {
-    if (state.pending.isEmpty() && state.pendingWarning == null) return
+    if (rows.isEmpty() && warning == null) return
     item(key = "pending-head") {
         Column(Modifier.padding(horizontal = ScreenPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionTitle(tr("m_outbox_title"))
-            state.pendingWarning?.let {
+            warning?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            state.pendingNote?.let {
+            note?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (state.canSendNow) PrimaryButton(text = tr("m_outbox_send_now"), onClick = store::sendPending)
+            if (canSendNow) PrimaryButton(text = tr("m_outbox_send_now"), onClick = onSendNow)
         }
     }
-    items(state.pending, key = { "pending-${it.id}" }) { row ->
-        PendingRowItem(row, store, onEdit)
+    items(rows, key = { "pending-${it.id}" }) { row ->
+        PendingRowItem(row, onRetry, onDiscard, onEdit)
     }
 }
 
 @Composable
 private fun PendingRowItem(
     row: PendingRowView,
-    store: CostsListStore,
+    onRetry: (String) -> Unit,
+    onDiscard: (String) -> Unit,
     onEdit: (String) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -108,7 +109,7 @@ private fun PendingRowItem(
                                 text = { Text(tr("m_outbox_retry"), maxLines = 1) },
                                 onClick = {
                                     menu = false
-                                    store.retryPending(row.id)
+                                    onRetry(row.id)
                                 },
                             )
                         }
@@ -130,11 +131,11 @@ private fun PendingRowItem(
     if (discarding) {
         ConfirmDialog(
             title = tr("m_outbox_discard_title"),
-            text = tr("m_outbox_discard_text"),
+            text = row.discardText.ifEmpty { tr("m_outbox_discard_text") },
             confirmLabel = tr("m_outbox_discard"),
             onConfirm = {
                 discarding = false
-                store.discardPending(row.id)
+                onDiscard(row.id)
             },
             onDismiss = { discarding = false },
             destructive = true,

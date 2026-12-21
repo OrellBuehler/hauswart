@@ -64,6 +64,9 @@ internal fun completionJson(
         "completedDate":"2026-01-01","userId":"u1","userName":"Anna","counterValue":null,"occurrenceKey":"k1","dueDateAtCompletion":null,
         "note":"done","revokedAt":null,"createdAt":"$createdAt"}"""
 
+/** What a current server says about itself: the apps keep task actions in the outbox against it, the production path. */
+internal val SYNC_FEATURES = listOf("idempotency", "sync")
+
 internal fun page(vararg items: String) = """{"items":[${items.joinToString(",")}],"nextCursor":null}"""
 
 internal fun TestApp.tasks(vararg items: String) = on("GET", "/api/v1/tasks", page(*items))

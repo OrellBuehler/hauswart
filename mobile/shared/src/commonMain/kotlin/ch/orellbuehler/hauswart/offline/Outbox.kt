@@ -8,6 +8,7 @@ import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
 import ch.orellbuehler.hauswart.api.generated.CostsUpdateRequest
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.uiErrorOf
+import ch.orellbuehler.hauswart.feature.attachments.postAttachment
 import ch.orellbuehler.hauswart.feature.costs.fetchAllBooks
 import ch.orellbuehler.hauswart.feature.costs.newIdempotencyKey
 import ch.orellbuehler.hauswart.feature.costs.peopleOfBook
@@ -23,11 +24,15 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -90,6 +95,24 @@ internal data class OutboxItem(
     val attempted: Boolean = false,
     /** It was changed after an attempt: if the server has the first version, the change has to be applied to it. */
     val edited: Boolean = false,
+    /** Kind [KIND_REQUEST]: the address of the `POST` and its JSON body (without the key, see [keyInBody]). */
+    val path: String? = null,
+    val body: JsonObject? = null,
+    /** The body also carries the key as `idempotencyKey` (the endpoint has a field of its own for it). */
+    val keyInBody: Boolean = false,
+    /** The topics to tell the screens when it got through. */
+    val topics: List<String> = emptyList(),
+    /** What it acts on (`tasks/<id>`), so that the screen of it can say that something waits. */
+    val target: String? = null,
+    val label: OutboxLabel? = null,
+    /** Pictures that go to the entity the request made, after it exists. */
+    val files: List<RequestFile> = emptyList(),
+    /** The id of the entity the request made, once the server took it: a send after a restart goes on with [files] from there. */
+    val createdId: String? = null,
+    /** How many of [files] the server took already. */
+    val uploaded: Int = 0,
+    /** A body field (`completedAt`) that a send of an item that waited long adds with [createdAt] when the body has none: see [OutboxRequest.stampField]. */
+    val stampField: String? = null,
 )
 
 @Serializable
@@ -149,9 +172,10 @@ internal enum class Change {
 
 /** What came of [Outbox.submitCost] and [Outbox.submitReceipt]. */
 internal sealed interface Submitted {
-    /** The server took it; [id] is the entry or task it made. */
+    /** The server took it; [id] is the entry or task it made (empty when the answer of a request has none), [answer] what it said. */
     class Sent(
         val id: String,
+        val answer: JsonElement? = null,
     ) : Submitted
 
     /** No answer: it is kept on the device and sent when the server can be reached again. */
@@ -177,11 +201,23 @@ internal const val FILE_MISSING = "file_missing"
 internal const val UNKNOWN_KIND = "unknown_kind"
 internal const val EDIT_NOT_APPLIED = "edit_not_applied"
 internal const val KEY_REUSED = "idempotency_key_reused"
+internal const val IN_PROGRESS = "idempotency_in_progress"
+internal const val NO_OWNER = "no_owner"
+
+/**
+ * Whether a refused item may be sent again as it is. Not a request the server refused as `idempotency_key_reused`: the key stands
+ * for another request there (or the same one under other privileges, which the server counts as another request), so the same
+ * key gets the same answer, and a new key could carry the action out a second time when the first attempt was carried out
+ * under the old privileges. The person checks the state and discards it.
+ */
+internal fun canSendAgain(item: OutboxItem): Boolean =
+    item.status == STATUS_REJECTED && !(item.kind == KIND_REQUEST && item.rejection?.detailCode == KEY_REUSED)
 
 /** What the person reads about a refused item, in the language of the moment. */
 internal fun rejectionTextOf(item: OutboxItem): String {
     val rejection = item.rejection ?: return ""
     val receipt = item.kind == KIND_RECEIPT
+    val request = item.kind == KIND_REQUEST
     val receiptText =
         if (receipt) {
             receiptErrorText(
@@ -190,14 +226,27 @@ internal fun rejectionTextOf(item: OutboxItem): String {
         } else {
             null
         }
-    return when {
+    val text = rejectionBaseText(item, rejection, receipt, request, receiptText)
+    return if (request && item.createdId != null && item.files.isNotEmpty()) tr("m_outbox_photos_missing", "message" to text) else text
+}
+
+private fun rejectionBaseText(
+    item: OutboxItem,
+    rejection: Rejection,
+    receipt: Boolean,
+    request: Boolean,
+    receiptText: String?,
+): String =
+    when {
         rejection.code == FILE_MISSING -> tr("m_outbox_file_missing")
         rejection.code == UNKNOWN_KIND -> tr("m_outbox_unknown_kind")
         rejection.code == EDIT_NOT_APPLIED -> tr("m_outbox_edit_not_applied")
+        rejection.code == NO_OWNER -> tr("m_outbox_no_owner")
         rejection.code == "conflict" && rejection.detailCode == KEY_REUSED ->
             tr(
                 when {
                     receipt -> "quick_error_key_used_receipt"
+                    request -> "m_outbox_request_key_reused"
                     item.edited -> "m_outbox_edited_key_reused"
                     else -> "quick_error_key_used"
                 },
@@ -206,10 +255,10 @@ internal fun rejectionTextOf(item: OutboxItem): String {
         rejection.code == "invalid_request" || rejection.code == "conflict" -> rejection.message
         else -> uiErrorOf(ApiException(0, rejection.code, rejection.message)).message
     }
-}
 
 /**
- * What was entered without the server: new cost entries and receipts, kept on the device until the server takes them.
+ * What was entered without the server: new cost entries and receipts and generic `POST`s ([OutboxRequest]: a task completed,
+ * say), kept on the device until the server takes them.
  *
  * **Storage.** `<directory>/outbox/outbox.json` (version, owner, items in the order they were entered) and one
  * `<item>.bin` per receipt, all written next to themselves and moved into place. The owner is server and user: an outbox
@@ -231,7 +280,9 @@ internal fun rejectionTextOf(item: OutboxItem): String {
  * item that got no answer [MISS_CAP] times in a row goes behind the others. An error of the server's own (a 500 with its
  * envelope) is tried again up to [MAX_ATTEMPTS] times. Any other answer is the server's decision: the item is kept as
  * rejected, with the reason, until the person changes it ([replaceCost]), sends it again ([retry]) or discards it
- * ([discard]); it does not hold up the items after it. Sending needs the app to run: nothing is sent while it is closed.
+ * ([discard]); it does not hold up the items after it. A request answered with `idempotency_in_progress` (the first try is still
+ * running on the server) is no answer either. The app sends while it runs ([sendNow]); with it closed the platforms send in the
+ * background ([sendAndWait]: Android `OutboxWorker`, iOS background tasks), when the system lets them.
  */
 class Outbox internal constructor(
     private val app: HauswartApp,
@@ -257,6 +308,20 @@ class Outbox internal constructor(
     @Volatile
     private var retries = 0
 
+    /** The server asked to wait before the next attempt at the item [Hold.id]: until [Hold.untilMs] on [clock]. It lapses with the item. */
+    private class Hold(
+        val id: String,
+        val untilMs: Long,
+    )
+
+    @Volatile
+    private var hold: Hold? = null
+
+    /** Another run was asked for while one was going on: the one that goes on takes it up, so that no trigger is lost. */
+    @Volatile
+    internal var again = false
+        private set
+
     /** How long the wait between two attempts is from the second failure on; each further wait doubles, up to five minutes. */
     internal var retryDelayMs: Long = FIRST_RETRY_MS
 
@@ -271,6 +336,18 @@ class Outbox internal constructor(
 
     /** Tests act between the choice of the next item and the moment it is taken in hand. */
     internal var afterChoice: (suspend (String) -> Unit)? = null
+
+    /** Tests act when a run found nothing more to send and is about to leave. */
+    internal var runEnding: (suspend () -> Unit)? = null
+
+    /** Tests act inside the part of [settle] that must not be cut short, before it writes. */
+    internal var inSettle: (suspend () -> Unit)? = null
+
+    /** Milliseconds since the epoch; tests move it to age an item. */
+    internal var clock: () -> Long = { nowMillis() }
+
+    /** How long the timer would wait the last time it was asked (tests read it; it is set when the timer is off, too). */
+    internal var lastWaitMs: Long? = null
 
     /**
      * Reads the outbox from the device if that has not happened for the person who is signed in; null when there is nobody,
@@ -335,7 +412,7 @@ class Outbox internal constructor(
         key: String,
     ): Submitted {
         val body = bodyOf(request) ?: return Submitted.NotKept
-        return submit(OutboxItem(newId(), KIND_COST, key, nowIso(), request = body, attempted = true))
+        return submitItem(OutboxItem(newId(), KIND_COST, key, nowIso(), request = body, attempted = true))
     }
 
     /** [submitCost] for a receipt and its picture. */
@@ -349,9 +426,66 @@ class Outbox internal constructor(
         key: String,
     ): Submitted {
         val item = receiptItem(fileName, mime, bytes, note, bookId, assetId, key)?.copy(attempted = true) ?: return Submitted.NotKept
-        val result = submit(item)
+        val result = submitItem(item)
         if (result is Submitted.NotKept || result is Submitted.Full) deleteBlob(item)
         return result
+    }
+
+    /** Keeps [request] for sending later; null when it could not be kept (no folder, nobody signed in, the disk, [MAX_ITEMS]). */
+    internal suspend fun add(request: OutboxRequest): String? {
+        val item = requestItem(request, attempted = false) ?: return null
+        val added = insert(item, sending = false)
+        if (added !is Inserted.Added) {
+            deleteBlob(item)
+            return null
+        }
+        armTimer(advance = false)
+        return added.id
+    }
+
+    /**
+     * [submitCost] for any [OutboxRequest]: written to the device first under its key, then sent from the app's background scope.
+     * [Submitted.Sent] carries the server's answer.
+     */
+    internal suspend fun submit(request: OutboxRequest): Submitted {
+        val item = requestItem(request, attempted = true) ?: return Submitted.NotKept
+        val result = submitItem(item)
+        if (result is Submitted.NotKept || result is Submitted.Full) deleteBlob(item)
+        return result
+    }
+
+    private suspend fun requestItem(
+        request: OutboxRequest,
+        attempted: Boolean,
+    ): OutboxItem? {
+        val folder = folder ?: return null
+        ensureLoaded() ?: return null
+        val id = newId()
+        val files = mutableListOf<RequestFile>()
+        request.uploads.forEachIndexed { n, upload ->
+            val name = "$id-$n$BLOB"
+            val stored = withContext(Dispatchers.IO) { OfflineFiles.write(Path(folder, name), upload.bytes) }
+            if (!stored) {
+                withContext(Dispatchers.IO) { files.forEach { OfflineFiles.delete(Path(folder, it.file)) } }
+                return null
+            }
+            files += RequestFile(upload.ownerType, upload.fileName, upload.mime, name, upload.bytes.size.toLong())
+        }
+        return OutboxItem(
+            id,
+            KIND_REQUEST,
+            request.key,
+            nowIso(),
+            attempted = attempted,
+            path = request.path,
+            body = request.body,
+            keyInBody = request.keyInBody,
+            topics = request.topics,
+            target = request.target,
+            label = request.label,
+            files = files,
+            stampField = request.stampField,
+        )
     }
 
     private fun bodyOf(request: CostsCreateRequest): JsonObject? =
@@ -407,7 +541,7 @@ class Outbox internal constructor(
         }
     }
 
-    private suspend fun submit(item: OutboxItem): Submitted {
+    private suspend fun submitItem(item: OutboxItem): Submitted {
         val owner = ensureLoaded() ?: return Submitted.NotKept
         val added =
             when (val result = insert(item, sending = true)) {
@@ -419,7 +553,7 @@ class Outbox internal constructor(
         app.background.launch {
             try {
                 val outcome = sendCatching(item)
-                settle(owner, added.generation, item, outcome)
+                settle(owner, added.generation, item, outcome, form = true)
                 done.complete(outcome)
             } catch (e: CancellationException) {
                 done.cancel(e)
@@ -430,8 +564,8 @@ class Outbox internal constructor(
             }
         }
         return when (val outcome = done.await()) {
-            is Outcome.Sent -> Submitted.Sent(outcome.id)
-            Outcome.NoAnswer -> {
+            is Outcome.Sent -> Submitted.Sent(outcome.id, outcome.answer)
+            Outcome.NoAnswer, is Outcome.Busy -> {
                 armTimer(advance = false)
                 Submitted.Queued
             }
@@ -493,6 +627,7 @@ class Outbox internal constructor(
             val items = mutableState.value.items
             val old = items.firstOrNull { it.id == id }
             if (old == null || old.status != STATUS_REJECTED || app.offlineOwner() != owner) return@withLock Change.Gone
+            if (!canSendAgain(old)) return@withLock Change.Gone
             val next = items.map { if (it.id == id) it.copy(status = STATUS_PENDING, rejection = null, attempts = 0, misses = 0) else it }
             if (!persist(owner, next)) return@withLock Change.WriteFailed
             mutableState.update { it.copy(items = next) }
@@ -510,6 +645,7 @@ class Outbox internal constructor(
             val next = items.filter { it.id != id }
             if (!persist(owner, next)) return@withLock Change.WriteFailed
             mutableState.update { it.copy(items = next) }
+            if (hold?.id == id) hold = null
             deleteBlob(old)
             Change.Done
         }
@@ -529,12 +665,53 @@ class Outbox internal constructor(
         app.background.launch { run() }
     }
 
+    /**
+     * Sends what waits and calls [onDone] with how many items are still waiting to be sent (refused ones are not counted) when that
+     * is over: for the background runs of the platforms, which must say whether to try again later. Swift calls this.
+     */
+    fun sendAndWait(onDone: (Int) -> Unit) {
+        app.background.launch { onDone(sendAndCount()) }
+    }
+
+    /**
+     * [sendAndWait] for a coroutine (an Android worker). The send runs in the app's background scope and is only awaited here: a
+     * caller that is cancelled (the network dropped, the work was stopped) leaves an item that is on its way to settle, not hanging.
+     */
+    suspend fun sendAndCount(): Int {
+        app.background.launch { flush() }.join()
+        return mutableState.value.items.count { it.status == STATUS_PENDING }
+    }
+
+    /** Whether the server could not be reached by the last attempt (a worker retries later then, else it is done). */
+    val unreachable: Boolean get() = mutableState.value.unreachable
+
+    /** How many items wait to be sent now (not the refused ones). */
+    val pendingCount: Int get() = mutableState.value.items.count { it.status == STATUS_PENDING }
+
+    /**
+     * How many items wait for a later run, as it changes: for the Android app that plans its background work by it. An item that a
+     * send is working on does not count, nor do the ones behind it while the server answers (an action that gets through
+     * online never plans anything). What counts: items that were kept without sending or got no answer (the last attempt got none),
+     * and items the server answered with an error of its own that may pass (`attempts` above 0).
+     */
+    val waitingForLater: Flow<Int>
+        get() =
+            mutableState
+                .map { s ->
+                    s.items.count { it.status == STATUS_PENDING && it.id !in s.sending && (s.unreachable || it.attempts > 0) }
+                }.distinctUntilChanged()
+
     /** Sends what waits and returns when that is over, and when what a form had started has ended: asked before a sign-out. */
     internal suspend fun flush() {
         retryJob?.cancel()
         retryJob = null
         retries = 0
-        sender.withLock { runLocked() }
+        sender.withLock {
+            again = false
+            runLocked()
+        }
+        // A trigger that came while this held the lock found it taken and left; it is taken up here.
+        if (again) run()
         mutableState.first { it.sending.isEmpty() }
     }
 
@@ -549,6 +726,7 @@ class Outbox internal constructor(
             retryJob = null
             retries = 0
             loadedFor = null
+            hold = null
             mutableState.value = OutboxState()
         }
     }
@@ -561,18 +739,26 @@ class Outbox internal constructor(
             retryJob = null
             retries = 0
             loadedFor = null
+            hold = null
             mutableState.value = OutboxState()
             val folder = folder ?: return@withLock
             withContext(Dispatchers.IO) { OfflineFiles.empty(folder) }
         }
     }
 
+    /**
+     * Sends what waits, unless a run is going on: then that one takes it up. The flag is set before the lock is tried and read again
+     * after it was given back, so that a trigger which finds the lock taken by a run that is just finishing is never lost.
+     */
     private suspend fun run() {
-        if (!sender.tryLock()) return
-        try {
-            runLocked()
-        } finally {
-            sender.unlock()
+        again = true
+        while (again && sender.tryLock()) {
+            try {
+                again = false
+                runLocked()
+            } finally {
+                sender.unlock()
+            }
         }
     }
 
@@ -592,8 +778,9 @@ class Outbox internal constructor(
             afterChoice?.invoke(next)
             val item = begin(owner, started, next) ?: continue
             val outcome = sendCatching(item)
-            stopped = settle(owner, started, item, outcome)
+            stopped = settle(owner, started, item, outcome, form = false)
         }
+        runEnding?.invoke()
         if (generation == started && mutableState.value.items.any { it.status == STATUS_PENDING }) armTimer(advance = true)
     }
 
@@ -633,60 +820,79 @@ class Outbox internal constructor(
             throw e
         }
 
-    /** Applies what came of sending [item]; true when the run should stop (no answer from the server). */
+    /**
+     * Applies what came of sending [item]; true when the run should stop (no answer from the server). It is not cut short by a
+     * cancellation of whoever sends: the item and the file are changed together, or the item stays `sending` in memory for good.
+     * An error of the server's own that may pass ([Outcome.Retry]) of a send a form waits for ([form]) refuses the item at once: the
+     * form shows the error and discards it, and a run that goes on meanwhile must not send it again in between.
+     */
     private suspend fun settle(
         owner: String,
         started: Int,
         item: OutboxItem,
         outcome: Outcome,
+        form: Boolean,
     ): Boolean {
         val stop =
-            lock.withLock {
-                if (generation != started) return@withLock true
-                val items = mutableState.value.items
-                when (outcome) {
-                    is Outcome.Sent -> {
-                        val next = items.filter { it.id != item.id }
-                        val written = persist(owner, next)
-                        mutableState.update { it.copy(items = next, sending = it.sending - item.id, unreachable = false) }
-                        // The index on the device still names the picture until it was written without it.
-                        if (written) deleteBlob(item)
-                        false
-                    }
-                    is Outcome.Rejected -> {
-                        val next = changed(items, item.id) { it.copy(status = STATUS_REJECTED, rejection = outcome.rejection, misses = 0) }
-                        persist(owner, next)
-                        mutableState.update { it.copy(items = next, sending = it.sending - item.id, unreachable = false) }
-                        false
-                    }
-                    is Outcome.Retry -> {
-                        val attempts = (items.firstOrNull { it.id == item.id }?.attempts ?: item.attempts) + 1
-                        val next =
-                            changed(items, item.id) {
-                                if (attempts >= MAX_ATTEMPTS) {
-                                    it.copy(
-                                        status = STATUS_REJECTED,
-                                        rejection = rejectionOf(outcome.error),
-                                        attempts = attempts,
-                                        misses = 0,
-                                    )
-                                } else {
-                                    it.copy(attempts = attempts, misses = 0)
+            withContext(NonCancellable) {
+                lock.withLock {
+                    inSettle?.invoke()
+                    if (generation != started) return@withLock true
+                    if (outcome !is Outcome.Busy && hold?.id == item.id) hold = null
+                    val items = mutableState.value.items
+                    when (outcome) {
+                        is Outcome.Sent -> {
+                            val next = items.filter { it.id != item.id }
+                            val written = persist(owner, next)
+                            mutableState.update { it.copy(items = next, sending = it.sending - item.id, unreachable = false) }
+                            // The index on the device still names the picture until it was written without it.
+                            if (written) deleteBlob(item)
+                            false
+                        }
+                        is Outcome.Rejected -> {
+                            val next =
+                                changed(items, item.id) { it.copy(status = STATUS_REJECTED, rejection = outcome.rejection, misses = 0) }
+                            persist(owner, next)
+                            mutableState.update { it.copy(items = next, sending = it.sending - item.id, unreachable = false) }
+                            false
+                        }
+                        is Outcome.Retry -> {
+                            val attempts = (items.firstOrNull { it.id == item.id }?.attempts ?: item.attempts) + 1
+                            val next =
+                                changed(items, item.id) {
+                                    if (form || attempts >= MAX_ATTEMPTS) {
+                                        it.copy(
+                                            status = STATUS_REJECTED,
+                                            rejection = rejectionOf(outcome.error),
+                                            attempts = attempts,
+                                            misses = 0,
+                                        )
+                                    } else {
+                                        it.copy(attempts = attempts, misses = 0)
+                                    }
                                 }
-                            }
-                        persist(owner, next)
-                        mutableState.update { it.copy(items = next, sending = it.sending - item.id, unreachable = false) }
-                        false
-                    }
-                    Outcome.NoAnswer -> {
-                        val next = changed(items, item.id) { it.copy(misses = it.misses + 1) }
-                        persist(owner, next)
-                        mutableState.update { it.copy(items = next, sending = it.sending - item.id, unreachable = true) }
-                        true
+                            persist(owner, next)
+                            mutableState.update { it.copy(items = next, sending = it.sending - item.id, unreachable = false) }
+                            false
+                        }
+                        Outcome.NoAnswer -> {
+                            val next = changed(items, item.id) { it.copy(misses = it.misses + 1) }
+                            persist(owner, next)
+                            mutableState.update { it.copy(items = next, sending = it.sending - item.id, unreachable = true) }
+                            true
+                        }
+                        is Outcome.Busy -> {
+                            hold = Hold(item.id, clock() + (outcome.seconds ?: 0L) * MS_PER_SECOND)
+                            mutableState.update { it.copy(sending = it.sending - item.id, unreachable = true) }
+                            true
+                        }
                     }
                 }
             }
-        if (outcome is Outcome.Sent) app.changed("costs")
+        if (outcome is Outcome.Sent) {
+            val topics = if (item.kind == KIND_REQUEST) item.topics else listOf("costs")
+            app.changed(*topics.toTypedArray())
+        }
         return stop
     }
 
@@ -701,6 +907,7 @@ class Outbox internal constructor(
             when (item.kind) {
                 KIND_COST -> sendCost(item)
                 KIND_RECEIPT -> sendReceipt(item)
+                KIND_REQUEST -> sendRequest(item)
                 else -> Outcome.Rejected(Rejection(UNKNOWN_KIND, null, "", nowIso()), null)
             }
         } catch (e: CancellationException) {
@@ -786,6 +993,109 @@ class Outbox internal constructor(
         return JsonObject(patch)
     }
 
+    private suspend fun sendRequest(item: OutboxItem): Outcome {
+        val path = item.path ?: return Outcome.Rejected(Rejection(UNKNOWN_KIND, null, "", nowIso()), null)
+        var answer: JsonElement? = null
+        var created = item.createdId
+        if (created == null) {
+            val base = item.body ?: JsonObject(emptyMap())
+            val stamped = stampedBody(item, base)
+            val reply =
+                try {
+                    postRequest(item, path, stamped)
+                } catch (e: ApiException) {
+                    // A device clock that runs ahead can make the entered time look like the future to the server: then the
+                    // action is recorded for the time of the send, as it would be without the stamp.
+                    val field = item.stampField
+                    if (stamped !== base && field != null && field in e.fieldErrors) postRequest(item, path, base) else throw e
+                }
+            answer = reply.value
+            val made = (answer as? JsonObject)?.get("id")?.let { (it as? JsonPrimitive)?.contentOrNull }
+            if (item.files.isEmpty()) return Outcome.Sent(made.orEmpty(), answer)
+            created = made ?: return Outcome.Rejected(Rejection(NO_OWNER, null, "", nowIso()), null)
+            progress(item.id, created, 0)
+            // What the request made exists now: the screens show it without waiting for the pictures.
+            app.changed(*item.topics.toTypedArray())
+        }
+        val folder = folder ?: return Outcome.NoAnswer
+        for (n in item.uploaded until item.files.size) {
+            val file = item.files[n]
+            val bytes =
+                when (val read = withContext(Dispatchers.IO) { OfflineFiles.read(Path(folder, file.file)) }) {
+                    is FileRead.Bytes -> read.bytes
+                    FileRead.Absent -> return Outcome.Rejected(Rejection(FILE_MISSING, null, "", nowIso()), null)
+                    FileRead.Failed -> return Outcome.NoAnswer
+                }
+            postAttachment(
+                app,
+                file.ownerType,
+                created,
+                file.fileName,
+                file.mime,
+                bytes,
+                null,
+                null,
+                "${item.key}:f$n",
+                JsonElement.serializer(),
+            )
+            progress(item.id, created, n + 1)
+        }
+        return Outcome.Sent(created, answer)
+    }
+
+    private suspend fun postRequest(
+        item: OutboxItem,
+        path: String,
+        body: JsonObject,
+    ) = app.http.jsonWithStatus(
+        "POST",
+        path,
+        emptyList(),
+        JsonObject.serializer(),
+        if (item.keyInBody) JsonObject(body + ("idempotencyKey" to JsonPrimitive(item.key))) else body,
+        JsonElement.serializer(),
+        listOf(ApiHttp.IDEMPOTENCY_KEY to item.key),
+    )
+
+    /**
+     * The body to send: when the item opted in ([OutboxItem.stampField]) and has waited longer than [STAMP_AFTER_MS], the time it was
+     * made is added as that field (what the person did on Monday is not recorded for Wednesday). Only for a key in the body: the
+     * header's key compares the body, so a body that differs between two attempts would be another request to the server.
+     * An item sent promptly is sent as it was, so a device clock that is a little fast changes nothing.
+     */
+    private fun stampedBody(
+        item: OutboxItem,
+        base: JsonObject,
+    ): JsonObject {
+        val field = item.stampField ?: return base
+        if (!item.keyInBody || field in base) return base
+        val madeAt =
+            try {
+                Instant.parse(item.createdAt)
+            } catch (e: IllegalArgumentException) {
+                return base
+            }
+        if (clock() - madeAt.toEpochMilliseconds() <= STAMP_AFTER_MS) return base
+        return JsonObject(base + (field to JsonPrimitive(madeAt.toString())))
+    }
+
+    /** Remembers that the server made [createdId] and took [uploaded] files, so that a send after a restart goes on from there. */
+    private suspend fun progress(
+        id: String,
+        createdId: String,
+        uploaded: Int,
+    ) {
+        val owner = app.offlineOwner() ?: return
+        withContext(NonCancellable) {
+            lock.withLock {
+                if (app.offlineOwner() != owner || loadedFor != owner) return@withLock
+                val next = changed(mutableState.value.items, id) { it.copy(createdId = createdId, uploaded = uploaded) }
+                persist(owner, next)
+                mutableState.update { it.copy(items = next) }
+            }
+        }
+    }
+
     private suspend fun sendReceipt(item: OutboxItem): Outcome {
         val payload = item.receipt ?: return Outcome.Rejected(Rejection(FILE_MISSING, null, "", nowIso()), null)
         val folder = folder ?: return Outcome.NoAnswer
@@ -812,19 +1122,30 @@ class Outbox internal constructor(
 
     private fun outcomeOf(e: ApiException): Outcome =
         when {
+            e.status == CONFLICT && e.detailCode == IN_PROGRESS -> Outcome.Busy(holdOf(e))
             e.isUnreachable || e.code in NO_DECISION -> Outcome.NoAnswer
             e.fromServer && e.status in SERVER_ERRORS -> Outcome.Retry(e)
             else -> Outcome.Rejected(rejectionOf(e), e)
         }
+
+    /** The seconds the server asks to wait (`Retry-After`, or `details.retryAfterSeconds`), null when it did not say. */
+    private fun holdOf(e: ApiException): Long? =
+        e.retryAfterSeconds ?: ((e.details as? JsonObject)?.get("retryAfterSeconds") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
 
     private fun rejectionOf(e: ApiException): Rejection = Rejection(e.code, e.detailCode, uiErrorOf(e).message, nowIso())
 
     private sealed interface Outcome {
         class Sent(
             val id: String,
+            val answer: JsonElement? = null,
         ) : Outcome
 
         data object NoAnswer : Outcome
+
+        /** The server is still working on the first try of this request (`idempotency_in_progress`): wait [seconds], then ask again. */
+        class Busy(
+            val seconds: Long?,
+        ) : Outcome
 
         /** An error of the server's own that may pass: tried again, up to [MAX_ATTEMPTS]. */
         class Retry(
@@ -843,10 +1164,16 @@ class Outbox internal constructor(
      * entries made offline do not mean a five minute wait.
      */
     private fun armTimer(advance: Boolean) {
+        val asked = hold
+        val held = asked?.takeIf { h -> mutableState.value.items.any { it.id == h.id && it.status == STATUS_PENDING } }
+        if (asked != null && held == null) hold = null
+        if (autoRetry && !advance && retryJob != null && held == null) return
+        val base = if (retries == 0) quickRetryMs else minOf(retryDelayMs shl minOf(retries - 1, MAX_DOUBLINGS), MAX_RETRY_MS)
+        val wait = maxOf(base, held?.let { it.untilMs - clock() } ?: 0L)
+        lastWaitMs = wait
         if (!autoRetry) return
-        if (!advance && retryJob != null) return
+        hold = null
         retryJob?.cancel()
-        val wait = if (retries == 0) quickRetryMs else minOf(retryDelayMs shl minOf(retries - 1, MAX_DOUBLINGS), MAX_RETRY_MS)
         if (advance) retries++
         retryJob =
             app.background.launch {
@@ -898,7 +1225,7 @@ class Outbox internal constructor(
             OfflineFiles.empty(folder)
             return Loaded.Items(emptyList(), null)
         }
-        removeStrays(folder, parsed.items.mapNotNull { it.receipt?.file }.toSet() + INDEX)
+        removeStrays(folder, parsed.items.flatMap { listOfNotNull(it.receipt?.file) + it.files.map { f -> f.file } }.toSet() + INDEX)
         return Loaded.Items(parsed.items, null)
     }
 
@@ -923,14 +1250,15 @@ class Outbox internal constructor(
 
     private suspend fun deleteBlob(item: OutboxItem) {
         val folder = folder ?: return
-        val name = item.receipt?.file ?: return
-        withContext(Dispatchers.IO) { OfflineFiles.delete(Path(folder, name)) }
+        val names = listOfNotNull(item.receipt?.file) + item.files.map { it.file }
+        if (names.isEmpty()) return
+        withContext(Dispatchers.IO) { names.forEach { OfflineFiles.delete(Path(folder, it)) } }
     }
 
     private fun newId(): String = "o-" + newIdempotencyKey().take(ID_LENGTH)
 
     @OptIn(ExperimentalTime::class)
-    private fun nowIso(): String = Instant.fromEpochMilliseconds(nowMillis()).toString()
+    private fun nowIso(): String = Instant.fromEpochMilliseconds(clock()).toString()
 
     private companion object {
         const val FOLDER = "outbox"
@@ -945,6 +1273,9 @@ class Outbox internal constructor(
         const val MAX_DOUBLINGS = 4
         const val SUGGESTION_DECIDED = "suggestion_decided"
         const val REPLAYED = 200
+        const val CONFLICT = 409
+        const val MS_PER_SECOND = 1000L
+        const val STAMP_AFTER_MS = 5 * 60 * 1000L
         val SERVER_ERRORS = 500..599
 
         /** Answers that say nothing about the item: not the server's (a captive portal), a limit, a token that ran out. */

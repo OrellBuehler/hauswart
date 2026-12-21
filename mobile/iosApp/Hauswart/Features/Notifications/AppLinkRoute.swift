@@ -45,6 +45,7 @@ extension Route {
         case "notifications": return .notifications
         case "search": return .search
         case "settings": return .settings
+        case "outbox": return .outbox
         default: return nil
         }
     }
