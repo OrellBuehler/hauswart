@@ -19,7 +19,8 @@ bun run mobile:viewer                                             # from the rep
 ```
 
 CI: `mobile-android.yml`, `mobile-ios.yml`; releases: `mobile-release.yml` and `RELEASING.md`; store
-screenshots: `mobile-screenshots.yml` and `scripts/screenshots/` (see `RELEASING.md`).
+screenshots: `mobile-screenshots.yml` and `scripts/screenshots/` (see `RELEASING.md`); the offline check of the Android app on an
+emulator: `mobile-offline.yml` and `scripts/offline/` (see "Checked on an emulator" below).
 
 ## Layout
 
@@ -721,9 +722,18 @@ The last area step. **Copied** (sources in `REPLICA_SOURCES` order after `TASKS_
   **Not converted:** edits and deletes, book / tag / budget / recurring management, moving entries, imports, completing a receipt, linking and pushing documents, restoring a revision, sharing.
 - **iOS and Android** show the same: `OfflineNote`, `PendingGroupSection` / `pendingItems` above the lists (`showEmpty` hides the empty state while a row waits), `QueuedNotice` in the forms; iOS Swift is compiled only by CI.
 
+### Checked on an emulator (offline)
+
+`.github/workflows/mobile-offline.yml` (pull requests that touch the apps or the server's API layer, or by hand) installs the debug build on an emulator and uses it through its screens, in four groups at the same time
+(`scripts/offline/android.ts`; `device.ts` drives adb and uiautomator, `server.ts` starts the built server with the demo household and a proxy that drops requests, loses or holds back answers and plays a login page).
+Every scenario ends with what the server holds. **screens**: after the copy, flight mode and a cold start, each list and a detail never opened show their data and the "Offline. Stand" line. **entries**: task actions, a quick entry,
+a defect with two photos, a status, a comment, a stock change and a fill-up made in flight mode survive a kill and arrive once with the app open; an entry arrives with the app closed. **faults**: a lost answer, a kill while sending, a kill between a
+defect and its photos, a login page, a bare 401 and a 502. **account**: a refused change, a camera photo over the end of the process, a revoked token, signing out with entries waiting.
+The labels it taps come from the message files; a renamed key or a changed form has to be followed there. The artifact `offline-<group>` holds the picture, the elements and the log of a failure. iOS is not covered.
+
 ### To verify on a device (offline)
 
-Not testable without a phone; check before a release that ships offline entries.
+What the emulator check does not cover needs a phone (iOS all of it); check before a release that ships offline entries.
 
 - Flight mode on, enter a quick entry, a full entry and a receipt: each says it is saved on the device; the costs list shows them as not sent yet.
   Kill the app, start it still offline: they are still there. Switch the connection on: they go (also with the app in the foreground, without a

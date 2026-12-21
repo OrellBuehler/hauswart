@@ -1,0 +1,155 @@
+name: Mobile Offline
+
+# Uses the Android app without a connection, as a person would: a debug build on an emulator against
+# the built server with the demo household (mobile/scripts/offline). Flight mode and a proxy cut the
+# connection at the worst moments, and the server is asked that everything arrived exactly once.
+# The scenarios run in groups at the same time. Not a required check.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/mobile-offline.yml"
+      - "mobile/scripts/offline/**"
+      - "mobile/shared/src/commonMain/**"
+      - "mobile/shared/src/androidMain/**"
+      - "mobile/androidApp/**"
+      - "scripts/demo.ts"
+      - "seed/example.en.json"
+      - "src/lib/server/api/**"
+      - "src/lib/server/idempotency/**"
+      - "src/lib/server/sync/**"
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+concurrency:
+  group: mobile-offline-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Build the server
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Keep the server for the checks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: offline-server
+          path: build
+          include-hidden-files: true
+          retention-days: 1
+          if-no-files-found: error
+
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Build debug APK
+        run: ./gradlew androidApp:assembleDebug
+
+      - name: Keep the app for the checks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: offline-app
+          path: mobile/androidApp/build/outputs/apk/debug/androidApp-debug.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  check:
+    needs: [server, app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [screens, entries, faults, account]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+
+      - run: bun install --frozen-lockfile
+
+      - name: Fetch the server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: offline-server
+          path: build
+
+      - name: Fetch the app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: offline-app
+          path: ${{ runner.temp }}/app
+
+      # The hardware keyboard keeps the on-screen one from covering what the check taps.
+      - name: Use the app offline on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          GROUP: ${{ matrix.group }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3
+          emulator-boot-timeout: 600
+          disable-animations: true
+          enable-hw-keyboard: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot-save -noaudio -camera-back emulated
+          script: |
+            adb install -r "$RUNNER_TEMP/app/androidApp-debug.apk"
+            bun mobile/scripts/offline/android.ts "$RUNNER_TEMP/offline" "$GROUP"
+
+      - name: Upload what was seen
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: offline-${{ matrix.group }}
+          path: ${{ runner.temp }}/offline
+          retention-days: 7
+          if-no-files-found: ignore
