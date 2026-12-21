@@ -28,7 +28,7 @@ export function conflict(message: string, details?: unknown): ApiError {
 export function invalidField(
   field: string,
   message: string,
-  source: "body" | "query" = "body",
+  source: "body" | "query" | "header" = "body",
 ): ApiError {
   return new ApiError("invalid_request", "Invalid request", {
     details: {

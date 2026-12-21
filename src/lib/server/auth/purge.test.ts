@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiTokens, sessions } from "#lib/server/db.ts";
+import { apiTokens, idempotencyKeys, sessions } from "#lib/server/db.ts";
 import { createTestToken, createTestUser } from "#lib/testing/auth.ts";
 import { useTestDB } from "#lib/testing/db.ts";
 import { createSession, SESSION_MAX_LIFETIME_MS } from "./sessions";
@@ -131,6 +131,47 @@ describe("startCredentialPurge", () => {
     stop();
     await vi.advanceTimersByTimeAsync(20_000);
     expect(info).toHaveBeenCalledTimes(2);
+  });
+
+  it("deletes idempotency keys made more than 90 days ago on its runs", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const user = await createTestUser();
+    const row = (key: string, createdAt: number) => ({
+      userId: user.id,
+      key,
+      operation: "defectsCreate",
+      requestDigest: "digest",
+      state: "done" as const,
+      status: 201,
+      response: "{}",
+      createdAt: new Date(createdAt),
+      updatedAt: new Date(createdAt),
+    });
+    ctx.db
+      .insert(idempotencyKeys)
+      .values([
+        row("old-key-0001", NOW - 91 * DAY),
+        row("recent-key-01", NOW - 89 * DAY),
+      ])
+      .run();
+    const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+    const stop = startCredentialPurge({
+      firstRunDelayMs: 1000,
+      intervalMs: 5000,
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    stop();
+    expect(
+      ctx.db
+        .select()
+        .from(idempotencyKeys)
+        .all()
+        .map((k) => k.key),
+    ).toEqual(["recent-key-01"]);
+    expect(
+      info.mock.calls.map((call) => JSON.parse(String(call[0]))),
+    ).toContainEqual({ event: "idempotency.purge", keys: 1 });
   });
 
   it("logs a failing run and keeps going", async () => {

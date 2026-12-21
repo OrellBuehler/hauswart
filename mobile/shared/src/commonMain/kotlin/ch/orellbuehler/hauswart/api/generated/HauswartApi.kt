@@ -38,6 +38,7 @@ class HauswartApi internal constructor(
     val search: SearchApi = SearchApi(http)
     val serviceLog: ServiceLogApi = ServiceLogApi(http)
     val setup: SetupApi = SetupApi(http)
+    val sync: SyncApi = SyncApi(http)
     val system: SystemApi = SystemApi(http)
     val tasks: TasksApi = TasksApi(http)
     val users: UsersApi = UsersApi(http)

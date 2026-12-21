@@ -2234,12 +2234,17 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
         current_assignee_user_ids: '["u2"]',
       },
     ]);
-    expect(
-      rows(
-        db,
-        "select name from sqlite_master where type = 'table' order by name",
-      ),
-    ).toEqual(tablesBefore);
+    // Every table is still there, and the only table a later migration added is the one of the idempotency keys (0039): a
+    // stray table, or one left over from the rebuild, still fails here.
+    const tablesAfter = rows(
+      db,
+      "select name from sqlite_master where type = 'table' order by name",
+    );
+    expect(tablesAfter).toEqual(expect.arrayContaining(tablesBefore));
+    const before = new Set(tablesBefore.map((t) => t.name));
+    expect(tablesAfter.filter((t) => !before.has(t.name))).toEqual([
+      { name: "idempotency_keys" },
+    ]);
     expect(
       rows(db, "select name from sqlite_master where name like '__new_%'"),
     ).toEqual([]);

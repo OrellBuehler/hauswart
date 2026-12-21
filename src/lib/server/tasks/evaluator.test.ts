@@ -339,6 +339,29 @@ describe("evaluator", () => {
       expect(getTask(ctx(), task.id).state?.status).toBe("overdue");
     });
 
+    it("keeps updatedAt of a state whose verdict did not change, and moves it when the verdict does", async () => {
+      const task = await makeTask(ctx(), {
+        trigger: everyDays(30, "2026-06-25"),
+      });
+      const row = () =>
+        test.db
+          .select()
+          .from(taskState)
+          .where(eq(taskState.taskId, task.id))
+          .get()!;
+      const first = row();
+      await evaluateAll(ctx(NOW + 5 * 60_000));
+      await evaluateAll(ctx(NOW + 10 * 60_000));
+      expect(row().updatedAt).toEqual(first.updatedAt);
+      expect(row().evaluatedAt.getTime()).toBe(NOW + 10 * 60_000);
+      await evaluateAll(ctx(at("2026-06-20")));
+      expect(row().status).toBe("open");
+      expect(row().updatedAt.getTime()).toBe(at("2026-06-20"));
+      const changed = row().updatedAt;
+      await evaluateAll(ctx(at("2026-06-20", "13:00")));
+      expect(row().updatedAt).toEqual(changed);
+    });
+
     it("rebuilds a lost state", async () => {
       const task = await makeTask(ctx());
       test.db.delete(taskState).where(eq(taskState.taskId, task.id)).run();

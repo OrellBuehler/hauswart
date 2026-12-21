@@ -1065,6 +1065,13 @@ data class Notification(
 typealias NotificationParams = Map<String, JsonElement>
 
 @Serializable
+data class SyncState(
+    /** date */
+    val today: String,
+    val topics: Map<String, String>,
+)
+
+@Serializable
 data class Household(
     val name: String,
     val timezone: String,
@@ -1076,6 +1083,7 @@ data class Household(
     val settings: HouseholdSettings,
     /** date-time */
     val updatedAt: String,
+    val features: List<String>? = null,
 ) {
     companion object {
         val CURRENCIES_VALUES: List<String> = listOf("CHF", "EUR", "USD", "GBP", "SEK", "NOK", "DKK", "ISK", "PLN", "CZK", "HUF", "RON", "TRY", "CAD", "AUD", "NZD", "JPY", "CNY", "HKD", "SGD", "THB", "IDR", "INR", "KRW", "ZAR", "AED", "MXN", "BRL")

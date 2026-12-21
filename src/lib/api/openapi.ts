@@ -1,10 +1,20 @@
 import { z } from "zod";
-import { SESSION_COOKIE } from "./constants";
+import {
+  IDEMPOTENCY_KEY_HEADER,
+  IDEMPOTENCY_KEY_MAX_LENGTH,
+  IDEMPOTENCY_KEY_MIN_LENGTH,
+  IDEMPOTENCY_REPLAYED_HEADER,
+  SESSION_COOKIE,
+} from "./constants";
 import { ERROR_STATUS, type ErrorCode } from "./errors";
 import { endpointList, type AnyEndpoint } from "./registry";
-import { errorEnvelopeSchema } from "./schemas/common";
+import { errorEnvelopeSchema, idempotencyKeySchema } from "./schemas/common";
 
 export const API_VERSION = "1.0.0";
+
+const IDEMPOTENCY_KEY_DOC = `A key you choose (${IDEMPOTENCY_KEY_MIN_LENGTH} to ${IDEMPOTENCY_KEY_MAX_LENGTH} characters, unique per person) that makes a retried request take effect once. See "Repeating a request" in the API description. Left out, the request is carried out every time.`;
+
+const IDEMPOTENCY_API_DOC = `Repeating a request: the POST endpoints that change something for an authenticated caller take an optional \`${IDEMPOTENCY_KEY_HEADER}\` header (${IDEMPOTENCY_KEY_MIN_LENGTH} to ${IDEMPOTENCY_KEY_MAX_LENGTH} characters, chosen by the client, unique per person whatever credential they use). A request repeated with the same key and the same content (operation, path, query and body; a multipart body by its fields and the SHA-256 of each file) is not carried out again: the first answer comes back with status 200 (204 for an answer without a body) and the response header \`${IDEMPOTENCY_REPLAYED_HEADER}: true\`. The same key for another operation, other content or a caller with other privileges (another role or other scopes than the first request had: a stored answer is only repeated to a caller who may do what the first one did) is a 409 \`conflict\` whose \`details.code\` is \`idempotency_key_reused\`; the same request while the first is still being carried out is a 409 with \`details.code\` \`idempotency_in_progress\` and a \`Retry-After\` header (also \`details.retryAfterSeconds\`): the seconds left, at least 1, until a request that was cut off is carried out again, which is a minute after it began. A request that fails with any error leaves the key free, so a corrected retry under the same key works. A key that is not ${IDEMPOTENCY_KEY_MIN_LENGTH} to ${IDEMPOTENCY_KEY_MAX_LENGTH} characters, or a body nested more than 64 levels deep, is a 400 \`invalid_request\` (send the deep body without a key). Keys are kept for 90 days. An endpoint whose request body has its own \`idempotencyKey\` (cost entries, payments, receipts, task completions and skips) uses that one and ignores the header when the body carries a key. An endpoint takes no header, and lists none, where the answer holds a secret that is shown once (a password, an API token, an address), where a repeat must run again (a connection test, a sync, a revocation, booking a recurring cost that is due) or where nothing is written (a preview); the spreadsheet import takes none either, its rows have keys of their own.`;
 
 type Json = Record<string, unknown>;
 
@@ -81,6 +91,10 @@ export function errorCodesFor(endpoint: AnyEndpoint): ErrorCode[] {
     }
   }
   if (endpoint.setsSession) codes.add("csrf_failed");
+  if (endpoint.idempotencyKey) {
+    codes.add("invalid_request");
+    codes.add("conflict");
+  }
   if (
     endpoint.auth === "bearer" ||
     endpoint.auth === "both" ||
@@ -127,6 +141,16 @@ function operation(endpoint: AnyEndpoint, components: Components): Json {
     }
   }
 
+  if (endpoint.idempotencyKey) {
+    parameters.push({
+      name: IDEMPOTENCY_KEY_HEADER,
+      in: "header",
+      required: false,
+      description: IDEMPOTENCY_KEY_DOC,
+      schema: components.convert(idempotencyKeySchema, "input"),
+    });
+  }
+
   const responses: Record<string, Json> = {};
   if (endpoint.responseType === "binary") {
     responses[String(endpoint.status)] = {
@@ -161,6 +185,23 @@ function operation(endpoint: AnyEndpoint, components: Components): Json {
           schema: components.convert(endpoint.response, "output"),
         },
       },
+    };
+  }
+  if (endpoint.idempotencyKey) {
+    const replayStatus = endpoint.status === 204 ? "204" : "200";
+    const replayHeaders = {
+      [IDEMPOTENCY_REPLAYED_HEADER]: {
+        description:
+          "`true` when the answer is the stored one of an earlier request with the same `Idempotency-Key`.",
+        schema: { type: "string", enum: ["true"] },
+      },
+    };
+    responses[replayStatus] = {
+      ...(responses[replayStatus] ?? {
+        ...responses[String(endpoint.status)],
+        description: `Repeat of an earlier request with the same \`${IDEMPOTENCY_KEY_HEADER}\`: the stored answer`,
+      }),
+      headers: replayHeaders,
     };
   }
   const byStatus = new Map<number, ErrorCode[]>();
@@ -244,8 +285,7 @@ export function buildOpenApiDocument(
     info: {
       title: "hauswart API",
       version: API_VERSION,
-      description:
-        "Versioned JSON API of hauswart, used by the web app, the mobile app and integrations. Errors share one envelope: `{ error: { code, message, details? } }`. Cookie-authenticated requests that change state must send an `Origin` header equal to the app origin and `Content-Type: application/json`; bearer requests are exempt.",
+      description: `Versioned JSON API of hauswart, used by the web app, the mobile app and integrations. Errors share one envelope: \`{ error: { code, message, details? } }\`. Cookie-authenticated requests that change state must send an \`Origin\` header equal to the app origin and \`Content-Type: application/json\`; bearer requests are exempt. ${IDEMPOTENCY_API_DOC}`,
     },
     tags,
     paths,

@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { API_FEATURES } from "#lib/api/features.ts";
 import { toIso } from "#lib/api/schemas/common.ts";
 import { CURRENCIES } from "#lib/currencies.ts";
 import type { userSchema } from "#lib/api/schemas/auth.ts";
@@ -479,6 +480,7 @@ export function wireHousehold(
       ? { ...settings, integrationHostAllowlist }
       : settings,
     updatedAt: toIso(household.updatedAt),
+    features: [...API_FEATURES],
   };
 }
 

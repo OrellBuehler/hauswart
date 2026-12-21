@@ -1,7 +1,14 @@
 import { isRedirect, type RequestEvent } from "@sveltejs/kit";
 import { z } from "zod";
+import {
+  IDEMPOTENCY_KEY_HEADER,
+  IDEMPOTENCY_KEY_MAX_LENGTH,
+  IDEMPOTENCY_KEY_MIN_LENGTH,
+  IDEMPOTENCY_REPLAYED_HEADER,
+} from "#lib/api/constants.ts";
 import { ApiError } from "#lib/api/errors.ts";
 import type { AnyEndpoint } from "#lib/api/registry.ts";
+import { idempotencyKeySchema } from "#lib/api/schemas/common.ts";
 import { todayInHouseholdZone } from "#lib/server/config.ts";
 import { getDB } from "#lib/server/db.ts";
 import { clientKey } from "#lib/server/auth/login.ts";
@@ -15,6 +22,15 @@ import {
   resolvePrincipal,
 } from "#lib/server/auth/guards.ts";
 import type { Principal } from "#lib/server/auth/types.ts";
+import { privilegesOf, requestDigest } from "#lib/server/idempotency/digest.ts";
+import {
+  claimKey,
+  completeKey,
+  releaseKey,
+  type Claim,
+  type RunClaim,
+} from "#lib/server/idempotency/keys.ts";
+import { invalidField } from "#lib/server/service.ts";
 import type { ContextFor } from "./context";
 import { rateLimitedError, toApiError } from "./errors";
 
@@ -247,6 +263,8 @@ interface Parsed {
   params: unknown;
   query: unknown;
   body: unknown;
+  /** The body as it arrived, before the schema parsed it. */
+  rawBody: unknown;
 }
 
 async function parseInput(
@@ -283,7 +301,7 @@ async function parseInput(
       details: issues,
     });
   }
-  return { params, query, body };
+  return { params, query, body, rawBody };
 }
 
 /**
@@ -372,18 +390,99 @@ function errorResponse(endpoint: AnyEndpoint, err: unknown): Response {
     );
   }
   const headers: Record<string, string> = { ...NO_STORE };
+  // `details.retryAfterSeconds` is how an error says when to come back: a rate limit, a request that is still being carried out.
   const details = apiError.details as
     { retryAfterSeconds?: unknown } | undefined;
-  if (
-    apiError.code === "rate_limited" &&
-    typeof details?.retryAfterSeconds === "number"
-  ) {
+  if (typeof details?.retryAfterSeconds === "number") {
     headers["retry-after"] = String(details.retryAfterSeconds);
   }
   return Response.json(apiError.toBody(), {
     status: apiError.status,
     headers,
   });
+}
+
+/** The caller's own key in the request body (costs, settlements, receipts, completions) takes the place of the header. */
+function bodyCarriesKey(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    (body as { idempotencyKey?: unknown }).idempotencyKey !== undefined
+  );
+}
+
+/** The `Idempotency-Key` of a request the endpoint takes one on: null without one, a 400 for one that is not 8 to 128 characters. */
+function idempotencyKeyOf(
+  endpoint: AnyEndpoint,
+  request: Request,
+  body: unknown,
+): string | null {
+  if (!endpoint.idempotencyKey || bodyCarriesKey(body)) return null;
+  const value = request.headers.get(IDEMPOTENCY_KEY_HEADER);
+  if (value === null) return null;
+  const parsed = idempotencyKeySchema.safeParse(value);
+  if (!parsed.success) {
+    throw invalidField(
+      IDEMPOTENCY_KEY_HEADER,
+      `Expected ${IDEMPOTENCY_KEY_MIN_LENGTH} to ${IDEMPOTENCY_KEY_MAX_LENGTH} characters.`,
+      "header",
+    );
+  }
+  return parsed.data;
+}
+
+/** The stored answer of a request that was carried out before: 200 (204 without a body) and `Idempotency-Replayed: true`. */
+function replayResponse(claim: Extract<Claim, { kind: "replay" }>): Response {
+  const headers = { ...NO_STORE, [IDEMPOTENCY_REPLAYED_HEADER]: "true" };
+  if (claim.body === null || claim.status === 204) {
+    return new Response(null, { status: 204, headers });
+  }
+  return new Response(claim.body, {
+    status: 200,
+    headers: { ...headers, "content-type": "application/json;charset=utf-8" },
+  });
+}
+
+/** A log line of the key's bookkeeping: the endpoint and the kind of failure, never the key, the request or the answer. */
+function logKeyEvent(event: string, endpoint: AnyEndpoint, err?: unknown) {
+  console.error(
+    JSON.stringify({
+      event,
+      endpoint: endpoint.id,
+      ...(err === undefined
+        ? {}
+        : { name: err instanceof Error ? err.name : "NonError" }),
+    }),
+  );
+}
+
+/**
+ * Keeps the answer for a repeat. A failure to keep it is logged and costs nothing else: the request itself was carried out.
+ * A request that was taken over meanwhile (it was silent for a minute) cannot keep its answer: the one that took over does.
+ */
+async function remember(
+  endpoint: AnyEndpoint,
+  ctx: Parameters<typeof completeKey>[0],
+  claim: RunClaim,
+  response: Response,
+): Promise<void> {
+  try {
+    const body = response.status === 204 ? null : await response.clone().text();
+    if (!completeKey(ctx, claim, { status: response.status, body })) {
+      logKeyEvent("idempotency.claim_lost", endpoint);
+    }
+  } catch (err) {
+    logKeyEvent("idempotency.store_failed", endpoint, err);
+  }
+}
+
+/** Frees the key of a request that failed, so a refused request spends no key. Never hides the failure that led here. */
+function forget(endpoint: AnyEndpoint, claim: RunClaim): void {
+  try {
+    releaseKey({ db: getDB() }, claim);
+  } catch (err) {
+    logKeyEvent("idempotency.release_failed", endpoint, err);
+  }
 }
 
 /**
@@ -397,6 +496,7 @@ export function bind<E extends AnyEndpoint>(
   handler: Handler<E>,
 ): BoundHandler<E> {
   const run = async (event: RequestEvent): Promise<Response> => {
+    let claimed: RunClaim | null = null;
     try {
       const principal = resolvePrincipal(event.locals);
 
@@ -414,15 +514,41 @@ export function bind<E extends AnyEndpoint>(
 
       authorize(endpoint, principal);
       checkCsrf(endpoint, principal, event);
-      const { params, query, body } = await parseInput(endpoint, event);
+      const { params, query, body, rawBody } = await parseInput(
+        endpoint,
+        event,
+      );
 
+      const now = Date.now();
       const ctx = {
         db: getDB(),
         user: principal?.user ?? null,
         principal,
-        now: Date.now(),
-        today: todayInHouseholdZone(),
+        now,
+        today: todayInHouseholdZone(now),
       } as ContextFor<E["auth"]>;
+
+      const key = idempotencyKeyOf(endpoint, event.request, body);
+      if (key !== null && principal) {
+        const claim = claimKey(
+          { db: ctx.db, now },
+          {
+            userId: principal.user.id,
+            key,
+            operation: endpoint.id,
+            digest: await requestDigest({
+              operation: endpoint.id,
+              path: event.url.pathname,
+              query: event.url.searchParams,
+              body: rawBody,
+              privileges: privilegesOf(principal),
+            }),
+          },
+        );
+        if (claim.kind === "replay") return replayResponse(claim);
+        claimed = claim;
+      }
+
       const result = await handler({
         ctx,
         params: params as Out<E["params"]>,
@@ -430,8 +556,13 @@ export function bind<E extends AnyEndpoint>(
         body: body as Out<E["body"]>,
         event,
       });
-      return respond(endpoint, result);
+      const response = respond(endpoint, result);
+      if (claimed !== null) {
+        await remember(endpoint, { db: ctx.db, now }, claimed, response);
+      }
+      return response;
     } catch (err) {
+      if (claimed !== null) forget(endpoint, claimed);
       if (isRedirect(err)) throw err;
       return errorResponse(endpoint, err);
     }

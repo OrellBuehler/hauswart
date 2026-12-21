@@ -130,6 +130,7 @@ it means the file about that subject.
 - `mcp.md`: the MCP server: the stateless HTTP endpoint, tool conventions, name resolution, tool groups, tests
 - `pwa.md`: the service worker and its caching rule, serving `/sw.js`, the update flow, the manifest
 - `auth-api.md`: principals, endpoint auth modes, CSRF and the origin check, errors, rate limits, hardening, the markdown worker, public paths, password change
+- `sync.md`: the `Idempotency-Key` header of POSTs (replay, 409 codes, pending takeover, pruning, which endpoints opt out), `GET /sync/state` (tokens per topic, the table-to-topic mapping and its guard test, the `updated_at` audit), the `features` flag of `GET /household`, what is not built (tombstones, `updatedSince`)
 - `migrations.md`: how the migrator runs migrations: foreign keys off, integrity check, groups, safety copy
 - `ui.md`: phones and the installed app: shell and bottom bar, touch sizes, overflow, dialogs and the back gesture, refreshing after a dialog
 

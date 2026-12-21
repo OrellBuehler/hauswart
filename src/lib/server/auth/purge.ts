@@ -1,5 +1,6 @@
 import { and, isNotNull, lt, or } from "drizzle-orm";
 import { apiTokens, getDB, sessions } from "#lib/server/db.ts";
+import { pruneIdempotencyKeys } from "#lib/server/idempotency/keys.ts";
 import { purgeDeadShareLinks } from "#lib/server/share/purge.ts";
 import { SESSION_MAX_LIFETIME_MS } from "./sessions";
 
@@ -51,7 +52,10 @@ export function purgeStaleCredentials(now: number = Date.now()): PurgeResult {
   return { sessions: removedSessions, tokens: removedTokens };
 }
 
-/** Runs the purge shortly after startup and then every few hours; returns a stop function. */
+/**
+ * Runs the purge shortly after startup and then every few hours; returns a stop function. It also deletes the idempotency
+ * keys made more than 90 days ago (`pruneIdempotencyKeys`).
+ */
 export function startCredentialPurge(
   options: { intervalMs?: number; firstRunDelayMs?: number } = {},
 ): () => void {
@@ -65,6 +69,10 @@ export function startCredentialPurge(
       const shared = purgeDeadShareLinks();
       if (shared.guestLinks + shared.feeds > 0) {
         console.info(JSON.stringify({ event: "share.purge", ...shared }));
+      }
+      const keys = pruneIdempotencyKeys({ db: getDB(), now: Date.now() });
+      if (keys > 0) {
+        console.info(JSON.stringify({ event: "idempotency.purge", keys }));
       }
     } catch (error) {
       console.error(
