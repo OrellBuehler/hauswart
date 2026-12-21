@@ -44,6 +44,7 @@ import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
@@ -113,6 +114,9 @@ fun HomeScreen(nav: NavController) {
                         contentPadding = PaddingValues(ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") { OfflineNote(text) }
+                        }
                         item {
                             Column {
                                 Text(

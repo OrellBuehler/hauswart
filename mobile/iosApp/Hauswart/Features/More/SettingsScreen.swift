@@ -31,6 +31,18 @@ struct SettingsScreen: View {
                     }
                 }
             }
+            Section(tr("m_replica_title")) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(state.replicaText)
+                    Text(tr("m_replica_hint"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Button(tr("m_replica_sync_now")) {
+                    model.store.syncReplica()
+                }
+                .disabled(!state.replicaCanSync)
+            }
             if !state.browserLinks.isEmpty {
                 Section(tr("m_settings_section_browser")) {
                     ForEach(state.browserLinks, id: \.id) { link in

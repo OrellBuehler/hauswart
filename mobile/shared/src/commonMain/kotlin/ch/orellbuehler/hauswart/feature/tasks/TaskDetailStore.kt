@@ -17,8 +17,6 @@ import kotlinx.coroutines.launch
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
-private const val HISTORY_PAGE = 20L
-
 data class TaskDetailState(
     val loading: Boolean = true,
     val error: UiError? = null,
@@ -43,6 +41,8 @@ data class TaskDetailState(
     val waitingText: String? = null,
     /** "Konnte nicht gesendet werden: <Grund>" while the server refused an action of the task that was kept; the screen links to "Noch nicht gesendet". */
     val refusedText: String? = null,
+    /** "Offline. Stand: ..." while the screen shows the last answer kept on the device, else null. */
+    val offlineText: String? = null,
 )
 
 @OptIn(ExperimentalTime::class)
@@ -76,16 +76,13 @@ class TaskDetailStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             val household = app.household.get()
             people = household.members.associate { it.id to it.name }
-            task = app.api.tasks.tasksGet(id)
-            val page = app.api.tasks.completionsList(taskId = id, limit = HISTORY_PAGE)
+            val reads = app.reads()
+            task = reads.read(taskKey(id)) { app.api.tasks.tasksGet(id) }
+            val page = reads.read(taskHistoryKey(id)) { fetchTaskHistory(app, id) }
             history = page.items
             historyCursor = page.nextCursor
-            parts =
-                fetchAll { cursor ->
-                    app.api.parts
-                        .taskPartsList(id, cursor = cursor, limit = 200)
-                        .let { it.items to it.nextCursor }
-                }
+            parts = reads.read(taskPartsKey(id)) { fetchTaskParts(app, id) }
+            update { it.copy(offlineText = reads.hint()) }
             rebuild()
             update { it.copy(loading = false) }
         }
@@ -95,7 +92,7 @@ class TaskDetailStore(
         val t = task ?: return
         val today = app.household.today()
         val view = taskDetailView(t, history, parts, people, today, app.household.timezone, Clock.System.now().toEpochMilliseconds())
-        update { it.copy(view = view, today = today, moreHistory = historyCursor != null) }
+        update { it.copy(view = view, today = today, moreHistory = historyCursor != null && it.offlineText == null) }
     }
 
     fun loadMoreHistory() {

@@ -38,6 +38,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
@@ -87,6 +88,7 @@ fun TaskActionDialog(
                     current == null -> CircularProgressIndicator(Modifier.padding(32.dp).align(Alignment.CenterHorizontally))
                     else -> {
                         Text(state.title, Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleLarge)
+                        state.offlineText?.let { OfflineNote(it, Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) }
                         Text(
                             state.description,
                             Modifier.padding(horizontal = 24.dp, vertical = 8.dp),

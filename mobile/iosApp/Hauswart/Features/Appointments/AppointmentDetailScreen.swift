@@ -70,6 +70,11 @@ struct AppointmentDetailScreen: View {
     private func content(_ state: AppointmentDetailState) -> some View {
         if let detail = state.detail {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if !state.notice.isEmpty {
                     Section {
                         HStack {

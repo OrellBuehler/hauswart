@@ -74,6 +74,8 @@ data class NotificationsState(
     val markingAll: Boolean = false,
     /** A failed "load more", mark read or mark all read; the list is still shown. */
     val actionError: UiError? = null,
+    /** "Offline. Stand: ..." while the list is the last answer kept on the device, else null. */
+    val offlineText: String? = null,
 )
 
 /**
@@ -89,6 +91,9 @@ class NotificationsStore(
     private var unread = 0L
 
     init {
+        // A reconnect brings the live list back when the screen shows what the device kept; a list that is live is left as it is
+        // (the person may have loaded more pages, and every mark as read reports "notifications" itself).
+        onChange(app) { if (current.offlineText != null) load() }
         load()
     }
 
@@ -109,7 +114,7 @@ class NotificationsStore(
         if (current.loadingMore) return
         update { it.copy(loadingMore = true, actionError = null) }
         launch({ e -> update { it.copy(loadingMore = false, actionError = e) } }) {
-            val page = app.api.notifications.notificationsList(cursor = next, limit = PAGE_SIZE, unread = unreadFilter())
+            val page = app.api.notifications.notificationsList(cursor = next, limit = NOTIFICATIONS_PAGE, unread = unreadFilter())
             items = items + page.items
             cursor = page.nextCursor
             show()
@@ -157,14 +162,16 @@ class NotificationsStore(
     private fun load() {
         update { it.copy(loading = it.rows.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            val page = app.api.notifications.notificationsList(limit = PAGE_SIZE, unread = unreadFilter())
-            unread =
-                app.api.notifications
-                    .notificationsUnreadCount()
-                    .count
+            val reads = app.reads()
+            val onlyUnread = current.onlyUnread
+            val page =
+                reads.read(notificationsKeyOf(onlyUnread)) { fetchNotificationsPage(app, onlyUnread) }
+            unread = reads.read(NotificationKeys.UNREAD_COUNT) { fetchUnreadCount(app) }.count
             app.household.get()
             items = page.items
             cursor = page.nextCursor
+            // set first: "more" is offered only while the list is live (the older pages are not on the device)
+            update { it.copy(offlineText = reads.hint()) }
             show()
             update { it.copy(loading = false) }
         }
@@ -185,7 +192,7 @@ class NotificationsStore(
                     link = linkOf(n),
                 )
             }
-        update { it.copy(rows = rows, unreadCount = unread.toInt(), hasMore = cursor != null) }
+        update { it.copy(rows = rows, unreadCount = unread.toInt(), hasMore = cursor != null && it.offlineText == null) }
     }
 
     /**
@@ -194,8 +201,4 @@ class NotificationsStore(
      */
     private fun linkOf(n: Notification): AppLink? =
         if (n.kind == "digest") AppLink(LINK_TASKS, null) else routeForUrl(n.url) ?: n.taskId?.let { AppLink(LINK_TASK, it) }
-
-    private companion object {
-        const val PAGE_SIZE = 30L
-    }
 }

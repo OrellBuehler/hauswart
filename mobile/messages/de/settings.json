@@ -16,5 +16,14 @@
   "m_session_ended_notice": "Diese Anmeldung ist am {date} abgelaufen. Melde dich neu an.",
   "m_session_sign_in_again": "Neu anmelden",
   "m_session_ended_title": "Abgemeldet",
-  "m_session_ended_body": "Du wurdest abgemeldet. Öffne hauswart, um dich wieder anzumelden."
+  "m_session_ended_body": "Du wurdest abgemeldet. Öffne hauswart, um dich wieder anzumelden.",
+  "m_replica_title": "Offline-Kopie",
+  "m_replica_hint": "Eine Kopie der Daten des Haushalts auf diesem Gerät, damit die Ansichten auch ohne Verbindung offen sind.",
+  "m_replica_current": "Aktuell, zuletzt abgeglichen: {when}",
+  "m_replica_loading": "Wird geladen …",
+  "m_replica_running": "Wird abgeglichen …",
+  "m_replica_none": "Noch nicht abgeglichen.",
+  "m_replica_incomplete": "Nicht vollständig abgeglichen: {count, plural, one {1 Bereich konnte} other {{count} Bereiche konnten}} nicht geladen werden.",
+  "m_replica_unsupported": "Nicht verfügbar: Der Server ist zu alt.",
+  "m_replica_sync_now": "Jetzt abgleichen"
 }

@@ -4,6 +4,8 @@ import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.generated.Dashboard
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.feature.notifications.NotificationKeys
+import ch.orellbuehler.hauswart.feature.notifications.fetchUnreadCount
 import ch.orellbuehler.hauswart.feature.tasks.TaskNotice
 import ch.orellbuehler.hauswart.feature.tasks.UndoToken
 import ch.orellbuehler.hauswart.feature.tasks.completeWithoutDialog
@@ -28,6 +30,8 @@ data class DashboardState(
     val busyId: String? = null,
     val notice: TaskNotice? = null,
     val actionError: UiError? = null,
+    /** "Offline. Stand: ..." while the screen shows the last answer kept on the device, else null. */
+    val offlineText: String? = null,
 )
 
 class DashboardStore(
@@ -129,10 +133,11 @@ class DashboardStore(
         update { it.copy(loading = it.dashboard == null, error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             val household = app.household.get()
-            val dashboard = app.api.dashboard.dashboard()
+            val reads = app.reads()
+            val dashboard = reads.read(DashboardKeys.DASHBOARD) { app.api.dashboard.dashboard() }
             val unread =
-                app.api.notifications
-                    .notificationsUnreadCount()
+                reads
+                    .read(NotificationKeys.UNREAD_COUNT) { fetchUnreadCount(app) }
                     .count
             val user = app.session.user
             val view = withOutboxHints(dashboardView(dashboard, current.laterExpanded, app.household.timezone))
@@ -144,6 +149,7 @@ class DashboardStore(
                     householdName = household.name,
                     greeting = tr("dashboard_greeting", "name" to (user?.displayName?.ifBlank { null } ?: user?.username ?: "")),
                     view = view,
+                    offlineText = reads.hint(),
                 )
             }
         }

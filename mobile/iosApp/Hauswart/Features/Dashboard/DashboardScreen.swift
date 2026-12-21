@@ -59,6 +59,11 @@ struct DashboardScreen: View {
         if let view = state.view {
             List {
                 SessionExpiryNotice()
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if let actionError = state.actionError {
                     Section {
                         ErrorBanner(error: actionError)

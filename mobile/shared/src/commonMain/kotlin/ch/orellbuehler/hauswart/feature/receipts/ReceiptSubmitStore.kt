@@ -3,12 +3,8 @@ package ch.orellbuehler.hauswart.feature.receipts
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.feature.costs.ASSETS_KEY
-import ch.orellbuehler.hauswart.feature.costs.ASSETS_SERIALIZER
-import ch.orellbuehler.hauswart.feature.costs.BOOKS_OPEN_KEY
-import ch.orellbuehler.hauswart.feature.costs.BOOKS_SERIALIZER
+import ch.orellbuehler.hauswart.feature.costs.CostKeys
 import ch.orellbuehler.hauswart.feature.costs.CostOption
-import ch.orellbuehler.hauswart.feature.costs.fetchAllAssets
 import ch.orellbuehler.hauswart.feature.costs.fetchOpenBooks
 import ch.orellbuehler.hauswart.feature.costs.newIdempotencyKey
 import ch.orellbuehler.hauswart.feature.costs.openOrdinaryBooks
@@ -19,6 +15,8 @@ import ch.orellbuehler.hauswart.feature.files.fileMime
 import ch.orellbuehler.hauswart.feature.files.formatBytes
 import ch.orellbuehler.hauswart.feature.files.isHeicMime
 import ch.orellbuehler.hauswart.feature.files.isPdfMime
+import ch.orellbuehler.hauswart.feature.inventory.InventoryKeys
+import ch.orellbuehler.hauswart.feature.inventory.fetchAllAssets
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.offline.Submitted
 import kotlinx.coroutines.async
@@ -258,8 +256,8 @@ class ReceiptSubmitStore(
             val reads = app.reads()
             val (books, assets) =
                 coroutineScope {
-                    val bookList = async { reads.read(BOOKS_OPEN_KEY, BOOKS_SERIALIZER) { fetchOpenBooks(app) } }
-                    val assetList = async { reads.read(ASSETS_KEY, ASSETS_SERIALIZER) { fetchAllAssets(app) } }
+                    val bookList = async { reads.read(CostKeys.BOOKS_OPEN) { fetchOpenBooks(app) } }
+                    val assetList = async { reads.read(InventoryKeys.ASSETS) { fetchAllAssets(app) } }
                     bookList.await() to assetList.await()
                 }
             val open = openOrdinaryBooks(books)

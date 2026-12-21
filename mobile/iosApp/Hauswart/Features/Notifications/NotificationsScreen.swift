@@ -24,6 +24,11 @@ struct NotificationsScreen: View {
 
     private func content(_ state: NotificationsState) -> some View {
         List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             Section {
                 Picker(tr("notifications_filter"), selection: filterBinding) {
                     Text(tr("notifications_filter_all")).tag(false)

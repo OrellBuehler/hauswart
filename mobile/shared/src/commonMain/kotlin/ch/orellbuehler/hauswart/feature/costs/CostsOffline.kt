@@ -2,11 +2,16 @@ package ch.orellbuehler.hauswart.feature.costs
 
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
-import ch.orellbuehler.hauswart.api.generated.Asset
+import ch.orellbuehler.hauswart.api.generated.CostBalances
 import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.CostEntry
+import ch.orellbuehler.hauswart.api.generated.CostTagsListResponse
+import ch.orellbuehler.hauswart.api.generated.CostsSummary
 import ch.orellbuehler.hauswart.api.generated.ExchangeRates
+import ch.orellbuehler.hauswart.api.generated.RecentCategories
+import ch.orellbuehler.hauswart.api.generated.Settlement
 import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.offline.KeyGroup
 import ch.orellbuehler.hauswart.offline.OfflineReads
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.builtins.ListSerializer
@@ -15,36 +20,39 @@ import kotlinx.serialization.builtins.ListSerializer
  * What the cost screens keep for reading and entering without a connection (see `OfflineReads`): the keys of the answers and
  * the calls that fetch them whole. A list of a book and year is kept per book and year as far as it was looked at.
  */
-internal const val BOOKS_KEY = "costs.books"
-internal const val BOOKS_OPEN_KEY = "costs.books.open"
-internal const val RECENT_KEY = "costs.recent"
-internal const val TAGS_KEY = "costs.tags"
-internal const val ASSETS_KEY = "assets.all"
-internal const val RATES_KEY = "costs.rates"
+internal object CostKeys : KeyGroup() {
+    val BOOKS = key("costs.books", ListSerializer(CostBook.serializer()))
+    val BOOKS_OPEN = key("costs.books.open", ListSerializer(CostBook.serializer()))
+    val RECENT = key("costs.recent", RecentCategories.serializer())
+    val TAGS = key("costs.tags", CostTagsListResponse.serializer())
+    val RATES = key("costs.rates", ExchangeRates.serializer())
+    val REVIEW = key("costs.review", ListSerializer(CostEntry.serializer()))
+    val LIST = family("costs.list.", ListSerializer(CostEntry.serializer()))
+    val SUMMARY = family("costs.summary.", CostsSummary.serializer())
+    val BALANCES = family("costs.balances.", CostBalances.serializer())
+    val SETTLEMENTS = family("costs.settlements.", ListSerializer(Settlement.serializer()))
+}
 
-internal val BOOKS_SERIALIZER = ListSerializer(CostBook.serializer())
-internal val ENTRIES_SERIALIZER = ListSerializer(CostEntry.serializer())
-internal val ASSETS_SERIALIZER = ListSerializer(Asset.serializer())
+internal val BOOKS_SERIALIZER = CostKeys.BOOKS.serializer
+internal val ENTRIES_SERIALIZER = CostKeys.LIST.serializer
 
 internal fun listKey(
     bookId: String,
     year: Int,
-): String = "costs.list.${bookId.ifEmpty { "all" }}.$year"
+) = CostKeys.LIST.of(bookId.ifEmpty { "all" }, year.toString())
 
 internal fun summaryKey(
     bookId: String,
     year: Int,
-): String = "costs.summary.${bookId.ifEmpty { "all" }}.$year"
+) = CostKeys.SUMMARY.of(bookId.ifEmpty { "all" }, year.toString())
 
-internal fun balancesKey(bookId: String): String = "costs.balances.${bookId.ifEmpty { "all" }}"
+internal fun balancesKey(bookId: String) = CostKeys.BALANCES.of(bookId.ifEmpty { "all" })
 
 internal fun settlementsKey(
     bookId: String,
     year: Int,
     person: String,
-): String = "costs.settlements.${bookId.ifEmpty { "all" }}.$year.${person.ifEmpty { "all" }}"
-
-internal const val REVIEW_KEY = "costs.review"
+) = CostKeys.SETTLEMENTS.of(bookId.ifEmpty { "all" }, year.toString(), person.ifEmpty { "all" })
 
 /** Every book, archived ones too. */
 internal suspend fun fetchAllBooks(app: HauswartApp): List<CostBook> =
@@ -60,13 +68,6 @@ internal suspend fun fetchOpenBooks(app: HauswartApp): List<CostBook> =
         page.items to page.nextCursor
     }
 
-/** Every device, plant and vehicle an entry can be tied to. */
-internal suspend fun fetchAllAssets(app: HauswartApp): List<Asset> =
-    fetchAll { cursor ->
-        val page = app.api.assets.assetsList(cursor = cursor, limit = 200)
-        page.items to page.nextCursor
-    }
-
 /**
  * The rates the household used last, to prefill a conversion; null when they cannot be read, and the person types the rate
  * then (the form works without).
@@ -76,7 +77,7 @@ internal suspend fun fetchRates(
     reads: OfflineReads,
 ): ExchangeRates? =
     try {
-        reads.read(RATES_KEY, ExchangeRates.serializer()) { app.api.costs.costsExchangeRates() }
+        reads.read(CostKeys.RATES) { app.api.costs.costsExchangeRates() }
     } catch (e: CancellationException) {
         throw e
     } catch (e: ApiException) {

@@ -16,5 +16,14 @@
   "m_session_ended_notice": "This sign-in ended on {date}. Sign in again.",
   "m_session_sign_in_again": "Sign in again",
   "m_session_ended_title": "Signed out",
-  "m_session_ended_body": "You were signed out. Open hauswart to sign in again."
+  "m_session_ended_body": "You were signed out. Open hauswart to sign in again.",
+  "m_replica_title": "Offline copy",
+  "m_replica_hint": "A copy of the household's data on this device, so that screens open without a connection.",
+  "m_replica_current": "Up to date, last synced: {when}",
+  "m_replica_loading": "Loading …",
+  "m_replica_running": "Syncing …",
+  "m_replica_none": "Not synced yet.",
+  "m_replica_incomplete": "Not fully synced: {count, plural, one {1 part} other {{count} parts}} could not be loaded.",
+  "m_replica_unsupported": "Not available: the server is too old.",
+  "m_replica_sync_now": "Sync now"
 }

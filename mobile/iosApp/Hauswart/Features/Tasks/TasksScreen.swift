@@ -65,6 +65,11 @@ struct TasksScreen: View {
             ErrorView(error: error) { model.store.refresh() }
         } else {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if let actionError = state.actionError {
                     Section {
                         ErrorBanner(error: actionError)

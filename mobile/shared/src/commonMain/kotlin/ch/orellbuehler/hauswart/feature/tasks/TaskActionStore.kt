@@ -12,8 +12,12 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.core.formatNumber
+import ch.orellbuehler.hauswart.feature.contacts.ContactKeys
+import ch.orellbuehler.hauswart.feature.contacts.fetchAllContacts
+import ch.orellbuehler.hauswart.feature.inventory.assetNotesKey
+import ch.orellbuehler.hauswart.feature.inventory.fetchOpenNotes
+import ch.orellbuehler.hauswart.feature.vehicles.vehicleKey
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.offline.Delivery
 import ch.orellbuehler.hauswart.offline.sendOrQueue
@@ -114,6 +118,8 @@ data class TaskActionState(
     val fieldErrors: Map<String, String> = emptyMap(),
     /** Set once the action went through: the screen closes the dialog and shows it. */
     val notice: TaskNotice? = null,
+    /** "Offline. Stand: ..." while the dialog shows what the device kept (the task, its vehicle, the contacts), else null. */
+    val offlineText: String? = null,
 )
 
 private data class Refusal(
@@ -160,7 +166,8 @@ class TaskActionStore(
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
             val household = app.household.get()
-            val t = app.api.tasks.tasksGet(taskId)
+            val reads = app.reads()
+            val t = reads.read(taskKey(taskId)) { app.api.tasks.tasksGet(taskId) }
             task = t
             val today = app.household.today()
             val mode = current.mode
@@ -169,7 +176,7 @@ class TaskActionStore(
             var odometerHint = ""
             var odometerText = ""
             if (vehicleId != null) {
-                val vehicle = app.api.vehicles.vehiclesGet(vehicleId)
+                val vehicle = reads.read(vehicleKey(vehicleId)) { app.api.vehicles.vehiclesGet(vehicleId) }
                 unit = vehicle.odometerUnit
                 val latest = vehicle.odometer
                 knownReading = latest?.value
@@ -242,6 +249,7 @@ class TaskActionStore(
                     odometerLabel = odometerLabel,
                     odometerHint = odometerHint,
                     currency = household.currency,
+                    offlineText = reads.hint(),
                     initial =
                         TaskActionForm(
                             date = if (mode == ACTION_SNOOZE) Dates.addDays(today, 3) else today,
@@ -275,25 +283,18 @@ class TaskActionStore(
             logLoaded = false
             update { it.copy(logLoading = false, logError = e) }
         }) {
-            val contacts =
-                fetchAll { cursor ->
-                    app.api.contacts
-                        .contactsList(cursor = cursor, limit = 200)
-                        .let { it.items to it.nextCursor }
-                }
+            val reads = app.reads()
+            val contacts = reads.read(ContactKeys.ALL) { fetchAllContacts(app) }
             val notes =
                 if (t.assetId != null && t.openNoteCount > 0) {
-                    fetchAll { cursor ->
-                        app.api.assetNotes
-                            .assetNotesList(t.assetId, cursor = cursor, limit = 200, status = "open")
-                            .let { it.items to it.nextCursor }
-                    }
+                    reads.read(assetNotesKey(t.assetId)) { fetchOpenNotes(app, t.assetId) }
                 } else {
                     emptyList()
                 }
             update {
                 it.copy(
                     logLoading = false,
+                    offlineText = it.offlineText ?: reads.hint(),
                     contacts = listOf(ChoiceOption("", tr("m_tasks_no_contact"))) + contacts.map { c -> ChoiceOption(c.id, c.name) },
                     notes = notes.map { n -> ChoiceOption(n.id, n.body) },
                 )

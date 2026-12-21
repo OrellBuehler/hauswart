@@ -23,6 +23,7 @@ import io.ktor.http.encodeURLPathPart
 import io.ktor.http.takeFrom
 import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.io.readByteArray
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
@@ -30,6 +31,19 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+
+/**
+ * A coroutine context element that makes each request of the coroutines running in it wait for [enter] first: how the copy
+ * of the household's data on the device (`offline/Replica`) keeps within its request budget, in this one place, without the
+ * code that fetches knowing it. Requests made outside the context are not touched.
+ */
+internal class RequestPacing(
+    val enter: suspend () -> Unit,
+) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<RequestPacing>
+}
 
 class BinaryBody(
     val bytes: ByteArray,
@@ -185,6 +199,7 @@ class ApiHttp(
         headers: List<Pair<String, String>> = emptyList(),
     ): HttpResponse {
         val base = baseUrl() ?: throw ApiException(0, ApiException.NETWORK, "No server configured")
+        currentCoroutineContext()[RequestPacing]?.enter?.invoke()
         val bearer = token()
         val response =
             guarded {

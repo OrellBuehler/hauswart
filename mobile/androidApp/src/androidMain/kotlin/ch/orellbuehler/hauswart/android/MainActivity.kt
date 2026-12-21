@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
         application.reminders.sync()
         application.app.outbox.sendNow()
         application.app.connectionMayBeBack()
+        application.app.replica.sync()
     }
 
     override fun onStop() {

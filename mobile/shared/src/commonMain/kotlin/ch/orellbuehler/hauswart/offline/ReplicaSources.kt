@@ -1,0 +1,79 @@
+package ch.orellbuehler.hauswart.offline
+
+import ch.orellbuehler.hauswart.feature.appointments.APPOINTMENTS_SOURCE
+import ch.orellbuehler.hauswart.feature.appointments.AppointmentKeys
+import ch.orellbuehler.hauswart.feature.contacts.CONTACTS_SOURCE
+import ch.orellbuehler.hauswart.feature.contacts.ContactKeys
+import ch.orellbuehler.hauswart.feature.costs.CostKeys
+import ch.orellbuehler.hauswart.feature.dashboard.DASHBOARD_SOURCE
+import ch.orellbuehler.hauswart.feature.dashboard.DashboardKeys
+import ch.orellbuehler.hauswart.feature.inventory.ASSETS_SOURCE
+import ch.orellbuehler.hauswart.feature.inventory.InventoryKeys
+import ch.orellbuehler.hauswart.feature.inventory.ROOMS_SOURCE
+import ch.orellbuehler.hauswart.feature.notifications.NOTIFICATIONS_SOURCE
+import ch.orellbuehler.hauswart.feature.notifications.NotificationKeys
+import ch.orellbuehler.hauswart.feature.tasks.TASKS_SOURCE
+import ch.orellbuehler.hauswart.feature.tasks.TASK_ACTIONS_SOURCE
+import ch.orellbuehler.hauswart.feature.tasks.TaskKeys
+import ch.orellbuehler.hauswart.feature.vehicles.VehicleKeys
+
+/**
+ * Every [KeyGroup] of the app: the one list a test enumerates the declared cache keys from (the test also fails for a group in the
+ * sources that is missing here). **Add the group of a new area.**
+ */
+internal val KEY_GROUPS: List<KeyGroup> =
+    listOf(
+        HouseholdKeys,
+        TaskKeys,
+        InventoryKeys,
+        ContactKeys,
+        VehicleKeys,
+        AppointmentKeys,
+        DashboardKeys,
+        NotificationKeys,
+        CostKeys,
+    )
+
+/**
+ * Every part of the copy on the device, in the order it is kept (a source that reads what another kept comes after it). **The one
+ * place to add an area:** write the area's `<Feature>Offline.kt` (a [KeyGroup], fetchers, a [ReplicaSource]), add the group to
+ * [KEY_GROUPS] and the source here, and take its keys out of [NOT_YET_REPLICATED] if they were listed. A test fails when a declared
+ * key is neither written by a source nor listed below.
+ */
+internal val REPLICA_SOURCES: List<ReplicaSource> =
+    listOf(
+        HOUSEHOLD_SOURCE,
+        TASKS_SOURCE,
+        ROOMS_SOURCE,
+        ASSETS_SOURCE,
+        CONTACTS_SOURCE,
+        TASK_ACTIONS_SOURCE,
+        APPOINTMENTS_SOURCE,
+        DASHBOARD_SOURCE,
+        NOTIFICATIONS_SOURCE,
+    )
+
+/**
+ * The keys that screens already keep with `OfflineReads` (only after they were open once online) but that no source fills yet,
+ * because their area is not converted: key patterns (a trailing `.*` is a prefix) with what is missing. Converting an area
+ * moves its keys from here to its source.
+ */
+internal val NOT_YET_REPLICATED: Map<String, String> =
+    mapOf(
+        "costs.books" to "costs: a later step",
+        "costs.books.open" to "costs: a later step",
+        "costs.recent" to "costs: a later step",
+        "costs.tags" to "costs: a later step",
+        "costs.rates" to "costs: a later step",
+        "costs.review" to "costs: a later step",
+        "costs.list.*" to "costs: a later step",
+        "costs.summary.*" to "costs: a later step",
+        "costs.balances.*" to "costs: a later step",
+        "costs.settlements.*" to "costs: a later step",
+    )
+
+/** Whether [key] is what [pattern] names: the same key, or, for a pattern ending in `.*`, any key that starts with the part before the star. */
+internal fun keyMatches(
+    key: String,
+    pattern: String,
+): Boolean = if (pattern.endsWith(".*")) key.startsWith(pattern.dropLast(1)) else key == pattern

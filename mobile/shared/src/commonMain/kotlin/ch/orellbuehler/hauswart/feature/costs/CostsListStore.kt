@@ -334,7 +334,7 @@ class CostsListStore(
             }) {
                 val household = app.household.get()
                 val reads = app.reads()
-                books = reads.read(BOOKS_KEY, BOOKS_SERIALIZER) { fetchAllBooks(app) }
+                books = reads.read(CostKeys.BOOKS) { fetchAllBooks(app) }
                 val bookId = chooseBook(chosen, app.rememberedBook(), books)
                 chosen = bookId
                 val year = asked ?: current.year.takeIf { it != 0 } ?: Dates.today(household.timezone).take(4).toInt()
@@ -343,7 +343,7 @@ class CostsListStore(
                     coroutineScope {
                         val list =
                             async {
-                                reads.read(listKey(bookId, year), ENTRIES_SERIALIZER) {
+                                reads.read(listKey(bookId, year)) {
                                     fetchAll { cursor ->
                                         val page =
                                             app.api.costs.costsList(cursor = cursor, limit = 200, bookId = bookFilter, year = year.toLong())
@@ -353,14 +353,14 @@ class CostsListStore(
                             }
                         val summary =
                             async {
-                                reads.read(summaryKey(bookId, year), CostsSummary.serializer()) {
+                                reads.read(summaryKey(bookId, year)) {
                                     app.api.costs.costsSummary(year = year.toLong(), bookId = bookFilter)
                                 }
                             }
                         val balances =
                             async {
                                 try {
-                                    reads.read(balancesKey(bookId), CostBalances.serializer()) {
+                                    reads.read(balancesKey(bookId)) {
                                         if (bookFilter == null) {
                                             app.api.costs.costsBalances(all = true)
                                         } else {
@@ -422,7 +422,7 @@ class CostsListStore(
                 app.household.get()
                 val reads = app.reads()
                 val list =
-                    reads.read(REVIEW_KEY, ENTRIES_SERIALIZER) {
+                    reads.read(CostKeys.REVIEW) {
                         fetchAll { cursor ->
                             val page = app.api.costs.costsList(cursor = cursor, limit = 200, reviewNeeded = true)
                             page.items to page.nextCursor
