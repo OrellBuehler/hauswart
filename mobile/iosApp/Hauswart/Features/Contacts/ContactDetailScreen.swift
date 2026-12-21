@@ -66,6 +66,11 @@ struct ContactDetailScreen: View {
     private func content(_ state: ContactDetailState) -> some View {
         if let contact = state.contact {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if state.actionError != nil {
                     Section {
                         ErrorBanner(error: state.actionError)

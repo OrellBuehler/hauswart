@@ -60,6 +60,11 @@ struct BudgetsScreen: View {
 
     private func list(_ state: BudgetsState) -> some View {
         List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             if let notice = state.notice {
                 Section {
                     CostsNoticeRow(message: notice) { model.store.dismissNotice() }

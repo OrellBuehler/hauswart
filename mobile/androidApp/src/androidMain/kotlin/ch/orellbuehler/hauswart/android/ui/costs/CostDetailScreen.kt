@@ -36,6 +36,7 @@ import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -94,6 +95,7 @@ fun CostDetailScreen(
                         Modifier.verticalScroll(rememberScrollState()).padding(ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        OfflineNote(state.offlineText)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 cost.category + " · " + cost.date,
@@ -107,7 +109,9 @@ fun CostDetailScreen(
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        if (cost.reviewNeeded) {
+                        if (cost.reviewNeeded && state.reviewWaiting) {
+                            Text(tr("m_cost_review_waiting"), style = MaterialTheme.typography.bodyMedium)
+                        } else if (cost.reviewNeeded) {
                             Card(
                                 Modifier.fillMaxWidth(),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),

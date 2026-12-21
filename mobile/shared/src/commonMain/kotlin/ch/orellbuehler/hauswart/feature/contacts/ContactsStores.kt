@@ -10,13 +10,18 @@ import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.core.countFilled
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.contactsync.PHONE_ACCESS_DENIED
 import ch.orellbuehler.hauswart.feature.contactsync.PHONE_ACCESS_UNKNOWN
 import ch.orellbuehler.hauswart.feature.contactsync.PhoneContactPrefs
 import ch.orellbuehler.hauswart.feature.contactsync.TOPIC_CONTACT_SYNC
 import ch.orellbuehler.hauswart.feature.contactsync.canBeOnPhone
+import ch.orellbuehler.hauswart.feature.outbox.PendingGroup
+import ch.orellbuehler.hauswart.feature.outbox.discardPending
+import ch.orellbuehler.hauswart.feature.outbox.pendingGroupOf
+import ch.orellbuehler.hauswart.feature.outbox.retryPending
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import kotlinx.coroutines.launch
 
 val CONTACT_KINDS: List<String> = Contact.KIND_VALUES
 
@@ -36,8 +41,16 @@ data class ContactsListState(
     /** Every contact that matches the filters, grouped by kind in the order of [CONTACT_KINDS]. */
     val groups: List<ContactGroup> = emptyList(),
     val total: Int = 0,
+    val actionError: UiError? = null,
+    /** "Offline. Stand: ..." while the list is the copy on the device, else null. */
+    val offlineText: String? = null,
+    /** New contacts that wait in the outbox: shown above the list; they cannot be opened until they are sent. */
+    val pending: PendingGroup = PendingGroup(),
 ) {
     val filtered: Boolean get() = query.isNotBlank() || emergencyOnly
+
+    /** The empty state is shown (with the offline note and the waiting rows above it): no contact is listed and none waits for a send. */
+    val showEmpty: Boolean get() = total == 0 && pending.rows.isEmpty()
 
     /** How many contacts match the filters. */
     val shown: Int get() = groups.sumOf { it.contacts.size }
@@ -51,10 +64,30 @@ class ContactsListStore(
     init {
         onChange(app, "contacts") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { update { s -> s.copy(pending = pendingGroupOf(app, CONTACTS_NEW)) } }
+        }
     }
 
     fun refresh() {
         load()
+    }
+
+    fun sendPending() {
+        scope.launch { app.outbox.sendNow() }
+    }
+
+    fun retryPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.retryPending(id) }
+    }
+
+    fun discardPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.discardPending(id) }
+    }
+
+    fun dismissActionError() {
+        update { it.copy(actionError = null) }
     }
 
     fun search(query: String) {
@@ -70,11 +103,9 @@ class ContactsListStore(
     private fun load() {
         update { it.copy(loading = all.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            all =
-                fetchAll { cursor ->
-                    val page = app.api.contacts.contactsList(cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
-                }
+            val reads = app.reads()
+            all = reads.contacts(app)
+            update { it.copy(offlineText = reads.hint()) }
             show()
             update { it.copy(loading = false) }
         }
@@ -112,6 +143,8 @@ data class ContactDetailState(
     val canBeOnPhone: Boolean = false,
     /** [onPhone] is set but the system blocks the address book: the person has to allow it in the system settings. */
     val phoneAccessBlocked: Boolean = false,
+    /** "Offline. Stand: ..." while the contact is the copy on the device, else null; deleting needs the server then. */
+    val offlineText: String? = null,
 )
 
 class ContactDetailStore(
@@ -156,7 +189,7 @@ class ContactDetailStore(
         launch({ e -> update { it.copy(deleting = false, actionError = e) } }) {
             app.api.contacts.contactsDelete(id)
             update { it.copy(deleting = false, deleted = true) }
-            app.changed("contacts")
+            app.changedAt("contacts/$id", "contacts")
         }
     }
 
@@ -167,8 +200,9 @@ class ContactDetailStore(
     private fun load() {
         update { it.copy(loading = it.contact == null, error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            val contact = app.api.contacts.contactsGet(id)
-            update { it.copy(loading = false, contact = contact) }
+            val reads = app.reads()
+            val contact = reads.contactDetail(app, id)
+            update { it.copy(loading = false, contact = contact, offlineText = reads.hint()) }
             showPhone()
         }
     }
@@ -212,6 +246,8 @@ data class ContactEditState(
     val fieldErrors: Map<String, String> = emptyMap(),
     /** The id of the saved contact; the screen closes when it is set. */
     val savedId: String? = null,
+    /** A new contact was kept on the device (no server): the screen says so and closes; the contact shows as waiting above the list. */
+    val queued: Boolean = false,
 ) {
     /** A field in "Weitere Angaben" has an error, also one the server reported: the section has to be open. */
     val moreHasError: Boolean
@@ -243,7 +279,7 @@ class ContactEditStore(
         launch({ e -> update { it.copy(saving = false, error = if (e.fields.isEmpty()) e else null, fieldErrors = e.fields) } }) {
             val saved =
                 if (id == null) {
-                    app.api.contacts.contactsCreate(
+                    val body =
                         ContactsCreateRequest(
                             kind = form.kind,
                             name = form.name.trim(),
@@ -255,8 +291,14 @@ class ContactEditStore(
                             notes = form.notes.trim().ifEmpty { null },
                             emergency = form.emergency,
                             guestVisible = form.guestVisible,
-                        ),
-                    )
+                        )
+                    when (val delivery = newContactDelivery(app, body)) {
+                        is Delivery.Sent -> delivery.value
+                        Delivery.Queued -> {
+                            update { it.copy(saving = false, queued = true) }
+                            return@launch
+                        }
+                    }
                 } else {
                     app.api.contacts.contactsUpdate(
                         id,
@@ -274,7 +316,7 @@ class ContactEditStore(
                         ),
                     )
                 }
-            app.changed("contacts")
+            if (id != null) app.changedAt("contacts/$id", "contacts")
             update { it.copy(saving = false, savedId = saved.id) }
         }
     }

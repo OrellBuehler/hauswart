@@ -48,6 +48,7 @@ import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.SectionLoadFailure
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
@@ -94,6 +95,7 @@ fun DocumentLinksSection(
     if (!state.visible) return
     SectionCard(modifier = modifier, title = tr("document_links_title")) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OfflineNote(state.offlineText)
             state.error?.let { SectionLoadFailure(it, store::refresh) }
             state.actionError?.let {
                 Row(verticalAlignment = Alignment.CenterVertically) {

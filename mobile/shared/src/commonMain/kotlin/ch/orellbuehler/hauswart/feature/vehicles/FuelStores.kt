@@ -23,6 +23,7 @@ import ch.orellbuehler.hauswart.feature.costs.ShareBps
 import ch.orellbuehler.hauswart.feature.costs.cleanAmount
 import ch.orellbuehler.hauswart.feature.costs.cleanCurrency
 import ch.orellbuehler.hauswart.feature.costs.costSplitLabel
+import ch.orellbuehler.hauswart.feature.costs.costsOf
 import ch.orellbuehler.hauswart.feature.costs.defaultOrdinaryBook
 import ch.orellbuehler.hauswart.feature.costs.equalShareInputs
 import ch.orellbuehler.hauswart.feature.costs.isCurrencyCode
@@ -565,6 +566,7 @@ class FuelLogStore(
                         listOf("vehicles", "costs", "tasks", "assets"),
                         label,
                         "assets/$assetId",
+                        invalidates = if (amount > 0 || body.bookId != null) costsOf(body.bookId) else null,
                     )
                 sendOrQueue(app, request, FuelLog.serializer()) { createFuelLogRaw(app, assetId, body) } is Delivery.Queued
             }

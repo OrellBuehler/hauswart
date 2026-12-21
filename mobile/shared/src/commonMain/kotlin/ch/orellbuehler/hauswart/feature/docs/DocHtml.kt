@@ -4,6 +4,7 @@ import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.feature.applink.AppLink
 import ch.orellbuehler.hauswart.feature.applink.routeForUrl
+import ch.orellbuehler.hauswart.feature.attachments.attachmentContent
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -258,9 +259,9 @@ internal class DocImages(
                         async {
                             gate.withPermit {
                                 try {
-                                    val body = app.api.attachments.attachmentsContent(id, null)
+                                    val body = attachmentContent(app, id, false)
                                     val mime =
-                                        body.contentType
+                                        body.type
                                             ?.substringBefore(';')
                                             ?.trim()
                                             .orEmpty()

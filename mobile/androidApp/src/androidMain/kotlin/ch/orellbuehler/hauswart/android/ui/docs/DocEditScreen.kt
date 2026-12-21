@@ -34,6 +34,7 @@ import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MoreFields
+import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
@@ -68,7 +69,7 @@ fun DocEditScreen(
     var preview by remember { mutableStateOf(false) }
     var confirmLeave by remember { mutableStateOf(false) }
     var inserting by remember { mutableStateOf(false) }
-    val dirty = form != null && form != initial
+    val dirty = form != null && form != initial && !state.queued
 
     LaunchedEffect(state.savedSlug) {
         val saved = state.savedSlug ?: return@LaunchedEffect
@@ -86,11 +87,13 @@ fun DocEditScreen(
     AppScaffold(
         title = tr(if (state.isNew) "editor_new_title" else "editor_edit_title"),
         onBack = leave,
-        bottomBar = { if (form != null) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
+        bottomBar = { if (form != null && !state.queued) SaveBar(onSave = { form?.let(store::save) }, pending = state.saving) },
     ) { padding ->
         val current = form
         val loadError = state.loadError
         when {
+            state.queued ->
+                QueuedNotice(tr("m_outbox_queued_change"), onClose = { nav.popBackStack() }, modifier = Modifier.padding(padding))
             current != null && preview ->
                 Column(Modifier.padding(padding).fillMaxSize().padding(horizontal = ScreenPadding)) {
                     ModeChips(preview, onWrite = { preview = false }, onPreview = { store.preview(current.body) })

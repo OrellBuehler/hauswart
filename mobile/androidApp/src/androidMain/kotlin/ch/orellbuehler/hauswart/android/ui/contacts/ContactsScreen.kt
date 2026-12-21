@@ -29,12 +29,15 @@ import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ReloadErrorEffect
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionTitle
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.pendingItems
+import ch.orellbuehler.hauswart.android.ui.inventory.ErrorEffect
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.contacts.ContactsListStore
@@ -46,7 +49,8 @@ fun ContactsScreen(nav: NavController) {
     val state = store.collect()
     val error = state.error
     val snackbar = remember { SnackbarHostState() }
-    ReloadErrorEffect(error, state.total > 0, snackbar)
+    ReloadErrorEffect(error, !state.showEmpty, snackbar)
+    ErrorEffect(state.actionError, snackbar, store::dismissActionError)
     AppScaffold(
         title = tr("nav_contacts"),
         onBack = { nav.popBackStack() },
@@ -59,10 +63,23 @@ fun ContactsScreen(nav: NavController) {
     ) { padding ->
         when {
             state.loading -> LoadingBox(Modifier.padding(padding))
-            error != null && state.total == 0 -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
+            error != null && state.showEmpty -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
+                        }
+                        pendingItems(
+                            state.pending.rows,
+                            null,
+                            null,
+                            state.pending.canSendNow,
+                            store::sendPending,
+                            store::retryPending,
+                            store::discardPending,
+                            onEdit = {},
+                        )
                         item {
                             Row(Modifier.padding(horizontal = ScreenPadding, vertical = 8.dp)) {
                                 TextField(
@@ -100,7 +117,7 @@ fun ContactsScreen(nav: NavController) {
                                 )
                             }
                         }
-                        if (state.total == 0) {
+                        if (state.showEmpty) {
                             item {
                                 EmptyState(
                                     title = tr("contacts_empty_title"),
@@ -108,7 +125,7 @@ fun ContactsScreen(nav: NavController) {
                                     icon = contactKindIcon("other"),
                                 )
                             }
-                        } else if (state.groups.isEmpty()) {
+                        } else if (state.groups.isEmpty() && state.total > 0) {
                             item {
                                 EmptyState(
                                     title = tr("contacts_no_results_title"),

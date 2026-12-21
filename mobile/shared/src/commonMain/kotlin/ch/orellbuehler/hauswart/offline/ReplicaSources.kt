@@ -7,12 +7,24 @@ import ch.orellbuehler.hauswart.feature.comments.CommentKeys
 import ch.orellbuehler.hauswart.feature.contacts.CONTACTS_SOURCE
 import ch.orellbuehler.hauswart.feature.contacts.ContactKeys
 import ch.orellbuehler.hauswart.feature.costs.COST_BOOKS_SOURCE
+import ch.orellbuehler.hauswart.feature.costs.COST_EXTRAS_SOURCE
+import ch.orellbuehler.hauswart.feature.costs.COST_LEDGER_SOURCE
 import ch.orellbuehler.hauswart.feature.costs.CostKeys
 import ch.orellbuehler.hauswart.feature.dashboard.DASHBOARD_SOURCE
 import ch.orellbuehler.hauswart.feature.dashboard.DashboardKeys
 import ch.orellbuehler.hauswart.feature.defects.DEFECTS_SOURCE
 import ch.orellbuehler.hauswart.feature.defects.DEFECT_DETAILS_SOURCE
 import ch.orellbuehler.hauswart.feature.defects.DefectKeys
+import ch.orellbuehler.hauswart.feature.docs.DOCS_SOURCE
+import ch.orellbuehler.hauswart.feature.docs.DocKeys
+import ch.orellbuehler.hauswart.feature.documents.DOCUMENTS_SOURCE
+import ch.orellbuehler.hauswart.feature.documents.DocumentKeys
+import ch.orellbuehler.hauswart.feature.emergency.EMERGENCY_SOURCE
+import ch.orellbuehler.hauswart.feature.emergency.EmergencyKeys
+import ch.orellbuehler.hauswart.feature.inbox.FINANCE_SOURCE
+import ch.orellbuehler.hauswart.feature.inbox.FinanceKeys
+import ch.orellbuehler.hauswart.feature.insurance.INSURANCE_SOURCE
+import ch.orellbuehler.hauswart.feature.insurance.InsuranceKeys
 import ch.orellbuehler.hauswart.feature.inventory.ASSETS_SOURCE
 import ch.orellbuehler.hauswart.feature.inventory.ASSET_DETAILS_SOURCE
 import ch.orellbuehler.hauswart.feature.inventory.InventoryKeys
@@ -37,6 +49,11 @@ internal val KEY_GROUPS: List<KeyGroup> =
         TaskKeys,
         InventoryKeys,
         ContactKeys,
+        EmergencyKeys,
+        InsuranceKeys,
+        DocKeys,
+        DocumentKeys,
+        FinanceKeys,
         VehicleKeys,
         PartKeys,
         AppointmentKeys,
@@ -58,14 +75,21 @@ internal val REPLICA_SOURCES: List<ReplicaSource> =
     listOf(
         HOUSEHOLD_SOURCE,
         TASKS_SOURCE,
+        EMERGENCY_SOURCE,
         ROOMS_SOURCE,
         ASSETS_SOURCE,
         WARRANTIES_SOURCE,
         ASSET_DETAILS_SOURCE,
         CONTACTS_SOURCE,
+        INSURANCE_SOURCE,
+        DOCS_SOURCE,
+        DOCUMENTS_SOURCE,
         VEHICLES_SOURCE,
         PARTS_SOURCE,
         COST_BOOKS_SOURCE,
+        COST_LEDGER_SOURCE,
+        COST_EXTRAS_SOURCE,
+        FINANCE_SOURCE,
         APPOINTMENTS_SOURCE,
         DASHBOARD_SOURCE,
         NOTIFICATIONS_SOURCE,
@@ -78,18 +102,7 @@ internal val REPLICA_SOURCES: List<ReplicaSource> =
  * because their area is not converted: key patterns (a trailing `.*` is a prefix) with what is missing. Converting an area
  * moves its keys from here to its source.
  */
-internal val NOT_YET_REPLICATED: Map<String, String> =
-    mapOf(
-        "costs.books.open" to "costs: a later step",
-        "costs.recent" to "costs: a later step",
-        "costs.tags" to "costs: a later step",
-        "costs.rates" to "costs: a later step",
-        "costs.review" to "costs: a later step",
-        "costs.list.*" to "costs: a later step",
-        "costs.summary.*" to "costs: a later step",
-        "costs.balances.*" to "costs: a later step",
-        "costs.settlements.*" to "costs: a later step",
-    )
+internal val NOT_YET_REPLICATED: Map<String, String> = emptyMap()
 
 /** Whether [key] is what [pattern] names: the same key, or, for a pattern ending in `.*`, any key that starts with the part before the star. */
 internal fun keyMatches(

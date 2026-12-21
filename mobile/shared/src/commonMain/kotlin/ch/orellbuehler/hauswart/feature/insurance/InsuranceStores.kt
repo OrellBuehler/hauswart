@@ -9,8 +9,18 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.contacts.contacts
+import ch.orellbuehler.hauswart.feature.inventory.InventoryKeys
+import ch.orellbuehler.hauswart.feature.inventory.fetchAllAssets
+import ch.orellbuehler.hauswart.feature.outbox.PendingGroup
+import ch.orellbuehler.hauswart.feature.outbox.discardPending
+import ch.orellbuehler.hauswart.feature.outbox.pendingGroupOf
+import ch.orellbuehler.hauswart.feature.outbox.retryPending
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 data class PolicyRowItem(
     val id: String,
@@ -41,8 +51,16 @@ data class InsuranceListState(
     /** "CHF 1'234.50 per year"; empty while archived ones are shown. */
     val total: String = "",
     val otherCurrency: String = "",
+    val actionError: UiError? = null,
+    /** "Offline. Stand: ..." while the list is the copy on the device, else null. */
+    val offlineText: String? = null,
+    /** New policies that wait in the outbox: shown above the list; they cannot be opened until they are sent. */
+    val pending: PendingGroup = PendingGroup(),
 ) {
     val filtered: Boolean get() = query.isNotBlank() || type.isNotEmpty()
+
+    /** The empty state is shown (with the offline note and the waiting rows above it): no policy exists and none waits for a send. */
+    val showEmpty: Boolean get() = !hasAny && pending.rows.isEmpty()
 }
 
 /** The policies of the household with the yearly total of the active ones. */
@@ -58,10 +76,30 @@ class InsuranceListStore(
     init {
         onChange(app, "insurance") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { update { s -> s.copy(pending = pendingGroupOf(app, INSURANCE_NEW)) } }
+        }
     }
 
     fun refresh() {
         load()
+    }
+
+    fun sendPending() {
+        scope.launch { app.outbox.sendNow() }
+    }
+
+    fun retryPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.retryPending(id) }
+    }
+
+    fun discardPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.discardPending(id) }
+    }
+
+    fun dismissActionError() {
+        update { it.copy(actionError = null) }
     }
 
     fun search(query: String) {
@@ -90,17 +128,17 @@ class InsuranceListStore(
             val household = app.household.get()
             today = app.household.today()
             currency = household.currency
-            active =
-                fetchAll { cursor ->
-                    val page = app.api.insurance.insurancePoliciesList(cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
+            val reads = app.reads()
+            val (now, old) =
+                coroutineScope {
+                    val a = async { reads.activePolicies(app) }
+                    val b = async { reads.archivedPolicies(app) }
+                    a.await() to b.await()
                 }
-            archivedPolicies =
-                fetchAll { cursor ->
-                    val page = app.api.insurance.insurancePoliciesList(cursor = cursor, limit = 200, archived = true)
-                    page.items to page.nextCursor
-                }
+            active = now
+            archivedPolicies = old
             commentCounts = (active + archivedPolicies).associate { it.id to it.commentCount.toInt() }
+            update { it.copy(offlineText = reads.hint()) }
             show()
             update { it.copy(loading = false) }
         }
@@ -198,6 +236,8 @@ data class InsuranceDetailState(
     val actionError: UiError? = null,
     val notice: String? = null,
     val deleted: Boolean = false,
+    /** "Offline. Stand: ..." while the policy is the copy on the device, else null; archiving and deleting need the server then. */
+    val offlineText: String? = null,
 )
 
 /** One policy: the terms, what it covers, the cancellation deadline and its reminder, archive and delete. */
@@ -261,7 +301,8 @@ class InsuranceDetailStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             app.household.get()
             val today = app.household.today()
-            val p = app.api.insurance.insurancePoliciesGet(id)
+            val reads = app.reads()
+            val p = reads.policy(app, id)
             policy = p
             val facts =
                 listOf(
@@ -307,6 +348,7 @@ class InsuranceDetailStore(
                     assistancePhone = p.assistancePhone.orEmpty(),
                     cancelBy = p.cancellationDeadline?.let { d -> Dates.format(d) }.orEmpty(),
                     reminderTaskId = p.reminderTaskId.orEmpty(),
+                    offlineText = reads.hint(),
                 )
             }
         }
@@ -371,6 +413,8 @@ data class InsuranceEditState(
     val fieldErrors: Map<String, String> = emptyMap(),
     /** The id of the saved policy; the screen closes when it is set. */
     val savedId: String? = null,
+    /** A new policy was kept on the device (no server): the screen says so and closes; the policy shows as waiting above the list. */
+    val queued: Boolean = false,
 )
 
 /** Creates a policy ([id] null) or edits one. */
@@ -502,34 +546,38 @@ class InsuranceEditStore(
             val before = original
             val savedId =
                 if (id == null || before == null) {
-                    val created =
-                        app.api.insurance.insurancePoliciesCreate(
-                            InsurancePoliciesCreateRequest(
-                                title = form.title.trim(),
-                                type = form.type,
-                                insurerContactId = form.insurerContactId.ifEmpty { null },
-                                policyNumber = form.policyNumber.trim().ifEmpty { null },
-                                premiumMinor = premium ?: 0,
-                                currency = form.currency,
-                                premiumPeriod = form.premiumPeriod,
-                                deductibleMinor = deductible,
-                                startDate = form.startDate,
-                                endDate = endDate,
-                                renewal = form.renewal,
-                                cancellationNoticeMonths = months?.toLong(),
-                                assistancePhone = form.assistancePhone.trim().ifEmpty { null },
-                                showOnEmergency = form.showOnEmergency,
-                                notes = form.notes.trim().ifEmpty { null },
-                                assetIds = form.assetIds,
-                            ),
+                    val body =
+                        InsurancePoliciesCreateRequest(
+                            title = form.title.trim(),
+                            type = form.type,
+                            insurerContactId = form.insurerContactId.ifEmpty { null },
+                            policyNumber = form.policyNumber.trim().ifEmpty { null },
+                            premiumMinor = premium ?: 0,
+                            currency = form.currency,
+                            premiumPeriod = form.premiumPeriod,
+                            deductibleMinor = deductible,
+                            startDate = form.startDate,
+                            endDate = endDate,
+                            renewal = form.renewal,
+                            cancellationNoticeMonths = months?.toLong(),
+                            assistancePhone = form.assistancePhone.trim().ifEmpty { null },
+                            showOnEmergency = form.showOnEmergency,
+                            notes = form.notes.trim().ifEmpty { null },
+                            assetIds = form.assetIds,
                         )
-                    created.id
+                    when (val delivery = newPolicyDelivery(app, body)) {
+                        is Delivery.Sent -> delivery.value.id
+                        Delivery.Queued -> {
+                            update { it.copy(saving = false, queued = true) }
+                            return@launch
+                        }
+                    }
                 } else {
                     val body = updateBody(form, before, premium ?: 0, deductible, endDate, months)
                     if (body != null) app.api.insurance.insurancePoliciesUpdate(id, body)
                     id
                 }
-            app.changed("insurance", "tasks")
+            if (id != null) app.changed("insurance", "tasks")
             update { it.copy(saving = false, savedId = savedId) }
         }
     }
@@ -604,16 +652,14 @@ class InsuranceEditStore(
             val household = app.household.get()
             today = app.household.today()
             householdCurrency = household.currency
-            val contacts =
-                fetchAll { cursor ->
-                    val page = app.api.contacts.contactsList(cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
+            val reads = app.reads()
+            val (contacts, assets) =
+                coroutineScope {
+                    val c = async { reads.contacts(app) }
+                    val a = async { reads.read(InventoryKeys.ASSETS) { fetchAllAssets(app) } }
+                    c.await() to a.await()
                 }
-            val assets =
-                fetchAll { cursor ->
-                    val page = app.api.assets.assetsList(cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
-                }
+            // changing a policy needs the server: its form is not opened from the copy
             val existing = id?.let { app.api.insurance.insurancePoliciesGet(it) }
             original = existing
             val covered = existing?.assets?.map { it.id }.orEmpty()

@@ -18,6 +18,7 @@ struct BalancesScreen: View {
     @State private var target: SettlementTarget?
     @State private var deleteId: String?
     @State private var confirmingDelete = false
+    @State private var discardingPending: String?
 
     init(bookArg: String) {
         self.bookArg = bookArg
@@ -73,6 +74,18 @@ struct BalancesScreen: View {
                 Section {
                     OfflineNote(text: text)
                 }
+            }
+            if !state.pending.rows.isEmpty {
+                PendingRowsSection(
+                    rows: state.pending.rows,
+                    note: state.pendingNote,
+                    warning: nil,
+                    canSendNow: state.pending.canSendNow,
+                    onSendNow: { model.store.sendPending() },
+                    onEdit: { _ in },
+                    onRetry: { id in model.store.retryPending(id: id) },
+                    onDiscard: { id in discardingPending = id }
+                )
             }
             if state.actionError != nil {
                 Section {
@@ -224,6 +237,7 @@ struct BalancesScreen: View {
             }
         }
         .pullToRefresh { model.store.refresh() }
+        .pendingDiscardDialog($discardingPending) { id in model.store.discardPending(id: id) }
     }
 
     private var yearBinding: Binding<String> {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -88,6 +89,13 @@ fun SearchScreen(nav: NavController) {
                         title = tr("search_page_idle_title"),
                         body = tr("search_idle"),
                         icon = Icons.Outlined.Search,
+                        modifier = Modifier.padding(top = 32.dp),
+                    )
+                state.needsConnection ->
+                    EmptyState(
+                        title = tr("m_search_needs_connection_title"),
+                        body = tr("m_search_needs_connection_body"),
+                        icon = Icons.Outlined.CloudOff,
                         modifier = Modifier.padding(top = 32.dp),
                     )
                 error != null -> ErrorBox(error, onRetry = store::retry)

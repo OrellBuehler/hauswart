@@ -11,7 +11,9 @@ import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.costs.CostKeys
 import ch.orellbuehler.hauswart.feature.costs.CostOption
+import ch.orellbuehler.hauswart.feature.costs.budgetStatusKey
 import ch.orellbuehler.hauswart.feature.costs.costCategoryLabel
 import ch.orellbuehler.hauswart.feature.costs.parseAmountText
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_DUE
@@ -191,6 +193,8 @@ internal fun pausedRow(budget: CostBudget): PausedBudgetView {
 }
 
 data class BudgetsState(
+    /** "Offline. Stand: ..." while the screen comes from the copy on the device. */
+    val offlineText: String? = null,
     val loading: Boolean = true,
     val error: UiError? = null,
     val period: String = BUDGET_PERIOD_MONTH,
@@ -214,7 +218,7 @@ data class BudgetsState(
     val emptyBody: String = "",
     /** The budget a pause, resume or delete is running for. */
     val busyId: String? = null,
-    /** A failed pause, resume or delete; the list is still shown. */
+    /** A failed pause, resume or delete, or a period that could not be loaded (no connection; the one before stays); the list is still shown. */
     val actionError: UiError? = null,
     /** What was done ("Budget «Wohnung» pausiert."), shown once. */
     val notice: String? = null,
@@ -228,6 +232,9 @@ class BudgetsStore(
     private var items: List<CostBudgetStatusItem> = emptyList()
     private var warningPercent = 80L
     private var view = BudgetPeriodView(BUDGET_PERIOD_MONTH, 0, 1)
+
+    /** The period the lists and the status on screen are of: [view] goes back to it when the load of another one fails. */
+    private var shown: BudgetPeriodView? = null
     private var today = ""
     private var job: Job? = null
 
@@ -321,22 +328,38 @@ class BudgetsStore(
         job?.cancel()
         update { it.copy(loading = !it.hasBudgets, error = null) }
         job =
-            launch({ e -> update { it.copy(loading = false, error = e) } }) {
+            launch({ e ->
+                val back = shown
+                if (back != null && (back.year != view.year || back.month != view.month) && budgets.isNotEmpty()) {
+                    view = view.copy(year = back.year, month = back.month)
+                    show()
+                    update { it.copy(loading = false, actionError = e) }
+                } else {
+                    update { it.copy(loading = false, error = e) }
+                }
+            }) {
                 app.household.get()
                 today = app.household.today()
                 if (view.year == 0) view = BudgetPeriodView.of(view.period, today)
                 val wanted = view
+                val reads = app.reads()
                 val (list, status) =
                     coroutineScope {
-                        val listed = async { app.api.costs.costBudgetsList() }
-                        val measured = async { app.api.costs.costBudgetsStatus(year = wanted.year.toLong(), month = wanted.month.toLong()) }
+                        val listed = async { reads.read(CostKeys.BUDGETS) { app.api.costs.costBudgetsList() } }
+                        val measured =
+                            async {
+                                reads.read(budgetStatusKey(wanted.year, wanted.month)) {
+                                    app.api.costs.costBudgetsStatus(year = wanted.year.toLong(), month = wanted.month.toLong())
+                                }
+                            }
                         listed.await() to measured.await()
                     }
                 budgets = list.items
                 items = status.items
                 warningPercent = status.warningPercent
+                shown = wanted
                 show()
-                update { it.copy(loading = false) }
+                update { it.copy(loading = false, offlineText = reads.hint()) }
             }
     }
 

@@ -63,6 +63,11 @@ struct RecurringDetailScreen: View {
     private func detail(_ r: RecurringDetailView, _ state: RecurringDetailState) -> some View {
         let busy = state.busyAction != nil
         return List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             if let notice = state.notice {
                 Section {
                     if let entryId = notice.entryId {

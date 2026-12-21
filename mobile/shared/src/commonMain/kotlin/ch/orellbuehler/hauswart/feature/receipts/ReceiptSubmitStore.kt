@@ -207,7 +207,7 @@ class ReceiptSubmitStore(
                 }
             if (key == sendKey) key = newIdempotencyKey()
             update { it.copy(saving = false, createdId = taskId) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }
     }
 
@@ -217,7 +217,7 @@ class ReceiptSubmitStore(
         launch({ e -> update { it.copy(error = e.message) } }) {
             app.api.aiTasks.aiTasksDelete(id)
             update { it.copy(createdId = null, undone = true) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }
     }
 

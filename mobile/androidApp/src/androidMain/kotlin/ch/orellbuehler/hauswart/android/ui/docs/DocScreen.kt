@@ -43,6 +43,7 @@ import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.IconSpinner
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.rememberStore
@@ -160,6 +161,7 @@ fun DocScreen(
                 )
             state.pageId.isNotEmpty() ->
                 Column(Modifier.padding(padding).fillMaxSize()) {
+                    OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp))
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),

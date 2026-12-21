@@ -68,5 +68,16 @@
   "m_defect_resolution_offline_title": "Behebung braucht eine Verbindung",
   "m_defect_resolution_offline_text": "Der Text der Behebung ändert den Mangel und kann ohne Verbindung nicht gespeichert werden. Gespeichert und gesendet wird nur der Status, sobald die Verbindung zurück ist.",
   "m_defect_resolution_offline_save": "Status trotzdem speichern",
-  "m_defect_photos_total": "Die Fotos sind zusammen zu gross (höchstens {max})."
+  "m_defect_photos_total": "Die Fotos sind zusammen zu gross (höchstens {max}).",
+  "m_outbox_label_contact_new": "Neuer Kontakt: {name}",
+  "m_outbox_label_page_new": "Neue Seite: {title}",
+  "m_outbox_label_policy_new": "Neue Versicherung: {title}",
+  "m_outbox_label_payment": "Zahlung: {amount} an {name}",
+  "m_outbox_label_cost_review": "Eintrag geprüft: {title}",
+  "m_outbox_label_suggestion_dismiss": "Vorschlag verwerfen: {title}",
+  "m_search_needs_connection_title": "Die Suche braucht eine Verbindung",
+  "m_search_needs_connection_body": "Gesucht wird auf dem Server. Sobald die Verbindung zurück ist, geht die Suche weiter.",
+  "m_balances_payment_waiting": "{count, plural, one {1 Zahlung wartet auf den Versand; die Salden zeigen sie noch nicht} other {{count} Zahlungen warten auf den Versand; die Salden zeigen sie noch nicht}}",
+  "m_docs_offline_search_note": "Ohne Verbindung wird nur im Titel und im Auszug gesucht.",
+  "m_cost_review_waiting": "Die Prüfung wartet auf den Versand."
 }

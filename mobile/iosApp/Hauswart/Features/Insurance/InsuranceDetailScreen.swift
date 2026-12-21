@@ -70,6 +70,11 @@ struct InsuranceDetailScreen: View {
     private func content(_ state: InsuranceDetailState) -> some View {
         if state.loaded {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 headerSection(state)
                 if !state.endedText.isEmpty {
                     Section(tr("insurance_term_ended_title")) {

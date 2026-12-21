@@ -14,12 +14,22 @@ import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.anyErrorIn
 import ch.orellbuehler.hauswart.core.countFilled
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.files.FilePayload
 import ch.orellbuehler.hauswart.feature.files.formatBytes
+import ch.orellbuehler.hauswart.feature.inventory.InventoryKeys
+import ch.orellbuehler.hauswart.feature.inventory.asset
+import ch.orellbuehler.hauswart.feature.inventory.assets
+import ch.orellbuehler.hauswart.feature.inventory.rooms
+import ch.orellbuehler.hauswart.feature.outbox.PendingGroup
+import ch.orellbuehler.hauswart.feature.outbox.discardPending
+import ch.orellbuehler.hauswart.feature.outbox.pendingGroupOf
+import ch.orellbuehler.hauswart.feature.outbox.retryPending
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import ch.orellbuehler.hauswart.offline.OfflineReads
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.longOrNull
@@ -85,7 +95,14 @@ data class DocsListState(
     /** Searching shows a flat result list in [groups] (one group with the key `results`). */
     val shown: Int = 0,
     val loaded: Boolean = false,
+    /** "Offline. Stand: ..." while the list comes from the copy on the device. */
+    val offlineText: String? = null,
+    /** New pages waiting for a connection. */
+    val pending: PendingGroup = PendingGroup(),
+    val actionError: UiError? = null,
 ) {
+    /** The empty state: no page and no waiting one (a waiting page is shown by its own row). */
+    val showEmpty: Boolean get() = loaded && shown == 0 && pending.rows.isEmpty()
     val filtered: Boolean get() = query.isNotBlank() || section.isNotEmpty()
     val searching: Boolean get() = query.isNotBlank()
 }
@@ -99,14 +116,35 @@ class DocsListStore(
     private var roomNames: Map<String, String> = emptyMap()
     private var job: Job? = null
     private var generation = 0
+    private var offline: String? = null
 
     init {
         onChange(app, "docs") { load(false) }
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { update { s -> s.copy(pending = pendingGroupOf(app, DOCS_NEW)) } }
+        }
         load(false)
     }
 
     fun refresh() {
         load(false)
+    }
+
+    fun sendPending() {
+        scope.launch { app.outbox.sendNow() }
+    }
+
+    fun retryPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.retryPending(id) }
+    }
+
+    fun discardPending(id: String) {
+        launch({ e -> update { it.copy(actionError = e) } }) { app.discardPending(id) }
+    }
+
+    fun dismissActionError() {
+        update { it.copy(actionError = null) }
     }
 
     fun search(query: String) {
@@ -140,33 +178,24 @@ class DocsListStore(
             launch({ e -> if (ticket == generation) update { it.copy(loading = false, error = e) } }) {
                 if (delayed && text.isNotEmpty()) delay(SEARCH_DELAY_MS)
                 val zone = app.household.get().timezone
-                val found =
-                    fetchAll { cursor ->
-                        val page =
-                            app.api.docs.pagesList(
-                                cursor = cursor,
-                                limit = 200,
-                                section = state.section.ifEmpty { null },
-                                q = text.ifEmpty { null },
-                                includeArchived = if (state.archived) true else null,
-                            )
-                        page.items to page.nextCursor
-                    }
+                val reads = OfflineReads(app)
+                val found = reads.pages(app, state.section.ifEmpty { null }, text.ifEmpty { null }, state.archived)
                 if (assetNames.isEmpty() && roomNames.isEmpty()) {
-                    assetNames =
-                        fetchAll { cursor ->
-                            val page = app.api.assets.assetsList(cursor = cursor, limit = 200)
-                            page.items to page.nextCursor
-                        }.associate { it.id to it.name }
-                    roomNames =
-                        fetchAll { cursor ->
-                            val page = app.api.rooms.roomsList(cursor = cursor, limit = 200)
-                            page.items to page.nextCursor
-                        }.associate { it.id to it.name }
+                    assetNames = reads.assets(app, includeArchived = true).associate { it.id to it.name }
+                    roomNames = reads.rooms(app).associate { it.id to it.name }
                 }
+                offline = reads.hint()
                 if (ticket != generation) return@launch
                 pages = found
-                update { it.copy(groups = groupsOf(found, text.isNotEmpty(), zone), shown = found.size, loading = false, loaded = true) }
+                update {
+                    it.copy(
+                        groups = groupsOf(found, text.isNotEmpty(), zone),
+                        shown = found.size,
+                        loading = false,
+                        loaded = true,
+                        offlineText = offline,
+                    )
+                }
             }
     }
 
@@ -253,6 +282,7 @@ data class DocViewState(
     val deleted: Boolean = false,
     val opening: Boolean = false,
     val opened: OpenedDocFile? = null,
+    val offlineText: String? = null,
 )
 
 /** Reads one page: its rendering, and pin, archive and delete. */
@@ -344,9 +374,10 @@ class DocViewStore(
     private fun load() {
         update { it.copy(loading = it.pageId.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
+            val reads = OfflineReads(app)
             val loaded =
                 try {
-                    app.api.docs.pagesGet(slug)
+                    reads.page(app, slug)
                 } catch (e: ApiException) {
                     if (e.code != "not_found") throw e
                     page = null
@@ -354,19 +385,12 @@ class DocViewStore(
                     return@launch
                 }
             val zone = app.household.get().timezone
-            val assetName =
-                loaded.assetId?.let {
-                    optionalName {
-                        app.api.assets
-                            .assetsGet(it)
-                            .name
-                    }
-                }
+            val assetName = loaded.assetId?.let { id -> optionalName { reads.asset(app, id).name } }
             val roomName =
-                loaded.roomId?.let {
+                loaded.roomId?.let { id ->
                     optionalName {
-                        app.api.rooms
-                            .roomsGet(it)
+                        reads
+                            .readPart(InventoryKeys.ROOMS, { app.api.rooms.roomsGet(id) }, { all -> all.firstOrNull { it.id == id } })
                             .name
                     }
                 }
@@ -404,19 +428,20 @@ class DocViewStore(
                     archived = loaded.archivedAt != null,
                     bodyHtml = html,
                     toc = tocOf(loaded.headings),
+                    offlineText = reads.hint(),
                 )
             }
         }
     }
-
-    /** A linked device or room that is gone is just not shown; any other failure is a real error. */
-    private suspend fun optionalName(read: suspend () -> String): String? =
-        try {
-            read()
-        } catch (e: ApiException) {
-            if (e.code == "not_found") null else throw e
-        }
 }
+
+/** A linked device or room that is gone, or not in the copy without a connection, is just not shown; any other failure is a real error. */
+private suspend fun optionalName(read: suspend () -> String): String? =
+    try {
+        read()
+    } catch (e: ApiException) {
+        if (e.code == "not_found" || e.isUnreachable) null else throw e
+    }
 
 /** "water-main-shutoff" -> "Water main shutoff". */
 fun titleOfSlug(slug: String): String {
@@ -453,6 +478,9 @@ data class DocEditState(
     val fieldErrors: Map<String, String> = emptyMap(),
     /** The address of the saved page; the screen closes when it is set. */
     val savedSlug: String? = null,
+    /** A new page was kept on the device and waits for a connection; the screen closes. */
+    val queued: Boolean = false,
+    val offlineText: String? = null,
     /** Somebody saved the page since it was opened: the screen asks what to do. */
     val conflict: Boolean = false,
     val conflictMessage: String = "",
@@ -521,6 +549,10 @@ class DocEditStore(
             }
         }) {
             val saved = send(form)
+            if (saved == null) {
+                update { it.copy(saving = false, queued = true) }
+                return@launch
+            }
             app.changed("docs")
             update { it.copy(saving = false, savedSlug = saved) }
         }
@@ -589,11 +621,12 @@ class DocEditStore(
     }
 
     /** Sends the form; returns the slug of the page. */
-    private suspend fun send(form: DocForm): String {
+    private suspend fun send(form: DocForm): String? {
         val initial = current.initial
         if (slug == null) {
             val created =
-                app.api.docs.pagesCreate(
+                newPageDelivery(
+                    app,
                     PagesCreateRequest(
                         title = form.title.trim(),
                         section = form.section,
@@ -604,7 +637,7 @@ class DocEditStore(
                         pinned = form.pinned,
                     ),
                 )
-            return created.slug
+            return (created as? Delivery.Sent)?.value?.slug
         }
         if (initial == null || form.copy(title = form.title.trim()) == initial) return slug
         val saved =
@@ -630,16 +663,9 @@ class DocEditStore(
     private fun load() {
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
-            val assets =
-                fetchAll { cursor ->
-                    val page = app.api.assets.assetsList(cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
-                }
-            val rooms =
-                fetchAll { cursor ->
-                    val page = app.api.rooms.roomsList(cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
-                }
+            val reads = OfflineReads(app)
+            val assets = reads.assets(app, includeArchived = true)
+            val rooms = reads.rooms(app)
             val existing = slug?.let { app.api.docs.pagesGet(it) }
             val form =
                 if (existing != null) {
@@ -662,6 +688,7 @@ class DocEditStore(
                     initial = form,
                     initialVersion = it.initialVersion + 1,
                     pageId = existing?.id.orEmpty(),
+                    offlineText = reads.hint(),
                     assets =
                         assets
                             .filter { a -> a.archivedAt == null || a.id == form.assetId }

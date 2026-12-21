@@ -124,9 +124,10 @@ internal fun requestOf(
     label: OutboxLabel,
     target: String,
     key: String? = null,
+    invalidates: String? = null,
 ): OutboxRequest =
     if (key == null) {
-        OutboxRequest(path = path, body = body, topics = topics, label = label, target = target)
+        OutboxRequest(path = path, body = body, topics = topics, label = label, target = target, invalidates = invalidates)
     } else {
-        OutboxRequest(path = path, body = body, topics = topics, label = label, target = target, key = key)
+        OutboxRequest(path = path, body = body, topics = topics, label = label, target = target, key = key, invalidates = invalidates)
     }

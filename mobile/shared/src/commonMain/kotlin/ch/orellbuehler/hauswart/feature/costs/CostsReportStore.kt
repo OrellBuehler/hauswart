@@ -7,7 +7,6 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.core.monthName
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlin.math.abs
@@ -39,6 +38,8 @@ data class ReportCard(
 )
 
 data class CostsReportState(
+    /** "Offline. Stand: ..." while the screen comes from the copy on the device. */
+    val offlineText: String? = null,
     val loading: Boolean = true,
     val error: UiError? = null,
     val books: List<BookOption> = emptyList(),
@@ -192,22 +193,23 @@ class CostsReportStore(
         update { it.copy(loading = it.cards.isEmpty() && !it.empty, error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             val household = app.household.get()
-            books =
-                fetchAll { cursor ->
-                    val page = app.api.costs.costBooksList(cursor = cursor, limit = 200, includeArchived = true)
-                    page.items to page.nextCursor
-                }
+            val reads = app.reads()
+            books = reads.read(CostKeys.BOOKS) { fetchAllBooks(app) }
             val bookId = chooseBook(chosen, app.rememberedBook(), books)
             chosen = bookId
             val year =
                 current.year.takeIf { it != 0 } ?: requestedYear.takeIf { it != 0 } ?: Dates.today(household.timezone).take(4).toInt()
-            val summary = app.api.costs.costsSummary(year = year.toLong(), bookId = bookId.ifEmpty { null })
+            val summary =
+                reads.read(
+                    summaryKey(bookId, year),
+                ) { app.api.costs.costsSummary(year = year.toLong(), bookId = bookId.ifEmpty { null }) }
             val switcher = switcherBooks(books, bookId)
             val cards = reportCards(summary)
             val empty = summary.byCategory.isEmpty() && summary.byMonth.all { it.count == 0L }
             update {
                 it.copy(
                     loading = false,
+                    offlineText = reads.hint(),
                     bookId = bookId,
                     books = switcher.map(::bookOptionOf),
                     showSwitcher = switcher.size > 1,

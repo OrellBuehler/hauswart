@@ -53,6 +53,11 @@ struct RecurringScreen: View {
 
     private func list(_ state: RecurringListState) -> some View {
         List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             if let notice = state.notice {
                 Section {
                     if let entryId = notice.entryId {

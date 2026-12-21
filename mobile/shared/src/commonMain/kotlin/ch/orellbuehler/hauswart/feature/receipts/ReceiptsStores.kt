@@ -281,7 +281,7 @@ class ReceiptsStore(
         }) {
             app.api.aiTasks.aiTasksDismiss(id, AiTasksDismissRequest(reason = text.ifEmpty { null }))
             update { it.copy(busyId = null, notice = tr("receipts_dismissed_toast")) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }
         return true
     }
@@ -292,7 +292,7 @@ class ReceiptsStore(
         launch({ e -> update { it.copy(busyId = null, actionError = e) } }) {
             app.api.aiTasks.aiTasksDelete(id)
             update { it.copy(busyId = null, notice = tr("receipts_deleted_toast")) }
-            app.changed("costs")
+            app.changedAt("costs/all", "costs")
         }
     }
 

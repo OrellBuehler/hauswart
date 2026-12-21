@@ -185,6 +185,21 @@ internal class ReplicaRun internal constructor(
      */
     fun rollingQuota(): Int = if (full) replica.detailQuota else 0
 
+    /** Whether the detail [id] of [group] was kept for exactly [stamp] (by this pass or an earlier one). */
+    fun detailKept(
+        group: String,
+        id: String,
+        stamp: String,
+    ): Boolean = index.details["$group.$id"]?.stamp == stamp
+
+    /**
+     * What the detail being fetched is built from is not as current as its stamp says (a part could not be refreshed in this pass): it
+     * is kept as it is, but not stamped, so the next pass builds it again; the source is not done either.
+     */
+    fun incomplete() {
+        itemFailed = true
+    }
+
     /** A source that reads what another one kept finds it missing: it is not done, and is run again with the next pass. */
     fun markFailed() {
         failed = true
@@ -685,11 +700,31 @@ class Replica internal constructor(
                 val kind = target.substringBefore('/')
                 val id = target.substringAfter('/', "")
                 if (id.isEmpty()) return@forEach
+                // a source without details of its own (the finance inbox) is fetched again as a whole
+                INVALIDATED_SOURCES[kind]?.let { index.sources.remove(it) }
                 INVALIDATED_GROUPS[kind].orEmpty().forEach { (group, source) ->
-                    val name = "$group.$id"
-                    val kept = index.details[name] ?: return@forEach
-                    index.details[name] = DetailStamp("", "", kept.keys)
-                    index.sources.remove(source)
+                    val names =
+                        if (kind == "costs") {
+                            // a book's ledger is several details (`<book>.<year>`, `<book>.ledger`) and the union of all books follows every
+                            // book that is in the copy; `costs/all` (an entry moved, a book deleted) is every book. What names no book of the
+                            // copy (`costs/none`, a book made a moment ago) drops nothing: a new book is fetched anyway, and the union's stamp
+                            // holds the books' rows
+                            val own = index.details.keys.filter { it.startsWith("$group.$id.") }
+                            if (id == "all") {
+                                index.details.keys.filter { it.startsWith("$group.") }
+                            } else if (own.isEmpty()) {
+                                emptyList()
+                            } else {
+                                own + index.details.keys.filter { it.startsWith("$group.all.") }
+                            }
+                        } else {
+                            listOf("$group.$id")
+                        }
+                    names.forEach { name ->
+                        val kept = index.details[name] ?: return@forEach
+                        index.details[name] = DetailStamp("", "", kept.keys)
+                        index.sources.remove(source)
+                    }
                 }
             }
             return
@@ -876,7 +911,12 @@ class Replica internal constructor(
                 "parts" to listOf("parts" to "parts"),
                 "tire-sets" to listOf("vehicle-tire-sets" to "vehicles"),
                 "tasks" to listOf("tasks" to "tasks"),
+                "contacts" to listOf("contacts" to "contacts"),
+                "costs" to listOf("costs" to "cost-ledger"),
             )
+
+        /** What [invalidate] drops for a kind of target whose source keeps no details of its own: the source, fetched again as a whole. */
+        val INVALIDATED_SOURCES: Map<String, String> = mapOf("finance" to "finance-inbox")
 
         /** The thing a target of the comments or the files of a thing names (`comments/defect/<id>`), else [target] itself. */
         fun ownerOf(target: String): String {

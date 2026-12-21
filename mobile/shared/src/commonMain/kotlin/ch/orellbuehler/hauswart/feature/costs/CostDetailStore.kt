@@ -7,7 +7,10 @@ import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.costsplit.SPLIT_BY_AMOUNT
+import ch.orellbuehler.hauswart.feature.outbox.pendingFor
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /** A label and its value on the detail screen; [linkKind] (`asset`, `room`, `defect`) and [linkId] make it a link. */
@@ -59,6 +62,9 @@ data class CostDetailState(
     val reviewedMessage: String? = null,
     /** True once the entry is gone: the screen closes. */
     val deleted: Boolean = false,
+    val offlineText: String? = null,
+    /** A review of this entry waits for a connection. */
+    val reviewWaiting: Boolean = false,
 )
 
 class CostDetailStore(
@@ -68,6 +74,10 @@ class CostDetailStore(
     init {
         onChange(app, "costs") { if (!current.deleted) load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { update { s -> s.copy(reviewWaiting = app.pendingFor(reviewTarget(id)).isNotEmpty()) } }
+        }
     }
 
     fun refresh() {
@@ -79,9 +89,13 @@ class CostDetailStore(
         if (current.reviewing) return
         update { it.copy(reviewing = true, actionError = null) }
         launch({ e -> update { it.copy(reviewing = false, actionError = e) } }) {
-            app.api.costs.costsReview(id)
-            update { it.copy(reviewing = false, reviewedMessage = tr("cost_review_done_toast", "title" to cost.title)) }
-            app.changed("costs")
+            val delivery = reviewDelivery(app, id, cost.title, cost.bookId)
+            if (delivery is Delivery.Sent) {
+                update { it.copy(reviewing = false, reviewedMessage = tr("cost_review_done_toast", "title" to cost.title)) }
+                app.changedAt("costs/${cost.bookId}", "costs")
+            } else {
+                update { it.copy(reviewing = false, reviewedMessage = tr("m_outbox_queued_change")) }
+            }
         }
     }
 
@@ -92,7 +106,7 @@ class CostDetailStore(
         launch({ e -> update { it.copy(deleting = false, actionError = e) } }) {
             app.api.costs.costsDelete(id)
             update { it.copy(deleting = false, deleted = true) }
-            app.changed("costs")
+            app.changedAt("costs/${cost.bookId}", "costs")
         }
     }
 
@@ -111,8 +125,11 @@ class CostDetailStore(
         update { it.copy(loading = it.cost == null, error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             val household = app.household.get()
-            val entry = app.api.costs.costsGet(id)
-            update { it.copy(loading = false, cost = detailView(entry, household.timezone, household.currency)) }
+            val reads = app.reads()
+            val entry = reads.costEntry(app, id)
+            update {
+                it.copy(loading = false, cost = detailView(entry, household.timezone, household.currency), offlineText = reads.hint())
+            }
         }
     }
 

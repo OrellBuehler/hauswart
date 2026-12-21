@@ -6,7 +6,8 @@ import ch.orellbuehler.hauswart.api.generated.DocumentLink
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.documents.connection
+import ch.orellbuehler.hauswart.feature.documents.linksOf
 import ch.orellbuehler.hauswart.feature.files.FilePayload
 import ch.orellbuehler.hauswart.feature.files.ThumbnailCache
 import ch.orellbuehler.hauswart.feature.files.fileNameFor
@@ -39,6 +40,8 @@ data class DocumentLinkRow(
 )
 
 data class DocumentLinksState(
+    /** "Offline. Stand: ..." while the section comes from the copy on the device. */
+    val offlineText: String? = null,
     val loading: Boolean = true,
     val error: UiError? = null,
     /** The caller has a working document system; null while unknown or when it could not be asked. */
@@ -172,24 +175,18 @@ class DocumentLinksStore(
         launch({ e ->
             update { it.copy(loading = false, error = if (e.isNetwork) UiError(tr("m_offline_unavailable"), ApiException.NETWORK) else e) }
         }) {
+            val reads = app.reads()
             val connected =
                 try {
-                    app.api.integrations
-                        .integrationsList()
-                        .items
-                        .any { it.kind == DOCUMENT_PROVIDER && it.available && it.configured && it.enabled }
+                    reads.connection(app).connected
                 } catch (e: ApiException) {
                     // Which document system the caller has is not known: the links are still shown, linking is not offered.
                     if (e.code == "unauthenticated") throw e
                     null
                 }
-            links =
-                fetchAll { cursor ->
-                    val page = app.api.documents.documentLinksList(cursor = cursor, limit = 200, ownerType = ownerType, ownerId = ownerId)
-                    page.items to page.nextCursor
-                }
+            links = reads.linksOf(app, ownerType, ownerId)
             show()
-            update { it.copy(loading = false, connected = connected) }
+            update { it.copy(loading = false, connected = connected, offlineText = reads.hint()) }
         }
     }
 

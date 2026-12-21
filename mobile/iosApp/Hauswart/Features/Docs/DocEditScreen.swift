@@ -49,9 +49,9 @@ struct DocEditScreen: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .formToolbar(
                     saving: state.saving,
-                    canSave: loaded,
+                    canSave: loaded && !state.queued,
                     // Whether the form differs from the page as loaded: it stays right after the conflict reload, too.
-                    draft: loaded ? AnyHashable(dirty(state)) : nil,
+                    draft: loaded && !state.queued ? AnyHashable(dirty(state)) : nil,
                     onCancel: { dismiss() },
                     onSave: { model.store.save(form: form) }
                 )
@@ -82,7 +82,9 @@ struct DocEditScreen: View {
 
     @ViewBuilder
     private func content(_ state: DocEditState) -> some View {
-        if let error = state.loadError {
+        if state.queued {
+            QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+        } else if let error = state.loadError {
             ErrorView(error: error) { model.store.retry() }
         } else if !loaded {
             LoadingView()

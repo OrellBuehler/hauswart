@@ -66,6 +66,11 @@ struct InboxScreen: View {
 
     private func list(_ state: InboxState) -> some View {
         List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
             if let notice = state.notice {
                 Section {
                     if let kind = notice.targetKind, let id = notice.targetId {
