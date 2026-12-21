@@ -33,6 +33,7 @@ struct VehicleDetailsCard: View {
             ErrorBanner(error: error)
             Button(tr("common_retry")) { model.store.refresh() }
         } else {
+            OfflineNote(text: state.offlineText)
             ValueRow(label: tr("vehicle_plate"), value: state.plate)
             if state.facts.isEmpty {
                 Text(tr("vehicle_facts_empty"))

@@ -13,6 +13,8 @@ import ch.orellbuehler.hauswart.api.generated.Settlement
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.offline.KeyGroup
 import ch.orellbuehler.hauswart.offline.OfflineReads
+import ch.orellbuehler.hauswart.offline.ReplicaSource
+import ch.orellbuehler.hauswart.offline.keysOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.builtins.ListSerializer
 
@@ -59,6 +61,15 @@ internal suspend fun fetchAllBooks(app: HauswartApp): List<CostBook> =
     fetchAll { cursor ->
         val page = app.api.costs.costBooksList(cursor = cursor, limit = 200, includeArchived = true)
         page.items to page.nextCursor
+    }
+
+/**
+ * The cost books, whole (one request): the forms of other areas read them to book into (the fuel form offers them and starts from the
+ * default split of the book). The rest of the costs is not copied yet; a screen of the costs keeps its own answers as before.
+ */
+internal val COST_BOOKS_SOURCE =
+    ReplicaSource("cost-books", setOf("costs"), keysOf(CostKeys.BOOKS)) {
+        keep(CostKeys.BOOKS, fetchAllBooks(app))
     }
 
 /** The books that are not archived (what a receipt can be booked to). */

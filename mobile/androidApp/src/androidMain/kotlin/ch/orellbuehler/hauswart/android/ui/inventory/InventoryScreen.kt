@@ -30,9 +30,11 @@ import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.pendingItems
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.inventory.InventoryStore
@@ -54,17 +56,35 @@ fun InventoryScreen(nav: NavController) {
     ) { padding ->
         when {
             state.loading -> LoadingBox(Modifier.padding(padding))
-            error != null && state.assetCount == 0 -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
-            state.assetCount == 0 ->
-                EmptyState(
-                    title = tr("inventory_empty_title"),
-                    body = tr("inventory_empty_body"),
-                    icon = Icons.Outlined.Memory,
-                    modifier = Modifier.padding(padding),
-                )
+            error != null && state.showEmpty -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
+                        }
+                        pendingItems(
+                            state.pending.rows,
+                            null,
+                            null,
+                            state.pending.canSendNow,
+                            store::sendPending,
+                            store::retryPending,
+                            store::discardPending,
+                            onEdit = {},
+                        )
+                        if (state.empty) {
+                            if (state.showEmpty) {
+                                item {
+                                    EmptyState(
+                                        title = tr("inventory_empty_title"),
+                                        body = tr("inventory_empty_body"),
+                                        icon = Icons.Outlined.Memory,
+                                    )
+                                }
+                            }
+                            return@LazyColumn
+                        }
                         item {
                             Column(
                                 Modifier.padding(horizontal = ScreenPadding, vertical = 8.dp),

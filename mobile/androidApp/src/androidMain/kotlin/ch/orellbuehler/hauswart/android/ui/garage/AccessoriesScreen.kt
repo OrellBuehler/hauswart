@@ -45,6 +45,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -89,6 +90,9 @@ fun AccessoriesScreen(
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
+                        }
                         error?.let {
                             item { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding, vertical = 8.dp)) }
                         }

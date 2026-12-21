@@ -62,6 +62,7 @@ private suspend fun <T> direct(
     online: suspend () -> T,
 ): Delivery<T> {
     val value = online()
+    request.target?.let { app.replica.invalidate(it) }
     app.changed(*request.topics.toTypedArray())
     return Delivery.Sent(value)
 }

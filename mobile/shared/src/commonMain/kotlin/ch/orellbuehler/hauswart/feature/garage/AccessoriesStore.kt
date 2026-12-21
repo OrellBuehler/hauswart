@@ -9,6 +9,8 @@ import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.inventory.InventoryNotice
 import ch.orellbuehler.hauswart.feature.inventory.WarrantyInfo
+import ch.orellbuehler.hauswart.feature.inventory.asset
+import ch.orellbuehler.hauswart.feature.inventory.assets
 import ch.orellbuehler.hauswart.feature.inventory.fetchAssets
 import ch.orellbuehler.hauswart.feature.inventory.warrantyInfoOf
 import ch.orellbuehler.hauswart.i18n.tr
@@ -59,6 +61,8 @@ data class AccessoriesState(
     val linkError: UiError? = null,
     /** The id of the asset that was just linked; the picker closes when it is set. */
     val linkedId: String? = null,
+    /** "Offline. Stand: ..." while the list is the copy on the device, else null; linking and unlinking need the server. */
+    val offlineText: String? = null,
 ) {
     /** Accessories exist but none is shown: all of them are archived. */
     val onlyArchived: Boolean get() = total > 0 && rows.isEmpty() && !showArchived
@@ -203,10 +207,11 @@ class AccessoriesStore(
     private suspend fun read() {
         app.household.get()
         today = app.household.today()
+        val reads = app.reads()
         val (car, accessories) =
             coroutineScope {
-                val c = async { app.api.assets.assetsGet(carId) }
-                val a = async { fetchAssets(app, parentAssetId = carId, includeArchived = true) }
+                val c = async { reads.asset(app, carId) }
+                val a = async { reads.assets(app, parentAssetId = carId, includeArchived = true) }
                 c.await() to a.await()
             }
         if (car.kind != "vehicle") {
@@ -226,7 +231,7 @@ class AccessoriesStore(
         all = accessories
         update { it.copy(carName = car.name) }
         show()
-        update { it.copy(loading = false) }
+        update { it.copy(loading = false, offlineText = reads.hint()) }
     }
 
     private fun show() {

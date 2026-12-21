@@ -20,8 +20,12 @@ import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.countFilled
-import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.contacts.ContactKeys
+import ch.orellbuehler.hauswart.feature.contacts.fetchAllContacts
+import ch.orellbuehler.hauswart.feature.parts.PartKeys
+import ch.orellbuehler.hauswart.feature.parts.fetchAllParts
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -109,6 +113,8 @@ data class HintsState(
     val busy: Boolean = false,
     val actionError: UiError? = null,
     val notice: InventoryNotice? = null,
+    /** "Offline. Stand: ..." while the section is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 class AssetHintsStore(
@@ -178,7 +184,7 @@ class AssetHintsStore(
                     notice = InventoryNotice(tr(if (hintId == null) "hint_created_toast" else "hint_saved_toast", "title" to saved.title)),
                 )
             }
-            app.changed("assets")
+            app.changedAt("assets/$assetId", "assets")
         }
     }
 
@@ -230,23 +236,20 @@ class AssetHintsStore(
         update { it.copy(busy = true, actionError = null) }
         launch({ e ->
             update { it.copy(busy = false, actionError = e) }
-            app.changed("assets")
+            app.changedAt("assets/$assetId", "assets")
         }) {
             block()
             update { it.copy(busy = false) }
-            app.changed("assets")
+            app.changedAt("assets/$assetId", "assets")
         }
     }
 
     private fun load() {
         update { it.copy(loading = hints.isEmpty() && it.items.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            hints =
-                fetchAll { cursor ->
-                    val page = app.api.hints.assetHintsList(assetId, cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
-                }
-            update { it.copy(loading = false, items = hintItems(hints)) }
+            val reads = app.reads()
+            hints = reads.hintsOf(app, assetId)
+            update { it.copy(loading = false, items = hintItems(hints), offlineText = reads.hint()) }
         }
     }
 }
@@ -317,6 +320,8 @@ data class NotesState(
     val saving: Boolean = false,
     val formError: UiError? = null,
     val saved: Boolean = false,
+    /** The note was kept on the device (no server): the form closes with a notice. */
+    val queued: Boolean = false,
     val busyId: String? = null,
     val actionError: UiError? = null,
     val notice: InventoryNotice? = null,
@@ -328,6 +333,8 @@ data class NotesState(
     /** The open notes as text to share; empty without open notes. */
     val shareText: String = "",
     val shareTitle: String = "",
+    /** "Offline. Stand: ..." while the section is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 class AssetNotesStore(
@@ -373,21 +380,24 @@ class AssetNotesStore(
         }
         update { it.copy(saving = true, formError = null) }
         launch({ e -> update { it.copy(saving = false, formError = e) } }) {
+            var queued = false
             if (noteId == null) {
-                app.api.assetNotes.assetNotesCreate(assetId, AssetNotesCreateRequest(body))
+                queued = assetNoteDelivery(app, assetId, AssetNotesCreateRequest(body)) is Delivery.Queued
             } else {
                 app.api.assetNotes.assetNotesUpdate(noteId, AssetNotesUpdateRequest(body = body))
+                app.changedAt("assets/$assetId", "assets")
             }
             update {
                 it.copy(
                     saving = false,
                     saved = true,
+                    queued = queued,
                     notice =
                         InventoryNotice(
                             tr(
-                                if (noteId ==
-                                    null
-                                ) {
+                                if (queued) {
+                                    "m_outbox_queued_change"
+                                } else if (noteId == null) {
                                     "asset_notes_added_toast"
                                 } else {
                                     "asset_notes_saved_toast"
@@ -396,7 +406,6 @@ class AssetNotesStore(
                         ),
                 )
             }
-            app.changed("assets")
         }
     }
 
@@ -441,7 +450,7 @@ class AssetNotesStore(
                         ),
                 )
             }
-            app.changed("assets")
+            app.changedAt("assets/$assetId", "assets")
         }
     }
 
@@ -451,7 +460,7 @@ class AssetNotesStore(
         launch({ e -> update { it.copy(busyId = null, actionError = e) } }) {
             app.api.assetNotes.assetNotesDelete(noteId)
             update { it.copy(busyId = null, notice = InventoryNotice(tr("asset_notes_deleted_toast"))) }
-            app.changed("assets")
+            app.changedAt("assets/$assetId", "assets")
         }
     }
 
@@ -461,7 +470,7 @@ class AssetNotesStore(
         launch({ e -> update { it.copy(busyId = null, actionError = e) } }) {
             val result = app.api.assetNotes.assetNotesToDefect(noteId)
             update { it.copy(busyId = null, notice = InventoryNotice(tr("asset_notes_to_defect_toast"), defectId = result.defect.id)) }
-            app.changed("assets", "defects")
+            app.changedAt("assets/$assetId", "assets", "defects")
         }
     }
 
@@ -517,11 +526,8 @@ class AssetNotesStore(
         update { it.copy(loading = it.open.isEmpty() && openNotes.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             timeZone = app.household.get().timezone
-            openNotes =
-                fetchAll { cursor ->
-                    val page = app.api.assetNotes.assetNotesList(assetId, cursor = cursor, limit = 200, status = "open")
-                    page.items to page.nextCursor
-                }
+            val reads = app.reads()
+            openNotes = reads.read(assetNotesKey(assetId)) { fetchOpenNotes(app, assetId) }
             val heading = openNotes.firstOrNull()?.let { tr("asset_notes_list_title", "asset" to it.assetName) } ?: ""
             update {
                 it.copy(
@@ -529,6 +535,7 @@ class AssetNotesStore(
                     open = openNotes.map(::item),
                     shareTitle = heading,
                     shareText = formatNotesList(heading, openNotes.map { n -> n.body }),
+                    offlineText = reads.hint(),
                 )
             }
             if (resolvedLoaded) loadResolved(more = false)
@@ -613,8 +620,12 @@ data class ServiceLogState(
     val formError: UiError? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
     val saved: Boolean = false,
+    /** The entry was kept on the device (no server): the form closes with a notice. */
+    val queued: Boolean = false,
     val actionError: UiError? = null,
     val notice: InventoryNotice? = null,
+    /** "Offline. Stand: ..." while the section is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 class AssetServiceLogStore(
@@ -675,21 +686,26 @@ class AssetServiceLogStore(
         update { it.copy(saving = true, formError = null, fieldErrors = emptyMap()) }
         launch({ e -> update { it.copy(saving = false, formError = if (e.fields.isEmpty()) e else null, fieldErrors = e.fields) } }) {
             val notes = form.resolvedNoteIds.takeIf { it.isNotEmpty() }
+            var queued = false
             val saved =
                 if (entryId == null) {
-                    app.api.serviceLog.assetServiceLogCreate(
-                        assetId,
-                        AssetServiceLogCreateRequest(
-                            date = form.date,
-                            kind = form.kind,
-                            title = form.title.trim(),
-                            descriptionMd = form.details.trim(),
-                            contactId = form.contactId.ifEmpty { null },
-                            costMinor = costMinor,
-                            currency = if (costMinor == null) null else entryCurrency,
-                            resolvedNoteIds = notes,
-                        ),
-                    )
+                    val delivery =
+                        serviceEntryDelivery(
+                            app,
+                            assetId,
+                            AssetServiceLogCreateRequest(
+                                date = form.date,
+                                kind = form.kind,
+                                title = form.title.trim(),
+                                descriptionMd = form.details.trim(),
+                                contactId = form.contactId.ifEmpty { null },
+                                costMinor = costMinor,
+                                currency = if (costMinor == null) null else entryCurrency,
+                                resolvedNoteIds = notes,
+                            ),
+                        )
+                    queued = delivery is Delivery.Queued
+                    (delivery as? Delivery.Sent)?.value
                 } else {
                     app.api.serviceLog.assetServiceLogUpdate(
                         assetId,
@@ -710,22 +726,18 @@ class AssetServiceLogStore(
                 it.copy(
                     saving = false,
                     saved = true,
+                    queued = queued,
                     notice =
                         InventoryNotice(
-                            tr(
-                                if (entryId ==
-                                    null
-                                ) {
-                                    "service_created_toast"
-                                } else {
-                                    "service_saved_toast"
-                                },
-                                "title" to saved.title,
-                            ),
+                            if (saved == null) {
+                                tr("m_outbox_queued_change")
+                            } else {
+                                tr(if (entryId == null) "service_created_toast" else "service_saved_toast", "title" to saved.title)
+                            },
                         ),
                 )
             }
-            app.changed("assets")
+            if (entryId != null) app.changedAt("assets/$assetId", "assets")
         }
     }
 
@@ -734,7 +746,7 @@ class AssetServiceLogStore(
         launch({ e -> update { it.copy(actionError = e) } }) {
             app.api.serviceLog.assetServiceLogDelete(assetId, entryId)
             update { it.copy(notice = InventoryNotice(tr("service_deleted_toast", "title" to entry.title))) }
-            app.changed("assets")
+            app.changedAt("assets/$assetId", "assets")
         }
     }
 
@@ -775,28 +787,23 @@ class AssetServiceLogStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             val household = app.household.get()
             currency = household.currency
-            val page = app.api.serviceLog.assetServiceLogList(assetId, limit = PAGE_SIZE)
+            val reads = app.reads()
+            val page = reads.read(serviceLogKey(assetId)) { app.api.serviceLog.assetServiceLogList(assetId, limit = PAGE_SIZE) }
             entries = page.items
-            cursor = page.nextCursor
-            val contacts =
-                fetchAll { c ->
-                    val p = app.api.contacts.contactsList(cursor = c, limit = 200)
-                    p.items to p.nextCursor
-                }
-            val notes =
-                fetchAll { c ->
-                    val p = app.api.assetNotes.assetNotesList(assetId, cursor = c, limit = 200, status = "open")
-                    p.items to p.nextCursor
-                }
+            // the copy holds the first page only: "more" is not offered (and no cursor kept) while the screen shows the copy
+            cursor = if (reads.hint() == null) page.nextCursor else null
+            val contacts = reads.read(ContactKeys.ALL) { fetchAllContacts(app) }
+            val notes = reads.read(assetNotesKey(assetId)) { fetchOpenNotes(app, assetId) }
             update {
                 it.copy(
                     loading = false,
                     items = entries.map(::item),
-                    hasMore = cursor != null,
+                    hasMore = cursor != null && reads.hint() == null,
                     currency = currency,
                     blank = ServiceForm(date = app.household.today()),
                     contactOptions = listOf(InventoryChoice("", tr("m_none"))) + contacts.map { c -> InventoryChoice(c.id, c.name) },
                     openNotes = notes.map { n -> NoteChoice(n.id, noteExcerpt(n.body)) },
+                    offlineText = reads.hint(),
                 )
             }
         }
@@ -831,6 +838,8 @@ data class ContactLinksState(
     val busy: Boolean = false,
     val actionError: UiError? = null,
     val notice: InventoryNotice? = null,
+    /** "Offline. Stand: ..." while the section is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 class AssetContactsStore(
@@ -873,7 +882,7 @@ class AssetContactsStore(
         }) {
             app.api.contacts.assetContactsLink(assetId, AssetContactsLinkRequest(contactId = contactId, role = role))
             update { it.copy(saving = false, saved = true, notice = InventoryNotice(tr("contact_linked_toast"))) }
-            app.changed("assets")
+            app.changedAt("assets/$assetId", "assets")
         }
     }
 
@@ -890,7 +899,7 @@ class AssetContactsStore(
                     notice = InventoryNotice(tr("contact_unlinked_toast", "name" to link.contact.name), undo = true),
                 )
             }
-            app.changed("assets")
+            app.changedAt("assets/$assetId", "assets")
         }
     }
 
@@ -902,7 +911,7 @@ class AssetContactsStore(
         launch({ e -> update { it.copy(actionError = e) } }) {
             app.api.contacts.assetContactsLink(assetId, AssetContactsLinkRequest(contactId = link.contactId, role = link.role))
             update { it.copy(notice = InventoryNotice(tr("toast_undone"))) }
-            app.changed("assets")
+            app.changedAt("assets/$assetId", "assets")
         }
     }
 
@@ -917,16 +926,9 @@ class AssetContactsStore(
     private fun load() {
         update { it.copy(loading = links.isEmpty() && it.items.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            links =
-                fetchAll { cursor ->
-                    val page = app.api.contacts.assetContactsList(assetId, cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
-                }
-            val contacts =
-                fetchAll { cursor ->
-                    val page = app.api.contacts.contactsList(cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
-                }
+            val reads = app.reads()
+            links = reads.assetContacts(app, assetId)
+            val contacts = reads.read(ContactKeys.ALL) { fetchAllContacts(app) }
             update {
                 it.copy(
                     loading = false,
@@ -942,6 +944,7 @@ class AssetContactsStore(
                             )
                         },
                     contactOptions = contacts.map { c -> InventoryChoice(c.id, c.name) },
+                    offlineText = reads.hint(),
                 )
             }
         }
@@ -973,6 +976,8 @@ data class PartLinksState(
     val busy: Boolean = false,
     val actionError: UiError? = null,
     val notice: InventoryNotice? = null,
+    /** "Offline. Stand: ..." while the section is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 class AssetPartsStore(
@@ -1012,7 +1017,8 @@ class AssetPartsStore(
         }) {
             app.api.parts.assetPartsLink(assetId, AssetPartsLinkRequest(partId = partId))
             update { it.copy(saving = false, saved = true, notice = InventoryNotice(tr("part_linked_toast"))) }
-            app.changed("assets", "parts")
+            app.replica.invalidate("parts/$partId")
+            app.changedAt("assets/$assetId", "assets", "parts")
         }
     }
 
@@ -1024,7 +1030,8 @@ class AssetPartsStore(
             app.api.parts.assetPartsUnlink(assetId, partId)
             lastUnlinked = partId
             update { it.copy(busy = false, notice = InventoryNotice(tr("part_unlinked_toast", "name" to link.part.name), undo = true)) }
-            app.changed("assets", "parts")
+            app.replica.invalidate("parts/$partId")
+            app.changedAt("assets/$assetId", "assets", "parts")
         }
     }
 
@@ -1035,7 +1042,8 @@ class AssetPartsStore(
         launch({ e -> update { it.copy(actionError = e) } }) {
             app.api.parts.assetPartsLink(assetId, AssetPartsLinkRequest(partId = partId))
             update { it.copy(notice = InventoryNotice(tr("toast_undone"))) }
-            app.changed("assets", "parts")
+            app.replica.invalidate("parts/$partId")
+            app.changedAt("assets/$assetId", "assets", "parts")
         }
     }
 
@@ -1050,16 +1058,9 @@ class AssetPartsStore(
     private fun load() {
         update { it.copy(loading = links.isEmpty() && it.items.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            links =
-                fetchAll { cursor ->
-                    val page = app.api.parts.assetPartsList(assetId, cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
-                }
-            val parts =
-                fetchAll { cursor ->
-                    val page = app.api.parts.partsList(cursor = cursor, limit = 200)
-                    page.items to page.nextCursor
-                }
+            val reads = app.reads()
+            links = reads.assetParts(app, assetId)
+            val parts = reads.read(PartKeys.ALL) { fetchAllParts(app) }.filter { p -> p.archivedAt == null }
             val linked = links.map { it.partId }.toSet()
             update {
                 it.copy(
@@ -1078,6 +1079,7 @@ class AssetPartsStore(
                             )
                         },
                     partOptions = parts.filter { p -> p.id !in linked }.map { p -> InventoryChoice(p.id, p.name) },
+                    offlineText = reads.hint(),
                 )
             }
         }

@@ -123,17 +123,29 @@ class ReplicaTest {
             var before = server.requests.size
             world.move("vehicles")
             pass()
-            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/assets/a1/vehicle"), world.since(before))
+            // the vehicle's numbers and tire sets follow the vehicles' token; its details, readings and fills follow its row
+            assertEquals(
+                listOf(
+                    "GET /api/v1/sync/state",
+                    "GET /api/v1/assets/a1/vehicle/stats",
+                    "GET /api/v1/assets/a1/vehicle/stats",
+                    "GET /api/v1/assets/a1/tire-sets",
+                ),
+                world.since(before),
+            )
 
             before = server.requests.size
             world.move("costs")
             pass()
-            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/dashboard"), world.since(before))
+            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/cost-books", "GET /api/v1/dashboard"), world.since(before))
 
             before = server.requests.size
             world.move("parts")
             pass()
-            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/dashboard"), world.since(before))
+            assertEquals(
+                listOf("GET /api/v1/sync/state", "GET /api/v1/parts", "GET /api/v1/parts/order-now", "GET /api/v1/dashboard"),
+                world.since(before),
+            )
         }
 
     @Test
@@ -165,7 +177,10 @@ class ReplicaTest {
             val before = server.requests.size
             world.move("tasks")
             pass()
-            assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/tasks", "GET /api/v1/dashboard"), world.since(before))
+            assertEquals(
+                listOf("GET /api/v1/sync/state", "GET /api/v1/tasks", "GET /api/v1/hints", "GET /api/v1/dashboard"),
+                world.since(before),
+            )
         }
 
     @Test

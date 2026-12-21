@@ -18,6 +18,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlin.concurrent.Volatile
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -272,9 +273,16 @@ internal class OfflineCache(
 internal class OfflineReads(
     private val app: HauswartApp,
 ) {
+    @Volatile
     private var unreachable: ApiException? = null
+    private val staleLock = Mutex()
 
-    /** When the oldest answer used from the device was read or last checked; null while everything came from the server. */
+    /**
+     * When the oldest answer used from the device was read or last checked; null while everything came from the server. Reads of one
+     * load may run side by side (a store asks for several things at once), on any thread: the flag above is volatile and the
+     * minimum is taken under a lock.
+     */
+    @Volatile
     var staleSince: Long? = null
         private set
 
@@ -338,7 +346,7 @@ internal class OfflineReads(
     ) {
         val checked = app.replica.verifiedAt(key.name) ?: 0L
         val at = maxOf(savedAt, checked)
-        staleSince = minOf(staleSince ?: at, at)
+        staleLock.withLock { staleSince = minOf(staleSince ?: at, at) }
     }
 
     /** "Offline. Stand: vor 2 Stunden", or null while everything came from the server. */

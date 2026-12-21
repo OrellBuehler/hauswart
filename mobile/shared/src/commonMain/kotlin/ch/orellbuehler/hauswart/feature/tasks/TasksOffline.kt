@@ -7,11 +7,6 @@ import ch.orellbuehler.hauswart.api.generated.Task
 import ch.orellbuehler.hauswart.api.generated.TaskDetail
 import ch.orellbuehler.hauswart.api.generated.TaskPart
 import ch.orellbuehler.hauswart.core.fetchAll
-import ch.orellbuehler.hauswart.feature.inventory.InventoryKeys
-import ch.orellbuehler.hauswart.feature.inventory.assetNotesKey
-import ch.orellbuehler.hauswart.feature.inventory.fetchOpenNotes
-import ch.orellbuehler.hauswart.feature.vehicles.VehicleKeys
-import ch.orellbuehler.hauswart.feature.vehicles.vehicleKey
 import ch.orellbuehler.hauswart.offline.Detail
 import ch.orellbuehler.hauswart.offline.KeyGroup
 import ch.orellbuehler.hauswart.offline.OfflineCache
@@ -27,8 +22,8 @@ import kotlinx.serialization.builtins.ListSerializer
  * - `tasks.list` and `tasks.list.archived`: every task (the second with the archived ones), whole.
  * - `tasks.detail.<id>`, `tasks.completions.<id>` (the first page of the history), `tasks.parts.<id>`: what the detail screen reads.
  *   The detail also serves the dialog of complete, skip and snooze.
- * - `vehicles.detail.<id>` and `assetnotes.<id>.open`, `contacts.all`: what the dialog reads of other areas (their keys are defined
- *   by those areas, [TASK_ACTIONS_SOURCE] keeps the first two current, the contacts have a source of their own).
+ * - `vehicles.detail.<id>`, `assetnotes.<id>.open` and `contacts.all`: what the dialog reads of other areas (their keys are defined
+ *   and kept current by those areas: the vehicles, the asset details and the contacts).
  *
  * The serializers are made in [TaskKeys] and only named below it: a group that read a top-level value of its file would be a cycle with
  * the sources of the file, which read the group.
@@ -152,31 +147,4 @@ internal suspend fun historyOf(
         CompletionsListResponse(items = detail.recentCompletions, nextCursor = null)
     } else {
         fetchTaskHistory(app, taskId)
-    }
-
-/**
- * What the dialog of a task reads of other areas: the vehicle of a task that counts an odometer (fetched again whenever the
- * `vehicles` token moves), and the open notes of the device of a task that has some (fetched again when the number of open notes
- * of the task, or the `assets` token, changes). Both are short lists. Runs after [TASKS_SOURCE] and reads the list it kept.
- */
-internal val TASK_ACTIONS_SOURCE =
-    ReplicaSource(
-        name = "task-actions",
-        topics = setOf("tasks", "assets", "vehicles"),
-        keys = keysOf(VehicleKeys.DETAIL, InventoryKeys.OPEN_NOTES),
-    ) {
-        val tasks = kept(TaskKeys.LIST).orEmpty()
-        val vehicles = tasks.mapNotNull { odometerAssetOf(it.trigger) }.distinct()
-        val vehicleStamp = stampOf("vehicles")
-        details("task-vehicles", vehicles.map { Detail(it, vehicleStamp) }) { id ->
-            keep(vehicleKey(id), app.api.vehicles.vehiclesGet(id))
-        }
-        val notes =
-            tasks
-                .filter { it.assetId != null && it.openNoteCount > 0 }
-                .distinctBy { it.assetId }
-                .map { Detail(requireNotNull(it.assetId), stampOf("assets") + "|" + it.openNoteCount) }
-        details("task-notes", notes) { id ->
-            keep(assetNotesKey(id), fetchOpenNotes(app, id))
-        }
     }

@@ -23,6 +23,7 @@ import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -41,17 +42,23 @@ fun WarrantiesScreen(nav: NavController) {
         when {
             state.loading -> LoadingBox(Modifier.padding(padding))
             error != null && state.total == 0 -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
-            state.total == 0 ->
-                EmptyState(
-                    title = tr("warranties_empty_title"),
-                    body = tr("warranties_empty_body"),
-                    icon = Icons.Outlined.Shield,
-                    modifier = Modifier.padding(padding),
-                    action = null,
-                )
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
+                        }
+                        if (state.total == 0) {
+                            item {
+                                EmptyState(
+                                    title = tr("warranties_empty_title"),
+                                    body = tr("warranties_empty_body"),
+                                    icon = Icons.Outlined.Shield,
+                                    action = null,
+                                )
+                            }
+                            return@LazyColumn
+                        }
                         item {
                             Row(
                                 Modifier

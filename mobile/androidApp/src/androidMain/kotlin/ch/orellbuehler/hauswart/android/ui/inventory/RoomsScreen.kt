@@ -40,9 +40,13 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
+import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
+import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.pendingItems
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberDialogStore
 import ch.orellbuehler.hauswart.android.ui.rememberStore
@@ -77,17 +81,32 @@ fun RoomsScreen(nav: NavController) {
     ) { padding ->
         when {
             state.loading -> LoadingBox(Modifier.padding(padding))
-            error != null && state.rooms.isEmpty() -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
-            state.rooms.isEmpty() ->
-                EmptyState(
-                    title = tr("rooms_empty_title"),
-                    body = tr("rooms_empty_body"),
-                    icon = Icons.Outlined.MeetingRoom,
-                    modifier = Modifier.padding(padding),
-                )
+            error != null && state.showEmpty -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
+                        }
+                        pendingItems(
+                            state.pending.rows,
+                            null,
+                            null,
+                            state.pending.canSendNow,
+                            store::sendPending,
+                            store::retryPending,
+                            store::discardPending,
+                            onEdit = {},
+                        )
+                        if (state.showEmpty) {
+                            item {
+                                EmptyState(
+                                    title = tr("rooms_empty_title"),
+                                    body = tr("rooms_empty_body"),
+                                    icon = Icons.Outlined.MeetingRoom,
+                                )
+                            }
+                        }
                         items(state.rooms, key = { it.id }) { room ->
                             RoomRow(
                                 room = room,
@@ -191,10 +210,12 @@ internal fun RoomFormDialog(
         title = tr(if (state.isNew) "rooms_create_title" else "rooms_edit_title"),
         onDismiss = onDismiss,
         onSave = { current?.let(store::save) },
-        pending = state.saving || current == null,
+        pending = state.saving || current == null || state.queued,
         dirty = current != null && current != initial,
     ) {
-        if (current == null) {
+        if (state.queued) {
+            QueuedNotice(tr("m_outbox_queued_change"), onClose = onDismiss)
+        } else if (current == null) {
             state.loadError?.let { InlineError(it.message) }
         } else {
             TextField(

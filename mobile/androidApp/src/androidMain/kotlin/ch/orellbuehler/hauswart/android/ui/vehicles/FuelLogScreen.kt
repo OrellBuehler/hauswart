@@ -45,6 +45,8 @@ import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MoreFields
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.PendingHints
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -109,6 +111,8 @@ fun FuelLogScreen(
                         Modifier.verticalScroll(rememberScrollState()).padding(ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        OfflineNote(state.offlineText)
+                        PendingHints(state.waitingText, state.refusedText, nav)
                         Text(
                             tr("fuel_card_description"),
                             style = MaterialTheme.typography.bodySmall,

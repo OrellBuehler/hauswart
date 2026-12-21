@@ -40,5 +40,20 @@
   "m_outbox_task_refused": "Konnte nicht gesendet werden",
   "m_outbox_task_refused_reason": "Konnte nicht gesendet werden: {message}",
   "m_outbox_photos_missing": "Der Eintrag ist auf dem Server, aber die Fotos konnten nicht gesendet werden: {message}",
-  "m_outbox_discard_photos_text": "Wenn du das verwirfst, bleibt der Eintrag auf dem Server. Nur die Fotos, die noch nicht gesendet wurden, gehen verloren."
+  "m_outbox_discard_photos_text": "Wenn du das verwirfst, bleibt der Eintrag auf dem Server. Nur die Fotos, die noch nicht gesendet wurden, gehen verloren.",
+  "m_outbox_queued_change": "Auf diesem Gerät gespeichert. Es wird gesendet, sobald der Server wieder erreichbar ist.",
+  "m_outbox_label_fuel": "Tankfüllung: {name}, {quantity} {fuelUnit}",
+  "m_outbox_label_odometer": "Kilometerstand: {name}, {value}",
+  "m_outbox_label_tread": "Profiltiefe: {name}, {depth} mm",
+  "m_outbox_label_service": "Wartungseintrag: {title}",
+  "m_outbox_label_note": "Notiz: {name}",
+  "m_outbox_label_stock": "Bestand: {name}, {delta}",
+  "m_outbox_label_ordered": "Bestellt: {name}",
+  "m_outbox_label_part_new": "Neues Ersatzteil: {name}",
+  "m_outbox_label_device_new": "Neues Gerät: {name}",
+  "m_outbox_label_plant_new": "Neue Pflanze: {name}",
+  "m_outbox_label_room_new": "Neuer Raum: {name}",
+  "m_outbox_waiting_count": "{count, plural, one {1 Änderung wartet auf den Versand} other {{count} Änderungen warten auf den Versand}}",
+  "m_outbox_refused_count": "{count, plural, one {1 Änderung konnte nicht gesendet werden} other {{count} Änderungen konnten nicht gesendet werden}}",
+  "m_offline_unavailable": "Ohne Verbindung nicht verfügbar"
 }

@@ -29,8 +29,8 @@ struct PartFormSheet: View {
             title: tr(state.isNew ? "part_create_title" : "part_edit_title"),
             saveLabel: tr(state.isNew ? "common_create" : "common_save"),
             saving: state.saving,
-            canSave: loaded,
-            draft: loaded ? AnyHashable(form) : nil,
+            canSave: loaded && !state.queued,
+            draft: loaded && !state.queued ? AnyHashable(form) : nil,
             onSave: { model.store.save(form: form) }
         ) {
             content(state)
@@ -49,7 +49,9 @@ struct PartFormSheet: View {
 
     @ViewBuilder
     private func content(_ state: PartEditState) -> some View {
-        if let error = state.loadError {
+        if state.queued {
+            QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+        } else if let error = state.loadError {
             Section {
                 ErrorBanner(error: error)
                 Button(tr("common_retry")) { model.store.retry() }
@@ -193,8 +195,8 @@ struct PartStockSheet: View {
             title: tr("part_stock_dialog_title"),
             saveLabel: tr("part_stock_submit"),
             saving: state.saving,
-            canSave: loaded,
-            draft: loaded ? AnyHashable(form) : nil,
+            canSave: loaded && !state.queued,
+            draft: loaded && !state.queued ? AnyHashable(form) : nil,
             onSave: { model.store.save(form: form) }
         ) {
             content(state)
@@ -204,13 +206,15 @@ struct PartStockSheet: View {
             fill(initial)
         }
         .onChange(of: state.done) { _, done in
-            if done { dismiss() }
+            if done && !model.state.queued { dismiss() }
         }
     }
 
     @ViewBuilder
     private func content(_ state: PartStockState) -> some View {
-        if let error = state.loadError {
+        if state.queued {
+            QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+        } else if let error = state.loadError {
             Section {
                 ErrorBanner(error: error)
                 Button(tr("common_retry")) { model.store.retry() }
@@ -221,6 +225,7 @@ struct PartStockSheet: View {
             }
         } else {
             Section {
+                OfflineNote(text: state.offlineText)
                 Text(state.intro)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -306,11 +311,13 @@ struct PartOrderedSheet: View {
             title: tr("part_ordered_dialog_title"),
             saveLabel: tr("part_ordered_submit"),
             saving: state.saving,
-            canSave: !state.loading,
-            draft: loaded ? AnyHashable(qty) : nil,
+            canSave: !state.loading && !state.queued,
+            draft: loaded && !state.queued ? AnyHashable(qty) : nil,
             onSave: { model.store.save(qtyText: qty) }
         ) {
-            if let error = state.loadError {
+            if state.queued {
+                QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+            } else if let error = state.loadError {
                 Section {
                     ErrorBanner(error: error)
                     Button(tr("common_retry")) { model.store.retry() }
@@ -321,6 +328,7 @@ struct PartOrderedSheet: View {
                 }
             } else {
                 Section {
+                    OfflineNote(text: state.offlineText)
                     Text(state.intro)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -343,7 +351,7 @@ struct PartOrderedSheet: View {
             fillQty(value)
         }
         .onChange(of: state.done) { _, done in
-            if done { dismiss() }
+            if done && !model.state.queued { dismiss() }
         }
     }
 

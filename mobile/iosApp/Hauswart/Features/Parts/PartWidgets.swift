@@ -32,6 +32,7 @@ struct PartRowView: View {
                     Badge(text: tr("part_archived"))
                 }
             }
+            PendingHints(waitingText: row.waitingText, refusedText: row.refusedText, font: .caption, linked: false)
         }
     }
 }

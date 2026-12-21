@@ -4,17 +4,22 @@ import ch.orellbuehler.hauswart.feature.appointments.APPOINTMENTS_SOURCE
 import ch.orellbuehler.hauswart.feature.appointments.AppointmentKeys
 import ch.orellbuehler.hauswart.feature.contacts.CONTACTS_SOURCE
 import ch.orellbuehler.hauswart.feature.contacts.ContactKeys
+import ch.orellbuehler.hauswart.feature.costs.COST_BOOKS_SOURCE
 import ch.orellbuehler.hauswart.feature.costs.CostKeys
 import ch.orellbuehler.hauswart.feature.dashboard.DASHBOARD_SOURCE
 import ch.orellbuehler.hauswart.feature.dashboard.DashboardKeys
 import ch.orellbuehler.hauswart.feature.inventory.ASSETS_SOURCE
+import ch.orellbuehler.hauswart.feature.inventory.ASSET_DETAILS_SOURCE
 import ch.orellbuehler.hauswart.feature.inventory.InventoryKeys
 import ch.orellbuehler.hauswart.feature.inventory.ROOMS_SOURCE
+import ch.orellbuehler.hauswart.feature.inventory.WARRANTIES_SOURCE
 import ch.orellbuehler.hauswart.feature.notifications.NOTIFICATIONS_SOURCE
 import ch.orellbuehler.hauswart.feature.notifications.NotificationKeys
+import ch.orellbuehler.hauswart.feature.parts.PARTS_SOURCE
+import ch.orellbuehler.hauswart.feature.parts.PartKeys
 import ch.orellbuehler.hauswart.feature.tasks.TASKS_SOURCE
-import ch.orellbuehler.hauswart.feature.tasks.TASK_ACTIONS_SOURCE
 import ch.orellbuehler.hauswart.feature.tasks.TaskKeys
+import ch.orellbuehler.hauswart.feature.vehicles.VEHICLES_SOURCE
 import ch.orellbuehler.hauswart.feature.vehicles.VehicleKeys
 
 /**
@@ -28,6 +33,7 @@ internal val KEY_GROUPS: List<KeyGroup> =
         InventoryKeys,
         ContactKeys,
         VehicleKeys,
+        PartKeys,
         AppointmentKeys,
         DashboardKeys,
         NotificationKeys,
@@ -46,8 +52,12 @@ internal val REPLICA_SOURCES: List<ReplicaSource> =
         TASKS_SOURCE,
         ROOMS_SOURCE,
         ASSETS_SOURCE,
+        WARRANTIES_SOURCE,
+        ASSET_DETAILS_SOURCE,
         CONTACTS_SOURCE,
-        TASK_ACTIONS_SOURCE,
+        VEHICLES_SOURCE,
+        PARTS_SOURCE,
+        COST_BOOKS_SOURCE,
         APPOINTMENTS_SOURCE,
         DASHBOARD_SOURCE,
         NOTIFICATIONS_SOURCE,
@@ -60,7 +70,6 @@ internal val REPLICA_SOURCES: List<ReplicaSource> =
  */
 internal val NOT_YET_REPLICATED: Map<String, String> =
     mapOf(
-        "costs.books" to "costs: a later step",
         "costs.books.open" to "costs: a later step",
         "costs.recent" to "costs: a later step",
         "costs.tags" to "costs: a later step",

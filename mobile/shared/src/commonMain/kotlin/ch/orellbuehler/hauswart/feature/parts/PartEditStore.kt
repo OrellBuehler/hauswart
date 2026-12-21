@@ -8,6 +8,7 @@ import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
 
 private val WHOLE = Regex("^\\d{1,9}$")
 
@@ -39,6 +40,8 @@ data class PartEditState(
     /** Messages per field of the request (`name`, `unitPriceMinor`, `minStock`, ...). */
     val fieldErrors: Map<String, String> = emptyMap(),
     val savedId: String? = null,
+    /** A new part was kept on the device (no server): the screen says so and closes; the part shows as waiting above the list. */
+    val queued: Boolean = false,
 )
 
 /** Creates a part ([id] null) or edits one. */
@@ -75,40 +78,43 @@ class PartEditStore(
         }
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
         launch({ e -> update { it.copy(saving = false, error = if (e.fields.isEmpty()) e else null, fieldErrors = e.fields) } }) {
-            val saved =
-                if (id == null) {
-                    app.api.parts.partsCreate(
-                        PartsCreateRequest(
-                            name = form.name.trim(),
-                            partNumber = form.partNumber.trim().ifEmpty { null },
-                            supplier = form.supplier.trim().ifEmpty { null },
-                            shopUrl = form.shopUrl.trim().ifEmpty { null },
-                            unitPriceMinor = price,
-                            currency = currency,
-                            stockCount = stock,
-                            minStock = min,
-                            reorderQty = reorder,
-                            leadTimeDays = lead,
-                            notes = form.notes.trim().ifEmpty { null },
-                        ),
+            if (id == null) {
+                val body =
+                    PartsCreateRequest(
+                        name = form.name.trim(),
+                        partNumber = form.partNumber.trim().ifEmpty { null },
+                        supplier = form.supplier.trim().ifEmpty { null },
+                        shopUrl = form.shopUrl.trim().ifEmpty { null },
+                        unitPriceMinor = price,
+                        currency = currency,
+                        stockCount = stock,
+                        minStock = min,
+                        reorderQty = reorder,
+                        leadTimeDays = lead,
+                        notes = form.notes.trim().ifEmpty { null },
                     )
-                } else {
-                    app.api.parts.partsUpdate(
-                        id,
-                        PartsUpdateRequest(
-                            name = form.name.trim(),
-                            partNumber = Patch.of(form.partNumber.trim().ifEmpty { null }),
-                            supplier = Patch.of(form.supplier.trim().ifEmpty { null }),
-                            shopUrl = form.shopUrl.trim(),
-                            unitPriceMinor = Patch.of(price),
-                            minStock = min,
-                            reorderQty = reorder,
-                            leadTimeDays = lead,
-                            notes = Patch.of(form.notes.trim().ifEmpty { null }),
-                        ),
-                    )
+                when (val delivery = newPartDelivery(app, body)) {
+                    is Delivery.Sent -> update { it.copy(saving = false, savedId = delivery.value.id) }
+                    Delivery.Queued -> update { it.copy(saving = false, queued = true) }
                 }
-            app.changed("parts")
+                return@launch
+            }
+            val saved =
+                app.api.parts.partsUpdate(
+                    id,
+                    PartsUpdateRequest(
+                        name = form.name.trim(),
+                        partNumber = Patch.of(form.partNumber.trim().ifEmpty { null }),
+                        supplier = Patch.of(form.supplier.trim().ifEmpty { null }),
+                        shopUrl = form.shopUrl.trim(),
+                        unitPriceMinor = Patch.of(price),
+                        minStock = min,
+                        reorderQty = reorder,
+                        leadTimeDays = lead,
+                        notes = Patch.of(form.notes.trim().ifEmpty { null }),
+                    ),
+                )
+            app.changedAt("parts/${saved.id}", "parts")
             update { it.copy(saving = false, savedId = saved.id) }
         }
     }

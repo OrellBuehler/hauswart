@@ -56,6 +56,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.MoneyField
 import ch.orellbuehler.hauswart.android.ui.components.MoreFields
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
@@ -102,6 +103,7 @@ internal fun AssetHintsSection(
         dialog = HintDialog(null)
     }
     AddSection(tr("asset_hints_title"), tr("hint_add"), onAdd = openForm) {
+        OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding))
         state.error?.let { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding)) }
         if (!state.loading && state.items.isEmpty() && state.error == null) {
             EmptyState(tr("hints_empty_title"), tr("hints_empty_body"))
@@ -328,6 +330,7 @@ internal fun AssetNotesSection(
         },
     ) {
         Column(Modifier.padding(horizontal = ScreenPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OfflineNote(state.offlineText)
             Text(
                 tr("asset_notes_description"),
                 style = MaterialTheme.typography.bodySmall,
@@ -573,6 +576,7 @@ internal fun AssetServiceLogSection(
             dialog = ServiceDialog(null)
         },
     ) {
+        OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding))
         state.error?.let { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding)) }
         if (!state.loading && state.items.isEmpty() && state.error == null) {
             EmptyState(tr("service_empty_title"), tr("service_empty_body"))
@@ -729,6 +733,7 @@ internal fun AssetContactsSection(
             dialog = true
         },
     ) {
+        OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding))
         state.error?.let { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding)) }
         if (!state.loading && state.items.isEmpty() && state.error == null) {
             EmptyState(tr("asset_contacts_empty_title"), tr("asset_contacts_empty_body"))
@@ -795,6 +800,7 @@ internal fun AssetPartsSection(
             dialog = true
         },
     ) {
+        OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding))
         state.error?.let { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding)) }
         if (!state.loading && state.items.isEmpty() && state.error == null) {
             EmptyState(tr("asset_parts_empty_title"), tr("asset_parts_empty_body"))

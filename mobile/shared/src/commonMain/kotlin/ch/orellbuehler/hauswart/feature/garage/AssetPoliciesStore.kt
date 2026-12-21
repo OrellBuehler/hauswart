@@ -5,9 +5,9 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.feature.insurance.insurancePerLabel
 import ch.orellbuehler.hauswart.feature.insurance.insuranceTypeLabel
+import ch.orellbuehler.hauswart.feature.vehicles.policies
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.Job
 
@@ -27,6 +27,8 @@ data class AssetPoliciesState(
     val loading: Boolean = true,
     val error: UiError? = null,
     val rows: List<AssetPolicyRow> = emptyList(),
+    /** "Offline. Stand: ..." while the list is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 /** The active insurance policies of an asset (`GET /assets/{id}/insurance-policies`), for the car's "Papers" screen. */
@@ -53,15 +55,13 @@ class AssetPoliciesStore(
     }
 
     private suspend fun read() {
-        val policies =
-            fetchAll { cursor ->
-                val page = app.api.insurance.assetInsurancePoliciesList(assetId, cursor = cursor, limit = 200)
-                page.items to page.nextCursor
-            }
+        val reads = app.reads()
+        val policies = reads.policies(app, assetId)
         loaded = true
         update {
             it.copy(
                 loading = false,
+                offlineText = reads.hint(),
                 rows =
                     policies.map { p ->
                         AssetPolicyRow(

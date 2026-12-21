@@ -18,6 +18,9 @@ import ch.orellbuehler.hauswart.feature.costs.replayNeedsPeople
 import ch.orellbuehler.hauswart.feature.files.nowMillis
 import ch.orellbuehler.hauswart.feature.receipts.postReceipt
 import ch.orellbuehler.hauswart.feature.receipts.receiptErrorText
+import ch.orellbuehler.hauswart.feature.vehicles.OdometerRefusal
+import ch.orellbuehler.hauswart.feature.vehicles.odometerRefusalOf
+import ch.orellbuehler.hauswart.feature.vehicles.odometerRefusalText
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -138,6 +141,14 @@ internal data class Rejection(
     val detailCode: String? = null,
     val message: String,
     val at: String,
+    /** The reading of the vehicle that was in the way of a refused odometer reading (`details.reading`), so that the text names it in the person's language. */
+    val reading: RejectedReading? = null,
+)
+
+@Serializable
+internal data class RejectedReading(
+    val value: Double,
+    val date: String,
 )
 
 internal enum class OutboxWarning {
@@ -155,6 +166,11 @@ internal data class OutboxState(
     /** The last attempt got no answer from the server. */
     val unreachable: Boolean = false,
     val warning: OutboxWarning? = null,
+    /**
+     * Items the server refused to a form that waits for the answer: the form shows the refusal and discards the item at once, so hints on
+     * the thing it was for do not show it (in memory only; after a restart such an item is an ordinary refused one).
+     */
+    val handed: Set<String> = emptySet(),
 ) {
     val sendingId: String? get() = sending.firstOrNull()
 }
@@ -201,6 +217,9 @@ internal const val FILE_MISSING = "file_missing"
 internal const val UNKNOWN_KIND = "unknown_kind"
 internal const val EDIT_NOT_APPLIED = "edit_not_applied"
 internal const val KEY_REUSED = "idempotency_key_reused"
+
+/** The `details.code` of a refused odometer reading (`ODOMETER_REFUSAL_CODES` of the server). */
+private val ODOMETER_REFUSALS = setOf("lower_than_previous", "higher_than_next")
 internal const val IN_PROGRESS = "idempotency_in_progress"
 internal const val NO_OWNER = "no_owner"
 
@@ -252,6 +271,12 @@ private fun rejectionBaseText(
                 },
             )
         receiptText != null -> receiptText
+        rejection.reading != null && rejection.detailCode in ODOMETER_REFUSALS ->
+            odometerRefusalText(
+                OdometerRefusal(rejection.detailCode.orEmpty(), "", rejection.reading.value, rejection.reading.date),
+                item.label?.params?.get("unit") ?: "km",
+                canForce = false,
+            )
         rejection.code == "invalid_request" || rejection.code == "conflict" -> rejection.message
         else -> uiErrorOf(ApiException(0, rejection.code, rejection.message)).message
     }
@@ -515,6 +540,8 @@ class Outbox internal constructor(
         class Added(
             val id: String,
             val generation: Int,
+            /** An earlier item for the same target still waits: this one waits behind it and is sent by a run, in order. */
+            val behind: Boolean = false,
         ) : Inserted
 
         data object Failed : Inserted
@@ -531,13 +558,22 @@ class Outbox internal constructor(
             if (app.offlineOwner() != owner || loadedFor != owner) return@withLock Inserted.Failed
             val items = mutableState.value.items
             if (items.size >= MAX_ITEMS) return@withLock Inserted.Full
-            val next = items + item
+            // what is done to one thing is sent in the order it was done: an earlier action on the same thing that still waits goes first
+            val behind = sending && item.target != null && items.any { it.target == item.target && it.status == STATUS_PENDING }
+            val stored = if (behind) item.copy(attempted = false) else item
+            val next = items + stored
             if (!persist(owner, next)) return@withLock Inserted.Failed
             mutableState.update {
                 // Kept for later means that the server could not be reached; one that is sent right away has not been tried yet.
-                if (sending) it.copy(items = next, sending = it.sending + item.id) else it.copy(items = next, unreachable = true)
+                if (behind) {
+                    it.copy(items = next)
+                } else if (sending) {
+                    it.copy(items = next, sending = it.sending + item.id)
+                } else {
+                    it.copy(items = next, unreachable = true)
+                }
             }
-            Inserted.Added(item.id, generation)
+            Inserted.Added(item.id, generation, behind)
         }
     }
 
@@ -549,6 +585,12 @@ class Outbox internal constructor(
                 Inserted.Failed -> return Submitted.NotKept
                 Inserted.Full -> return Submitted.Full
             }
+        if (added.behind) {
+            // an earlier action on the same thing is still waiting: this one is kept and sent by a run, after it
+            armTimer(advance = false)
+            app.background.launch { run() }
+            return Submitted.Queued
+        }
         val done = CompletableDeferred<Outcome>()
         app.background.launch {
             try {
@@ -644,7 +686,7 @@ class Outbox internal constructor(
             if (old == null || id in mutableState.value.sending || app.offlineOwner() != owner) return@withLock Change.Gone
             val next = items.filter { it.id != id }
             if (!persist(owner, next)) return@withLock Change.WriteFailed
-            mutableState.update { it.copy(items = next) }
+            mutableState.update { it.copy(items = next, handed = it.handed - id) }
             if (hold?.id == id) hold = null
             deleteBlob(old)
             Change.Done
@@ -853,7 +895,14 @@ class Outbox internal constructor(
                             val next =
                                 changed(items, item.id) { it.copy(status = STATUS_REJECTED, rejection = outcome.rejection, misses = 0) }
                             persist(owner, next)
-                            mutableState.update { it.copy(items = next, sending = it.sending - item.id, unreachable = false) }
+                            mutableState.update {
+                                it.copy(
+                                    items = next,
+                                    sending = it.sending - item.id,
+                                    unreachable = false,
+                                    handed = if (form) it.handed + item.id else it.handed,
+                                )
+                            }
                             false
                         }
                         is Outcome.Retry -> {
@@ -872,7 +921,15 @@ class Outbox internal constructor(
                                     }
                                 }
                             persist(owner, next)
-                            mutableState.update { it.copy(items = next, sending = it.sending - item.id, unreachable = false) }
+                            val refused = next.firstOrNull { it.id == item.id }?.status == STATUS_REJECTED
+                            mutableState.update {
+                                it.copy(
+                                    items = next,
+                                    sending = it.sending - item.id,
+                                    unreachable = false,
+                                    handed = if (form && refused) it.handed + item.id else it.handed,
+                                )
+                            }
                             false
                         }
                         Outcome.NoAnswer -> {
@@ -890,6 +947,7 @@ class Outbox internal constructor(
                 }
             }
         if (outcome is Outcome.Sent) {
+            if (item.kind == KIND_REQUEST) item.target?.let { app.replica.invalidate(it) }
             val topics = if (item.kind == KIND_REQUEST) item.topics else listOf("costs")
             app.changed(*topics.toTypedArray())
         }
@@ -1132,7 +1190,8 @@ class Outbox internal constructor(
     private fun holdOf(e: ApiException): Long? =
         e.retryAfterSeconds ?: ((e.details as? JsonObject)?.get("retryAfterSeconds") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
 
-    private fun rejectionOf(e: ApiException): Rejection = Rejection(e.code, e.detailCode, uiErrorOf(e).message, nowIso())
+    private fun rejectionOf(e: ApiException): Rejection =
+        Rejection(e.code, e.detailCode, uiErrorOf(e).message, nowIso(), odometerRefusalOf(e)?.let { RejectedReading(it.value, it.date) })
 
     private sealed interface Outcome {
         class Sent(
@@ -1167,7 +1226,7 @@ class Outbox internal constructor(
         val asked = hold
         val held = asked?.takeIf { h -> mutableState.value.items.any { it.id == h.id && it.status == STATUS_PENDING } }
         if (asked != null && held == null) hold = null
-        if (autoRetry && !advance && retryJob != null && held == null) return
+        if (autoRetry && !advance && retryJob?.isActive == true && held == null) return
         val base = if (retries == 0) quickRetryMs else minOf(retryDelayMs shl minOf(retries - 1, MAX_DOUBLINGS), MAX_RETRY_MS)
         val wait = maxOf(base, held?.let { it.untilMs - clock() } ?: 0L)
         lastWaitMs = wait

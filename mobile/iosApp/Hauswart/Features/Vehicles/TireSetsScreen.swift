@@ -97,6 +97,7 @@ struct TireSetsScreen: View {
         } else {
             ScrollView {
                 VStack(spacing: 16) {
+                    OfflineNote(text: state.offlineText)
                     if state.notice != nil {
                         CardSection(title: "") {
                             VehicleNotice(text: state.notice, dismiss: { model.store.dismissNotice() })
@@ -153,6 +154,7 @@ struct TireSetsScreen: View {
                         if let badge = row.badge {
                             Badge(text: badge, color: row.mounted ? Tone.green : Color.secondary)
                         }
+                        PendingHints(waitingText: row.waitingText, refusedText: row.refusedText, font: .footnote, linked: false)
                     }
                 }
                 Menu {

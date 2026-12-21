@@ -144,6 +144,19 @@ class HauswartApp(
         topics.forEach { _changes.tryEmit(it) }
     }
 
+    /**
+     * [changed] after a write to one known thing ([target]: `assets/<id>`, `parts/<id>`, `tire-sets/<id>`, `tasks/<id>`): the copy on
+     * the device fetches that thing's details again at the next pass, also when its row did not change (a note or a service entry
+     * does not touch the row of the asset), see [Replica.invalidate].
+     */
+    internal fun changedAt(
+        target: String,
+        vararg topics: String,
+    ) {
+        replica.invalidate(target)
+        changed(*topics)
+    }
+
     private val probing = MutableStateFlow(false)
 
     /**

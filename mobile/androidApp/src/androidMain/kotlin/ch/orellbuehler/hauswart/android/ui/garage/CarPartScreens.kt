@@ -23,6 +23,7 @@ import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
@@ -99,6 +100,7 @@ private fun CarPoliciesCard(
     val store = rememberStore(key = id) { AssetPoliciesStore(it, id) }
     val state = store.collect()
     SectionCard(title = tr("insurance_title")) {
+        OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding))
         val error = state.error
         if (error != null) {
             InlineError(error.message, Modifier.padding(horizontal = ScreenPadding))

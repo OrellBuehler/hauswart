@@ -2,13 +2,10 @@ package ch.orellbuehler.hauswart.feature.tasks
 
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiHttp
-import ch.orellbuehler.hauswart.feature.outbox.pendingFor
-import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.feature.outbox.refusedTextFor
+import ch.orellbuehler.hauswart.feature.outbox.waitingTextFor
 import ch.orellbuehler.hauswart.offline.OutboxLabel
 import ch.orellbuehler.hauswart.offline.OutboxRequest
-import ch.orellbuehler.hauswart.offline.STATUS_PENDING
-import ch.orellbuehler.hauswart.offline.STATUS_REJECTED
-import ch.orellbuehler.hauswart.offline.rejectionTextOf
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonObject
 
@@ -22,7 +19,7 @@ internal fun taskTarget(taskId: String): String = "tasks/$taskId"
 internal fun taskWaitingText(
     app: HauswartApp,
     taskId: String,
-): String? = if (app.pendingFor(taskTarget(taskId)).any { it.status == STATUS_PENDING }) tr("m_outbox_waiting") else null
+): String? = waitingTextFor(app, taskTarget(taskId))
 
 /**
  * "Konnte nicht gesendet werden" (with the reason when [withReason]) while no action of the task waits but one was refused by the
@@ -32,12 +29,7 @@ internal fun taskRefusedText(
     app: HauswartApp,
     taskId: String,
     withReason: Boolean,
-): String? {
-    val items = app.pendingFor(taskTarget(taskId))
-    if (items.any { it.status == STATUS_PENDING }) return null
-    val refused = items.firstOrNull { it.status == STATUS_REJECTED } ?: return null
-    return if (withReason) tr("m_outbox_task_refused_reason", "message" to rejectionTextOf(refused)) else tr("m_outbox_task_refused")
-}
+): String? = refusedTextFor(app, taskTarget(taskId), withReason)
 
 /** The occurrence a client sends with a completion or skip: the one it showed, never the "none" placeholders of a task without one. */
 internal fun occurrenceToSend(key: String?): String? = key?.takeIf { it.isNotEmpty() && it != "none" && it != "s:none" }

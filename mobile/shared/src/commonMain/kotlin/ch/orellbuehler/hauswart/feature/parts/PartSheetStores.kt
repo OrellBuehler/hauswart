@@ -2,14 +2,15 @@ package ch.orellbuehler.hauswart.feature.parts
 
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.generated.AssetPartsLinkRequest
-import ch.orellbuehler.hauswart.api.generated.PartsOrderedRequest
 import ch.orellbuehler.hauswart.api.generated.PartsStockRequest
 import ch.orellbuehler.hauswart.api.generated.TaskPartsLinkRequest
 import ch.orellbuehler.hauswart.api.generated.TaskPartsUpdateRequest
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.feature.outbox.hasPendingLabeled
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
 
 private fun UiError.mapped(taken: Boolean): UiError = if (taken && code == "conflict") copy(message = tr("part_link_taken")) else this
 
@@ -34,6 +35,10 @@ data class PartStockState(
     val error: UiError? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
     val done: Boolean = false,
+    /** The change was kept on the device (no server): the sheet closes with a notice. */
+    val queued: Boolean = false,
+    /** "Offline. Stand: ..." while the stock shown is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 /** Books a stock movement; the sheet starts with [initialReason] and [initialQty] (the arrival of an order brings its quantity). */
@@ -85,22 +90,27 @@ class PartStockStore(
         }
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
         launch({ e -> update { it.copy(saving = false, error = if (e.fields.isEmpty()) e else null, fieldErrors = e.fields) } }) {
-            app.api.parts.partsStock(
-                id,
-                PartsStockRequest(delta = delta(form), reason = form.reason, note = form.note.trim().ifEmpty { null }),
-            )
-            app.changed("parts")
-            update { it.copy(saving = false, done = true) }
+            val delivery =
+                stockDelivery(
+                    app,
+                    id,
+                    current.name,
+                    PartsStockRequest(delta = delta(form), reason = form.reason, note = form.note.trim().ifEmpty { null }),
+                    listOf("parts"),
+                )
+            update { it.copy(saving = false, done = true, queued = delivery is Delivery.Queued) }
         }
     }
 
     private fun load() {
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
-            val part = app.api.parts.partsGet(id)
+            val reads = app.reads()
+            val part = reads.partDetail(app, id)
             update {
                 it.copy(
                     loading = false,
+                    offlineText = reads.hint(),
                     name = part.name,
                     intro = tr("part_stock_dialog_description", "name" to part.name, "count" to part.stockCount),
                     stockCount = part.stockCount,
@@ -116,6 +126,7 @@ class PartStockStore(
 data class PartOrderedState(
     val loading: Boolean = true,
     val loadError: UiError? = null,
+    val partName: String = "",
     val intro: String = "",
     /** The quantity the field starts with: what is on order, else the reorder quantity. */
     val initialQty: String = "",
@@ -123,6 +134,10 @@ data class PartOrderedState(
     val error: UiError? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
     val done: Boolean = false,
+    /** The mark was kept on the device (no server): the sheet closes with a notice. */
+    val queued: Boolean = false,
+    /** "Offline. Stand: ..." while the part shown is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 /** Marks a part as ordered. */
@@ -147,19 +162,25 @@ class PartOrderedStore(
         }
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
         launch({ e -> update { it.copy(saving = false, error = if (e.fields.isEmpty()) e else null, fieldErrors = e.fields) } }) {
-            app.api.parts.partsOrdered(id, PartsOrderedRequest(qty = qty))
-            app.changed("parts")
-            update { it.copy(saving = false, done = true) }
+            if (hasPendingLabeled(app, partTarget(id), ORDERED_LABEL)) {
+                update { it.copy(saving = false, error = UiError(tr("m_outbox_waiting"), "outbox_waiting")) }
+                return@launch
+            }
+            val delivery = orderedDelivery(app, id, current.partName, qty)
+            update { it.copy(saving = false, done = true, queued = delivery is Delivery.Queued) }
         }
     }
 
     private fun load() {
         update { it.copy(loading = true, loadError = null) }
         launch({ e -> update { it.copy(loading = false, loadError = e) } }) {
-            val part = app.api.parts.partsGet(id)
+            val reads = app.reads()
+            val part = reads.partDetail(app, id)
             update {
                 it.copy(
                     loading = false,
+                    offlineText = reads.hint(),
+                    partName = part.name,
                     intro = tr("part_ordered_dialog_description", "name" to part.name),
                     initialQty = (if (part.orderedQty > 0) part.orderedQty else part.reorderQty).toString(),
                 )
@@ -203,7 +224,8 @@ class PartAssetLinkStore(
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
         launch({ e -> update { it.copy(saving = false, error = e.mapped(true)) } }) {
             app.api.parts.assetPartsLink(assetId, AssetPartsLinkRequest(partId = partId))
-            app.changed("parts", "assets")
+            app.replica.invalidate("assets/$assetId")
+            app.changedAt("parts/$partId", "parts", "assets")
             update { it.copy(saving = false, done = true) }
         }
     }
@@ -268,7 +290,7 @@ class PartTaskLinkStore(
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
         launch({ e -> update { it.copy(saving = false, error = e.mapped(true)) } }) {
             app.api.parts.taskPartsLink(taskId, TaskPartsLinkRequest(partId = partId, qty = qty))
-            app.changed("parts", "tasks")
+            app.changedAt("parts/$partId", "parts", "tasks")
             update { it.copy(saving = false, done = true) }
         }
     }
@@ -319,7 +341,7 @@ class PartTaskQtyStore(
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
         launch({ e -> update { it.copy(saving = false, error = if (e.fields.isEmpty()) e else null, fieldErrors = e.fields) } }) {
             app.api.parts.taskPartsUpdate(taskId, partId, TaskPartsUpdateRequest(qty = qty))
-            app.changed("parts", "tasks")
+            app.changedAt("parts/$partId", "parts", "tasks")
             update { it.copy(saving = false, done = true) }
         }
     }

@@ -4,6 +4,7 @@ import SwiftUI
 struct PlantsScreen: View {
     @StateObject private var model = Observed(PlantsStore(app: AppEnv.app))
     @State private var creating: AssetCreation?
+    @State private var discardingPending: String?
 
     var body: some View {
         let state = model.state
@@ -28,12 +29,24 @@ struct PlantsScreen: View {
     private func content(_ state: PlantsState) -> some View {
         if state.loading {
             LoadingView()
-        } else if let error = state.error, state.plants.isEmpty {
+        } else if let error = state.error, state.showEmpty {
             ErrorView(error: error) { model.store.refresh() }
-        } else if state.plants.isEmpty {
-            EmptyStateView(title: tr("plants_empty_title"), message: tr("plants_empty_body"), systemImage: "leaf")
         } else {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
+                PendingGroupSection(
+                    group: state.pending,
+                    discarding: $discardingPending,
+                    onSendNow: { model.store.sendPending() },
+                    onRetry: { id in model.store.retryPending(id: id) }
+                )
+                if state.showEmpty {
+                    EmptyStateView(title: tr("plants_empty_title"), message: tr("plants_empty_body"), systemImage: "leaf")
+                }
                 if state.notice != nil {
                     Section {
                         NoticeBanner(notice: state.notice, undo: { model.store.undo() }, dismiss: { model.store.dismissNotice() })
@@ -53,6 +66,7 @@ struct PlantsScreen: View {
                 }
             }
             .pullToRefresh { model.store.refresh() }
+            .pendingDiscardDialog($discardingPending) { id in model.store.discardPending(id: id) }
         }
     }
 }

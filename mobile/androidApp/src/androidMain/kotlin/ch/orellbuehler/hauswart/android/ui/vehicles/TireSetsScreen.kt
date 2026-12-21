@@ -46,6 +46,8 @@ import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.MoreFields
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.PendingHints
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -120,6 +122,7 @@ fun TireSetsScreen(
                         Modifier.verticalScroll(rememberScrollState()).padding(ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        OfflineNote(state.offlineText)
                         state.summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                         if (state.warnings.isNotEmpty()) {
                             SectionCard(title = tr("tire_alert_title")) {
@@ -144,6 +147,7 @@ fun TireSetsScreen(
                         state.visible.forEach { row ->
                             TireSetCard(
                                 row,
+                                nav,
                                 onOpen = { nav.openTireSet(assetId, row.id) },
                                 onEdit = { open(TireDialog.SetForm(row.id)) },
                                 onMount = { open(TireDialog.Mount(row.id)) },
@@ -201,6 +205,7 @@ fun TireSetsScreen(
 @Composable
 private fun TireSetCard(
     row: TireSetRow,
+    nav: NavController,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onMount: () -> Unit,
@@ -254,6 +259,7 @@ private fun TireSetCard(
         row.notes?.let {
             MarkdownText(it, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
         }
+        PendingHints(row.waitingText, row.refusedText, nav, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp))
         if (row.canMount || row.canMeasure) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = ScreenPadding, vertical = 8.dp),

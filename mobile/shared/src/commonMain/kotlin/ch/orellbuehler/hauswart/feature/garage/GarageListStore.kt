@@ -5,8 +5,9 @@ import ch.orellbuehler.hauswart.api.generated.Asset
 import ch.orellbuehler.hauswart.api.generated.VehicleStats
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
-import ch.orellbuehler.hauswart.feature.inventory.fetchAssets
+import ch.orellbuehler.hauswart.feature.inventory.assets
 import ch.orellbuehler.hauswart.feature.vehicles.odometerText
+import ch.orellbuehler.hauswart.feature.vehicles.stats
 import ch.orellbuehler.hauswart.feature.vehicles.tireSeasonLabel
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.Job
@@ -43,6 +44,8 @@ data class GarageListState(
     val showArchived: Boolean = false,
     /** "3 Fahrzeuge". */
     val countText: String = "",
+    /** "Offline. Stand: ..." while the list is the copy on the device, else null. */
+    val offlineText: String? = null,
 ) {
     /** Cars exist but none is shown: all of them are archived. */
     val onlyArchived: Boolean get() = carCount > 0 && cars.isEmpty() && !showArchived
@@ -76,7 +79,8 @@ class GarageListStore(
     }
 
     private suspend fun read() {
-        val cars = fetchAssets(app, kind = "vehicle", includeArchived = true).sortedBy { it.name.lowercase() }
+        val reads = app.reads()
+        val cars = reads.assets(app, kind = "vehicle", includeArchived = true).sortedBy { it.name.lowercase() }
         val withStats =
             cars
                 .filter { it.archivedAt == null }
@@ -92,7 +96,7 @@ class GarageListStore(
                                 carRow(car, null, failed = false)
                             } else {
                                 try {
-                                    carRow(car, app.api.vehicles.vehicleStats(car.id), failed = false)
+                                    carRow(car, reads.stats(app, car.id, null), failed = false)
                                 } catch (e: kotlin.coroutines.cancellation.CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
@@ -103,7 +107,7 @@ class GarageListStore(
                     }.map { it.await() }
             }
         show()
-        update { it.copy(loading = false) }
+        update { it.copy(loading = false, offlineText = reads.hint()) }
     }
 
     private fun show() {

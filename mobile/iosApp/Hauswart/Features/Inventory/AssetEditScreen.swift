@@ -43,11 +43,13 @@ struct AssetEditScreen: View {
         SheetForm(
             title: title(state),
             saving: state.saving,
-            canSave: loaded,
-            draft: loaded ? AnyHashable(form) : nil,
+            canSave: loaded && !state.queued,
+            draft: loaded && !state.queued ? AnyHashable(form) : nil,
             onSave: { model.store.save(form: form) }
         ) {
-            if let error = state.loadError {
+            if state.queued {
+                QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+            } else if let error = state.loadError {
                 ErrorView(error: error) { model.store.retry() }
             } else if !loaded {
                 ProgressView()
@@ -110,6 +112,14 @@ struct AssetEditScreen: View {
         if state.error != nil {
             Section {
                 ErrorBanner(error: state.error)
+            }
+        }
+        if state.planNeedsConnection {
+            Section {
+                Text(tr("m_asset_plan_needs_connection"))
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                Button(tr("m_asset_plan_save_without")) { model.store.saveWithoutPlan(form: form) }
             }
         }
     }

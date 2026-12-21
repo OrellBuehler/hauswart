@@ -68,6 +68,12 @@ struct FuelLogScreen: View {
         } else {
             ScrollView {
                 VStack(spacing: 16) {
+                    OfflineNote(text: state.offlineText)
+                    if state.waitingText != nil || state.refusedText != nil {
+                        CardSection(title: "") {
+                            PendingHints(waitingText: state.waitingText, refusedText: state.refusedText)
+                        }
+                    }
                     if state.notice != nil {
                         CardSection(title: "") {
                             VehicleNotice(text: state.notice, dismiss: { model.store.dismissNotice() })

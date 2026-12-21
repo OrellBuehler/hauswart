@@ -2,6 +2,7 @@ package ch.orellbuehler.hauswart.feature.vehicles
 
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
+import ch.orellbuehler.hauswart.api.ApiHttp
 import ch.orellbuehler.hauswart.api.Patch
 import ch.orellbuehler.hauswart.api.generated.TireSet
 import ch.orellbuehler.hauswart.api.generated.TireSetDetail
@@ -14,8 +15,14 @@ import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.fetchAll
 import ch.orellbuehler.hauswart.core.formatNumber
+import ch.orellbuehler.hauswart.feature.outbox.hintsFor
+import ch.orellbuehler.hauswart.feature.outbox.requestOf
 import ch.orellbuehler.hauswart.feature.tasks.readingToSend
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.offline.Delivery
+import ch.orellbuehler.hauswart.offline.OutboxLabel
+import ch.orellbuehler.hauswart.offline.sendOrQueue
+import kotlinx.coroutines.launch
 
 /** Tread depth in millimetres below which a set should be replaced soon, per season. */
 fun treadWarningLimit(season: String): Double = if (season == "summer") 3.0 else 4.0
@@ -50,6 +57,10 @@ data class TireSetRow(
     val canMount: Boolean,
     val canMeasure: Boolean,
     val actionsLabel: String,
+    /** "Wartet auf den Versand" while a tread measurement of the set waits in the outbox. */
+    val waitingText: String? = null,
+    /** A tread measurement of the set was refused by the server and is still in the outbox (with the reason). */
+    val refusedText: String? = null,
 )
 
 internal fun TireSetDetail.asTireSet(): TireSet =
@@ -208,6 +219,8 @@ data class TireSetsState(
     /** A failed action outside a dialog (retire, delete). */
     val actionError: UiError? = null,
     val notice: String? = null,
+    /** "Offline. Stand: ..." while the screen is the copy on the device, else null; changes other than a tread measurement need the server. */
+    val offlineText: String? = null,
 ) {
     /** The rows to show: sets in use and, when switched on, the retired ones. */
     val visible: List<TireSetRow> get() = if (showRetired) rows else rows.filter { !it.retired }
@@ -226,6 +239,10 @@ class TireSetsStore(
     init {
         onChange(app, "vehicles") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { update { s -> s.copy(rows = s.rows.map { r -> withHints(app, r) }) } }
+        }
     }
 
     fun refresh() {
@@ -250,12 +267,9 @@ class TireSetsStore(
         update { it.copy(loading = it.rows.isEmpty(), error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             app.household.get()
-            val vehicle = app.api.vehicles.vehiclesGet(assetId)
-            sets =
-                fetchAll { cursor ->
-                    val page = app.api.vehicles.tireSetsList(assetId, cursor = cursor, limit = 200, includeRetired = true)
-                    page.items to page.nextCursor
-                }
+            val reads = app.reads()
+            val vehicle = reads.vehicle(app, assetId)
+            sets = reads.tireSets(app, assetId)
             tireSizes =
                 mapOf(
                     "summer" to vehicle.tireSizeSummer.orEmpty(),
@@ -263,7 +277,7 @@ class TireSetsStore(
                     "all_season" to (vehicle.tireSizeSummer ?: vehicle.tireSizeWinter).orEmpty(),
                 )
             known = vehicle.odometer?.value
-            val rows = sets.sortedWith(compareBy({ !it.mounted }, { it.retiredAt != null })).map(::tireRowOf)
+            val rows = sets.sortedWith(compareBy({ !it.mounted }, { it.retiredAt != null })).map { withHints(app, tireRowOf(it)) }
             val mounted = sets.firstOrNull { it.mounted }
             val latest = vehicle.odometer
             update {
@@ -271,6 +285,7 @@ class TireSetsStore(
                     loading = false,
                     unit = vehicle.odometerUnit,
                     today = app.household.today(),
+                    offlineText = reads.hint(),
                     rows = rows,
                     retiredCount = rows.count { r -> r.retired },
                     retiredToggle = retiredToggleText(it.showRetired, rows.count { r -> r.retired }),
@@ -408,10 +423,23 @@ class TireSetsStore(
         update { it.copy(fieldErrors = errors, formError = UiError(tr("form_check_fields"), "invalid_request")) }
     }
 
-    /** Runs a dialog's request: validation errors from the server go under the fields, a refused reading under the odometer. */
     private fun submit(
         success: String?,
         call: suspend () -> Unit,
+    ) = run(success, changed = true) {
+        call()
+        false
+    }
+
+    /**
+     * Runs a dialog's request: validation errors from the server go under the fields, a refused reading under the odometer. [call]
+     * says whether the change was kept on the device (true) instead of sent; [changed]: tell the screens (the outbox does it for
+     * what it sends).
+     */
+    private fun run(
+        success: String?,
+        changed: Boolean,
+        call: suspend () -> Boolean,
     ) {
         update { it.copy(saving = true, formError = null, fieldErrors = emptyMap()) }
         launch({ e ->
@@ -423,24 +451,29 @@ class TireSetsStore(
                 )
             }
         }) {
-            try {
-                call()
-            } catch (e: ApiException) {
-                val refusal = odometerRefusalOf(e)?.takeIf { it.field == "odometer" }
-                if (refusal != null) {
-                    update {
-                        it.copy(
-                            saving = false,
-                            formError = UiError(tr("form_check_fields"), e.code),
-                            fieldErrors = mapOf("odometer" to odometerRefusalText(refusal, current.unit, canForce = false)),
-                        )
+            val queued =
+                try {
+                    call()
+                } catch (e: ApiException) {
+                    val refusal = odometerRefusalOf(e)?.takeIf { it.field == "odometer" }
+                    if (refusal != null) {
+                        update {
+                            it.copy(
+                                saving = false,
+                                formError = UiError(tr("form_check_fields"), e.code),
+                                fieldErrors = mapOf("odometer" to odometerRefusalText(refusal, current.unit, canForce = false)),
+                            )
+                        }
+                        return@launch
                     }
-                    return@launch
+                    throw e
                 }
-                throw e
+            if (queued) {
+                update { it.copy(saving = false, done = true, notice = tr("m_outbox_queued_change")) }
+            } else {
+                update { it.copy(saving = false, done = true, notice = success) }
+                if (changed) app.changed("vehicles", "tasks")
             }
-            update { it.copy(saving = false, done = true, notice = success) }
-            app.changed("vehicles", "tasks")
         }
     }
 
@@ -595,8 +628,28 @@ class TireSetsStore(
             fail(errors)
             return
         }
-        submit(tr("tire_tread_saved_toast", "depth" to formatNumber(measured))) {
-            app.api.vehicles.tireSetsTread(id, TireSetsTreadRequest(date = form.date, treadDepthMm = measured, odometer = odometer))
+        val body = TireSetsTreadRequest(date = form.date, treadDepthMm = measured, odometer = odometer)
+        run(tr("tire_tread_saved_toast", "depth" to formatNumber(measured)), changed = false) {
+            val set = sets.firstOrNull { it.id == id }
+            val label =
+                OutboxLabel(
+                    "m_outbox_label_tread",
+                    mapOf(
+                        "name" to (set?.let { tireSetTitle(it.season, it.size) } ?: ""),
+                        "depth" to formatNumber(measured),
+                        "unit" to current.unit,
+                    ),
+                )
+            val request =
+                requestOf(
+                    "/api/v1/tire-sets/${ApiHttp.segment(id)}/tread",
+                    TireSetsTreadRequest.serializer(),
+                    body,
+                    listOf("vehicles", "tasks"),
+                    label,
+                    "tire-sets/$id",
+                )
+            sendOrQueue(app, request, TireSetDetail.serializer()) { app.api.vehicles.tireSetsTread(id, body) } is Delivery.Queued
         }
     }
 
@@ -636,6 +689,8 @@ data class TireSetDetailState(
     val error: UiError? = null,
     val row: TireSetRow? = null,
     val events: List<TireEventLine> = emptyList(),
+    /** "Offline. Stand: ..." while the screen is the copy on the device, else null. */
+    val offlineText: String? = null,
 )
 
 /** A tire set with its history; the files of the set hang on this screen. */
@@ -646,6 +701,10 @@ class TireSetDetailStore(
     init {
         onChange(app, "vehicles") { load() }
         load()
+        scope.launch {
+            app.outbox.ensureLoaded()
+            app.outbox.state.collect { update { s -> s.copy(row = s.row?.let { r -> withHints(app, r) }) } }
+        }
     }
 
     fun refresh() {
@@ -655,7 +714,8 @@ class TireSetDetailStore(
     private fun load() {
         update { it.copy(loading = it.row == null, error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
-            val set = app.api.vehicles.tireSetsGet(id)
+            val reads = app.reads()
+            val set = reads.read(tireSetKey(id)) { app.api.vehicles.tireSetsGet(id) }
             val events =
                 set.events.sortedByDescending { it.date }.map { e ->
                     val parts =
@@ -669,9 +729,24 @@ class TireSetDetailStore(
                         (listOf(Dates.format(e.date)) + parts).joinToString(" · "),
                     )
                 }
-            update { it.copy(loading = false, row = tireRowOf(set.asTireSet()), events = events) }
+            update {
+                it.copy(
+                    loading = false,
+                    row = withHints(app, tireRowOf(set.asTireSet())),
+                    events = events,
+                    offlineText = reads.hint(),
+                )
+            }
         }
     }
+}
+
+private fun withHints(
+    app: HauswartApp,
+    row: TireSetRow,
+): TireSetRow {
+    val (waiting, refused) = hintsFor(app, "tire-sets/${row.id}")
+    return row.copy(waitingText = waiting, refusedText = refused)
 }
 
 private val TIRE_EVENT_KINDS = listOf("mounted", "unmounted", "tread_measured")

@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.feature.vehicles
 
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.generated.VehicleStats
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
@@ -75,6 +76,13 @@ data class VehicleStatsState(
     /** The mounted tire set and the next tasks come from the all-time numbers. */
     val mountedTire: String? = null,
     val tasks: List<StatsTaskRow> = emptyList(),
+    /** "Offline. Stand: ..." while the numbers are the copy on the device (the year of the day and all time), else null. */
+    val offlineText: String? = null,
+    /**
+     * Offline, the chosen year is not on the device (only the year of the day and all time are): the numbers shown are those of all
+     * time, and this says so. Null otherwise.
+     */
+    val allTimeNote: String? = null,
 )
 
 /** The numbers of a vehicle per year: costs by category, distance, cost per distance, the next tasks. */
@@ -108,9 +116,10 @@ class VehicleStatsStore(
             val today = app.household.today()
             var years = current.years
             var overview: VehicleStats? = null
+            val reads = app.reads()
             if (first) {
-                val vehicle = app.api.vehicles.vehiclesGet(assetId)
-                val all = app.api.vehicles.vehicleStats(assetId)
+                val vehicle = reads.vehicle(app, assetId)
+                val all = reads.stats(app, assetId, null)
                 overview = all
                 years =
                     vehicleStatsYears(
@@ -119,7 +128,17 @@ class VehicleStatsStore(
                     ).map { VehicleChoice(it.toString(), it.toString()) }
             }
             val year = if (wanted != 0) wanted else today.take(4).toInt()
-            val stats = app.api.vehicles.vehicleStats(assetId, year = year.toLong())
+            var allTimeNote: String? = null
+            val stats =
+                try {
+                    reads.stats(app, assetId, year)
+                } catch (e: ApiException) {
+                    // the copy holds the year of the day it was made and all time: another year (also the new one after the year
+                    // changed while offline) shows all time and says so, instead of an error
+                    if (!e.isUnreachable) throw e
+                    allTimeNote = tr("m_vehicle_stats_all_time", "year" to year)
+                    overview ?: reads.stats(app, assetId, null)
+                }
             val costs = stats.costs
             val unit = stats.odometerUnit
             val maxMonth = stats.distanceByMonth.maxOfOrNull { it.distance } ?: 0.0
@@ -181,6 +200,8 @@ class VehicleStatsStore(
                             )
                         },
                     tasks = tasks.map { t -> StatsTaskRow(t.taskId, t.title, t.date?.let { d -> Dates.format(d) }) },
+                    offlineText = reads.hint(),
+                    allTimeNote = allTimeNote,
                 )
             }
         }

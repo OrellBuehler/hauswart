@@ -6,6 +6,7 @@ struct PartsScreen: View {
     @State private var query = ""
     @State private var creating = false
     @State private var openId: String? = nil
+    @State private var discardingPending: String?
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -56,6 +57,17 @@ struct PartsScreen: View {
 
     private func list(_ state: PartsListState) -> some View {
         List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
+            PendingGroupSection(
+                group: state.pending,
+                discarding: $discardingPending,
+                onSendNow: { model.store.sendPending() },
+                onRetry: { id in model.store.retryPending(id: id) }
+            )
             if state.actionError != nil {
                 Section {
                     ErrorBanner(error: state.actionError)
@@ -121,6 +133,7 @@ struct PartsScreen: View {
             }
         }
         .pullToRefresh { model.store.refresh() }
+        .pendingDiscardDialog($discardingPending) { id in model.store.discardPending(id: id) }
     }
 
     private func orderNowRow(_ item: OrderNowRow, busy: Bool) -> some View {

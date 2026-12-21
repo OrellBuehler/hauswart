@@ -263,13 +263,15 @@ class FuelStoreTest {
                 "/api/v1/assets/a1/fuel-logs",
                 """{"items":[${fuelLogJson("f2")}],"nextCursor":"n1"}""",
             )
+            val loadsBefore = server.requestsTo("GET", "/api/v1/assets/a1/fuel-logs").size
             store.delete("f2")
             assertEquals(tr("fuel_deleted_toast"), store.await { it.notice != null }.notice)
-            store.await { it.hasMore }
+            // The change is told on two topics the store listens to, so it reloads twice: both have to be through before the list is swapped.
+            server.awaitUntil { server.requestsTo("GET", "/api/v1/assets/a1/fuel-logs").size >= loadsBefore + 2 }
+            store.await { it.hasMore && it.rows.size == 1 }
             server.on("GET", "/api/v1/assets/a1/fuel-logs", page(fuelLogJson("f0", date = "2026-05-01")))
             store.loadMore()
-            val state = store.await { it.rows.size == 2 }
-            assertTrue(!state.hasMore)
+            store.await { it.rows.size == 2 && !it.hasMore }
             store.close()
         }
 }

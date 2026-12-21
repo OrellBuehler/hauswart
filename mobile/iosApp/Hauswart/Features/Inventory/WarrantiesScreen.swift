@@ -18,9 +18,22 @@ struct WarrantiesScreen: View {
         } else if let error = state.error, state.total == 0 {
             ErrorView(error: error) { model.store.refresh() }
         } else if state.total == 0 {
-            EmptyStateView(title: tr("warranties_empty_title"), message: tr("warranties_empty_body"), systemImage: "checkmark.shield")
+            List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
+                EmptyStateView(title: tr("warranties_empty_title"), message: tr("warranties_empty_body"), systemImage: "checkmark.shield")
+            }
+            .pullToRefresh { model.store.refresh() }
         } else {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 Section {
                     Picker(tr("warranties_filter_label"), selection: statusBinding) {
                         ForEach(state.chips, id: \.value) { chip in

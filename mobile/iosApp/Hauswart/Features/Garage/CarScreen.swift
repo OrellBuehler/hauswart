@@ -106,6 +106,12 @@ struct CarScreen: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 16) {
+                        OfflineNote(text: state.offlineText)
+                        if state.waitingText != nil || state.refusedText != nil {
+                            CardSection(title: "") {
+                                PendingHints(waitingText: state.waitingText, refusedText: state.refusedText)
+                            }
+                        }
                         if state.notice != nil && !state.left {
                             CardSection(title: "") {
                                 NoticeBanner(notice: state.notice, dismiss: { model.store.dismissNotice() })
@@ -260,7 +266,11 @@ struct CarScreen: View {
 
     private func bills(_ state: GarageCarState) -> some View {
         CardSection(title: tr("garage_bills_title")) {
-            if state.bills.isEmpty {
+            if let unavailable = state.billsUnavailable {
+                Text(unavailable)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else if state.bills.isEmpty {
                 Text(tr("garage_bills_empty_title"))
                     .font(.subheadline.weight(.semibold))
                 Text(tr("garage_bills_empty_body"))

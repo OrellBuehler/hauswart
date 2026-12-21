@@ -18,7 +18,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.components.ChipRow
+import ch.orellbuehler.hauswart.android.ui.components.PendingHints
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.feature.parts.PartChoice
 import ch.orellbuehler.hauswart.feature.parts.PartRow
@@ -28,6 +30,7 @@ import ch.orellbuehler.hauswart.i18n.tr
 @Composable
 internal fun PartListRow(
     row: PartRow,
+    nav: NavController,
     onClick: () -> Unit,
 ) {
     ListItem(
@@ -41,6 +44,7 @@ internal fun PartListRow(
                     row.orderedLabel?.let { StatusChip(it) }
                     if (row.archived) StatusChip(tr("part_archived"))
                 }
+                PendingHints(row.waitingText, row.refusedText, nav)
             }
         },
         trailingContent = row.priceText?.let { price -> { Text(price, style = MaterialTheme.typography.labelMedium, maxLines = 1) } },
