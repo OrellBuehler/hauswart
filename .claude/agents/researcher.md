@@ -1,7 +1,7 @@
 ---
 name: researcher
 description: Read-only research on external systems, standards and libraries that hauswart may integrate with or build on (Home Assistant API, Paperless-ngx API, Kept, iCalendar, MCP, SvelteKit, Drizzle). Gathers primary sources, weighs them and returns a cited report. Never writes files or code.
-tools: Read, Grep, Glob, WebSearch, WebFetch, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__plugin_context7_context7__resolve-library-id, mcp__plugin_context7_context7__query-docs
+tools: Read, Grep, Glob, WebSearch, WebFetch, mcp__plugin_context7_context7__resolve-library-id, mcp__plugin_context7_context7__query-docs
 model: sonnet
 effort: xhigh
 color: blue

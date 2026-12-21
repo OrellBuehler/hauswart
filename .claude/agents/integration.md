@@ -1,7 +1,7 @@
 ---
 name: integration
 description: Implements hauswart's optional integration adapters under src/lib/server/integrations — Home Assistant (notifications), Paperless-ngx (document links) and Kept (cost sync) — together with fake servers and tests. Use when adding or changing an adapter, its settings or its client, or when verifying the core does not depend on one.
-tools: Bash, Read, Edit, Write, Grep, Glob, WebFetch, mcp__context7__resolve-library-id, mcp__context7__query-docs, mcp__plugin_context7_context7__resolve-library-id, mcp__plugin_context7_context7__query-docs
+tools: Bash, Read, Edit, Write, Grep, Glob, WebFetch, mcp__plugin_context7_context7__resolve-library-id, mcp__plugin_context7_context7__query-docs
 model: sonnet
 effort: xhigh
 color: green
