@@ -43,9 +43,11 @@ import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.IconSpinner
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.pendingItems
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.android.ui.sections.viewFile
@@ -99,10 +101,23 @@ fun DefectsScreen(nav: NavController) {
     ) { padding ->
         when {
             state.loading -> LoadingBox(Modifier.padding(padding))
-            error != null && state.total == 0 -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
+            error != null && state.showError -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
             else ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
+                        state.offlineText?.let { text ->
+                            item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
+                        }
+                        pendingItems(
+                            state.pending.rows,
+                            null,
+                            null,
+                            state.pending.canSendNow,
+                            store::sendPending,
+                            store::retryPending,
+                            store::discardPending,
+                            onEdit = {},
+                        )
                         item {
                             Column(
                                 Modifier.padding(horizontal = ScreenPadding, vertical = 8.dp),
@@ -167,12 +182,12 @@ fun DefectsScreen(nav: NavController) {
                                 )
                             }
                         }
-                        when (state.emptyReason) {
-                            "empty" ->
+                        when {
+                            state.showEmpty ->
                                 item {
                                     EmptyState(tr("defects_empty_title"), tr("defects_empty_body"), icon = Icons.Outlined.Build)
                                 }
-                            "none_active" ->
+                            state.emptyReason == "none_active" ->
                                 item {
                                     EmptyState(
                                         tr("defects_none_active_title"),
@@ -181,7 +196,7 @@ fun DefectsScreen(nav: NavController) {
                                         action = { TextButton(onClick = store::showAllStatuses) { Text(tr("defects_show_all")) } },
                                     )
                                 }
-                            "filtered" ->
+                            state.emptyReason == "filtered" ->
                                 item {
                                     EmptyState(
                                         tr("defects_empty_filtered_title"),
@@ -192,7 +207,7 @@ fun DefectsScreen(nav: NavController) {
                                 }
                         }
                         items(state.rows, key = { it.id }) { row ->
-                            DefectListRow(row) { nav.navigate(Routes.defect(row.id)) }
+                            DefectListRow(row, nav) { nav.navigate(Routes.defect(row.id)) }
                         }
                     }
                 }

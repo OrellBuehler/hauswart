@@ -18,7 +18,8 @@ func defectChoices(_ options: [DefectChoice]) -> [Choice] {
     options.map { Choice(value: $0.value, label: $0.label) }
 }
 
-/// One defect of the list: number and title, place, status, severity, deadline and the comment count.
+/// One defect of the list: number and title, place, status, severity, deadline, the comment count and what waits to be
+/// sent.
 struct DefectRowView: View {
     let row: DefectRow
 
@@ -48,6 +49,7 @@ struct DefectRowView: View {
                 .font(.caption)
                 .foregroundStyle(Tone.color(row.deadlineTone))
                 .lineLimit(2)
+            PendingHints(waitingText: row.waitingText, refusedText: row.refusedText, font: .caption, linked: false)
         }
     }
 }

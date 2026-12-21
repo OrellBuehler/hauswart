@@ -27,7 +27,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +49,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
+import ch.orellbuehler.hauswart.android.ui.components.SectionLoadFailure
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.documentlinks.DocumentLinkRow
@@ -94,10 +94,7 @@ fun DocumentLinksSection(
     if (!state.visible) return
     SectionCard(modifier = modifier, title = tr("document_links_title")) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            state.error?.let {
-                InlineError(it.message)
-                TextButton(onClick = store::refresh) { Text(tr("common_retry")) }
-            }
+            state.error?.let { SectionLoadFailure(it, store::refresh) }
             state.actionError?.let {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     InlineError(it.message, Modifier.weight(1f))

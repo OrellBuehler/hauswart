@@ -78,6 +78,7 @@ class DocumentLinksStore(
         ThumbnailCache(
             scope = scope,
             parallel = 3,
+            changes = app.changes,
             fetch = { id ->
                 val link = links.first { it.id == id }
                 app.api.documents
@@ -167,7 +168,10 @@ class DocumentLinksStore(
 
     private fun load() {
         update { it.copy(loading = it.rows.isEmpty(), error = null) }
-        launch({ e -> update { it.copy(loading = false, error = e) } }) {
+        // The links are the document system's, not the household's: without a connection they are not kept, and the section says so (it does not take the screen down).
+        launch({ e ->
+            update { it.copy(loading = false, error = if (e.isNetwork) UiError(tr("m_offline_unavailable"), ApiException.NETWORK) else e) }
+        }) {
             val connected =
                 try {
                     app.api.integrations

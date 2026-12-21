@@ -32,9 +32,9 @@ shared/src/commonMain/kotlin/ch/orellbuehler/hauswart/
   core/                       Store (base of every screen's logic), UiError, Money, Dates, fetchAll
   i18n/                       I18n / tr(): the message files compiled into the module
   session/, platform/         who is signed in to which server; secure and plain storage per platform
-  offline/                    Outbox (entries, receipts and requests made without the server), sendOrQueue, OfflineCache + OfflineReads (last answers), CacheKeys (CacheKey, KeyGroup: every cache key), OfflineFiles, Replica + ReplicaSources (the copy of the household's data)
+  offline/                    Outbox (entries, receipts and requests made without the server), sendOrQueue, OfflineCache + OfflineReads (last answers), CacheKeys (CacheKey, KeyGroup: every cache key), OfflineFiles, OfflineFileCache (thumbnails and opened files), DraftFiles (the photos of a form not saved yet), Replica + ReplicaSources (the copy of the household's data)
   HauswartApp.kt              the root object (api, session, household, changed()); one per process
-  feature/<name>/             the stores of a feature, one package per feature
+  feature/<name>/             the stores of a feature, one package per feature (feature/outbox: the waiting rows, Lingering)
 androidApp/src/androidMain/kotlin/ch/orellbuehler/hauswart/android/
   ui/<feature>/               screens of a feature and its <Feature>Nav.kt
   ui/components/              the UI kit every screen is built from
@@ -370,7 +370,7 @@ Not testable without a phone (and, for Swift, a Mac); the Swift of these screens
 
 New cost entries (quick entry, the full form when creating), receipts with their photo, and (generic requests, see below) completing,
 skipping and snoozing a task, a fuel entry, an odometer reading, a tread measurement, a service entry, a device note, a stock change and the order mark of a part, and a new
-part, device, plant or room can be made without a connection.
+part, device, plant or room, and (defects, comments, files) a new defect with its photos, a status change, a correspondence entry, a comment on anything and a photo or file added to something that exists, can be made without a connection.
 Code: `shared/.../offline/` (`Outbox`, `OutboxRequests`, `SendOrQueue`, `OfflineCache`, `OfflineReads`, `OfflineFiles`), `feature/costs/CostsOffline.kt` (the cache keys
 and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the rows of a waiting item, `PendingStore`: the screen "Noch nicht gesendet",
 `pendingFor(target)`, `pendingCount`, `PendingTargets.kt`: waiting/refused texts and the rows of several targets for a screen), `feature/tasks/TaskOutbox.kt` (the task requests and what a screen says about them),
@@ -383,9 +383,8 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
   (`withHints`, `waitingTextFor`, `PendingHints` on Android and iOS; several waiting items of one thing say "2 Änderungen warten auf den Versand", refused ones are counted likewise and shown next to the waiting line, never hidden by it; a refusal a form received is `handed` (in memory, `OutboxState.handed`) and not shown as a row or a hint, so nothing flashes between the refusal and the discard), and a form of them says it was kept (`QueuedNotice`) or closes with the notice. **Not converted, on purpose:** an odometer reading with
   `force` (the person decides after seeing a refusal, online), a tire mount, link and unlink, edits, deletes, vehicle details, the model upload, warranty edits, clearing an order. **A new plant with a watering plan and a new vehicle** are made in two requests (the new id is needed for the second), so they need the server: offline the
   form says so (`AssetEditState.planNeedsConnection`, or the error `needs_connection` for a vehicle) and offers "Ohne Giessplan speichern" (`saveWithoutPlan`), which queues the plant alone; the key of
-  the failed first attempt is reused (`attempt`), so a create that did reach the server is never made twice. Half a create is never queued. A new room sends no `sortOrder` (the server appends). Everything else is not built offline and needs the server, failing as before: **offline reads of the costs areas**
-  (only after a screen was open once online; see `NOT_YET_REPLICATED`), documentation, documents, defects, search, **editing and deleting** existing things, payments,
-  every other create. **Dates are pinned:** where the request has an optional date that defaults to today on the server (fuel, odometer, tread, service entry) the store always sends the form's date, so a send on
+  the failed first attempt is reused (`attempt`), so a create that did reach the server is never made twice. Half a create is never queued. A new room sends no `sortOrder` (the server appends). The defects, comments and files of "Defects, comments and files offline" below are queued too. What is not built offline needs the server and fails as before:
+  **offline reads of the costs areas** (only after a screen was open once online; see `NOT_YET_REPLICATED`), documentation, documents, search, **editing and deleting** existing things, payments, every other create. **Dates are pinned:** where the request has an optional date that defaults to today on the server (fuel, odometer, tread, service entry) the store always sends the form's date, so a send on
   Wednesday still says Monday. A stock movement, a note and the order mark have no date in the request: the server stamps the time of the send (a change that needs a date there needs a server change). Converting the other stores is "one request each": build an `OutboxRequest` and call `sendOrQueue`.
   Against a server without the `idempotency` feature (`features` of `GET /household`, `app.household.idempotency` / `supports`) nothing new is ever
   queued: the stores behave as before. `supports` answers from what is known (the household of the session, or the device's copy while the server
@@ -411,7 +410,10 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
   refused for good the item stays refused with "the entry exists, the photos could not be sent" (`m_outbox_photos_missing`) and discarding says that only
   the pictures are lost. **Downgrade:** a build older than this feature does not know the kind `request`: it keeps the item as refused (`unknown_kind`),
   but it decodes it without `path`, `body`, `files`, `createdId` and the rest and writes the index again, and it deletes the pictures no item names, so the
-  payload of a `request` item is lost for good once an older build opens the outbox (the person is told to enter it again).
+  payload of a `request` item is lost for good once an older build opens the outbox (the person is told to enter it again). **A `standalone` item** (files added to a thing that exists,
+  `attachments/<type>/<id>`, `existingId`; it has no `path` and no `body`) is read by an older build like any `request` item without `path`: it is refused as `unknown_kind` ("not understood by this version") and the person can only
+  discard it, so the files of a photo added to a thing while a newer build was installed are lost then; the files named by an item are not deleted by the older build, only the discard removes them. A queued status change or comment
+  is understood by older builds as before (they are `request` items with a `path`); no item has a `method` (a queued `PATCH` was removed before it shipped).
 - **One key, one code path** (`sendOrQueue(app, request, serializer) { online call }`): a store never tries online first and queues afterwards. With the
   feature it always goes through `Outbox.submit` (written to the device, sent under the key); the answer comes back as `Delivery.Sent(value)` (decoded with the
   serializer), `Delivery.Queued` (no answer: say so, with a `TaskNotice` or `QueuedNotice`) or a thrown `ApiException` (the server's refusal; the item is discarded, the
@@ -535,7 +537,7 @@ tasks (list, archived list, each task's detail, history first page, linked parts
 (assets), contacts, appointments (upcoming, past, planned; a single appointment and the cards on a task, device or contact are derived from these), the
 dashboard, notifications (the first page of all and of unread, and the count), the household and the people, **rooms, devices, plants and vehicles (one request for all with the archived), warranties, hints,
 and per asset its open notes, first page of the service log, linked contacts and linked parts; per vehicle the details, the first page of odometer readings and of fuel entries, the statistics (all and of this year),
-tire sets with their details, insurance policies; parts (list, order-now, per part the detail and the first page of movements)**. Code: `offline/Replica.kt` (the engine, held as
+tire sets with their details, insurance policies; parts (list, order-now, per part the detail and the first page of movements); defects (the whole list, per defect the detail with its history, its discussion and its list of files)**. Code: `offline/Replica.kt` (the engine, held as
 `app.replica`), `offline/ReplicaSources.kt` (the one list of sources and of key groups), `feature/<area>/<Area>Offline.kt` (keys, fetchers and the area's `ReplicaSource`).
 
 - **How a pass works.** `GET /sync/state` gives an opaque token per topic (only when `household.supports(FEATURE_SYNC)`; an older server gets no copy and the
@@ -612,8 +614,8 @@ tire sets with their details, insurance policies; parts (list, order-now, per pa
   `ReplicaAreasTest` (the whole world, `world.extend` keeps the big household when a token moves): a first pass about 520 requests (with 200 assets the details alone are about 800 requests, about 7 minutes at the 120 a minute
   budget, resumed across runs), an unchanged pass 1, a new day (every topic moved, with the rolling quotas: 15 tasks x 2, 3 assets x 4, 1 vehicle, 3 parts) about 70, one part change about 7, after an own write to one device 9
   (state, assets, warranties, hints, its 4 details, dashboard). A pass that runs for any moved token pays the rolling quotas, so they stay small (`ASSET_QUOTA` 3, `PART_QUOTA` 3, `VEHICLE_QUOTA` 1, `DETAIL_QUOTA` 15).
-- **Not built:** the costs areas (their keys are declared in `CostKeys` and listed in `NOT_YET_REPLICATED`), defects, documentation, documents, search, offline edits and
-  deletes (conflicts), files and photos (only the data), a copy of older notification pages or older history pages.
+- **Not built:** the costs areas (their keys are declared in `CostKeys` and listed in `NOT_YET_REPLICATED`), documentation, documents, search, offline edits and
+  deletes (conflicts), a copy of older notification pages or older history pages, a copy of the files ahead of use (only thumbnails and files the person opened are kept, see "Defects, comments and files offline").
 
 - **Changing the cost form.** The outbox stores the request, not the form: a new request field travels without a change, but add it to
   `formOfPending` (request to form) as well as to `createRequest` (form to request), or editing a waiting item loses it. A field the
@@ -624,6 +626,63 @@ tire sets with their details, insurance policies; parts (list, order-now, per pa
   `participantId` of `shares` and `shareAmounts` (`participants`, `shares`, `shareAmounts`); a split by parts goes out, and comes back,
   as amounts. `CostEditPeopleTest` sends a waiting entry through edit and resend and compares the two bodies. The read cache holds the
   books with their `participants`, the exchange rates and a group book's balances; an entry of a group book can be opened offline.
+
+### Defects, comments and files offline
+
+Code: `feature/defects/DefectsOffline.kt` (keys `defects.all`, `defects.detail.<id>`; `DEFECTS_SOURCE`, `DEFECT_DETAILS_SOURCE`), `DefectsOutbox.kt` (the requests), `feature/comments/CommentsOffline.kt` and
+`feature/attachments/AttachmentsOffline.kt` (keys `comments.<type>.<id>`, `attachments.<type>.<id>`, the file helpers), `offline/OfflineFileCache.kt`, `offline/DraftFiles.kt`, `feature/outbox/Lingering.kt`.
+
+- **Reads.** The list, detail, status sheet and the form's choices (rooms, devices, people, household) read through `app.reads()` and show `offlineText`. The list is kept whole (one request). **Detail rule (no server change):**
+  the stamp of a defect is the hash of its whole list row (`defectStamp`: status, `updatedAt`, `commentCount`, ...), so a row that did not change costs nothing, whatever the `defects` token did (it moves for any change of a
+  defect, its history, rooms, devices, contacts, comments or files of a defect, and for the changes of the other things it names). Per defect the detail, the list of files and, only when `commentCount > 0`, the
+  discussion. What a row cannot show: a correspondence entry or a file another person added, an edited comment text, a changed caption. Those are bounded three ways: **the person's own writes** call `invalidate`
+  (`comments/defect/<id>`, `attachments/defect/<id>` and `defects/<id>` all mean the defect), so the next pass fetches that defect again; "Jetzt abgleichen" fetches everything; and every defect is `rolling` with a quota
+  of `DEFECT_QUOTA` 4 per full pass (app start, foreground, reconnect, a moved token, "Jetzt abgleichen"; open ones first, the one fetched longest ago first). **Accepted staleness:** another person's correspondence entry, file or
+  comment edit that leaves the row as it is shows after at most `ceil(defects / 4)` full passes (20 defects: 5). **Request counts** for 20 defects (8 open, 4 with comments),
+  `DefectsOfflineTest`: first pass 45 (list, 20 details, 20 file lists, 4 discussions), unchanged 1, a new day 0, a moved token with no changed row 13 (list + 4 defects with detail, files and comments for the first), the next
+  move 9, a touched row 11 (the list, the row, 4 of the quota).
+- **The note "Offline. Stand" of a section.** A defect page's comments and files are copied with the defect, so they show no note of their own (`offlineText` is null for the owners in `OWNERS_COPIED_WITH_HOST`: `defect`);
+  the page says it once. The sections of any other thing (task, device, room, part, ...) show their own note (the later of their `savedAt` and, for the declared keys, the pass of the source): the source of the defect
+  details declares only `comments.defect.*` and `attachments.defect.*`, so a task thread kept long ago shows its own age after a pass. They are kept when their section was shown online ("when seen"); a section never seen and without
+  a connection says "Ohne Verbindung nicht verfügbar" as its own line (never "no comments", never an error that takes the screen down); so does the document-links section, which is never kept.
+- **Composer and add button: one rule in the store.** `CommentsState.canCompose` and `AttachmentsState.canAdd` are true after a successful read, and when the read failed for want of a connection against a server that takes the
+  `Idempotency-Key` (the comment or file waits); false for any other failure and against an older server. The apps only render them (the composer also under the "not available" line).
+- **Waiting rows do not vanish.** A comment or file that the server took stays in the waiting list as "wird gesendet" (`Lingering`) until the reload that brings it into the list has landed. A new defect whose create got through and whose photos still
+  wait shows only the real defect with the hint (target `defects/<createdId>`), never a second row (`madeSomething` is filtered out of the pending rows).
+- **File cache** (`OfflineFileCache`, `<offlineDirectory>/files`, `index.json` with the owner and a use counter per file): thumbnails and files the person opened, cache first (an attachment never changes under its id). Cap 200 MB
+  (`FILE_CACHE_MAX_BYTES`), the file used longest ago goes first, a file over the cap is not kept; wiped on sign-out with the read cache; files of another owner are deleted unread and never served. The index is held in memory and written on
+  every `put` and at most every 20th `get` (the use order); bytes are read outside the lock; files are written through a `.part` and moved; `.part` files and files the index does not know are removed when the index is read; an index
+  that cannot be read right now (the disk) touches nothing, only an absent or damaged one starts an empty cache. A file leaves the cache when the attachment is deleted or its id is no longer in a copied list (`forgetFiles`).
+  Files are not copied ahead. Offline a file that was not kept shows `unavailableText` on its row, opening it says `m_attach_not_kept`. A thumbnail that failed is requested again when the server answers again (`TOPIC_RECONNECTED`).
+  All thumbnails and the viewer go through the shared store (no Coil or platform loader bypass); the receipts, documentation pages and markdown links still fetch images directly and are not covered.
+- **Queued actions** (`sendOrQueue`, the `Idempotency-Key`): new defect `defects/new` (`POST /defects`, photos as outbox `uploads` sent under `<key>:f<n>` to the new id), status change (`defects/<id>`, `POST /defects/{id}/status`),
+  correspondence entry (`POST /defects/{id}/events`), comment (`comments/<type>/<id>`, `POST /comments`, bubble "wartet auf den Versand", the composer's key makes a repeat one comment) and a file added to something that exists
+  (`attachments/<type>/<id>`, a `standalone` item with `existingId`: files only, no create). Every queued request is a `POST`; **there is no queued `PATCH`** (and no `method` on an item). Comments and files have targets of their
+  own so that they do not hide the quick actions of the thing (`tasks/<id>`). While a status change waits no other one is offered (`statusWaiting`); the server checks a status change against the status the defect has when it arrives: another
+  person's change in between that still allows it applies (history shows both), the same status or an invalid step is refused (409) and shows on the defect with the server's reason. A refusal after the defect was created (a photo) stays
+  in the outbox saying the entry exists (`partial`, shown on the defect through its `defects/new` item).
+- **Status "fixed" with a resolution text** is as on the web: the status is sent first, then `PATCH /defects/{id}` with the text when it changed (a failed `PATCH` is a notice, `defect_resolution_failed`, the status stands). With no
+  answer from the server the status is queued alone with the note `m_defect_resolution_not_saved`; when the text changed, the dialog first says it needs a connection (`DefectStatusState.resolutionNeedsConnection`) and offers
+  "Status trotzdem speichern" (`saveWithoutResolution`) or cancel (`dismissResolutionNotice`). An unchanged resolution queues the status as before.
+- **Photos of a new defect** (`DefectEditStore`; a deliberate difference from the web form, which adds photos on the defect's page). Each photo is a **file in `<offlineDirectory>/drafts/`** (`DraftFiles`) from the moment it is chosen; the
+  state holds only name, type, size and path (`DefectPhoto`), never bytes. The platform shrinks the picture to at most 4000 px on the longer side and re-encodes a JPEG (quality about 85; the server shrinks to 4000 px too) and writes it to
+  `store.draftPhotoPath(name)`, then calls `adoptPhoto(path)` (checks the file, the count, the type/size of an attachment and the total). **Android:** the camera writes into the draft file itself through the FileProvider path `drafts`
+  (`res/xml/file_paths.xml`) and the result is shrunk in place (`shrinkPhoto`); a library pick is decoded with `inSampleSize`, turned upright by its EXIF orientation and written (`writePhoto`); the draft paths are kept in
+  `rememberSaveable` and handed to `adoptPhoto` again after the screen or the process was recreated (it works before the form has loaded and ignores a path it has). **iOS:** `PickedImages.downscaledJPEG` (ImageIO, no full decode) writes the file at
+  `draftPhotoPath`, then `adoptPhoto(path:)`; no Base64 crosses into Kotlin. **Save** moves the files into the outbox folder (no copy, `OutboxUpload.sourcePath`); a refusal of the create gives them back to the form; cancel (`discardPhotos`) and
+  removing a photo delete them; drafts older than a day are removed at app start and with a sign-out that discards unsent entries. **Size:** each addition checks the sum of the photos plus the bytes already waiting in the outbox
+  against `MAX_BLOB_BYTES` (100 MB; `m_defect_photos_total`) and says so at once; the byte cap of the outbox applies only to items that add bytes. `photosEnabled` needs a server with `idempotency`, a drafts folder and an outbox that
+  can keep things; when the outbox still cannot take the item while the server answers (`NotKept`, `Full`, `FullBytes`) the defect is created and the photos are uploaded directly (`sendDirectly`, same keys), and a repeat after a failed upload reuses the defect.
+  Cap on the bytes of waiting photos and files: `Submitted.FullBytes`, message `m_outbox_full_bytes` (the cost forms and the quick entry say it too).
+  **Dates:** `discoveredOn`, `reportedOn` and `fixedOn` are sent as typed. The server stamps the time of history entries (`at`), of a defect (`createdAt`) and of a comment (`createdAt`) when it receives them: a discussion written offline is
+  ordered by sending, not by writing. No server change was made.
+- **The defects list's error:** `DefectsListState.showError` (an error and neither a row nor a waiting new defect) is the one rule both apps use to put the error in place of the list.
+- **Online only:** editing and deleting a defect, the resolution text (see above), the PDF export, note to defect, deleting or editing comments and files, pushing a file to the document system, attaching from a web address.
+- **To verify on a device.** After a copy: flight mode, kill the app: the defects list, a defect never opened (history, comments, file list), its status sheet and the new-defect form open with the "Offline. Stand" line; a thumbnail seen
+  before shows, one never seen shows "Ohne Verbindung nicht verfügbar". Offline: new defect with two photos (library and camera), a status change (also "fixed" with a changed resolution: the dialog), a correspondence entry, a comment on
+  a task and a defect, a photo on a task: each waits visibly (row above the list, hint on the defect, bubble, tile) and goes once when the connection is back; a status the server refuses shows its reason on the defect. Kill the app between
+  the create and the photos: no second defect. Android: take a photo with the camera, rotate the device, and kill the process while the camera is open (the photo is still there after the return); pick a large photo from the library, save.
+  iOS: the same with the camera and the photo library.
 
 ### To verify on a device (offline)
 

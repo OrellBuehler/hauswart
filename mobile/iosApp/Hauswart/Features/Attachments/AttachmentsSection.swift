@@ -20,6 +20,7 @@ struct AttachmentsSection: View {
     @State private var takingPhoto = false
     @State private var photoItem: PhotosPickerItem? = nil
     @State private var notice: String? = nil
+    @State private var discardingId: String? = nil
 
     init(ownerType: String, ownerId: String) {
         _model = StateObject(wrappedValue: Observed(AttachmentsStore(
@@ -32,7 +33,10 @@ struct AttachmentsSection: View {
     var body: some View {
         let state = model.state
         Section {
-            addRow(state)
+            OfflineNote(text: state.offlineText)
+            if state.canAdd {
+                addRow(state)
+            }
             ForEach(state.uploads, id: \.id) { upload in
                 UploadItemView(
                     upload: upload,
@@ -40,17 +44,22 @@ struct AttachmentsSection: View {
                     dismiss: { model.store.dismissUpload(id: upload.id) }
                 )
             }
+            if state.waiting.canSendNow {
+                Button(tr("m_outbox_send_now")) { model.store.sendWaiting() }
+            }
+            ForEach(state.waiting.rows, id: \.id) { row in
+                WaitingUploadView(
+                    row: row,
+                    onRetry: { model.store.retryWaiting(id: row.id) },
+                    onDiscard: { discardingId = row.id }
+                )
+            }
             if state.loading {
                 ProgressView()
                     .frame(maxWidth: .infinity)
             } else if let error = state.error, state.rows.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(error.message)
-                        .foregroundStyle(Tone.red)
-                    Button(tr("common_retry")) { model.store.refresh() }
-                        .buttonStyle(.borderless)
-                }
-            } else if state.rows.isEmpty, state.uploads.isEmpty {
+                SectionErrorLine(error: error) { model.store.refresh() }
+            } else if state.rows.isEmpty, state.uploads.isEmpty, state.waiting.rows.isEmpty {
                 Text(tr("attach_empty_title"))
                     .foregroundStyle(.secondary)
             }
@@ -60,6 +69,14 @@ struct AttachmentsSection: View {
         } header: {
             Text(tr("attach_title"))
         }
+        .discardQuestion(
+            isPresented: Binding(get: { discardingId != nil }, set: { if !$0 { discardingId = nil } }),
+            text: state.waiting.rows.first(where: { $0.id == discardingId })?.discardText ?? "",
+            onDiscard: {
+                if let id = discardingId { model.store.discardWaiting(id: id) }
+                discardingId = nil
+            }
+        )
     }
 
     private func addRow(_ state: AttachmentsState) -> some View {
@@ -217,6 +234,18 @@ private struct UploadItemView: View {
     }
 }
 
+/// A file that was added without the server and waits to be sent (or was refused): where it stands, send it again,
+/// discard it.
+private struct WaitingUploadView: View {
+    let row: PendingRowView
+    let onRetry: () -> Void
+    let onDiscard: () -> Void
+
+    var body: some View {
+        PendingRowLine(row: row, onEdit: {}, onRetry: onRetry, onDiscard: onDiscard)
+    }
+}
+
 private struct AttachmentRowView: View {
     let row: AttachmentRow
     let state: AttachmentsState
@@ -251,6 +280,12 @@ private struct AttachmentRowView: View {
                                 .font(.footnote)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
+                            if let unavailable = row.unavailableText {
+                                Text(unavailable)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(2)
+                            }
                         }
                     }
                 }

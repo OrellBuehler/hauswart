@@ -66,7 +66,11 @@ internal fun hintsFor(
     target: String,
 ): Pair<String?, String?> = waitingTextFor(app, target) to refusedTextFor(app, target, withReason = true)
 
-/** The creates that wait for a list ([target] is the list's `.../new` name): their rows and whether "send now" is offered. */
+/**
+ * The creates that wait for a list ([target] is the list's `.../new` name): their rows and whether "send now" is offered. A create that
+ * got through (its photos are still on their way) is no row: the thing it made is in the list, and says what waits on its own row
+ * (`defects/<id>`, see [pendingFor]).
+ */
 data class PendingGroup(
     val rows: List<PendingRowView> = emptyList(),
     val canSendNow: Boolean = false,
@@ -77,7 +81,7 @@ internal fun pendingGroupOf(
     vararg targets: String,
 ): PendingGroup {
     val outbox = app.outbox.state.value
-    val mine = outbox.items.filter { it.target in targets && it.id !in outbox.handed }
+    val mine = outbox.items.filter { it.target in targets && it.id !in outbox.handed && !it.madeSomething() }
     return PendingGroup(
         rows = mine.map { pendingRowOf(app, it, outbox) },
         canSendNow = mine.any { it.status == STATUS_PENDING } && outbox.sending.isEmpty(),

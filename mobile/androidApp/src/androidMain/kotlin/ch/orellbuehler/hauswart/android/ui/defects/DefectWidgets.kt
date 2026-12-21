@@ -31,7 +31,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.components.ChipRow
+import ch.orellbuehler.hauswart.android.ui.components.PendingHints
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.toneColor
 import ch.orellbuehler.hauswart.feature.comments.TextSegment
@@ -65,10 +67,11 @@ internal fun LinkedText(
     Text(text, modifier, style = style)
 }
 
-/** One defect of the list: number and title, place, status, severity, deadline and the comment count. */
+/** One defect of the list: number and title, place, status, severity, deadline, what waits to be sent and the comment count. */
 @Composable
 internal fun DefectListRow(
     row: DefectRow,
+    nav: NavController,
     onClick: () -> Unit,
 ) {
     ListItem(
@@ -82,6 +85,7 @@ internal fun DefectListRow(
                     StatusChip(row.severityLabel, tone = row.severityTone)
                 }
                 Text(row.deadlineText, style = MaterialTheme.typography.bodySmall, color = toneColor(row.deadlineTone), maxLines = 2)
+                PendingHints(row.waitingText, row.refusedText, nav)
             }
         },
         trailingContent =

@@ -27,7 +27,7 @@ internal sealed interface Delivery<out T> {
  * person corrects it and tries again, under the same key). [Outbox.submit] tells the screens of [OutboxRequest.topics] when the
  * server took it.
  *
- * Against a server without the feature, or when the device cannot keep it ([Submitted.NotKept], or [Submitted.Full] with
+ * Against a server without the feature, or when the device cannot keep it ([Submitted.NotKept], or [Submitted.Full] and [Submitted.FullBytes] with
  * a server that answers), [online] is called as before (the store's own call, which throws what it threw), and nothing is
  * queued. [OutboxRequest.topics] are told after it. A full outbox and a server that gives no answer is `outbox_full`.
  */
@@ -46,11 +46,16 @@ internal suspend fun <T> sendOrQueue(
             throw result.error
         }
         // Nothing can be kept, but the server may still answer: the store's own call, and only when that gets no answer either is it full.
-        Submitted.Full ->
+        Submitted.Full, Submitted.FullBytes ->
             try {
                 direct(app, request, online)
             } catch (e: ApiException) {
-                if (e.isUnreachable) throw ApiException(0, "outbox_full", tr("m_outbox_full")) else throw e
+                if (!e.isUnreachable) throw e
+                throw if (result == Submitted.FullBytes) {
+                    ApiException(0, "outbox_full", tr("m_outbox_full_bytes"))
+                } else {
+                    ApiException(0, "outbox_full", tr("m_outbox_full"))
+                }
             }
         Submitted.NotKept -> direct(app, request, online)
     }

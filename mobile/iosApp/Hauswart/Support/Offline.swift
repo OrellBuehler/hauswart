@@ -14,6 +14,28 @@ struct OfflineNote: View {
     }
 }
 
+/// What a section of a detail screen (comments, files, linked documents) says when its content could not be read: its
+/// own line with "Erneut versuchen", muted while the reason is the missing connection and red for any other. It never
+/// takes the screen down.
+struct SectionErrorLine: View {
+    let error: UiError
+    let retry: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if error.isNetwork {
+                Label(error.message, systemImage: "wifi.slash")
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(error.message)
+                    .foregroundStyle(Tone.red)
+            }
+            Button(tr("common_retry"), action: retry)
+                .buttonStyle(.borderless)
+        }
+    }
+}
+
 /// What a form says once its entry was kept on the device instead of sent: the text, an optional second button and one
 /// to close.
 struct QueuedNotice: View {
@@ -114,6 +136,17 @@ extension View {
             Button(tr("common_cancel"), role: .cancel) { discarding.wrappedValue = nil }
         } message: {
             Text(tr("m_outbox_discard_text"))
+        }
+    }
+
+    /// The same question for one waiting item, hung on its own row: the sections of a detail screen sit in the list of
+    /// another screen and have none to hang `pendingDiscardDialog` on. [text] says what is lost.
+    func discardQuestion(isPresented: Binding<Bool>, text: String, onDiscard: @escaping () -> Void) -> some View {
+        confirmationDialog(tr("m_outbox_discard_title"), isPresented: isPresented, titleVisibility: .visible) {
+            Button(tr("m_outbox_discard"), role: .destructive, action: onDiscard)
+            Button(tr("common_cancel"), role: .cancel) {}
+        } message: {
+            Text(text)
         }
     }
 }

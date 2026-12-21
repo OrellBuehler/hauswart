@@ -3,6 +3,8 @@ package ch.orellbuehler.hauswart.android.ui.sections
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
 import ch.orellbuehler.hauswart.feature.files.MAX_UPLOAD_BYTES
@@ -11,7 +13,9 @@ import ch.orellbuehler.hauswart.feature.files.isHeicMime
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import kotlin.math.max
 
 /** A file the person picked or a photo they took; [bytes] is null when it is too large to be read. */
@@ -69,4 +73,81 @@ fun decodeSampled(
     var sample = 1
     while (max(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+}
+
+/** The longest side a photo for the server keeps (the server shrinks to this too, see `DEFAULT_MAX_DIMENSION`). */
+const val PHOTO_MAX_SIDE = 4000
+private const val PHOTO_QUALITY = 85
+
+/** The name the provider gives [uri], or null. */
+fun Context.displayNameOf(uri: Uri): String? =
+    try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
+        }
+    } catch (_: SecurityException) {
+        null
+    }
+
+/** Reads the picture at [uri], shrinks it to [PHOTO_MAX_SIDE], turns it upright and writes it as a JPEG to [target]. False when that fails. */
+suspend fun Context.writePhoto(
+    uri: Uri,
+    target: File,
+): Boolean =
+    withContext(Dispatchers.IO) {
+        try {
+            writeJpeg({ contentResolver.openInputStream(uri) }, target)
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        } catch (_: OutOfMemoryError) {
+            false
+        }
+    }
+
+/** The same for a picture that already is the file [target] (what the camera wrote): it is replaced by the shrunk copy. */
+suspend fun shrinkPhoto(target: File): Boolean =
+    withContext(Dispatchers.IO) {
+        try {
+            writeJpeg({ target.inputStream() }, target)
+        } catch (_: IOException) {
+            false
+        } catch (_: OutOfMemoryError) {
+            false
+        }
+    }
+
+private fun writeJpeg(
+    open: () -> InputStream?,
+    target: File,
+): Boolean {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    open()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return false
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+    var sample = 1
+    while (max(bounds.outWidth, bounds.outHeight) / sample > PHOTO_MAX_SIDE) sample *= 2
+    val decoded =
+        open()?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: return false
+    val orientation = open()?.use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
+    val matrix = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+        else -> Unit
+    }
+    val upright = if (matrix.isIdentity) decoded else Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+    val part = File(target.parentFile, target.name + ".part")
+    try {
+        part.outputStream().use { upright.compress(Bitmap.CompressFormat.JPEG, PHOTO_QUALITY, it) }
+        if (!part.renameTo(target)) return false
+    } finally {
+        if (part.exists()) part.delete()
+        if (upright !== decoded) upright.recycle()
+        decoded.recycle()
+    }
+    return true
 }

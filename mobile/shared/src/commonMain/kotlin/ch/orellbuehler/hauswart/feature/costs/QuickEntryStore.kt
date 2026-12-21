@@ -508,6 +508,10 @@ class QuickEntryStore(
                         update { it.copy(saving = false, error = UiError(tr("m_outbox_full"), "outbox_full")) }
                         return@launch
                     }
+                    Submitted.FullBytes -> {
+                        update { it.copy(saving = false, error = UiError(tr("m_outbox_full_bytes"), "outbox_full")) }
+                        return@launch
+                    }
                     Submitted.NotKept ->
                         app.api.costs
                             .costsCreate(request)

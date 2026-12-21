@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.defects
 
+import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.inventory.assetJson
 import ch.orellbuehler.hauswart.feature.inventory.roomJson
 import ch.orellbuehler.hauswart.i18n.tr
@@ -458,4 +459,11 @@ class DefectsStoresTest {
             assertEquals("Boiler (Keller)", state.assets.last().label)
             store.close()
         }
+
+    @Test
+    fun theErrorTakesTheWholeListOnlyWhenThereIsNothingToShowUnderIt() {
+        val failed = DefectsListState(error = UiError("x", "network"))
+        assertTrue(failed.showError)
+        assertTrue(!DefectsListState().showError)
+    }
 }

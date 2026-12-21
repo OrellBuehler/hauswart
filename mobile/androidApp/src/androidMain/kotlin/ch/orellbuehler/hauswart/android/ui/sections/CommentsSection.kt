@@ -28,11 +28,14 @@ import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
+import ch.orellbuehler.hauswart.android.ui.components.SectionLoadFailure
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.comments.CommentRow
+import ch.orellbuehler.hauswart.feature.comments.CommentWaitingRow
 import ch.orellbuehler.hauswart.feature.comments.CommentsStore
 import ch.orellbuehler.hauswart.i18n.tr
 
@@ -57,6 +60,7 @@ fun CommentsSection(
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var editDraft by rememberSaveable { mutableStateOf("") }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var discardId by rememberSaveable { mutableStateOf<String?>(null) }
 
     OnValueChange(state.added) { draft = "" }
     OnValueChange(state.edited) { editingId = null }
@@ -65,15 +69,16 @@ fun CommentsSection(
     SectionCard(modifier = modifier, title = title) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val error = state.error
+            OfflineNote(state.offlineText)
             when {
                 state.loading ->
                     CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                 error != null && state.rows.isEmpty() -> {
-                    InlineError(error.message)
-                    TextButton(onClick = store::refresh) { Text(tr("common_retry")) }
+                    SectionLoadFailure(error, store::refresh)
+                    WaitingComments(state.waiting, onRetry = store::retryWaiting, onDiscard = { discardId = it })
                 }
                 else -> {
-                    if (state.rows.isEmpty()) {
+                    if (state.rows.isEmpty() && state.waiting.isEmpty()) {
                         Text(
                             tr("comments_empty"),
                             style = MaterialTheme.typography.bodyMedium,
@@ -101,26 +106,29 @@ fun CommentsSection(
                             onDelete = { deleteId = row.id },
                         )
                     }
+                    WaitingComments(state.waiting, onRetry = store::retryWaiting, onDiscard = { discardId = it })
                     state.actionError?.let { InlineError(it.message) }
-                    TextField(
-                        label = tr("comments_composer_label"),
-                        value = draft,
-                        onChange = { draft = it },
-                        singleLine = false,
-                        minLines = 2,
-                        capitalization = KeyboardCapitalization.Sentences,
-                        hint = tr("comments_composer_placeholder"),
-                        enabled = !state.adding,
-                    )
-                    state.addError?.let { InlineError(it.message) }
-                    PrimaryButton(
-                        text = tr("comments_send"),
-                        pendingText = tr("comments_sending"),
-                        onClick = { store.add(draft) },
-                        pending = state.adding,
-                        enabled = draft.isNotBlank(),
-                    )
                 }
+            }
+            if (!state.loading && state.canCompose) {
+                TextField(
+                    label = tr("comments_composer_label"),
+                    value = draft,
+                    onChange = { draft = it },
+                    singleLine = false,
+                    minLines = 2,
+                    capitalization = KeyboardCapitalization.Sentences,
+                    hint = tr("comments_composer_placeholder"),
+                    enabled = !state.adding,
+                )
+                state.addError?.let { InlineError(it.message) }
+                PrimaryButton(
+                    text = tr("comments_send"),
+                    pendingText = tr("comments_sending"),
+                    onClick = { store.add(draft) },
+                    pending = state.adding,
+                    enabled = draft.isNotBlank(),
+                )
             }
         }
     }
@@ -138,6 +146,51 @@ fun CommentsSection(
             },
             onDismiss = { deleteId = null },
         )
+    }
+
+    val discardRow = state.waiting.firstOrNull { it.row.id == discardId }?.row
+    if (discardRow != null) {
+        ConfirmDialog(
+            title = tr("m_outbox_discard_title"),
+            text = discardRow.discardText.ifEmpty { tr("m_outbox_discard_text") },
+            confirmLabel = tr("m_outbox_discard"),
+            destructive = true,
+            onConfirm = {
+                discardId = null
+                store.discardWaiting(discardRow.id)
+            },
+            onDismiss = { discardId = null },
+        )
+    }
+}
+
+/** The comments written without the server, after the thread: what the person wrote, where it stands, and send again (refused) and discard. */
+@Composable
+private fun WaitingComments(
+    waiting: List<CommentWaitingRow>,
+    onRetry: (String) -> Unit,
+    onDiscard: (String) -> Unit,
+) {
+    waiting.forEach { item ->
+        val row = item.row
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                row.status,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (row.rejected) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            MarkdownText(item.body, style = MaterialTheme.typography.bodyMedium)
+            if (row.canRetry || row.canDiscard) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
+                    if (row.canRetry) TextButton(onClick = { onRetry(row.id) }) { Text(tr("m_outbox_retry"), maxLines = 1) }
+                    if (row.canDiscard) {
+                        TextButton(onClick = { onDiscard(row.id) }) {
+                            Text(tr("m_outbox_discard"), maxLines = 1, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

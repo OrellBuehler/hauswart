@@ -10,6 +10,7 @@ struct DefectsScreen: View {
     @State private var openId: String? = nil
     @State private var preview: URL? = nil
     @State private var cannotOpen = false
+    @State private var discardingPending: String?
 
     var body: some View {
         let state = model.state
@@ -60,7 +61,7 @@ struct DefectsScreen: View {
     private func content(_ state: DefectsListState) -> some View {
         if state.loading {
             LoadingView()
-        } else if let error = state.error, state.total == 0 {
+        } else if let error = state.error, state.showError {
             ErrorView(error: error) { model.store.refresh() }
         } else {
             list(state)
@@ -69,6 +70,17 @@ struct DefectsScreen: View {
 
     private func list(_ state: DefectsListState) -> some View {
         List {
+            if let text = state.offlineText {
+                Section {
+                    OfflineNote(text: text)
+                }
+            }
+            PendingGroupSection(
+                group: state.pending,
+                discarding: $discardingPending,
+                onSendNow: { model.store.sendPending() },
+                onRetry: { id in model.store.retryPending(id: id) }
+            )
             if state.actionError != nil {
                 Section {
                     ErrorBanner(error: state.actionError)
@@ -128,6 +140,7 @@ struct DefectsScreen: View {
             }
         }
         .pullToRefresh { model.store.refresh() }
+        .pendingDiscardDialog($discardingPending) { id in model.store.discardPending(id: id) }
     }
 
     private func filterTitle(_ state: DefectsListState) -> String {
@@ -154,7 +167,7 @@ struct DefectsScreen: View {
 
     @ViewBuilder
     private func emptyState(_ state: DefectsListState) -> some View {
-        if state.emptyReason == "empty" {
+        if state.showEmpty {
             EmptyStateView(
                 title: tr("defects_empty_title"),
                 message: tr("defects_empty_body"),

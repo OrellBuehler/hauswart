@@ -1,5 +1,9 @@
 package ch.orellbuehler.hauswart.offline
 
+import ch.orellbuehler.hauswart.feature.defects.attachmentJson
+import ch.orellbuehler.hauswart.feature.defects.commentJson
+import ch.orellbuehler.hauswart.feature.defects.defectDetailJson
+import ch.orellbuehler.hauswart.feature.defects.defectJson
 import ch.orellbuehler.hauswart.feature.garage.appointmentJson
 import ch.orellbuehler.hauswart.feature.inventory.assetJson
 import ch.orellbuehler.hauswart.feature.inventory.contactJson
@@ -135,6 +139,15 @@ internal class ReplicaWorld(
         server.on("GET", "/api/v1/dashboard", DASHBOARD)
         server.on("GET", "/api/v1/notifications", page(NOTIFICATION))
         server.on("GET", "/api/v1/notifications/unread-count", """{"count":2}""")
+        server.on(
+            "GET",
+            "/api/v1/defects",
+            page(defectJson("d1", 1, comments = 1), defectJson("d2", 2, title = "Old stain", status = "fixed")),
+        )
+        server.on("GET", "/api/v1/defects/d1", defectDetailJson("d1", 1, comments = 1))
+        server.on("GET", "/api/v1/defects/d2", defectDetailJson("d2", 2, title = "Old stain", status = "fixed"))
+        server.on("GET", "/api/v1/comments", page(commentJson("cm1", "Called the landlord")))
+        server.on("GET", "/api/v1/attachments", page(attachmentJson("at1")))
         extend(server)
     }
 

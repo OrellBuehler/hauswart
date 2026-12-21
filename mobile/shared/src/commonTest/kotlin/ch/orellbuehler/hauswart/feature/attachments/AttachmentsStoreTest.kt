@@ -126,8 +126,8 @@ class AttachmentsStoreTest {
             store.close()
             server.awaitRequest("POST", "/api/v1/attachments")
             withContext(Dispatchers.Default) { withTimeout(60.seconds) { change.await() } }
-            assertTrue(store.value.uploads.isEmpty())
-            assertEquals(listOf("a9"), store.value.rows.map { it.id })
+            // The change is told when the upload is through, before the store has taken the answer and read the list again.
+            server.awaitUntil { store.value.uploads.isEmpty() && store.value.rows.map { it.id } == listOf("a9") }
         }
 
     @Test
@@ -310,8 +310,13 @@ class AttachmentsStoreTest {
     @Test
     fun openingFetchesTheContentForTheViewer() =
         runTest {
-            server.on("GET", "/api/v1/attachments", page(attachment("a1", "manual.pdf", "application/pdf")))
+            server.on(
+                "GET",
+                "/api/v1/attachments",
+                page(attachment("a1", "manual.pdf", "application/pdf"), attachment("a2", "plan.pdf", "application/pdf")),
+            )
             server.on("GET", "/api/v1/attachments/a1/content", "PDFBYTES")
+            server.on("GET", "/api/v1/attachments/a2/content", "PLANBYTES")
             val store = store()
             store.await { !it.loading }
             store.open("a1")
@@ -324,12 +329,19 @@ class AttachmentsStoreTest {
             store.clearOpened()
             assertNull(store.value.opened)
 
+            // A file is immutable by its id: the second use is the copy the device kept at the first.
             store.share("a1")
+            assertTrue(store.await { it.opened != null }.opened!!.share)
+            assertEquals(1, server.requestsTo("GET", "/api/v1/attachments/a1/content").size)
+            store.clearOpened()
+
+            // A file that was never fetched here is asked for as a download when it is shared.
+            store.share("a2")
             assertTrue(store.await { it.opened != null }.opened!!.share)
             assertTrue(
                 server
-                    .requestsTo("GET", "/api/v1/attachments/a1/content")
-                    .last()
+                    .requestsTo("GET", "/api/v1/attachments/a2/content")
+                    .single()
                     .query
                     .contains("download=1"),
             )

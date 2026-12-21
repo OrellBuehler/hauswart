@@ -120,6 +120,7 @@ class DocumentsListStore(
         ThumbnailCache(
             scope = scope,
             parallel = 3,
+            changes = app.changes,
             fetch = { id ->
                 app.api.documents
                     .documentsThumb(provider, id)
@@ -332,6 +333,7 @@ class DocumentDetailStore(
         ThumbnailCache(
             scope = scope,
             parallel = 1,
+            changes = app.changes,
             fetch = { id ->
                 app.api.documents
                     .documentsThumb(DOCUMENT_PROVIDER, id)

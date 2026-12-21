@@ -248,6 +248,7 @@ class TaskOutboxTest {
             store.await { it.notice != null }
             val sent = completeBody()
             assertNull(sent.headers["idempotency-key"])
+            seen.awaitValue { it.size >= 2 }
             assertEquals(listOf("tasks", "parts"), seen.value)
             assertTrue(
                 outbox.state.value.items

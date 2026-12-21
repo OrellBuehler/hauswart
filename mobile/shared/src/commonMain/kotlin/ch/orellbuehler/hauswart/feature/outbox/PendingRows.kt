@@ -14,6 +14,7 @@ import ch.orellbuehler.hauswart.offline.OutboxItem
 import ch.orellbuehler.hauswart.offline.OutboxState
 import ch.orellbuehler.hauswart.offline.STATUS_REJECTED
 import ch.orellbuehler.hauswart.offline.canSendAgain
+import ch.orellbuehler.hauswart.offline.partial
 import ch.orellbuehler.hauswart.offline.rejectionTextOf
 import kotlinx.serialization.SerializationException
 
@@ -91,7 +92,7 @@ internal fun pendingRowOf(
             canRetry = canSendAgain(item) && !sending,
             canDiscard = !sending,
             discardText =
-                if (item.createdId != null && item.files.isNotEmpty()) tr("m_outbox_discard_photos_text") else tr("m_outbox_discard_text"),
+                if (item.partial) tr("m_outbox_discard_photos_text") else tr("m_outbox_discard_text"),
         )
     }
     val request =

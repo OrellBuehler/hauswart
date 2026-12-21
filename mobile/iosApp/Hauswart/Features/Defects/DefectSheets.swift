@@ -19,8 +19,8 @@ struct DefectStatusSheet: View {
             title: state.title.isEmpty ? tr("nav_defects") : state.title,
             saveLabel: state.submitLabel.isEmpty ? nil : state.submitLabel,
             saving: state.saving,
-            canSave: loaded,
-            draft: loaded ? AnyHashable(DefectStatusForm(date: date, text: text)) : nil,
+            canSave: loaded && !state.queued,
+            draft: loaded && !state.queued ? AnyHashable(DefectStatusForm(date: date, text: text)) : nil,
             onSave: { model.store.save(form: DefectStatusForm(date: date, text: text)) }
         ) {
             content(state)
@@ -30,13 +30,30 @@ struct DefectStatusSheet: View {
             fill(initial)
         }
         .onChange(of: state.done) { _, done in
-            if done { dismiss() }
+            if done && !model.state.queued { dismiss() }
+        }
+        .confirmationDialog(
+            tr("m_defect_resolution_offline_title"),
+            isPresented: Binding(
+                get: { model.state.resolutionNeedsConnection },
+                set: { if !$0 { model.store.dismissResolutionNotice() } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button(tr("m_defect_resolution_offline_save")) {
+                model.store.saveWithoutResolution(form: DefectStatusForm(date: date, text: text))
+            }
+            Button(tr("common_cancel"), role: .cancel) { model.store.dismissResolutionNotice() }
+        } message: {
+            Text(tr("m_defect_resolution_offline_text"))
         }
     }
 
     @ViewBuilder
     private func content(_ state: DefectStatusState) -> some View {
-        if let error = state.loadError {
+        if state.queued {
+            QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+        } else if let error = state.loadError {
             Section {
                 ErrorBanner(error: error)
                 Button(tr("common_retry")) { model.store.retry() }
@@ -52,6 +69,7 @@ struct DefectStatusSheet: View {
                 }
             }
             Section {
+                OfflineNote(text: state.offlineText)
                 Text(state.intro)
                     .font(.footnote)
                     .foregroundStyle(.secondary)
@@ -98,36 +116,41 @@ struct DefectCorrespondenceSheet: View {
             title: tr("defect_correspondence_title"),
             saveLabel: tr("defect_correspondence_submit"),
             saving: state.saving,
-            draft: AnyHashable(DefectCorrespondenceForm(body: body_, reference: reference)),
+            canSave: !state.queued,
+            draft: !state.queued ? AnyHashable(DefectCorrespondenceForm(body: body_, reference: reference)) : nil,
             onSave: { model.store.save(form: DefectCorrespondenceForm(body: body_, reference: reference)) }
         ) {
-            if state.error != nil {
-                Section {
-                    ErrorBanner(error: state.error)
+            if state.queued {
+                QueuedNotice(text: tr("m_outbox_queued_change"), onClose: { dismiss() })
+            } else {
+                if state.error != nil {
+                    Section {
+                        ErrorBanner(error: state.error)
+                    }
                 }
-            }
-            Section {
-                Text(tr("defect_correspondence_description"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                TextEntry(
-                    label: tr("defect_correspondence_body"),
-                    text: $body_,
-                    error: state.fieldErrors["bodyMd"],
-                    multiline: true
-                )
-                TextEntry(
-                    label: tr("defect_correspondence_reference"),
-                    text: $reference,
-                    error: state.fieldErrors["externalRef"]
-                )
-                Text(tr("defect_correspondence_reference_hint"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                Section {
+                    Text(tr("defect_correspondence_description"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    TextEntry(
+                        label: tr("defect_correspondence_body"),
+                        text: $body_,
+                        error: state.fieldErrors["bodyMd"],
+                        multiline: true
+                    )
+                    TextEntry(
+                        label: tr("defect_correspondence_reference"),
+                        text: $reference,
+                        error: state.fieldErrors["externalRef"]
+                    )
+                    Text(tr("defect_correspondence_reference_hint"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .onChange(of: state.done) { _, done in
-            if done { dismiss() }
+            if done && !model.state.queued { dismiss() }
         }
     }
 }

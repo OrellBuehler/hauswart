@@ -2,12 +2,17 @@ package ch.orellbuehler.hauswart.offline
 
 import ch.orellbuehler.hauswart.feature.appointments.APPOINTMENTS_SOURCE
 import ch.orellbuehler.hauswart.feature.appointments.AppointmentKeys
+import ch.orellbuehler.hauswart.feature.attachments.AttachmentKeys
+import ch.orellbuehler.hauswart.feature.comments.CommentKeys
 import ch.orellbuehler.hauswart.feature.contacts.CONTACTS_SOURCE
 import ch.orellbuehler.hauswart.feature.contacts.ContactKeys
 import ch.orellbuehler.hauswart.feature.costs.COST_BOOKS_SOURCE
 import ch.orellbuehler.hauswart.feature.costs.CostKeys
 import ch.orellbuehler.hauswart.feature.dashboard.DASHBOARD_SOURCE
 import ch.orellbuehler.hauswart.feature.dashboard.DashboardKeys
+import ch.orellbuehler.hauswart.feature.defects.DEFECTS_SOURCE
+import ch.orellbuehler.hauswart.feature.defects.DEFECT_DETAILS_SOURCE
+import ch.orellbuehler.hauswart.feature.defects.DefectKeys
 import ch.orellbuehler.hauswart.feature.inventory.ASSETS_SOURCE
 import ch.orellbuehler.hauswart.feature.inventory.ASSET_DETAILS_SOURCE
 import ch.orellbuehler.hauswart.feature.inventory.InventoryKeys
@@ -38,6 +43,9 @@ internal val KEY_GROUPS: List<KeyGroup> =
         DashboardKeys,
         NotificationKeys,
         CostKeys,
+        DefectKeys,
+        CommentKeys,
+        AttachmentKeys,
     )
 
 /**
@@ -61,6 +69,8 @@ internal val REPLICA_SOURCES: List<ReplicaSource> =
         APPOINTMENTS_SOURCE,
         DASHBOARD_SOURCE,
         NOTIFICATIONS_SOURCE,
+        DEFECTS_SOURCE,
+        DEFECT_DETAILS_SOURCE,
     )
 
 /**

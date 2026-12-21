@@ -55,5 +55,18 @@
   "m_outbox_label_room_new": "New room: {name}",
   "m_outbox_waiting_count": "{count, plural, one {1 change is waiting to be sent} other {{count} changes are waiting to be sent}}",
   "m_outbox_refused_count": "{count, plural, one {1 change could not be sent} other {{count} changes could not be sent}}",
-  "m_offline_unavailable": "Not available offline"
+  "m_offline_unavailable": "Not available offline",
+  "m_outbox_full_bytes": "The waiting photos and files together are too large for this device. Send or discard some of them first.",
+  "m_outbox_label_comment": "Comment on {name}: {text}",
+  "m_outbox_label_comment_plain": "Comment: {text}",
+  "m_outbox_label_attachment": "File for {name}: {file}",
+  "m_outbox_label_attachment_plain": "File: {file}",
+  "m_outbox_label_defect_new": "New defect: {title}",
+  "m_outbox_label_defect_status": "Defect {title}: {status}",
+  "m_outbox_label_defect_event": "Correspondence: {title}",
+  "m_defect_resolution_not_saved": "The status change waits to be sent. The resolution text was not saved: that needs a connection.",
+  "m_defect_resolution_offline_title": "The resolution needs a connection",
+  "m_defect_resolution_offline_text": "The resolution text changes the defect and cannot be saved without a connection. Only the status is saved and sent once the connection is back.",
+  "m_defect_resolution_offline_save": "Save status anyway",
+  "m_defect_photos_total": "The photos together are too large (at most {max})."
 }

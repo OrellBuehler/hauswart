@@ -6,6 +6,7 @@ import ch.orellbuehler.hauswart.TOPIC_RECONNECTED
 import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.RequestPacing
 import ch.orellbuehler.hauswart.api.generated.SyncState
+import ch.orellbuehler.hauswart.feature.attachments.forgetFilesOf
 import ch.orellbuehler.hauswart.feature.files.nowMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -220,7 +221,11 @@ internal class ReplicaRun internal constructor(
                 index.details
                     .remove(name)
                     ?.keys
-                    ?.forEach { app.offline.remove(it) { replica.alive(ticket, withTime = false) } }
+                    ?.forEach {
+                        // the files of a list that goes are not wanted either
+                        if (it.startsWith("attachments.")) forgetFilesOf(app, it)
+                        app.offline.remove(it) { replica.alive(ticket, withTime = false) }
+                    }
             }
         val due = mutableListOf<Detail>()
         val rolling = mutableListOf<Pair<Detail, Long>>()
@@ -481,10 +486,11 @@ class Replica internal constructor(
      * Something the person did changed the thing named [target] (`assets/<id>`, `parts/<id>`, `tire-sets/<id>`, `tasks/<id>`) in a way its
      * row on the list may not show (a note or a service entry of a device, the stock of a part linked to it): its details are fetched
      * again by the next pass (the one the app's own writes ask for), not only after its row changed or the rolling quota came to it.
+     * A comment or a file added to a defect (`comments/defect/<id>`, `attachments/defect/<id>`) is a change of the defect's details.
      * May be called from any thread; nothing is written here.
      */
     internal fun invalidate(target: String) {
-        invalidated.update { it + target }
+        invalidated.update { it + ownerOf(target) }
     }
 
     /** Waits until no pass is running or asked for (tests). */
@@ -865,11 +871,25 @@ class Replica internal constructor(
          */
         val INVALIDATED_GROUPS: Map<String, List<Pair<String, String>>> =
             mapOf(
+                "defects" to listOf("defects" to "defect-details"),
                 "assets" to listOf("assets" to "asset-details", "vehicles" to "vehicles"),
                 "parts" to listOf("parts" to "parts"),
                 "tire-sets" to listOf("vehicle-tire-sets" to "vehicles"),
                 "tasks" to listOf("tasks" to "tasks"),
             )
+
+        /** The thing a target of the comments or the files of a thing names (`comments/defect/<id>`), else [target] itself. */
+        fun ownerOf(target: String): String {
+            val parts = target.split('/')
+            return if (parts.size == 3 &&
+                parts[0] in setOf("comments", "attachments") &&
+                parts[1] == "defect"
+            ) {
+                "defects/${parts[2]}"
+            } else {
+                target
+            }
+        }
 
         /** The topics `GET /sync/state` has (`SYNC_TOPICS` of the server); a topic the app is told of that is not one of them starts nothing. */
         val SYNC_TOPICS =

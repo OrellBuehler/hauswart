@@ -2,7 +2,9 @@ package ch.orellbuehler.hauswart.android.ui.defects
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +19,8 @@ import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.inventory.FormDialog
 import ch.orellbuehler.hauswart.android.ui.rememberStore
@@ -37,18 +41,20 @@ internal fun DefectStatusDialog(
     val state = store.collect()
     val initial = state.initial
     var form by remember(initial) { mutableStateOf(initial) }
-    LaunchedEffect(state.done) { if (state.done) onDismiss() }
+    LaunchedEffect(state.done) { if (state.done && !state.queued) onDismiss() }
     FormDialog(
         title = state.title.ifEmpty { tr("nav_defects") },
         onDismiss = onDismiss,
         onSave = { form?.let(store::save) },
-        pending = state.saving || form == null,
+        pending = state.saving || form == null || state.queued,
         saveLabel = state.submitLabel.ifEmpty { tr("common_save") },
-        dirty = form != null && form != initial,
+        dirty = form != null && form != initial && !state.queued,
     ) {
         val current = form
         when {
+            state.queued -> QueuedNotice(tr("m_outbox_queued_change"), onClose = onDismiss)
             current != null -> {
+                state.offlineText?.let { OfflineNote(it) }
                 Text(state.intro)
                 if (state.needsDate) {
                     DateField(
@@ -74,6 +80,17 @@ internal fun DefectStatusDialog(
             else -> LoadingBox()
         }
     }
+    if (state.resolutionNeedsConnection) {
+        AlertDialog(
+            onDismissRequest = store::dismissResolutionNotice,
+            title = { Text(tr("m_defect_resolution_offline_title")) },
+            text = { Text(tr("m_defect_resolution_offline_text")) },
+            confirmButton = {
+                TextButton(onClick = { form?.let(store::saveWithoutResolution) }) { Text(tr("m_defect_resolution_offline_save")) }
+            },
+            dismissButton = { TextButton(onClick = store::dismissResolutionNotice) { Text(tr("common_cancel")) } },
+        )
+    }
 }
 
 /** The dialog that notes a letter sent or received. */
@@ -86,34 +103,38 @@ internal fun DefectCorrespondenceDialog(
     val store = rememberStore(key = "correspondence-$id-$nonce") { DefectCorrespondenceStore(it, id) }
     val state = store.collect()
     var form by remember { mutableStateOf(DefectCorrespondenceForm()) }
-    LaunchedEffect(state.done) { if (state.done) onDismiss() }
+    LaunchedEffect(state.done) { if (state.done && !state.queued) onDismiss() }
     FormDialog(
         title = tr("defect_correspondence_title"),
         onDismiss = onDismiss,
         onSave = { store.save(form) },
-        pending = state.saving,
+        pending = state.saving || state.queued,
         saveLabel = tr("defect_correspondence_submit"),
-        dirty = form != DefectCorrespondenceForm(),
+        dirty = form != DefectCorrespondenceForm() && !state.queued,
     ) {
-        Column(verticalArrangement = verticalArrangementSpacing()) {
-            Text(tr("defect_correspondence_description"))
-            TextField(
-                label = tr("defect_correspondence_body"),
-                value = form.body,
-                onChange = { form = form.copy(body = it) },
-                error = state.fieldErrors["bodyMd"],
-                singleLine = false,
-                minLines = 3,
-                capitalization = KeyboardCapitalization.Sentences,
-            )
-            TextField(
-                label = tr("defect_correspondence_reference"),
-                value = form.reference,
-                onChange = { form = form.copy(reference = it) },
-                error = state.fieldErrors["externalRef"],
-                hint = tr("defect_correspondence_reference_hint"),
-            )
-            state.error?.let { InlineError(it.message) }
+        if (state.queued) {
+            QueuedNotice(tr("m_outbox_queued_change"), onClose = onDismiss)
+        } else {
+            Column(verticalArrangement = verticalArrangementSpacing()) {
+                Text(tr("defect_correspondence_description"))
+                TextField(
+                    label = tr("defect_correspondence_body"),
+                    value = form.body,
+                    onChange = { form = form.copy(body = it) },
+                    error = state.fieldErrors["bodyMd"],
+                    singleLine = false,
+                    minLines = 3,
+                    capitalization = KeyboardCapitalization.Sentences,
+                )
+                TextField(
+                    label = tr("defect_correspondence_reference"),
+                    value = form.reference,
+                    onChange = { form = form.copy(reference = it) },
+                    error = state.fieldErrors["externalRef"],
+                    hint = tr("defect_correspondence_reference_hint"),
+                )
+                state.error?.let { InlineError(it.message) }
+            }
         }
     }
 }

@@ -45,7 +45,13 @@ class ReplicaSourcesTest {
         val declared = KEY_GROUPS.flatMap { it.patterns }
         assertEquals(declared.size, declared.toSet().size, "a key is declared once")
         val sourced = REPLICA_SOURCES.flatMap { it.keys }.toSet()
-        val unowned = declared.filter { it !in sourced && it !in NOT_YET_REPLICATED }
+
+        // a source may own a narrower part of a family (`comments.defect.*` of `comments.*`): the rest is kept when its screen was shown
+        fun narrows(
+            part: String,
+            whole: String,
+        ) = part != whole && keyMatches(part, whole)
+        val unowned = declared.filter { d -> d !in sourced && sourced.none { narrows(it, d) } && d !in NOT_YET_REPLICATED }
         assertEquals(
             emptyList(),
             unowned,
@@ -55,7 +61,7 @@ class ReplicaSourcesTest {
             assertTrue(pattern in declared, "$pattern is listed as not yet replicated but declared by no group")
             assertTrue(reason.isNotBlank(), pattern)
         }
-        val undeclared = sourced.filter { it !in declared }
+        val undeclared = sourced.filter { s -> s !in declared && declared.none { narrows(s, it) } }
         assertEquals(emptyList(), undeclared, "keys a source names that no group declares")
     }
 

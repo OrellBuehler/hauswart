@@ -40,6 +40,8 @@ import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
+import ch.orellbuehler.hauswart.android.ui.components.PendingHints
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
@@ -89,7 +91,7 @@ fun DefectDetailScreen(
                 IconButton(onClick = { nav.openDefectEdit(id) }) { Icon(Icons.Outlined.Edit, contentDescription = tr("common_edit")) }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = tr("defect_more_actions")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    view.actions.filter { !it.primary }.forEach { action ->
+                    view.actions.filter { !it.primary && !state.statusWaiting }.forEach { action ->
                         DropdownMenuItem(
                             text = { Text(action.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             onClick = {
@@ -117,7 +119,8 @@ fun DefectDetailScreen(
                         Modifier.verticalScroll(rememberScrollState()).padding(ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Header(view) { target ->
+                        state.offlineText?.let { OfflineNote(it) }
+                        Header(view, nav, state.waitingText, state.refusedText, state.statusWaiting) { target ->
                             nonce++
                             statusTarget = target
                         }
@@ -199,6 +202,10 @@ fun DefectDetailScreen(
 @Composable
 private fun Header(
     view: DefectView,
+    nav: NavController,
+    waitingText: String?,
+    refusedText: String?,
+    statusWaiting: Boolean,
     onAction: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -212,7 +219,8 @@ private fun Header(
             style = MaterialTheme.typography.bodyMedium,
             color = toneColor(view.deadline.tone),
         )
-        val primary = view.actions.filter { it.primary }
+        PendingHints(waitingText, refusedText, nav)
+        val primary = if (statusWaiting) emptyList() else view.actions.filter { it.primary }
         primary.forEachIndexed {
             index,
             action,
