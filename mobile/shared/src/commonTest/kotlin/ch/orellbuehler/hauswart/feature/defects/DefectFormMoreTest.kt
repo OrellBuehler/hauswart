@@ -26,6 +26,25 @@ class DefectFormMoreTest {
         )
 
     @Test
+    fun aFormComesBackFromItsSavedTextAsItWasTyped() {
+        val form =
+            DefectForm(
+                title = "Riss \"innen\"",
+                details = "Zeile 1\nZeile 2: ä, €",
+                severity = "high",
+                roomId = "r1",
+                assetId = "a1",
+                locationDetail = "linke Wand",
+                discoveredOn = "2026-11-01",
+                contactId = "c1",
+                deadlineMode = DEADLINE_MODE_MANUAL,
+                deadlineDate = "2026-12-01",
+            )
+        assertEquals(form, defectFormOf(savedTextOf(form)))
+        assertEquals(DefectForm(), defectFormOf(savedTextOf(DefectForm())))
+    }
+
+    @Test
     fun aNewDefectHoldsNothingInTheSection() {
         assertEquals(0, state().moreFilled(fresh()))
         assertEquals(0, state(null).moreFilled(fresh(null)))

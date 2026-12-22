@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,11 +64,16 @@ import ch.orellbuehler.hauswart.android.ui.sections.shrinkPhoto
 import ch.orellbuehler.hauswart.android.ui.sections.writePhoto
 import ch.orellbuehler.hauswart.feature.defects.DEADLINE_MODE_MANUAL
 import ch.orellbuehler.hauswart.feature.defects.DefectEditStore
+import ch.orellbuehler.hauswart.feature.defects.DefectForm
 import ch.orellbuehler.hauswart.feature.defects.DefectPhoto
+import ch.orellbuehler.hauswart.feature.defects.defectFormOf
+import ch.orellbuehler.hauswart.feature.defects.savedTextOf
 import ch.orellbuehler.hauswart.feature.files.formatBytes
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.launch
 import java.io.File
+
+private val DefectFormSaver = Saver<DefectForm?, String>(save = { form -> form?.let(::savedTextOf) }, restore = ::defectFormOf)
 
 /** Records a defect when [id] is null, else edits it; [assetId] and [roomId] preset a new one. */
 @Composable
@@ -81,7 +87,8 @@ fun DefectEditScreen(
     val state = store.collect()
     val initial = state.initial
     val loadError = state.loadError
-    var form by remember(initial) { mutableStateOf(initial) }
+    var typed by rememberSaveable(stateSaver = DefectFormSaver) { mutableStateOf(null) }
+    val form = initial?.let { typed ?: it }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var photoNotice by remember { mutableStateOf<String?>(null) }
@@ -183,14 +190,14 @@ fun DefectEditScreen(
                     TextField(
                         label = tr("defect_title"),
                         value = current.title,
-                        onChange = { form = current.copy(title = it) },
+                        onChange = { typed = current.copy(title = it) },
                         error = state.fieldErrors["title"],
                         capitalization = KeyboardCapitalization.Sentences,
                     )
                     TextField(
                         label = tr("defect_description"),
                         value = current.details,
-                        onChange = { form = current.copy(details = it) },
+                        onChange = { typed = current.copy(details = it) },
                         error = state.fieldErrors["descriptionMd"],
                         singleLine = false,
                         minLines = 3,
@@ -200,21 +207,21 @@ fun DefectEditScreen(
                         label = tr("defect_severity"),
                         value = current.severity,
                         options = state.severities.pairs(),
-                        onChange = { form = current.copy(severity = it) },
+                        onChange = { typed = current.copy(severity = it) },
                         error = state.fieldErrors["severity"],
                     )
                     ChoiceField(
                         label = tr("defect_room"),
                         value = current.roomId,
                         options = state.rooms.pairs(),
-                        onChange = { form = current.copy(roomId = it) },
+                        onChange = { typed = current.copy(roomId = it) },
                         error = state.fieldErrors["roomId"],
                     )
                     ChoiceField(
                         label = tr("defect_asset"),
                         value = current.assetId,
                         options = state.assets.pairs(),
-                        onChange = { form = store.withAsset(current, it) },
+                        onChange = { typed = store.withAsset(current, it) },
                         error = state.fieldErrors["assetId"],
                     )
                     if (state.photosEnabled) {
@@ -252,14 +259,14 @@ fun DefectEditScreen(
                         TextField(
                             label = tr("defect_location_detail"),
                             value = current.locationDetail,
-                            onChange = { form = current.copy(locationDetail = it) },
+                            onChange = { typed = current.copy(locationDetail = it) },
                             error = state.fieldErrors["locationDetail"],
                             hint = tr("defect_location_detail_placeholder"),
                         )
                         DateField(
                             label = tr("defect_discovered_on"),
                             value = current.discoveredOn,
-                            onChange = { form = current.copy(discoveredOn = it) },
+                            onChange = { typed = current.copy(discoveredOn = it) },
                             error = state.fieldErrors["discoveredOn"],
                             clearable = false,
                         )
@@ -267,7 +274,7 @@ fun DefectEditScreen(
                             label = tr("defect_responsible"),
                             value = current.contactId,
                             options = state.contacts.pairs(),
-                            onChange = { form = current.copy(contactId = it) },
+                            onChange = { typed = current.copy(contactId = it) },
                             error = state.fieldErrors["responsibleContactId"],
                         )
                         if (state.noContacts) {
@@ -281,13 +288,13 @@ fun DefectEditScreen(
                             label = tr("defect_deadline"),
                             value = current.deadlineMode,
                             options = state.deadlineModes.pairs(),
-                            onChange = { form = current.copy(deadlineMode = it) },
+                            onChange = { typed = current.copy(deadlineMode = it) },
                         )
                         if (current.deadlineMode == DEADLINE_MODE_MANUAL) {
                             DateField(
                                 label = tr("defect_deadline_date"),
                                 value = current.deadlineDate,
-                                onChange = { form = current.copy(deadlineDate = it) },
+                                onChange = { typed = current.copy(deadlineDate = it) },
                                 error = state.fieldErrors["deadlineDate"],
                                 clearable = false,
                             )
