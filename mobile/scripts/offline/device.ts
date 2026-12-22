@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const PACKAGE = "ch.orellbuehler.hauswart";
+const APP_NAME = "hauswart";
 const ACTIVITY = `${PACKAGE}/ch.orellbuehler.hauswart.android.MainActivity`;
 
 /** One element of what is on screen, as uiautomator reports it. */
@@ -72,9 +73,12 @@ async function adb(args: string[], timeoutMs = 60_000) {
 /** Runs a command on the device and returns what it printed; `ok: false` lets it fail. */
 export async function shell(
   args: string[],
-  options: { ok?: boolean } = {},
+  options: { ok?: boolean; timeoutMs?: number } = {},
 ): Promise<string> {
-  const { out, err, code } = await adb(["shell", args.map(quote).join(" ")]);
+  const { out, err, code } = await adb(
+    ["shell", args.map(quote).join(" ")],
+    options.timeoutMs,
+  );
   if (code !== 0 && options.ok !== false)
     throw new Error(`adb shell ${args.join(" ")} failed: ${err || out}`);
   return out.toString("utf8");
@@ -132,15 +136,29 @@ export function parseUi(xml: string): UiNode[] {
 
 let lastXml = "";
 
+/** Closes the system's dialog about another app that froze (the emulator's launcher does); true when there was one. */
+async function closeFrozenDialog(nodes: UiNode[]): Promise<boolean> {
+  const close = nodes.find((node) => node.id === "android:id/aerr_close");
+  if (!close) return false;
+  const title =
+    nodes.find((node) => node.id === "android:id/alertTitle")?.text ?? "";
+  if (title.includes(APP_NAME))
+    throw new Error(`The system says about the app: ${title}`);
+  console.log(`  closed: ${title}`);
+  await tapNode(close);
+  return true;
+}
+
 /** What is on screen now. uiautomator refuses while something moves, so it is asked again. */
 export async function screen(): Promise<UiNode[]> {
-  for (let attempt = 0; attempt < 6; attempt++) {
+  for (let attempt = 0; attempt < 10; attempt++) {
     const { out } = await adb(["exec-out", "uiautomator dump /dev/tty"]);
     const text = out.toString("utf8");
     const end = text.lastIndexOf("</hierarchy>");
     if (end >= 0) {
       lastXml = text.slice(0, end + "</hierarchy>".length);
-      return parseUi(lastXml);
+      const nodes = parseUi(lastXml);
+      if (!(await closeFrozenDialog(nodes))) return nodes;
     }
     await sleep(500);
   }
@@ -311,18 +329,31 @@ export async function killInBackground() {
 }
 
 export async function start(extras: Record<string, string>) {
-  await shell([
+  const command = [
     "am",
     "start",
     "-W",
     "-n",
     ACTIVITY,
     ...Object.entries(extras).flatMap(([name, value]) => ["--es", name, value]),
-  ]);
+  ];
+  try {
+    await shell(command, { timeoutMs: 40_000 });
+  } catch (err) {
+    console.log(`  started again: ${err instanceof Error ? err.message : err}`);
+    await forceStop();
+    await sleep(3000);
+    await shell(command);
+  }
 }
 
+/** Android ends the task of a cleared app a moment later, together with a process started meanwhile: hence the pauses. */
 export async function clearData() {
+  await key("HOME");
+  await forceStop();
+  await sleep(2000);
   await shell(["pm", "clear", PACKAGE]);
+  await sleep(3000);
   await shell(
     ["pm", "grant", PACKAGE, "android.permission.POST_NOTIFICATIONS"],
     { ok: false },
@@ -362,10 +393,24 @@ export async function pushPicture(name: string) {
   ]);
 }
 
+/** What the log says about the app crashing or freezing since `forgetCrashes`. */
 export async function crashes(): Promise<string> {
-  const { out } = await adb(["logcat", "-b", "crash", "-d"]);
-  const text = out.toString("utf8");
-  return text.includes(PACKAGE) ? text : "";
+  const crash = (await adb(["logcat", "-b", "crash", "-d"])).out.toString(
+    "utf8",
+  );
+  const events = (await adb(["logcat", "-b", "events", "-d"])).out;
+  const freezes = events
+    .toString("utf8")
+    .split("\n")
+    .filter((line) => line.includes("am_anr") && line.includes(PACKAGE));
+  return [crash.includes(PACKAGE) ? crash : "", ...freezes]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export async function forgetCrashes() {
+  for (const buffer of ["crash", "events"])
+    await shell(["logcat", "-b", buffer, "-c"], { ok: false });
 }
 
 /** Keeps the picture, the elements and the log of the moment something went wrong. */

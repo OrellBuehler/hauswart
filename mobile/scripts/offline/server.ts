@@ -147,6 +147,7 @@ export async function startServer(logFile: string) {
     "the server to start",
     async () => {
       try {
+        // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request -- the server this script started on this machine
         return (await fetch(`${url}/api/health`)).ok;
       } catch {
         return false;

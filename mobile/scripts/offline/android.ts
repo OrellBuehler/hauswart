@@ -9,6 +9,7 @@ import {
   find,
   flightMode,
   forceStop,
+  forgetCrashes,
   isVisible,
   keepEvidence,
   key,
@@ -729,11 +730,12 @@ async function attempt(name: string, run: () => Promise<void>) {
   try {
     await run();
     const crash = await crashes();
-    if (crash) throw new Error(`The app crashed:\n${crash.slice(0, 3000)}`);
+    if (crash)
+      throw new Error(`The app crashed or froze:\n${crash.slice(0, 3000)}`);
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
     await keepEvidence(OUT, name.replace(/\W+/g, "-"));
-    await shell(["logcat", "-b", "crash", "-c"], { ok: false });
+    await forgetCrashes();
   }
   const seconds = Math.round((Date.now() - began) / 1000);
   results.push({ name, error, seconds });
@@ -749,7 +751,7 @@ const calm = async () => {
 
 try {
   await calm();
-  await shell(["logcat", "-b", "crash", "-c"], { ok: false });
+  await forgetCrashes();
   await key("HOME");
   await pushPicture("offline-check-1");
   let ready = await attempt(
