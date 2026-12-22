@@ -3,6 +3,7 @@ package ch.orellbuehler.hauswart.feature.defects
 import ch.orellbuehler.hauswart.FEATURE_IDEMPOTENCY
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
+import ch.orellbuehler.hauswart.api.ApiHttp
 import ch.orellbuehler.hauswart.api.generated.Asset
 import ch.orellbuehler.hauswart.api.generated.DefectDetail
 import ch.orellbuehler.hauswart.core.Dates
@@ -32,11 +33,13 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.plus
 import kotlinx.io.files.Path
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Every field of the defect form as typed; dates are `YYYY-MM-DD` or empty, ids are empty for none. */
+@Serializable
 data class DefectForm(
     val title: String = "",
     val details: String = "",
@@ -50,6 +53,11 @@ data class DefectForm(
     val deadlineMode: String = DEADLINE_MODE_NONE,
     val deadlineDate: String = "",
 )
+
+/** The form as text, for the state Android keeps when it ends the process (while the camera is open, for example). */
+fun savedTextOf(form: DefectForm): String = ApiHttp.JSON.encodeToString(DefectForm.serializer(), form)
+
+fun defectFormOf(saved: String): DefectForm = ApiHttp.JSON.decodeFromString(DefectForm.serializer(), saved)
 
 data class DefectEditState(
     val isNew: Boolean,

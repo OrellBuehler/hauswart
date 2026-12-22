@@ -19,7 +19,8 @@ bun run mobile:viewer                                             # from the rep
 ```
 
 CI: `mobile-android.yml`, `mobile-ios.yml`; releases: `mobile-release.yml` and `RELEASING.md`; store
-screenshots: `mobile-screenshots.yml` and `scripts/screenshots/` (see `RELEASING.md`).
+screenshots: `mobile-screenshots.yml` and `scripts/screenshots/` (see `RELEASING.md`); the offline check of the Android app on an
+emulator: `mobile-offline.yml` and `scripts/offline/` (see "Checked on an emulator" below).
 
 ## Layout
 
@@ -667,7 +668,8 @@ Code: `feature/defects/DefectsOffline.kt` (keys `defects.all`, `defects.detail.<
   state holds only name, type, size and path (`DefectPhoto`), never bytes. The platform shrinks the picture to at most 4000 px on the longer side and re-encodes a JPEG (quality about 85; the server shrinks to 4000 px too) and writes it to
   `store.draftPhotoPath(name)`, then calls `adoptPhoto(path)` (checks the file, the count, the type/size of an attachment and the total). **Android:** the camera writes into the draft file itself through the FileProvider path `drafts`
   (`res/xml/file_paths.xml`) and the result is shrunk in place (`shrinkPhoto`); a library pick is decoded with `inSampleSize`, turned upright by its EXIF orientation and written (`writePhoto`); the draft paths are kept in
-  `rememberSaveable` and handed to `adoptPhoto` again after the screen or the process was recreated (it works before the form has loaded and ignores a path it has). **iOS:** `PickedImages.downscaledJPEG` (ImageIO, no full decode) writes the file at
+  `rememberSaveable` and handed to `adoptPhoto` again after the screen or the process was recreated (it works before the form has loaded and ignores a path it has), and so is the typed form
+  (`savedTextOf` / `defectFormOf`), because Android may end the app while the camera is open. **iOS:** `PickedImages.downscaledJPEG` (ImageIO, no full decode) writes the file at
   `draftPhotoPath`, then `adoptPhoto(path:)`; no Base64 crosses into Kotlin. **Save** moves the files into the outbox folder (no copy, `OutboxUpload.sourcePath`); a refusal of the create gives them back to the form; cancel (`discardPhotos`) and
   removing a photo delete them; drafts older than a day are removed at app start and with a sign-out that discards unsent entries. **Size:** each addition checks the sum of the photos plus the bytes already waiting in the outbox
   against `MAX_BLOB_BYTES` (100 MB; `m_defect_photos_total`) and says so at once; the byte cap of the outbox applies only to items that add bytes. `photosEnabled` needs a server with `idempotency`, a drafts folder and an outbox that
@@ -721,9 +723,18 @@ The last area step. **Copied** (sources in `REPLICA_SOURCES` order after `TASKS_
   **Not converted:** edits and deletes, book / tag / budget / recurring management, moving entries, imports, completing a receipt, linking and pushing documents, restoring a revision, sharing.
 - **iOS and Android** show the same: `OfflineNote`, `PendingGroupSection` / `pendingItems` above the lists (`showEmpty` hides the empty state while a row waits), `QueuedNotice` in the forms; iOS Swift is compiled only by CI.
 
+### Checked on an emulator (offline)
+
+`.github/workflows/mobile-offline.yml` (pull requests that touch the apps or the server's API layer, or by hand) installs the debug build on an emulator and uses it through its screens, in four groups at the same time
+(`scripts/offline/android.ts`; `device.ts` drives adb and uiautomator, `server.ts` starts the built server with the demo household and a proxy that drops requests, loses or holds back answers and plays a login page).
+Every scenario ends with what the server holds. **screens**: after the copy, flight mode and a cold start, each list and a detail never opened show their data and the "Offline. Stand" line. **entries**: task actions, a quick entry,
+a defect with two photos, a status, a comment, a stock change and a fill-up made in flight mode survive a kill and arrive once with the app open; an entry arrives with the app closed. **faults**: a lost answer, a kill while sending, a kill between a
+defect and its photos, a login page, a bare 401 and a 502. **account**: a refused change, a camera photo over the end of the process, a revoked token, signing out with entries waiting.
+The labels it taps come from the message files; a renamed key or a changed form has to be followed there. The artifact `offline-<group>` holds the picture, the elements and the log of a failure. iOS is not covered.
+
 ### To verify on a device (offline)
 
-Not testable without a phone; check before a release that ships offline entries.
+What the emulator check does not cover needs a phone (iOS all of it); check before a release that ships offline entries.
 
 - Flight mode on, enter a quick entry, a full entry and a receipt: each says it is saved on the device; the costs list shows them as not sent yet.
   Kill the app, start it still offline: they are still there. Switch the connection on: they go (also with the app in the foreground, without a
