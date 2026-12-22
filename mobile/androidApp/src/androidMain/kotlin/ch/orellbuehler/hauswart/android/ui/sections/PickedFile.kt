@@ -123,7 +123,8 @@ private fun writeJpeg(
     target: File,
 ): Boolean {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    open()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return false
+    val header = open() ?: return false
+    header.use { BitmapFactory.decodeStream(it, null, bounds) }
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
     var sample = 1
     while (max(bounds.outWidth, bounds.outHeight) / sample > PHOTO_MAX_SIDE) sample *= 2
