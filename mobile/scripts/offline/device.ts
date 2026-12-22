@@ -267,6 +267,18 @@ export async function tapNth(what: string, match: Match, index: number) {
   await sleep(300);
 }
 
+/** Taps the last element that matches: the button of a dialog whose title says the same. */
+export async function tapLast(what: string, match: Match) {
+  const node = await until(what, async () =>
+    (await screen())
+      .filter(match)
+      .sort((a, b) => a.y1 - b.y1)
+      .at(-1),
+  );
+  await tapNode(node);
+  await sleep(300);
+}
+
 const isInput = (node: UiNode) => node.cls === "android.widget.EditText";
 
 /** The input whose label (inside its frame) matches. */

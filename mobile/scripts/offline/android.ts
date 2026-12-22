@@ -24,6 +24,7 @@ import {
   start,
   startsWith,
   tap,
+  tapLast,
   tapNth,
   until,
   type Match,
@@ -354,7 +355,7 @@ const scenarios: Scenario[] = [
       await open(`/defects/${dripping.id}`);
       await tap("Mark as reported", label(tr("defect_action_reported")), 30);
       await see("the status dialog", label(tr("common_cancel")));
-      await tap("Mark as reported", label(tr("defect_action_reported")));
+      await tapLast("Mark as reported", label(tr("defect_action_reported")));
       await see("the kept status", label(tr("m_outbox_queued_change")));
       await close();
       await find("the status waiting", WAITING);
@@ -559,7 +560,7 @@ const scenarios: Scenario[] = [
       await open(`/defects/${joint.id}`);
       await tap("Set in progress", label(tr("defect_action_in_progress")), 30);
       await see("the status dialog", label(tr("common_cancel")));
-      await tap("Set in progress", label(tr("defect_action_in_progress")));
+      await tapLast("Set in progress", label(tr("defect_action_in_progress")));
       await see("the kept status", label(tr("m_outbox_queued_change")));
       await comment(bathroom.id, "After the refused change");
       await find("the comment waiting", WAITING);
@@ -576,7 +577,7 @@ const scenarios: Scenario[] = [
         2000,
       );
       await open(`/defects/${joint.id}`);
-      await see(
+      await find(
         "the reason on the defect",
         startsWith(opening("m_outbox_task_refused_reason")),
       );
@@ -650,6 +651,7 @@ const scenarios: Scenario[] = [
         label(tr("defect_new")),
         40,
       );
+      await find("the title as typed", label("Cracked window pane"));
       await find("the photo", label(tr("m_defect_photos_remove")));
       await save();
       await see("the kept defect", label(tr("m_outbox_queued_change")));
