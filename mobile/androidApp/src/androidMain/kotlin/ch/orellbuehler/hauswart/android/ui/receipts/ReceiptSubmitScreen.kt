@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,19 +31,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
+import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
+import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
@@ -50,22 +55,41 @@ import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.android.ui.sections.captureUri
 import ch.orellbuehler.hauswart.android.ui.sections.newCaptureTarget
 import ch.orellbuehler.hauswart.android.ui.sections.readPickedFile
+import ch.orellbuehler.hauswart.feature.costs.CostOption
 import ch.orellbuehler.hauswart.feature.receipts.ReceiptForm
 import ch.orellbuehler.hauswart.feature.receipts.ReceiptSubmitStore
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.launch
 
-/** Takes a photo of a receipt (or picks a picture or PDF) and puts it in the queue. */
+/** Takes a photo of a receipt (or picks a picture or PDF) and puts it in the queue; from the fuel log of [car] as its fuel receipt. */
 @Composable
-fun ReceiptSubmitScreen(nav: NavController) {
-    val store = rememberStore { ReceiptSubmitStore(it) }
+fun ReceiptSubmitScreen(
+    nav: NavController,
+    car: String? = null,
+) {
+    val store = rememberStore { ReceiptSubmitStore(it, car) }
     val state = store.collect()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var note by rememberSaveable { mutableStateOf("") }
     var bookId by rememberSaveable { mutableStateOf("") }
     var assetId by rememberSaveable { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf("") }
+    var vehicleId by rememberSaveable { mutableStateOf("") }
+    var odometer by rememberSaveable { mutableStateOf("") }
+    var fullTank by rememberSaveable { mutableStateOf(true) }
+    var fuelDate by rememberSaveable { mutableStateOf("") }
+    val form = ReceiptForm(note, bookId, assetId, kind, vehicleId, odometer, fullTank, fuelDate)
+    val view = store.view(form)
     val loadError = state.loadError
+
+    fun another() {
+        note = ""
+        odometer = ""
+        fullTank = true
+        fuelDate = ""
+        store.reset()
+    }
 
     fun pick(uri: Uri?) {
         if (uri == null) return
@@ -91,9 +115,10 @@ fun ReceiptSubmitScreen(nav: NavController) {
         }
 
     val sent = state.createdId != null || state.undone || state.queued
+    val typed = note.isNotBlank() || odometer.isNotBlank() || fuelDate.isNotEmpty() || !fullTank
     val leave =
         rememberFormLeave(
-            dirty = !sent && !state.saving && (note.isNotBlank() || state.fileName != null),
+            dirty = !sent && !state.saving && (typed || state.fileName != null),
             onLeave = { nav.popBackStack() },
         )
     AppScaffold(
@@ -105,7 +130,7 @@ fun ReceiptSubmitScreen(nav: NavController) {
                     PrimaryButton(
                         text = tr("quick_receipt_submit"),
                         pendingText = tr("quick_receipt_sending"),
-                        onClick = { store.submit(ReceiptForm(note, bookId, assetId)) },
+                        onClick = { store.submit(form) },
                         pending = state.saving,
                         enabled = state.fileProblem == null,
                         modifier = Modifier.padding(horizontal = ScreenPadding, vertical = 12.dp),
@@ -120,15 +145,7 @@ fun ReceiptSubmitScreen(nav: NavController) {
                     tr("m_outbox_queued_receipt"),
                     onClose = { nav.popBackStack() },
                     modifier = Modifier.padding(padding),
-                    extra = {
-                        PrimaryButton(
-                            text = tr("quick_receipt_another"),
-                            onClick = {
-                                note = ""
-                                store.reset()
-                            },
-                        )
-                    },
+                    extra = { if (car == null) PrimaryButton(text = tr("quick_receipt_another"), onClick = ::another) },
                 )
             state.createdId != null || state.undone ->
                 Column(
@@ -136,20 +153,18 @@ fun ReceiptSubmitScreen(nav: NavController) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        tr(if (state.undone) "quick_receipt_undone_toast" else "quick_receipt_sent_toast"),
+                        if (state.undone) tr("quick_receipt_undone_toast") else state.sentText,
                         style = MaterialTheme.typography.titleMedium,
                     )
                     state.error?.let { InlineError(it) }
                     if (!state.undone) {
                         OutlinedButton(onClick = store::undo) { Text(tr("common_undo"), maxLines = 1) }
                     }
-                    PrimaryButton(
-                        text = tr("quick_receipt_another"),
-                        onClick = {
-                            note = ""
-                            store.reset()
-                        },
-                    )
+                    if (car == null) {
+                        PrimaryButton(text = tr("quick_receipt_another"), onClick = ::another)
+                    } else {
+                        PrimaryButton(text = tr("fuel_receipt_back"), onClick = { nav.popBackStack() })
+                    }
                     TextButton(onClick = {
                         nav.popBackStack()
                         nav.navigate(Routes.costsReceipts("pending"))
@@ -163,6 +178,12 @@ fun ReceiptSubmitScreen(nav: NavController) {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     OfflineNote(state.offlineText)
+                    if (view.kinds.isNotEmpty()) {
+                        KindChips(view.kinds, view.kind, enabled = !state.saving) {
+                            kind = it
+                            store.kindChanged()
+                        }
+                    }
                     Text(
                         tr("quick_receipt_explainer"),
                         style = MaterialTheme.typography.bodySmall,
@@ -205,37 +226,53 @@ fun ReceiptSubmitScreen(nav: NavController) {
                     if (state.fileName != null) {
                         TextButton(onClick = store::clearFile, enabled = !state.saving) { Text(tr("quick_receipt_remove"), maxLines = 1) }
                     }
-                    TextField(
-                        label = tr("quick_receipt_note"),
-                        value = note,
-                        onChange = { note = it },
-                        hint = tr("quick_receipt_note_hint"),
-                        error = state.fieldErrors["note"],
-                        singleLine = false,
-                        minLines = 3,
-                        capitalization = KeyboardCapitalization.Sentences,
-                    )
-                    if (state.books.isNotEmpty()) {
+                    if (view.fuel) {
                         ChoiceField(
-                            label = tr("cost_book"),
-                            value = bookId,
-                            options = state.books.map { it.value to it.label },
-                            onChange = { bookId = it },
-                            error = state.fieldErrors["bookId"],
+                            label = tr("asset_kind_vehicle"),
+                            value = view.vehicleId,
+                            options = view.vehicles.map { it.value to it.label },
+                            onChange = { vehicleId = it },
+                            error = state.fieldErrors["assetId"],
+                            enabled = !state.saving,
                         )
-                        Text(
-                            tr("quick_receipt_book_hint"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        TextField(
+                            label = view.odometerLabel,
+                            value = odometer,
+                            onChange = { odometer = it },
+                            hint = view.odometerHint,
+                            error = state.fieldErrors["odometer"],
+                            keyboardType = KeyboardType.Decimal,
+                        )
+                        SwitchField(
+                            label = view.fullTankLabel,
+                            checked = fullTank,
+                            onChange = { fullTank = it },
+                            hint = view.fullTankHint,
+                            enabled = !state.saving,
+                        )
+                        DateField(
+                            label = tr("fuel_date"),
+                            value = view.fuelDate,
+                            onChange = { fuelDate = it },
+                            error = state.fieldErrors["fuelDate"],
+                            clearable = false,
+                            enabled = !state.saving,
+                        )
+                        MoreFields(filled = view.moreFilled, invalid = view.moreInvalid) {
+                            BookField(state.books, bookId, { bookId = it }, state.fieldErrors["bookId"])
+                            NoteField(note, { note = it }, state.fieldErrors["note"])
+                        }
+                    } else {
+                        NoteField(note, { note = it }, state.fieldErrors["note"])
+                        BookField(state.books, bookId, { bookId = it }, state.fieldErrors["bookId"])
+                        ChoiceField(
+                            label = tr("cost_asset"),
+                            value = assetId,
+                            options = state.assets.map { it.value to it.label },
+                            onChange = { assetId = it },
+                            error = state.fieldErrors["assetId"],
                         )
                     }
-                    ChoiceField(
-                        label = tr("cost_asset"),
-                        value = assetId,
-                        options = state.assets.map { it.value to it.label },
-                        onChange = { assetId = it },
-                        error = state.fieldErrors["assetId"],
-                    )
                     state.error?.let { InlineError(it) }
                     if (state.noAnswer) {
                         TextButton(onClick = {
@@ -246,4 +283,64 @@ fun ReceiptSubmitScreen(nav: NavController) {
                 }
         }
     }
+}
+
+/** "Beleg" or "Tankbeleg". */
+@Composable
+private fun KindChips(
+    kinds: List<CostOption>,
+    selected: String,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    ChipRow {
+        kinds.forEach { option ->
+            FilterChip(
+                selected = option.value == selected,
+                onClick = { if (option.value != selected) onSelect(option.value) },
+                label = { Text(option.label, maxLines = 1) },
+                enabled = enabled,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NoteField(
+    note: String,
+    onChange: (String) -> Unit,
+    error: String?,
+) {
+    TextField(
+        label = tr("quick_receipt_note"),
+        value = note,
+        onChange = onChange,
+        hint = tr("quick_receipt_note_hint"),
+        error = error,
+        singleLine = false,
+        minLines = 3,
+        capitalization = KeyboardCapitalization.Sentences,
+    )
+}
+
+@Composable
+private fun BookField(
+    books: List<CostOption>,
+    bookId: String,
+    onChange: (String) -> Unit,
+    error: String?,
+) {
+    if (books.isEmpty()) return
+    ChoiceField(
+        label = tr("cost_book"),
+        value = bookId,
+        options = books.map { it.value to it.label },
+        onChange = onChange,
+        error = error,
+    )
+    Text(
+        tr("quick_receipt_book_hint"),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }

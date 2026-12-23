@@ -45,6 +45,10 @@ const val LINK_INSURANCE = "insurance"
 const val LINK_POLICY = "policy"
 const val LINK_COSTS = "costs"
 const val LINK_COST = "cost"
+
+/** The receipt queue and the budgets, pages of their own under `/costs`. */
+const val LINK_RECEIPTS = "receipts"
+const val LINK_BUDGETS = "budgets"
 const val LINK_NOTIFICATIONS = "notifications"
 const val LINK_SEARCH = "search"
 const val LINK_SETTINGS = "settings"
@@ -52,8 +56,11 @@ const val LINK_SETTINGS = "settings"
 /** The screen "Noch nicht gesendet": what waits in the outbox. No address of the web app leads here; a hint on a task points at it. */
 const val LINK_OUTBOX = "outbox"
 
-/** The sections of `/costs/<x>` that are pages of their own, not an entry with that id. */
-private val costSections = setOf("balances", "budgets", "inbox", "new", "quick", "receipts", "recurring")
+/** The sections of `/costs/<x>` that are pages of their own, not an entry with that id; the apps open the costs for them. */
+private val costSections = setOf("balances", "inbox", "new", "quick", "recurring")
+
+/** The sections of `/costs/<x>` that have a screen of their own in the apps. */
+private val costScreens = mapOf("budgets" to LINK_BUDGETS, "receipts" to LINK_RECEIPTS)
 
 private val sections =
     mapOf(
@@ -108,6 +115,7 @@ fun routeForUrl(url: String?): AppLink? {
     val second = parts.getOrNull(1)
     if (second == null || second == "new") return sections[first]?.let { AppLink(it, null) }
     if (first == "costs" && second in costSections) return AppLink(LINK_COSTS, null)
+    if (first == "costs") costScreens[second]?.let { return AppLink(it, null) }
     if (first == "inventory") return AppLink(LINK_INVENTORY, null)
     val kind = entries[first] ?: return null
     val query = text.substringBefore('#').substringAfter('?', "")

@@ -6,6 +6,7 @@ import ch.orellbuehler.hauswart.feature.applink.AppLink
 import ch.orellbuehler.hauswart.feature.applink.LINK_APPOINTMENT
 import ch.orellbuehler.hauswart.feature.applink.LINK_APPOINTMENTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_ASSET
+import ch.orellbuehler.hauswart.feature.applink.LINK_BUDGETS
 import ch.orellbuehler.hauswart.feature.applink.LINK_CAR
 import ch.orellbuehler.hauswart.feature.applink.LINK_CAR_ACCESSORIES
 import ch.orellbuehler.hauswart.feature.applink.LINK_CAR_ENERGY
@@ -32,6 +33,7 @@ import ch.orellbuehler.hauswart.feature.applink.LINK_PART
 import ch.orellbuehler.hauswart.feature.applink.LINK_PARTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_PLANTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_POLICY
+import ch.orellbuehler.hauswart.feature.applink.LINK_RECEIPTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_ROOM
 import ch.orellbuehler.hauswart.feature.applink.LINK_ROOMS
 import ch.orellbuehler.hauswart.feature.applink.LINK_SEARCH
@@ -76,6 +78,8 @@ fun routeOf(link: AppLink): String? {
         LINK_POLICY -> Routes.insurance(id)
         LINK_COSTS -> Routes.COSTS
         LINK_COST -> Routes.cost(id)
+        LINK_RECEIPTS -> Routes.costsReceipts()
+        LINK_BUDGETS -> Routes.COSTS_BUDGETS
         LINK_NOTIFICATIONS -> Routes.NOTIFICATIONS
         LINK_SEARCH -> Routes.SEARCH
         LINK_SETTINGS -> Routes.SETTINGS

@@ -10,6 +10,7 @@ import ch.orellbuehler.hauswart.feature.costs.newIdempotencyKey
 import ch.orellbuehler.hauswart.feature.costs.page
 import ch.orellbuehler.hauswart.feature.costs.participant
 import ch.orellbuehler.hauswart.feature.costs.participants
+import ch.orellbuehler.hauswart.feature.receipts.formFields
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.awaitValue
@@ -1024,6 +1025,29 @@ class OutboxTest {
             } finally {
                 app.locale = before
             }
+        }
+
+    @Test
+    fun aReceiptWrittenBeforeThereWereFuelReceiptsStillLoadsAndGoesAsAPlainOne() =
+        runTest {
+            val old =
+                """{"version":1,"owner":"https://home.example.org|u1","items":[{"id":"o-2","kind":"receipt","key":"old-key-0002",""" +
+                    """"createdAt":"2026-11-12T10:00:00Z","receipt":{"fileName":"beleg.jpg","mime":"image/jpeg","file":"o-2.bin",""" +
+                    """"size":3,"note":"Tankstelle","bookId":"b1","assetId":"a1"}}]}"""
+            OfflineFiles.write(indexFile, old.encodeToByteArray())
+            OfflineFiles.write(blobOf("o-2"), byteArrayOf(1, 2, 3))
+            server.on("POST", "/api/v1/ai-tasks", """{"id":"t1"}""", HttpStatusCode.Created)
+            outbox.ensureLoaded()
+            val item =
+                outbox.state.value.items
+                    .single()
+            assertNull(item.receipt?.fuel)
+            outbox.sendNow()
+            outbox.state.awaitValue { it.items.isEmpty() }
+            val fields = server.requestsTo("POST", "/api/v1/ai-tasks").single().formFields()
+            assertEquals(setOf("note", "bookId", "assetId", "idempotencyKey", "file"), fields.keys)
+            assertEquals("old-key-0002", fields["idempotencyKey"])
+            assertEquals("a1", fields["assetId"])
         }
 
     @Test

@@ -2,7 +2,10 @@ package ch.orellbuehler.hauswart.feature.notifications
 
 import ch.orellbuehler.hauswart.feature.applink.AppLink
 import ch.orellbuehler.hauswart.feature.applink.LINK_APPOINTMENT
+import ch.orellbuehler.hauswart.feature.applink.LINK_BUDGETS
+import ch.orellbuehler.hauswart.feature.applink.LINK_COST
 import ch.orellbuehler.hauswart.feature.applink.LINK_HOME
+import ch.orellbuehler.hauswart.feature.applink.LINK_RECEIPTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_TASK
 import ch.orellbuehler.hauswart.feature.applink.LINK_TASKS
 import ch.orellbuehler.hauswart.i18n.I18n
@@ -86,6 +89,37 @@ class NotificationsStoreTest {
                     "«X» ist fällig (05.03.2026) · 1 offenes Anliegen",
                 ),
                 Triple("notification_info", mapOf("message" to JsonPrimitive("Hello")), "Hello"),
+                Triple("notification_receipt_booked", mapOf("title" to JsonPrimitive("Benzin")), "Beleg verbucht: «Benzin»"),
+                Triple(
+                    "notification_receipt_booked_more",
+                    mapOf("title" to JsonPrimitive("Benzin"), "more" to JsonPrimitive(1)),
+                    "Beleg verbucht: «Benzin» und 1 weiterer Eintrag",
+                ),
+                Triple(
+                    "notification_receipt_booked_more",
+                    mapOf("title" to JsonPrimitive("Benzin"), "more" to JsonPrimitive(2)),
+                    "Beleg verbucht: «Benzin» und 2 weitere Einträge",
+                ),
+                Triple(
+                    "notification_receipt_dismissed",
+                    mapOf("date" to JsonPrimitive("2026-03-05")),
+                    "Dein Beleg vom 05.03.2026 wurde nicht verbucht",
+                ),
+                Triple(
+                    "notification_receipt_dismissed_reason",
+                    mapOf("date" to JsonPrimitive("2026-03-05"), "reason" to JsonPrimitive("Doppelt")),
+                    "Dein Beleg vom 05.03.2026 wurde nicht verbucht: Doppelt",
+                ),
+                Triple(
+                    "notification_budget_warning",
+                    mapOf("name" to JsonPrimitive("Haushalt"), "percent" to JsonPrimitive(83)),
+                    "Budget «Haushalt» ist fast aufgebraucht (83 %)",
+                ),
+                Triple(
+                    "notification_budget_exceeded",
+                    mapOf("name" to JsonPrimitive("Haushalt"), "percent" to JsonPrimitive(104)),
+                    "Budget «Haushalt» ist überschritten (104 %)",
+                ),
             )
         cases.forEach { (key, params, text) -> assertEquals(text, notificationText(key, params), key) }
     }
@@ -130,6 +164,29 @@ class NotificationsStoreTest {
             assertEquals("Hi", state.rows[2].text)
             assertTrue(state.rows[0].text.contains("Change filter"))
             assertTrue("limit=30" in server.requests.first { it.path == "/api/v1/notifications" }.query)
+            store.close()
+        }
+
+    @Test
+    fun receiptAndBudgetNotificationsLeadToTheirScreens() =
+        runTest {
+            server.on(
+                "GET",
+                "/api/v1/notifications",
+                page(
+                    notification("n1", kind = "receipt", url = "/costs/c1", taskId = null),
+                    notification("n2", kind = "receipt", url = "/costs/receipts", taskId = null),
+                    notification("n3", kind = "budget", url = "/costs/budgets", taskId = null),
+                ),
+            )
+            unread(3)
+            val store = store()
+            val state = store.await { !it.loading }
+            assertEquals(listOf("receipt", "receipt", "budget"), state.rows.map { it.kind })
+            assertEquals(
+                listOf(AppLink(LINK_COST, "c1"), AppLink(LINK_RECEIPTS, null), AppLink(LINK_BUDGETS, null)),
+                state.rows.map { it.link },
+            )
             store.close()
         }
 

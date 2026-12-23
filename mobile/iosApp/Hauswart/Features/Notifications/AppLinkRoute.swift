@@ -42,6 +42,8 @@ extension Route {
         case "policy": return .insurancePolicy(id)
         case "costs": return .costs
         case "cost": return .cost(id)
+        case "receipts": return .costsReceipts("all")
+        case "budgets": return .costsBudgets
         case "notifications": return .notifications
         case "search": return .search
         case "settings": return .settings

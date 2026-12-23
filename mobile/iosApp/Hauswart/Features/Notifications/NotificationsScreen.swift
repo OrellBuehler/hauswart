@@ -140,6 +140,8 @@ private struct NotificationItemView: View {
         case "digest": "list.bullet"
         case "comment": "bubble.left"
         case "hint": "lightbulb"
+        case "receipt": "receipt"
+        case "budget": "chart.pie"
         default: "info.circle"
         }
     }
@@ -147,7 +149,7 @@ private struct NotificationItemView: View {
     private var tint: Color {
         switch row.kind {
         case "overdue": .red
-        case "due", "due_soon", "hint": .orange
+        case "due", "due_soon", "hint", "budget": .orange
         default: .secondary
         }
     }

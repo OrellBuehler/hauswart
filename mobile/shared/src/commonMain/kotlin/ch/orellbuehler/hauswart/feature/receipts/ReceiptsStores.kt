@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.feature.receipts
 
 import ch.orellbuehler.hauswart.HauswartApp
+import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.UploadFile
 import ch.orellbuehler.hauswart.api.generated.AiTask
 import ch.orellbuehler.hauswart.api.generated.AiTasksDismissRequest
@@ -9,6 +10,7 @@ import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.fetchAll
+import ch.orellbuehler.hauswart.core.formatNumber
 import ch.orellbuehler.hauswart.feature.attachments.OpenedAttachment
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_DUE
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_MUTED
@@ -16,8 +18,13 @@ import ch.orellbuehler.hauswart.feature.dashboard.TONE_OK
 import ch.orellbuehler.hauswart.feature.files.FilePayload
 import ch.orellbuehler.hauswart.feature.files.ThumbnailCache
 import ch.orellbuehler.hauswart.feature.files.isImageMime
+import ch.orellbuehler.hauswart.feature.garage.hasBattery
+import ch.orellbuehler.hauswart.feature.vehicles.VEHICLE_MAX_ODOMETER
+import ch.orellbuehler.hauswart.feature.vehicles.odometerText
+import ch.orellbuehler.hauswart.feature.vehicles.vehicle
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 
 const val RECEIPT_NOTE_MAX = 1000
 const val RECEIPT_REASON_MAX = 500
@@ -27,8 +34,23 @@ const val RECEIPTS_PAGE_SIZE = 30L
 
 val RECEIPT_VIEWS: List<String> = listOf("all", "pending", "done", "dismissed")
 
+/**
+ * What a fuel receipt adds to a receipt. [odometer] (as the server takes it), [fullTank] and [date] are sent; the rest says what
+ * it was while it waits in the outbox.
+ */
+@Serializable
+internal data class ReceiptFuel(
+    val odometer: String,
+    val fullTank: Boolean,
+    /** `YYYY-MM-DD`, always sent: a receipt may leave the device days later. */
+    val date: String,
+    val unit: String = "km",
+    val vehicleName: String = "",
+    val electric: Boolean = false,
+)
+
 /** `POST /ai-tasks`: the generated client leaves multipart out, so the upload is written by hand. */
-suspend fun uploadReceipt(
+internal suspend fun uploadReceipt(
     app: HauswartApp,
     fileName: String,
     mime: String,
@@ -37,7 +59,8 @@ suspend fun uploadReceipt(
     bookId: String?,
     assetId: String?,
     idempotencyKey: String?,
-): AiTask = postReceipt(app, fileName, mime, bytes, note, bookId, assetId, idempotencyKey, AiTask.serializer())
+    fuel: ReceiptFuel? = null,
+): AiTask = postReceipt(app, fileName, mime, bytes, note, bookId, assetId, idempotencyKey, fuel, AiTask.serializer())
 
 /** [uploadReceipt] with the answer read as [response]: the outbox only needs to know that the server took the receipt. */
 internal suspend fun <R> postReceipt(
@@ -49,15 +72,21 @@ internal suspend fun <R> postReceipt(
     bookId: String?,
     assetId: String?,
     idempotencyKey: String?,
+    fuel: ReceiptFuel?,
     response: KSerializer<R>,
 ): R =
     app.http.multipart(
         path = "/api/v1/ai-tasks",
         fields =
             listOf(
+                // A plain receipt sends none of the fuel fields: a server from before them refuses a field it does not know.
+                "kind" to fuel?.let { RECEIPT_KIND_FUEL },
                 "note" to note?.takeIf { it.isNotBlank() },
                 "bookId" to bookId?.takeIf { it.isNotEmpty() },
                 "assetId" to assetId?.takeIf { it.isNotEmpty() },
+                "odometer" to fuel?.odometer,
+                "fullTank" to fuel?.fullTank?.toString(),
+                "fuelDate" to fuel?.date,
                 "idempotencyKey" to idempotencyKey,
             ),
         file = UploadFile("file", fileName, mime, bytes),
@@ -73,6 +102,19 @@ internal fun receiptErrorText(e: UiError): String? =
         "unsupported_heic" -> tr("attach_error_heic")
         "corrupt_image" -> tr("attach_error_corrupt")
         "image_too_large" -> tr("attach_error_image_too_large")
+        else -> null
+    }
+
+/** A field of a receipt the server refused, in the app's language (`receiptTaskErrors` of the web); null for one without words of its own. */
+internal fun receiptFieldText(
+    field: String,
+    fuel: Boolean,
+): String? =
+    when (field) {
+        "assetId" -> tr(if (fuel) "fuel_receipt_vehicle_gone" else "quick_receipt_device_gone")
+        "bookId" -> tr("quick_receipt_book_closed")
+        "fuelDate" -> tr("vehicle_odometer_date_future")
+        "odometer" -> tr("vehicle_odometer_invalid", "max" to formatNumber(VEHICLE_MAX_ODOMETER))
         else -> null
     }
 
@@ -147,7 +189,13 @@ data class ReceiptRowView(
     val createdText: String,
     val byText: String,
     val note: String?,
-    /** Book and device hints. */
+    /** "Tankbeleg" or "Ladebeleg"; null for a plain receipt. */
+    val kindLabel: String?,
+    /** The car and the reading of a fuel receipt: "Kombi · 45'200 km"; the car may be deleted since. */
+    val fuelCar: String?,
+    /** Its day and how full: "Datum: 02.11.2026 · Voll getankt". */
+    val fuelFill: String?,
+    /** Book and device hints (the car of a fuel receipt is in [fuelCar]). */
     val hints: String?,
     /** "Wird gerade bearbeitet von ...". */
     val claimText: String?,
@@ -204,6 +252,9 @@ class ReceiptsStore(
 ) : Store<ReceiptsState>(ReceiptsState(view = receiptViewOf(initialStatus))) {
     private var tasks: List<AiTask> = emptyList()
     private var cursor: String? = null
+
+    /** Which cars of the fuel receipts are charged, asked once per car. */
+    private var electric: Map<String, Boolean> = emptyMap()
     private val thumbnails =
         ThumbnailCache(
             scope = scope,
@@ -257,6 +308,7 @@ class ReceiptsStore(
             val page = app.api.aiTasks.aiTasksList(cursor = next, limit = RECEIPTS_PAGE_SIZE, status = status)
             tasks = appendTasks(tasks, page.items)
             cursor = page.nextCursor
+            lookUpCars()
             show()
             update { it.copy(loadingMore = false) }
         }
@@ -350,9 +402,28 @@ class ReceiptsStore(
                     page.items
                 }
             cursor = page.nextCursor
+            lookUpCars()
             update { it.copy(pendingCount = pendingCount) }
             show()
             update { it.copy(loading = false) }
+        }
+    }
+
+    private suspend fun lookUpCars() {
+        val ids =
+            tasks
+                .filter { it.kind == RECEIPT_KIND_FUEL }
+                .mapNotNull { it.assetId }
+                .distinct()
+                .filter { it !in electric }
+        if (ids.isEmpty()) return
+        val reads = app.reads()
+        ids.forEach { id ->
+            try {
+                electric = electric + (id to hasBattery(reads.vehicle(app, id).fuelType))
+            } catch (e: ApiException) {
+                // Not kept: the receipt reads as one of a fuelled car until the next load can ask.
+            }
         }
     }
 
@@ -414,11 +485,16 @@ class ReceiptsStore(
             task.result?.costs.orEmpty().map {
                 ReceiptCostView(it.id, it.title, Dates.format(it.date), Money.format(it.amountMinor, it.currency), it.reviewNeeded)
             }
+        val isFuel = task.kind == RECEIPT_KIND_FUEL
+        val charged = task.assetId?.let { electric[it] } == true
+        val fuel = if (isFuel) task.fuel else null
         val hints =
             listOfNotNull(
                 task.bookName?.let { tr("receipts_hint_book", "name" to it) },
-                task.assetName?.let { tr("receipts_hint_asset", "name" to it) },
+                task.assetName?.takeUnless { isFuel }?.let { tr("receipts_hint_asset", "name" to it) },
             ).joinToString(" · ")
+        // A fill that was free makes no cost entry, so an empty result of one is nothing that got lost.
+        val freeFill = task.result?.let { it.createdCostIds.isEmpty() && it.createdFuelLogIds.isNotEmpty() } == true
         val closer = task.completedByName?.let { tr("receipts_closed_by", "name" to it) }
         val closedAt = task.completedAt?.let { Dates.dateTime(it, zone) }
         return ReceiptRowView(
@@ -429,6 +505,17 @@ class ReceiptsStore(
             createdText = Dates.dateTime(task.createdAt, zone),
             byText = task.createdByName?.let { tr("receipts_by", "name" to it) } ?: tr("receipts_by_unknown"),
             note = task.note?.takeIf { it.isNotBlank() },
+            kindLabel = if (isFuel) tr(if (charged) "fuel_receipt_kind_charge" else "fuel_receipt_kind") else null,
+            fuelCar =
+                if (isFuel) {
+                    listOfNotNull(
+                        task.assetName ?: tr("receipts_fuel_car_gone"),
+                        fuel?.let { odometerText(it.odometer, it.odometerUnit) },
+                    ).joinToString(" · ")
+                } else {
+                    null
+                },
+            fuelFill = fuel?.let { tr("receipts_fuel_date", "date" to Dates.format(it.date)) + " · " + fillText(it.fullTank, charged) },
             hints = hints.ifEmpty { null },
             claimText = if (task.status == "pending") task.claim?.let { tr("receipts_claimed", "name" to (it.byName ?: "…")) } else null,
             hasFile = attachment != null,
@@ -436,7 +523,12 @@ class ReceiptsStore(
             hasThumb = isImage,
             costs = costs,
             resultTitle = if (task.status == "done" && task.result != null) tr("receipts_result_title") else null,
-            resultGone = if (task.status == "done" && task.result != null && costs.isEmpty()) tr("receipts_result_gone") else null,
+            resultGone =
+                if (task.status == "done" && task.result != null && costs.isEmpty()) {
+                    tr(if (freeFill) "receipts_fuel_no_cost" else "receipts_result_gone")
+                } else {
+                    null
+                },
             resultNote =
                 task.result
                     ?.note
@@ -464,3 +556,16 @@ class ReceiptsStore(
         )
     }
 }
+
+private fun fillText(
+    full: Boolean,
+    charged: Boolean,
+): String =
+    tr(
+        when {
+            charged && full -> "fuel_receipt_full_charge"
+            charged -> "fuel_receipt_partial_charge"
+            full -> "fuel_full_tank"
+            else -> "fuel_partial"
+        },
+    )

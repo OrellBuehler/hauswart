@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.settings
 
+import ch.orellbuehler.hauswart.FEATURE_FUEL_RECEIPTS
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.generated.Integration
 import ch.orellbuehler.hauswart.api.generated.NotificationSettings
@@ -18,6 +19,9 @@ const val MAX_NOTIFY_TARGETS = 10
 private const val DEFAULT_QUIET_START = "22:00"
 private const val DEFAULT_QUIET_END = "07:00"
 private const val PHONE_PREFIX = "mobile_app_"
+
+/** The stages that came with [FEATURE_FUEL_RECEIPTS]: an older server refuses to save one. */
+private val RECEIPT_AND_BUDGET_STAGES = setOf("receipt", "budget")
 private val targetPattern = Regex("^[a-z0-9_]+$")
 
 /** One kind of notification that can reach the phone. */
@@ -285,10 +289,11 @@ class NotificationSettingsStore(
                     phone = name.startsWith(PHONE_PREFIX),
                 )
             }
+        val known = FEATURE_FUEL_RECEIPTS in app.household.features
         val stageRows =
-            NotificationSettings.PUSH_STAGES_VALUES.map { stage ->
-                NotifyStageRow(stage, tr("push_stage_$stage"), tr("push_stage_${stage}_hint"), stage in stages)
-            }
+            NotificationSettings.PUSH_STAGES_VALUES
+                .filter { known || it !in RECEIPT_AND_BUDGET_STAGES || it in stages }
+                .map { stage -> NotifyStageRow(stage, tr("push_stage_$stage"), tr("push_stage_${stage}_hint"), stage in stages) }
         update {
             it.copy(
                 pushEnabled = pushEnabled,

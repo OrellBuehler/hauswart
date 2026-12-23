@@ -57,6 +57,7 @@ import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.inventory.ErrorEffect
 import ch.orellbuehler.hauswart.android.ui.inventory.FormDialog
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
+import ch.orellbuehler.hauswart.android.ui.receipts.openReceiptSubmit
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.vehicles.FuelLogState
 import ch.orellbuehler.hauswart.feature.vehicles.FuelLogStore
@@ -118,6 +119,12 @@ fun FuelLogScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        state.receiptLabel?.let { label ->
+                            OutlinedButton(onClick = { nav.openReceiptSubmit(assetId) }) {
+                                Icon(Icons.Outlined.Receipt, contentDescription = null)
+                                Text(label, Modifier.padding(start = 8.dp), maxLines = 1)
+                            }
+                        }
                         state.panels.forEach { PanelCard(it) }
                         if (state.rows.isEmpty()) {
                             EmptyState(

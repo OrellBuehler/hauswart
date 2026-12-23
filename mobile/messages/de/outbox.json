@@ -17,6 +17,7 @@
   "m_outbox_queued_cost": "Der Eintrag ist auf diesem Gerät gespeichert. Er wird gesendet, sobald der Server wieder erreichbar ist.",
   "m_outbox_queued_receipt": "Der Beleg ist auf diesem Gerät gespeichert. Er wird gesendet, sobald der Server wieder erreichbar ist.",
   "m_outbox_gone": "Dieser Eintrag wurde inzwischen gesendet oder verworfen.",
+  "m_outbox_receipt_again": "Verwirf den Beleg und reiche ihn mit den richtigen Angaben neu ein.",
   "m_outbox_file_missing": "Das Foto fehlt auf diesem Gerät. Verwirf den Beleg und nimm ihn noch einmal auf.",
   "m_outbox_unknown_kind": "Dieser Eintrag stammt aus einer neueren Version der App und kann hier nicht gesendet werden.",
   "m_outbox_write_failed": "Das Gerät hat die Änderung nicht gespeichert. Nichts wurde geändert, versuch es noch einmal.",

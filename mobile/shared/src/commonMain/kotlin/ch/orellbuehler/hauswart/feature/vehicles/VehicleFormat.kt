@@ -10,6 +10,7 @@ import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.formatNumber
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
@@ -144,16 +145,22 @@ data class OdometerRefusal(
 )
 
 /** The structured reason of a refused reading (`details.code` with the reading in the way), else null. The English message is never read. */
-fun odometerRefusalOf(e: ApiException): OdometerRefusal? {
-    if (e.code != "invalid_request") return null
-    val details = e.details as? JsonObject ?: return null
-    val code = (details["code"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
-    if (code != "lower_than_previous" && code != "higher_than_next") return null
+fun odometerRefusalOf(e: ApiException): OdometerRefusal? = odometerRefusalOf(e.code, e.details)
+
+/** The same from the [code] and `details` of a failure that is no [ApiException] any more. */
+internal fun odometerRefusalOf(
+    code: String,
+    details: JsonElement?,
+): OdometerRefusal? {
+    if (code != "invalid_request") return null
+    if (details !is JsonObject) return null
+    val reason = (details["code"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
+    if (reason != "lower_than_previous" && reason != "higher_than_next") return null
     val field = (details["field"] as? JsonPrimitive)?.content ?: return null
     val reading = details["reading"] as? JsonObject ?: return null
     val value = (reading["value"] as? JsonPrimitive)?.doubleOrNull ?: return null
     val date = (reading["date"] as? JsonPrimitive)?.content ?: return null
-    return OdometerRefusal(code, field, value, date)
+    return OdometerRefusal(reason, field, value, date)
 }
 
 /** The refusal in words; [canForce] adds that the form can save it anyway. */

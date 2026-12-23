@@ -35,7 +35,7 @@ enum ScreenshotRun {
         switch link.kind {
         case "home": return 0
         case "tasks", "task": return 1
-        case "costs", "cost": return 2
+        case "costs", "cost", "receipts", "budgets": return 2
         default: return 3
         }
     }
