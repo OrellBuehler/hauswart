@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.1
+
+No database migration of its own. Coming from 1.0.x, read the notes of 1.1.0 first: back up `/data`, its migration runs at
+start.
+
+Nothing changes in the server, the web app or the mobile apps; they work as in 1.1.0.
+
+### Fixed
+
+- **Tests:** a check of the stock changes that wait on the phone no longer fails now and then on a busy machine.
+
 ## 1.1.0
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (a table for the keys of repeated requests).
