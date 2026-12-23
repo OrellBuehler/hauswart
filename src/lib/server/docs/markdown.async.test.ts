@@ -1,4 +1,4 @@
-import { Marked } from "marked";
+import { Lexer } from "marked";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import {
   MAX_MARKDOWN_BYTES,
@@ -223,10 +223,7 @@ describe("nesting guard", () => {
   }, 120_000);
 
   it("falls back to escaped plain text when marked overflows the stack anyway", () => {
-    vi.spyOn(
-      Marked.prototype as unknown as { parseMarkdown(): () => never },
-      "parseMarkdown",
-    ).mockImplementation(() => () => {
+    vi.spyOn(Lexer.prototype, "lex").mockImplementation(() => {
       throw new RangeError("Maximum call stack size exceeded");
     });
     const html = renderMarkdown("a <script>alert(1)</script>", guest);
