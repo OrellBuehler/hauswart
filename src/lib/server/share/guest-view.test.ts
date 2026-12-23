@@ -147,6 +147,7 @@ describe("guest view", () => {
       const json = JSON.stringify(home);
       expect(json).not.toContain("NOTIZ-GERAET");
       expect(json).not.toContain("SERIAL-GERAET");
+      expect(json).not.toContain("BARCODE-GERAET");
     });
 
     it("strips secret blocks from hints unless the link includes secrets", async () => {

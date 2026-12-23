@@ -3,6 +3,7 @@ import {
   asc,
   eq,
   inArray,
+  isNotNull,
   isNull,
   like,
   or,
@@ -17,6 +18,7 @@ import {
   type UpdateAssetRequest,
 } from "#lib/api/schemas/assets.ts";
 import type { VehicleSummary } from "#lib/api/schemas/vehicles.ts";
+import { codeKey } from "#lib/code-key.ts";
 import { commentCountSql } from "#lib/server/comments/counts.ts";
 import {
   assetHints,
@@ -120,6 +122,27 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
+/** Assets whose serial number or barcode contains `text`, by id, compared like plates (`vehiclesWithPlateLike`). */
+function assetsWithCodeLike(db: Db["db"], text: string): string[] {
+  const wanted = codeKey(text);
+  if (wanted === "") return [];
+  return db
+    .select({
+      id: assets.id,
+      serialNumber: assets.serialNumber,
+      barcode: assets.barcode,
+    })
+    .from(assets)
+    .where(or(isNotNull(assets.serialNumber), isNotNull(assets.barcode)))
+    .all()
+    .filter((row) =>
+      [row.serialNumber, row.barcode].some((code) =>
+        codeKey(code ?? "").includes(wanted),
+      ),
+    )
+    .map((row) => row.id);
+}
+
 export interface AssetFilter {
   kind?: AssetKind;
   roomId?: string;
@@ -143,7 +166,11 @@ export function listAssets(
   }
   if (filter.q) {
     const pattern = `%${escapeLike(filter.q.toLowerCase())}%`;
-    const plated = vehiclesWithPlateLike(ctx.db, filter.q);
+    // Found however the number is written: a plate, a serial number, a barcode.
+    const numbered = [
+      ...vehiclesWithPlateLike(ctx.db, filter.q),
+      ...assetsWithCodeLike(ctx.db, filter.q),
+    ];
     const match = (column: Parameters<typeof like>[0]) =>
       sql`lower(${column}) like ${pattern} escape '\\'`;
     where.push(
@@ -153,8 +180,9 @@ export function listAssets(
         match(assets.model),
         match(assets.category),
         match(assets.species),
-        // A vehicle is found by its plate as well, however the plate is written.
-        plated.length > 0 ? inArray(assets.id, plated) : undefined,
+        match(assets.serialNumber),
+        match(assets.barcode),
+        numbered.length > 0 ? inArray(assets.id, numbered) : undefined,
       ) as SQL,
     );
   }
@@ -287,6 +315,7 @@ export function createAsset(ctx: Db, input: CreateAssetRequest): AssetRecord {
           manufacturer: input.manufacturer ?? null,
           model: input.model ?? null,
           serialNumber: input.serialNumber ?? null,
+          barcode: input.barcode ?? null,
           purchaseDate: input.purchaseDate ?? null,
           installedDate: input.installedDate ?? null,
           warrantyUntil: input.warrantyUntil ?? null,

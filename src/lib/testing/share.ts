@@ -159,6 +159,7 @@ export async function shareFixture(ctx: ServiceContext, userId: string) {
       showOnEmergency: true,
       notes: "NOTIZ-GERAET",
       serialNumber: "SERIAL-GERAET",
+      barcode: "BARCODE-GERAET",
     }),
     shutoff: asset({ name: "Absperrhahn", showOnEmergency: true }),
     coffee: asset({ name: "Kaffeemaschine", showOnEmergency: false }),

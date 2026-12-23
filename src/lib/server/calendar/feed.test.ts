@@ -987,6 +987,7 @@ describe("calendar feed content", () => {
           name: "Tresor",
           notes: "NOTIZ-GEHEIM",
           serialNumber: "SERIAL-GEHEIM",
+          barcode: "BARCODE-GEHEIM",
           warrantyUntil: "2026-09-01",
         }),
       );

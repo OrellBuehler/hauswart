@@ -186,7 +186,7 @@ The server half of offline use in the apps: a client that kept a copy of the dat
 
 ## `features` on `GET /household`
 
-`features: string[]` (`API_FEATURES` in `lib/api/features.ts`, `["idempotency", "sync", "fuelReceipts"]`; optional in the schema, always sent,
+`features: string[]` (`API_FEATURES` in `lib/api/features.ts`, `["idempotency", "sync", "fuelReceipts", "assetBarcode"]`; optional in the schema, always sent,
 so a client reads an older server's answer without it): what this server can do beyond the first API, so an app can ask before
 it sends a header or calls an endpoint, instead of guessing from a 400 or a 404. Names are only ever added; never remove one.
 Add a name to the constant when a feature that needs the server's help ships.

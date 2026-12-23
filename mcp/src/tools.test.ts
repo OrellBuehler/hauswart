@@ -602,6 +602,27 @@ describe("assets", () => {
     expect(empty.text).toContain("[invalid_request]");
   });
 
+  it("keeps, finds and clears the barcode of a device", async () => {
+    const { ok } = await mcp.connect();
+    await ok("create_asset", {
+      name: "Boiler",
+      serialNumber: "SN-12 34",
+      barcode: "2098765432109",
+    });
+    expect((await ok("get_asset", { asset: "Boiler" })).barcode).toBe(
+      "2098765432109",
+    );
+    for (const q of ["2098765432109", "SN1234"]) {
+      const found = await ok("search", { q });
+      expect(JSON.stringify(found), q).toContain("Boiler");
+    }
+    const cleared = await ok("update_asset", {
+      asset: "Boiler",
+      barcode: null,
+    });
+    expect(cleared.barcode).toBeUndefined();
+  });
+
   it("puts assets in rooms and filters by room name", async () => {
     const { ok, call, db } = await mcp.connect();
     const { rooms } = await import("../../src/lib/server/db");

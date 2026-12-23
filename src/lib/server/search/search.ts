@@ -26,6 +26,8 @@ export type SearchHit = z.input<typeof searchHitSchema>;
 
 const MAX_WORDS = 8;
 const MAX_WORD_LENGTH = 64;
+/** Shorter numbers ("2 l", "3 5") are not looked up as one word. */
+const MIN_CODE_LENGTH = 4;
 
 const UMLAUTS: Record<string, string> = { ae: "ä", oe: "ö", ue: "ü" };
 
@@ -45,8 +47,9 @@ function term(word: string): string {
 /**
  * FTS5 expression for free text: every word (letters and digits only, so no operator or quote
  * can get through) becomes a quoted prefix term, all of them must match. A word with "ae", "oe"
- * or "ue" may stand for an umlaut and matches both spellings. Null when the text has no
- * searchable word.
+ * or "ue" may stand for an umlaut and matches both spellings. Several words with a digit in them
+ * may be one number typed with separators ("SN 12-345", "2 098765 432109"), so they also match
+ * written together. Null when the text has no searchable word.
  */
 export function ftsExpression(text: string): string | null {
   const words = text
@@ -54,7 +57,14 @@ export function ftsExpression(text: string): string | null {
     .toLowerCase()
     .match(/[\p{L}\p{N}]+/gu);
   if (!words) return null;
-  return words.slice(0, MAX_WORDS).map(term).join(" ");
+  const used = words.slice(0, MAX_WORDS);
+  const all = used.map(term).join(" AND ");
+  const code = used.join("");
+  return used.length > 1 &&
+    code.length >= MIN_CODE_LENGTH &&
+    /\p{N}/u.test(code)
+    ? `(${all}) OR "${code.slice(0, MAX_WORD_LENGTH)}"*`
+    : all;
 }
 
 interface Row {

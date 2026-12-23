@@ -88,6 +88,7 @@
   let manufacturer = $state(seed?.manufacturer ?? "");
   let model = $state(seed?.model ?? "");
   let serialNumber = $state(seed?.serialNumber ?? "");
+  let barcode = $state(seed?.barcode ?? "");
   let purchaseDate = $state(seed?.purchaseDate ?? "");
   let installedDate = $state(seed?.installedDate ?? "");
   let warrantyUntil = $state(seed?.warrantyUntil ?? "");
@@ -123,6 +124,7 @@
       manufacturer,
       model,
       serialNumber,
+      barcode,
       purchaseDate,
       installedDate,
       warrantyUntil,
@@ -186,6 +188,7 @@
       manufacturer,
       model,
       serialNumber,
+      barcode,
       purchaseDate,
       installedDate,
       warrantyUntil,
@@ -280,6 +283,7 @@
         manufacturer,
         model,
         serialNumber,
+        barcode,
         purchaseDate: optionalDate(purchaseDate),
         installedDate: optionalDate(installedDate),
         warrantyUntil: optionalDate(warrantyUntil),
@@ -706,7 +710,7 @@
                     bind:value={model}
                   />
                 </div>
-                <div class="flex flex-col gap-2 sm:col-span-2">
+                <div class="flex flex-col gap-2">
                   <Label for="asset-serial">{m.asset_serial()}</Label>
                   <Input
                     class="h-10"
@@ -716,6 +720,18 @@
                     spellcheck={false}
                     maxlength={120}
                     bind:value={serialNumber}
+                  />
+                </div>
+                <div class="flex flex-col gap-2">
+                  <Label for="asset-barcode">{m.asset_barcode()}</Label>
+                  <Input
+                    class="h-10"
+                    id="asset-barcode"
+                    autocomplete="off"
+                    autocapitalize="characters"
+                    spellcheck={false}
+                    maxlength={200}
+                    bind:value={barcode}
                   />
                 </div>
               </div>

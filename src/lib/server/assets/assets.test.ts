@@ -74,7 +74,13 @@ describe("assets", () => {
   it("filters by kind, room, search text and archive state", () => {
     const kitchen = createRoom(ctx(), { name: "Küche" });
     const living = createRoom(ctx(), { name: "Wohnzimmer" });
-    asset({ name: "Backofen", roomId: kitchen.id, manufacturer: "Muster AG" });
+    asset({
+      name: "Backofen",
+      roomId: kitchen.id,
+      manufacturer: "Muster AG",
+      serialNumber: "SN-BACK-1",
+      barcode: "2098765432109",
+    });
     asset({
       name: "Monstera",
       kind: "plant",
@@ -96,6 +102,11 @@ describe("assets", () => {
     expect(names({ roomId: kitchen.id })).toEqual(["Backofen"]);
     expect(names({ q: "muster" })).toEqual(["Backofen"]);
     expect(names({ q: "deliciosa" })).toEqual(["Monstera"]);
+    expect(names({ q: "sn-back" })).toEqual(["Backofen"]);
+    expect(names({ q: "2098765432109" })).toEqual(["Backofen"]);
+    expect(names({ q: "snback1" })).toEqual(["Backofen"]);
+    expect(names({ q: "SN BACK 1" })).toEqual(["Backofen"]);
+    expect(names({ q: "2 098765 432109" })).toEqual(["Backofen"]);
     expect(names({ q: "100%" })).toEqual([]);
     expect(names({ q: "_" })).toEqual([]);
   });

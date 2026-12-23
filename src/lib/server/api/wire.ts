@@ -187,6 +187,7 @@ export function wireAsset(asset: AssetRecord): z.input<typeof assetSchema> {
     manufacturer: asset.manufacturer,
     model: asset.model,
     serialNumber: asset.serialNumber,
+    barcode: asset.barcode,
     purchaseDate: asset.purchaseDate,
     installedDate: asset.installedDate,
     warrantyUntil: asset.warrantyUntil,
