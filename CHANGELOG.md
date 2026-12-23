@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (the fuel values of the receipt queue, and
 the two new kinds of notification switched on in saved notification settings). Older apps keep working, but show the new
