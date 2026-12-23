@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { ApiClient } from "#lib/api/client.ts";
+import { ApiError } from "#lib/api/errors.ts";
 import type { AiTask } from "#lib/api/schemas/ai-tasks.ts";
 import {
   appendTasks,
   canDeleteTask,
   closedViaLabel,
+  electricCarIds,
   isImageTask,
   mergePendingFirst,
   parseReceiptView,
@@ -167,5 +170,51 @@ describe("the words", () => {
     for (const via of ["ha", "mobile", "integration"] as const) {
       expect(closedViaLabel(via)).toBeTruthy();
     }
+  });
+});
+
+describe("the electric cars among the fuel receipts", () => {
+  const fill = (id: string, assetId: string | null) =>
+    task({ id, kind: "fuel_receipt", assetId });
+  const client = (fuelTypes: Record<string, string | null>) => {
+    const asked: string[] = [];
+    const call = async (
+      _: unknown,
+      input: { params: { id: string } },
+    ): Promise<unknown> => {
+      asked.push(input.params.id);
+      const fuelType = fuelTypes[input.params.id];
+      if (fuelType === undefined) {
+        throw new ApiError("not_found", "no such asset", { status: 404 });
+      }
+      return { fuelType };
+    };
+    return { asked, api: { call } as unknown as ApiClient };
+  };
+
+  it("asks once per car of a fuel receipt, and for no other receipt", async () => {
+    const { api, asked } = client({ e: "electric", d: "diesel", n: null });
+    await expect(
+      electricCarIds(api, [
+        fill("1", "e"),
+        fill("2", "d"),
+        fill("3", "e"),
+        fill("4", "n"),
+        fill("5", null),
+        task({ id: "6", assetId: "plain" }),
+      ]),
+    ).resolves.toEqual(["e"]);
+    expect(asked.sort()).toEqual(["d", "e", "n"]);
+    await expect(electricCarIds(api, [])).resolves.toEqual([]);
+  });
+
+  it("words a car it cannot read like any other, and says so in the log", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { api } = client({ e: "electric" });
+    await expect(
+      electricCarIds(api, [fill("1", "gone"), fill("2", "e")]),
+    ).resolves.toEqual(["e"]);
+    expect(warn).toHaveBeenCalledWith(expect.any(String), "not_found");
+    warn.mockRestore();
   });
 });

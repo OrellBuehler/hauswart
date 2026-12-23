@@ -256,7 +256,8 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   `VehicleCard` (odometer with its own "record" dialog, details, cost book; Papers), `OdometerHistoryCard` (Service; delete is offered for every reading; a reading that belongs to
   a completion, service log entry, fuel log entry or tire change is a 409 whose `details.source` is worded by `readingOwner`),
   `TireSetsCard` (Tires; sets with tread and age warnings, mount, measure, retire), `FuelLogCard` (Energy, anchor `#fuel-log`; consumption and
-  price trends as `Sparkline`, a small SVG without a chart library) and `VehicleCostsCard` (Overview; `/assets/{id}/vehicle/stats` per year,
+  price trends as `Sparkline`, a small SVG without a chart library; `offerReceipt`, off for an archived car, adds "Tankbeleg einreichen" next to "add
+  fill", which opens the receipt form of the queue, see `costs-ui.md`) and `VehicleCostsCard` (Overview; `/assets/{id}/vehicle/stats` per year,
   links to `/costs?asset=`). The odometer reading and its "record" dialog (`OdometerDialog`) are in the page header too. The asset form takes the vehicle details
   (`PUT /assets/{id}/vehicle` after the asset; vehicles have no room picker) and returns to the Garage.
 - **Accessories in the web app**: the Garage lists a car's accessories in its Accessories panel (see "Garage"). The asset form
@@ -276,7 +277,8 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   between the menu and the five model parts, the wording of every refusal, why the CSP did not change and why the service worker does not
   precache the chunk). The page reads the model with `loadVehicleModel` only when `GET /assets/{id}/vehicle` says `model` is not null.
 - **Odometer readings in forms**: `VehicleReading` (`lib/vehicles/odometer-state.svelte.ts`) loads a vehicle's unit and newest
-  reading for a dialog and `OdometerReadingField` prefills it; an unchanged or empty field sends no reading. A task that counts on the
+  reading for a dialog and `OdometerReadingField` prefills it (not with `prefill={false}`, the fuel receipt's form, where the typed reading is
+  required); an unchanged or empty field sends no reading. A task that counts on the
   odometer asks for it when completed: `CompleteButton` asks `odometerAssetOf(task)` (the dashboard's `odometerAssetId`, else the
   trigger; only a task that has neither is fetched, and a failed lookup completes plainly) and opens `CompleteOdometerDialog`, whose
   reading goes along as `counterValue`; the "with note" dialog has the same field. Odometer fields read "95.000", "95,000" and

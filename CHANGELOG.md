@@ -8,10 +8,11 @@ notifications by their internal name, and saving the notification settings in on
 
 ### Added
 
-- **Fuel receipts in the receipt queue (API and MCP).** `POST /ai-tasks` takes `kind=fuel_receipt` with the vehicle, the
-  odometer reading, whether the tank was filled up and the day, which the receipt itself does not print. The reading is
-  checked at upload like a fill's. An assistant books the fill with these values and what it reads off the receipt. The upload
-  forms of the web app and the apps do not offer it yet. `GET /household` lists `fuelReceipts` in `features`.
+- **Fuel receipts in the receipt queue.** Upload the receipt of a fill or a charge with what it does not print: the odometer
+  reading, whether the tank was filled up and the day. In the web app that is "Tankbeleg" next to "Beleg" in the quick
+  entry's receipt mode, or the action in a car's fuel log. The reading is checked at upload like a fill's, and an assistant
+  books the fill with these values and what it reads off the receipt. `POST /ai-tasks` takes `kind=fuel_receipt`, and
+  `GET /household` lists `fuelReceipts` in `features`. The apps do not offer it yet.
 - **The uploader is told when a receipt was processed**, booked or dismissed with its reason, unless they closed it
   themselves in the app.
 - **Budgets announce themselves** to every member at 80 % and at 100 %, once per budget and month or year. Budgets that are

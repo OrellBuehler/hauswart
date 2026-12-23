@@ -1,7 +1,9 @@
-import { endpointUrl } from "#lib/api/client.ts";
+import { endpointUrl, type ApiClient } from "#lib/api/client.ts";
 import type { AiTaskClosedVia, AiTaskStatus } from "#lib/api/enums.ts";
+import { isApiError } from "#lib/api/errors.ts";
 import { endpoints } from "#lib/api/registry.ts";
 import type { AiTask } from "#lib/api/schemas/ai-tasks.ts";
+import { hasBattery } from "#lib/garage/parts.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 /** Which tasks the receipts page lists: everything (open ones first) or one status. */
@@ -96,4 +98,37 @@ export function closedViaLabel(via: AiTaskClosedVia | null): string | null {
     case "integration":
       return m.receipts_via_api();
   }
+}
+
+/**
+ * The ids of the electric cars among the fuel receipts shown: their receipts say "charged" rather than "filled up". The
+ * list of assets does not say what a car runs on, so each car is asked for (a household has few). A car whose details
+ * cannot be read is worded like any other.
+ */
+export async function electricCarIds(
+  client: ApiClient,
+  tasks: readonly Pick<AiTask, "kind" | "assetId">[],
+): Promise<string[]> {
+  const ids = new Set(
+    tasks.flatMap((task) =>
+      task.kind === "fuel_receipt" && task.assetId ? [task.assetId] : [],
+    ),
+  );
+  const electric = await Promise.all(
+    [...ids].map(async (id) => {
+      try {
+        const car = await client.call(endpoints.vehiclesGet, {
+          params: { id },
+        });
+        return hasBattery(car.fuelType) ? [id] : [];
+      } catch (err) {
+        console.warn(
+          "receipts: a car's fuel type could not be read",
+          isApiError(err) ? err.code : err instanceof Error ? err.name : "",
+        );
+        return [];
+      }
+    }),
+  );
+  return electric.flat();
 }

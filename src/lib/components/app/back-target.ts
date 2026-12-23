@@ -38,11 +38,16 @@ const PARENT_PAGES: Record<string, string> = {
  * - `/assets/12` and `/d/<slug>` -> `/inventory`, `/inventory/qr` -> `/inventory`
  * - `/garage/12` -> `/garage`, `/assets/new?kind=vehicle` -> `/garage` (a vehicle is not in the inventory)
  * - `/rooms/12/qr` -> `/rooms/12`, `/costs/inbox` -> `/costs`
+ * - `/costs/quick?mode=receipt&kind=fuel&asset=12` -> the fuel log of that car, which the form was opened from
  */
 export function backTarget(pathname: string, search = ""): string | null {
   if (isNewVehicle(pathname, search)) return "/garage";
   const car = newAccessoryOf(pathname, search);
   if (car) return `/garage/${encodeURIComponent(car)}?part=accessories`;
+  const fuelled = fuelReceiptOf(pathname, search);
+  if (fuelled) {
+    return `/garage/${encodeURIComponent(fuelled)}?part=energy#fuel-log`;
+  }
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length < 2) return null;
   if (!(SECTIONS as readonly string[]).includes(segments[0]!)) return null;
@@ -56,6 +61,16 @@ export function isNewVehicle(pathname: string, search: string): boolean {
     /^\/assets\/new\/?$/.test(pathname) &&
     new URLSearchParams(search).get("kind") === "vehicle"
   );
+}
+
+/** The car whose fuel receipt is being uploaded: `/costs/quick?mode=receipt&kind=fuel&asset=<id>`. */
+function fuelReceiptOf(pathname: string, search: string): string | null {
+  if (!/^\/costs\/quick\/?$/.test(pathname)) return null;
+  const params = new URLSearchParams(search);
+  if (params.get("mode") !== "receipt" || params.get("kind") !== "fuel") {
+    return null;
+  }
+  return params.get("asset") || null;
 }
 
 /** The vehicle a new accessory is for: `/assets/new?vehicle=<id>`, opened from that car's accessories. */

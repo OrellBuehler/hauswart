@@ -501,6 +501,7 @@
         people={vehicle.people}
         currentUserId={data.user.id}
         canWrite={canWriteCosts}
+        offerReceipt={!asset.archivedAt}
       />
     {:else if part === "papers"}
       <div

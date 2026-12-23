@@ -7,7 +7,7 @@ import type { CostBook } from "#lib/api/schemas/cost-books.ts";
 import { formatList } from "#lib/format.ts";
 import { m } from "#lib/paraglide/messages.js";
 import type { CostDraft } from "./form";
-import type { QuickDraft, QuickSplit } from "./quick";
+import type { QuickDraft, QuickSplit, ReceiptDraft } from "./quick";
 import type { RecurrenceDraft } from "./recurrences";
 import type { SettlementDraft } from "./settlements";
 
@@ -421,6 +421,16 @@ export function quickMoreSummary(
     }),
     quickSplitPhrase(ctx, draft),
   ]);
+}
+
+/** The request fields behind "Weitere Angaben" of a fuel receipt (a plain receipt has too few fields for the section). */
+export const FUEL_RECEIPT_MORE_FIELDS = ["bookId", "note"] as const;
+
+/** How many fields of the fuel receipt's section hold something. */
+export function fuelReceiptMoreFilled(
+  draft: Pick<ReceiptDraft, "bookId" | "note">,
+): number {
+  return [draft.bookId !== "", draft.note.trim() !== ""].filter(Boolean).length;
 }
 
 /** The request fields behind "Weitere Angaben" of the payment form. */

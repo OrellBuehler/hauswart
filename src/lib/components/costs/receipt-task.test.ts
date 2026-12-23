@@ -227,3 +227,101 @@ describe("a receipt in the queue", () => {
     expect(body).toContain("wrap-anywhere");
   });
 });
+
+const fill = (over: Partial<AiTask> = {}) =>
+  task({
+    kind: "fuel_receipt",
+    note: null,
+    assetId: "a1",
+    assetName: "Kombi",
+    fuel: {
+      odometer: 48210.5,
+      odometerUnit: "km",
+      fullTank: true,
+      date: "2026-10-10",
+    },
+    ...over,
+  });
+
+const plain = (body: string) => body.replace(/[\u2019']/g, "");
+
+describe("a fuel receipt in the queue", () => {
+  it("says what it is and shows the car, the reading, the fill and the day", () => {
+    const body = plain(html(fill()));
+    expect(body).toContain("Tankbeleg");
+    expect(body).toContain("Kombi");
+    expect(body).toContain("48210.5 km");
+    expect(body).toContain("Voll getankt");
+    expect(body).toMatch(/Datum: 10\.\s?(10\.|Okt)/);
+    // the car is not repeated as a hint
+    expect(body).not.toContain("Gerät: Kombi");
+    expect(body).toContain("Buch: Haushalt");
+  });
+
+  it("says when the tank was not filled up, in the car's unit", () => {
+    const body = plain(
+      html(
+        fill({
+          fuel: {
+            odometer: 1200,
+            odometerUnit: "mi",
+            fullTank: false,
+            date: "2026-10-10",
+          },
+        }),
+      ),
+    );
+    expect(body).toContain("1200 mi");
+    expect(body).toContain("Teilfüllung");
+    expect(body).not.toContain("Voll getankt");
+  });
+
+  it("speaks of charging for an electric car", () => {
+    const body = html(fill(), { electric: true });
+    expect(body).toContain("Ladebeleg");
+    expect(body).toContain("Voll geladen");
+    expect(body).not.toContain("getankt");
+    const partly = html(fill({ fuel: { ...fill().fuel!, fullTank: false } }), {
+      electric: true,
+    });
+    expect(partly).toContain("Teilladung");
+  });
+
+  it("stays readable when the car was deleted", () => {
+    const body = plain(html(fill({ assetId: null, assetName: null })));
+    expect(body).toContain("Fahrzeug gelöscht");
+    expect(body).toContain("48210.5 km");
+  });
+
+  it("does without the reading when the server sent none", () => {
+    const body = html(fill({ fuel: null }));
+    expect(body).toContain("Tankbeleg");
+    expect(body).toContain("Kombi");
+    expect(body).not.toContain("Datum:");
+  });
+
+  it("explains a booking that has no cost entry", () => {
+    const body = html(
+      fill({
+        status: "done",
+        completedAt: "2026-10-12T09:00:00.000Z",
+        completedVia: "mcp",
+        result: {
+          createdCostIds: [],
+          createdFuelLogIds: ["l1"],
+          note: null,
+          costs: [],
+        },
+      }),
+    );
+    expect(body).toContain("Kein Kosteneintrag");
+    expect(body).not.toContain("wurden inzwischen gelöscht");
+  });
+
+  it("leaves a plain receipt as it was", () => {
+    const body = html(task({ assetId: "a1", assetName: "Waschmaschine" }));
+    expect(body).not.toContain("Tankbeleg");
+    expect(body).not.toContain("Datum:");
+    expect(body).toContain("Gerät: Waschmaschine");
+  });
+});

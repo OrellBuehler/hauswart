@@ -1,11 +1,13 @@
 <script lang="ts">
   import BanIcon from "@lucide/svelte/icons/ban";
+  import BatteryChargingIcon from "@lucide/svelte/icons/battery-charging";
   import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
   import ClockIcon from "@lucide/svelte/icons/clock";
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
   import EyeIcon from "@lucide/svelte/icons/eye";
   import FileQuestionIcon from "@lucide/svelte/icons/file-question";
   import FileTextIcon from "@lucide/svelte/icons/file-text";
+  import FuelIcon from "@lucide/svelte/icons/fuel";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
   import { resolve } from "$app/paths";
   import type { AiTask } from "#lib/api/schemas/ai-tasks.ts";
@@ -21,6 +23,7 @@
   import { formatDateTime, formatDay } from "#lib/format.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { cn } from "#lib/utils.ts";
+  import { formatOdometer } from "#lib/vehicles/format.ts";
   import CostAmount from "./cost-amount.svelte";
 
   let {
@@ -28,6 +31,7 @@
     timeZone,
     canDismiss,
     canDelete,
+    electric = false,
     onopen,
     ondismiss,
     ondelete,
@@ -37,6 +41,8 @@
     /** The person may close a task that waits without booking anything. */
     canDismiss: boolean;
     canDelete: boolean;
+    /** The car of a fuel receipt is electric: it was charged, not filled up. */
+    electric?: boolean;
     /** The picture was tapped: open it large. */
     onopen: (task: AiTask) => void;
     ondismiss: (task: AiTask) => void;
@@ -51,11 +57,32 @@
       ? m.receipts_closed_by({ name: task.completedByName })
       : undefined,
   );
+  const isFuel = $derived(task.kind === "fuel_receipt");
+  // The car of a fuel receipt is no hint: it is shown with the reading.
   const hints = $derived(
     [
       task.bookName ? m.receipts_hint_book({ name: task.bookName }) : "",
-      task.assetName ? m.receipts_hint_asset({ name: task.assetName }) : "",
+      task.assetName && !isFuel
+        ? m.receipts_hint_asset({ name: task.assetName })
+        : "",
     ].filter(Boolean),
+  );
+  const fill = $derived(
+    !task.fuel
+      ? undefined
+      : task.fuel.fullTank
+        ? electric
+          ? m.fuel_receipt_full_charge()
+          : m.fuel_full_tank()
+        : electric
+          ? m.fuel_receipt_partial_charge()
+          : m.fuel_partial(),
+  );
+  /** The reported fills are free (or their entry is gone): there is no cost entry to list. */
+  const freeFill = $derived(
+    task.result !== null &&
+      task.result.createdCostIds.length === 0 &&
+      task.result.createdFuelLogIds.length > 0,
   );
   const closedAt = $derived(
     task.completedAt
@@ -113,6 +140,16 @@
             <BanIcon aria-hidden="true" />{statusLabels.dismissed()}
           </Badge>
         {/if}
+        {#if isFuel}
+          <Badge variant="secondary">
+            {#if electric}
+              <BatteryChargingIcon aria-hidden="true" />
+              {m.fuel_receipt_kind_charge()}
+            {:else}
+              <FuelIcon aria-hidden="true" />{m.fuel_receipt_kind()}
+            {/if}
+          </Badge>
+        {/if}
         <span class="text-muted-foreground text-xs tabular-nums">
           {formatDateTime(task.createdAt, { timeZone })}
         </span>
@@ -122,6 +159,21 @@
           ? m.receipts_by({ name: task.createdByName })
           : m.receipts_by_unknown()}
       </p>
+      {#if isFuel}
+        <p class="text-sm font-medium wrap-anywhere">
+          {task.assetName ?? m.receipts_fuel_car_gone()}
+          {#if task.fuel}
+            <span class="tabular-nums">
+              · {formatOdometer(task.fuel.odometer, task.fuel.odometerUnit)}
+            </span>
+          {/if}
+        </p>
+        {#if task.fuel}
+          <p class="text-muted-foreground text-xs">
+            {m.receipts_fuel_date({ date: formatDay(task.fuel.date) })} · {fill}
+          </p>
+        {/if}
+      {/if}
       {#if task.note}
         <p class="text-sm text-pretty wrap-anywhere whitespace-pre-line">
           {task.note}
@@ -193,7 +245,7 @@
         </ul>
       {:else}
         <p class="text-muted-foreground text-xs text-pretty">
-          {m.receipts_result_gone()}
+          {freeFill ? m.receipts_fuel_no_cost() : m.receipts_result_gone()}
         </p>
       {/if}
       {#if task.result.note}
