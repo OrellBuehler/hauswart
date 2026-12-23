@@ -132,7 +132,7 @@ paths:
   `lib/idempotency.ts`; sent as `idempotencyKey` with `POST /costs` and `POST /ai-tasks`): a save that got no answer is simply tried again with
   the same key (the words say so: the entry is not booked twice), the key is renewed after the entry is booked and when the server answers
   409 `idempotency_key_reused` (the key stands for another entry: "look in the list"; a 409 `suggestion_decided` spends no key, it releases the
-  bank transaction and says so under the list), and the receipt's key also when another photo is picked; the receipt's
+  bank transaction and says so under the list), and the receipt's key also when the upload is another receipt (`receiptKeyFor`); the receipt's
   network error says that nothing is booked and links to `/costs/receipts`. Mistakes are cleared as the field changes. **Receipt**: `ReceiptPicker` (camera button
   with `capture="environment"` only on touch, in CSS so hydration does not move the page; any image or PDF in the file picker). A HEIC photo is
   turned into a JPEG through a canvas where the browser decodes it (`prepareReceiptFile`, Safari; the decision `heicPlan` is tested, the canvas is
@@ -141,7 +141,14 @@ paths:
   listed first (`mergePendingFirst`), the history comes 30 at a time ("Mehr laden"), `?status=` filters; each row shows the thumbnail (the lightbox
   for pictures, a new tab for a PDF), uploader, note, hints, for a done task the booked entries as links with their "Zu prüfen" mark, for a dismissed one the
   reason; anybody may dismiss (reason optional, final), deleting is for the uploader and administrators (`canDeleteTask`). The wording says receipts are
-  "über die MCP-Verbindung verbucht". **Review flag**: `CostFlags` shows "Zu prüfen", the detail page a notice with the button "Als geprüft markieren" (`POST /costs/{id}/review`; "Geprüft" stays the word for an entry that was reviewed)
+  "über die MCP-Verbindung verbucht". **Fuel receipt** (`kind=fuel_receipt`; type chips above the photo, only while the household has a car that is
+  not archived): the car (chips, a select beyond five; preselected when it is the only one or the address names it), the odometer in the car's unit
+  (`OdometerReadingField` with `prefill={false}`, so an old reading is never sent silently), "Voll getankt" and the day (today); book and note are in
+  "Weitere Angaben" (`fuelReceiptMoreFilled`) and there is no device picker. `?mode=receipt&kind=fuel&asset=<id>` (`fuelReceiptHref`, from the car's
+  fuel log) opens it with the car chosen, and cancel, the back links and sending lead back to that fuel log. A refused reading names the neighbouring
+  one and says the day can be changed (`receiptTaskErrors`: never "force", never the server's English). The key changes with photo, kind, car,
+  reading, fill type or day, not with note, book or device. An electric car (`hasBattery`, asked per car: `VehicleReading`, `electricCarIds`) is worded
+  as charging. Its queue row shows car (or that it was deleted), reading, fill type and day. **Review flag**: `CostFlags` shows "Zu prüfen", the detail page a notice with the button "Als geprüft markieren" (`POST /costs/{id}/review`; "Geprüft" stays the word for an entry that was reviewed)
   and who reviewed when, the costs page a "Zu prüfen" chip (`?review=1`; `?year=all` lists every year and is only honoured with the review filter,
   because that list is short), a notice under the summary that links to the entries it counts (`reviewFilters`) and the dashboard a card for
   `reviewNeededCount` that opens `REVIEW_ALL_HREF` (every book and year).

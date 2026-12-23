@@ -32,6 +32,7 @@
     RECEIPT_VIEWS,
     appendTasks,
     canDeleteTask,
+    electricCarIds,
     isImageTask,
     receiptViewQuery,
     receiptViewStatus,
@@ -49,6 +50,7 @@
 
   // Further pages are fetched here and dropped whenever the page loads again.
   let more = $state.raw<AiTask[]>([]);
+  let moreElectric = $state.raw<string[]>([]);
   let cursor = $state<string | null>(null);
   let loadingMore = $state(false);
   let moreError = $state<string | undefined>();
@@ -57,12 +59,14 @@
     void data.tasks;
     untrack(() => {
       more = [];
+      moreElectric = [];
       cursor = next;
       moreError = undefined;
     });
   });
 
   const tasks = $derived(appendTasks(data.tasks, more));
+  const electricCars = $derived([...data.electricCars, ...moreElectric]);
   const viewLabels: Record<ReceiptView, () => string> = {
     all: () => m.receipts_filter_all(),
     pending: () => m.receipts_status_pending(),
@@ -90,7 +94,9 @@
           ...(status ? { status } : {}),
         },
       });
+      const electric = await electricCarIds(api, page.items);
       more = appendTasks(more, page.items);
+      moreElectric = [...moreElectric, ...electric];
       cursor = page.nextCursor;
     } catch (err) {
       moreError = apiErrorMessage(err);
@@ -280,6 +286,8 @@
             timeZone={data.timeZone}
             canDismiss={canWrite}
             canDelete={canWrite && canDeleteTask(task, data.user)}
+            electric={task.assetId !== null &&
+              electricCars.includes(task.assetId)}
             onopen={openFile}
             ondismiss={askDismiss}
             ondelete={askDelete}

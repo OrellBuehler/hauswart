@@ -4,6 +4,7 @@ import { orFail } from "#lib/api/load.ts";
 import { endpoints } from "#lib/api/registry.ts";
 import {
   RECEIPTS_PAGE_SIZE,
+  electricCarIds,
   mergePendingFirst,
   parseReceiptView,
   receiptViewStatus,
@@ -42,16 +43,19 @@ export const load: PageLoad = async ({ fetch, url }) => {
         ),
   ]);
 
+  const tasks =
+    view === "pending"
+      ? pending
+      : view === "all"
+        ? mergePendingFirst(pending, history?.items ?? [])
+        : (history?.items ?? []);
+
   return {
     timeZone: household.timeZone,
     view,
     pendingCount: pending.length,
-    tasks:
-      view === "pending"
-        ? pending
-        : view === "all"
-          ? mergePendingFirst(pending, history?.items ?? [])
-          : (history?.items ?? []),
+    tasks,
+    electricCars: await electricCarIds(client, tasks),
     nextCursor: history?.nextCursor ?? null,
   };
 };

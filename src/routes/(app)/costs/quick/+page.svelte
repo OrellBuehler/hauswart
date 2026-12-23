@@ -8,8 +8,13 @@
   import QuickReceipt from "#lib/components/costs/quick-receipt.svelte";
   import Segmented from "#lib/components/tasks/segmented.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { parseQuickMode, type QuickMode } from "#lib/costs/quick.ts";
+  import {
+    parseQuickMode,
+    parseReceiptKind,
+    type QuickMode,
+  } from "#lib/costs/quick.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { fuelLogHref } from "#lib/vehicles/links.ts";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
@@ -27,6 +32,17 @@
 
   const requestedBook = $derived(page.url.searchParams.get("book"));
 
+  // `?mode=receipt&kind=fuel&asset=<id>` comes from a car's fuel log: the form starts with that car and leads back to it.
+  const requestedKind = $derived(
+    parseReceiptKind(page.url.searchParams.get("kind")),
+  );
+  const fromCarId = $derived.by(() => {
+    const id = page.url.searchParams.get("asset");
+    if (urlMode !== "receipt" || requestedKind !== "fuel_receipt") return null;
+    const car = data.assets.find((a) => a.id === id && a.kind === "vehicle");
+    return car?.id ?? null;
+  });
+
   const modeOptions = $derived([
     { value: "expense" as const, label: m.quick_mode_expense() },
     { value: "receipt" as const, label: m.quick_mode_receipt() },
@@ -40,11 +56,11 @@
 <div class="mx-auto flex w-full max-w-xl flex-col gap-5">
   <div class="max-md:hidden">
     <a
-      href={resolve("costs")}
+      href={fromCarId ? fuelLogHref(fromCarId) : resolve("costs")}
       class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 -ms-1 inline-flex min-h-10 items-center gap-1.5 rounded px-1 text-sm outline-none focus-visible:ring-[3px]"
     >
       <ArrowLeftIcon class="size-4" aria-hidden="true" />
-      {m.cost_back()}
+      {fromCarId ? m.fuel_receipt_back() : m.cost_back()}
     </a>
   </div>
 
@@ -92,7 +108,14 @@
       />
     </div>
     <div hidden={mode !== "receipt"}>
-      <QuickReceipt books={data.books} assets={data.assets} />
+      <QuickReceipt
+        books={data.books}
+        assets={data.assets}
+        today={data.today}
+        {requestedKind}
+        {fromCarId}
+        active={mode === "receipt"}
+      />
     </div>
   {/if}
 </div>

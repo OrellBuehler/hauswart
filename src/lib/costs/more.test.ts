@@ -5,6 +5,7 @@ import {
   ACCEPT_MORE_FIELDS,
   BOOK_MORE_FIELDS,
   COST_MORE_FIELDS,
+  FUEL_RECEIPT_MORE_FIELDS,
   QUICK_MORE_FIELDS,
   RECURRENCE_MORE_FIELDS,
   SETTLEMENT_MORE_FIELDS,
@@ -14,6 +15,7 @@ import {
   bookMoreSummary,
   costMoreFilled,
   costMoreSummary,
+  fuelReceiptMoreFilled,
   hasMoreError,
   moreLine,
   quickMoreFilled,
@@ -412,6 +414,28 @@ describe("the quick entry", () => {
       tagIds: ["t1"],
     };
     expect(quickMoreFilled(d, quickCtx(d, { receipt: true }))).toBe(6);
+  });
+});
+
+describe("the form for a fuel receipt", () => {
+  it("counts the book that was chosen and the note", () => {
+    expect(fuelReceiptMoreFilled({ bookId: "", note: "" })).toBe(0);
+    expect(fuelReceiptMoreFilled({ bookId: "", note: "   " })).toBe(0);
+    expect(fuelReceiptMoreFilled({ bookId: "b1", note: "" })).toBe(1);
+    expect(fuelReceiptMoreFilled({ bookId: "b1", note: "bar" })).toBe(2);
+  });
+
+  it("opens for an error on either of them, also the server's", () => {
+    for (const field of ["bookId", "note"]) {
+      expect(hasMoreError({ [field]: "x" }, FUEL_RECEIPT_MORE_FIELDS)).toBe(
+        true,
+      );
+    }
+    for (const field of ["odometer", "assetId", "fuelDate", "file"]) {
+      expect(hasMoreError({ [field]: "x" }, FUEL_RECEIPT_MORE_FIELDS)).toBe(
+        false,
+      );
+    }
   });
 });
 

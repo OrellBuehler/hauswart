@@ -1,5 +1,5 @@
 import { api } from "#lib/api/browser.ts";
-import type { OdometerUnit } from "#lib/api/enums.ts";
+import type { OdometerUnit, VehicleFuelType } from "#lib/api/enums.ts";
 import { endpoints } from "#lib/api/registry.ts";
 import { apiErrorMessage } from "#lib/error-message.ts";
 
@@ -10,6 +10,7 @@ export type VehicleReadingState =
       phase: "ready";
       unit: OdometerUnit;
       latest: { value: number; date: string } | null;
+      fuelType?: VehicleFuelType | null;
     };
 
 export class VehicleReading {
@@ -27,6 +28,7 @@ export class VehicleReading {
           latest: vehicle.odometer
             ? { value: vehicle.odometer.value, date: vehicle.odometer.date }
             : null,
+          fuelType: vehicle.fuelType,
         };
       },
       (err) => {

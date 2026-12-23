@@ -100,7 +100,12 @@ const stats = (over: Partial<VehicleStats> = {}): VehicleStats => ({
 
 function html(
   logs: FuelLog[],
-  options: { canWrite?: boolean; stats?: VehicleStats } = {},
+  options: {
+    canWrite?: boolean;
+    stats?: VehicleStats;
+    offerReceipt?: boolean;
+    vehicle?: Vehicle;
+  } = {},
 ): string {
   return render(FuelLogCard as never, {
     props: {
@@ -108,7 +113,8 @@ function html(
       logs,
       nextCursor: null,
       stats: options.stats ?? stats(),
-      vehicle,
+      vehicle: options.vehicle ?? vehicle,
+      offerReceipt: options.offerReceipt,
       currency: "CHF",
       today: "2026-10-11",
       people: [],
@@ -200,5 +206,31 @@ describe("FuelLogCard", () => {
     expect(body).not.toContain("Tanken erfassen");
     expect(body).not.toContain("Aktionen für die Tankung");
     expect(html([], { canWrite: false })).not.toContain("Tanken erfassen");
+  });
+
+  it("offers the upload of a receipt next to adding a fill, also while there is none", () => {
+    const address =
+      'href="/costs/quick?mode=receipt&amp;kind=fuel&amp;asset=a1"';
+    const empty = { stats: stats({ consumption: [], priceTrend: [] }) };
+    for (const body of [
+      html([log({})], { offerReceipt: true }),
+      html([], { ...empty, offerReceipt: true }),
+    ]) {
+      expect(body).toContain(address);
+      expect(body).toContain("Tankbeleg einreichen");
+    }
+    expect(html([log({})])).not.toContain("Tankbeleg");
+    expect(
+      html([log({})], { offerReceipt: true, canWrite: false }),
+    ).not.toContain("Tankbeleg");
+  });
+
+  it("calls the receipt of an electric car a charging receipt", () => {
+    const body = html([log({ unit: "kWh" })], {
+      offerReceipt: true,
+      vehicle: { ...vehicle, fuelType: "electric" },
+    });
+    expect(body).toContain("Ladebeleg einreichen");
+    expect(body).not.toContain("Tankbeleg");
   });
 });

@@ -40,6 +40,21 @@ describe("the back arrow in the header", () => {
     expect(backTarget("/assets/abc", "?vehicle=car-1")).toBe("/inventory");
   });
 
+  it("sends the form of a fuel receipt opened from a car back to its fuel log", () => {
+    expect(
+      backTarget("/costs/quick", "?mode=receipt&kind=fuel&asset=car%201"),
+    ).toBe("/garage/car%201?part=energy#fuel-log");
+    for (const search of [
+      "",
+      "?mode=receipt",
+      "?mode=receipt&kind=fuel",
+      "?kind=fuel&asset=car-1",
+      "?mode=receipt&asset=car-1",
+    ]) {
+      expect(backTarget("/costs/quick", search), search).toBe("/costs");
+    }
+  });
+
   it("sends the form of a new vehicle to the Garage", () => {
     expect(backTarget("/assets/new", "?kind=vehicle")).toBe("/garage");
     expect(backTarget("/assets/new", "?kind=device")).toBe("/inventory");

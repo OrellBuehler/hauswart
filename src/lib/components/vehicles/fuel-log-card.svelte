@@ -5,6 +5,7 @@
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import PencilIcon from "@lucide/svelte/icons/pencil";
   import PlusIcon from "@lucide/svelte/icons/plus";
+  import ReceiptTextIcon from "@lucide/svelte/icons/receipt-text";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
@@ -25,6 +26,7 @@
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { formatDay } from "#lib/format.ts";
   import { formatMoney } from "#lib/format-money.ts";
+  import { hasBattery } from "#lib/garage/parts.ts";
   import { m } from "#lib/paraglide/messages.js";
   import {
     formatConsumption,
@@ -32,6 +34,7 @@
     formatRate,
   } from "#lib/vehicles/fuel-format.ts";
   import { formatOdometer } from "#lib/vehicles/format.ts";
+  import { fuelReceiptHref } from "#lib/vehicles/links.ts";
   import { priceSeries, type TrendPoint } from "#lib/vehicles/trend.ts";
   import FuelLogFormDialog from "./fuel-log-form-dialog.svelte";
   import Sparkline from "./sparkline.svelte";
@@ -48,6 +51,7 @@
     people,
     currentUserId,
     canWrite,
+    offerReceipt = false,
   }: {
     assetId: string;
     logs: FuelLog[];
@@ -61,6 +65,8 @@
     people: DirectoryUser[];
     currentUserId: string;
     canWrite: boolean;
+    /** Offer to upload the receipt of a fill for an assistant to book (not for an archived car, which the form leaves out). */
+    offerReceipt?: boolean;
   } = $props();
 
   let formOpen = $state(false);
@@ -170,6 +176,21 @@
   }
 </script>
 
+{#snippet receiptAction(className: string)}
+  {#if offerReceipt && canWrite}
+    <Button
+      href={fuelReceiptHref(assetId)}
+      variant="outline"
+      size="lg"
+      class={className}
+    >
+      <ReceiptTextIcon />{hasBattery(vehicle.fuelType)
+        ? m.fuel_receipt_submit_charge()
+        : m.fuel_receipt_submit()}
+    </Button>
+  {/if}
+{/snippet}
+
 <Card.Root id="fuel-log" class="scroll-mt-16">
   <Card.Header>
     <Card.Title class="flex items-center gap-2">
@@ -180,9 +201,12 @@
   </Card.Header>
   <Card.Content class="flex flex-col gap-5">
     {#if canWrite && all.length > 0}
-      <Button size="lg" class="w-full sm:w-fit" onclick={openCreate}>
-        <FuelIcon />{m.fuel_add()}
-      </Button>
+      <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <Button size="lg" class="w-full sm:w-fit" onclick={openCreate}>
+          <FuelIcon />{m.fuel_add()}
+        </Button>
+        {@render receiptAction("w-full sm:w-fit")}
+      </div>
     {/if}
 
     {#each panels as panel (panel.unit)}
@@ -281,6 +305,7 @@
             <Button size="lg" onclick={openCreate}>
               <PlusIcon />{m.fuel_add()}
             </Button>
+            {@render receiptAction("")}
           {/if}
         {/snippet}
       </EmptyState>
