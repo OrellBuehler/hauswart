@@ -96,14 +96,13 @@ class SearchStore(
 
     init {
         // the server answers again: the search that needed it is run once more
-        onChange(app) { if (unanswered) run() }
+        onChange(app) { if (unanswered) search() }
     }
 
     fun setQuery(query: String) {
         if (query == current.query) return
         scanned = emptyList()
-        update { it.copy(query = query) }
-        run()
+        search { it.copy(query = query) }
     }
 
     /**
@@ -121,9 +120,7 @@ class SearchStore(
             scanned = matchAssets(assets, reading).map { row(assetMatch(it, app.household.today())) }
             val query = labelled?.name ?: if (isCode) scannedCode(value) else scannedSerial(value)
             hits = emptyList()
-            update { it.copy(query = query, type = "", scans = it.scans + 1) }
-            show()
-            run()
+            search { shown(it.copy(query = query, type = "", scans = it.scans + 1)) }
         }
     }
 
@@ -131,26 +128,27 @@ class SearchStore(
         SearchHitRow("$SEARCH_GROUP_SCAN:${match.id}", "asset", match.title, match.subtitle, AppLink(LINK_ASSET, match.id))
 
     fun setType(type: String) {
-        update { it.copy(type = type) }
-        show()
+        update { shown(it.copy(type = type)) }
     }
 
     fun retry() {
-        run()
+        search()
     }
 
-    private fun run() {
+    /** Searches for the query as [change] leaves it. Every step is one update: a state never says "done" before its hits are in it. */
+    private fun search(change: (SearchState) -> SearchState = { it }) {
         running?.cancel()
         val ticket = ++generation
-        val text = current.query.trim().take(MAX_QUERY)
+        val next = change(current)
+        val text = next.query.trim().take(MAX_QUERY)
         if (text.isEmpty()) {
             hits = emptyList()
             unanswered = false
-            update { SearchState(query = it.query, scans = it.scans) }
+            update { SearchState(query = next.query, scans = next.scans) }
             return
         }
         unanswered = false
-        update { it.copy(idle = false, loading = true, error = null, needsConnection = false) }
+        update { next.copy(idle = false, loading = true, error = null, needsConnection = false) }
         running =
             launch({ e ->
                 if (ticket == generation) {
@@ -167,24 +165,23 @@ class SearchStore(
                         if (ticket != generation) return@launch
                         unanswered = true
                         hits = emptyList()
-                        update { it.copy(loading = false, error = null, needsConnection = scanned.isEmpty()) }
-                        show()
+                        update { shown(it.copy(loading = false, error = null, needsConnection = scanned.isEmpty())) }
                         return@launch
                     }
                 if (ticket != generation) return@launch
                 hits = result.items.filter { safe(it.url) }
-                update { it.copy(loading = false, needsConnection = false) }
-                show()
+                update { shown(it.copy(loading = false, needsConnection = false)) }
             }
     }
 
-    private fun show() {
+    /** [state] with the groups, filters and counts of [hits] and [scanned] under its kind filter. */
+    private fun shown(state: SearchState): SearchState {
         val own = scanned.mapNotNull { it.link?.id }.toSet()
         val others = hits.filter { it.type != "asset" || it.id !in own }
         val counts =
             SEARCH_TYPES.associateWith { type -> others.count { it.type == type } + if (type == "asset") scanned.size else 0 }
         val total = others.size + scanned.size
-        val type = current.type.takeIf { (counts[it] ?: 0) > 0 }.orEmpty()
+        val type = state.type.takeIf { (counts[it] ?: 0) > 0 }.orEmpty()
         val visible = if (type.isEmpty()) others else others.filter { it.type == type }
         val fitting = if (type.isEmpty() || type == "asset") scanned else emptyList()
         val found =
@@ -212,7 +209,7 @@ class SearchStore(
                 listOf(SearchTypeFilter("", tr("search_filter_all"), total)) +
                     kinds.map { SearchTypeFilter(it, searchTypeLabel(it), counts.getValue(it)) }
             }
-        update { it.copy(type = type, groups = groups, filters = filters, total = total, shown = visible.size + fitting.size) }
+        return state.copy(type = type, groups = groups, filters = filters, total = total, shown = visible.size + fitting.size)
     }
 
     /** A hit's url is an app path; anything else (another origin, a `//host` url) is not followed. */

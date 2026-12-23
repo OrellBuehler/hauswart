@@ -12,7 +12,15 @@ import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -271,6 +279,43 @@ class SearchStoreTest {
             store.setQuery("SN1234")
             val typed = store.await { it.query == "SN1234" && !it.loading }
             assertEquals(listOf("asset", "task"), typed.groups.map { it.type })
+            store.close()
+        }
+
+    /** Runs at once in the thread that changed the state, so a collector sees every state and none is skipped. */
+    private object Inline : CoroutineDispatcher() {
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) = block.run()
+    }
+
+    @Test
+    fun noStateSaysDoneBeforeItsHitsAreThere() =
+        runTest {
+            server.on("GET", "/api/v1/assets", page(oven))
+            server.on("GET", "/api/v1/search", result(filter))
+            val store = SearchStore(app)
+            val seen = MutableStateFlow(emptyList<SearchState>())
+            val watcher = CoroutineScope(Inline)
+            watcher.launch { store.state.collect { state -> seen.update { it + state } } }
+
+            store.scanned("https://home.example.org/d/qroven", isCode = true)
+            store.await { it.total == 2 && !it.loading }
+            server.on("GET", "/api/v1/search", result(manual))
+            store.setQuery("manual")
+            store.await { it.query == "manual" && it.total == 1 && !it.loading }
+
+            val states = seen.value.filter { !it.idle || it.query.isNotEmpty() }
+            assertTrue(states.any { it.loading })
+            states.filter { it.query == "Backofen" }.forEach {
+                assertEquals(SEARCH_GROUP_SCAN, it.groups.firstOrNull()?.type, "$it")
+                if (!it.loading) assertEquals(2, it.total, "$it")
+            }
+            states.filter { it.query == "manual" && !it.loading }.forEach { state ->
+                assertEquals(listOf("page"), state.groups.map { it.type }, "$state")
+            }
+            watcher.cancel()
             store.close()
         }
 

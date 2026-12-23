@@ -138,7 +138,8 @@ planned on the device from the server's data; there is no push service).
   write before it triggers the write; otherwise a state the test waits for holds only between the
   write's response and the reload's, and `await` can miss it. To check what a store sent, use
   `server.awaitRequest(...)`, not a state that is set before the request goes out. Two calls that must
-  overlap need `server.latencyMillis`.
+  overlap need `server.latencyMillis`. One step of a store is one `update`: `await` reads on another thread and sees whatever is
+  published in between (a `loading = false` before its data), on iOS far more often than on the JVM.
 - `SwiftNamesTest` and `MessageKeysUsedTest` (in `shared:testDebugUnitTest`) check the Swift sources
   for what can be checked without a compiler: duplicate type names, names that shadow shared classes,
   `FooKt.bar` references that do not exist, reserved Objective-C method families, unknown message keys.
