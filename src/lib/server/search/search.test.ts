@@ -40,15 +40,20 @@ afterEach(() => shutdownMarkdownWorkers());
 describe("ftsExpression", () => {
   it.each([
     ["Heizung", '"heizung"*'],
-    ["  Heizung   Keller ", '"heizung"* "keller"*'],
-    ["Küche-Boiler 2000", '"küche"* "boiler"* "2000"*'],
-    ['a" OR "b', '"a"* "or"* "b"*'],
-    ["NEAR(x y) AND -z *", '"near"* "x"* "y"* "and"* "z"*'],
-    ["col:value", '"col"* ("value"* OR "valü"*)'],
+    ["  Heizung   Keller ", '"heizung"* AND "keller"*'],
+    [
+      "Küche-Boiler 2000",
+      '("küche"* AND "boiler"* AND "2000"*) OR "kücheboiler2000"*',
+    ],
+    ['a" OR "b', '"a"* AND "or"* AND "b"*'],
+    ["NEAR(x y) AND -z *", '"near"* AND "x"* AND "y"* AND "and"* AND "z"*'],
+    ["col:value", '"col"* AND ("value"* OR "valü"*)'],
     ["Kueche", '("kueche"* OR "küche"*)'],
     ["kuechenfeuer", '("kuechenfeuer"* OR "küchenfeuer"*)'],
     ["Bauer", '"bauer"*'],
-    ["Mueller Oel", '("mueller"* OR "müller"*) ("oel"* OR "öl"*)'],
+    ["Mueller Oel", '("mueller"* OR "müller"*) AND ("oel"* OR "öl"*)'],
+    ["SN 12-345", '("sn"* AND "12"* AND "345"*) OR "sn12345"*'],
+    ["2 l", '"2"* AND "l"*'],
   ])("%j -> %s", (input, expected) => {
     expect(ftsExpression(input)).toBe(expected);
   });
@@ -56,7 +61,9 @@ describe("ftsExpression", () => {
   it("returns null when there is nothing to search for and caps the number of words", () => {
     expect(ftsExpression("")).toBeNull();
     expect(ftsExpression('"*()-:^')).toBeNull();
-    expect(ftsExpression("a b c d e f g h i j")!.split(" ")).toHaveLength(8);
+    expect(ftsExpression("a b c d e f g h i j")!.split(" AND ")).toHaveLength(
+      8,
+    );
     expect(ftsExpression("x".repeat(500))!.length).toBeLessThan(80);
   });
 });
@@ -333,6 +340,38 @@ describe("search", () => {
 
     updateAsset(ctx(), a.id, { barcode: null });
     expect(ids("gtin7701")).toEqual([]);
+  });
+
+  it("finds a number stored without separators when it is typed with them", () => {
+    const a = asset({
+      name: "Kessel",
+      serialNumber: "SN12345",
+      barcode: "2098765432109",
+    });
+    for (const q of [
+      "SN 12-345",
+      "sn-12345",
+      "2 098765 432109",
+      "2 098765",
+      "2098-7654-3210-9",
+    ]) {
+      expect(
+        find(q).map((h) => h.id),
+        q,
+      ).toEqual([a.id]);
+    }
+    expect(find("SN 12-346")).toEqual([]);
+  });
+
+  it("combines a word that may stand for an umlaut with other words", () => {
+    const a = asset({ name: "Küchenfilter blau", manufacturer: "Muster" });
+    for (const q of ["kuechenfilter muster", "muster kuechen", "blau kueche"]) {
+      expect(
+        find(q).map((h) => h.id),
+        q,
+      ).toEqual([a.id]);
+    }
+    expect(find("kuechenfilter rot")).toEqual([]);
   });
 
   it("matches word prefixes, all words, ignoring case and diacritics", async () => {

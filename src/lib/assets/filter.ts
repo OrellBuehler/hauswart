@@ -1,5 +1,6 @@
 import type { AssetKind } from "#lib/api/enums.ts";
 import type { Asset } from "#lib/api/schemas/assets.ts";
+import { codeKey } from "#lib/code-key.ts";
 import { warrantyStatus, type WarrantyStatus } from "./warranty";
 
 export type AssetFilter = {
@@ -36,6 +37,17 @@ function haystack(asset: Asset): string {
     .toLowerCase();
 }
 
+/** Whether the serial number or the barcode contains `text`, however either is written. */
+function hasCode(asset: Asset, text: string): boolean {
+  const wanted = codeKey(text);
+  return (
+    wanted !== "" &&
+    [asset.serialNumber, asset.barcode].some((code) =>
+      codeKey(code ?? "").includes(wanted),
+    )
+  );
+}
+
 export function filterAssets(
   assets: Asset[],
   filter: AssetFilter,
@@ -54,7 +66,10 @@ export function filterAssets(
     }
     if (terms.length === 0) return true;
     const text = haystack(asset);
-    return terms.every((term) => text.includes(term));
+    return (
+      terms.every((term) => text.includes(term) || hasCode(asset, term)) ||
+      hasCode(asset, filter.q)
+    );
   });
 }
 
