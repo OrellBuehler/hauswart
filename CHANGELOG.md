@@ -5,10 +5,12 @@
 No database migration of its own. Coming from 1.0.x, read the notes of 1.1.0 first: back up `/data`, its migration runs at
 start.
 
-Nothing changes in the server, the web app or the mobile apps; they work as in 1.1.0.
+The server, the web app and the mobile apps work as in 1.1.0.
 
 ### Fixed
 
+- **Packages with known vulnerabilities are updated**: `domutils` (two of high severity; it comes with the clean-up of
+  Markdown, which does not use the affected functions), `hono`, `postcss-selector-parser` and `semver`.
 - **Tests:** a check of the stock changes that wait on the phone no longer fails now and then on a busy machine.
 
 ## 1.1.0
