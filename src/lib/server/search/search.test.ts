@@ -307,6 +307,34 @@ describe("search", () => {
     expect(find("unauffindbar")).toEqual([]);
   });
 
+  it("finds a device by its barcode and by its serial number however it is written", () => {
+    const a = asset({
+      name: "Kessel",
+      serialNumber: "SN 12-34.56/A",
+      barcode: "2098765432109",
+    });
+    const ids = (q: string) => find(q).map((h) => h.id);
+    for (const q of [
+      "2098765432109",
+      "20987654",
+      "SN 12-34.56/A",
+      "sn123456a",
+      "SN1234",
+    ]) {
+      expect(ids(q), q).toEqual([a.id]);
+    }
+
+    updateAsset(ctx(), a.id, { barcode: "GTIN-77 01", serialNumber: null });
+    for (const q of ["GTIN-77 01", "gtin7701"]) {
+      expect(ids(q), q).toEqual([a.id]);
+    }
+    expect(ids("2098765432109")).toEqual([]);
+    expect(ids("sn123456a")).toEqual([]);
+
+    updateAsset(ctx(), a.id, { barcode: null });
+    expect(ids("gtin7701")).toEqual([]);
+  });
+
   it("matches word prefixes, all words, ignoring case and diacritics", async () => {
     const a = asset({ name: "Waschmaschine", notes: "Schleudern Ablaufpumpe" });
     expect(find("wasch").map((h) => h.id)).toEqual([a.id]);

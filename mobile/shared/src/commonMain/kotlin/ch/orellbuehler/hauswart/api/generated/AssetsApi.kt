@@ -24,7 +24,7 @@ class AssetsApi internal constructor(
     /**
      * List assets (devices, plants, fixtures)
      *
-     * Filter by kind, room, the vehicle an asset belongs to (`parentAssetId`: its accessories) or a search text (name, manufacturer, model, category, species and, for a vehicle, its plate: case, spaces, dots and dashes do not matter, so `zh 000.000` finds `ZH 000000`). Archived assets are left out unless includeArchived=true.
+     * Filter by kind, room, the vehicle an asset belongs to (`parentAssetId`: its accessories) or a search text (name, manufacturer, model, category, species, serial number, barcode and, for a vehicle, its plate: case, spaces, dots and dashes do not matter, so `zh 000.000` finds `ZH 000000`). Archived assets are left out unless includeArchived=true.
      *
      * @param kind device | plant | fixture | vehicle | other
      */
@@ -105,6 +105,7 @@ data class AssetsCreateRequest(
     val manufacturer: String? = null,
     val model: String? = null,
     val serialNumber: String? = null,
+    val barcode: String? = null,
     /** date */
     val purchaseDate: String? = null,
     /** date */
@@ -139,6 +140,7 @@ data class AssetsUpdateRequest(
     val manufacturer: Patch<String> = Patch.Keep,
     val model: Patch<String> = Patch.Keep,
     val serialNumber: Patch<String> = Patch.Keep,
+    val barcode: Patch<String> = Patch.Keep,
     /** date */
     val purchaseDate: Patch<String> = Patch.Keep,
     /** date */

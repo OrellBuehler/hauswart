@@ -2937,7 +2937,7 @@
       "get": {
         "operationId": "assetsList",
         "summary": "List assets (devices, plants, fixtures)",
-        "description": "Filter by kind, room, the vehicle an asset belongs to (`parentAssetId`: its accessories) or a search text (name, manufacturer, model, category, species and, for a vehicle, its plate: case, spaces, dots and dashes do not matter, so `zh 000.000` finds `ZH 000000`). Archived assets are left out unless includeArchived=true.",
+        "description": "Filter by kind, room, the vehicle an asset belongs to (`parentAssetId`: its accessories) or a search text (name, manufacturer, model, category, species, serial number, barcode and, for a vehicle, its plate: case, spaces, dots and dashes do not matter, so `zh 000.000` finds `ZH 000000`). Archived assets are left out unless includeArchived=true.",
         "tags": [
           "assets"
         ],
@@ -3353,6 +3353,17 @@
                       {
                         "type": "string",
                         "maxLength": 120
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "barcode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
                       },
                       {
                         "type": "null"
@@ -3932,6 +3943,17 @@
                       {
                         "type": "string",
                         "maxLength": 120
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "barcode": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
                       },
                       {
                         "type": "null"
@@ -48327,6 +48349,12 @@
               "null"
             ]
           },
+          "barcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "purchaseDate": {
             "anyOf": [
               {
@@ -52185,7 +52213,7 @@
             "format": "date-time"
           },
           "features": {
-            "description": "What this server can do beyond the first API, by name (`idempotency`: the `Idempotency-Key` header of POST requests; `sync`: `GET /sync/state`; `fuelReceipts`: `POST /ai-tasks` takes the kind `fuel_receipt`). Names are only added; an older server leaves the field out.",
+            "description": "What this server can do beyond the first API, by name (`idempotency`: the `Idempotency-Key` header of POST requests; `sync`: `GET /sync/state`; `fuelReceipts`: `POST /ai-tasks` takes the kind `fuel_receipt`; `assetBarcode`: assets have a `barcode`). Names are only added; an older server leaves the field out.",
             "type": "array",
             "items": {
               "type": "string"

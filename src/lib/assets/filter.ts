@@ -26,6 +26,7 @@ function haystack(asset: Asset): string {
     asset.manufacturer,
     asset.model,
     asset.serialNumber,
+    asset.barcode,
     asset.species,
     asset.vehicle?.plate,
     asset.vehicle?.plate?.replace(/\s+/g, ""),

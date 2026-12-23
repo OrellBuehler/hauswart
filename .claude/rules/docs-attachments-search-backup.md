@@ -76,7 +76,10 @@ paths:
   phone, e-mail or address), parts (name, part number, supplier, notes), asset hints (title, body) and insurance
   policies (title, policy number, notes; custom migration `0018`) and appointments (title, place, notes; custom migration `0023`) keep it current (archived assets, tasks, pages and
   parts are dropped). The plate of a vehicle is part of its asset's row (custom migration `0016_vehicle_search`:
-  replaces `search_assets_au`, adds triggers on `vehicle_details`); nothing else of `vehicle_details` is indexed. No secret text enters the
+  replaces `search_assets_au`, adds triggers on `vehicle_details`); nothing else of `vehicle_details` is indexed. The serial number and the
+  barcode of an asset are in its row as entered and, when that differs, once more without spaces, hyphens, dots, slashes and colons (custom part of migration `0041_asset_barcode`, which
+  replaces all five triggers that write an asset's row and writes the rows again), so `SN 12-34` is found by `SN1234`. **Those five triggers share one body**: a new
+  indexed column of `assets` replaces all of them. No secret text enters the
   index: pages index `plain_text`; every other free text is cut off at the first `:::` when it
   mentions "secret" anywhere. Hit `url`s are the UI routes (`/docs/<slug>`, `/assets/<id>` also for
   plants and hints, `/rooms/<id>`, `/tasks/<id>`, `/defects/<id>`, `/parts/<id>`, `/contacts/<id>`, `/insurance/<id>`, `/appointments/<id>`).

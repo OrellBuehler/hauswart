@@ -1072,9 +1072,9 @@ describe("migrations", () => {
       insert into vehicle_details (asset_id, plate) values ('v1', 'ZH 000000');
       insert into comments (id, entity_type, entity_id, body_md) values ('c1', 'asset', 'a1', 'Notiz');
     `);
-    const triggersOfAssets = () =>
+    const triggersOfAssets = (of: DB = db) =>
       rows(
-        db,
+        of,
         "select name, sql from sqlite_master where type = 'trigger' and tbl_name = 'assets' order by name",
       );
     const before = triggersOfAssets();
@@ -1094,8 +1094,11 @@ describe("migrations", () => {
 
     migrateDatabase(db);
 
-    // Nothing was rebuilt: the same triggers (the cleanup of comments and document links, the search index of 0006 and 0016) are there, word for word, and the rows are as they were.
-    expect(triggersOfAssets()).toEqual(before);
+    // Nothing was rebuilt: the same triggers (the cleanup of comments and document links, the search index of 0006 and 0016) are there, word for word, right after the migration (0041 replaces the ones of the search), and the rows are as they were.
+    expect(triggersOfAssets(databaseAt("0032_asset_parent"))).toEqual(before);
+    expect(triggersOfAssets().map((t) => t.name)).toEqual(
+      before.map((t) => t.name),
+    );
     expect(
       rows(db, "select name from sqlite_master where name like '__new_%'"),
     ).toEqual([]);
@@ -1174,9 +1177,9 @@ describe("migrations", () => {
       insert into assets (id, kind, name, slug, qr_slug) values ('v2', 'vehicle', 'Zweitwagen', 'zweitwagen', 'jjjjjjjjjj');
       insert into vehicle_details (asset_id, plate) values ('v1', 'ZH 000000');
     `);
-    const triggersOfAssets = () =>
+    const triggersOfAssets = (of: DB = db) =>
       rows(
-        db,
+        of,
         "select name, sql from sqlite_master where type = 'trigger' and tbl_name = 'assets' order by name",
       );
     const before = triggersOfAssets();
@@ -1186,7 +1189,10 @@ describe("migrations", () => {
 
     migrateDatabase(db);
 
-    expect(triggersOfAssets()).toEqual(before);
+    expect(triggersOfAssets(databaseAt("0033_vehicle_models"))).toEqual(before);
+    expect(triggersOfAssets().map((t) => t.name)).toEqual(
+      before.map((t) => t.name),
+    );
     expect(
       rows(db, "select name from sqlite_master where name like '__new_%'"),
     ).toEqual([]);
@@ -2297,6 +2303,46 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
     // Changed rows are dated, so a cached copy of the settings is fetched again.
     expect(Number(prefs[0].updated_at)).toBeGreaterThan(1000);
     expect(prefs[2].updated_at).toBe(1000);
+  });
+
+  it("give assets a barcode and rebuild their search rows, so a serial number is found without its separators", () => {
+    const db = databaseAt("0040_fuel_receipts");
+    db.$client.exec(`
+      insert into assets (id, kind, name, slug, qr_slug, serial_number, notes) values
+        ('a1', 'device', 'Backofen', 'backofen', 'aaaaaaaaaa', 'SN-12 34', 'Links :::secret 4711 :::');
+      insert into assets (id, kind, name, slug, qr_slug, serial_number, archived_at) values
+        ('a2', 'device', 'Alt', 'alt', 'bbbbbbbbbb', 'SN-99 99', 1000);
+      insert into assets (id, kind, name, slug, qr_slug) values ('v1', 'vehicle', 'Auto', 'auto', 'cccccccccc');
+      insert into vehicle_details (asset_id, plate) values ('v1', 'ZH 000000');
+    `);
+    const refs = (q: string) =>
+      db.$client
+        .query("select ref from search_fts where search_fts match ?")
+        .all(q)
+        .map((row) => (row as { ref: string }).ref);
+    expect(refs("sn1234")).toEqual([]);
+
+    migrateDatabase(db);
+
+    expect(rows(db, "select barcode from assets where id = 'a1'")).toEqual([
+      { barcode: null },
+    ]);
+    expect(refs("sn1234")).toEqual(["a1"]);
+    expect(refs("backofen")).toEqual(["a1"]);
+    expect(refs("4711")).toEqual([]);
+    expect(refs("sn9999")).toEqual([]);
+    expect(refs("zh000000")).toEqual(["v1"]);
+
+    // Saving a vehicle's plate rebuilds the row: the barcode stays in it.
+    db.$client.exec("update assets set barcode = 'CODE-1' where id = 'v1'");
+    db.$client.exec(
+      "update vehicle_details set plate = 'ZH 111111' where asset_id = 'v1'",
+    );
+    expect(refs("code1")).toEqual(["v1"]);
+    expect(refs("zh111111")).toEqual(["v1"]);
+    db.$client.exec("delete from vehicle_details where asset_id = 'v1'");
+    expect(refs("code1")).toEqual(["v1"]);
+    expect(refs("zh111111")).toEqual([]);
   });
 
   it("run again on a database that is up to date without changing it", () => {

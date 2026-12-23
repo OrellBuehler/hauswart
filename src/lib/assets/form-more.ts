@@ -4,7 +4,13 @@ import { m } from "#lib/paraglide/messages.js";
 import type { VehicleDraft } from "#lib/vehicles/form.ts";
 
 const PLANT_MORE = ["species", "light", "waterNotes", "summerEveryDays"];
-const DEVICE_MORE = ["manufacturer", "model", "serialNumber", "installedDate"];
+const DEVICE_MORE = [
+  "manufacturer",
+  "model",
+  "serialNumber",
+  "barcode",
+  "installedDate",
+];
 const PURCHASE_MORE = [
   "purchaseDate",
   "warrantyUntil",
@@ -60,6 +66,7 @@ export type AssetMoreInput = {
   manufacturer: string;
   model: string;
   serialNumber: string;
+  barcode: string;
   purchaseDate: string;
   installedDate: string;
   warrantyUntil: string;
@@ -99,6 +106,7 @@ export function assetMore(input: AssetMoreInput): {
     !plant && !vehicle && filled(input.manufacturer),
     !plant && !vehicle && filled(input.model),
     !plant && !vehicle && filled(input.serialNumber),
+    !plant && !vehicle && filled(input.barcode),
     !plant && !vehicle && input.installedDate !== "",
     !plant && input.purchaseDate !== "",
     !plant && input.warrantyUntil !== "",

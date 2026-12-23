@@ -153,6 +153,8 @@ export function listAssets(
         match(assets.model),
         match(assets.category),
         match(assets.species),
+        match(assets.serialNumber),
+        match(assets.barcode),
         // A vehicle is found by its plate as well, however the plate is written.
         plated.length > 0 ? inArray(assets.id, plated) : undefined,
       ) as SQL,
@@ -287,6 +289,7 @@ export function createAsset(ctx: Db, input: CreateAssetRequest): AssetRecord {
           manufacturer: input.manufacturer ?? null,
           model: input.model ?? null,
           serialNumber: input.serialNumber ?? null,
+          barcode: input.barcode ?? null,
           purchaseDate: input.purchaseDate ?? null,
           installedDate: input.installedDate ?? null,
           warrantyUntil: input.warrantyUntil ?? null,

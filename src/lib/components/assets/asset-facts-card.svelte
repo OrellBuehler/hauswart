@@ -27,6 +27,7 @@
         [m.asset_manufacturer(), asset.manufacturer],
         [m.asset_model(), asset.model],
         [m.asset_serial(), asset.serialNumber],
+        [m.asset_barcode(), asset.barcode],
         [m.asset_species(), asset.species],
         [m.asset_light(), asset.light],
         [m.asset_water_notes(), asset.waterNotes],
