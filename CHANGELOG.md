@@ -10,13 +10,19 @@ index written again).
 - **Devices have a barcode** next to their serial number: in the form's "Weitere Angaben", on the device's page, in the API
   (`barcode` of an asset), the assistant tools and the seed file. `GET /household` lists `assetBarcode` in `features`.
 - **The search finds a device by its barcode, and by its serial number however it is written**: "SN 12-34" is found by "SN1234"
-  too. The device list's own search and `GET /assets?q=` look at both as well.
+  too, "SN1234" by "SN 12-34", and a barcode by its digits in groups as they are printed ("2 098765 432109"). The device list's own
+  search and `GET /assets?q=` do the same.
 - **The barcode in the mobile apps, and a scanner on iOS.** The next version of the Android and iOS apps has the field too. On
   the iPhone a scanner fills in the serial number and the barcode, and searches for a device: it reads barcodes, QR codes and
   printed numbers, and finds devices without a connection as well.
 - **Your devices in the iPhone's own camera search** (Visual Intelligence; iOS 26 on an iPhone with Apple Intelligence): point it
   at a type plate, a barcode or a label printed by hauswart and the device shows up among the results. The picture is read on
   the phone and compared with the app's copy of your devices; hauswart sends it nowhere.
+
+### Fixed
+
+- **The search failed on several words when one of them contained "ae", "oe" or "ue"** ("Michael Muster", "blue box",
+  "kueche filter").
 
 ## 1.2.0
 
