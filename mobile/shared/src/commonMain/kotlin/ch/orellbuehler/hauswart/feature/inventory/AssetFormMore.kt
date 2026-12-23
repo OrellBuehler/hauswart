@@ -4,7 +4,7 @@ import ch.orellbuehler.hauswart.core.countFilled
 import ch.orellbuehler.hauswart.i18n.tr
 
 private val PLANT_MORE = setOf("species", "light", "waterNotes", "summerEveryDays")
-private val DEVICE_MORE = setOf("manufacturer", "model", "serialNumber", "installedDate")
+private val DEVICE_MORE = setOf("manufacturer", "model", "serialNumber", "barcode", "installedDate")
 private val PURCHASE_MORE = setOf("purchaseDate", "warrantyUntil", "warrantyExtendedUntil")
 private val COMMON_MORE = setOf("kind", "parentAssetId", "notes")
 
@@ -41,6 +41,7 @@ fun assetMoreFilled(
         !plant && !vehicle && form.manufacturer.isNotBlank(),
         !plant && !vehicle && form.model.isNotBlank(),
         !plant && !vehicle && form.serialNumber.isNotBlank(),
+        !plant && !vehicle && form.barcode.isNotBlank(),
         !plant && !vehicle && form.installedDate.isNotEmpty(),
         !plant && form.purchaseDate.isNotEmpty(),
         !plant && form.warrantyUntil.isNotEmpty(),

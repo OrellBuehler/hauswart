@@ -1,0 +1,12 @@
+{
+  "m_scan_action": "Mit der Kamera scannen",
+  "m_scan_title": "Scannen",
+  "m_scan_hint_code": "Halte die Kamera auf den Strichcode.",
+  "m_scan_hint_number": "Tippe auf den Strichcode oder die Nummer, die du übernehmen willst.",
+  "m_scan_group": "Passt zum Scan",
+  "m_scan_denied_title": "Kein Zugriff auf die Kamera",
+  "m_scan_denied_body": "Erlaube hauswart in den Einstellungen des Geräts, die Kamera zu verwenden.",
+  "m_scan_open_settings": "Einstellungen öffnen",
+  "m_scan_failed_title": "Die Kamera startet nicht",
+  "m_scan_failed_body": "Schliesse andere Apps, die die Kamera verwenden, und versuche es noch einmal."
+}

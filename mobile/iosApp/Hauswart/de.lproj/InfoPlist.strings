@@ -1,3 +1,3 @@
 "NSLocalNetworkUsageDescription" = "hauswart verbindet sich mit deinem eigenen Server, der im Heimnetz stehen kann.";
-"NSCameraUsageDescription" = "hauswart verwendet die Kamera, um Fotos aufzunehmen, die du an Einträge anhängst.";
+"NSCameraUsageDescription" = "hauswart verwendet die Kamera, um Fotos aufzunehmen, die du an Einträge anhängst, und um Strichcodes und Seriennummern deiner Geräte zu scannen.";
 "NSPhotoLibraryUsageDescription" = "hauswart liest die Fotos, die du zum Anhängen an Einträge auswählst.";

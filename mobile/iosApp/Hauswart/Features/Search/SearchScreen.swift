@@ -18,6 +18,16 @@ struct SearchScreen: View {
             .onChange(of: query) { _, value in
                 model.store.setQuery(query: value)
             }
+            .onChange(of: state.scans) { _, _ in
+                query = model.state.query
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    ScanButton(texts: true) { item in
+                        model.store.scanned(value: item.value, isCode: item.isCode)
+                    }
+                }
+            }
     }
 
     @ViewBuilder

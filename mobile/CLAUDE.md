@@ -172,6 +172,38 @@ planned on the device from the server's data; there is no push service).
   A screen the stores should show is a line in `scripts/screenshots/screens.txt` and, when it needs an
   entry, a link in the repository's `scripts/demo.ts`. Release builds ignore all of it.
 
+## Finding a device with the camera
+
+Code: `feature/inventory/AssetScan.kt` (what a reading stands for), `SearchStore.scanned`, iOS `Features/Scan/ScanScreen.swift` (the
+scanner), `Features/DeviceSearch/` (the system's camera search and Shortcuts). Strings: `messages/{de,en}/scan.json`.
+
+- **iOS only** (`ScanButton`, VisionKit's `DataScannerViewController`): the button next to the serial number and the barcode of the device form and in
+  the search. Android has the barcode field and no scanner yet (it would need a library); the shared code is ready for one.
+- **The barcode field** is offered, and `barcode` sent, only on a server whose `features` have `assetBarcode` (`AssetEditState.barcodeSupported`).
+- **`matchAssets(assets, CameraReading(codes, texts, labels))`** is the one rule. First what is certain: the address of a printed label (`/d/<qrSlug>`,
+  whatever the host), a serial number, a barcode (several devices of a model share one; 12, 13 and 14 digits with zeros in front are the
+  same; inside a GS1 code too), a number plate, last a serial number with letters and digits a camera takes for each other (O/0, I/1, S/5, B/8, Z/2,
+  G/6). A number counts inside a longer text only between separators or where letters and digits meet, and not when it is shorter than 5
+  characters. Only when nothing is certain: model, brand, name, category and species, by points. Archived assets never.
+- **In the app** a scan becomes the query (`scannedCode`, `scannedSerial`: the number after "S/N", "Serial No.", "Seriennummer"; the name of the device for a printed
+  label) and the devices it fits are a group of their own above the hits (`SEARCH_GROUP_SCAN`), found in the device's copy, so without a server too.
+- **The system's camera search** (Visual Intelligence, iOS 26, iPhones with Apple Intelligence): `DeviceCameraQuery`, the app's only
+  `IntentValueQuery` for a `SemanticContentDescriptor` (the system allows one). It reads barcodes and text from the picture with Vision
+  (`PictureReader`) and asks `AssetFinder`, which reads the copy on the device (the server only when there is none) and answers with nothing when nobody is signed
+  in. A result opens through `OpenDeviceIntent` and `ReminderInbox` (the sheet of a tapped notification). The system's own words for what it sees are
+  English, so they find little in a household that names its devices in German. `DeviceLookup` is the one place where Swift uses `async`: the protocols of App Intents
+  ask for it. Texts of an intent are in `{de,en}.lproj/Localizable.strings`, because the system reads them without the app.
+- **CI:** the simulator's SDK has no VisualIntelligence, so `mobile-ios.yml` builds the app a second time for a device; `CameraSearch.swift` compiles only there.
+
+### To verify on a device (camera)
+
+- The scanner in the form and in the search: the first use asks for the camera, a refusal shows the way to the settings; a barcode is taken by itself in the
+  barcode field and by a tap elsewhere; a type plate with small print, with a glare and in the dark.
+- A scan with flight mode on finds the device of the copy. A label printed by hauswart finds its device.
+- iPhone with Apple Intelligence: hold the camera control at a type plate, a barcode and a brand, then "search"; hauswart's results show
+  name, room, brand and model, and a tap opens the device, with the app closed and with a form open. The same with a screenshot. Signed out: no results.
+- Shortcuts lists "Gerät öffnen" with the devices to choose from.
+
 ## Markdown text
 
 The free-text fields of the household are Markdown. The apps render the **source** the API returns (`bodyMd`, `descriptionMd`,

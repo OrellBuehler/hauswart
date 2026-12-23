@@ -15,6 +15,7 @@ struct AssetEditScreen: View {
     @State private var manufacturer = ""
     @State private var assetModel = ""
     @State private var serialNumber = ""
+    @State private var barcode = ""
     @State private var purchaseDate = ""
     @State private var installedDate = ""
     @State private var warrantyUntil = ""
@@ -178,7 +179,16 @@ struct AssetEditScreen: View {
                 Section(tr("asset_form_device")) {
                     TextEntry(label: tr("asset_manufacturer"), text: $manufacturer, error: errors["manufacturer"], capitalization: .words)
                     TextEntry(label: tr("asset_model"), text: $assetModel, error: errors["model"])
-                    TextEntry(label: tr("asset_serial"), text: $serialNumber, error: errors["serialNumber"])
+                    ScanEntry(label: tr("asset_serial"), text: $serialNumber, error: errors["serialNumber"], texts: true) { item in
+                        serialNumber = item.isCode
+                            ? AssetScanKt.scannedCode(code: item.value)
+                            : AssetScanKt.scannedSerial(text: item.value)
+                    }
+                    if state.barcodeSupported {
+                        ScanEntry(label: tr("asset_barcode"), text: $barcode, error: errors["barcode"], texts: false) { item in
+                            barcode = AssetScanKt.scannedCode(code: item.value)
+                        }
+                    }
                 }
             }
             Section(tr("asset_form_purchase")) {
@@ -213,6 +223,7 @@ struct AssetEditScreen: View {
             manufacturer: manufacturer,
             model: assetModel,
             serialNumber: serialNumber,
+            barcode: barcode,
             purchaseDate: purchaseDate,
             installedDate: installedDate,
             warrantyUntil: warrantyUntil,
@@ -239,6 +250,7 @@ struct AssetEditScreen: View {
         manufacturer = initial.manufacturer
         assetModel = initial.model
         serialNumber = initial.serialNumber
+        barcode = initial.barcode
         purchaseDate = initial.purchaseDate
         installedDate = initial.installedDate
         warrantyUntil = initial.warrantyUntil
