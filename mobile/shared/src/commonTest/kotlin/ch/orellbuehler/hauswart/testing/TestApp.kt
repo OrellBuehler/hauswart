@@ -46,6 +46,8 @@ class Recorded(
     val json: JsonObject get() = Json.parseToJsonElement(body).jsonObject
 }
 
+private const val MAIN_ATTEMPTS = 50
+
 /**
  * A [HauswartApp] on a mock server for store tests. Answer requests with [on]; every request is
  * kept in [requests]. Call [close] after the test (an `@AfterTest`), which restores the main
@@ -104,6 +106,22 @@ class TestApp(
     private var queryReplies = emptyList<QueryReply>()
 
     init {
+        installMain()
+    }
+
+    /**
+     * A request of the test before may be resuming on the main dispatcher at this very moment ([close] says why it stays). The test
+     * library answers that with an exception, here or at the next call, although nothing is wrong: the resumption takes no time, so
+     * the dispatcher is set again. What fails every time is thrown.
+     */
+    private fun installMain() {
+        repeat(MAIN_ATTEMPTS - 1) {
+            try {
+                return Dispatchers.setMain(UnconfinedTestDispatcher())
+            } catch (e: IllegalStateException) {
+                println("the main dispatcher was in use, set again: ${e.message}")
+            }
+        }
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
