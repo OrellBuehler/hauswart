@@ -123,8 +123,8 @@ class PartsOutboxTest {
             again.save("4")
             assertEquals("outbox_waiting", again.await { it.error != null }.error?.code)
             assertEquals(2, outbox.state.value.items.size)
-            val row = list.await { s -> s.rows.firstOrNull()?.waitingText != null }.rows.first()
-            assertEquals(tr("m_outbox_waiting_count", "count" to 2), row.waitingText)
+            val both = tr("m_outbox_waiting_count", "count" to 2)
+            list.await { s -> s.rows.firstOrNull()?.waitingText == both }
             sheet.close()
             ordered.close()
             again.close()
