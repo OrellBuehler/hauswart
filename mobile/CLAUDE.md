@@ -117,6 +117,19 @@ planned on the device from the server's data; there is no push service).
   vehicle to the car screen (Android navigates and pops, iOS swaps the view inside `AssetDetailScreen`). The car screen is the
   overview plus a part menu; tires and fuel log are the vehicle screens, service, papers and accessories are screens of the garage.
   The 3D view of the car is in the header (see "The 3D view" below).
+- Receipt queue (`feature/receipts`, Android `ui/receipts/`, iOS `Features/Receipts/`, `.claude/rules/receipt-queue.md`):
+  `ReceiptSubmitStore` puts a photo or PDF in the queue, `ReceiptsStore` lists the tasks. **A fuel receipt** ("Tankbeleg", "Ladebeleg"
+  for an electric car) is offered when the server's `features` have `fuelReceipts` (`FEATURE_FUEL_RECEIPTS`; without a connection, those of
+  the household kept on the device) and the household has a vehicle that is not archived. Otherwise the form is as it was and sends none of
+  the new fields. It asks for the car (chosen already when it is the only one or the form was opened from it), the reading (never filled in;
+  the last one is a hint), full tank and day; note and book are under "Weitere Angaben", there is no device. The screen keeps the form and
+  `view(form)` says what to show (`ReceiptFormView`). `fuelDate` and `fullTank` are always sent, so a receipt that waits keeps the day it was
+  entered on. The idempotency key stands for the file, the type, the car, the reading, the fill type and the day. A refused reading is said at
+  the odometer field in the words of the web app (no "save anyway"). The fuel log of a car has "Tankbeleg einreichen"
+  (`FuelLogState.receiptLabel`, null for an archived car), which opens the form as that car's fuel receipt. In the list such a task shows its
+  car, reading, day and fill type (`ReceiptRowView.kindLabel`, `fuelCar`, `fuelFill`).
+- Notifications of the kinds `receipt` and `budget` open the cost entry, the receipt queue (`LINK_RECEIPTS`) or the budgets
+  (`LINK_BUDGETS`). Their two push stages are listed in the settings by a server with `fuelReceipts` (an older one refuses to save them).
 - Sections other screens embed: comments, attachments, document links, appointments (Android
   `ui/sections/`, iOS `Features/Comments|Attachments|DocumentLinks|Sections`; usage notes at the top
   of each file). Links between screens go through `AppLink` (`feature/applink`).
@@ -486,7 +499,8 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
   changed, only discarded (take the photo again). A form that queued shows a notice with a close button (`QueuedNotice`).
 - **On disk.** `<offlineDirectory>/outbox/outbox.json` (`version`, `owner`, `items`) and one `<item>.bin` per receipt photo; every write goes to
   a `.part` file and is moved into place. An item holds `id`, `kind` (`cost`, `receipt`, `request`), `key`, `createdAt`, `status`, `request` (the body of
-  `POST /costs` as the generated client sends it, as raw JSON without the key) or `receipt` (file name, type, size, note, book, asset) or, for `request`,
+  `POST /costs` as the generated client sends it, as raw JSON without the key) or `receipt` (file name, type, size, note, book, asset; a fuel receipt
+  is one with `fuel`: reading, fill type, day and, for the texts, unit, car name and electric, and its asset is the car) or, for `request`,
   `path`, `body`, `keyInBody`, `topics`, `target`, `label`, `files` (one `<item>-<n>.bin` each), `createdId`, `uploaded`,
   `rejection` (`code`, `detailCode`, `message`: the text is worked out when shown, `rejectionTextOf`, so it follows the language), and the
   optional `attempts`, `misses`, `attempted`, `edited` (a file without them reads as before, `OUTBOX_VERSION` stays 1; it is bumped only for
@@ -495,7 +509,9 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
   the pending list) and the next trigger reads it again. A file of another version or a damaged one is moved to `outbox.unreadable-<time>.json`
   (never over an earlier one, `OutboxWarning.SetAside` for the session), and while one exists no picture is deleted as unnamed. Items can be
   changed, retried and discarded only when the write to the device worked (`Change.WriteFailed` says so); a picture is deleted only after the
-  index was written without its item. The folder is `filesDir/offline` (Android: private, not backed up) and Application Support/`offline`
+  index was written without its item. A `receipt` without `fuel` (also every one written before there were fuel receipts) is a plain one. An older
+  build does not know `fuel`: it would send a waiting fuel receipt as a plain receipt of that car, without reading and day. A refused fuel receipt
+  says why in the app's language and to submit it again (`m_outbox_receipt_again`, a receipt cannot be changed). The folder is `filesDir/offline` (Android: private, not backed up) and Application Support/`offline`
   (iOS: left out of the backup). Neither is a folder that a cleanup wipes (`deleteLeftoverFiles` and `CacheFiles.removeLeftovers` only
   touch `shared` and `captures`). Titles, payees and amounts are in these files in plain text, inside the app's private storage; they are never logged.
 - **Who it belongs to.** The `owner` of every file is the server address and the user id (`HauswartApp.offlineOwner`). **A session that ends
@@ -774,6 +790,23 @@ What the emulator check does not cover needs a phone (iOS all of it); check befo
   a policy, a page, a payment, "reviewed" on an entry, dismiss a suggestion: each waits visibly and goes once when the connection is back (a payment shows on the balances only after it was sent).
 - iOS only: the folder is excluded from the iCloud backup, `NWPathMonitor` reports a path after the connection returns, the sheet's notice
   closes the sheet. Swift for this feature is compiled only by CI.
+
+### To verify on a device (fuel receipts)
+
+Not testable without a phone (and, for Swift, a Mac). Check before a release that ships fuel receipts.
+
+- Both: in the receipt form choose "Tankbeleg" with one car and with several; an electric car says "Ladebeleg" and "Voll geladen". The
+  reading takes a comma, the number pad has one, and the day can be set to a past one. A household without a car, and a server without
+  `fuelReceipts`, show the form without the choice.
+- Both: the button in a car's fuel log opens the form with that car; after sending, "Rückgängig" works and "Zurück zum Tankbuch" leads
+  back. No button for an archived car.
+- Both: a reading lower than the last one with today's date names the neighbouring reading at the field; with an older date it goes through.
+- Both: the queue row of a fuel receipt (car, reading, day, full or partial), also after the car was deleted; a free fill that was booked.
+- Both, offline: a fuel receipt is kept, the list of unsent items names it with car, reading and day, and it arrives with the day it was
+  entered on; a refused one says why and is discarded.
+- Both: tap a `receipt` notification (one booked entry, a dismissed receipt) and a `budget` one, in the list and from the system.
+- Android: take the photo with the camera, rotate, and end the process while the camera is open: the typed fields are still there.
+- iOS only: the segmented choice, the car picker and the date row; the Swift is compiled only by CI.
 
 ## Android
 

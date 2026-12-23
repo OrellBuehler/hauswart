@@ -6,6 +6,7 @@ import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.feature.costs.costCategoryLabel
+import ch.orellbuehler.hauswart.feature.vehicles.odometerText
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.offline.KIND_COST
 import ch.orellbuehler.hauswart.offline.KIND_RECEIPT
@@ -61,12 +62,27 @@ internal fun pendingRowOf(
         }
     if (item.kind == KIND_RECEIPT) {
         val payload = item.receipt
+        val fuel = payload?.fuel
+        val what =
+            if (fuel == null) {
+                listOf(payload?.fileName)
+            } else {
+                val reading = fuel.odometer.toDoubleOrNull()?.let { odometerText(it, fuel.unit) }
+                listOf(fuel.vehicleName, reading, Dates.short(fuel.date))
+            }
         return PendingRowView(
             id = item.id,
             isReceipt = true,
             isCost = true,
-            title = tr("m_outbox_receipt_title"),
-            meta = listOfNotNull(payload?.fileName, payload?.note?.trim()?.takeIf { it.isNotEmpty() }).joinToString(" · "),
+            title =
+                tr(
+                    when {
+                        fuel == null -> "m_outbox_receipt_title"
+                        fuel.electric -> "fuel_receipt_kind_charge"
+                        else -> "fuel_receipt_kind"
+                    },
+                ),
+            meta = (what + payload?.note?.trim()?.takeIf { it.isNotEmpty() }).filterNot { it.isNullOrEmpty() }.joinToString(" · "),
             amount = "",
             status = status,
             rejected = rejected,

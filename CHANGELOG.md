@@ -4,7 +4,8 @@
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (the fuel values of the receipt queue, and
 the two new kinds of notification switched on in saved notification settings). Older apps keep working, but show the new
-notifications by their internal name, and saving the notification settings in one switches the two new kinds off.
+notifications by their internal name, and saving the notification settings in one switches the two new kinds off; the next
+version of the apps fixes both.
 
 ### Added
 
@@ -12,7 +13,11 @@ notifications by their internal name, and saving the notification settings in on
   reading, whether the tank was filled up and the day. In the web app that is "Tankbeleg" next to "Beleg" in the quick
   entry's receipt mode, or the action in a car's fuel log. The reading is checked at upload like a fill's, and an assistant
   books the fill with these values and what it reads off the receipt. `POST /ai-tasks` takes `kind=fuel_receipt`, and
-  `GET /household` lists `fuelReceipts` in `features`. The apps do not offer it yet.
+  `GET /household` lists `fuelReceipts` in `features`.
+- **Fuel receipts in the mobile apps.** The next version of the Android and iOS apps offers the same in the receipt form and
+  in a car's fuel log, also without a connection (the receipt is kept on the phone and sent later), and shows fuel receipts in
+  the queue. Its receipt and budget notifications open the cost entry, the receipts or the budgets. In front of an older server
+  the receipt form stays as it was.
 - **The uploader is told when a receipt was processed**, booked or dismissed with its reason, unless they closed it
   themselves in the app.
 - **Budgets announce themselves** to every member at 80 % and at 100 %, once per budget and month or year. Budgets that are

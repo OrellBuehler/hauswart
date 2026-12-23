@@ -8,15 +8,31 @@ struct ReceiptFields {
     var note = ""
     var bookId = ""
     var assetId = ""
+    var kind = ""
+    var vehicleId = ""
+    var odometer = ""
+    var fullTank = true
+    var fuelDate = ""
 
     var kotlin: ReceiptForm {
-        ReceiptForm(note: note, bookId: bookId, assetId: assetId)
+        ReceiptForm(
+            note: note,
+            bookId: bookId,
+            assetId: assetId,
+            kind: kind,
+            vehicleId: vehicleId,
+            odometer: odometer,
+            fullTank: fullTank,
+            fuelDate: fuelDate
+        )
     }
 }
 
-/// Takes a photo of a receipt (or picks a picture or PDF) and puts it in the queue. Presented as a sheet.
+/// Takes a photo of a receipt (or picks a picture or PDF) and puts it in the queue. Presented as a sheet. From the fuel log
+/// of a vehicle it starts as that vehicle's fuel receipt.
 struct ReceiptSubmitScreen: View {
-    @StateObject private var model = Observed(ReceiptSubmitStore(app: AppEnv.app))
+    private let vehicleId: String?
+    @StateObject private var model: Observed<ReceiptSubmitStore, ReceiptSubmitState>
     @Environment(\.dismiss) private var dismiss
 
     @State private var fields = ReceiptFields()
@@ -24,6 +40,13 @@ struct ReceiptSubmitScreen: View {
     @State private var choosingFile = false
     @State private var takingPhoto = false
     @State private var photoItem: PhotosPickerItem? = nil
+
+    init(vehicleId: String? = nil) {
+        self.vehicleId = vehicleId
+        _model = StateObject(
+            wrappedValue: Observed(ReceiptSubmitStore(app: AppEnv.app, fromVehicleId: vehicleId))
+        )
+    }
 
     var body: some View {
         let state = model.state
@@ -89,15 +112,16 @@ struct ReceiptSubmitScreen: View {
     @ViewBuilder
     private func content(_ state: ReceiptSubmitState) -> some View {
         if state.queued {
-            QueuedNotice(
-                text: tr("m_outbox_queued_receipt"),
-                anotherLabel: tr("quick_receipt_another"),
-                onAnother: {
-                    fields.note = ""
-                    model.store.reset()
-                },
-                onClose: { dismiss() }
-            )
+            if vehicleId == nil {
+                QueuedNotice(
+                    text: tr("m_outbox_queued_receipt"),
+                    anotherLabel: tr("quick_receipt_another"),
+                    onAnother: { another() },
+                    onClose: { dismiss() }
+                )
+            } else {
+                QueuedNotice(text: tr("m_outbox_queued_receipt"), onClose: { dismiss() })
+            }
         } else if let error = state.loadError {
             ErrorView(error: error) { model.store.retry() }
         } else if state.loading {
@@ -110,11 +134,32 @@ struct ReceiptSubmitScreen: View {
                     saving: state.saving,
                     canSave: state.fileProblem == nil,
                     saveLabel: tr("quick_receipt_submit"),
-                    draft: AnyHashable([fields.note, fields.bookId, fields.assetId, state.fileName ?? ""]),
+                    draft: draft(state),
                     onCancel: { dismiss() },
                     onSave: { model.store.submit(form: fields.kotlin) }
                 )
         }
+    }
+
+    private func draft(_ state: ReceiptSubmitState) -> AnyHashable {
+        AnyHashable([
+            fields.note,
+            fields.bookId,
+            fields.assetId,
+            fields.vehicleId,
+            fields.odometer,
+            fields.fullTank ? "" : "partial",
+            fields.fuelDate,
+            state.fileName ?? "",
+        ])
+    }
+
+    private func another() {
+        fields.note = ""
+        fields.odometer = ""
+        fields.fullTank = true
+        fields.fuelDate = ""
+        model.store.reset()
     }
 
     /// The form itself is on screen (not a failed load, the sent notice or the queued one).
@@ -125,7 +170,7 @@ struct ReceiptSubmitScreen: View {
     private func sent(_ state: ReceiptSubmitState) -> some View {
         Form {
             Section {
-                Text(tr(state.undone ? "quick_receipt_undone_toast" : "quick_receipt_sent_toast"))
+                Text(state.undone ? tr("quick_receipt_undone_toast") : state.sentText)
                     .font(.headline)
                 if let error = state.error {
                     Text(error)
@@ -137,9 +182,10 @@ struct ReceiptSubmitScreen: View {
                 if !state.undone {
                     Button(tr("common_undo")) { model.store.undo() }
                 }
-                Button(tr("quick_receipt_another")) {
-                    fields.note = ""
-                    model.store.reset()
+                if vehicleId == nil {
+                    Button(tr("quick_receipt_another")) { another() }
+                } else {
+                    Button(tr("fuel_receipt_back")) { dismiss() }
                 }
             }
         }
@@ -147,10 +193,22 @@ struct ReceiptSubmitScreen: View {
 
     private func form(_ state: ReceiptSubmitState) -> some View {
         let errors = state.fieldErrors
+        let view = model.store.view(form: fields.kotlin)
         return Form {
             if let text = state.offlineText {
                 Section {
                     OfflineNote(text: text)
+                }
+            }
+            if !view.kinds.isEmpty {
+                Section {
+                    Picker(tr("quick_receipt_kind_label"), selection: kindBinding(view)) {
+                        ForEach(view.kinds, id: \.value) { option in
+                            Text(option.label).tag(option.value)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(state.saving)
                 }
             }
             Section {
@@ -210,27 +268,34 @@ struct ReceiptSubmitScreen: View {
                     FieldError(text: errors["file"])
                 }
             }
-            Section {
-                TextEntry(label: tr("quick_receipt_note"), text: $fields.note, error: errors["note"], multiline: true)
-            } footer: {
-                Text(tr("quick_receipt_note_hint"))
-            }
-            Section {
-                if !state.books.isEmpty {
-                    ChoiceEntry(
-                        label: tr("cost_book"),
-                        selection: $fields.bookId,
-                        options: state.books.map { Choice(value: $0.value, label: $0.label) }
-                    )
+            if view.fuel {
+                fuelSection(state, view: view)
+                MoreSections(filled: Int(view.moreFilled), invalid: view.moreInvalid) {
+                    if !state.books.isEmpty {
+                        Section {
+                            bookEntry(state)
+                        } footer: {
+                            Text(tr("quick_receipt_book_hint"))
+                        }
+                    }
+                    noteSection(state)
                 }
-                ChoiceEntry(
-                    label: tr("cost_asset"),
-                    selection: $fields.assetId,
-                    options: state.assets.map { Choice(value: $0.value, label: $0.label) }
-                )
-            } footer: {
-                if !state.books.isEmpty {
-                    Text(tr("quick_receipt_book_hint"))
+            } else {
+                noteSection(state)
+                Section {
+                    if !state.books.isEmpty {
+                        bookEntry(state)
+                    }
+                    ChoiceEntry(
+                        label: tr("cost_asset"),
+                        selection: $fields.assetId,
+                        options: state.assets.map { Choice(value: $0.value, label: $0.label) }
+                    )
+                    FieldError(text: errors["assetId"])
+                } footer: {
+                    if !state.books.isEmpty {
+                        Text(tr("quick_receipt_book_hint"))
+                    }
                 }
             }
             if let error = state.error {
@@ -245,6 +310,58 @@ struct ReceiptSubmitScreen: View {
                 }
             }
         }
+    }
+
+    private func kindBinding(_ view: ReceiptFormView) -> Binding<String> {
+        Binding(get: { view.kind }, set: { next in
+            fields.kind = next
+            model.store.kindChanged()
+        })
+    }
+
+    private func fuelSection(_ state: ReceiptSubmitState, view: ReceiptFormView) -> some View {
+        Section {
+            ChoiceEntry(
+                label: tr("asset_kind_vehicle"),
+                selection: Binding(get: { view.vehicleId }, set: { fields.vehicleId = $0 }),
+                options: view.vehicles.map { Choice(value: $0.value, label: $0.label) }
+            )
+            FieldError(text: state.fieldErrors["assetId"])
+            TextEntry(
+                label: view.odometerLabel,
+                text: $fields.odometer,
+                error: state.fieldErrors["odometer"],
+                keyboard: .decimalPad
+            )
+            Text(view.odometerHint)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            ToggleEntry(label: view.fullTankLabel, isOn: $fields.fullTank, hint: view.fullTankHint)
+            DateEntry(
+                label: tr("fuel_date"),
+                value: Binding(get: { view.fuelDate }, set: { fields.fuelDate = $0 }),
+                error: state.fieldErrors["fuelDate"],
+                clearable: false
+            )
+        }
+    }
+
+    private func noteSection(_ state: ReceiptSubmitState) -> some View {
+        Section {
+            TextEntry(label: tr("quick_receipt_note"), text: $fields.note, error: state.fieldErrors["note"], multiline: true)
+        } footer: {
+            Text(tr("quick_receipt_note_hint"))
+        }
+    }
+
+    @ViewBuilder
+    private func bookEntry(_ state: ReceiptSubmitState) -> some View {
+        ChoiceEntry(
+            label: tr("cost_book"),
+            selection: $fields.bookId,
+            options: state.books.map { Choice(value: $0.value, label: $0.label) }
+        )
+        FieldError(text: state.fieldErrors["bookId"])
     }
 
     private func usePhoto(_ data: Data) {

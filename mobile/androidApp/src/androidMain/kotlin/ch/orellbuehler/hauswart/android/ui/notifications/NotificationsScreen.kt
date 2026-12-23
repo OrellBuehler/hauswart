@@ -20,6 +20,8 @@ import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Receipt
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.CircularProgressIndicator
@@ -141,13 +143,15 @@ private fun iconOf(kind: String): ImageVector =
         "digest" -> Icons.Outlined.ViewList
         "comment" -> Icons.Outlined.ChatBubbleOutline
         "hint" -> Icons.Outlined.Lightbulb
+        "receipt" -> Icons.Outlined.Receipt
+        "budget" -> Icons.Outlined.Savings
         else -> Icons.Outlined.Info
     }
 
 private fun toneOf(kind: String): String =
     when (kind) {
         "overdue" -> "overdue"
-        "due", "due_soon", "hint" -> "due"
+        "due", "due_soon", "hint", "budget" -> "due"
         else -> "muted"
     }
 

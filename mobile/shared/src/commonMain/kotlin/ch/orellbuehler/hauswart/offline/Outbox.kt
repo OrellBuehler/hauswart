@@ -16,8 +16,10 @@ import ch.orellbuehler.hauswart.feature.costs.replayFix
 import ch.orellbuehler.hauswart.feature.costs.replayNeedsHousehold
 import ch.orellbuehler.hauswart.feature.costs.replayNeedsPeople
 import ch.orellbuehler.hauswart.feature.files.nowMillis
+import ch.orellbuehler.hauswart.feature.receipts.ReceiptFuel
 import ch.orellbuehler.hauswart.feature.receipts.postReceipt
 import ch.orellbuehler.hauswart.feature.receipts.receiptErrorText
+import ch.orellbuehler.hauswart.feature.receipts.receiptFieldText
 import ch.orellbuehler.hauswart.feature.vehicles.OdometerRefusal
 import ch.orellbuehler.hauswart.feature.vehicles.odometerRefusalOf
 import ch.orellbuehler.hauswart.feature.vehicles.odometerRefusalText
@@ -78,8 +80,8 @@ internal data class OutboxFile(
  * One thing that waits to be sent. [key] is its idempotency key from the moment it was made, for as long as it exists: a send
  * that is repeated never books twice. A cost holds [request], the body of `POST /costs` as the generated client sends it
  * (without the key, which is added when sending), so a field the forms gain later is carried without a change of this class.
- * A receipt holds [receipt] and its picture in the file [ReceiptPayload.file] next to the index. The last four fields are
- * optional so that a file written before they existed reads as it was.
+ * A receipt holds [receipt] and its picture in the file [ReceiptPayload.file] next to the index; a fuel receipt is one with
+ * [ReceiptPayload.fuel]. The last four fields are optional so that a file written before they existed reads as it was.
  */
 @Serializable
 internal data class OutboxItem(
@@ -139,7 +141,10 @@ internal data class ReceiptPayload(
     val size: Long,
     val note: String = "",
     val bookId: String = "",
+    /** The device of a plain receipt, the car of a fuel receipt. */
     val assetId: String = "",
+    /** Set for a fuel receipt only; absent in a file written before there were any, which reads as a plain receipt. */
+    val fuel: ReceiptFuel? = null,
 )
 
 /**
@@ -155,6 +160,8 @@ internal data class Rejection(
     val at: String,
     /** The reading of the vehicle that was in the way of a refused odometer reading (`details.reading`), so that the text names it in the person's language. */
     val reading: RejectedReading? = null,
+    /** The first field the server named in its refusal, so that a receipt says it in the person's language. */
+    val field: String? = null,
 )
 
 @Serializable
@@ -290,16 +297,33 @@ private fun rejectionBaseText(
             )
         receiptText != null -> receiptText
         rejection.reading != null && rejection.detailCode in ODOMETER_REFUSALS ->
-            odometerRefusalText(
-                OdometerRefusal(rejection.detailCode.orEmpty(), "", rejection.reading.value, rejection.reading.date),
-                item.label?.params?.get("unit") ?: "km",
-                canForce = false,
+            againHint(
+                item,
+                odometerRefusalText(
+                    OdometerRefusal(rejection.detailCode.orEmpty(), "", rejection.reading.value, rejection.reading.date),
+                    item.receipt?.fuel?.unit ?: item.label?.params?.get("unit") ?: "km",
+                    canForce = false,
+                ),
             )
+        receipt && rejection.code == "invalid_request" && receiptFieldOf(item, rejection) != null ->
+            againHint(item, receiptFieldOf(item, rejection).orEmpty())
         rejection.detailCode == "settlement_receiver_only" -> tr("settlement_receiver_only")
         rejection.code == "conflict" && rejection.detailCode == "suggestion_decided" -> tr("finance_conflict")
         rejection.code == "invalid_request" || rejection.code == "conflict" -> rejection.message
         else -> uiErrorOf(ApiException(0, rejection.code, rejection.message)).message
     }
+
+/** The words for the field of a receipt the server refused, null when it has none. */
+private fun receiptFieldOf(
+    item: OutboxItem,
+    rejection: Rejection,
+): String? = rejection.field?.let { receiptFieldText(it, item.receipt?.fuel != null) }
+
+/** A queued fuel receipt cannot be changed: what to do with a refused one. */
+private fun againHint(
+    item: OutboxItem,
+    text: String,
+): String = if (item.receipt?.fuel == null) text else "$text ${tr("m_outbox_receipt_again")}"
 
 /**
  * What was entered without the server: new cost entries and receipts and generic `POST`s ([OutboxRequest]: a task completed,
@@ -437,8 +461,9 @@ class Outbox internal constructor(
         bookId: String,
         assetId: String,
         key: String,
+        fuel: ReceiptFuel? = null,
     ): String? {
-        val item = receiptItem(fileName, mime, bytes, note, bookId, assetId, key) ?: return null
+        val item = receiptItem(fileName, mime, bytes, note, bookId, assetId, key, fuel) ?: return null
         val added = insert(item, sending = false)
         if (added !is Inserted.Added) {
             deleteBlob(item)
@@ -469,8 +494,10 @@ class Outbox internal constructor(
         bookId: String,
         assetId: String,
         key: String,
+        fuel: ReceiptFuel? = null,
     ): Submitted {
-        val item = receiptItem(fileName, mime, bytes, note, bookId, assetId, key)?.copy(attempted = true) ?: return Submitted.NotKept
+        val item =
+            receiptItem(fileName, mime, bytes, note, bookId, assetId, key, fuel)?.copy(attempted = true) ?: return Submitted.NotKept
         val result = submitItem(item)
         if (result is Submitted.NotKept || result is Submitted.Full || result is Submitted.FullBytes) deleteBlob(item)
         return result
@@ -593,13 +620,14 @@ class Outbox internal constructor(
         bookId: String,
         assetId: String,
         key: String,
+        fuel: ReceiptFuel?,
     ): OutboxItem? {
         val folder = folder ?: return null
         // Read the outbox first: reading it removes pictures no item names, and this one has no item yet.
         ensureLoaded() ?: return null
         val id = newId()
         val file = "$id$BLOB"
-        val payload = ReceiptPayload(fileName, mime, file, bytes.size.toLong(), note, bookId, assetId)
+        val payload = ReceiptPayload(fileName, mime, file, bytes.size.toLong(), note, bookId, assetId, fuel)
         val stored = withContext(Dispatchers.IO) { OfflineFiles.write(Path(folder, file), bytes) }
         if (!stored) return null
         return OutboxItem(id, KIND_RECEIPT, key, nowIso(), receipt = payload)
@@ -1286,6 +1314,7 @@ class Outbox internal constructor(
                 payload.bookId,
                 payload.assetId,
                 item.key,
+                payload.fuel,
                 JsonObject.serializer(),
             )
         return Outcome.Sent((answer["id"] as? JsonPrimitive)?.contentOrNull.orEmpty())
@@ -1304,7 +1333,14 @@ class Outbox internal constructor(
         e.retryAfterSeconds ?: ((e.details as? JsonObject)?.get("retryAfterSeconds") as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
 
     private fun rejectionOf(e: ApiException): Rejection =
-        Rejection(e.code, e.detailCode, uiErrorOf(e).message, nowIso(), odometerRefusalOf(e)?.let { RejectedReading(it.value, it.date) })
+        Rejection(
+            e.code,
+            e.detailCode,
+            uiErrorOf(e).message,
+            nowIso(),
+            odometerRefusalOf(e)?.let { RejectedReading(it.value, it.date) },
+            e.fieldErrors.keys.firstOrNull(),
+        )
 
     private sealed interface Outcome {
         class Sent(

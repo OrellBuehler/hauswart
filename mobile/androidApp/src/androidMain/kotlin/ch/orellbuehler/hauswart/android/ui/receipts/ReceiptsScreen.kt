@@ -275,11 +275,16 @@ private fun ReceiptCard(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Thumbnail(row, store, thumbs, enabled = row.hasFile && !busy, onClick = onOpen)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChipRow {
                         StatusChip(row.statusLabel, tone = row.statusTone)
+                        row.kindLabel?.let { StatusChip(it) }
                         Text(row.createdText, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                     }
                     Text(row.byText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    row.fuelCar?.let { Text(it, style = MaterialTheme.typography.labelLarge) }
+                    row.fuelFill?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     row.note?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     row.hints?.let {
                         Text(

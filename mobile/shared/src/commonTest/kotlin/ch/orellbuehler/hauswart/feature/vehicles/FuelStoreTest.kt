@@ -2,6 +2,7 @@ package ch.orellbuehler.hauswart.feature.vehicles
 
 import ch.orellbuehler.hauswart.feature.costs.GROUP_PEOPLE
 import ch.orellbuehler.hauswart.feature.costs.costBook
+import ch.orellbuehler.hauswart.feature.inventory.assetJson
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
@@ -30,8 +31,14 @@ class FuelStoreTest {
     private suspend fun store(
         vehicle: String = vehicleJson(costBookId = "b2"),
         books: String? = null,
+        features: List<String>? = null,
+        archived: Boolean = false,
     ): FuelLogStore {
         server.vehicleBasics(vehicle)
+        if (features != null) {
+            server.household(features = features)
+            server.on("GET", "/api/v1/assets/a1", assetJson("a1", "Kombi", kind = "vehicle", plate = "ZH 123456", archived = archived))
+        }
         books?.let { server.on("GET", "/api/v1/cost-books", it) }
         server.on("GET", "/api/v1/assets/a1/vehicle/stats", statsJson())
         server.on(
@@ -74,6 +81,29 @@ class FuelStoreTest {
             assertTrue(free.partial)
             assertNull(free.costEntryId)
             store.close()
+        }
+
+    @Test
+    fun aServerThatTakesFuelReceiptsOffersThemForACarInUse() =
+        runTest {
+            val older = store()
+            assertNull(older.value.receiptLabel)
+            assertTrue(server.requestsTo("GET", "/api/v1/assets/a1").isEmpty())
+            older.close()
+            app.signedOut()
+            server.signIn()
+
+            val fuelled = store(features = listOf("fuelReceipts"))
+            assertEquals(tr("fuel_receipt_submit"), fuelled.value.receiptLabel)
+            fuelled.close()
+
+            val charged = store(vehicle = vehicleJson(fuelType = "electric"), features = listOf("fuelReceipts"))
+            assertEquals(tr("fuel_receipt_submit_charge"), charged.value.receiptLabel)
+            charged.close()
+
+            val archived = store(features = listOf("fuelReceipts"), archived = true)
+            assertNull(archived.value.receiptLabel)
+            archived.close()
         }
 
     @Test

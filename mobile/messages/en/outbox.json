@@ -17,6 +17,7 @@
   "m_outbox_queued_cost": "The entry is saved on this device. It is sent as soon as the server can be reached again.",
   "m_outbox_queued_receipt": "The receipt is saved on this device. It is sent as soon as the server can be reached again.",
   "m_outbox_gone": "This entry has been sent or discarded in the meantime.",
+  "m_outbox_receipt_again": "Discard the receipt and submit it again with the right details.",
   "m_outbox_file_missing": "The photo is missing on this device. Discard the receipt and take it again.",
   "m_outbox_unknown_kind": "This entry comes from a newer version of the app and cannot be sent here.",
   "m_outbox_write_failed": "The device did not accept the change. Nothing was changed; try again.",

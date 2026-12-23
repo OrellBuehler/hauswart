@@ -122,9 +122,10 @@ entries with the tools that exist and closes the task. The web app has the page 
   odometer and fill type as the uploader gave them (never read off the photo), the receipt's date (`fuel.date` if none is legible), its
   quantity and amount and `receiptTaskId`; a `create_cost` of its own for shop items on the receipt; disagreements go in the note; a
   refused odometer is dismissed, not changed. It is in the answer, not the description, to spare the context budget.
-- **Not built**: reopening a dismissed task, retention of dismissed tasks, the kinds `service_invoice` and `insurance_policy`, a way to
-  complete a task by hand in the web app, and offering `fuel_receipt` in the upload forms of the apps (the web app's is in
-  `costs-ui.md`, "Quick entry, receipts and the review flag").
+- **The upload forms**: the web app's is in `costs-ui.md`, "Quick entry, receipts and the review flag"; the Android and iOS apps offer both
+  kinds too, also without a connection (`mobile/CLAUDE.md`, "Receipt queue" under "What exists").
+- **Not built**: reopening a dismissed task, retention of dismissed tasks, the kinds `service_invoice` and `insurance_policy`, and a way to
+  complete a task by hand in the web app.
 - **Tests**: `ai-tasks/ai-tasks.test.ts` and `preview.test.ts` (service), `ai-tasks/fuel-receipts.test.ts` (with the pinned digests of a
   plain receipt, so a change to them is noticed), `ai-tasks/notify.test.ts`, `routes/api/v1/ai-tasks/fuel-receipts.test.ts`, `ai-tasks/idempotency.test.ts`, `bookings.test.ts` (booking for a task, provenance, scenarios
   A and B), `claims.test.ts`, `closers.test.ts`, `routes/api/v1/ai-tasks/ai-tasks.test.ts` (API, scopes, visibility,

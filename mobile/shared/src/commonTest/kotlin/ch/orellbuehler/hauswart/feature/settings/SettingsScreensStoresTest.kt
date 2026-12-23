@@ -114,6 +114,39 @@ class NotificationSettingsStoreTest {
         }
 
     @Test
+    fun theStagesForReceiptsAndBudgetsAreOfferedByAServerThatKnowsThem() =
+        runTest {
+            server.on("GET", "/api/v1/me/notification-settings", settings())
+            connect("mobile_app_example_phone")
+            val older = NotificationSettingsStore(server.app)
+            val before = older.await { !it.loading && it.stages.isNotEmpty() }
+            assertEquals(listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment"), before.stages.map { it.stage })
+            older.close()
+
+            server.household(features = listOf("fuelReceipts"))
+            server.app.household.refresh()
+            val store = NotificationSettingsStore(server.app)
+            val stages =
+                store.await { !it.loading && it.stages.size > before.stages.size }.stages.takeLast(2)
+            assertEquals(listOf("receipt", "budget"), stages.map { it.stage })
+            assertEquals(listOf(tr("push_stage_receipt"), tr("push_stage_budget")), stages.map { it.title })
+            assertEquals(listOf(tr("push_stage_receipt_hint"), tr("push_stage_budget_hint")), stages.map { it.hint })
+            store.close()
+        }
+
+    @Test
+    fun aSavedStageStaysOnTheScreenWhateverTheServerSaysAboutItself() =
+        runTest {
+            server.on("GET", "/api/v1/me/notification-settings", settings(stages = """"due","budget""""))
+            connect("mobile_app_example_phone")
+            val store = NotificationSettingsStore(server.app)
+            val state = store.await { !it.loading && it.stages.isNotEmpty() }
+            assertTrue(state.stages.single { it.stage == "budget" }.enabled)
+            assertTrue(state.stages.none { it.stage == "receipt" })
+            store.close()
+        }
+
+    @Test
     fun editsMakeItDirtyAndSaveSendsEverything() =
         runTest {
             server.on("GET", "/api/v1/me/notification-settings", settings())

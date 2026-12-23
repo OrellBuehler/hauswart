@@ -198,6 +198,18 @@ private struct ReceiptLine: View {
                     Text(row.byText)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    if let kind = row.kindLabel {
+                        Badge(text: kind)
+                    }
+                    if let car = row.fuelCar {
+                        Text(car)
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    if let fill = row.fuelFill {
+                        Text(fill)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     if let note = row.note {
                         Text(note)
                             .font(.subheadline)

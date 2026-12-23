@@ -8,13 +8,16 @@ private struct FuelSheet: Identifiable {
 
 /// The fuel log of a vehicle: consumption and price panels, the entries, and add, edit and delete.
 struct FuelLogScreen: View {
+    private let assetId: String
     @StateObject private var model: Observed<FuelLogStore, FuelLogState>
     @State private var sheet: FuelSheet?
     @State private var deleting: FuelRow?
     @State private var confirmingDelete = false
     @State private var openedCost: String?
+    @State private var submittingReceipt = false
 
     init(assetId: String) {
+        self.assetId = assetId
         _model = StateObject(wrappedValue: Observed(FuelLogStore(app: AppEnv.app, assetId: assetId)))
     }
 
@@ -35,6 +38,9 @@ struct FuelLogScreen: View {
             }
             .sheet(item: $sheet) { item in
                 FuelFormSheet(store: model.store, state: model.state, logId: item.logId)
+            }
+            .sheet(isPresented: $submittingReceipt) {
+                ReceiptSubmitScreen(vehicleId: assetId)
             }
             .navigationDestination(item: $openedCost) { costId in
                 destination(for: Route.cost(costId))
@@ -88,6 +94,15 @@ struct FuelLogScreen: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    if let label = state.receiptLabel {
+                        Button {
+                            submittingReceipt = true
+                        } label: {
+                            Label(label, systemImage: "receipt")
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     ForEach(state.panels, id: \.unit) { panel in
                         panelCard(panel)
                     }

@@ -48,7 +48,7 @@ fun notificationText(
     return I18n.t(titleKey, args)
 }
 
-/** One notification as the screen shows it. [kind] is `prep`, `due_soon`, `due`, `overdue`, `digest`, `info`, `comment` or `hint`. */
+/** One notification as the screen shows it. [kind] is one of `Notification.KIND_VALUES` of the server (`due`, `receipt`, `budget`, ...). */
 data class NotificationRow(
     val id: String,
     val kind: String,

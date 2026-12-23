@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.vehicles
 
+import ch.orellbuehler.hauswart.FEATURE_FUEL_RECEIPTS
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.ApiHttp
@@ -30,11 +31,14 @@ import ch.orellbuehler.hauswart.feature.costs.isCurrencyCode
 import ch.orellbuehler.hauswart.feature.costs.openOrdinaryBooks
 import ch.orellbuehler.hauswart.feature.costs.parseSharePercent
 import ch.orellbuehler.hauswart.feature.costs.shareToInput
+import ch.orellbuehler.hauswart.feature.garage.hasBattery
+import ch.orellbuehler.hauswart.feature.inventory.asset
 import ch.orellbuehler.hauswart.feature.outbox.hintsFor
 import ch.orellbuehler.hauswart.feature.outbox.requestOf
 import ch.orellbuehler.hauswart.feature.tasks.parseOdometer
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.offline.Delivery
+import ch.orellbuehler.hauswart.offline.OfflineReads
 import ch.orellbuehler.hauswart.offline.OutboxLabel
 import ch.orellbuehler.hauswart.offline.sendOrQueue
 import kotlinx.coroutines.launch
@@ -100,6 +104,8 @@ data class FuelLogState(
     val today: String = "",
     val currency: String = "CHF",
     val readingHint: String = "",
+    /** "Tankbeleg einreichen" / "Ladebeleg einreichen"; null when the server takes no fuel receipt or the car is archived. */
+    val receiptLabel: String? = null,
     /** The books a fill can be booked into. */
     val books: List<VehicleChoice> = emptyList(),
     val people: List<VehicleChoice> = emptyList(),
@@ -254,6 +260,7 @@ class FuelLogStore(
             val stats = reads.stats(app, assetId, null)
             val page = reads.fuelPage(app, assetId)
             books = reads.booksOrNone(app)
+            val receiptLabel = receiptLabelOf(reads, v)
             logs = page.items
             cursor = if (reads.hint() == null) page.nextCursor else null
             val latest = v.odometer
@@ -278,10 +285,27 @@ class FuelLogStore(
                         },
                     books = openOrdinaryBooks(books).map { b -> VehicleChoice(b.id, b.name) },
                     people = household.members.map { m -> VehicleChoice(m.id, m.name) },
+                    receiptLabel = receiptLabel,
                     offlineText = reads.hint(),
                 )
             }
         }
+    }
+
+    /** The label of the way to a fuel receipt for this car; without the car's row (to know it is not archived) there is none. */
+    private suspend fun receiptLabelOf(
+        reads: OfflineReads,
+        vehicle: Vehicle,
+    ): String? {
+        if (!app.household.supports(FEATURE_FUEL_RECEIPTS)) return null
+        val archived =
+            try {
+                reads.asset(app, assetId).archivedAt != null
+            } catch (e: ApiException) {
+                true
+            }
+        if (archived) return null
+        return tr(if (hasBattery(vehicle.fuelType)) "fuel_receipt_submit_charge" else "fuel_receipt_submit")
     }
 
     fun loadMore() {
