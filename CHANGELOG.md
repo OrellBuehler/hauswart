@@ -10,7 +10,13 @@ index written again).
 - **Devices have a barcode** next to their serial number: in the form's "Weitere Angaben", on the device's page, in the API
   (`barcode` of an asset), the assistant tools and the seed file. `GET /household` lists `assetBarcode` in `features`.
 - **The search finds a device by its barcode, and by its serial number however it is written**: "SN 12-34" is found by "SN1234"
-  too. The device list's own search and `GET /assets?q=` look at both as well.
+  too, "SN1234" by "SN 12-34", and a barcode by its digits in groups as they are printed ("2 098765 432109"). The device list's own
+  search and `GET /assets?q=` do the same.
+
+### Fixed
+
+- **The search failed on several words when one of them contained "ae", "oe" or "ue"** ("Michael Muster", "blue box",
+  "kueche filter").
 
 ## 1.2.0
 

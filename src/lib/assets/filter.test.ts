@@ -78,6 +78,23 @@ describe("filterAssets", () => {
     expect(names({ q: "2098765432109" })).toEqual(["Waschmaschine"]);
   });
 
+  it("finds a serial number and a barcode however they are written", () => {
+    for (const q of [
+      "snwasch7",
+      "SN WASCH 7",
+      "sn.wasch/7",
+      "2 098765 432109",
+      "2098-7654",
+      "musterwerk snwasch7",
+      "musterwerk sn.wasch",
+    ]) {
+      expect(names({ q }), q).toEqual(["Waschmaschine"]);
+    }
+    expect(names({ q: "snwasch8" })).toEqual([]);
+    expect(names({ q: "-" })).toEqual(["Waschmaschine"]);
+    expect(names({ q: "/" })).toEqual([]);
+  });
+
   it("hides archived assets by default", () => {
     expect(names({})).toEqual(["Waschmaschine", "Backofen", "Rollo"]);
     expect(names({ archived: true })).toHaveLength(4);

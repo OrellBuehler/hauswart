@@ -104,6 +104,9 @@ describe("assets", () => {
     expect(names({ q: "deliciosa" })).toEqual(["Monstera"]);
     expect(names({ q: "sn-back" })).toEqual(["Backofen"]);
     expect(names({ q: "2098765432109" })).toEqual(["Backofen"]);
+    expect(names({ q: "snback1" })).toEqual(["Backofen"]);
+    expect(names({ q: "SN BACK 1" })).toEqual(["Backofen"]);
+    expect(names({ q: "2 098765 432109" })).toEqual(["Backofen"]);
     expect(names({ q: "100%" })).toEqual([]);
     expect(names({ q: "_" })).toEqual([]);
   });

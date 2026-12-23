@@ -290,7 +290,7 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   (completion, fuel log, tire mount and tread, service log) show the explanation.
 - **Serial number and barcode** (`assets.serialNumber`, `assets.barcode`, free text of up to 120 and 200 characters, neither unique: two smoke detectors of one
   model share the barcode of their packaging) are asked for devices in "Weitere Angaben", shown among the facts and found by the search (see "Search"),
-  `GET /assets?q=` and the filter of the inventory. They never reach guests, the emergency page or the calendar. Assets take `barcode` since the feature name
+  `GET /assets?q=` and the filter of the inventory, all three however they are written (`codeKey` in `lib/code-key.ts`, letters and digits only; `plateKey` is the same). They never reach guests, the emergency page or the calendar. Assets take `barcode` since the feature name
   `assetBarcode` (`GET /household`): the request schemas are strict, so an app sends it only to a server that lists the name.
 - **Forms hold essentials and one closed "Weitere Angaben"** (`ui.md`, "Forms"; the same fields in the same order on the web and both apps, `filled` /
   `summary` / "invalid opens it" from one tested function per form): the new-vehicle asset form (name, make, model; the rest incl. papers, tires, units and
