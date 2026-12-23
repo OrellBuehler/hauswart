@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { loadImage } from "@napi-rs/canvas";
 import { createAiTask } from "../../src/lib/server/ai-tasks/ai-tasks";
@@ -528,6 +529,106 @@ describe("receipt queue tools", () => {
       expect(reply.text).toContain("Error [invalid_request]");
       expect(reply.text).toContain("ghost-1");
       expect((await s.ok("list_ai_tasks")).tasks).toHaveLength(1);
+    });
+  });
+
+  describe("fuel receipts", () => {
+    async function fuelTask(s: Session, over: Record<string, unknown> = {}) {
+      const car = (await s.ok("create_asset", {
+        name: "Familienauto",
+        kind: "vehicle",
+      })) as { id: string };
+      const task = await queue(s, "anna", {
+        kind: "fuel_receipt",
+        assetId: car.id,
+        odometer: 48_210,
+        fullTank: false,
+        fuelDate: "2026-06-12",
+        ...over,
+      });
+      return { car, task };
+    }
+
+    it("show the kind and what the uploader gave in the list", async () => {
+      const s = await mcp.connect({ scopes: [...ALL] });
+      const { task } = await fuelTask(s);
+      const reply = await s.call("list_ai_tasks", { kind: "fuel_receipt" });
+      expect((reply.json.tasks as Json[])[0]).toMatchObject({
+        id: task.id,
+        kind: "fuel_receipt",
+        hintAsset: "Familienauto",
+        fuel: {
+          odometer: 48_210,
+          odometerUnit: "km",
+          fullTank: false,
+          date: "2026-06-12",
+        },
+      });
+    });
+
+    it("say how to book them: the uploader's reading and tank state, the receipt's date and amounts", async () => {
+      const s = await mcp.connect({ scopes: [...ALL] });
+      const { car, task } = await fuelTask(s);
+      const reply = await s.call("get_ai_task", { id: task.id });
+      const how = reply.json.howToBook as string;
+      for (const part of [
+        "add_fuel_log",
+        `vehicle "${car.id}"`,
+        "odometer 48210 (km)",
+        "fullTank false",
+        "never read them off the photo",
+        "else 2026-06-12",
+        "receiptTaskId",
+        "create_cost",
+        "fuelLogIds",
+        "complete_ai_task's note",
+      ]) {
+        expect(how).toContain(part);
+      }
+    });
+
+    it("can be booked that way: the fill and the shop items, then completed with both", async () => {
+      const s = await mcp.connect({ scopes: [...ALL] });
+      const { car, task } = await fuelTask(s);
+      const fill = (await s.ok("add_fuel_log", {
+        vehicle: car.id,
+        odometer: 48_210,
+        fullTank: false,
+        quantity: 30,
+        amount: "60.00",
+        date: "2026-06-12",
+        paidBy: "me",
+        receiptTaskId: task.id,
+      })) as { id: string };
+      const shop = (await s.ok("create_cost", {
+        title: "Kiosk",
+        amount: "4.50",
+        category: "groceries",
+        receiptTaskId: task.id,
+      })) as { id: string };
+      const done = await s.call("complete_ai_task", {
+        id: task.id,
+        fuelLogIds: [fill.id],
+        costIds: [shop.id],
+      });
+      expect(done.isError).toBe(false);
+      expect(done.json.bookedAs).toHaveLength(2);
+      expect(done.json.fuel).toMatchObject({ odometer: 48_210 });
+    });
+
+    it("say that a deleted vehicle cannot get a fill, and say nothing for other tasks or closed ones", async () => {
+      const s = await mcp.connect({ scopes: [...ALL] });
+      const { task } = await fuelTask(s);
+      s.db.db.run(sql`update ai_tasks set asset_id = null`);
+      const gone = await s.call("get_ai_task", { id: task.id });
+      expect(gone.json.howToBook).toContain("was deleted");
+      await s.ok("dismiss_ai_task", { id: task.id, reason: "kein Beleg" });
+      const closed = await s.call("get_ai_task", { id: task.id });
+      expect(closed.json.howToBook).toBeUndefined();
+      const plain = await queue(s);
+      const other = await s.call("get_ai_task", { id: plain.id });
+      expect(other.json.howToBook).toBeUndefined();
+      expect(other.json.task).not.toHaveProperty("fuel");
     });
   });
 

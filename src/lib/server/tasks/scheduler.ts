@@ -1,3 +1,4 @@
+import { notifyBudgets } from "#lib/server/costs/budget-notifications.ts";
 import { getDB } from "#lib/server/db.ts";
 import { generateNotifications } from "#lib/server/notifications/generate.ts";
 import type { ServiceContext } from "#lib/server/service.ts";
@@ -10,7 +11,22 @@ function errorName(err: unknown): string {
   return err instanceof Error ? err.name : "NonError";
 }
 
-/** One pass: refresh every task's due state, then announce what changed. */
+/** The budget pass must not take the rest of the cycle with it. */
+async function budgetPass(ctx: ServiceContext): Promise<number> {
+  try {
+    return await notifyBudgets(ctx);
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: "costs.budget_notifications_failed",
+        name: errorName(err),
+      }),
+    );
+    return 0;
+  }
+}
+
+/** One pass: refresh every task's due state, then announce what changed and the budgets that reached a threshold. */
 export async function runEvaluationCycle(ctx: ServiceContext): Promise<{
   evaluated: number;
   failed: number;
@@ -18,7 +34,7 @@ export async function runEvaluationCycle(ctx: ServiceContext): Promise<{
 }> {
   const summary = await evaluateAll(ctx);
   const { created } = await generateNotifications(ctx);
-  return { ...summary, notifications: created };
+  return { ...summary, notifications: created + (await budgetPass(ctx)) };
 }
 
 export interface EvaluatorOptions {

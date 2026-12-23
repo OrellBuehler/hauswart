@@ -1045,10 +1045,10 @@ data class GroupStats(
 @Serializable
 data class Notification(
     val id: String,
-    /** prep | due_soon | due | overdue | digest | info | comment | hint */
+    /** prep | due_soon | due | overdue | digest | info | comment | hint | receipt | budget */
     val kind: String,
     val taskId: String?,
-    /** notification_prep | notification_due_soon | notification_due | notification_due_soon_notes | notification_due_notes | notification_overdue | notification_digest | notification_info | notification_comment | notification_hint */
+    /** notification_prep | notification_due_soon | notification_due | notification_due_soon_notes | notification_due_notes | notification_overdue | notification_digest | notification_info | notification_comment | notification_hint | notification_receipt_booked | notification_receipt_booked_more | notification_receipt_dismissed | notification_receipt_dismissed_reason | notification_budget_warning | notification_budget_exceeded */
     val titleKey: String,
     val params: NotificationParams,
     val url: String?,
@@ -1058,8 +1058,8 @@ data class Notification(
     val readAt: String?,
 ) {
     companion object {
-        val KIND_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "info", "comment", "hint")
-        val TITLE_KEY_VALUES: List<String> = listOf("notification_prep", "notification_due_soon", "notification_due", "notification_due_soon_notes", "notification_due_notes", "notification_overdue", "notification_digest", "notification_info", "notification_comment", "notification_hint")
+        val KIND_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "info", "comment", "hint", "receipt", "budget")
+        val TITLE_KEY_VALUES: List<String> = listOf("notification_prep", "notification_due_soon", "notification_due", "notification_due_soon_notes", "notification_due_notes", "notification_overdue", "notification_digest", "notification_info", "notification_comment", "notification_hint", "notification_receipt_booked", "notification_receipt_booked_more", "notification_receipt_dismissed", "notification_receipt_dismissed_reason", "notification_budget_warning", "notification_budget_exceeded")
     }
 }
 
@@ -2745,12 +2745,12 @@ data class NotificationSettings(
     val pushEnabled: Boolean,
     val quietStart: String?,
     val quietEnd: String?,
-    /** prep | due_soon | due | overdue | digest | hint | comment */
+    /** prep | due_soon | due | overdue | digest | hint | comment | receipt | budget */
     val pushStages: List<String>,
     val targets: List<NotificationTarget>,
 ) {
     companion object {
-        val PUSH_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment")
+        val PUSH_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "receipt", "budget")
     }
 }
 
@@ -3364,6 +3364,7 @@ data class AiTask(
     val bookName: String?,
     val assetId: String?,
     val assetName: String?,
+    val fuel: AiTaskFuel? = null,
     val claim: AiTaskClaim?,
     val bookedSoFar: List<AiTaskCost>,
     val result: AiTaskResult?,
@@ -3383,6 +3384,20 @@ data class AiTask(
         val KIND_VALUES: List<String> = listOf("receipt", "fuel_receipt", "service_invoice", "insurance_policy")
         val STATUS_VALUES: List<String> = listOf("pending", "done", "dismissed")
         val COMPLETED_VIA_VALUES: List<String> = listOf("session", "mobile", "integration", "ha", "mcp")
+    }
+}
+
+@Serializable
+data class AiTaskFuel(
+    val odometer: Double,
+    /** km | mi */
+    val odometerUnit: String,
+    val fullTank: Boolean,
+    /** date */
+    val date: String,
+) {
+    companion object {
+        val ODOMETER_UNIT_VALUES: List<String> = listOf("km", "mi")
     }
 }
 

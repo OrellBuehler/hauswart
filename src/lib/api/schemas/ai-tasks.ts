@@ -15,11 +15,14 @@ import {
 import {
   dateSchema,
   idSchema,
+  inputDateSchema,
   isoTimestampSchema,
   nullableText,
   paginated,
   paginationQuerySchema,
+  queryBooleanSchema,
 } from "./common";
+import { odometerUnitSchema, odometerValueSchema } from "./vehicles";
 
 export const aiTaskKindSchema = z.enum(AI_TASK_KINDS);
 export const aiTaskStatusSchema = z.enum(AI_TASK_STATUSES);
@@ -78,6 +81,17 @@ export const aiTaskResultSchema = z
   })
   .meta({ id: "AiTaskResult" });
 
+/** What the uploader of a fuel receipt said about the fill, which the receipt does not print. */
+export const aiTaskFuelSchema = z
+  .object({
+    odometer: z.number(),
+    odometerUnit: odometerUnitSchema,
+    fullTank: z.boolean(),
+    /** The day of the fill as the uploader gave it (default the day of the upload), for a receipt with no legible date. */
+    date: dateSchema,
+  })
+  .meta({ id: "AiTaskFuel" });
+
 export const aiTaskSchema = z
   .object({
     id: z.string(),
@@ -98,6 +112,12 @@ export const aiTaskSchema = z
     bookName: z.string().nullable(),
     assetId: z.string().nullable(),
     assetName: z.string().nullable(),
+    fuel: aiTaskFuelSchema
+      .nullable()
+      .optional()
+      .describe(
+        "Set for a `fuel_receipt`, else null. Always sent by this server; optional only because servers before 1.2.0 do not have it.",
+      ),
     /** Set while somebody works on the pending task (they opened it, or booked for it, within the last 15 minutes). */
     claim: aiTaskClaimSchema.nullable(),
     /**
@@ -126,11 +146,23 @@ export const aiTaskSchema = z
   .meta({ id: "AiTask" });
 export type AiTask = z.infer<typeof aiTaskSchema>;
 
+/** A reading typed into a form: digits with an optional fraction (`Number("")` would be 0, so no coercion). */
+const odometerFieldSchema = z
+  .string()
+  .regex(/^\d{1,8}(\.\d{1,6})?$/, "Expected a number such as 48210 or 48210.5")
+  .transform(Number)
+  .pipe(odometerValueSchema);
+
 /**
  * Multipart form fields (all values arrive as strings except `file`). `idempotencyKey` (8 to 128 characters, chosen by
  * the caller, unique per person who uploads) makes a retried upload return the first task with status 200 instead of
- * queueing a second; the same key for a different receipt (another file, kind, book or device; the note does not count)
- * is a 409.
+ * queueing a second; the same key for a different receipt (another file, kind, book or device, for a fuel receipt also
+ * another reading, fill type or date; the note does not count) is a 409.
+ *
+ * `odometer`, `fullTank` (`true` or `false`, default true) and `fuelDate` (default today, never in the future) belong to
+ * a `fuel_receipt` and are a 400 on their field for any other kind. A fuel receipt needs `assetId`, which must be a
+ * vehicle, and `odometer`, which is checked against the vehicle's readings of `fuelDate` like a fill's (400 on
+ * `odometer`; nothing is recorded at upload).
  */
 export const createAiTaskRequestSchema = z.strictObject({
   file: z.file(),
@@ -138,6 +170,9 @@ export const createAiTaskRequestSchema = z.strictObject({
   note: nullableText(AI_TASK_NOTE_MAX).optional(),
   bookId: idSchema.optional(),
   assetId: idSchema.optional(),
+  odometer: odometerFieldSchema.optional(),
+  fullTank: queryBooleanSchema.optional(),
+  fuelDate: inputDateSchema.optional(),
   idempotencyKey: z.string().min(8).max(128).optional(),
 });
 export type CreateAiTaskRequest = z.output<typeof createAiTaskRequestSchema>;

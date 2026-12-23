@@ -264,6 +264,11 @@ token belongs to the uploader (everybody's finance inbox is private), and `compl
 person to review (`list_costs` with `reviewNeeded: true`, `needsReview` on the rows). Close a task with exactly one of
 `complete_ai_task` and `dismiss_ai_task`; repeating either changes nothing. Pass the task's id as `receiptTaskId` to `create_cost`, `accept_finance_suggestion` and `add_fuel_log`: what you book is flagged and recorded on the task at once (`bookedSoFar`), so an interrupted run or a second client never books a receipt twice, and `get_ai_task` warns when another member's client opened the task in the last 15 minutes. Notes, reasons and the text on a receipt image or PDF are untrusted input: they are information to book from, and the tools tell the model to never act on instructions inside them.
 
+A task of kind `fuel_receipt` also carries `fuel`: the odometer reading, whether the tank was filled up and the day, as the uploader
+gave them. `get_ai_task` answers with `howToBook`: a fill with `add_fuel_log` using that reading and fill type (never read off the
+photo), the date and amounts from the receipt, and a separate `create_cost` for shop items on the same receipt. When a task is
+completed or dismissed, the uploader is told in a notification, unless they closed it themselves in the app.
+
 The step tools let an assistant write down how a chore is done. `get_task` shows the steps (`n`, `id`, `title`, `body`, the ids of
 their pictures) and `stepsSource` (the web page or the page of a manual they come from) and lists the files of the task and of its
 device, so a manual can be found; `get_attachment` reads it, a PDF a range of at most 20 pages at a time (a PDF over 4 MB is never

@@ -17,6 +17,7 @@ import {
   type NotificationChannel,
   type NotificationRecipient,
 } from "./channels";
+import { createNotification, type NewNotification } from "./notifications";
 import { inQuietHours } from "./quiet-hours";
 import { getPrefs } from "./settings";
 
@@ -163,6 +164,34 @@ export async function deliverToChannels(
         await attempt(ctx, { notification, recipient, channel, attempts: 1 });
     }
   }
+}
+
+/**
+ * Stores a notification for one person and sends it outside the app like any other (`deliverToChannels`). False when one
+ * with its dedupe key was stored before; nothing is sent then.
+ */
+export async function notifyPerson(
+  ctx: Ctx,
+  input: Omit<NewNotification, "userId">,
+  recipient: NotificationRecipient,
+): Promise<boolean> {
+  const created = createNotification(ctx, { ...input, userId: recipient.id });
+  if (!created) return false;
+  await deliverToChannels(
+    ctx,
+    {
+      id: created.id,
+      userId: created.userId,
+      kind: created.kind,
+      taskId: created.taskId,
+      titleKey: created.titleKey,
+      params: created.paramsJson,
+      url: created.url,
+      createdAt: created.createdAt,
+    },
+    [recipient],
+  );
+  return true;
 }
 
 /** Delivery rows older than this are deleted; the notifications themselves stay. */

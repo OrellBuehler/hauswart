@@ -9,15 +9,17 @@ import { toIso } from "#lib/api/schemas/common.ts";
 import {
   claimAiTask,
   claimIsActive,
-  completeAiTask,
   countAiTasks,
   deleteAiTask,
-  dismissAiTask,
   getAiTask,
   listAiTasks,
   recordAiTask,
   type AiTaskRecord,
 } from "#lib/server/ai-tasks/ai-tasks.ts";
+import {
+  completeAiTaskAndNotify,
+  dismissAiTaskAndNotify,
+} from "#lib/server/ai-tasks/notify.ts";
 import { taskPreview } from "#lib/server/ai-tasks/preview.ts";
 import { fileResponse } from "#lib/server/files/serve.ts";
 import type { Principal } from "#lib/server/auth/types.ts";
@@ -47,6 +49,15 @@ export function wireAiTask(
     bookName: t.bookName,
     assetId: t.assetId,
     assetName: t.assetName,
+    fuel:
+      t.odometer !== null && t.fuelDate !== null
+        ? {
+            odometer: t.odometer,
+            odometerUnit: t.odometerUnit ?? "km",
+            fullTank: t.fullTank ?? true,
+            date: t.fuelDate,
+          }
+        : null,
     claim:
       t.status === "pending" &&
       t.claimedByUserId !== null &&
@@ -94,6 +105,9 @@ export const create: Handler<typeof endpoints.aiTasksCreate> = async ({
       note: body.note,
       bookId: body.bookId,
       assetId: body.assetId,
+      odometer: body.odometer,
+      fullTank: body.fullTank,
+      fuelDate: body.fuelDate,
       idempotencyKey: body.idempotencyKey,
     },
     ctx.user.id,
@@ -135,23 +149,35 @@ export const preview: Handler<typeof endpoints.aiTasksPreview> = async ({
   });
 };
 
-export const complete: Handler<typeof endpoints.aiTasksComplete> = ({
+export const complete: Handler<typeof endpoints.aiTasksComplete> = async ({
   ctx,
   params,
   body,
 }) =>
   wireAiTask(
-    completeAiTask(ctx, params.id, body, closedVia(ctx.principal), ctx.user.id),
+    await completeAiTaskAndNotify(
+      ctx,
+      params.id,
+      body,
+      closedVia(ctx.principal),
+      ctx.user.id,
+    ),
     ctx.now,
   );
 
-export const dismiss: Handler<typeof endpoints.aiTasksDismiss> = ({
+export const dismiss: Handler<typeof endpoints.aiTasksDismiss> = async ({
   ctx,
   params,
   body,
 }) =>
   wireAiTask(
-    dismissAiTask(ctx, params.id, body, closedVia(ctx.principal), ctx.user.id),
+    await dismissAiTaskAndNotify(
+      ctx,
+      params.id,
+      body,
+      closedVia(ctx.principal),
+      ctx.user.id,
+    ),
     ctx.now,
   );
 

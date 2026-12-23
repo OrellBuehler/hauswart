@@ -139,6 +139,10 @@ describe("renderNotification", () => {
           message: "M",
           author: "A",
           asset: "S",
+          more: 1,
+          reason: "R",
+          name: "N",
+          percent: 80,
         },
         url: null,
         createdAt: "2026-01-01T00:00:00.000Z",
@@ -147,6 +151,59 @@ describe("renderNotification", () => {
       expect(text).not.toContain("undefined");
       expect(text.length).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("renderNotification of receipts and budgets", () => {
+  const render = (
+    titleKey: (typeof NOTIFICATION_TITLE_KEYS)[number],
+    params: Record<string, string | number>,
+  ) =>
+    renderNotification({
+      id: "n",
+      kind: "receipt",
+      taskId: null,
+      titleKey,
+      params,
+      url: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      readAt: null,
+    });
+
+  it("names a booked receipt's entry", () => {
+    expect(render("notification_receipt_booked", { title: "Einkauf" })).toBe(
+      'Receipt booked: "Einkauf"',
+    );
+  });
+
+  it.each([
+    [1, 'Receipt booked: "Einkauf" and 1 more entry'],
+    [3, 'Receipt booked: "Einkauf" and 3 more entries'],
+  ])("says how many more entries there are (%s)", (more, text) => {
+    expect(
+      render("notification_receipt_booked_more", { title: "Einkauf", more }),
+    ).toBe(text);
+  });
+
+  it("gives the reason of a dismissal and the use of a budget", () => {
+    expect(
+      render("notification_receipt_dismissed", { date: "2026-06-10" }),
+    ).toBe("The receipt uploaded on 2026-06-10 was not booked");
+    expect(
+      render("notification_budget_warning", { name: "Reisen", percent: 85 }),
+    ).toBe('Budget "Reisen" is almost used up (85%)');
+    expect(
+      render("notification_receipt_dismissed_reason", {
+        date: "2026-06-10",
+        reason: "Kein Beleg",
+      }),
+    ).toBe("The receipt uploaded on 2026-06-10 was not booked: Kein Beleg");
+    expect(
+      render("notification_budget_exceeded", {
+        name: "Lebensmittel",
+        percent: 104,
+      }),
+    ).toBe('Budget "Lebensmittel" is exceeded (104%)');
   });
 });
 

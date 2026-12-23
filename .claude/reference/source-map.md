@@ -49,6 +49,7 @@ src/lib/server/tasks/            tasks CRUD, previewTrigger, evaluator (task_sta
                                  assignees.ts (`assignedToSql`: whether a person is one of the current assignees, over `task_state`)
 src/lib/server/notifications/    in-app notifications, generateNotifications, channel registry, deliveries (preferences, quiet hours,
                                  one-time action tokens, retries), the "done" action, per-person targets and preferences
+                                 (`notifyPerson`: one row and its delivery, for the kinds other domains make)
 src/lib/server/signals/          readings the adapters store (`signals`, `signal_samples`, `external_dates`), watch list,
                                  ingest (auto-complete, hint reactions, re-evaluation), worker for the time-driven parts
 src/lib/server/connections/      generic connections to outside systems (encrypted token, health), adapter registry
@@ -71,7 +72,8 @@ src/lib/server/asset-notes/      asset notes: notes.ts (CRUD, to a defect), reso
 src/lib/server/costs/            cost entries: split.ts (frozen shares, exact amounts, `amountsFor` = a person's part), costs.ts (CRUD, list), move.ts (bulk move to a book), books.ts (cost books), summary.ts (year totals,
                                  settlement), ledger.ts (paid/share/payments per person, shared by summary and balances), balances.ts (running
                                  balances), settlements.ts (recorded payments), csv.ts, totals.ts (cost sums on defects and service log entries),
-                                 tags.ts, budgets.ts, recurrences.ts + recurrence-scheduler.ts (recurring costs; see "Tags, budgets and recurring costs");
+                                 tags.ts, budgets.ts, budget-notifications.ts (80 % and 100 %, run by the evaluation cycle), recurrences.ts +
+                                 recurrence-scheduler.ts (recurring costs; see "Tags, budgets and recurring costs");
                                  import/ (the spreadsheet import, see "Importing cost entries from a spreadsheet"): container.ts (the zip, the
                                  rebuilt package) + ooxml.ts (each part read and written anew) + xml.ts (the strict linear XML reader) and cfb.ts
                                  (checks before SheetJS, its path builder replicated) + xls.ts (the one stream SheetJS reads, in a compound file of its own),
@@ -86,7 +88,8 @@ src/lib/server/costs/            cost entries: split.ts (frozen shares, exact am
                                  other currencies and people outside the household"
 vendor/                          vendored dependencies with their provenance (SheetJS; see vendor/README.md)
 src/lib/server/ai-tasks/         the receipt queue: ai-tasks.ts (upload, list, count, complete, dismiss, claim, delete), booking.ts (booking for a task and the lease: a leaf
-                                 module the cost service imports), preview.ts (the task's file sized for an assistant);
+                                 module the cost service imports), notify.ts (telling the uploader when a task leaves the queue), preview.ts (the
+                                 task's file sized for an assistant);
                                  see "Receipt queue"
 src/lib/server/finance/          generic finance-provider seam: providers.ts (registry), suggestions.ts (the private inbox, accept,
                                  dismiss), bill-tasks.ts (tasks that follow bills), store.ts + links.ts (leaf modules: suggestion rows, ties between

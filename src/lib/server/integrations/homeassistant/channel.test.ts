@@ -375,6 +375,16 @@ describe("renderPush", () => {
       ["info", "notification_info", { message: "M" }],
       ["comment", "notification_comment", { author: "A", title: "T" }],
       ["hint", "notification_hint", { asset: "S", title: "T" }],
+      ["receipt", "notification_receipt_booked", { title: "T" }],
+      ["receipt", "notification_receipt_booked_more", { title: "T", more: 2 }],
+      ["receipt", "notification_receipt_dismissed", { date: "2026-06-10" }],
+      [
+        "receipt",
+        "notification_receipt_dismissed_reason",
+        { date: "2026-06-10", reason: "R" },
+      ],
+      ["budget", "notification_budget_warning", { name: "N", percent: 80 }],
+      ["budget", "notification_budget_exceeded", { name: "N", percent: 110 }],
     ] as const;
     for (const locale of ["de", "en"] as const) {
       for (const [kind, titleKey, params] of keys) {
@@ -407,6 +417,44 @@ describe("renderPush", () => {
     });
     expect(p.data.push).toEqual({ "interruption-level": "time-sensitive" });
     expect(p.message).toContain("10 Jun 2026");
+  });
+
+  it("words a receipt and a budget, with the receipt quiet and the budget not", () => {
+    const render = (
+      kind: string,
+      titleKey: string,
+      params: Record<string, string | number>,
+    ) =>
+      renderPush({
+        notification: {
+          ...notification,
+          kind,
+          titleKey,
+          params,
+          taskId: null,
+        },
+        locale: "de",
+        appUrl: null,
+        actions: [],
+      });
+    const receipt = render("receipt", "notification_receipt_booked_more", {
+      title: "Einkauf",
+      more: 1,
+    });
+    expect([receipt.title, receipt.message]).toEqual([
+      "Beleg",
+      "Beleg verbucht: «Einkauf» und 1 weiterer Eintrag",
+    ]);
+    expect(receipt.data.push).toEqual({ "interruption-level": "passive" });
+    const budget = render("budget", "notification_budget_exceeded", {
+      name: "Lebensmittel",
+      percent: 104,
+    });
+    expect([budget.title, budget.message]).toEqual([
+      "Budget",
+      "Budget «Lebensmittel» ist überschritten (104 %)",
+    ]);
+    expect(budget.data.push).toEqual({ "interruption-level": "active" });
   });
 
   it("never turns a path into anything but a path or an app link", () => {

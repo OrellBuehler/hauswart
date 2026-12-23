@@ -313,6 +313,8 @@ export const NOTIFICATION_KINDS = [
   "info",
   "comment",
   "hint",
+  "receipt",
+  "budget",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -328,6 +330,12 @@ export const NOTIFICATION_TITLE_KEYS = [
   "notification_info",
   "notification_comment",
   "notification_hint",
+  "notification_receipt_booked",
+  "notification_receipt_booked_more",
+  "notification_receipt_dismissed",
+  "notification_receipt_dismissed_reason",
+  "notification_budget_warning",
+  "notification_budget_exceeded",
 ] as const;
 export type NotificationTitleKey = (typeof NOTIFICATION_TITLE_KEYS)[number];
 
@@ -583,6 +591,8 @@ export const PUSH_STAGES = [
   "digest",
   "hint",
   "comment",
+  "receipt",
+  "budget",
 ] as const;
 export type PushStage = (typeof PUSH_STAGES)[number];
 export const DEFAULT_PUSH_STAGES: readonly PushStage[] = [
@@ -592,6 +602,8 @@ export const DEFAULT_PUSH_STAGES: readonly PushStage[] = [
   "overdue",
   "hint",
   "comment",
+  "receipt",
+  "budget",
 ];
 
 export const DELIVERY_STATUSES = [
@@ -978,7 +990,7 @@ export const INSURANCE_RENEWALS = ["auto", "fixed"] as const;
 export type InsuranceRenewal = (typeof INSURANCE_RENEWALS)[number];
 
 /**
- * The kinds of work the receipt queue (`ai_tasks`) holds. `receipt` is the only one a client can queue today; the
+ * The kinds of work the receipt queue (`ai_tasks`) holds. A client can queue `receipt` and `fuel_receipt`; the
  * others are named so that adding one is a change of the request schema and the tools, not of the table.
  */
 export const AI_TASK_KINDS = [
@@ -992,6 +1004,7 @@ export type AiTaskKind = (typeof AI_TASK_KINDS)[number];
 /** The kinds `POST /ai-tasks` accepts. */
 export const AI_TASK_QUEUEABLE_KINDS = [
   "receipt",
+  "fuel_receipt",
 ] as const satisfies readonly AiTaskKind[];
 
 /** `pending`: waiting to be processed. `done`: processed, its entries are marked for review. `dismissed`: nothing to book. */

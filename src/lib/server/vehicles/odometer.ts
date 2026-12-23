@@ -115,6 +115,41 @@ function outOfOrder(
 }
 
 /**
+ * The order rule of the readings, without writing anything: a value lower than the reading before (the latest one on or
+ * before the date) or higher than the reading after (the first one on a later date) is the 400 on `field` (see
+ * `outOfOrder`). `excludeId` leaves out the reading that is being changed.
+ */
+export function assertReadingInOrder(
+  ctx: Pick<ServiceContext, "db">,
+  { assetId, date, value }: { assetId: string; date: string; value: number },
+  field: string,
+  excludeId?: string,
+): void {
+  const neighbour = (side: SQL, direction: "asc" | "desc") =>
+    ctx.db
+      .select()
+      .from(odometerReadings)
+      .where(
+        and(
+          eq(odometerReadings.assetId, assetId),
+          side,
+          excludeId ? ne(odometerReadings.id, excludeId) : undefined,
+        ),
+      )
+      .orderBy(...readingOrder(direction))
+      .limit(1)
+      .get();
+  const before = neighbour(lte(odometerReadings.date, date), "desc");
+  if (before && value < before.value) {
+    throw outOfOrder(field, "lower_than_previous", before);
+  }
+  const after = neighbour(gt(odometerReadings.date, date), "asc");
+  if (after && value > after.value) {
+    throw outOfOrder(field, "higher_than_next", after);
+  }
+}
+
+/**
  * Stores a reading and brings the signal the tasks read up to date, in one transaction (the
  * caller's, when it has one). Synchronous so completions and service log entries can write their
  * reading in their own transaction; the follow-up work (re-evaluating tasks, notifications) is
@@ -170,38 +205,7 @@ export function writeOdometer(
       : undefined;
 
     if (!input.force) {
-      const before = inner.db
-        .select()
-        .from(odometerReadings)
-        .where(
-          and(
-            eq(odometerReadings.assetId, input.assetId),
-            lte(odometerReadings.date, input.date),
-            existing ? ne(odometerReadings.id, existing.id) : undefined,
-          ),
-        )
-        .orderBy(...readingOrder("desc"))
-        .limit(1)
-        .get();
-      if (before && input.value < before.value) {
-        throw outOfOrder(fields.value, "lower_than_previous", before);
-      }
-      const after = inner.db
-        .select()
-        .from(odometerReadings)
-        .where(
-          and(
-            eq(odometerReadings.assetId, input.assetId),
-            gt(odometerReadings.date, input.date),
-            existing ? ne(odometerReadings.id, existing.id) : undefined,
-          ),
-        )
-        .orderBy(...readingOrder("asc"))
-        .limit(1)
-        .get();
-      if (after && input.value > after.value) {
-        throw outOfOrder(fields.value, "higher_than_next", after);
-      }
+      assertReadingInOrder(inner, input, fields.value, existing?.id);
     }
 
     let reading: OdometerRow;

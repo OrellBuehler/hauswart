@@ -13,7 +13,12 @@ import {
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
-import type { AiTaskClosedVia, AiTaskKind, UserRole } from "#lib/api/enums.ts";
+import type {
+  AiTaskClosedVia,
+  AiTaskKind,
+  OdometerUnit,
+  UserRole,
+} from "#lib/api/enums.ts";
 import type { ListAiTasksQuery } from "#lib/api/schemas/ai-tasks.ts";
 import {
   attachmentsById,
@@ -24,6 +29,7 @@ import {
   storeAttachmentFile,
   type AttachmentRecord,
 } from "#lib/server/attachments/attachments.ts";
+import { dateInZone, householdTimeZone } from "#lib/server/config.ts";
 import { requireOpenCostBook } from "#lib/server/costs/books.ts";
 import { costConflict } from "#lib/server/costs/conflicts.ts";
 import { flagForReview } from "#lib/server/costs/costs.ts";
@@ -34,6 +40,7 @@ import {
   costEntries,
   fuelLogs,
   users,
+  vehicleDetails,
   type AiTaskResult,
   type DB,
 } from "#lib/server/db.ts";
@@ -46,6 +53,8 @@ import {
   notFound,
   type ServiceContext,
 } from "#lib/server/service.ts";
+import { assertReadingInOrder } from "#lib/server/vehicles/odometer.ts";
+import { odometerUnitOf } from "#lib/server/vehicles/summary.ts";
 import { claimIsActive, takeLease } from "./booking";
 
 export { claimIsActive };
@@ -100,6 +109,7 @@ const selectTasks = (db: DB) =>
       >`coalesce(${claimer.displayName}, ${claimer.username})`,
       bookName: costBooks.name,
       assetName: assets.name,
+      vehicleUnit: vehicleDetails.odometerUnit,
       rowid: sql<number>`${aiTasks}.rowid`,
     })
     .from(aiTasks)
@@ -107,7 +117,8 @@ const selectTasks = (db: DB) =>
     .leftJoin(closer, eq(closer.id, aiTasks.completedByUserId))
     .leftJoin(claimer, eq(claimer.id, aiTasks.claimedByUserId))
     .leftJoin(costBooks, eq(costBooks.id, aiTasks.bookId))
-    .leftJoin(assets, eq(assets.id, aiTasks.assetId));
+    .leftJoin(assets, eq(assets.id, aiTasks.assetId))
+    .leftJoin(vehicleDetails, eq(vehicleDetails.assetId, aiTasks.assetId));
 
 type Joined = ReturnType<ReturnType<typeof selectTasks>["all"]>[number];
 
@@ -186,6 +197,8 @@ function hydrate(db: DB, joined: readonly Joined[]): AiTaskRecord[] {
     claimedByName: j.claimedByName,
     bookName: j.bookName,
     assetName: j.assetName,
+    // The vehicle's unit as it is now (it relabels the readings), else the one of the day of the upload.
+    odometerUnit: j.vehicleUnit ?? j.task.odometerUnit,
     attachment: j.task.attachmentId
       ? (files.get(j.task.attachmentId) ?? null)
       : null,
@@ -270,15 +283,34 @@ export interface NewAiTask {
   note?: string | null;
   bookId?: string;
   assetId?: string;
+  /** The three below belong to a `fuel_receipt` (a 400 on their field for any other kind). */
+  odometer?: number;
+  /** Default true. */
+  fullTank?: boolean;
+  /** Default today in the household zone; never in the future. */
+  fuelDate?: string;
   /** Chosen by the caller; see `recordAiTask`. */
   idempotencyKey?: string;
   /** Files directory; defaults to `HAUSWART_FILES_DIR`. */
   root?: string;
 }
 
-/** What an idempotency key stands for: the kind, the hints and the bytes uploaded (the note does not count). */
+/**
+ * What an idempotency key stands for: the kind, the hints and the bytes uploaded (the note does not count), and for a
+ * fuel receipt what was said about the fill, as sent (a date left out stays out, so a retry after midnight still
+ * matches). Every other kind keeps the digest it had before those fields, or retries across an upgrade would be a 409.
+ */
 function digestOf(
-  input: Pick<NewAiTask, "kind" | "bookId" | "assetId" | "bytes">,
+  input: Pick<
+    NewAiTask,
+    | "kind"
+    | "bookId"
+    | "assetId"
+    | "bytes"
+    | "odometer"
+    | "fullTank"
+    | "fuelDate"
+  >,
 ): string {
   const file = createHash("sha256").update(input.bytes).digest("hex");
   return createHash("sha256")
@@ -288,14 +320,77 @@ function digestOf(
         input.bookId ?? null,
         input.assetId ?? null,
         file,
+        ...(input.kind === "fuel_receipt"
+          ? [input.odometer, input.fullTank ?? true, input.fuelDate ?? null]
+          : []),
       ]),
     )
     .digest("hex");
 }
 
+/** What a request of this kind has to carry and what it must not; nothing is looked up. */
+function assertFieldsOfKind(input: NewAiTask): void {
+  if (input.kind !== "fuel_receipt") {
+    for (const field of ["odometer", "fullTank", "fuelDate"] as const) {
+      if (input[field] !== undefined) {
+        throw invalidField(field, "Only a fuel receipt has this field");
+      }
+    }
+    return;
+  }
+  if (!input.assetId) {
+    throw invalidField("assetId", "A fuel receipt needs its vehicle");
+  }
+  if (input.odometer === undefined) {
+    throw invalidField("odometer", "A fuel receipt needs the odometer reading");
+  }
+}
+
 /**
- * Puts a file in the queue. The hints are checked first (an open book, an existing device: 400 on the field), then the
- * file is stored (`FileError` for what is no image or PDF) and the task and its attachment are written in one
+ * The columns of a fuel receipt, checked as the fill will be: the device is a vehicle, the date is not in the future
+ * and the reading fits the ones around that date (nothing is recorded now). Null for any other kind.
+ */
+function fuelColumnsOf(
+  ctx: Pick<ServiceContext, "db" | "now">,
+  input: NewAiTask,
+): {
+  odometer: number;
+  odometerUnit: OdometerUnit;
+  fullTank: boolean;
+  fuelDate: string;
+} | null {
+  if (input.kind !== "fuel_receipt") return null;
+  const assetId = input.assetId as string;
+  const odometer = input.odometer as number;
+  const kind = ctx.db
+    .select({ kind: assets.kind })
+    .from(assets)
+    .where(eq(assets.id, assetId))
+    .get()?.kind;
+  if (kind !== "vehicle") {
+    throw invalidField("assetId", "Only vehicles have a fuel log");
+  }
+  const today = dateInZone(ctx.now, householdTimeZone());
+  const fuelDate = input.fuelDate ?? today;
+  if (fuelDate > today) {
+    throw invalidField("fuelDate", "Must not be in the future");
+  }
+  assertReadingInOrder(
+    ctx,
+    { assetId, date: fuelDate, value: odometer },
+    "odometer",
+  );
+  return {
+    odometer,
+    odometerUnit: odometerUnitOf(ctx.db, assetId),
+    fullTank: input.fullTank ?? true,
+    fuelDate,
+  };
+}
+
+/**
+ * Puts a file in the queue. The fields are checked first (an open book, an existing device, for a fuel receipt what
+ * `fuelColumnsOf` asks: 400 on the field), then the file is stored (`FileError` for what is no image or PDF) and the task and its attachment are written in one
  * transaction, so there is never a task without its file.
  */
 export async function createAiTask(
@@ -303,6 +398,7 @@ export async function createAiTask(
   input: NewAiTask,
   userId: string,
 ): Promise<AiTaskRecord> {
+  assertFieldsOfKind(input);
   if (input.bookId) requireOpenCostBook(ctx, input.bookId);
   if (
     input.assetId &&
@@ -314,6 +410,7 @@ export async function createAiTask(
   ) {
     throw invalidField("assetId", "Asset does not exist");
   }
+  const fuel = fuelColumnsOf(ctx, input);
   const stored = await storeAttachmentFile(input);
   const id = crypto.randomUUID();
   ctx.db.transaction((tx) => {
@@ -332,6 +429,7 @@ export async function createAiTask(
         attachmentId: file.id,
         bookId: input.bookId ?? null,
         assetId: input.assetId ?? null,
+        ...fuel,
         idempotencyKey: input.idempotencyKey ?? null,
         idempotencyDigest: input.idempotencyKey ? digestOf(input) : null,
         createdAt: new Date(ctx.now),
@@ -365,6 +463,9 @@ export async function recordAiTask(
   input: NewAiTask,
   userId: string,
 ): Promise<{ task: AiTaskRecord; replayed: boolean }> {
+  // Before the replay, so a field of the wrong kind is a 400 whatever the key has seen. What depends on the household's
+  // state (the vehicle, its readings) is looked at only for a new task: a retry after the fill was booked is a replay.
+  assertFieldsOfKind(input);
   const key = input.idempotencyKey;
   const replay = () => {
     if (!key) return null;

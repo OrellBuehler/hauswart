@@ -271,6 +271,7 @@ export const TOPIC_TABLES: Record<SyncTopic, TopicDefinition> = {
         costRecurrences,
         settlements,
         aiTasks,
+        vehicleDetails,
         users,
         assets,
         rooms,

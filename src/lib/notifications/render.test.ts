@@ -30,6 +30,23 @@ describe("notification text", () => {
     expect(text).not.toContain("17.12.2026");
   });
 
+  it("words how many more entries a receipt became", () => {
+    const booked = (more: number) =>
+      notificationText(
+        notification("notification_receipt_booked_more", {
+          title: "Einkauf",
+          more,
+        }),
+      );
+    expect(
+      notificationText(
+        notification("notification_receipt_booked", { title: "Einkauf" }),
+      ),
+    ).toBe("Beleg verbucht: «Einkauf»");
+    expect(booked(1)).toBe("Beleg verbucht: «Einkauf» und 1 weiterer Eintrag");
+    expect(booked(2)).toBe("Beleg verbucht: «Einkauf» und 2 weitere Einträge");
+  });
+
   it("shows a dash for a date that is not a calendar date", () => {
     const text = notificationText(
       notification("notification_due", { title: "Filter", date: "bald" }),
