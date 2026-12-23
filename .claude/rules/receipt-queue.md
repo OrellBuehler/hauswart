@@ -24,9 +24,29 @@ entries with the tools that exist and closes the task. The web app has the page 
   kind of the API token) and `completedByUserId` (who closed it: the person in the browser or the owner of the token; set null with the
   person; the DTO adds `completedByName`, the receipts page shows "Von Ben" and the tools' rows `closedBy`; the first closer stays when a
   repeated call is answered with the task as it is). Migration `0029` adds to `ai_tasks` `idempotency_key` + `idempotency_digest` (unique per uploader), `completed_by_user_id`,
-  `claimed_by_user_id` and `claimed_at`, and to `cost_entries` `idempotency_key` (unique per creator) and `ai_task_id` (`SET NULL`, indexed). `kind` is `receipt` today, the only value `POST /ai-tasks` accepts; `fuel_receipt`, `service_invoice` and
+  `claimed_by_user_id` and `claimed_at`, and to `cost_entries` `idempotency_key` (unique per creator) and `ai_task_id` (`SET NULL`, indexed). `kind` is `receipt` or `fuel_receipt` (`AI_TASK_QUEUEABLE_KINDS`, what `POST /ai-tasks` accepts); `service_invoice` and
   `insurance_policy` are already in `AI_TASK_KINDS`, so another kind widens the request schema and the tools but not the table (the column
   has no CHECK).
+- **A fuel receipt** (`kind=fuel_receipt`, `features` `fuelReceipts`) is a receipt of a fill, with what the paper does not print: multipart
+  `odometer` (digits with an optional fraction, the limits of `odometerValueSchema`; no coercion, `""` is refused), `fullTank`
+  (`true`/`false`, default true) and `fuelDate` (default today in the household zone). `assetId` and `odometer` are required (400 on the
+  field) and the device must be a vehicle (400 on `assetId`; an archived one is accepted, as the fuel log does); any of the three fields
+  with another kind is a 400 on that field (before an idempotent replay is looked for). `fuelDate` in the future is a 400. The reading is
+  checked against the vehicle's readings of that date with the fuel log's own rule (`assertReadingInOrder`, 400 on `odometer`;
+  `force` does not exist here) and **nothing is recorded** at upload: the reading is written when the fill is booked, where the rule
+  applies again (a fill entered in between can make it fail then). Columns `odometer`, `odometer_unit`, `full_tank`, `fuel_date`
+  (migration `0040`, null for every other kind). The DTO's `fuel` `{odometer, odometerUnit, fullTank, date}` is null for other kinds
+  (optional in the schema, for clients of older servers); `odometerUnit` is the vehicle's unit as it is now (it relabels the readings),
+  else the one stored at upload (the vehicle is gone). Booking, completing, dismissing, counting and the `kind` filter are those of a receipt.
+- **Telling the uploader** (`ai-tasks/notify.ts`, called by the handlers of `complete` and `dismiss`, not by the services): the person
+  who uploaded, and only they, gets one notification of kind `receipt` when the task leaves the queue - `notification_receipt_booked`
+  (`title` of the one entry booked), `notification_receipt_booked_more` (`title` of the first - cost entries first, then free
+  fills - and `more`, how many follow; two keys because a plural branch for exactly 0 is not allowed, see `i18n.test.ts`), `notification_receipt_dismissed`
+  (`date`: the day of the upload) or `notification_receipt_dismissed_reason` (`date`, `reason`). No amounts. The link is the cost entry
+  when there is exactly one, else `/costs/receipts` (several, a free fill, dismissed). It **is** sent when the uploader's own assistant
+  (token kind `mcp`, `integration` or `ha`) closed it; it is **not** sent when the uploader closed it by hand (`completedVia`
+  `session` or `mobile`), when the task has no uploader, or on an idempotent repeat (`dedupeKey` `receipt:<task>:<done|dismissed>:<user>`).
+  The task is closed first; a failure to notify is logged (`ai_tasks.notification_failed`) and the request still succeeds.
 - **Everybody sees everything.** Like cost entries the queue is household data: every member lists, reads, completes and dismisses every
   task; deleting is for the uploader or an administrator (403 otherwise; a task whose uploader is gone, for an administrator). What is
   booked from a receipt is paid by the **uploader** by default (the tool text and `get_ai_task`'s `defaults.paidBy` say so), not by the
@@ -56,7 +76,7 @@ entries with the tools that exist and closes the task. The web app has the page 
 - **Uploading twice** (`POST /ai-tasks` takes an optional `idempotencyKey`, 8 to 128 characters, migration `0029`): the same rules as for
   payments and cost entries - unique per uploader, a retry returns the first task with 200 (whatever became of it since: pending, done, even
   with its book archived by now), nothing is stored or queued for it, the same key for a different receipt (a digest of kind, book, device
-  and the bytes uploaded; the note does not count) is a 409, and the key is free once the task is deleted (`recordAiTask`; the key is checked
+  and the bytes uploaded, for a fuel receipt also the reading, the fill type and the date as sent; the note does not count) is a 409, and the key is free once the task is deleted (`recordAiTask`; the key is checked
   before the file is stored).
 - **Idempotency** (decided so that a retry is safe and a mistake is not hidden): completing a done task with the same ids, in any order, is 200
   with the task as it is (the note and `completedVia` of the first call stay); with other ids it is 409 `conflict` whose `details` carry the
@@ -98,10 +118,14 @@ entries with the tools that exist and closes the task. The web app has the page 
   authenticated caller, a token without scopes included). `list_costs` takes `reviewNeeded` and its rows carry `needsReview` and `receiptTask`. `create_cost`, `accept_finance_suggestion` and `add_fuel_log` take
   `receiptTaskId` (one shared zod description in `tools/costs.ts`) and `create_cost` sends a fresh `idempotencyKey` per call; `get_ai_task` lists `bookedSoFar`
   (id, title, amount, `needsReview`, `fuelLogId`) and says in its summary how many entries are booked for the task already; task rows carry `closedBy` and
-  `claim`.
-- **Not built**: a notification for the uploader ("receipt processed"; it would need a new title key in both languages and the delivery
-  rules), reopening a dismissed task, retention of dismissed tasks, the other kinds, and a way to complete a task by hand in the web app.
-- **Tests**: `ai-tasks/ai-tasks.test.ts` and `preview.test.ts` (service), `ai-tasks/idempotency.test.ts`, `bookings.test.ts` (booking for a task, provenance, scenarios
+  `claim`. Task rows carry `fuel`, and for a pending `fuel_receipt` `get_ai_task` adds `howToBook`: `add_fuel_log` with the vehicle,
+  odometer and fill type as the uploader gave them (never read off the photo), the receipt's date (`fuel.date` if none is legible), its
+  quantity and amount and `receiptTaskId`; a `create_cost` of its own for shop items on the receipt; disagreements go in the note; a
+  refused odometer is dismissed, not changed. It is in the answer, not the description, to spare the context budget.
+- **Not built**: reopening a dismissed task, retention of dismissed tasks, the kinds `service_invoice` and `insurance_policy`, a way to
+  complete a task by hand in the web app, and offering `fuel_receipt` in the upload forms of the web app and the apps.
+- **Tests**: `ai-tasks/ai-tasks.test.ts` and `preview.test.ts` (service), `ai-tasks/fuel-receipts.test.ts` (with the pinned digests of a
+  plain receipt, so a change to them is noticed), `ai-tasks/notify.test.ts`, `routes/api/v1/ai-tasks/fuel-receipts.test.ts`, `ai-tasks/idempotency.test.ts`, `bookings.test.ts` (booking for a task, provenance, scenarios
   A and B), `claims.test.ts`, `closers.test.ts`, `routes/api/v1/ai-tasks/ai-tasks.test.ts` (API, scopes, visibility,
   review) with `idempotency`, `bookings`, `claims`, `closers` and `count` next to it, `mcp/src/ai-tasks-booking-tools.test.ts` and `ai-tasks-claim-tools.test.ts`, `files/preview.test.ts` (sizes and encoding, table-driven), `costs/review.test.ts`, `mcp/src/ai-tasks-tools.test.ts` (tools, image and
   PDF content, the private inbox) and one through the HTTP endpoint in `routes/api/v1/mcp/mcp.test.ts`.

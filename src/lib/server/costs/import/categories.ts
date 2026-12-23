@@ -29,6 +29,12 @@ const LABELS: Record<CostCategory, (o: Locale) => string> = {
   other: (o) => m.cost_category_other({}, o),
 };
 
+/** The label the app shows for a category, in one language. */
+export const categoryLabel = (
+  category: CostCategory,
+  locale: Locale["locale"],
+): string => LABELS[category]({ locale });
+
 /**
  * Words other sheets use for the categories (German and English, Splitwise's categories among them). A text that is
  * none of these, no label and no category value is left to `categoryMap` and the default category.

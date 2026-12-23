@@ -126,7 +126,7 @@ The server half of offline use in the apps: a client that kept a copy of the dat
   `tasks` + `defects` + `assets` (warranties) + `parts` (order list) + `costs`; `GET /warranties` `assets`; `GET /parts/order-now`
   `parts`; cost summary, balances, budgets and the receipt queue `costs`; vehicle statistics `vehicles`; `search` and
   `emergency` read from several (the client re-asks them when any of them moves); the calendar feeds and guest pages are not
-  synced. The receipt queue and the finance inbox are in `costs`, the hints, notes, service log and warranties in `assets`.
+  synced. The receipt queue and the finance inbox are in `costs` (with `vehicle_details`, whose unit a fuel receipt shows), the hints, notes, service log and warranties in `assets`.
 - **Date-dependent topics** (`today: true`): `tasks` (statuses, preparations), `assets` (warranty status and days left),
   `parts` (the order list), `costs` (default year, budget status), `vehicles` (tire age, statistics). The others are not:
   appointments, notifications, insurance (the cancellation deadline comes from the end date), defects, docs, documents, contacts,
@@ -186,7 +186,7 @@ The server half of offline use in the apps: a client that kept a copy of the dat
 
 ## `features` on `GET /household`
 
-`features: string[]` (`API_FEATURES` in `lib/api/features.ts`, `["idempotency", "sync"]`; optional in the schema, always sent,
+`features: string[]` (`API_FEATURES` in `lib/api/features.ts`, `["idempotency", "sync", "fuelReceipts"]`; optional in the schema, always sent,
 so a client reads an older server's answer without it): what this server can do beyond the first API, so an app can ask before
 it sends a header or calls an endpoint, instead of guessing from a 400 or a 404. Names are only ever added; never remove one.
 Add a name to the constant when a feature that needs the server's help ships.

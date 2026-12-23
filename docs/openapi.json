@@ -39979,7 +39979,7 @@
                     ]
                   },
                   "pushStages": {
-                    "maxItems": 7,
+                    "maxItems": 9,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -39990,7 +39990,9 @@
                         "overdue",
                         "digest",
                         "hint",
-                        "comment"
+                        "comment",
+                        "receipt",
+                        "budget"
                       ]
                     }
                   },
@@ -46499,7 +46501,7 @@
       "post": {
         "operationId": "aiTasksCreate",
         "summary": "Put a receipt in the queue for an assistant to book",
-        "description": "multipart/form-data with `file` (an image or a PDF, like an attachment: JPEG, PNG and WebP images are re-encoded and lose their metadata, PDFs are stored as uploaded, at most 25 MiB; the same `invalid_request` errors with `details.code` as `POST /attachments`), optional `kind` (only `receipt` today, the default), `note` (the uploader's own words, at most 1000 characters) and the hints `bookId` (an open cost book, else a 400 on `bookId`) and `assetId`. The task starts `pending` and is shared by the whole household; the caller is its uploader, who is the default payer of what is booked from it. An assistant (the MCP tools `list_ai_tasks`, `get_ai_task`, `complete_ai_task`, `dismiss_ai_task`) reads the receipt, books the entries and completes the task. Needs `costs:write` because the outcome is cost entries. A repeated `idempotencyKey` (8 to 128 characters; unique per person who uploads, whatever credential they use) returns the first task with status 200 and stores and queues nothing; the same key for a different receipt (another file, or another kind, book or device; the note does not count) is a 409 `conflict` with `details.code` `idempotency_key_reused`; once the task is deleted its key is free again. Send one per receipt and keep it for a retry that got no answer.",
+        "description": "multipart/form-data with `file` (an image or a PDF, like an attachment: JPEG, PNG and WebP images are re-encoded and lose their metadata, PDFs are stored as uploaded, at most 25 MiB; the same `invalid_request` errors with `details.code` as `POST /attachments`), optional `kind` (`receipt`, the default, or `fuel_receipt` for the receipt of a fill-up), `note` (the uploader's own words, at most 1000 characters) and the hints `bookId` (an open cost book, else a 400 on `bookId`) and `assetId`. A `fuel_receipt` needs `assetId` (a vehicle, else a 400 on `assetId`) and `odometer`, which a fuel receipt does not print, and takes `fullTank` (`true` or `false`, default true) and `fuelDate` (default today, never in the future). The reading is checked at upload against the vehicle's readings of that date like a fill's (400 on `odometer` with `details.code` `lower_than_previous` or `higher_than_next` and the neighbouring reading), and nothing is recorded until the fill is logged. For a `receipt` those three fields are a 400 on the field. The task starts `pending` and is shared by the whole household; the caller is its uploader, who is the default payer of what is booked from it. An assistant (the MCP tools `list_ai_tasks`, `get_ai_task`, `complete_ai_task`, `dismiss_ai_task`) reads the receipt, books the entries and completes the task. Needs `costs:write` because the outcome is cost entries. A repeated `idempotencyKey` (8 to 128 characters; unique per person who uploads, whatever credential they use; answered before the odometer is checked, so a retry after the fill was booked is not a 400) returns the first task with status 200 and stores and queues nothing; the same key for a different receipt (another file, or another kind, book or device, for a fuel receipt also another `odometer`, `fullTank` or `fuelDate`; the note does not count) is a 409 `conflict` with `details.code` `idempotency_key_reused`; once the task is deleted its key is free again. Send one per receipt and keep it for a retry that got no answer.",
         "tags": [
           "ai-tasks"
         ],
@@ -46658,7 +46660,8 @@
                     "default": "receipt",
                     "type": "string",
                     "enum": [
-                      "receipt"
+                      "receipt",
+                      "fuel_receipt"
                     ]
                   },
                   "note": {
@@ -46681,6 +46684,21 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
+                  },
+                  "odometer": {
+                    "type": "string",
+                    "pattern": "^\\d{1,8}(\\.\\d{1,6})?$"
+                  },
+                  "fullTank": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "fuelDate": {
+                    "type": "string",
+                    "format": "date"
                   },
                   "idempotencyKey": {
                     "type": "string",
@@ -46968,7 +46986,7 @@
       "get": {
         "operationId": "aiTasksGet",
         "summary": "Get a task of the receipt queue",
-        "description": "With the file (`attachment`, whose `url` and `thumbUrl` serve it), the uploader's note and hints, `claim` (who opened the pending task within the last 15 minutes, if anybody), `bookedSoFar` (the cost entries that exist and were booked for the task with `receiptTaskId`, oldest first: what an interrupted client or somebody else's client already did) and, once processed, the result: the ids the processor reported and the cost entries that still exist (`result.costs`).",
+        "description": "With the file (`attachment`, whose `url` and `thumbUrl` serve it), the uploader's note and hints, `claim` (who opened the pending task within the last 15 minutes, if anybody), `bookedSoFar` (the cost entries that exist and were booked for the task with `receiptTaskId`, oldest first: what an interrupted client or somebody else's client already did), for a `fuel_receipt` `fuel` (`odometer`, `odometerUnit`, `fullTank` and `date` as the uploader gave them; null for other kinds) and, once processed, the result: the ids the processor reported and the cost entries that still exist (`result.costs`).",
         "tags": [
           "ai-tasks"
         ],
@@ -47450,7 +47468,7 @@
       "post": {
         "operationId": "aiTasksComplete",
         "summary": "Close a task as done with the entries it produced",
-        "description": "`createdCostIds` and `createdFuelLogIds` name entries that must exist (400 on the field otherwise) and must be the task's result: booked for this task (`receiptTaskId`) or created after the task was queued. An entry that existed before the task, a fuel log entry made before it and an entry booked for another task are a 400 on the field, naming the ids (a payment booked twice is not what the receipt became; dismiss the task if it was booked already). At least one entry is needed (a receipt that produced nothing is dismissed instead). In one transaction every cost entry named, and the cost entry each named fuel log entry booked, is flagged `reviewNeeded` (it was booked from a receipt somebody else read; entries booked for the task were flagged then, and a review a person did since is never undone), the file moves to the first of those cost entries as its receipt (the others get a copy; a free fuel fill has no cost entry) and the task becomes `done` with the result, `completedAt`, `completedVia` (`session` or the token kind) and who closed it (`completedByUserId`, `completedByName`: the person in the browser, or the owner of the token). `note` is for the people reading the entries (what was unsure). Idempotent: completing a done task with the same entries (in any order) answers 200 with the task as it is (the first closer stays); with other entries it is a 409 `conflict`, and so is completing a dismissed task. Send a JSON body.",
+        "description": "`createdCostIds` and `createdFuelLogIds` name entries that must exist (400 on the field otherwise) and must be the task's result: booked for this task (`receiptTaskId`) or created after the task was queued. An entry that existed before the task, a fuel log entry made before it and an entry booked for another task are a 400 on the field, naming the ids (a payment booked twice is not what the receipt became; dismiss the task if it was booked already). At least one entry is needed (a receipt that produced nothing is dismissed instead). In one transaction every cost entry named, and the cost entry each named fuel log entry booked, is flagged `reviewNeeded` (it was booked from a receipt somebody else read; entries booked for the task were flagged then, and a review a person did since is never undone), the file moves to the first of those cost entries as its receipt (the others get a copy; a free fuel fill has no cost entry) and the task becomes `done` with the result, `completedAt`, `completedVia` (`session` or the token kind) and who closed it (`completedByUserId`, `completedByName`: the person in the browser, or the owner of the token). `note` is for the people reading the entries (what was unsure). The uploader gets a `receipt` notification naming the first entry and how many more there are, with a link to the cost entry (or to the queue when there are several, or a free fill without an entry), unless they completed it themselves in the web app or the mobile app. Idempotent: completing a done task with the same entries (in any order) answers 200 with the task as it is (the first closer stays); with other entries it is a 409 `conflict`, and so is completing a dismissed task. Send a JSON body.",
         "tags": [
           "ai-tasks"
         ],
@@ -47651,7 +47669,7 @@
       "post": {
         "operationId": "aiTasksDismiss",
         "summary": "Close a task without booking anything",
-        "description": "For a file that is no receipt, unreadable or already booked; `reason` (at most 500 characters) tells the uploader why. The file stays with the task until the task is deleted. Who dismissed it is recorded like for a completion (`completedByUserId`, `completedByName`). Idempotent: dismissing a dismissed task answers 200 with the task as it is (the first reason and the first closer stay); a done task is a 409 `conflict`. Send a JSON body (`{}` is enough).",
+        "description": "For a file that is no receipt, unreadable or already booked; `reason` (at most 500 characters) tells the uploader why. The file stays with the task until the task is deleted. Who dismissed it is recorded like for a completion (`completedByUserId`, `completedByName`), and the uploader is notified as after a completion (with the reason, if one was given). Idempotent: dismissing a dismissed task answers 200 with the task as it is (the first reason and the first closer stay); a done task is a 409 `conflict`. Send a JSON body (`{}` is enough).",
         "tags": [
           "ai-tasks"
         ],
@@ -51993,7 +52011,9 @@
               "digest",
               "info",
               "comment",
-              "hint"
+              "hint",
+              "receipt",
+              "budget"
             ]
           },
           "taskId": {
@@ -52014,7 +52034,13 @@
               "notification_digest",
               "notification_info",
               "notification_comment",
-              "notification_hint"
+              "notification_hint",
+              "notification_receipt_booked",
+              "notification_receipt_booked_more",
+              "notification_receipt_dismissed",
+              "notification_receipt_dismissed_reason",
+              "notification_budget_warning",
+              "notification_budget_exceeded"
             ]
           },
           "params": {
@@ -52159,7 +52185,7 @@
             "format": "date-time"
           },
           "features": {
-            "description": "What this server can do beyond the first API, by name (`idempotency`: the `Idempotency-Key` header of POST requests; `sync`: `GET /sync/state`). Names are only added; an older server leaves the field out.",
+            "description": "What this server can do beyond the first API, by name (`idempotency`: the `Idempotency-Key` header of POST requests; `sync`: `GET /sync/state`; `fuelReceipts`: `POST /ai-tasks` takes the kind `fuel_receipt`). Names are only added; an older server leaves the field out.",
             "type": "array",
             "items": {
               "type": "string"
@@ -58784,7 +58810,7 @@
             ]
           },
           "pushStages": {
-            "maxItems": 7,
+            "maxItems": 9,
             "type": "array",
             "items": {
               "type": "string",
@@ -58795,7 +58821,9 @@
                 "overdue",
                 "digest",
                 "hint",
-                "comment"
+                "comment",
+                "receipt",
+                "budget"
               ]
             }
           },
@@ -61214,6 +61242,17 @@
               "null"
             ]
           },
+          "fuel": {
+            "description": "Set for a `fuel_receipt`, else null. Always sent by this server; optional only because servers before 1.2.0 do not have it.",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AiTaskFuel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "claim": {
             "anyOf": [
               {
@@ -61317,6 +61356,35 @@
           "completedByName",
           "createdAt",
           "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AiTaskFuel": {
+        "type": "object",
+        "properties": {
+          "odometer": {
+            "type": "number"
+          },
+          "odometerUnit": {
+            "type": "string",
+            "enum": [
+              "km",
+              "mi"
+            ]
+          },
+          "fullTank": {
+            "type": "boolean"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "odometer",
+          "odometerUnit",
+          "fullTank",
+          "date"
         ],
         "additionalProperties": false
       },

@@ -2430,6 +2430,12 @@ export const aiTasks = sqliteTable(
     assetId: text("asset_id").references(() => assets.id, {
       onDelete: "set null",
     }),
+    /** `fuel_receipt` only, as the uploader gave them: what a fuel receipt does not print. */
+    odometer: real("odometer"),
+    /** The vehicle's unit at upload, for a task whose vehicle is gone. */
+    odometerUnit: text("odometer_unit", { enum: ODOMETER_UNITS }),
+    fullTank: integer("full_tank", { mode: "boolean" }),
+    fuelDate: text("fuel_date"),
     resultJson: text("result_json", { mode: "json" }).$type<AiTaskResult>(),
     dismissReason: text("dismiss_reason"),
     /** When the task left the queue, done or dismissed. */

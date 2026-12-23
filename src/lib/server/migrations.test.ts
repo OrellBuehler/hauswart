@@ -2259,6 +2259,46 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
     expect(rows(db, "pragma foreign_key_check")).toEqual([]);
   });
 
+  it("give receipt tasks the fill's columns and turn the new notification kinds on for saved choices", () => {
+    const db = databaseAt("0039_idempotency_keys");
+    db.$client.exec(`
+      insert into users (id, username, password_hash) values ('u1', 'anna', 'x'), ('u2', 'ben', 'x'), ('u3', 'cleo', 'x');
+      insert into ai_tasks (id, kind, created_by_user_id) values ('t1', 'receipt', 'u1');
+      insert into notification_prefs (user_id, push_enabled, push_stages, updated_at) values
+        ('u1', 1, '["due","overdue"]', 1000),
+        ('u2', 0, '["comment"]', 1000),
+        ('u3', 1, '[]', 1000);
+    `);
+
+    migrateDatabase(db);
+
+    expect(
+      rows(
+        db,
+        "select odometer, odometer_unit, full_tank, fuel_date from ai_tasks",
+      ),
+    ).toEqual([
+      {
+        odometer: null,
+        odometer_unit: null,
+        full_tank: null,
+        fuel_date: null,
+      },
+    ]);
+    const prefs = rows(
+      db,
+      "select user_id, push_stages, updated_at from notification_prefs order by user_id",
+    );
+    expect(prefs.map((p) => [p.user_id, p.push_stages])).toEqual([
+      ["u1", '["due","overdue","receipt","budget"]'],
+      ["u2", '["comment","receipt","budget"]'],
+      ["u3", "[]"],
+    ]);
+    // Changed rows are dated, so a cached copy of the settings is fetched again.
+    expect(Number(prefs[0].updated_at)).toBeGreaterThan(1000);
+    expect(prefs[2].updated_at).toBe(1000);
+  });
+
   it("run again on a database that is up to date without changing it", () => {
     const db = databaseAt("0014_cost_document_link_cleanup");
     migrateDatabase(db);

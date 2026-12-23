@@ -19,7 +19,7 @@ paths:
   rebuilds it from `tasks` and the non-revoked `task_completions`. A task is re-evaluated when it is
   created, edited, completed, skipped, undone or snoozed (synchronously, before the response) and
   every five minutes by the scheduler (`registerEvaluator()` in the startup hook; it also runs
-  `generateNotifications`). Lists, the dashboard and notifications read the cache.
+  `generateNotifications` and `notifyBudgets`). Lists, the dashboard and notifications read the cache.
 - **Live readings come from the database.** The evaluator reads `signals`, `signal_samples` and
   `external_dates` (`tasks/signals.ts`, `loadSignalsFromDb`); `setSignalProvider()` replaces that
   (tests). Without readings, signal-based triggers report `unknown`. A failing provider is logged by
@@ -91,7 +91,11 @@ paths:
   delivery is a `NotificationChannel` registered with `registerNotificationChannel`; the in-app
   list needs none and is newest first for every filter, read or not (keyset on `(createdAt, id)`), so a row keeps
   its place when it is marked read; a cursor of the earlier unread-first order (it carried `u` too) still works. A task whose asset has open notes announces due soon and due with the `*_notes` variants
-  of the message (see "Insurance policies and asset notes").
+  of the message (see "Insurance policies and asset notes"). Kinds without a task are made by their domains: `comment`, `hint`,
+  `receipt` (to the uploader, when a receipt leaves the queue: `receipt-queue.md`) and `budget` (to every member, by the same
+  cycle as the task notifications: `costs-tags-budgets-recurring.md`). `notifications.kind` and `title_key` are plain text
+  columns, so a new one needs no migration; it needs `NOTIFICATION_KINDS` / `NOTIFICATION_TITLE_KEYS`, the messages of both
+  languages, the Home Assistant renderer (`TITLES`, `LEVELS`), the MCP texts and the icon and tone maps of the web list.
 - **Seed files** (`seedSchema`, `seed/*.json`; real data in gitignored `seed/local/`) are imported
   by `scripts/seed.ts` through the REST API and matched by `key`, so repeating it changes nothing:
   rooms and assets by slug, tasks by `externalSource: "seed"` + `externalRef`, preparations by title.

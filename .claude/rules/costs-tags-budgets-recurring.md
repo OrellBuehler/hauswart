@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/lib/server/costs/{tags,budgets,recurrences,recurrence-scheduler}*.ts"
+  - "src/lib/server/costs/{tags,budgets,budget-notifications,recurrences,recurrence-scheduler}*.ts"
   - "src/lib/costs/{tags,budget,budgets,recurrence,recurrences,recurrence-controls,names}*.ts"
   - "src/lib/api/schemas/{cost-tags,cost-budgets,cost-recurrences}.ts"
   - "src/lib/server/api/handlers/{cost-tags,cost-budgets,cost-recurrences}.ts"
@@ -29,9 +29,14 @@ All three are household data (no per-person scoping), reads need `read`, writes 
   not in `entryCount`). An entry of a group book (people outside the household) counts by **what the household's members bear of it** (`groupBookSpend`, the
   converted parts for a converted entry; an entry the members bear nothing of is not counted), never by its whole amount. The status gives `spentMinor`, `entryCount`, `remainingMinor`, `percentUsed`
   (rounded down, 0 while the net is zero or negative) and `state` `ok|warning|exceeded` from 80 % / 100 % worked out on the amounts, not on the rounded percentage.
-  **Not built**: a notification at 80 and 100 %. `generateNotifications` is task-centric, and a new kind needs entries in `NOTIFICATION_KINDS` and the title keys, four
-  messages (notification and push, both languages), the Home Assistant renderer (`TITLES`, `LEVELS`) and the icon and tone maps of the notification list; the status
-  carries what such a notice needs (a dedupe key of budget, period and threshold would be `budget:<id>:<period>:<80|100>`, household-wide rows).
+- **Budget notifications** (`costs/budget-notifications.ts` `notifyBudgets`, run by the evaluation cycle every five minutes - `runEvaluationCycle`, not by the
+  services that write entries; a failing pass is logged as `costs.budget_notifications_failed` and leaves the task notifications alone): from the status of today's
+  month and year, every active budget at 80 % (`notification_budget_warning`) or 100 % (`notification_budget_exceeded`) tells **every member** of the household, one
+  row each, kind `budget`, link `/costs/budgets`, params `name` (the category label, the book's name or `category (book)`, rendered in the recipient's stored
+  language when the row is made, because params are plain values) and `percent` (`percentUsed`); no amounts. `dedupeKey` `budget:<id>:<periodFrom>:<80|100>:<userId>`:
+  once per budget, period and threshold. A budget that jumps past 100 % sends only that one, and once 100 was announced for a period 80 never is (a refund or a
+  raised amount brought it down, or somebody joined later). Delivery outside the app follows the person's preferences like any kind (`pushStages` `budget`). Tests:
+  `costs/budget-notifications.test.ts`, the cycle in `tasks/scheduler.test.ts`.
 - **Recurring costs** (`cost_recurrences`, `cost_entries.recurrence_id` + `recurrence_date`; `costs/recurrences.ts`, `recurrence-scheduler.ts`, the rule in pure
   `lib/costs/recurrence.ts`; `GET|POST /cost-recurrences`, `GET|PATCH|DELETE /cost-recurrences/{id}`, `POST /cost-recurrences/{id}/run-now`; at most 200): a template (the
   fields of `POST /costs` without a date; `sharesJson` / `participantIdsJson` for the split, `tagIdsJson`) and a rule: `frequency` `monthly|quarterly|yearly`, `interval`

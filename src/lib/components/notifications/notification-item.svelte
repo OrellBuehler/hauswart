@@ -6,6 +6,8 @@
   import MessageSquareIcon from "@lucide/svelte/icons/message-square";
   import ListChecksIcon from "@lucide/svelte/icons/list-checks";
   import PackageIcon from "@lucide/svelte/icons/package";
+  import PiggyBankIcon from "@lucide/svelte/icons/piggy-bank";
+  import ReceiptIcon from "@lucide/svelte/icons/receipt";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import type { Component } from "svelte";
   import { resolve } from "$app/paths";
@@ -39,6 +41,8 @@
     info: InfoIcon,
     comment: MessageSquareIcon,
     hint: LightbulbIcon,
+    receipt: ReceiptIcon,
+    budget: PiggyBankIcon,
   };
   const tones: Record<NotificationKind, string> = {
     prep: "text-chart-2",
@@ -49,6 +53,8 @@
     info: "text-muted-foreground",
     comment: "text-chart-2",
     hint: "text-warning",
+    receipt: "text-chart-2",
+    budget: "text-warning",
   };
 
   const Icon = $derived(icons[notification.kind]);

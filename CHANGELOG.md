@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+**Back up `/data` before you upgrade**; one new database migration runs at start (the fuel values of the receipt queue, and
+the two new kinds of notification switched on in saved notification settings). Older apps keep working, but show the new
+notifications by their internal name, and saving the notification settings in one switches the two new kinds off.
+
+### Added
+
+- **Fuel receipts in the receipt queue (API and MCP).** `POST /ai-tasks` takes `kind=fuel_receipt` with the vehicle, the
+  odometer reading, whether the tank was filled up and the day, which the receipt itself does not print. The reading is
+  checked at upload like a fill's. An assistant books the fill with these values and what it reads off the receipt. The upload
+  forms of the web app and the apps do not offer it yet. `GET /household` lists `fuelReceipts` in `features`.
+- **The uploader is told when a receipt was processed**, booked or dismissed with its reason, unless they closed it
+  themselves in the app.
+- **Budgets announce themselves** to every member at 80 % and at 100 %, once per budget and month or year. Budgets that are
+  already there when you upgrade are announced once.
+
 ## 1.1.1
 
 No database migration of its own. Coming from 1.0.x, read the notes of 1.1.0 first: back up `/data`, its migration runs at

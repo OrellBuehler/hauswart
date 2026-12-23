@@ -54,6 +54,9 @@ paths:
   is a `notification_deliveries` row (status, error code, attempts, token hash, occurrence key).
   Failed targets are retried twice (2, 4 min); stale ones (read, settled occurrence, older than a day)
   are dropped. In-app notifications never depend on any of this.
+  `pushStages` also names the kinds without a task: `hint`, `comment`, `receipt` and `budget`, on by default like the task
+  stages (only `digest` is not). Migration `0040` added `receipt` and `budget` to every saved choice that was not empty.
+  `notifyPerson` (`deliveries.ts`) is `createNotification` plus `deliverToChannels` for one person.
 - **The "done" tap**: `POST /api/v1/ha/action {"action": "HW_DONE_<token>"}`, bearer token of kind `ha`
   with scope `ha:action` (another kind is 403). The token resolves to the notification's task
   occurrence and person; the completion is attributed to that person (source `notification`), not to

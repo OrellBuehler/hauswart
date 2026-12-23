@@ -156,7 +156,7 @@ describe("receipt queue API", () => {
 
     it.each([
       ["a note longer than 1000 characters", { note: "x".repeat(1001) }],
-      ["a kind that cannot be queued yet", { kind: "fuel_receipt" }],
+      ["a kind that cannot be queued yet", { kind: "service_invoice" }],
       ["a kind nobody knows", { kind: "recipe" }],
       ["a field the contract does not have", { status: "done" }],
       ["an empty book id", { bookId: "" }],

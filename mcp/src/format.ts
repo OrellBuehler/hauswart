@@ -194,6 +194,17 @@ const NOTIFICATION_TEXT: Record<
   notification_info: (p) => String(p.message),
   notification_comment: (p) => `${p.author} commented on "${p.title}"`,
   notification_hint: (p) => `${p.asset}: ${p.title}`,
+  notification_receipt_booked: (p) => `Receipt booked: "${p.title}"`,
+  notification_receipt_booked_more: (p) =>
+    `Receipt booked: "${p.title}" and ${plural(Number(p.more), "more entry", "more entries")}`,
+  notification_receipt_dismissed: (p) =>
+    `The receipt uploaded on ${p.date} was not booked`,
+  notification_receipt_dismissed_reason: (p) =>
+    `The receipt uploaded on ${p.date} was not booked: ${p.reason}`,
+  notification_budget_warning: (p) =>
+    `Budget "${p.name}" is almost used up (${p.percent}%)`,
+  notification_budget_exceeded: (p) =>
+    `Budget "${p.name}" is exceeded (${p.percent}%)`,
 };
 
 export function renderNotification(n: Notification): string {

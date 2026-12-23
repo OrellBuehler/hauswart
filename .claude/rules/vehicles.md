@@ -70,6 +70,8 @@ paths:
   (the request field it is reported on: `value`, `odometer` or `counterValue`) and `reading` `{value, date}`, the
   neighbouring reading in the way (`odometerRefusalDetailsSchema`, built by `outOfOrder` in `vehicles/odometer.ts`); every
   other 400 of a reading (future date, negative value, no vehicle) has no `code`, since `force` would not help.
+  `assertReadingInOrder` is that rule on its own, with nothing written: `POST /ai-tasks` asks it about the reading of a fuel
+  receipt (`receipt-queue.md`; there is no `force` there).
   `recordOdometer(ctx, {assetId, date, value, source, sourceId?, note?,
 createdBy?, force?})` is what other features call when they learn the odometer on the side (fuel log,
   tire change); `source` is `manual|completion|service_log|fuel_log|tire_change` and one

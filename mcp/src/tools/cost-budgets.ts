@@ -24,7 +24,7 @@ export const getBudgetStatus = defineTool({
   name: "get_budget_status",
   title: "Budget status",
   description:
-    "Where the household's cost budgets stand. A budget is a limit for a book, a category or both per calendar month or year (save_cost_budget). For every active budget: what was spent in the period (entries that count as an expense, refunds netted off, in the budget's currency), what is left, the whole percent used and a state: ok, warning from 80 % or exceeded from 100 %. Monthly budgets are measured for month (1 to 12) of year, yearly ones for the whole year; both default to today. The budgets with the highest use come first. Paused budgets are listed apart as inactive. Nothing is notified by itself, so look here when asked about spending limits.",
+    "Where the household's cost budgets stand. A budget is a limit for a book, a category or both per calendar month or year (save_cost_budget). For every active budget: what was spent in the period (entries that count as an expense, refunds netted off, in the budget's currency), what is left, the whole percent used and a state: ok, warning from 80 % or exceeded from 100 %. Monthly budgets are measured for month (1 to 12) of year, yearly ones for the whole year; both default to today. The budgets with the highest use come first. Paused budgets are listed apart as inactive. Members are notified at 80 and 100 %.",
   mode: "read",
   input: {
     year: z.number().int().min(1990).max(2200).optional(),

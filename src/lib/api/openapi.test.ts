@@ -59,6 +59,7 @@ describe("openapi document", () => {
       "AiTaskClaim",
       "AiTaskCost",
       "AiTaskCount",
+      "AiTaskFuel",
       "AiTaskResult",
       "ApiToken",
       "Appointment",

@@ -70,6 +70,14 @@
       label: () => m.push_stage_comment(),
       hint: () => m.push_stage_comment_hint(),
     },
+    receipt: {
+      label: () => m.push_stage_receipt(),
+      hint: () => m.push_stage_receipt_hint(),
+    },
+    budget: {
+      label: () => m.push_stage_budget(),
+      hint: () => m.push_stage_budget_hint(),
+    },
     digest: {
       label: () => m.push_stage_digest(),
       hint: () => m.push_stage_digest_hint(),

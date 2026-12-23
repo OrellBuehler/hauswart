@@ -35,7 +35,16 @@ describe("notification settings API", () => {
       pushEnabled: true,
       quietStart: null,
       quietEnd: null,
-      pushStages: ["prep", "due_soon", "due", "overdue", "hint", "comment"],
+      pushStages: [
+        "prep",
+        "due_soon",
+        "due",
+        "overdue",
+        "hint",
+        "comment",
+        "receipt",
+        "budget",
+      ],
       targets: [],
     });
   });

@@ -45,6 +45,8 @@ const TITLES: Record<string, Render> = {
   hint: (p, o) => m.push_title_hint(p, o),
   comment: (p, o) => m.push_title_comment(p, o),
   info: (p, o) => m.push_title_info(p, o),
+  receipt: (p, o) => m.push_title_receipt(p, o),
+  budget: (p, o) => m.push_title_budget(p, o),
 };
 
 const LEVELS: Record<string, InterruptionLevel> = {
@@ -56,6 +58,8 @@ const LEVELS: Record<string, InterruptionLevel> = {
   comment: "passive",
   digest: "passive",
   info: "passive",
+  receipt: "passive",
+  budget: "active",
 };
 
 /** An absolute link into this app when its public address is known, otherwise the bare path. */

@@ -197,7 +197,7 @@ async function readFormData(
 }
 
 /**
- * The most parts a multipart body may have. The widest request (`POST /ai-tasks`) sends six, each once; a body of
+ * The most parts a multipart body may have. The widest request (`POST /ai-tasks`) sends nine, each once; a body of
  * thousands of tiny parts only costs work.
  */
 const MAX_MULTIPART_PARTS = 32;
