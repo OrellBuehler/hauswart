@@ -277,6 +277,11 @@ export interface DeleteOptions {
   now?: number;
 }
 
+/** File times have fractions of a millisecond and the clock has none: a file just written would be "younger than 0 ms". */
+function ageOf(mtimeMs: number, options: DeleteOptions): number {
+  return (options.now ?? Date.now()) - Math.floor(mtimeMs);
+}
+
 /**
  * Deletes a stored file and its thumbnail when `isReferenced(sha256)` is false. Returns whether
  * the files were removed. The modification time is checked again right before the unlink (under
@@ -299,7 +304,7 @@ export async function deleteIfUnreferenced(
     throw error;
   }
   const minAge = options.minAgeMs ?? 60_000;
-  if ((options.now ?? Date.now()) - info.mtimeMs < minAge) return false;
+  if (ageOf(info.mtimeMs, options) < minAge) return false;
   if (await isReferenced(sha256)) return false;
 
   return withShaLock(sha256, async () => {
@@ -313,7 +318,7 @@ export async function deleteIfUnreferenced(
     }
     if (
       latest.mtimeMs !== info.mtimeMs ||
-      (options.now ?? Date.now()) - latest.mtimeMs < minAge
+      ageOf(latest.mtimeMs, options) < minAge
     ) {
       return false;
     }
