@@ -235,6 +235,8 @@ export const assets = sqliteTable(
     manufacturer: text("manufacturer"),
     model: text("model"),
     serialNumber: text("serial_number"),
+    /** The content of the barcode on the device or its packaging, as a scanner reads it; not unique (two of the same model). */
+    barcode: text("barcode"),
     purchaseDate: text("purchase_date"),
     installedDate: text("installed_date"),
     warrantyUntil: text("warranty_until"),

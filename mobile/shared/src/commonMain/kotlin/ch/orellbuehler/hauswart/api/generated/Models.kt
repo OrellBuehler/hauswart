@@ -158,6 +158,7 @@ data class Asset(
     val manufacturer: String?,
     val model: String?,
     val serialNumber: String?,
+    val barcode: String? = null,
     /** date */
     val purchaseDate: String?,
     /** date */

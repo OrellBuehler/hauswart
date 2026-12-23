@@ -30,7 +30,7 @@ describe("household API", () => {
 
   it("names what the server can do in `features`, to every member and every credential, and after a change", async () => {
     const { user, call } = await as("admin");
-    const expected = ["idempotency", "sync", "fuelReceipts"];
+    const expected = ["idempotency", "sync", "fuelReceipts", "assetBarcode"];
     expect((await call("GET", "/api/v1/household")).body).toMatchObject({
       features: expected,
     });

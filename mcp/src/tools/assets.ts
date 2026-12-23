@@ -25,6 +25,7 @@ const fields = {
   manufacturer: z.string(),
   model: z.string(),
   serialNumber: z.string(),
+  barcode: z.string(),
   purchaseDate: date,
   installedDate: date,
   warrantyUntil: date,
@@ -46,6 +47,7 @@ const detail = (a: Asset) => ({
   ...assetRow(a),
   slug: a.slug,
   serialNumber: a.serialNumber,
+  barcode: a.barcode,
   purchaseDate: a.purchaseDate,
   installedDate: a.installedDate,
   showOnEmergency: a.showOnEmergency ? true : null,
@@ -123,7 +125,7 @@ export const listAssets = defineTool({
   name: "list_assets",
   title: "List assets",
   description:
-    "Devices, plants, fixtures, vehicles and other things in the household. Filter by kind, room (id, slug or name), vehicle (the accessories of that vehicle: id, name or plate) and q (text in name, model, manufacturer). An accessory's row names its vehicle. Archived assets are hidden unless includeArchived.",
+    "Devices, plants, fixtures, vehicles and other things in the household. Filter by kind, room (id, slug or name), vehicle (the accessories of that vehicle: id, name or plate) and q (text in name, model, manufacturer, serial, barcode). An accessory's row names its vehicle. Archived assets are hidden unless includeArchived.",
   mode: "read",
   input: {
     kind: fields.kind.optional(),
@@ -217,6 +219,7 @@ export const createAsset = defineTool({
     manufacturer: fields.manufacturer.optional(),
     model: fields.model.optional(),
     serialNumber: fields.serialNumber.optional(),
+    barcode: fields.barcode.optional(),
     purchaseDate: fields.purchaseDate.optional(),
     installedDate: fields.installedDate.optional(),
     warrantyUntil: fields.warrantyUntil.optional(),
@@ -246,7 +249,7 @@ export const updateAsset = defineTool({
   name: "update_asset",
   title: "Update an asset",
   description:
-    "Changes fields of an asset; only the fields you pass change, and null clears one (room, vehicle, category, manufacturer, model, serialNumber, dates, notes, plant fields). vehicle (id, name or plate) says which vehicle an accessory belongs to, null unlinks it; a vehicle itself cannot belong to one. archived: true archives the asset (hides it, keeps its history), false restores it.",
+    "Changes fields of an asset; only the fields you pass change, and null clears one. vehicle (id, name or plate) says which vehicle an accessory belongs to, null unlinks it; a vehicle itself cannot belong to one. archived: true archives the asset (hides it, keeps its history), false restores it.",
   mode: "update",
   input: {
     asset: assetRef,
@@ -259,6 +262,7 @@ export const updateAsset = defineTool({
       "manufacturer",
       "model",
       "serialNumber",
+      "barcode",
       "purchaseDate",
       "installedDate",
       "warrantyUntil",

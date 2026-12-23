@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+**Back up `/data` before you upgrade**; one new database migration runs at start (the barcode of a device, and its search
+index written again).
+
+### Added
+
+- **Devices have a barcode** next to their serial number: in the form's "Weitere Angaben", on the device's page, in the API
+  (`barcode` of an asset), the assistant tools and the seed file. `GET /household` lists `assetBarcode` in `features`.
+- **The search finds a device by its barcode, and by its serial number however it is written**: "SN 12-34" is found by "SN1234"
+  too. The device list's own search and `GET /assets?q=` look at both as well.
+
 ## 1.2.0
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (the fuel values of the receipt queue, and

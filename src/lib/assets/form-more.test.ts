@@ -17,6 +17,7 @@ const input = (over: Partial<AssetMoreInput> = {}): AssetMoreInput => ({
   manufacturer: "",
   model: "",
   serialNumber: "",
+  barcode: "",
   purchaseDate: "",
   installedDate: "",
   warrantyUntil: "",
@@ -68,13 +69,14 @@ describe("assetMore", () => {
         manufacturer: "Muster AG",
         model: "   ",
         serialNumber: "SN-1",
+        barcode: "2098765432109",
         purchaseDate: "2026-01-02",
         warrantyUntil: "2028-01-02",
         notes: "Filter alle drei Monate",
         showOnEmergency: true,
       }),
     );
-    expect(more.filled).toBe(6);
+    expect(more.filled).toBe(7);
     expect(more.summary).toBe("");
   });
 

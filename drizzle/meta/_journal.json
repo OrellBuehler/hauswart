@@ -288,6 +288,13 @@
       "when": 1797988766151,
       "tag": "0040_fuel_receipts",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798039287871,
+      "tag": "0041_asset_barcode",
+      "breakpoints": true
     }
   ]
 }

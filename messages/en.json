@@ -789,6 +789,7 @@
   "asset_manufacturer": "Manufacturer",
   "asset_model": "Model",
   "asset_serial": "Serial number",
+  "asset_barcode": "Barcode",
   "asset_purchase_date": "Purchase date",
   "asset_installed_date": "Installed on",
   "asset_warranty": "Warranty",

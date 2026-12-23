@@ -18,6 +18,7 @@ function asset(over: Partial<Asset> & { name: string }): Asset {
     manufacturer: null,
     model: null,
     serialNumber: null,
+    barcode: null,
     purchaseDate: null,
     installedDate: null,
     warrantyUntil: null,
@@ -47,6 +48,8 @@ const assets = [
     roomName: "Bad",
     manufacturer: "Musterwerk",
     model: "WM-1000",
+    serialNumber: "SN-WASCH-7",
+    barcode: "2098765432109",
     warrantyUntil: "2027-11-20",
   }),
   asset({
@@ -70,6 +73,11 @@ function names(filter: Partial<typeof emptyFilter>) {
 }
 
 describe("filterAssets", () => {
+  it("finds a device by its serial number and its barcode", () => {
+    expect(names({ q: "sn-wasch" })).toEqual(["Waschmaschine"]);
+    expect(names({ q: "2098765432109" })).toEqual(["Waschmaschine"]);
+  });
+
   it("hides archived assets by default", () => {
     expect(names({})).toEqual(["Waschmaschine", "Backofen", "Rollo"]);
     expect(names({ archived: true })).toHaveLength(4);

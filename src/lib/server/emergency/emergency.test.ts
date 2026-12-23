@@ -265,6 +265,7 @@ describe("emergency", () => {
       expect(json).not.toContain("NOTIZ-KONTAKT");
       expect(json).not.toContain("NOTIZ-GERAET");
       expect(json).not.toContain("SERIAL-GERAET");
+      expect(json).not.toContain("BARCODE-GERAET");
     });
 
     it("speaks the caller's language", async () => {

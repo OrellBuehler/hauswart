@@ -44,6 +44,7 @@ export const seedAssetSchema = z.strictObject({
   manufacturer: assetShape.manufacturer,
   model: assetShape.model,
   serialNumber: assetShape.serialNumber,
+  barcode: assetShape.barcode,
   purchaseDate: assetShape.purchaseDate,
   installedDate: assetShape.installedDate,
   warrantyUntil: assetShape.warrantyUntil,
