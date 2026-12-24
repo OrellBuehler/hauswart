@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (the barcode of a device, and its search
 index written again).
@@ -23,6 +23,7 @@ index written again).
 
 - **The search failed on several words when one of them contained "ae", "oe" or "ue"** ("Michael Muster", "blue box",
   "kueche filter").
+- **`sanitize-html` is updated** to 2.19.0, which fixes several vulnerabilities. It cleans the HTML that Markdown is turned into.
 
 ## 1.2.0
 
