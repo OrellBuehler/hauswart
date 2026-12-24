@@ -6,6 +6,7 @@ import ch.orellbuehler.hauswart.api.generated.TriggerIntervalSeasonsItem
 import ch.orellbuehler.hauswart.i18n.I18n
 import kotlinx.serialization.json.JsonPrimitive
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -17,6 +18,7 @@ class TriggerSummaryTest {
         val en: String,
     )
 
+    @BeforeTest
     @AfterTest
     fun reset() {
         I18n.locale = "de"

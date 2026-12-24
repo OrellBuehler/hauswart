@@ -5,7 +5,9 @@ import ch.orellbuehler.hauswart.api.ApiHttp
 import ch.orellbuehler.hauswart.api.generated.CostBalances
 import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.CostEntry
+import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -13,6 +15,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CostPeopleTest {
+    @BeforeTest
+    fun german() {
+        I18n.locale = "de"
+    }
+
     private val members = listOf(Member("u1", "Anna", 6000), Member("u2", "Ben", 4000))
 
     private fun book(json: String): CostBook = ApiHttp.JSON.decodeFromString(CostBook.serializer(), json)
