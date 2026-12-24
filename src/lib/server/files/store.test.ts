@@ -599,6 +599,26 @@ describe("deleteIfUnreferenced", () => {
     ).toBe(true);
   });
 
+  it("a file written in the current millisecond is 0 ms old", async () => {
+    const stored = await putFile(root, pdf, { filename: "a.pdf" });
+    const now = 1_700_000_000_000;
+    const written = (now + 0.75) / 1000;
+    await utimes(join(root, stored.path), written, written);
+    expect((await stat(join(root, stored.path))).mtimeMs).toBeGreaterThan(now);
+    expect(
+      await deleteIfUnreferenced(root, stored.sha256, () => false, {
+        now,
+        minAgeMs: 1,
+      }),
+    ).toBe(false);
+    expect(
+      await deleteIfUnreferenced(root, stored.sha256, () => false, {
+        now,
+        minAgeMs: 0,
+      }),
+    ).toBe(true);
+  });
+
   it("a re-upload protects a file from a concurrent sweep", async () => {
     const stored = await putFile(root, pdf, { filename: "a.pdf" });
     const old = new Date(Date.now() - 3_600_000);

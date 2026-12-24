@@ -52,6 +52,9 @@ const val FEATURE_SYNC = "sync"
 /** `POST /ai-tasks` takes a fuel receipt (`kind=fuel_receipt`), and there are the notifications about receipts and budgets. */
 const val FEATURE_FUEL_RECEIPTS = "fuelReceipts"
 
+/** An asset has a barcode; an older server refuses a request that names one. */
+const val FEATURE_ASSET_BARCODE = "assetBarcode"
+
 /** Reserved topic: the server answered again after a request that got no answer. Every store that uses `onChange` also runs its block on it. */
 const val TOPIC_RECONNECTED = "reconnected"
 

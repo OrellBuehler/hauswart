@@ -82,8 +82,8 @@ targets:
           - ch.orellbuehler.hauswart.refresh
           - ch.orellbuehler.hauswart.outbox
         NSLocalNetworkUsageDescription: hauswart connects to your own server, which may be on your home network.
-        # Attachments: a photo taken for an entry, and photos or files picked for it.
-        NSCameraUsageDescription: hauswart uses the camera to take photos that you attach to entries.
+        # Attachments: a photo taken for an entry, and photos or files picked for it. The scanner of the device form and the search.
+        NSCameraUsageDescription: hauswart uses the camera to take photos that you attach to entries, and to scan the barcodes and serial numbers of your devices.
         NSPhotoLibraryUsageDescription: hauswart reads the photos you choose to attach to entries.
         # Phone contacts: the contacts chosen in the app are written into the address book.
         NSContactsUsageDescription: hauswart adds the contacts you choose to your phone's contacts and keeps them up to date.

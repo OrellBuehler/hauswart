@@ -43,13 +43,14 @@ class AssetFormMoreTest {
                 manufacturer = "Muster AG",
                 model = "  ",
                 serialNumber = "SN-1",
+                barcode = "2098765432109",
                 purchaseDate = "2026-01-02",
                 warrantyUntil = "2028-01-02",
                 notes = "Filter alle drei Monate",
                 showOnEmergency = true,
             )
         // category and room are essentials; the blank model does not count
-        assertEquals(6, assetMoreFilled(form, kindFixed = false, isNew = true))
+        assertEquals(7, assetMoreFilled(form, kindFixed = false, isNew = true))
     }
 
     @Test

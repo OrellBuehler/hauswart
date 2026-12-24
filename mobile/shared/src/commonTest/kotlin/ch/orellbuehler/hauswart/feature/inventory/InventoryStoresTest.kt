@@ -19,6 +19,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -460,6 +461,71 @@ class InventoryStoresTest {
             assertNull(body["archived"])
             store.close()
         }
+
+    private val coded = assetJson("a1", "Oven").replace("\"serialNumber\":null", "\"serialNumber\":null,\"barcode\":\"2098765432109\"")
+
+    @Test
+    fun theBarcodeIsReadChangedAndClearedOnAServerThatKnowsIt() =
+        runTest {
+            server.household(features = listOf("assetBarcode"))
+            server.on("GET", "/api/v1/rooms", page())
+            server.on("GET", "/api/v1/assets/a1", coded)
+            server.on("PATCH", "/api/v1/assets/a1", assetJson("a1", "Oven"))
+            server.on("POST", "/api/v1/assets", assetJson("a2", "Lamp"), HttpStatusCode.Created)
+            val store = AssetEditStore(app, "a1")
+            val state = store.await { it.initial != null }
+            assertTrue(state.barcodeSupported)
+            val form = assertNotNull(state.initial)
+            assertEquals("2098765432109", form.barcode)
+            store.save(form.copy(barcode = " "))
+            store.await { it.savedId != null }
+            assertEquals(
+                JsonNull,
+                server
+                    .requestsTo("PATCH", "/api/v1/assets/a1")
+                    .single()
+                    .json["barcode"],
+            )
+            store.close()
+
+            val blank = AssetEditStore(app, null)
+            blank.save(assertNotNull(blank.await { it.initial != null }.initial).copy(name = "Lamp", barcode = " 2098765432109 "))
+            blank.await { it.savedId != null }
+            assertEquals(
+                JsonPrimitive("2098765432109"),
+                server
+                    .requestsTo("POST", "/api/v1/assets")
+                    .single()
+                    .json["barcode"],
+            )
+            blank.close()
+        }
+
+    @Test
+    fun anOlderServerIsNeverSentABarcode() =
+        runTest {
+            server.household(features = listOf("idempotency"))
+            server.on("GET", "/api/v1/rooms", page())
+            server.on("GET", "/api/v1/assets/a1", assetJson("a1", "Oven"))
+            server.on("PATCH", "/api/v1/assets/a1", assetJson("a1", "Oven"))
+            val store = AssetEditStore(app, "a1")
+            val state = store.await { it.initial != null }
+            assertFalse(state.barcodeSupported)
+            store.save(assertNotNull(state.initial).copy(serialNumber = "SN-1", barcode = "2098765432109"))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("PATCH", "/api/v1/assets/a1").single().json
+            assertEquals(JsonPrimitive("SN-1"), body["serialNumber"])
+            assertFalse("barcode" in body)
+            store.close()
+        }
+
+    @Test
+    fun theBarcodeStandsAmongTheFactsAndIsFoundInTheList() {
+        val asset = decodeAsset(coded)
+        val facts = assetView(asset, "2026-12-23").facts
+        assertEquals("2098765432109", facts.single { it.label == "Barcode" }.value)
+        assertEquals(1, filterAssets(listOf(asset), AssetFilter(query = "20987654"), "2026-12-23").size)
+    }
 
     @Test
     fun hintsCreateTogglePinAndMoveWithinTheirGroup() =

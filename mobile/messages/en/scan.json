@@ -1,0 +1,12 @@
+{
+  "m_scan_action": "Scan with the camera",
+  "m_scan_title": "Scan",
+  "m_scan_hint_code": "Point the camera at the barcode.",
+  "m_scan_hint_number": "Tap the barcode or the number you want to use.",
+  "m_scan_group": "Matches the scan",
+  "m_scan_denied_title": "No access to the camera",
+  "m_scan_denied_body": "Allow hauswart to use the camera in the device's settings.",
+  "m_scan_open_settings": "Open settings",
+  "m_scan_failed_title": "The camera does not start",
+  "m_scan_failed_body": "Close other apps that use the camera and try again."
+}

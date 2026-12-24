@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.inventory
 
+import ch.orellbuehler.hauswart.FEATURE_ASSET_BARCODE
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.Patch
@@ -288,6 +289,7 @@ fun assetView(
                 fact(tr("asset_manufacturer"), asset.manufacturer),
                 fact(tr("asset_model"), asset.model),
                 fact(tr("asset_serial"), asset.serialNumber),
+                fact(tr("asset_barcode"), asset.barcode),
                 fact(tr("asset_species"), asset.species),
                 fact(tr("asset_light"), asset.light),
                 fact(tr("asset_water_notes"), asset.waterNotes),
@@ -415,6 +417,7 @@ data class AssetForm(
     val manufacturer: String = "",
     val model: String = "",
     val serialNumber: String = "",
+    val barcode: String = "",
     val purchaseDate: String = "",
     val installedDate: String = "",
     val warrantyUntil: String = "",
@@ -447,6 +450,8 @@ data class AssetEditState(
     val parentUnavailable: Boolean = false,
     /** The car the asset belongs to when the form was opened (edit) or started with (new); for the hint under the picker. */
     val parentName: String? = null,
+    /** The server knows the barcode of an asset: an older one refuses it, so the field is not offered and nothing is sent. */
+    val barcodeSupported: Boolean = false,
     val saving: Boolean = false,
     val error: UiError? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
@@ -644,6 +649,7 @@ class AssetEditStore(
             manufacturer = form.manufacturer.clean(),
             model = form.model.clean(),
             serialNumber = form.serialNumber.clean(),
+            barcode = if (current.barcodeSupported) form.barcode.clean() else null,
             purchaseDate = form.purchaseDate.ifEmpty { null },
             installedDate = form.installedDate.ifEmpty { null },
             warrantyUntil = form.warrantyUntil.ifEmpty { null },
@@ -684,6 +690,7 @@ class AssetEditStore(
                 manufacturer = Patch.of(form.manufacturer.clean()),
                 model = Patch.of(form.model.clean()),
                 serialNumber = Patch.of(form.serialNumber.clean()),
+                barcode = if (current.barcodeSupported) Patch.of(form.barcode.clean()) else Patch.Keep,
                 purchaseDate = Patch.of(form.purchaseDate.ifEmpty { null }),
                 installedDate = Patch.of(form.installedDate.ifEmpty { null }),
                 warrantyUntil = Patch.of(form.warrantyUntil.ifEmpty { null }),
@@ -733,6 +740,7 @@ class AssetEditStore(
                     Triple(r.await(), a.await(), v.await())
                 }
             app.household.get()
+            val barcodeSupported = app.household.supports(FEATURE_ASSET_BARCODE)
             // a new accessory starts with its car whatever the list says: an archived car or a list that failed still counts
             val startParent = if (asset == null) parentId else asset.parentAssetId
             val startName =
@@ -760,6 +768,7 @@ class AssetEditStore(
                         manufacturer = asset.manufacturer ?: "",
                         model = asset.model ?: "",
                         serialNumber = asset.serialNumber ?: "",
+                        barcode = asset.barcode ?: "",
                         purchaseDate = asset.purchaseDate ?: "",
                         installedDate = asset.installedDate ?: "",
                         warrantyUntil = asset.warrantyUntil ?: "",
@@ -785,6 +794,7 @@ class AssetEditStore(
                         },
                     parentUnavailable = cars == null,
                     parentName = choices.firstOrNull { c -> c.first == startParent }?.second,
+                    barcodeSupported = barcodeSupported,
                 )
             }
         }

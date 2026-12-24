@@ -173,6 +173,7 @@ private fun haystack(asset: Asset): String {
         asset.manufacturer,
         asset.model,
         asset.serialNumber,
+        asset.barcode,
         asset.species,
         plate,
         plate?.filterNot { it.isWhitespace() },

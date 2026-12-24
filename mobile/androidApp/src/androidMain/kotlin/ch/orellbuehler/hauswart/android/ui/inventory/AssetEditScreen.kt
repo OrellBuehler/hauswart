@@ -258,6 +258,14 @@ fun AssetEditScreen(
                                     { form = current.copy(serialNumber = it) },
                                     error = errors["serialNumber"],
                                 )
+                                if (state.barcodeSupported) {
+                                    TextField(
+                                        tr("asset_barcode"),
+                                        current.barcode,
+                                        { form = current.copy(barcode = it) },
+                                        error = errors["barcode"],
+                                    )
+                                }
                             }
                             Text(tr("asset_form_purchase"), style = MaterialTheme.typography.titleSmall)
                             DateField(

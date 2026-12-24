@@ -4,11 +4,23 @@ import ch.orellbuehler.hauswart.feature.applink.AppLink
 import ch.orellbuehler.hauswart.feature.applink.LINK_ASSET
 import ch.orellbuehler.hauswart.feature.applink.LINK_DOC
 import ch.orellbuehler.hauswart.feature.applink.LINK_TASK
+import ch.orellbuehler.hauswart.feature.inventory.InventoryKeys
+import ch.orellbuehler.hauswart.feature.inventory.assetJson
+import ch.orellbuehler.hauswart.feature.inventory.decodeAsset
+import ch.orellbuehler.hauswart.feature.inventory.page
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -231,6 +243,130 @@ class SearchStoreTest {
                     .single()
                     .link,
             )
+            store.close()
+        }
+
+    private val oven =
+        assetJson(
+            "oven",
+            "Backofen",
+            manufacturer = "Musterwerk",
+        ).replace("\"serialNumber\":null", "\"serialNumber\":\"SN 12-345\"")
+
+    @Test
+    fun aScanPutsTheMatchingDeviceAboveTheHitsAndDoesNotRepeatIt() =
+        runTest {
+            server.on("GET", "/api/v1/assets", page(oven, assetJson("lamp", "Lampe")))
+            server.on("GET", "/api/v1/search", result(hit("asset", "oven", "Backofen", "/assets/oven"), filter))
+            val store = SearchStore(app)
+            store.scanned("S/N: SN12345\n230 V", isCode = false)
+            val state = store.await { it.groups.size == 2 && !it.loading }
+            assertEquals("SN12345", state.query)
+            assertEquals(1, state.scans)
+            assertEquals(listOf(SEARCH_GROUP_SCAN, "task"), state.groups.map { it.type })
+            assertEquals(tr("m_scan_group"), state.groups[0].title)
+            val match = state.groups[0].hits.single()
+            assertEquals(AppLink(LINK_ASSET, "oven"), match.link)
+            assertEquals("Musterwerk", match.snippet)
+            assertEquals(2, state.total)
+            assertEquals(listOf(2, 1, 1), state.filters.map { it.count })
+            store.setType("task")
+            assertEquals(listOf("task"), store.await { it.type == "task" }.groups.map { it.type })
+
+            store.setQuery("SN12345")
+            assertEquals(1, server.requestsTo("GET", "/api/v1/search").size, "the field that follows the scan asks nothing again")
+            store.setType("")
+            store.setQuery("SN1234")
+            val typed = store.await { it.query == "SN1234" && !it.loading }
+            assertEquals(listOf("asset", "task"), typed.groups.map { it.type })
+            store.close()
+        }
+
+    /** Runs at once in the thread that changed the state, so a collector sees every state and none is skipped. */
+    private object Inline : CoroutineDispatcher() {
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) = block.run()
+    }
+
+    @Test
+    fun noStateSaysDoneBeforeItsHitsAreThere() =
+        runTest {
+            server.on("GET", "/api/v1/assets", page(oven))
+            server.on("GET", "/api/v1/search", result(filter))
+            val store = SearchStore(app)
+            val seen = MutableStateFlow(emptyList<SearchState>())
+            val watcher = CoroutineScope(Inline)
+            watcher.launch { store.state.collect { state -> seen.update { it + state } } }
+
+            store.scanned("https://home.example.org/d/qroven", isCode = true)
+            store.await { it.total == 2 && !it.loading }
+            server.on("GET", "/api/v1/search", result(manual))
+            store.setQuery("manual")
+            store.await { it.query == "manual" && it.total == 1 && !it.loading }
+
+            val states = seen.value.filter { !it.idle || it.query.isNotEmpty() }
+            assertTrue(states.any { it.loading })
+            states.filter { it.query == "Backofen" }.forEach {
+                assertEquals(SEARCH_GROUP_SCAN, it.groups.firstOrNull()?.type, "$it")
+                if (!it.loading) assertEquals(2, it.total, "$it")
+            }
+            states.filter { it.query == "manual" && !it.loading }.forEach { state ->
+                assertEquals(listOf("page"), state.groups.map { it.type }, "$state")
+            }
+            watcher.cancel()
+            store.close()
+        }
+
+    @Test
+    fun aPrintedLabelSearchesForTheNameOfItsDevice() =
+        runTest {
+            server.on("GET", "/api/v1/assets", page(oven))
+            server.on("GET", "/api/v1/search", result())
+            val store = SearchStore(app)
+            store.scanned("https://home.example.org/d/qroven", isCode = true)
+            val state = store.await { it.scans == 1 && !it.loading }
+            assertEquals("Backofen", state.query)
+            assertEquals(
+                "Backofen",
+                state.groups
+                    .single()
+                    .hits
+                    .single()
+                    .title,
+            )
+            assertTrue(!state.empty)
+            store.close()
+        }
+
+    @Test
+    fun withoutTheServerAScanStillFindsTheDeviceOfTheCopy() =
+        runTest {
+            val owner = requireNotNull(app.offlineOwner())
+            app.offline.save(InventoryKeys.ASSETS_ALL.name, InventoryKeys.ASSETS_ALL.serializer, listOf(decodeAsset(oven)), owner)
+            server.offline = true
+            val store = SearchStore(app)
+            store.scanned("SN12345", isCode = true)
+            val state = store.await { it.groups.isNotEmpty() && !it.loading }
+            assertTrue(!state.needsConnection && state.error == null)
+            assertEquals(1, state.total)
+
+            store.setQuery("SN1")
+            assertTrue(store.await { it.needsConnection }.groups.isEmpty())
+            store.close()
+        }
+
+    @Test
+    fun aScanThatFitsNothingIsAnOrdinarySearch() =
+        runTest {
+            server.on("GET", "/api/v1/assets", page(oven))
+            server.on("GET", "/api/v1/search", result())
+            val store = SearchStore(app)
+            store.scanned("2098765432109", isCode = true)
+            val state = store.await { it.empty }
+            assertEquals("2098765432109", state.query)
+            assertTrue(state.groups.isEmpty())
             store.close()
         }
 }

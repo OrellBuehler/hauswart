@@ -6,7 +6,16 @@ import ch.orellbuehler.hauswart.api.generated.SearchHit
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.applink.AppLink
+import ch.orellbuehler.hauswart.feature.applink.LINK_ASSET
 import ch.orellbuehler.hauswart.feature.applink.routeForUrl
+import ch.orellbuehler.hauswart.feature.inventory.AssetMatch
+import ch.orellbuehler.hauswart.feature.inventory.CameraReading
+import ch.orellbuehler.hauswart.feature.inventory.assetMatch
+import ch.orellbuehler.hauswart.feature.inventory.keptAssets
+import ch.orellbuehler.hauswart.feature.inventory.labelledAsset
+import ch.orellbuehler.hauswart.feature.inventory.matchAssets
+import ch.orellbuehler.hauswart.feature.inventory.scannedCode
+import ch.orellbuehler.hauswart.feature.inventory.scannedSerial
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,6 +37,9 @@ data class SearchHitRow(
     val snippet: String,
     val link: AppLink?,
 )
+
+/** The [SearchHitGroup.type] of the devices that fit what was scanned: a group of its own above the hits of the server. */
+const val SEARCH_GROUP_SCAN = "scan"
 
 /** The hits of one kind. */
 data class SearchHitGroup(
@@ -61,6 +73,8 @@ data class SearchState(
     val total: Int = 0,
     /** Hits shown with the kind filter. */
     val shown: Int = 0,
+    /** Counts the scans that set [query] ([SearchStore.scanned]): the field follows the query when this moves. */
+    val scans: Int = 0,
 ) {
     /** A search ran and found nothing. */
     val empty: Boolean get() = !idle && !loading && error == null && !needsConnection && total == 0
@@ -71,39 +85,70 @@ class SearchStore(
     private val app: HauswartApp,
 ) : Store<SearchState>(SearchState()) {
     private var hits: List<SearchHit> = emptyList()
+
+    /** The devices that fit the scan [current]`.query` came from; found on the device, so they are there without the server. */
+    private var scanned: List<SearchHitRow> = emptyList()
+
+    /** The last search got no answer. */
+    private var unanswered = false
     private var running: Job? = null
     private var generation = 0
 
     init {
         // the server answers again: the search that needed it is run once more
-        onChange(app) { if (current.needsConnection) run() }
+        onChange(app) { if (unanswered) search() }
     }
 
     fun setQuery(query: String) {
         if (query == current.query) return
-        update { it.copy(query = query) }
-        run()
+        scanned = emptyList()
+        search { it.copy(query = query) }
     }
 
+    /**
+     * The camera read [value], a barcode or QR code ([isCode]) or a line of text: it becomes the query, and the devices it belongs to
+     * stand above what the server finds. A label printed by hauswart becomes the name of its device.
+     */
+    fun scanned(
+        value: String,
+        isCode: Boolean,
+    ) {
+        launch({ e -> update { it.copy(idle = false, loading = false, error = e) } }) {
+            val assets = keptAssets(app)
+            val labelled = if (isCode) labelledAsset(assets, value) else null
+            val reading = if (isCode) CameraReading(codes = listOf(value)) else CameraReading(texts = value.lines())
+            scanned = matchAssets(assets, reading).map { row(assetMatch(it, app.household.today())) }
+            val query = labelled?.name ?: if (isCode) scannedCode(value) else scannedSerial(value)
+            hits = emptyList()
+            search { shown(it.copy(query = query, type = "", scans = it.scans + 1)) }
+        }
+    }
+
+    private fun row(match: AssetMatch) =
+        SearchHitRow("$SEARCH_GROUP_SCAN:${match.id}", "asset", match.title, match.subtitle, AppLink(LINK_ASSET, match.id))
+
     fun setType(type: String) {
-        update { it.copy(type = type) }
-        show()
+        update { shown(it.copy(type = type)) }
     }
 
     fun retry() {
-        run()
+        search()
     }
 
-    private fun run() {
+    /** Searches for the query as [change] leaves it. Every step is one update: a state never says "done" before its hits are in it. */
+    private fun search(change: (SearchState) -> SearchState = { it }) {
         running?.cancel()
         val ticket = ++generation
-        val text = current.query.trim().take(MAX_QUERY)
+        val next = change(current)
+        val text = next.query.trim().take(MAX_QUERY)
         if (text.isEmpty()) {
             hits = emptyList()
-            update { SearchState(query = it.query) }
+            unanswered = false
+            update { SearchState(query = next.query, scans = next.scans) }
             return
         }
-        update { it.copy(idle = false, loading = true, error = null, needsConnection = false) }
+        unanswered = false
+        update { next.copy(idle = false, loading = true, error = null, needsConnection = false) }
         running =
             launch({ e ->
                 if (ticket == generation) {
@@ -117,21 +162,29 @@ class SearchStore(
                         app.api.search.search(q = text, limit = LIMIT)
                     } catch (e: ApiException) {
                         if (!e.isUnreachable) throw e
-                        if (ticket == generation) update { it.copy(loading = false, error = null, needsConnection = true) }
+                        if (ticket != generation) return@launch
+                        unanswered = true
+                        hits = emptyList()
+                        update { shown(it.copy(loading = false, error = null, needsConnection = scanned.isEmpty())) }
                         return@launch
                     }
                 if (ticket != generation) return@launch
                 hits = result.items.filter { safe(it.url) }
-                update { it.copy(loading = false, needsConnection = false) }
-                show()
+                update { shown(it.copy(loading = false, needsConnection = false)) }
             }
     }
 
-    private fun show() {
-        val counts = SEARCH_TYPES.associateWith { type -> hits.count { it.type == type } }
-        val type = current.type.takeIf { (counts[it] ?: 0) > 0 }.orEmpty()
-        val visible = if (type.isEmpty()) hits else hits.filter { it.type == type }
-        val groups =
+    /** [state] with the groups, filters and counts of [hits] and [scanned] under its kind filter. */
+    private fun shown(state: SearchState): SearchState {
+        val own = scanned.mapNotNull { it.link?.id }.toSet()
+        val others = hits.filter { it.type != "asset" || it.id !in own }
+        val counts =
+            SEARCH_TYPES.associateWith { type -> others.count { it.type == type } + if (type == "asset") scanned.size else 0 }
+        val total = others.size + scanned.size
+        val type = state.type.takeIf { (counts[it] ?: 0) > 0 }.orEmpty()
+        val visible = if (type.isEmpty()) others else others.filter { it.type == type }
+        val fitting = if (type.isEmpty() || type == "asset") scanned else emptyList()
+        val found =
             SEARCH_TYPES.mapNotNull { kind ->
                 val members = visible.filter { it.type == kind }
                 if (members.isEmpty()) {
@@ -146,15 +199,17 @@ class SearchStore(
                     )
                 }
             }
+        val groups =
+            if (fitting.isEmpty()) found else listOf(SearchHitGroup(SEARCH_GROUP_SCAN, tr("m_scan_group"), fitting)) + found
         val kinds = SEARCH_TYPES.filter { (counts[it] ?: 0) > 0 }
         val filters =
             if (kinds.size < 2) {
                 emptyList()
             } else {
-                listOf(SearchTypeFilter("", tr("search_filter_all"), hits.size)) +
+                listOf(SearchTypeFilter("", tr("search_filter_all"), total)) +
                     kinds.map { SearchTypeFilter(it, searchTypeLabel(it), counts.getValue(it)) }
             }
-        update { it.copy(type = type, groups = groups, filters = filters, total = hits.size, shown = visible.size) }
+        return state.copy(type = type, groups = groups, filters = filters, total = total, shown = visible.size + fitting.size)
     }
 
     /** A hit's url is an app path; anything else (another origin, a `//host` url) is not followed. */
