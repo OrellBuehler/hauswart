@@ -9,6 +9,8 @@ import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -22,6 +24,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PhoneContactSyncTest {
     private val server = TestApp().also { it.signIn() }
     private val app = server.app
@@ -197,6 +200,7 @@ class PhoneContactSyncTest {
             contacts(contact("c1", "Muster AG"))
             val planned = CompletableDeferred<PhoneContactPlan>()
             val watching = PhoneContactSync(app).watch { planned.complete(it) }
+            runCurrent()
 
             PhoneContactsStore(app).also { it.setChosen("c1", true) }.close()
 

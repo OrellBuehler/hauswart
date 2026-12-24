@@ -11,6 +11,8 @@ import ch.orellbuehler.hauswart.feature.tasks.taskKey
 import ch.orellbuehler.hauswart.feature.tasks.taskPartsKey
 import ch.orellbuehler.hauswart.testing.TestApp
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -28,6 +30,7 @@ internal object XKeys : KeyGroup() {
     val THREE = key("x.three", TASKS_SERIALIZER)
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ReplicaTest {
     private val server = TestApp().also { it.signIn() }
     private val app = server.app
@@ -471,6 +474,7 @@ class ReplicaTest {
             app.replica.automatic = true
             val before = server.requests.size
             app.changed("contacts")
+            runCurrent()
             app.replica.idle()
             assertEquals(listOf("GET /api/v1/sync/state", "GET /api/v1/emergency", "GET /api/v1/contacts"), world.since(before))
             assertTrue(slept.contains(app.replica.debounceMs))
@@ -484,6 +488,7 @@ class ReplicaTest {
             app.replica.automatic = true
             val before = server.requests.size
             app.changed(TOPIC_RECONNECTED)
+            runCurrent()
             app.replica.idle()
             val made = world.since(before)
             assertTrue("GET /api/v1/contacts" in made && "GET /api/v1/rooms" in made)

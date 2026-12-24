@@ -13,7 +13,9 @@ import ch.orellbuehler.hauswart.feature.costs.summary
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -23,6 +25,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class ReconnectTest {
     private val server = TestApp().also { it.signIn() }
     private val app = server.app
@@ -120,6 +123,7 @@ class ReconnectTest {
             server.onError("GET", "/api/v1/contacts/c2", HttpStatusCode.NotFound, "not_found")
             runCatching { app.api.contacts.contactsGet("c2") }
             assertFalse(app.connection.unreachable)
+            runCurrent()
             assertEquals(1, reconnects)
         }
 

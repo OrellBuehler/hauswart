@@ -140,6 +140,9 @@ planned on the device from the server's data; there is no push service).
   `server.awaitRequest(...)`, not a state that is set before the request goes out. Two calls that must
   overlap need `server.latencyMillis`. One step of a store is one `update`: `await` reads on another thread and sees whatever is
   published in between (a `loading = false` before its data), on iOS far more often than on the JVM.
+  In the tests the stores and the app's background work run on the test's own thread (`StandardTestDispatcher` as the main
+  dispatcher), one at a time as on a phone: stores and their helpers hold plain fields without locks, so two threads in one store
+  break it. What a call launches starts when the test waits (`await`) or calls `runCurrent()`, not before the call returns.
 - `SwiftNamesTest` and `MessageKeysUsedTest` (in `shared:testDebugUnitTest`) check the Swift sources
   for what can be checked without a compiler: duplicate type names, names that shadow shared classes,
   `FooKt.bar` references that do not exist, reserved Objective-C method families, unknown message keys.
