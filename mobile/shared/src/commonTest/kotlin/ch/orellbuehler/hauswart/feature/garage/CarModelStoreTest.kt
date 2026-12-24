@@ -6,7 +6,9 @@ import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -35,6 +37,7 @@ private fun modelJson(
         "parts":{"wheels":[$wheels],"engine":["Motor"],"energy":[],"body":["Body"],"accessories":[]},
         "fileUrl":"/api/v1/assets/c1/vehicle/model/file","createdAt":"2026-01-01T00:00:00.000Z","updatedAt":"2026-01-02T00:00:00.000Z"}"""
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class CarModelStoreTest {
     private val server = TestApp().also { it.signIn() }
     private val app = server.app
@@ -212,6 +215,7 @@ class CarModelStoreTest {
             val path = store.await { it.phase == MODEL_READY }.path!!
             store.setModel(null)
             assertEquals(MODEL_NONE, store.value.phase)
+            runCurrent()
             assertNull(app.modelCache.find("c1", SHA_A, 10), path)
             store.close()
         }

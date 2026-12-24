@@ -19,7 +19,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -52,6 +52,9 @@ private const val MAIN_ATTEMPTS = 50
  * A [HauswartApp] on a mock server for store tests. Answer requests with [on]; every request is
  * kept in [requests]. Call [close] after the test (an `@AfterTest`), which restores the main
  * dispatcher the stores run on.
+ *
+ * The stores and the app's background work run on the test's own thread, one at a time, as they do on the main thread of a phone.
+ * What a call launches therefore starts when the test waits ([await]) or calls `runCurrent()`, not before the call returns.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TestApp(
@@ -117,12 +120,12 @@ class TestApp(
     private fun installMain() {
         repeat(MAIN_ATTEMPTS - 1) {
             try {
-                return Dispatchers.setMain(UnconfinedTestDispatcher())
+                return Dispatchers.setMain(StandardTestDispatcher())
             } catch (e: IllegalStateException) {
                 println("the main dispatcher was in use, set again: ${e.message}")
             }
         }
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(StandardTestDispatcher())
     }
 
     /** The folder the app keeps car models in: one per test app, removed by [close]. */

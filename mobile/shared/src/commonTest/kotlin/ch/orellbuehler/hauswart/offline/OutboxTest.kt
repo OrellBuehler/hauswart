@@ -17,11 +17,13 @@ import ch.orellbuehler.hauswart.testing.awaitValue
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -43,6 +45,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class OutboxTest {
     private val server = TestApp().also { it.signIn() }
     private val app = server.app
@@ -704,6 +707,7 @@ class OutboxTest {
             val item = cost("eins")
             val id = assertNotNull(outbox.addReceipt("beleg.jpg", "image/jpeg", byteArrayOf(1), "", "", "", "receipt-key-0004"))
             app.signedOut()
+            runCurrent()
             assertTrue(
                 outbox.state.value.items
                     .isEmpty(),
@@ -958,6 +962,7 @@ class OutboxTest {
             cost("eins")
             val id = assertNotNull(outbox.addReceipt("beleg.jpg", "image/jpeg", byteArrayOf(1), "", "", "", "receipt-key-0008"))
             app.signedOut()
+            runCurrent()
             val saved = Path(server.offlineDirectory, "saved-index.json")
             SystemFileSystem.atomicMove(indexFile, saved)
             SystemFileSystem.createDirectories(indexFile)
@@ -989,6 +994,7 @@ class OutboxTest {
             val picture = Path(server.offlineDirectory, "outbox", "o-photo.bin")
             OfflineFiles.write(picture, byteArrayOf(5))
             app.signedOut()
+            runCurrent()
             val second = """{"version":98,"owner":"https://home.example.org|u1","items":[]}"""
             OfflineFiles.write(indexFile, second.encodeToByteArray())
             server.signIn()
