@@ -68,8 +68,9 @@ runs:
     - name: Set up JDK 17
       uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
       with:
-        distribution: temurin
+        distribution: microsoft
         java-version: 17
+        verify-signature: true
 
     # Saves the Gradle user home per job, and only on main; pull requests and tags read it.
     - name: Set up Gradle
