@@ -228,6 +228,10 @@ Both are **iOS only** so far; the shared code is ready for Android, which has no
 
 ### To verify on a device (sign-in and lock)
 
+The lock was tried in a simulator (December 2026): locked at the start, a face that is not recognised, unlocked, back after 10 and after
+70 seconds, and the pictures the system keeps for the app switcher show only the cover. Not seen there: the passcode, and the scanner,
+which a simulator has not.
+
 - Scan the code of the web settings, once with the light and once with the dark theme, and an expired one; the web page closes the code by itself.
   A code shown at an address the phone cannot reach names that address.
 - Switch the lock on: Face ID asks. Close and open the app; leave it for less and for more than a minute; cancel the prompt and tap "Entsperren";
