@@ -55,6 +55,9 @@ const val FEATURE_FUEL_RECEIPTS = "fuelReceipts"
 /** An asset has a barcode; an older server refuses a request that names one. */
 const val FEATURE_ASSET_BARCODE = "assetBarcode"
 
+/** The server keeps floor plans (`/floor-plans`). */
+const val FEATURE_FLOOR_PLANS = "floorPlans"
+
 /** Reserved topic: the server answered again after a request that got no answer. Every store that uses `onChange` also runs its block on it. */
 const val TOPIC_RECONNECTED = "reconnected"
 
