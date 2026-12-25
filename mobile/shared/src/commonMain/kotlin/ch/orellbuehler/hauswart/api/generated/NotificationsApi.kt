@@ -24,7 +24,7 @@ class NotificationsApi internal constructor(
     /**
      * The caller's notifications, newest first
      *
-     * Own and household-wide notifications. Text is a message key plus params, rendered in the reader's language.
+     * Own and household-wide notifications. Text is a message key plus params, rendered in the reader's language. A token of the kind `mobile` gets `notification_info` with the finished text (`message`) for a kind the released apps have no text for (`defect`).
      */
     suspend fun notificationsList(
         cursor: String? = null,
@@ -66,7 +66,7 @@ class NotificationsApi internal constructor(
     /**
      * Replace the caller's push preferences and targets
      *
-     * Replaces preferences and the whole list of targets (at most 10). Target names are lowercase letters, digits and underscores.
+     * Replaces preferences and the whole list of targets (at most 10). Target names are lowercase letters, digits and underscores. `knownStages` names the stages the client can show: any other one stays as it is saved, so that a client older than the server does not switch it off. Without it, those of the apps up to 1.3.0 count as known (all but `defect`).
      */
     suspend fun notificationSettingsPut(
         body: NotificationSettingsPutRequest,
@@ -115,10 +115,13 @@ data class NotificationSettingsPutRequest(
     val quietEnd: String?,
     /** prep | due_soon | due | overdue | digest | hint | comment | defect | receipt | budget */
     val pushStages: List<String>,
+    /** prep | due_soon | due | overdue | digest | hint | comment | defect | receipt | budget */
+    val knownStages: List<String>? = null,
     val targets: List<NotificationSettingsPutRequestTargetsItem>,
 ) {
     companion object {
         val PUSH_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "defect", "receipt", "budget")
+        val KNOWN_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "defect", "receipt", "budget")
     }
 }
 

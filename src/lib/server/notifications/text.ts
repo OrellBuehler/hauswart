@@ -1,6 +1,7 @@
-import type { UserLocale } from "#lib/api/enums.ts";
+import type { NotificationTitleKey, UserLocale } from "#lib/api/enums.ts";
 import { m } from "#lib/paraglide/messages.js";
 import type { DeliverableNotification } from "./channels";
+import type { NotificationRow } from "./notifications";
 
 type Render = (
   params: Record<string, string | number>,
@@ -40,6 +41,15 @@ const TITLES: Record<string, Render> = {
   defect: (p, o) => m.push_title_defect(p, o),
 };
 
+function messageText(
+  titleKey: string,
+  params: Record<string, string | number>,
+  locale: UserLocale,
+): string {
+  const render = (m as unknown as Record<string, Render>)[titleKey];
+  return render?.(localizedParams(params, locale), { locale }) ?? "";
+}
+
 /**
  * Title and text of a notification outside the app, in the recipient's language, rendered from the stored message key and
  * parameters. The text is empty for a message key this version does not know.
@@ -48,13 +58,30 @@ export function pushText(
   notification: DeliverableNotification,
   locale: UserLocale,
 ): { title: string; message: string } {
-  const render = (m as unknown as Record<string, Render>)[
-    notification.titleKey
-  ];
   return {
     title: (TITLES[notification.kind] ?? TITLES.info)({}, { locale }),
-    message:
-      render?.(localizedParams(notification.params, locale), { locale }) ?? "",
+    message: messageText(notification.titleKey, notification.params, locale),
+  };
+}
+
+/** Message keys the mobile apps up to 1.3.0 have no text for. A new key belongs here too. */
+const KEYS_NEWER_THAN_APPS: ReadonlySet<NotificationTitleKey> = new Set([
+  "notification_defect",
+]);
+
+/**
+ * The notification with its finished text under `notification_info`, which every released app can show, when its message key
+ * is newer than they are.
+ */
+export function withTextForApps(
+  row: NotificationRow,
+  locale: UserLocale,
+): NotificationRow {
+  if (!KEYS_NEWER_THAN_APPS.has(row.titleKey)) return row;
+  return {
+    ...row,
+    titleKey: "notification_info",
+    paramsJson: { message: messageText(row.titleKey, row.paramsJson, locale) },
   };
 }
 

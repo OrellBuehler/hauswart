@@ -115,6 +115,7 @@ describe("a reported defect tells the others", () => {
           quietStart: null,
           quietEnd: null,
           pushStages: ["comment"],
+          knownStages: ["comment", "defect"],
           targets: [],
         },
       });

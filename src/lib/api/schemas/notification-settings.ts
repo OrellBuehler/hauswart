@@ -40,6 +40,8 @@ export const notificationSettingsSchema = z
   .strictObject({
     ...prefFields,
     pushStages: pushStagesSchema.transform((stages) => [...new Set(stages)]),
+    /** The stages the client can show; any other one stays as it is saved. */
+    knownStages: pushStagesSchema.optional(),
     targets: z
       .array(notificationTargetInputSchema)
       .max(MAX_NOTIFICATION_TARGETS),

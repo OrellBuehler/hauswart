@@ -149,6 +149,27 @@ class NotificationSettingsStoreTest {
         }
 
     @Test
+    fun theStagesTheAppKnowsAreNamedToAServerThatTakesThem() =
+        runTest {
+            suspend fun saved(vararg features: String): Any? {
+                server.household(features = features.toList())
+                server.app.household.refresh()
+                val store = NotificationSettingsStore(server.app)
+                store.await { !it.loading && it.stages.isNotEmpty() }
+                store.setStage("overdue", false)
+                store.save()
+                store.await { it.justSaved }
+                store.close()
+                return server.requestsTo("PUT", "/api/v1/me/notification-settings").last().json["knownStages"]
+            }
+            server.on("GET", "/api/v1/me/notification-settings", settings())
+            server.on("PUT", "/api/v1/me/notification-settings", settings(stages = """"due""""))
+            connect("mobile_app_example_phone")
+            assertNull(saved("fuelReceipts"))
+            assertTrue("\"defect\"" in saved("fuelReceipts", "defectNotifications").toString())
+        }
+
+    @Test
     fun aStageOnlyANewerServerKnowsIsSentBackUnchanged() =
         runTest {
             server.on("GET", "/api/v1/me/notification-settings", settings(stages = """"due","later""""))

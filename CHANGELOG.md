@@ -3,8 +3,8 @@
 ## Unreleased
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (the devices that receive push, and the new kind of
-notification switched on in saved notification settings). Older apps keep working, but show the new notification by its internal name, and
-saving the notification settings in one switches it off; the next version of the apps fixes both.
+notification switched on in saved notification settings). Older apps keep working: they show the text of the new notification, and
+saving the notification settings in one leaves it as it is. Switching it on or off needs the web app or the next version of the apps.
 
 ### Added
 
@@ -13,7 +13,7 @@ saving the notification settings in one switches it off; the next version of the
   have the buttons "Erledigt" and "Morgen" in Chrome, Edge and Firefox. The text is encrypted for your device. The server needs outgoing
   HTTPS access to the browsers' push services, and nothing has to be configured.
 - **A notification when somebody else reports a defect**, also for a note that becomes one. `GET /household` lists `defectNotifications` in
-  `features`.
+  `features`. `PUT /me/notification-settings` takes `knownStages`, the kinds a client can show; the others stay as saved.
 
 ### Changed
 

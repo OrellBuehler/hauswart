@@ -99,6 +99,9 @@ paths:
   columns, so a new one needs no migration; it needs `NOTIFICATION_KINDS` / `NOTIFICATION_TITLE_KEYS`, the messages of both
   languages, `TITLES` in `notifications/text.ts`, `LEVELS` in the Home Assistant renderer, the MCP texts and the icon and tone maps of the web list and the apps. One people can choose (`PUSH_STAGES`)
   also needs its labels, a migration that adds it to saved choices, and a name in `API_FEATURES`, so an app does not send it to an older server.
+  **Released apps show a message key they do not know as it is.** So a new key also goes into `KEYS_NEWER_THAN_APPS` (`notifications/text.ts`):
+  a token of the kind `mobile` gets it as `notification_info` with the finished text in the language of the person's account (`GET /notifications`,
+  `POST …/read`; `kind` stays, sessions and other tokens get the key).
 - **Seed files** (`seedSchema`, `seed/*.json`; real data in gitignored `seed/local/`) are imported
   by `scripts/seed.ts` through the REST API and matched by `key`, so repeating it changes nothing:
   rooms and assets by slug, tasks by `externalSource: "seed"` + `externalRef`, preparations by title.

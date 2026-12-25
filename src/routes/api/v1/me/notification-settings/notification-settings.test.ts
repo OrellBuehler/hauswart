@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PUSH_STAGES } from "#lib/api/enums.ts";
 import { createCaller, errorCode } from "#lib/testing/api.ts";
 import {
   createTestToken,
@@ -14,6 +15,7 @@ const valid = (over = {}) => ({
   quietStart: "22:00",
   quietEnd: "07:00",
   pushStages: ["due", "overdue"],
+  knownStages: [...PUSH_STAGES],
   targets: [
     { channel: "ha_notify", target: "mobile_app_example_phone", enabled: true },
   ],
@@ -97,6 +99,49 @@ describe("notification settings API", () => {
     ]);
   });
 
+  describe("a client that does not know every stage", () => {
+    const stagesAfter = async (
+      call: ReturnType<typeof createCaller>,
+      over: Record<string, unknown>,
+    ) => {
+      const r = await call("PUT", URL, { json: valid(over) });
+      expect(r.res.status).toBe(200);
+      const { pushStages } = r.body as { pushStages: string[] };
+      const stored = (await call("GET", URL)).body as { pushStages: string[] };
+      expect(stored.pushStages).toEqual(pushStages);
+      return pushStages;
+    };
+
+    it("leaves `defect` as it is when it does not say what it knows (apps up to 1.3.0)", async () => {
+      const { call } = await as();
+      const old = { knownStages: undefined };
+      expect(
+        await stagesAfter(call, { ...old, pushStages: ["due", "budget"] }),
+      ).toEqual(["due", "budget", "defect"]);
+      expect(await stagesAfter(call, { ...old, pushStages: [] })).toEqual([
+        "defect",
+      ]);
+      await stagesAfter(call, { pushStages: ["due"] });
+      expect(
+        await stagesAfter(call, { ...old, pushStages: ["due", "receipt"] }),
+      ).toEqual(["due", "receipt"]);
+      expect(
+        await stagesAfter(call, { ...old, pushStages: ["defect"] }),
+      ).toEqual(["defect"]);
+    });
+
+    it("leaves every stage it does not name in `knownStages`", async () => {
+      const { call } = await as();
+      await stagesAfter(call, { pushStages: ["due", "receipt", "defect"] });
+      expect(
+        await stagesAfter(call, {
+          knownStages: ["due", "overdue", "defect"],
+          pushStages: ["overdue"],
+        }),
+      ).toEqual(["overdue", "receipt"]);
+    });
+  });
+
   it.each([
     [
       "an uppercase target",
@@ -153,6 +198,7 @@ describe("notification settings API", () => {
     ],
     ["a malformed time", { quietStart: "25:00", quietEnd: "07:00" }],
     ["an unknown stage", { pushStages: ["digest", "nonsense"] }],
+    ["an unknown known stage", { knownStages: ["nonsense"] }],
     ["an unknown field", { surprise: true }],
   ])("refuses %s", async (_name, over) => {
     const { call } = await as();

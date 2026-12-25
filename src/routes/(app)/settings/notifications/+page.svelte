@@ -230,6 +230,7 @@
           quietStart: quietOn ? quietStart : null,
           quietEnd: quietOn ? quietEnd : null,
           pushStages: stages,
+          knownStages: [...PUSH_STAGES],
           targets: rows.map((r) => ({
             channel: "ha_notify" as const,
             target: r.target,

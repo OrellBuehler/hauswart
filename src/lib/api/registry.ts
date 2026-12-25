@@ -1350,7 +1350,7 @@ export const endpoints = {
     path: "/api/v1/notifications",
     summary: "The caller's notifications, newest first",
     description:
-      "Own and household-wide notifications. Text is a message key plus params, rendered in the reader's language.",
+      "Own and household-wide notifications. Text is a message key plus params, rendered in the reader's language. A token of the kind `mobile` gets `notification_info` with the finished text (`message`) for a kind the released apps have no text for (`defect`).",
     tags: ["notifications"],
     auth: "both",
     scopes: ["read"],
@@ -3830,7 +3830,7 @@ export const endpoints = {
     path: "/api/v1/me/notification-settings",
     summary: "Replace the caller's push preferences and targets",
     description:
-      "Replaces preferences and the whole list of targets (at most 10). Target names are lowercase letters, digits and underscores.",
+      "Replaces preferences and the whole list of targets (at most 10). Target names are lowercase letters, digits and underscores. `knownStages` names the stages the client can show: any other one stays as it is saved, so that a client older than the server does not switch it off. Without it, those of the apps up to 1.3.0 count as known (all but `defect`).",
     tags: ["notifications"],
     auth: "both",
     scopes: ["write"],

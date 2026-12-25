@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PUSH_STAGES } from "#lib/api/enums.ts";
+import { DEFAULT_PUSH_STAGES, PUSH_STAGES } from "#lib/api/enums.ts";
 import { createTestUser } from "#lib/testing/auth.ts";
 import { useTestDB } from "#lib/testing/db.ts";
 import { ctxAt, NOW } from "#lib/testing/domain.ts";
@@ -18,6 +18,7 @@ describe("notification settings", () => {
     quietStart: null,
     quietEnd: null,
     pushStages: ["due"] as ("due" | "overdue")[],
+    knownStages: [...PUSH_STAGES],
     targets: [] as { channel: "ha_notify"; target: string; enabled: boolean }[],
     ...over,
   });

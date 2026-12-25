@@ -3,10 +3,20 @@ import {
   listNotifications,
   markAllRead,
   markRead,
+  type NotificationRow,
   unreadCount,
 } from "#lib/server/notifications/notifications.ts";
+import { withTextForApps } from "#lib/server/notifications/text.ts";
 import type { Handler } from "../bind";
+import type { AuthedContext } from "../context";
 import { wireNotification } from "../wire";
+
+/** The released mobile apps show a message key they do not know as it is, so they get the text of these kinds instead. */
+function forCaller(ctx: AuthedContext, row: NotificationRow) {
+  const { principal } = ctx;
+  const app = principal.auth === "token" && principal.token.kind === "mobile";
+  return wireNotification(app ? withTextForApps(row, ctx.user.locale) : row);
+}
 
 export const list: Handler<typeof endpoints.notificationsList> = ({
   ctx,
@@ -19,7 +29,7 @@ export const list: Handler<typeof endpoints.notificationsList> = ({
     { cursor: query.cursor, limit: query.limit },
   );
   return {
-    items: page.items.map(wireNotification),
+    items: page.items.map((row) => forCaller(ctx, row)),
     nextCursor: page.nextCursor,
   };
 };
@@ -27,7 +37,7 @@ export const list: Handler<typeof endpoints.notificationsList> = ({
 export const read: Handler<typeof endpoints.notificationsRead> = ({
   ctx,
   params,
-}) => wireNotification(markRead(ctx, ctx.user.id, params.id));
+}) => forCaller(ctx, markRead(ctx, ctx.user.id, params.id));
 
 export const readAll: Handler<typeof endpoints.notificationsReadAll> = ({
   ctx,

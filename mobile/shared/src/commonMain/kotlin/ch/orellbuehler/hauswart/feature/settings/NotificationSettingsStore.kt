@@ -215,6 +215,8 @@ class NotificationSettingsStore(
                 quietEnd = if (quietOn) quietEnd else null,
                 // A stage only a newer server knows is sent back as it came, or saving here would switch it off.
                 pushStages = known.filter { it in stages } + (stages - known.toSet()),
+                // Without this field the server leaves "defect" as it is; one that does not know the stage refuses the field.
+                knownStages = known.takeIf { FEATURE_DEFECT_NOTIFICATIONS in app.household.features },
                 targets = drafts.map { NotificationSettingsPutRequestTargetsItem("ha_notify", it.target, it.enabled) },
             )
         update { it.copy(saving = true, saveError = null) }

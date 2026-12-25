@@ -598,6 +598,18 @@ export const PUSH_STAGES = [
   "budget",
 ] as const;
 export type PushStage = (typeof PUSH_STAGES)[number];
+/** The stages a client knows when it does not say so: those of the apps up to 1.3.0. Never add one; newer clients name theirs. */
+export const FIRST_PUSH_STAGES: readonly PushStage[] = [
+  "prep",
+  "due_soon",
+  "due",
+  "overdue",
+  "digest",
+  "hint",
+  "comment",
+  "receipt",
+  "budget",
+];
 export const DEFAULT_PUSH_STAGES: readonly PushStage[] = [
   "prep",
   "due_soon",
