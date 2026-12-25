@@ -49,10 +49,13 @@ targets:
     platform: iOS
     sources:
       - path: Hauswart
+      # What the app and its extensions both compile: the shared folder, the widgets' data and intents.
+      - path: Shared
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_BUNDLE_IDENTIFIER: ch.orellbuehler.hauswart
+        CODE_SIGN_ENTITLEMENTS: Hauswart/Hauswart.entitlements
         # Link the KMP shared framework. Gradle builds it and the workflow stages it under
         # shared/build/xcode-frameworks/<configuration>/<sdk>/ (see mobile-ios.yml).
         FRAMEWORK_SEARCH_PATHS:
@@ -91,3 +94,30 @@ targets:
       - framework: "../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)/shared.framework"
         embed: false
       - package: MarkdownUI
+      - target: HauswartWidgets
+
+  # The widgets of the Home and Lock Screen and the controls. It does not link the shared framework: a widget may use about
+  # 30 MB of memory, and everything it shows is in the file the app writes (`Shared/WidgetSnapshot.swift`).
+  HauswartWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: ch.orellbuehler.hauswart.widgets
+        CODE_SIGN_ENTITLEMENTS: Widgets/HauswartWidgets.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    info:
+      path: Widgets/Info.plist
+      properties:
+        # App Store Connect refuses an extension whose version differs from the app's.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations:
+          - en
+          - de
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

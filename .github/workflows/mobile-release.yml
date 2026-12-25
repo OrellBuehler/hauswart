@@ -290,70 +290,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # Export signs manually against the profile kept in a secret. Compare it
-      # with the export options and the app's entitlements first: an expired,
-      # misnamed or stale profile otherwise fails the job ~25 minutes in with a
-      # bare "doesn't include the <entitlement> entitlement".
-      - name: Check provisioning profile
+      # Export signs manually against the profiles kept in secrets, one for the
+      # app and one for each extension. Compare them with the export options and
+      # the entitlements first: an expired, misnamed or stale profile otherwise
+      # fails the job ~25 minutes in with a bare "doesn't include the
+      # <entitlement> entitlement".
+      - name: Check provisioning profiles
         working-directory: mobile/iosApp
         env:
-          PROFILE_APP_BASE64: ${{ secrets.IOS_PROFILE_APP_BASE64 }}
+          IOS_PROFILE_APP_BASE64: ${{ secrets.IOS_PROFILE_APP_BASE64 }}
+          IOS_PROFILE_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_WIDGETS_BASE64 }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
-          BUNDLE_ID=ch.orellbuehler.hauswart
-          ENTITLEMENTS=Hauswart/Hauswart.entitlements
-          prof="$RUNNER_TEMP/pf.mobileprovision"
-          plist="$RUNNER_TEMP/pf.plist"
           failed=0
-
-          # <key> names out of an xml1 dump. plutil's json converter refuses
-          # values JSON cannot represent (data, date), and a profile's
-          # Entitlements dict can hold them.
-          keys_of() {
-            { grep -o '<key>[^<]*</key>' || true; } | sed 's/<[^>]*>//g' | sort -u
+          check() {
+            ../scripts/ios/check-profile.sh "$1" "$2" "$3" || failed=1
           }
-
-          echo "$PROFILE_APP_BASE64" | base64 -d > "$prof"
-          security cms -D -i "$prof" > "$plist"
-
-          expires=$(plutil -extract ExpirationDate raw -o - "$plist" 2>/dev/null || true)
-          if [ -n "$expires" ] && [ "$(date -u +%Y-%m-%d)" \> "${expires%%T*}" ]; then
-            echo "::error::Provisioning profile expired on $expires"
-            failed=1
-          fi
-
-          actual_name=$(plutil -extract Name raw -o - "$plist")
-          expected_name=$(/usr/libexec/PlistBuddy -c "Print :provisioningProfiles:$BUNDLE_ID" ExportOptions.plist)
-          if [ "$actual_name" != "$expected_name" ]; then
-            echo "::error::Profile is named '$actual_name' but ExportOptions.plist expects '$expected_name'"
-            failed=1
-          fi
-
-          app_id=$(plutil -extract Entitlements.application-identifier raw -o - "$plist" 2>/dev/null || true)
-          if [ "$app_id" != "$TEAM_ID.$BUNDLE_ID" ]; then
-            echo "::error::Profile is for '$app_id', expected '$TEAM_ID.$BUNDLE_ID'"
-            failed=1
-          fi
-
-          # Every entitlement the app requests must be granted by the profile;
-          # the profile carrying extras is fine. Skipped while the app has no
-          # entitlements file.
-          if [ -f "$ENTITLEMENTS" ]; then
-            requested=$(plutil -convert xml1 -o - "$ENTITLEMENTS" | keys_of)
-            granted=$(plutil -extract Entitlements xml1 -o - "$plist" | keys_of)
-            missing=$(comm -23 <(echo "$requested") <(echo "$granted"))
-            if [ -n "$missing" ]; then
-              echo "::error::Profile is missing entitlements: $(echo "$missing" | tr '\n' ' ')"
-              failed=1
-            fi
-          fi
-
-          if [ "$failed" -ne 0 ]; then
-            echo "::error::Recreate the App Store profile for $BUNDLE_ID named '$expected_name' in the Apple Developer portal, then update the secret: openssl base64 -A -in Hauswart_App_Store.mobileprovision | gh secret set IOS_PROFILE_APP_BASE64"
-            exit 1
-          fi
-          echo "ok: profile '$actual_name' (expires $expires)"
+          check ch.orellbuehler.hauswart Hauswart/Hauswart.entitlements IOS_PROFILE_APP_BASE64
+          check ch.orellbuehler.hauswart.widgets Widgets/HauswartWidgets.entitlements IOS_PROFILE_WIDGETS_BASE64
+          exit "$failed"
 
       - name: Set up the Xcode runner
         uses: ./.github/actions/ios-setup
@@ -442,13 +398,14 @@ jobs:
           ASC_PRIVATE_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_"$ASC_KEY_ID".p8 \
             node mobile/scripts/ios/revoke-ci-certs.mjs --apply
 
-      - name: Import distribution certificate and profile
+      - name: Import distribution certificate and profiles
         env:
           DIST_CERT_P12_BASE64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
           DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
-          PROFILE_APP_BASE64: ${{ secrets.IOS_PROFILE_APP_BASE64 }}
+          IOS_PROFILE_APP_BASE64: ${{ secrets.IOS_PROFILE_APP_BASE64 }}
+          IOS_PROFILE_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_WIDGETS_BASE64 }}
         # Manual export signing needs our Apple Distribution identity in a
-        # keychain and the App Store profile installed where xcodebuild looks.
+        # keychain and the App Store profiles installed where xcodebuild looks.
         # A throwaway keychain keeps the private key off the persistent runner.
         run: |
           set -euo pipefail
@@ -469,19 +426,21 @@ jobs:
           # shellcheck disable=SC2046 # the existing keychains are a plain word list
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | sed 's/"//g')
 
-          TMP="$(mktemp "$RUNNER_TEMP"/prof.XXXXXX)"
-          echo "$PROFILE_APP_BASE64" | base64 -d > "$TMP"
-          UUID="$(security cms -D -i "$TMP" | plutil -extract UUID raw -o - -)"
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          cp "$TMP" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
-          echo "installed profile $UUID"
+          for profile in "$IOS_PROFILE_APP_BASE64" "$IOS_PROFILE_WIDGETS_BASE64"; do
+            TMP="$(mktemp "$RUNNER_TEMP"/prof.XXXXXX)"
+            echo "$profile" | base64 -d > "$TMP"
+            UUID="$(security cms -D -i "$TMP" | plutil -extract UUID raw -o - -)"
+            cp "$TMP" "$HOME/Library/MobileDevice/Provisioning Profiles/$UUID.mobileprovision"
+            echo "installed profile $UUID"
+          done
 
           security find-identity -v -p codesigning "$KEYCHAIN"
 
       - name: Export IPA
         working-directory: mobile/iosApp
         # Manual signing: export re-signs using the Apple Distribution identity
-        # imported above and the profile named in ExportOptions.plist. No
+        # imported above and the profiles named in ExportOptions.plist. No
         # -allowProvisioningUpdates / API key here — that path used the flaky
         # cloud-managed distribution certificate.
         run: |

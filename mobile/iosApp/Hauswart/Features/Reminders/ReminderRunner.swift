@@ -144,6 +144,7 @@ enum ReminderRunner {
                     ReminderCenter.deliver(item)
                 }
             }
+            WidgetRunner.refresh()
             // The same run brings the phone's contacts up to date; it cannot ask for permission here.
             PhoneContactRunner.syncNow(mayAsk: false) { _, _ in
                 // And what was made without the server goes out now that the app is awake with a network.

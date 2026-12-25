@@ -44,6 +44,8 @@ iosApp/Hauswart/
   Features/<Feature>/         screens of a feature
   Support/                    Observed (store glue), tr(), the UI kit, Route
   project.yml                 XcodeGen; the .xcodeproj and Info.plist are generated and gitignored
+iosApp/Shared/                Swift that the app and its extensions both compile (the app group's folder, the widgets' data and intents)
+iosApp/Widgets/               the widget extension: widgets and controls, plain SwiftUI without the shared framework
 ```
 
 ## Rules
@@ -200,6 +202,36 @@ Code: `feature/reminders` (`ReminderPlanner` pure, `ReminderSync` reads the serv
 
 - Both, app closed: "Erledigt" and "Morgen" on the lock screen, with and without a connection; the task on the web; the reminder of the next morning.
 - Both: complete a task in the app while its reminder is on screen: the reminder goes away. A task with an odometer reading offers only "Morgen".
+
+## Widgets and controls (iOS)
+
+Code: `feature/widgets` (`WidgetFeed`, `widgetSnapshot` pure), iOS `Features/Widgets/WidgetRunner.swift`, `iosApp/Shared/`, `iosApp/Widgets/`.
+Android has none yet; `WidgetFeed` is ready for them.
+
+- **The app words everything, the widget only draws.** `WidgetFeed` makes one JSON text (`WidgetSnapshot`): labels in the app's language, the balance, and a list
+  of moments (every midnight of the coming 6 days, and when an appointment starts or ends) with the tasks due then and the next appointment. `WidgetRunner`
+  writes it to the app group's folder (`WidgetFile`) and has the widgets drawn again when it differs. The extension decodes it (`Shared/WidgetSnapshot.swift`;
+  same names as `WidgetModels.kt`, a test holds the names; a change that an old widget cannot read raises `WIDGET_VERSION`) and turns the moments into its timeline.
+  After the last moment the widget says to open the app. It never asks the server and does not link `shared` (about 30 MB of memory).
+- **When it is written:** app start and coming forward, the background refresh, and through `WidgetFeed.watch` after a change of tasks, appointments or costs,
+  when an action starts to wait in the outbox (its task leaves at once), after signing in or out (signed out holds nothing of the household) and a change of language.
+- **What is due:** overdue and today's tasks, those due by a condition, a later one from its day on (not an estimated date), a postponed one from the day it
+  was postponed to. An appointment that began on an earlier day only shows when no other follows.
+- **The check button** is `CompleteTaskIntent`, a `LiveActivityIntent`: the system runs such an intent in the app's process, in the background, so it goes through
+  `ReminderRunner.act` and the outbox like the button of a reminder. The extension only needs the type; `Widgets/AppOnly.swift` stands in for what the app has.
+  A task that asks for an odometer reading has no button. iOS ignores the buttons of a widget while the phone is locked.
+- **Controls** (iOS 18, Control Center, Lock Screen, Action button): quick cost, receipt photo, scan. `OpenQuickScreenIntent` opens the app and leaves the screen in
+  `QuickInbox`, which `MainTabs` shows as a sheet. Shortcuts offers the same intent, which puts it on the Action button of iOS 17.
+- **Links** are addresses of the web app behind `hauswart:` (`WidgetLink`), opened by `MainTabs.follow`. The scheme is not registered.
+- **The app group** `group.ch.orellbuehler.hauswart` is an entitlement, so only a signed build has the folder. In the simulator build of CI the widgets say to open
+  the app. Every extension needs its own App ID, profile and secret, see `RELEASING.md`.
+
+### To verify on a device (widgets)
+
+- All sizes on the Home and the Lock Screen, light, dark and tinted, with long titles; the balance hidden on a locked phone when the system is set to hide it.
+- The check button with the app closed, with and without a connection; the task on the web; the circle fills at once.
+- A new day and an appointment that starts, without opening the app. Signing out empties every widget.
+- Each control from the Control Center and the Action button, app closed and open: the sheet, and that camera and scanner open by themselves.
 
 ## Finding a device with the camera
 
