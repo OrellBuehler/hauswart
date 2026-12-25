@@ -31,7 +31,6 @@ permissions:
 
 jobs:
   ios:
-    if: false
     runs-on: xcode-27
     timeout-minutes: 60
     defaults:
@@ -197,7 +196,7 @@ jobs:
           working-directory: mobile
           script: |
             adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
-            LOCALES=de SETTLE_SECONDS=6 scripts/screenshots/android.sh "$RUNNER_TEMP/store-screenshots"
+            scripts/screenshots/android.sh "$RUNNER_TEMP/store-screenshots"
 
       - name: Upload screenshots
         if: always()
@@ -212,7 +211,6 @@ jobs:
   # the screen in a phone frame, the feature graphic of Google Play and the App Store's header and
   # search results images.
   assets:
-    if: false
     needs: [ios, android]
     runs-on: ubuntu-latest
     timeout-minutes: 15

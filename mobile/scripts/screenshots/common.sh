@@ -63,7 +63,6 @@ start_server() {
   fi
   DEMO="$dir/demo.json"
   (cd "$ROOT" && bun scripts/demo.ts --url "http://127.0.0.1:$PORT" --locale "$locale" --out "$DEMO") >/dev/null
-  (cd "$ROOT" && bun scripts/tour-data.ts "$DEMO")
   # shellcheck disable=SC2034  # both are read by the scripts that source this file
   DEMO_USERNAME="$(jq -r .username "$DEMO")"
   # shellcheck disable=SC2034
