@@ -2266,7 +2266,7 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
     expect(rows(db, "pragma foreign_key_check")).toEqual([]);
   });
 
-  it("give receipt tasks the fill's columns and turn the new notification kinds on for saved choices", () => {
+  it("give receipt tasks the fill's columns and turn the new notification kinds on for saved choices (defects since 0042)", () => {
     const db = databaseAt("0039_idempotency_keys");
     db.$client.exec(`
       insert into users (id, username, password_hash) values ('u1', 'anna', 'x'), ('u2', 'ben', 'x'), ('u3', 'cleo', 'x');
@@ -2297,8 +2297,8 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
       "select user_id, push_stages, updated_at from notification_prefs order by user_id",
     );
     expect(prefs.map((p) => [p.user_id, p.push_stages])).toEqual([
-      ["u1", '["due","overdue","receipt","budget"]'],
-      ["u2", '["comment","receipt","budget"]'],
+      ["u1", '["due","overdue","receipt","budget","defect"]'],
+      ["u2", '["comment","receipt","budget","defect"]'],
       ["u3", "[]"],
     ]);
     // Changed rows are dated, so a cached copy of the settings is fetched again.

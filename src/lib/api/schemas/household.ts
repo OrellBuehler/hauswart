@@ -85,7 +85,7 @@ export const householdSchema = z
       .array(z.string())
       .optional()
       .describe(
-        "What this server can do beyond the first API, by name (`idempotency`: the `Idempotency-Key` header of POST requests; `sync`: `GET /sync/state`; `fuelReceipts`: `POST /ai-tasks` takes the kind `fuel_receipt`; `assetBarcode`: assets have a `barcode`). Names are only added; an older server leaves the field out.",
+        "What this server can do beyond the first API, by name (`idempotency`: the `Idempotency-Key` header of POST requests; `sync`: `GET /sync/state`; `fuelReceipts`: `POST /ai-tasks` takes the kind `fuel_receipt`; `assetBarcode`: assets have a `barcode`; `defectNotifications`: there is the notification kind `defect`, also in `pushStages`). Names are only added; an older server leaves the field out.",
       ),
   })
   .meta({ id: "Household" });

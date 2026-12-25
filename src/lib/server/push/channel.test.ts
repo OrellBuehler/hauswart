@@ -102,7 +102,7 @@ describe("web push channel", () => {
         lang: "en",
         tag: `hw-n-${id}`,
         navigate: `${ORIGIN}/assets/a1`,
-        data: { path: "/assets/a1" },
+        data: { url: "/assets/a1" },
       },
     });
     expect(sent.headers.get("content-encoding")).toBe("aes128gcm");
@@ -145,7 +145,7 @@ describe("web push channel", () => {
       title: "Fällig",
       tag: `hw-task-${task.id}`,
       data: {
-        path: expect.stringContaining(task.id),
+        url: expect.stringContaining(task.id),
         task: {
           id: task.id,
           occurrenceKey: "2026-06-15",

@@ -113,12 +113,12 @@ data class NotificationSettingsPutRequest(
     val pushEnabled: Boolean,
     val quietStart: String?,
     val quietEnd: String?,
-    /** prep | due_soon | due | overdue | digest | hint | comment | receipt | budget */
+    /** prep | due_soon | due | overdue | digest | hint | comment | defect | receipt | budget */
     val pushStages: List<String>,
     val targets: List<NotificationSettingsPutRequestTargetsItem>,
 ) {
     companion object {
-        val PUSH_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "receipt", "budget")
+        val PUSH_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "defect", "receipt", "budget")
     }
 }
 

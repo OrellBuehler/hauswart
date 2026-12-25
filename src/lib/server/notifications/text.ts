@@ -37,6 +37,7 @@ const TITLES: Record<string, Render> = {
   info: (p, o) => m.push_title_info(p, o),
   receipt: (p, o) => m.push_title_receipt(p, o),
   budget: (p, o) => m.push_title_budget(p, o),
+  defect: (p, o) => m.push_title_defect(p, o),
 };
 
 /**

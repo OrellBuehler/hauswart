@@ -40001,7 +40001,7 @@
                     ]
                   },
                   "pushStages": {
-                    "maxItems": 9,
+                    "maxItems": 10,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -40013,6 +40013,7 @@
                         "digest",
                         "hint",
                         "comment",
+                        "defect",
                         "receipt",
                         "budget"
                       ]
@@ -52638,7 +52639,8 @@
               "comment",
               "hint",
               "receipt",
-              "budget"
+              "budget",
+              "defect"
             ]
           },
           "taskId": {
@@ -52665,7 +52667,8 @@
               "notification_receipt_dismissed",
               "notification_receipt_dismissed_reason",
               "notification_budget_warning",
-              "notification_budget_exceeded"
+              "notification_budget_exceeded",
+              "notification_defect"
             ]
           },
           "params": {
@@ -52810,7 +52813,7 @@
             "format": "date-time"
           },
           "features": {
-            "description": "What this server can do beyond the first API, by name (`idempotency`: the `Idempotency-Key` header of POST requests; `sync`: `GET /sync/state`; `fuelReceipts`: `POST /ai-tasks` takes the kind `fuel_receipt`; `assetBarcode`: assets have a `barcode`). Names are only added; an older server leaves the field out.",
+            "description": "What this server can do beyond the first API, by name (`idempotency`: the `Idempotency-Key` header of POST requests; `sync`: `GET /sync/state`; `fuelReceipts`: `POST /ai-tasks` takes the kind `fuel_receipt`; `assetBarcode`: assets have a `barcode`; `defectNotifications`: there is the notification kind `defect`, also in `pushStages`). Names are only added; an older server leaves the field out.",
             "type": "array",
             "items": {
               "type": "string"
@@ -59435,7 +59438,7 @@
             ]
           },
           "pushStages": {
-            "maxItems": 9,
+            "maxItems": 10,
             "type": "array",
             "items": {
               "type": "string",
@@ -59447,6 +59450,7 @@
                 "digest",
                 "hint",
                 "comment",
+                "defect",
                 "receipt",
                 "budget"
               ]

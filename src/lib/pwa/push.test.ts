@@ -16,7 +16,7 @@ const message: PushMessage = {
     tag: "hw-task-t1",
     navigate: "https://hauswart.example.org/tasks/t1",
     data: {
-      path: "/tasks/t1",
+      url: "/tasks/t1",
       task: {
         id: "t1",
         occurrenceKey: "2026-06-15",
@@ -50,7 +50,7 @@ describe("shownNotification", () => {
 
   it("has no buttons without a task", () => {
     const { notification } = message;
-    const plain = { ...notification, data: { path: "/costs/c1" } };
+    const plain = { ...notification, data: { url: "/costs/c1" } };
     expect(
       shownNotification(JSON.stringify({ ...message, notification: plain }))
         .options,
@@ -62,7 +62,7 @@ describe("shownNotification", () => {
     for (const text of [undefined, "", "not json", "{}"]) {
       expect(shownNotification(text)).toMatchObject({
         title: "hauswart",
-        options: { data: { path: "/" } },
+        options: { data: { url: "/" } },
       });
     }
     vi.restoreAllMocks();
@@ -76,7 +76,7 @@ describe("buttonRequest", () => {
 
   it("completes the occurrence the message was about, once", () => {
     expect(buttonRequest(ACTION_DONE, data, now)).toEqual({
-      path: "/api/v1/tasks/t1/complete",
+      url: "/api/v1/tasks/t1/complete",
       body: {
         source: "notification",
         idempotencyKey: "push:n1",
@@ -87,13 +87,13 @@ describe("buttonRequest", () => {
 
   it("moves the task to tomorrow in the household's zone", () => {
     expect(buttonRequest(ACTION_TOMORROW, data, now)).toEqual({
-      path: "/api/v1/tasks/t1/snooze",
+      url: "/api/v1/tasks/t1/snooze",
       body: { until: "2026-06-17" },
     });
   });
 
   it("is nothing for a tap on the notification itself or without a task", () => {
     expect(buttonRequest("", data, now)).toBeNull();
-    expect(buttonRequest(ACTION_DONE, { path: "/" }, now)).toBeNull();
+    expect(buttonRequest(ACTION_DONE, { url: "/" }, now)).toBeNull();
   });
 });

@@ -81,7 +81,7 @@ self.addEventListener("notificationclick", (event) => {
     (async () => {
       if (button) {
         try {
-          const res = await fetch(button.path, {
+          const res = await fetch(button.url, {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(button.body),
@@ -92,7 +92,7 @@ self.addEventListener("notificationclick", (event) => {
         }
       }
       // a tap, or a button that could not do it (signed out, settled meanwhile, no connection): the page shows how things are
-      await self.clients.openWindow(data.path);
+      await self.clients.openWindow(data.url);
     })(),
   );
 });

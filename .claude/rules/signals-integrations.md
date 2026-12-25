@@ -56,8 +56,8 @@ paths:
   are dropped. In-app notifications never depend on any of this. Two channels exist: `ha_notify` (below) and `web_push`
   (`web-push.md`); a person who set up both on one phone gets both. Title, text, path and tag of a pushed notification are
   made in `notifications/text.ts` for both.
-  `pushStages` also names the kinds without a task: `hint`, `comment`, `receipt` and `budget`, on by default like the task
-  stages (only `digest` is not). Migration `0040` added `receipt` and `budget` to every saved choice that was not empty.
+  `pushStages` also names the kinds without a task: `hint`, `comment`, `defect`, `receipt` and `budget`, on by default like the task
+  stages (only `digest` is not). Migration `0040` added `receipt` and `budget` to every saved choice that was not empty, `0042` did so for `defect`.
   `notifyPerson` (`deliveries.ts`) is `createNotification` plus `deliverToChannels` for one person.
 - **The "done" tap**: `POST /api/v1/ha/action {"action": "HW_DONE_<token>"}`, bearer token of kind `ha`
   with scope `ha:action` (another kind is 403). The token resolves to the notification's task

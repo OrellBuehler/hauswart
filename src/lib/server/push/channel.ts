@@ -22,7 +22,8 @@ export const CHANNEL_NAME = "web_push";
 
 /** How long a push service keeps a message for a device that is off: as long as the core retries one. */
 const TTL_SECONDS = 24 * 60 * 60;
-const TIMEOUT_MS = 10_000;
+/** Short, because whoever writes a comment waits for it; the core tries again later. */
+const TIMEOUT_MS = 5_000;
 const MAX_TEXT = 600;
 /** What can wait until the device wakes up by itself. */
 const UNHURRIED_KINDS = new Set(["digest", "info"]);
@@ -41,7 +42,7 @@ function messageFor(
   request: DeliveryRequest,
 ): (origin: string) => PushMessage {
   const { title, message } = pushText(notification, locale);
-  const path = pushPath(notification.url);
+  const url = pushPath(notification.url);
   const actionable =
     notification.taskId !== null &&
     request.actions.some((action) => action.kind === "complete");
@@ -52,9 +53,9 @@ function messageFor(
       body: clip(message),
       lang: locale,
       tag: pushTag(notification),
-      navigate: `${origin}${path}`,
+      navigate: `${origin}${url}`,
       data: {
-        path,
+        url,
         ...(actionable
           ? {
               task: {
@@ -170,7 +171,7 @@ export function sendTestPush(
   device: PushSubscriptionRow,
   locale: UserLocale,
 ): Promise<DeliveryOutcome> {
-  const path = "/settings/notifications";
+  const url = "/settings/notifications";
   return send(
     ctx,
     device,
@@ -181,8 +182,8 @@ export function sendTestPush(
         body: m.push_test_body({}, { locale }),
         lang: locale,
         tag: "hw-test",
-        navigate: `${device.origin}${path}`,
-        data: { path },
+        navigate: `${device.origin}${url}`,
+        data: { url },
       },
     },
     "high",

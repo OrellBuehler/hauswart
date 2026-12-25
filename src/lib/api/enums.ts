@@ -315,6 +315,7 @@ export const NOTIFICATION_KINDS = [
   "hint",
   "receipt",
   "budget",
+  "defect",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -336,6 +337,7 @@ export const NOTIFICATION_TITLE_KEYS = [
   "notification_receipt_dismissed_reason",
   "notification_budget_warning",
   "notification_budget_exceeded",
+  "notification_defect",
 ] as const;
 export type NotificationTitleKey = (typeof NOTIFICATION_TITLE_KEYS)[number];
 
@@ -591,6 +593,7 @@ export const PUSH_STAGES = [
   "digest",
   "hint",
   "comment",
+  "defect",
   "receipt",
   "budget",
 ] as const;
@@ -602,6 +605,7 @@ export const DEFAULT_PUSH_STAGES: readonly PushStage[] = [
   "overdue",
   "hint",
   "comment",
+  "defect",
   "receipt",
   "budget",
 ];

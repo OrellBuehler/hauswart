@@ -22,7 +22,7 @@ export interface PushMessage {
 
 export interface PushData {
   /** Where a tap leads, a path of the app. */
-  path: string;
+  url: string;
   /** Set for a reminder about one occurrence of a task. */
   task?: {
     id: string;
@@ -53,7 +53,7 @@ export function shownNotification(text: string | undefined): ShownNotification {
   if (!message) {
     return {
       title: "hauswart",
-      options: { icon: ICON, data: { path: "/" } satisfies PushData },
+      options: { icon: ICON, data: { url: "/" } satisfies PushData },
     };
   }
   const { title, body, lang, tag, data } = message.notification;
@@ -94,13 +94,13 @@ export function buttonRequest(
   action: string,
   data: PushData,
   now: number,
-): { path: string; body: Record<string, unknown> } | null {
+): { url: string; body: Record<string, unknown> } | null {
   const { task } = data;
   if (!task) return null;
   const base = `/api/v1/tasks/${encodeURIComponent(task.id)}`;
   if (action === ACTION_DONE) {
     return {
-      path: `${base}/complete`,
+      url: `${base}/complete`,
       body: {
         source: "notification",
         idempotencyKey: `push:${task.notificationId}`,
@@ -110,7 +110,7 @@ export function buttonRequest(
   }
   if (action === ACTION_TOMORROW) {
     return {
-      path: `${base}/snooze`,
+      url: `${base}/snooze`,
       body: { until: addDays(todayIn(task.timeZone, now), 1) },
     };
   }

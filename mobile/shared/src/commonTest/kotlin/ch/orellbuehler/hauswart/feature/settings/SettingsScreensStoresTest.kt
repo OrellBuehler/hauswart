@@ -135,6 +135,36 @@ class NotificationSettingsStoreTest {
         }
 
     @Test
+    fun theStageForDefectsIsOfferedByAServerThatKnowsIt() =
+        runTest {
+            server.on("GET", "/api/v1/me/notification-settings", settings())
+            connect("mobile_app_example_phone")
+            server.household(features = listOf("fuelReceipts", "defectNotifications"))
+            server.app.household.refresh()
+            val store = NotificationSettingsStore(server.app)
+            val stages = store.await { state -> !state.loading && state.stages.any { it.stage == "defect" } }.stages
+            assertEquals(listOf("comment", "defect", "receipt", "budget"), stages.takeLast(4).map { it.stage })
+            assertEquals(tr("push_stage_defect"), stages.single { it.stage == "defect" }.title)
+            store.close()
+        }
+
+    @Test
+    fun aStageOnlyANewerServerKnowsIsSentBackUnchanged() =
+        runTest {
+            server.on("GET", "/api/v1/me/notification-settings", settings(stages = """"due","later""""))
+            connect("mobile_app_example_phone")
+            val store = NotificationSettingsStore(server.app)
+            store.await { !it.loading && it.stages.isNotEmpty() }
+            store.setStage("overdue", true)
+            server.on("PUT", "/api/v1/me/notification-settings", settings(stages = """"due","overdue","later""""))
+            store.save()
+            store.await { it.justSaved }
+            val body = server.requestsTo("PUT", "/api/v1/me/notification-settings").single().json
+            assertEquals("""["due","overdue","later"]""", body["pushStages"].toString())
+            store.close()
+        }
+
+    @Test
     fun aSavedStageStaysOnTheScreenWhateverTheServerSaysAboutItself() =
         runTest {
             server.on("GET", "/api/v1/me/notification-settings", settings(stages = """"due","budget""""))

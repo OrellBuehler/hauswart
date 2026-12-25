@@ -28,7 +28,10 @@ paths:
   `defectDeadlineMonths` (`deadlineSource` handover) and is recomputed when the household changes.
   A deadline keeps one `one_off` reminder task (`externalSource: "defect"`, category `defect`, system
   text in the base language) that is archived when the defect is fixed/rejected or has no deadline. A note on an
-  asset can become a defect (`POST /asset-notes/{id}/to-defect`, see "Insurance policies and asset notes").
+  asset can become a defect (`POST /asset-notes/{id}/to-defect`, see "Insurance policies and asset notes"). **A new defect tells the others**
+  (`defects/notify.ts`, called by the handlers of both endpoints, not by the services): everybody but the person who reported it (for a token its
+  owner) gets one notification of kind `defect` (`notification_defect`: `author`, `title`; link `/defects/<id>`). A failure is logged
+  (`defects.notification_failed`) and the defect stays. Status changes notify nobody.
 - **Comments** (`comments` table, `entityType` + `entityId`): a kind of entity is commentable once
   it is in `comments/registry.ts` (`exists`, `title`, `url`, optional `audience`; the urls are the UI
   routes, `/docs/<slug>` for pages). Deleting an entity removes its comments through

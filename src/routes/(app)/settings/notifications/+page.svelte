@@ -70,6 +70,10 @@
       label: () => m.push_stage_comment(),
       hint: () => m.push_stage_comment_hint(),
     },
+    defect: {
+      label: () => m.push_stage_defect(),
+      hint: () => m.push_stage_defect_hint(),
+    },
     receipt: {
       label: () => m.push_stage_receipt(),
       hint: () => m.push_stage_receipt_hint(),

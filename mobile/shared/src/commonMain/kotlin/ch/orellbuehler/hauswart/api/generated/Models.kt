@@ -1046,10 +1046,10 @@ data class GroupStats(
 @Serializable
 data class Notification(
     val id: String,
-    /** prep | due_soon | due | overdue | digest | info | comment | hint | receipt | budget */
+    /** prep | due_soon | due | overdue | digest | info | comment | hint | receipt | budget | defect */
     val kind: String,
     val taskId: String?,
-    /** notification_prep | notification_due_soon | notification_due | notification_due_soon_notes | notification_due_notes | notification_overdue | notification_digest | notification_info | notification_comment | notification_hint | notification_receipt_booked | notification_receipt_booked_more | notification_receipt_dismissed | notification_receipt_dismissed_reason | notification_budget_warning | notification_budget_exceeded */
+    /** notification_prep | notification_due_soon | notification_due | notification_due_soon_notes | notification_due_notes | notification_overdue | notification_digest | notification_info | notification_comment | notification_hint | notification_receipt_booked | notification_receipt_booked_more | notification_receipt_dismissed | notification_receipt_dismissed_reason | notification_budget_warning | notification_budget_exceeded | notification_defect */
     val titleKey: String,
     val params: NotificationParams,
     val url: String?,
@@ -1059,8 +1059,8 @@ data class Notification(
     val readAt: String?,
 ) {
     companion object {
-        val KIND_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "info", "comment", "hint", "receipt", "budget")
-        val TITLE_KEY_VALUES: List<String> = listOf("notification_prep", "notification_due_soon", "notification_due", "notification_due_soon_notes", "notification_due_notes", "notification_overdue", "notification_digest", "notification_info", "notification_comment", "notification_hint", "notification_receipt_booked", "notification_receipt_booked_more", "notification_receipt_dismissed", "notification_receipt_dismissed_reason", "notification_budget_warning", "notification_budget_exceeded")
+        val KIND_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "info", "comment", "hint", "receipt", "budget", "defect")
+        val TITLE_KEY_VALUES: List<String> = listOf("notification_prep", "notification_due_soon", "notification_due", "notification_due_soon_notes", "notification_due_notes", "notification_overdue", "notification_digest", "notification_info", "notification_comment", "notification_hint", "notification_receipt_booked", "notification_receipt_booked_more", "notification_receipt_dismissed", "notification_receipt_dismissed_reason", "notification_budget_warning", "notification_budget_exceeded", "notification_defect")
     }
 }
 
@@ -2746,12 +2746,12 @@ data class NotificationSettings(
     val pushEnabled: Boolean,
     val quietStart: String?,
     val quietEnd: String?,
-    /** prep | due_soon | due | overdue | digest | hint | comment | receipt | budget */
+    /** prep | due_soon | due | overdue | digest | hint | comment | defect | receipt | budget */
     val pushStages: List<String>,
     val targets: List<NotificationTarget>,
 ) {
     companion object {
-        val PUSH_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "receipt", "budget")
+        val PUSH_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "defect", "receipt", "budget")
     }
 }
 

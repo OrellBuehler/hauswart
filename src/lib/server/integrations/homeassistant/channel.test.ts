@@ -375,6 +375,7 @@ describe("renderPush", () => {
       ["info", "notification_info", { message: "M" }],
       ["comment", "notification_comment", { author: "A", title: "T" }],
       ["hint", "notification_hint", { asset: "S", title: "T" }],
+      ["defect", "notification_defect", { author: "A", title: "T" }],
       ["receipt", "notification_receipt_booked", { title: "T" }],
       ["receipt", "notification_receipt_booked_more", { title: "T", more: 2 }],
       ["receipt", "notification_receipt_dismissed", { date: "2026-06-10" }],

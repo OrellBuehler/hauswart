@@ -92,10 +92,12 @@ paths:
   list needs none and is newest first for every filter, read or not (keyset on `(createdAt, id)`), so a row keeps
   its place when it is marked read; a cursor of the earlier unread-first order (it carried `u` too) still works. A task whose asset has open notes announces due soon and due with the `*_notes` variants
   of the message (see "Insurance policies and asset notes"). Kinds without a task are made by their domains: `comment`, `hint`,
-  `receipt` (to the uploader, when a receipt leaves the queue: `receipt-queue.md`) and `budget` (to every member, by the same
-  cycle as the task notifications: `costs-tags-budgets-recurring.md`). `notifications.kind` and `title_key` are plain text
+  `receipt` (to the uploader, when a receipt leaves the queue: `receipt-queue.md`), `budget` (to every member, by the same
+  cycle as the task notifications: `costs-tags-budgets-recurring.md`) and `defect` (to everybody but the person who reported
+  one: `parts-defects-comments.md`). `notifications.kind` and `title_key` are plain text
   columns, so a new one needs no migration; it needs `NOTIFICATION_KINDS` / `NOTIFICATION_TITLE_KEYS`, the messages of both
-  languages, the Home Assistant renderer (`TITLES`, `LEVELS`), the MCP texts and the icon and tone maps of the web list.
+  languages, `TITLES` in `notifications/text.ts`, `LEVELS` in the Home Assistant renderer, the MCP texts and the icon and tone maps of the web list and the apps. One people can choose (`PUSH_STAGES`)
+  also needs its labels, a migration that adds it to saved choices, and a name in `API_FEATURES`, so an app does not send it to an older server.
 - **Seed files** (`seedSchema`, `seed/*.json`; real data in gitignored `seed/local/`) are imported
   by `scripts/seed.ts` through the REST API and matched by `key`, so repeating it changes nothing:
   rooms and assets by slug, tasks by `externalSource: "seed"` + `externalRef`, preparations by title.

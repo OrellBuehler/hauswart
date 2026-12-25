@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-**Back up `/data` before you upgrade**; one new database migration runs at start (the devices that receive push).
+**Back up `/data` before you upgrade**; one new database migration runs at start (the devices that receive push, and the new kind of
+notification switched on in saved notification settings). Older apps keep working, but show the new notification by its internal name, and
+saving the notification settings in one switches it off; the next version of the apps fixes both.
 
 ### Added
 
@@ -10,6 +12,8 @@
   it on for each device under Settings, Notifications; on an iPhone or iPad add hauswart to the Home Screen first. Reminders for tasks
   have the buttons "Erledigt" and "Morgen" in Chrome, Edge and Firefox. The text is encrypted for your device. The server needs outgoing
   HTTPS access to the browsers' push services, and nothing has to be configured.
+- **A notification when somebody else reports a defect**, also for a note that becomes one. `GET /household` lists `defectNotifications` in
+  `features`.
 
 ### Changed
 

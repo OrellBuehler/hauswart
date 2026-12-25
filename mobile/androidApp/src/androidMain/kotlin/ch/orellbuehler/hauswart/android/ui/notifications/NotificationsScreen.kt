@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlarmOn
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Info
@@ -145,13 +146,14 @@ private fun iconOf(kind: String): ImageVector =
         "hint" -> Icons.Outlined.Lightbulb
         "receipt" -> Icons.Outlined.Receipt
         "budget" -> Icons.Outlined.Savings
+        "defect" -> Icons.Outlined.Build
         else -> Icons.Outlined.Info
     }
 
 private fun toneOf(kind: String): String =
     when (kind) {
         "overdue" -> "overdue"
-        "due", "due_soon", "hint", "budget" -> "due"
+        "due", "due_soon", "hint", "budget", "defect" -> "due"
         else -> "muted"
     }
 

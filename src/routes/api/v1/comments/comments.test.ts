@@ -503,8 +503,11 @@ describe("comments API", () => {
         url: `/defects/${d.id}`,
         taskId: null,
       });
-      expect(await notificationsOf(callBen)).toHaveLength(1);
-      expect(await notificationsOf(callRoot)).toEqual([]);
+      const kindsOf = async (call: ReturnType<typeof createCaller>) =>
+        (await notificationsOf(call)).map((n) => n.kind).sort();
+      // the defect itself was announced to both of them before
+      expect(await kindsOf(callBen)).toEqual(["comment", "defect"]);
+      expect(await kindsOf(callRoot)).toEqual(["defect"]);
     });
   });
 

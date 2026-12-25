@@ -24,6 +24,7 @@ const LEVELS: Record<string, InterruptionLevel> = {
   info: "passive",
   receipt: "passive",
   budget: "active",
+  defect: "active",
 };
 
 /** An absolute link into this app when its public address is known, otherwise the bare path. */

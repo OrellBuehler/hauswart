@@ -9,6 +9,7 @@
   import PiggyBankIcon from "@lucide/svelte/icons/piggy-bank";
   import ReceiptIcon from "@lucide/svelte/icons/receipt";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
+  import WrenchIcon from "@lucide/svelte/icons/wrench";
   import type { Component } from "svelte";
   import { resolve } from "$app/paths";
   import type { NotificationKind } from "#lib/api/enums.ts";
@@ -43,6 +44,7 @@
     hint: LightbulbIcon,
     receipt: ReceiptIcon,
     budget: PiggyBankIcon,
+    defect: WrenchIcon,
   };
   const tones: Record<NotificationKind, string> = {
     prep: "text-chart-2",
@@ -55,6 +57,7 @@
     hint: "text-warning",
     receipt: "text-chart-2",
     budget: "text-warning",
+    defect: "text-warning",
   };
 
   const Icon = $derived(icons[notification.kind]);

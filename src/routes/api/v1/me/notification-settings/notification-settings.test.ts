@@ -42,6 +42,7 @@ describe("notification settings API", () => {
         "overdue",
         "hint",
         "comment",
+        "defect",
         "receipt",
         "budget",
       ],
