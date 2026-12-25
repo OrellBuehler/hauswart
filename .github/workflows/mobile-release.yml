@@ -300,6 +300,7 @@ jobs:
         env:
           IOS_PROFILE_APP_BASE64: ${{ secrets.IOS_PROFILE_APP_BASE64 }}
           IOS_PROFILE_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_WIDGETS_BASE64 }}
+          IOS_PROFILE_SHARE_BASE64: ${{ secrets.IOS_PROFILE_SHARE_BASE64 }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           set -euo pipefail
@@ -309,6 +310,7 @@ jobs:
           }
           check ch.orellbuehler.hauswart Hauswart/Hauswart.entitlements IOS_PROFILE_APP_BASE64
           check ch.orellbuehler.hauswart.widgets Widgets/HauswartWidgets.entitlements IOS_PROFILE_WIDGETS_BASE64
+          check ch.orellbuehler.hauswart.share Share/HauswartShare.entitlements IOS_PROFILE_SHARE_BASE64
           exit "$failed"
 
       - name: Set up the Xcode runner
@@ -404,6 +406,7 @@ jobs:
           DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
           IOS_PROFILE_APP_BASE64: ${{ secrets.IOS_PROFILE_APP_BASE64 }}
           IOS_PROFILE_WIDGETS_BASE64: ${{ secrets.IOS_PROFILE_WIDGETS_BASE64 }}
+          IOS_PROFILE_SHARE_BASE64: ${{ secrets.IOS_PROFILE_SHARE_BASE64 }}
         # Manual export signing needs our Apple Distribution identity in a
         # keychain and the App Store profiles installed where xcodebuild looks.
         # A throwaway keychain keeps the private key off the persistent runner.
@@ -427,7 +430,7 @@ jobs:
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | sed 's/"//g')
 
           mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
-          for profile in "$IOS_PROFILE_APP_BASE64" "$IOS_PROFILE_WIDGETS_BASE64"; do
+          for profile in "$IOS_PROFILE_APP_BASE64" "$IOS_PROFILE_WIDGETS_BASE64" "$IOS_PROFILE_SHARE_BASE64"; do
             TMP="$(mktemp "$RUNNER_TEMP"/prof.XXXXXX)"
             echo "$profile" | base64 -d > "$TMP"
             UUID="$(security cms -D -i "$TMP" | plutil -extract UUID raw -o - -)"

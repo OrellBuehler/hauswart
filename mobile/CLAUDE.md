@@ -44,8 +44,9 @@ iosApp/Hauswart/
   Features/<Feature>/         screens of a feature
   Support/                    Observed (store glue), tr(), the UI kit, Route
   project.yml                 XcodeGen; the .xcodeproj and Info.plist are generated and gitignored
-iosApp/Shared/                Swift that the app and its extensions both compile (the app group's folder, the widgets' data and intents)
+iosApp/Shared/                Swift that the app and its extensions both compile (the app group's folder, the widgets' data and intents, what the share sheet needs)
 iosApp/Widgets/               the widget extension: widgets and controls, plain SwiftUI without the shared framework
+iosApp/Share/                 the share extension: the sheet for a PDF or photo from another app, with the shared framework
 ```
 
 ## Rules
@@ -232,6 +233,34 @@ Android has none yet; `WidgetFeed` is ready for them.
 - The check button with the app closed, with and without a connection; the task on the web; the circle fills at once.
 - A new day and an appointment that starts, without opening the app. Signing out empties every widget.
 - Each control from the Control Center and the Action button, app closed and open: the sheet, and that camera and scanner open by themselves.
+
+## Sharing into the app (iOS)
+
+Code: `feature/sharing` (`ShareSheetStore` the sheet, `ShareFeed` what the app leaves for it), `Outbox.handover`, iOS `Features/Sharing/ShareRunner.swift`,
+`iosApp/Share/`, `iosApp/Shared/ShareFiles.swift`. Android has no share target yet; `ShareSheetStore` takes any `HauswartApp`.
+
+- **A process of its own.** The share extension links `shared` and makes a small `HauswartApp` (`shareApp`): the session comes from the app, nothing is kept for
+  offline use but an outbox. It sends at once, with the same code and the same idempotency keys as the app (`Outbox.submitReceipt`, `sendOrQueue`).
+- **What the app leaves:** `ShareAccess` (server, device token, user, language, features) in the keychain, in the access group of the app group
+  (`ShareKeychain`; the app's own token item stays private to the app), kept current by `ShareFeed.watchAccess` and deleted when the session ends; and `SharePlaces`
+  (devices and vehicles without the archived, open defects) as a file, written when the app starts, goes to the background or was refreshed there. The sheet also
+  asks the server for the lists when a device or defect is wanted, so a new one is there too. No access means "open hauswart and sign in".
+- **What cannot be sent** stays in the app group's folder `sharing/outbox/<one folder per sheet>/` in the format of the outbox. `Outbox.runLocked` takes it over at every
+  run (app start, coming forward, a connection, the background tasks): copied, stored under the same key, then deleted there. A sheet gets a folder of its own because
+  the system may open the next one in the same process while the first still sends. Another person's is deleted unread, a sign-out that discards deletes all. The
+  sheet itself never tries again; after a file without an answer the rest is kept without another try.
+- **Against a server without `Idempotency-Key`** a file for a device or defect is sent or refused, never kept. Receipts have their own key and are.
+- **Files:** up to ten, PDF or picture (`NSExtensionActivationRule` in `project.yml` and `SHARE_FILES_MAX`). `IncomingFiles` copies them one by one (an extension gets
+  about 120 MB of memory) and turns HEIC into JPEG; the store reads each from its path when it is sent. Each file becomes a receipt of its own.
+- The sheet shows names of devices and defects without asking for anything but the unlocked phone.
+
+### To verify on a device (sharing)
+
+- A PDF from Mail and Files, one and several photos (HEIC), a new screenshot from its editor: to the receipts, a device and a defect; the result in the app and on the web.
+- Without a connection: the sheet says that it was saved, and opening the app later sends it once. The same with the app still running in the background.
+- Signed out and never signed in: the sheet asks to sign in. After signing in as another person nothing of the first one is offered or sent.
+- A PDF of nearly 25 MB: the extension is not ended by the system, or the app sends it.
+- A text or a link from Safari does not offer hauswart.
 
 ## Finding a device with the camera
 

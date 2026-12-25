@@ -131,39 +131,42 @@ class TestApp(
     /** The folder the app keeps car models in: one per test app, removed by [close]. */
     val modelDirectory: Path = Path(SystemTemporaryDirectory, "hauswart-models-${Random.nextLong().toULong()}")
 
+    /** The mock server's client, for a second app that talks to the same server (the one of the share sheet). */
+    val client: HttpClient =
+        HttpClient(
+            MockEngine.create {
+                dispatcher = Dispatchers.Default.limitedParallelism(1)
+                addHandler { request ->
+                    check(!offline) { "connection refused" }
+                    val path = request.url.encodedPath
+                    val query = request.url.encodedQuery
+                    val text = request.body.toByteArray().decodeToString()
+                    val sent = request.headers.entries().associate { it.key.lowercase() to it.value.first() }
+                    recorded = recorded + Recorded(request.method.value, path, query, text, sent)
+                    // the server decides when the request arrives; the latency is the way back
+                    val (status, body) =
+                        bodyReplies.lastOrNull { it.method == request.method.value && it.path == path && it.part in text }?.reply
+                            ?: queryReplies
+                                .lastOrNull {
+                                    it.method == request.method.value && it.path == path && it.part in query
+                                }?.reply
+                            ?: replies["${request.method.value} $path"]
+                            ?: (HttpStatusCode.NotFound to """{"error":{"code":"not_found","message":"Not found"}}""")
+                    if (latencyMillis > 0) delay(latencyMillis)
+                    check(!dropAnswers) { "connection reset" }
+                    respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
+                }
+            },
+        ) {
+            if (clientTimeoutMillis != null) install(HttpTimeout) { requestTimeoutMillis = clientTimeoutMillis }
+        }
+
     val app: HauswartApp =
         HauswartApp(
             secure = secure,
             settings = settings,
             device = DeviceInfo(name = "Test phone", platform = "android", language = "de"),
-            client =
-                HttpClient(
-                    MockEngine.create {
-                        dispatcher = Dispatchers.Default.limitedParallelism(1)
-                        addHandler { request ->
-                            check(!offline) { "connection refused" }
-                            val path = request.url.encodedPath
-                            val query = request.url.encodedQuery
-                            val text = request.body.toByteArray().decodeToString()
-                            val sent = request.headers.entries().associate { it.key.lowercase() to it.value.first() }
-                            recorded = recorded + Recorded(request.method.value, path, query, text, sent)
-                            // the server decides when the request arrives; the latency is the way back
-                            val (status, body) =
-                                bodyReplies.lastOrNull { it.method == request.method.value && it.path == path && it.part in text }?.reply
-                                    ?: queryReplies
-                                        .lastOrNull {
-                                            it.method == request.method.value && it.path == path && it.part in query
-                                        }?.reply
-                                    ?: replies["${request.method.value} $path"]
-                                    ?: (HttpStatusCode.NotFound to """{"error":{"code":"not_found","message":"Not found"}}""")
-                            if (latencyMillis > 0) delay(latencyMillis)
-                            check(!dropAnswers) { "connection reset" }
-                            respond(body, status, headersOf(HttpHeaders.ContentType, "application/json"))
-                        }
-                    },
-                ) {
-                    if (clientTimeoutMillis != null) install(HttpTimeout) { requestTimeoutMillis = clientTimeoutMillis }
-                },
+            client = client,
             modelDirectory = modelDirectory.toString(),
             offlineDirectory = if (keepOffline) offlineDirectory.toString() else null,
         ).also {

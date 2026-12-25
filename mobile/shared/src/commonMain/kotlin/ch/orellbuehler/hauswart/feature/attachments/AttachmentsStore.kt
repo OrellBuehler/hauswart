@@ -390,25 +390,8 @@ class AttachmentsStore(
         }
     }
 
-    private suspend fun uploadRequest(job: PendingUpload): OutboxRequest {
-        val name = commentOwnerName(app, ownerType, ownerId)
-        val label =
-            if (name == null) {
-                OutboxLabel("m_outbox_label_attachment_plain", mapOf("file" to commentExcerpt(job.name)))
-            } else {
-                OutboxLabel("m_outbox_label_attachment", mapOf("name" to name, "file" to commentExcerpt(job.name)))
-            }
-        return OutboxRequest(
-            path = "/api/v1/attachments",
-            body = JsonObject(emptyMap()),
-            topics = listOf("attachments"),
-            label = label,
-            key = job.key,
-            target = attachmentsTarget(ownerType, ownerId),
-            uploads = listOf(OutboxUpload(ownerType, job.name, job.mime, job.bytes)),
-            existingId = ownerId,
-        )
-    }
+    private suspend fun uploadRequest(job: PendingUpload): OutboxRequest =
+        attachmentRequest(ownerType, ownerId, commentOwnerName(app, ownerType, ownerId), job.name, job.mime, job.bytes, job.key)
 
     private fun uploadErrorMessage(e: Exception): String {
         if (e !is ApiException) return uiErrorOf(e).message
@@ -503,6 +486,34 @@ internal fun attachmentsTarget(
     ownerType: String,
     ownerId: String,
 ) = "attachments/$ownerType/$ownerId"
+
+/** The upload of a file to a thing that exists, as the outbox sends it; [ownerName] is what the list of waiting items calls the thing. */
+internal fun attachmentRequest(
+    ownerType: String,
+    ownerId: String,
+    ownerName: String?,
+    fileName: String,
+    mime: String,
+    bytes: ByteArray,
+    key: String,
+): OutboxRequest {
+    val file = commentExcerpt(fileName)
+    return OutboxRequest(
+        path = "/api/v1/attachments",
+        body = JsonObject(emptyMap()),
+        topics = listOf("attachments"),
+        label =
+            if (ownerName == null) {
+                OutboxLabel("m_outbox_label_attachment_plain", mapOf("file" to file))
+            } else {
+                OutboxLabel("m_outbox_label_attachment", mapOf("name" to ownerName, "file" to file))
+            },
+        key = key,
+        target = attachmentsTarget(ownerType, ownerId),
+        uploads = listOf(OutboxUpload(ownerType, fileName, mime, bytes)),
+        existingId = ownerId,
+    )
+}
 
 /** Why the server would not take a file of this [name], [mime] type and [size] as an attachment, as a line for the person; null when it would. */
 internal fun uploadProblem(

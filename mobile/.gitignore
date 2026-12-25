@@ -12,6 +12,7 @@ captures/
 xcuserdata/
 iosApp/Hauswart/Info.plist
 iosApp/Widgets/Info.plist
+iosApp/Share/Info.plist
 iosApp/build/
 *.xcresult
 *.mobileprovision

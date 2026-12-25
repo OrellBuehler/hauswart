@@ -149,6 +149,7 @@ enum ReminderRunner {
             PhoneContactRunner.syncNow(mayAsk: false) { _, _ in
                 // And what was made without the server goes out now that the app is awake with a network.
                 OutboxRunner.sendInBackground(replicaSeconds: OutboxRunner.refreshReplicaSeconds) {
+                    ShareRunner.refreshPlaces()
                     finish(task, success: true)
                 }
             }

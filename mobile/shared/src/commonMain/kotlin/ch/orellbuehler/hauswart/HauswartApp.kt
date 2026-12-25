@@ -75,6 +75,8 @@ class HauswartApp(
      * nothing: entries cannot be queued and screens do not fall back to old answers.
      */
     offlineDirectory: String? = null,
+    /** Where the [Outbox] keeps what waits, when that is another folder: the share sheet has one, and nothing else for offline use. */
+    outboxDirectory: String? = offlineDirectory,
 ) {
     constructor(
         secure: KeyValueStore,
@@ -118,7 +120,7 @@ class HauswartApp(
     internal val drafts: DraftFiles = DraftFiles(offlineDirectory)
 
     /** New entries and receipts made without the server, sent when it can be reached again. */
-    val outbox: Outbox = Outbox(this, offlineDirectory)
+    val outbox: Outbox = Outbox(this, outboxDirectory)
 
     /**
      * Whose data the files for offline use hold: the server and the user, or null while nobody is signed in. Everything kept
@@ -443,6 +445,14 @@ class HouseholdContext internal constructor(
         fromDevice = false
         askedAt = TimeSource.Monotonic.markNow()
         _info.value = loaded
+    }
+
+    /**
+     * Takes [features] as what the server can do without asking it, for the share sheet, which has nothing of the household but this list.
+     */
+    internal fun assume(features: List<String>) {
+        fromDevice = false
+        _info.value = HouseholdInfo(name = "", timezone = "UTC", currency = "CHF", members = emptyList(), features = features)
     }
 
     private companion object {

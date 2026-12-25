@@ -23,11 +23,15 @@ struct RootView: View {
             PhoneContactRunner.start()
             OutboxRunner.start()
             WidgetRunner.start()
+            ShareRunner.start()
             if model.state.signedIn { syncNow() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, model.state.signedIn { syncNow() }
-            if phase == .background, model.state.signedIn { OutboxRunner.appWentToBackground() }
+            if phase == .background, model.state.signedIn {
+                OutboxRunner.appWentToBackground()
+                ShareRunner.refreshPlaces()
+            }
         }
         .onChange(of: model.state.signedIn) { _, signedIn in
             if signedIn {

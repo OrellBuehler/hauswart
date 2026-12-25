@@ -12,7 +12,8 @@
 	     stored here: the workflow injects it from the APPLE_TEAM_ID secret.
 	     The names below must match the names of the App Store provisioning
 	     profiles in the Apple Developer portal, one per bundle ID (stored in
-	     IOS_PROFILE_APP_BASE64 and IOS_PROFILE_WIDGETS_BASE64). -->
+	     IOS_PROFILE_APP_BASE64, IOS_PROFILE_WIDGETS_BASE64 and
+	     IOS_PROFILE_SHARE_BASE64). -->
 	<key>signingStyle</key>
 	<string>manual</string>
 	<key>signingCertificate</key>
@@ -23,6 +24,8 @@
 		<string>Hauswart App Store</string>
 		<key>ch.orellbuehler.hauswart.widgets</key>
 		<string>Hauswart Widgets App Store</string>
+		<key>ch.orellbuehler.hauswart.share</key>
+		<string>Hauswart Share App Store</string>
 	</dict>
 	<!-- The build number is set explicitly in CI (CURRENT_PROJECT_VERSION from
 	     the run number); don't let export rewrite it. -->
