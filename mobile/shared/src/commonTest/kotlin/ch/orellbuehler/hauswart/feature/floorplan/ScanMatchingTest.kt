@@ -76,4 +76,14 @@ class ScanMatchingTest {
         assertEquals(listOf<String?>("WC-Spülung"), found("b1", "toilet"))
         assertEquals(listOf<String?>(null), found("k", "table"))
     }
+
+    @Test
+    fun aDishwasherAndAHairDryerDoNoLaundry() {
+        fun found(vararg names: String) =
+            matchDevices(listOf("washer_dryer", "dishwasher"), names.map { asset(it, roomId = "k") }, "k", emptySet()).map { it?.name }
+        assertEquals(listOf("Washing machine", "Dishwasher"), found("Dishwasher", "Washing machine"))
+        assertEquals(listOf(null, "Abwaschmaschine"), found("Abwaschmaschine"))
+        assertEquals(listOf<String?>(null, null), found("Haartrockner", "Hair dryer"))
+        assertEquals(listOf("Tumbler", null), found("Tumbler"))
+    }
 }

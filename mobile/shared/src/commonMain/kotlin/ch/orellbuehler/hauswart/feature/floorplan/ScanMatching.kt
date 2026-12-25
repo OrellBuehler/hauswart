@@ -49,6 +49,13 @@ private val DEVICE_WORDS =
         "sink" to listOf("waschbecken", "lavabo", "spülbecken", "spuelbecken", "sink"),
     )
 
+/** Words that only contain the ones above: a wood-burning "Schwedenofen" is no oven, an "Abwaschmaschine" does no laundry. */
+private val OTHER_WORDS =
+    mapOf(
+        "oven" to DEVICE_WORDS.getValue("fireplace"),
+        "washer_dryer" to DEVICE_WORDS.getValue("dishwasher") + listOf("haartrockner", "hair dryer", "hairdryer"),
+    )
+
 /** What of a scan can become a device; the rest is furniture and is only drawn. */
 internal val DEVICE_KINDS: Set<String> = DEVICE_WORDS.keys
 
@@ -65,14 +72,12 @@ private fun mentions(
     word: String,
 ): Boolean = if (word.length < INSIDE) text.contains(" $word ") else text.contains(word)
 
-/** The words of [kind] are told from words that only contain them: a wood-burning "Schwedenofen" is no oven. */
 private fun isOfKind(
     asset: Asset,
     kind: String,
 ): Boolean {
     val text = wordsOf(listOfNotNull(asset.name, asset.category, asset.model).joinToString(" "))
-    if (DEVICE_WORDS.getValue(kind).none { mentions(text, it) }) return false
-    return kind != "oven" || DEVICE_WORDS.getValue("fireplace").none { mentions(text, it) }
+    return DEVICE_WORDS.getValue(kind).any { mentions(text, it) } && OTHER_WORDS[kind].orEmpty().none { mentions(text, it) }
 }
 
 /** The name for a room of [type] that is not in the household yet; empty when nothing says what it is. */

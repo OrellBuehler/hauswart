@@ -45,5 +45,10 @@
   "m_floorplan_review_more": "Scan another room",
   "m_floorplan_review_save": "Save",
   "m_floorplan_numbered": "{number}. {name}",
+  "m_floorplan_place_middle": "Put in the middle of the room",
+  "m_floorplan_step_left": "20 cm to the left",
+  "m_floorplan_step_right": "20 cm to the right",
+  "m_floorplan_step_up": "20 cm up",
+  "m_floorplan_step_down": "20 cm down",
   "m_outbox_label_scan": "Floor plan: {rooms}"
 }

@@ -62,17 +62,21 @@ data class PlanShape(
 
 /** What a screen draws: a whole plan or one room of it, and the box it fills. */
 data class PlanPicture(
+    /** In the order they were scanned, as the lists show them. */
     val shapes: List<PlanShape>,
     val minX: Double,
     val minY: Double,
     val width: Double,
     val height: Double,
 ) {
+    /** In the order they are painted: a small room lies on top of a large one, so it can still be seen and dragged away. */
+    val painted: List<PlanShape> = shapes.sortedByDescending { polygonArea(it.floor.points) }
+
     /** The shape under a point of the plan; the last one drawn lies on top. */
     fun shapeAt(
         x: Double,
         y: Double,
-    ): PlanShape? = shapes.lastOrNull { contains(it.floor.points, PlanPoint(x, y)) }
+    ): PlanShape? = painted.lastOrNull { contains(it.floor.points, PlanPoint(x, y)) }
 
     /** The room a drag that starts at a point takes along: the chosen one if it lies there, also below another, else the one on top. */
     fun shapeToDrag(
@@ -131,6 +135,9 @@ private const val MIN_WALL = 20.0
 
 /** The outline of furniture smaller than this in both directions is left out: it would be a speck. */
 private const val MIN_THING = 150.0
+
+/** The space around the plan while its rooms are arranged, as a part of its longer side. */
+private const val ARRANGE_MARGIN = 0.12
 
 private data class Cut(
     val from: Double,
@@ -265,26 +272,56 @@ internal fun oneDecimal(value: Double): String {
     return if (tenths % 10 == 0L) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
 }
 
-internal fun shapeOf(
-    id: String,
-    name: String,
-    geometry: FloorPlanGeometry,
-    placement: Placement,
-    markers: List<PlanMarker>,
-): PlanShape {
+/** A room that is to be drawn. */
+internal class RoomToDraw(
+    val id: String,
+    val name: String,
+    val geometry: FloorPlanGeometry,
+    val placement: Placement,
+    val markers: List<PlanMarker> = emptyList(),
+) {
     val floor = floorOf(geometry).map(placement::apply)
-    val gaps = geometry.openings.map { placement.line(it.x1, it.y1, it.x2, it.y2) }
-    val walls = geometry.walls.map { placement.line(it.x1, it.y1, it.x2, it.y2) }
-    val windows =
-        geometry.openings
-            .zip(gaps)
-            .filter { it.first.kind == "window" }
-            .flatMap { windowLines(it.second) }
+    val openings = geometry.openings.map { it.kind to placement.line(it.x1, it.y1, it.x2, it.y2) }
+}
+
+/** One door, seen from the rooms on either side of it. */
+private fun sameDoor(
+    a: PlanLine,
+    b: PlanLine,
+): Boolean = hypot((a.x1 + a.x2 - b.x1 - b.x2) / 2, (a.y1 + a.y2 - b.y1 - b.y2) / 2) <= OPENING_REACH
+
+/**
+ * The rooms as they are drawn beside each other: a door or passage cuts the wall of the room next to it too, and a door both rooms have is
+ * drawn once, in the smaller one.
+ */
+internal fun shapesOf(rooms: List<RoomToDraw>): List<PlanShape> {
+    val drawn = mutableListOf<PlanLine>()
     val doors =
-        geometry.openings
-            .zip(gaps)
-            .filter { it.first.kind == "door" }
-            .map { doorOf(it.second, floor) }
+        rooms
+            .sortedBy { polygonArea(it.floor) }
+            .associateWith { room ->
+                room.openings
+                    .filter { (kind, line) -> kind == "door" && drawn.none { sameDoor(it, line) } }
+                    .map { it.second }
+                    .also { drawn += it }
+            }
+    return rooms.map { room ->
+        val beside = rooms.filter { it !== room }.flatMap { it.openings }.filter { it.first != "window" }
+        draw(room, (room.openings + beside).map { it.second }, doors.getValue(room))
+    }
+}
+
+private fun draw(
+    room: RoomToDraw,
+    gaps: List<PlanLine>,
+    ownDoors: List<PlanLine>,
+): PlanShape {
+    val floor = room.floor
+    val geometry = room.geometry
+    val placement = room.placement
+    val walls = geometry.walls.map { placement.line(it.x1, it.y1, it.x2, it.y2) }
+    val windows = room.openings.filter { it.first == "window" }.flatMap { windowLines(it.second) }
+    val doors = ownDoors.map { doorOf(it, floor) }
     val furniture =
         geometry.objects.filter { it.width >= MIN_THING || it.depth >= MIN_THING }.map { thing ->
             val own = Placement(thing.x.toDouble(), thing.y.toDouble(), thing.rotation.toDouble())
@@ -297,8 +334,8 @@ internal fun shapeOf(
         }
     val label = labelPoint(floor)
     return PlanShape(
-        id = id,
-        name = name,
+        id = room.id,
+        name = room.name,
         area = areaText(polygonArea(floor)),
         floor = PlanPath(floor, closed = true),
         walls = walls.flatMap { wallPieces(it, gaps) },
@@ -306,17 +343,29 @@ internal fun shapeOf(
         outlines = doors.flatMap { it.swings } + furniture,
         label = label,
         labelWidth = freeWidth(floor, label),
-        markers = markers,
+        markers = room.markers,
     )
 }
 
-/** The box around the floors and walls of [shapes]; a plan has at least one shape (null without). */
-internal fun pictureOf(shapes: List<PlanShape>): PlanPicture? {
-    if (shapes.isEmpty()) return null
-    val points = shapes.flatMap { s -> s.floor.points + s.walls.flatMap { listOf(PlanPoint(it.x1, it.y1), PlanPoint(it.x2, it.y2)) } }
-    val box = boxOf(points)
-    return PlanPicture(shapes, box.minX, box.minY, box.width, box.height)
+/** The box around the floors and walls of [shapes]. */
+private fun boxAround(shapes: List<PlanShape>): PlanBox =
+    boxOf(shapes.flatMap { s -> s.floor.points + s.walls.flatMap { listOf(PlanPoint(it.x1, it.y1), PlanPoint(it.x2, it.y2)) } })
+
+/** The [rooms] in the box around them, or null without a room. */
+internal fun pictureOf(rooms: List<RoomToDraw>): PlanPicture? = shapesOf(rooms).takeIf { it.isNotEmpty() }?.let { it.inBox(boxAround(it)) }
+
+private fun List<PlanShape>.inBox(box: PlanBox) = PlanPicture(this, box.minX, box.minY, box.width, box.height)
+
+/**
+ * The same picture in a box that holds still while its rooms are arranged: with room around the plan at first, and larger than [before] only
+ * when a room was put outside it.
+ */
+internal fun PlanPicture.heldStill(before: PlanBox?): PlanPicture {
+    val box = boxAround(shapes)
+    return shapes.inBox(before?.with(box) ?: box.grown(max(box.width, box.height) * ARRANGE_MARGIN))
 }
+
+internal val PlanPicture.box: PlanBox get() = PlanBox(minX, minY, minX + width, minY + height)
 
 /** The name of the room a shape stands for, or "Kein Raum". */
 internal fun nameOf(room: FloorPlanRoom): String = room.roomName ?: tr("floorplan_no_room")
@@ -334,10 +383,10 @@ internal fun markersOf(
 /** The devices of a shape in the order they are numbered: by name. */
 internal fun sortedAssets(room: FloorPlanRoom) = room.assets.sortedWith(compareBy({ it.name.lowercase() }, { it.assetId }))
 
-internal fun shapeOf(
+internal fun toDraw(
     room: FloorPlanRoom,
     highlighted: String? = null,
-): PlanShape {
+): RoomToDraw {
     val placement = placementOf(room)
-    return shapeOf(room.id, nameOf(room), room.geometry, placement, markersOf(room, placement, highlighted))
+    return RoomToDraw(room.id, nameOf(room), room.geometry, placement, markersOf(room, placement, highlighted))
 }

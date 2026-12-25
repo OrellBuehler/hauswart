@@ -19,6 +19,7 @@ import {
   type DB,
 } from "#lib/server/db.ts";
 import { paginateArray } from "#lib/server/pagination.ts";
+import { forgetPlacesOfOthers } from "#lib/server/floor-plans/places.ts";
 import { createRoom } from "#lib/server/rooms/rooms.ts";
 import {
   conflict,
@@ -326,6 +327,9 @@ export function updatePlanRoom(
     const inner = { db: tx as unknown as DB };
     const shape = shapeRow(inner, id, planId);
     const roomId = patch.roomId;
+    if (shape.roomId && roomId !== undefined && roomId !== shape.roomId) {
+      forgetPlacesOfOthers(inner, shape.roomId);
+    }
     if (roomId && roomId !== shape.roomId) {
       assertRoom(inner, roomId, "roomId");
       if (shapeOfRoom(inner, roomId)) {

@@ -121,6 +121,9 @@ struct FloorPlanScreen: View {
                         systemImage: "map"
                     )
                 } else {
+                    if state.plans.count > 1 {
+                        Section { planChoice(state) }
+                    }
                     EmptyStateView(title: tr("floorplan_empty_title"), message: tr("floorplan_empty_body"), systemImage: "map")
                     scanSection
                 }
@@ -207,11 +210,7 @@ struct FloorPlanScreen: View {
     private func planSections(_ picture: PlanPicture, _ state: FloorPlanState) -> some View {
         Section {
             if state.plans.count > 1 {
-                ChoiceEntry(
-                    label: tr("floorplan_plan_choice"),
-                    selection: Binding(get: { state.planId ?? "" }, set: { model.store.choosePlan(id: $0) }),
-                    options: choices(state.plans)
-                )
+                planChoice(state)
             }
             ForEach(picture.shapes, id: \.id) { shape in
                 NavigationLink(value: Route.floorPlan(shape.id, nil, nil)) {
@@ -222,6 +221,14 @@ struct FloorPlanScreen: View {
             Text(state.summary)
         }
         scanSection
+    }
+
+    private func planChoice(_ state: FloorPlanState) -> some View {
+        ChoiceEntry(
+            label: tr("floorplan_plan_choice"),
+            selection: Binding(get: { state.planId ?? "" }, set: { model.store.choosePlan(id: $0) }),
+            options: choices(state.plans)
+        )
     }
 
     @ViewBuilder
@@ -294,6 +301,11 @@ struct FloorPlanScreen: View {
                 }
                 .buttonStyle(.plain)
                 .selectedTrait(shape.id == state.selectedId)
+                .accessibilityActions {
+                    if shape.id == state.selectedId {
+                        steps { step in model.store.moveSelected(dx: step.dx, dy: step.dy) }
+                    }
+                }
             }
         }
     }
@@ -318,6 +330,9 @@ struct FloorPlanScreen: View {
                             .buttonStyle(.bordered)
                             .disabled(state.busy)
                             .accessibilityLabel(tr("floorplan_place_named", ["name": device.name]))
+                            .accessibilityAction(named: Text(tr("m_floorplan_place_middle"))) {
+                                model.store.placeInMiddle(assetId: device.assetId)
+                            }
                     }
                 }
             }
@@ -352,6 +367,9 @@ struct FloorPlanScreen: View {
                 .frame(width: 26, height: 26)
                 .background(device.highlighted ? Color.accentColor : Color(.systemGray), in: Circle())
             deviceButton(device)
+                .accessibilityActions {
+                    steps { step in model.store.stepDevice(assetId: device.assetId, dx: step.dx, dy: step.dy) }
+                }
             Menu {
                 Button {
                     model.store.startPlacing(assetId: device.assetId)
@@ -369,6 +387,13 @@ struct FloorPlanScreen: View {
             }
             .disabled(busy)
             .accessibilityLabel(tr("floorplan_device_actions", ["name": device.name]))
+        }
+    }
+
+    /// Steps in the four directions as actions of VoiceOver: a drag or a tap on the plan needs eyes.
+    private func steps(_ onStep: @escaping (PlanStep) -> Void) -> some View {
+        ForEach(FloorPlanStoreKt.planSteps(), id: \.label) { step in
+            Button(step.label) { onStep(step) }
         }
     }
 

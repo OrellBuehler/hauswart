@@ -31,7 +31,8 @@ client shows the plan, places devices and arranges rooms.
 - **Place and room agree.** Placing an asset moves it to the shape's room. An asset is listed on a plan only while it belongs to that room, is not
   archived and is no vehicle: when its room changes elsewhere it leaves the plan by itself, the stored place waits until it returns or is
   placed again. Giving a shape another room moves the assets that stand in it (409 `room_on_plan` when that room has a shape). A shape without a
-  room lists whatever was placed in it.
+  room lists whatever was placed in it; so that no device that has moved away shows up there again, the waiting places of a shape are deleted when it
+  stops standing for its room (`forgetPlacesOfOthers`: the room is deleted, or the shape gets another room or none).
 - **Contract**: `GET /floor-plans` answers whole plans (a home has one to three). Writing needs `write`. `features` has `floorPlans`. Sync topic
   `floorPlans` (the three tables, rooms, assets). Limits: 60 rooms a plan, 200 corners a room, 2 MiB a scan.
 - **Not built**: drawing a room by hand, the 3D model of the scan (USDZ is not kept), MCP tools, plans on guest or emergency pages, tasks or
@@ -53,7 +54,7 @@ client shows the plan, places devices and arranges rooms.
 - **Arranging** (whole plan): drag (`touch-action: none` on the drawing only then), arrows 100 mm (Shift 10 mm), turns by 90° about the shape's
   visible middle. The view holds still meanwhile. `Arrangement` (`lib/floor-plans/arrange.svelte.ts`) shows a change at once, saves in order, one
   PATCH for a run of arrow keys (600 ms), and puts the old place back when a save fails.
-- **Menu** (`write`): assign a room (rooms on a plan are disabled; a 409 reads the plans again), take the room off the plan, rename and delete the
+- **Menu** (`write`): assign a room or none (rooms on a plan are disabled; a 409 reads the plans again), take the room off the plan, rename and delete the
   plan. The room actions are about the room shown, or the one chosen while arranging.
 - **Elsewhere**: the room page has a card with the shape (`RoomPlanCard`), a device that stands on a plan a link to it (`AssetPlanLink`). Both
   read the plans with `loadFloorPlans`: a failed read does not fail the page, the card or line says so and offers a retry.

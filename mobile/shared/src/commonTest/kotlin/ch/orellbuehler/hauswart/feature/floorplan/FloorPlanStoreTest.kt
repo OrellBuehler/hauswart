@@ -7,6 +7,7 @@ import ch.orellbuehler.hauswart.feature.inventory.roomJson
 import ch.orellbuehler.hauswart.feature.tasks.SYNC_FEATURES
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.offline.ReplicaWorld
+import ch.orellbuehler.hauswart.testing.Recorded
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
@@ -209,6 +210,69 @@ class FloorPlanStoreTest {
             assertEquals(listOf("0", "90"), moves.map { it.json["rotation"]?.jsonPrimitive?.content })
             store.stopArranging()
             assertNull(store.value.selectedId)
+            store.close()
+        }
+
+    @Test
+    fun aMoveIsSentAlthoughTheScreenIsLeft() =
+        runTest {
+            server.on("PATCH", "/api/v1/floor-plans/p1/rooms/s2", bath.json())
+            val store = store()
+            store.await { !it.loading }
+            store.startArranging()
+            store.select("s2")
+            store.turnSelected()
+            store.turnSelected()
+            store.close()
+            server.awaitRequest("PATCH", "/api/v1/floor-plans/p1/rooms/s2") { it.json["rotation"]?.jsonPrimitive?.content == "180" }
+        }
+
+    @Test
+    fun thePictureHoldsStillWhileARoomIsMoved() =
+        runTest {
+            server.on("PATCH", "/api/v1/floor-plans/p1/rooms/s2", bath.json())
+            val store = store()
+            val whole = assertNotNull(store.await { !it.loading }.picture).box
+            store.startArranging()
+
+            fun shown() = assertNotNull(store.value.picture).box
+            val before = shown()
+            assertTrue(before.minX < whole.minX && before.maxY > whole.maxY, "there is space around the plan")
+            store.select("s2")
+            store.moveSelected(-300.0, 0.0)
+            assertEquals(before, shown())
+            store.moveSelected(9_000.0, 0.0)
+            assertEquals(before.copy(maxX = 4_200.0 - 300 + 9_000 + 1_000), shown())
+            store.stopArranging()
+            assertTrue(shown().minX > before.minX)
+            store.close()
+        }
+
+    @Test
+    fun aDeviceIsPlacedAndMovedWithoutATap() =
+        runTest {
+            server.on(
+                "PUT",
+                "/api/v1/assets/a2/floor-plan-place",
+                """{"assetId":"a2","name":"Kühlschrank","kind":"device","category":null,"x":0,"y":0}""",
+            )
+            server.on(
+                "PUT",
+                "/api/v1/assets/a1/floor-plan-place",
+                """{"assetId":"a1","name":"Backofen","kind":"device","category":null,"x":0,"y":0}""",
+            )
+            plans(plan("p1", "Wohnung", kitchen.copy(rotation = 90), bath))
+            val store = store(shapeId = "s1")
+            store.await { !it.loading }
+
+            fun point(request: Recorded) = listOf("x", "y").map { request.json[it]?.jsonPrimitive?.content }
+            store.placeInMiddle("a2")
+            assertEquals(listOf<String?>("0", "0"), point(server.awaitRequest("PUT", "/api/v1/assets/a2/floor-plan-place")))
+            store.await { !it.busy }
+            val down = planSteps().last()
+            store.stepDevice("a1", down.dx, down.dy)
+            // down on the plan is along the x of a room that is turned by 90 degrees
+            assertEquals(listOf<String?>("1700", "-1000"), point(server.awaitRequest("PUT", "/api/v1/assets/a1/floor-plan-place")))
             store.close()
         }
 

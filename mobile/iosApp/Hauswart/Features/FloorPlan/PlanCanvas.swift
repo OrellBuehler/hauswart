@@ -79,7 +79,7 @@ struct PlanCanvas: View {
 
     private func draw(in context: GraphicsContext, fit: PlanFit) {
         // The chosen room goes last: it lies on top while it is dragged over the others.
-        let shapes = picture.shapes.filter { $0.id != chosenId } + picture.shapes.filter { $0.id == chosenId }
+        let shapes = picture.painted.filter { $0.id != chosenId } + picture.painted.filter { $0.id == chosenId }
         for shape in shapes {
             drawShape(shape, in: moved(context, shape), fit: fit)
         }

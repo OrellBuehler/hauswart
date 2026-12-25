@@ -151,7 +151,7 @@ internal fun PlanCanvas(
                 .then(dragging),
         ) {
             // The chosen room goes last: it lies on top while it is dragged over the others.
-            val shapes = picture.shapes.sortedBy { it.id == selectedId }
+            val shapes = picture.painted.sortedBy { it.id == selectedId }
 
             fun moved(
                 shape: PlanShape,

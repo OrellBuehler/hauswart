@@ -27,6 +27,10 @@ internal data class PlanBox(
     val width: Double get() = maxX - minX
     val height: Double get() = maxY - minY
     val middle: PlanPoint get() = PlanPoint((minX + maxX) / 2, (minY + maxY) / 2)
+
+    fun grown(by: Double) = PlanBox(minX - by, minY - by, maxX + by, maxY + by)
+
+    fun with(other: PlanBox) = PlanBox(minOf(minX, other.minX), minOf(minY, other.minY), maxOf(maxX, other.maxX), maxOf(maxY, other.maxY))
 }
 
 internal fun boxOf(points: List<PlanPoint>): PlanBox =

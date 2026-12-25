@@ -43,24 +43,27 @@
         ),
       ),
     );
-    return [...rooms]
-      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
-      .map((room) => ({
+    const sorted = [...rooms].sort(
+      (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
+    );
+    return [
+      { value: "", label: m.floorplan_no_room() },
+      ...sorted.map((room) => ({
         value: room.id,
         label: room.name,
         disabled: taken.has(room.id),
         detail: taken.has(room.id) ? m.floorplan_room_taken() : null,
-      }));
+      })),
+    ];
   });
 
   async function submit(): Promise<string | void> {
     if (!target) return;
-    if (!roomId) return m.field_required();
-    if (roomId === target.shape.roomId) return;
+    if (roomId === (target.shape.roomId ?? "")) return;
     try {
       await api.call(endpoints.floorPlanRoomsUpdate, {
         params: { id: target.plan.id, planRoomId: target.shape.id },
-        body: { roomId },
+        body: { roomId: roomId || null },
       });
     } catch (err) {
       // somebody else has put that room on a plan meanwhile: the list says so once read again

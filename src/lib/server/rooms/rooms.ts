@@ -3,7 +3,8 @@ import type {
   CreateRoomRequest,
   UpdateRoomRequest,
 } from "#lib/api/schemas/rooms.ts";
-import { rooms } from "#lib/server/db.ts";
+import { rooms, type DB } from "#lib/server/db.ts";
+import { forgetPlacesOfOthers } from "#lib/server/floor-plans/places.ts";
 import { paginateArray } from "#lib/server/pagination.ts";
 import {
   conflict,
@@ -114,7 +115,10 @@ export function updateRoom(
 
 /** Assets and tasks in the room stay; they just lose their room. Its attachments go with it. */
 export function deleteRoom(ctx: Now, id: string): void {
-  const result = ctx.db.delete(rooms).where(eq(rooms.id, id)).returning().all();
+  const result = ctx.db.transaction((tx) => {
+    forgetPlacesOfOthers({ db: tx as unknown as DB }, id);
+    return tx.delete(rooms).where(eq(rooms.id, id)).returning().all();
+  });
   if (result.length === 0) throw notFound("Room");
   removeOwnedAttachments(ctx, "room", id);
 }

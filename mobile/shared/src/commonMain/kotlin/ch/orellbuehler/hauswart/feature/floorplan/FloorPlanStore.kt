@@ -56,6 +56,24 @@ data class PlanRoomChoice(
     val chosen: Boolean,
 )
 
+/** A step in one direction, for a screen reader's list of actions: a drag or a tap on the plan needs eyes. */
+data class PlanStep(
+    /** "20 cm nach links". */
+    val label: String,
+    val dx: Double,
+    val dy: Double,
+)
+
+private const val STEP = 200.0
+
+fun planSteps(): List<PlanStep> =
+    listOf(
+        PlanStep(tr("m_floorplan_step_left"), -STEP, 0.0),
+        PlanStep(tr("m_floorplan_step_right"), STEP, 0.0),
+        PlanStep(tr("m_floorplan_step_up"), 0.0, -STEP),
+        PlanStep(tr("m_floorplan_step_down"), 0.0, STEP),
+    )
+
 data class FloorPlanState(
     val loading: Boolean = true,
     val error: UiError? = null,
@@ -113,9 +131,15 @@ class FloorPlanStore(
     private var startRoom: String? = roomId
     private var startAsset: String? = assetId
 
-    /** Moves are sent one after the other; an answer of the server is not shown over moves that are still on their way. */
+    /**
+     * Moves are sent one after the other, also when the screen is left meanwhile; an answer of the server is not shown over moves that are
+     * still on their way.
+     */
     private val moves = Mutex()
     private var moving = 0
+
+    /** What the picture shows while the rooms are arranged. */
+    private var frame: PlanBox? = null
 
     init {
         onChange(app, "floorPlans", "rooms", "assets") { load() }
@@ -189,8 +213,34 @@ class FloorPlanStore(
     ) {
         val id = current.placingId ?: return
         val shape = openShape() ?: return
+        put(id, shape, placementOf(shape).undo(PlanPoint(x, y)))
+    }
+
+    /** Places a device without a tap, for somebody who cannot see the plan; [stepDevice] moves it on from there. */
+    fun placeInMiddle(assetId: String) {
+        val shape = openShape() ?: return
+        put(assetId, shape, labelPoint(floorOf(shape.geometry)))
+    }
+
+    /** Moves a placed device by a distance in millimetres of the plan. */
+    fun stepDevice(
+        assetId: String,
+        dx: Double,
+        dy: Double,
+    ) {
+        val shape = openShape() ?: return
+        val asset = shape.assets.firstOrNull { it.assetId == assetId } ?: return
+        val at = placementOf(shape).apply(PlanPoint(asset.x.toDouble(), asset.y.toDouble()))
+        put(assetId, shape, placementOf(shape).undo(PlanPoint(at.x + dx, at.y + dy)))
+    }
+
+    private fun put(
+        id: String,
+        shape: FloorPlanRoom,
+        point: PlanPoint,
+    ) {
         if (current.busy) return
-        val at = onFloor(floorOf(shape.geometry), placementOf(shape).undo(PlanPoint(x, y)))
+        val at = onFloor(floorOf(shape.geometry), point)
         val name = deviceName(id)
         act {
             app.api.floorPlans.floorPlanAssetsPlace(id, FloorPlanAssetsPlaceRequest(shape.id, at.x.toMm(), at.y.toMm()))
@@ -238,15 +288,19 @@ class FloorPlanStore(
         shape: FloorPlanRoom,
         placement: Placement,
     ) {
+        val plan = planId ?: return
         val moved = shape.copy(x = placement.x.toMm(), y = placement.y.toMm(), rotation = turned(placement.rotation).toLong())
         replace(moved)
         moving++
         update { it.copy(actionError = null) }
-        val plan = planId ?: return
-        launch({ e ->
+
+        fun answered() {
             moving--
+            if (moving == 0) app.changed("floorPlans")
+        }
+        launchIn(app.background, { e ->
             update { it.copy(actionError = e) }
-            load()
+            answered()
         }) {
             moves.withLock {
                 app.api.floorPlans.floorPlanRoomsUpdate(
@@ -255,8 +309,7 @@ class FloorPlanStore(
                     FloorPlanRoomsUpdateRequest(x = moved.x, y = moved.y, rotation = moved.rotation),
                 )
             }
-            moving--
-            if (moving == 0) app.changed("floorPlans")
+            answered()
         }
     }
 
@@ -408,6 +461,11 @@ class FloorPlanStore(
         val plan = plan()
         val open = openShape()
         val onPlan = plans.flatMap { p -> p.rooms.mapNotNull { it.roomId } }.toSet()
+        val arranging = current.arranging && plan != null && open == null
+        val picture =
+            pictureOf((open?.let(::listOf) ?: plan?.rooms.orEmpty()).map { r -> toDraw(r, assetId) })
+                ?.let { if (arranging) it.heldStill(frame) else it }
+        frame = picture?.box.takeIf { arranging }
         update {
             val placing = it.placingId?.takeIf { open != null }
             val chosenRoom = plan?.rooms?.firstOrNull { r -> r.id == it.selectedId }?.roomId
@@ -417,22 +475,13 @@ class FloorPlanStore(
                     planId = plan?.id,
                     planName = plan?.name.orEmpty(),
                     summary = plan?.let(::summaryOf).orEmpty(),
-                    picture =
-                        pictureOf(
-                            if (open !=
-                                null
-                            ) {
-                                listOf(shapeOf(open, assetId))
-                            } else {
-                                plan?.rooms.orEmpty().map { r -> shapeOf(r, assetId) }
-                            },
-                        ),
+                    picture = picture,
                     room = open?.let(::detailOf),
                     placingId = placing,
                     placingText = placing?.let { id -> tr("floorplan_place_hint", "name" to deviceName(id)) },
                     selectedId = it.selectedId?.takeIf { id -> plan?.rooms?.any { r -> r.id == id } == true },
                     selectedName = plan?.rooms?.firstOrNull { r -> r.id == it.selectedId }?.let(::nameOf),
-                    arranging = it.arranging && plan != null && open == null,
+                    arranging = arranging,
                     roomChoices =
                         rooms.map { r ->
                             val chosen = r.id == chosenRoom
@@ -535,7 +584,7 @@ class FloorPlanSpotStore(
                                 shape.roomId == roomId
                             }
                         }
-                update { FloorPlanSpotState(shape?.let { pictureOf(listOf(shapeOf(it, assetId))) }, shape?.id) }
+                update { FloorPlanSpotState(shape?.let { pictureOf(listOf(toDraw(it, assetId))) }, shape?.id) }
             }
     }
 }

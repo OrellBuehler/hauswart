@@ -44,7 +44,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
@@ -71,6 +74,7 @@ import ch.orellbuehler.hauswart.feature.floorplan.FloorPlanState
 import ch.orellbuehler.hauswart.feature.floorplan.FloorPlanStore
 import ch.orellbuehler.hauswart.feature.floorplan.PlanDevice
 import ch.orellbuehler.hauswart.feature.floorplan.PlanRoomDetail
+import ch.orellbuehler.hauswart.feature.floorplan.planSteps
 import ch.orellbuehler.hauswart.i18n.tr
 
 /** The floor plans; opens on the shape [shapeId], on the room [roomId] or where the device [assetId] stands. */
@@ -226,7 +230,11 @@ private fun WholePlan(
     }
     Text(state.summary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (state.arranging) Text(tr("floorplan_arrange_hint"), style = MaterialTheme.typography.bodyMedium)
-    val picture = state.picture ?: return
+    val picture = state.picture
+    if (picture == null) {
+        EmptyState(title = tr("floorplan_empty_title"), body = tr("floorplan_empty_body"), icon = Icons.Outlined.Map)
+        return
+    }
     PlanCanvas(
         picture,
         description = tr("floorplan_picture", "name" to state.planName),
@@ -254,6 +262,7 @@ private fun WholePlan(
         picture.shapes.forEach { shape ->
             ListRow(
                 title = shape.name,
+                modifier = if (state.arranging && shape.id == selectedId) Modifier.steps(store::moveSelected) else Modifier,
                 titleLines = 2,
                 subtitle = shape.area,
                 trailing =
@@ -422,7 +431,20 @@ private fun RoomPlan(
                     titleLines = 2,
                     subtitle = device.detail,
                     trailing = {
-                        TextButton(onClick = { store.startPlacing(device.assetId) }, enabled = !state.busy) {
+                        TextButton(
+                            onClick = { store.startPlacing(device.assetId) },
+                            modifier =
+                                Modifier.semantics {
+                                    customActions =
+                                        listOf(
+                                            CustomAccessibilityAction(tr("m_floorplan_place_middle")) {
+                                                store.placeInMiddle(device.assetId)
+                                                true
+                                            },
+                                        )
+                                },
+                            enabled = !state.busy,
+                        ) {
                             Text(tr("floorplan_place"), maxLines = 1)
                         }
                     },
@@ -443,6 +465,7 @@ private fun PlacedRow(
     var menu by remember { mutableStateOf(false) }
     ListRow(
         title = device.name,
+        modifier = Modifier.steps { dx, dy -> store.stepDevice(device.assetId, dx, dy) },
         titleLines = 2,
         subtitle = device.detail,
         leading = { Number(device) },
@@ -470,6 +493,18 @@ private fun PlacedRow(
         onClick = { nav.navigate(Routes.asset(device.assetId)) },
     )
 }
+
+/** Steps in the four directions as actions of a screen reader. */
+private fun Modifier.steps(onStep: (Double, Double) -> Unit) =
+    semantics {
+        customActions =
+            planSteps().map { step ->
+                CustomAccessibilityAction(step.label) {
+                    onStep(step.dx, step.dy)
+                    true
+                }
+            }
+    }
 
 @Composable
 private fun Number(device: PlanDevice) {

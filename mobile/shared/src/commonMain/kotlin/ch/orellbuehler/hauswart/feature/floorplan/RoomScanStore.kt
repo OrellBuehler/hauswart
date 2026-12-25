@@ -336,9 +336,9 @@ class RoomScanStore(
                             ?.rooms
                             .orEmpty()
                             .filter { r -> r.id !in replaced }
-                            .map { r -> shapeOf(r) } +
+                            .map { r -> toDraw(r) } +
                             drafts.mapIndexed { i, draft ->
-                                shapeOf("scan-${draft.id}", titleOf(draft), laid[i].geometry, laid[i].placement, emptyList())
+                                RoomToDraw("scan-${draft.id}", titleOf(draft), laid[i].geometry, laid[i].placement)
                             },
                     ),
                 planOptions =
@@ -358,7 +358,7 @@ class RoomScanStore(
         val elsewhere = drafts.filter { it !== draft }.map { it.choice }.toSet()
         return ScannedRoom(
             id = draft.id,
-            picture = pictureOf(listOf(shapeOf("${draft.id}", titleOf(draft), draft.alone, Placement(0.0, 0.0, 0.0), emptyList())))!!,
+            picture = pictureOf(listOf(RoomToDraw("${draft.id}", titleOf(draft), draft.alone, Placement(0.0, 0.0, 0.0))))!!,
             facts = areaText(polygonArea(floor)) + " · " + sizeText(floor),
             choice = draft.choice,
             newName = draft.name,

@@ -350,6 +350,65 @@ describe("floor plans API", () => {
     ).toBe("not_found");
   });
 
+  it.each([
+    [
+      "the room is deleted",
+      (call: ApiCall, roomId: string, _shape: string) =>
+        call("DELETE", `/api/v1/rooms/${roomId}`),
+    ],
+    [
+      "the shape is given no room",
+      (call: ApiCall, _roomId: string, shape: string) =>
+        call("PATCH", shape, { json: { roomId: null } }),
+    ],
+    [
+      "the shape is given another room",
+      async (call: ApiCall, _roomId: string, shape: string) => {
+        const hall = await room(call, "Gang");
+        return call("PATCH", shape, { json: { roomId: hall.id } });
+      },
+    ],
+  ])(
+    "forgets the place of a device that has moved away when %s",
+    async (_, leave) => {
+      const call = await member();
+      const kitchen = await room(call, "Küche");
+      const cellar = await room(call, "Keller");
+      const attic = await room(call, "Estrich");
+      const moved = await device(call, "Ventilator");
+      const stays = await device(call, "Backofen");
+      const p = await scan(call, {
+        name: "Wohnung",
+        rooms: [
+          {
+            roomId: kitchen.id,
+            x: 0,
+            y: 0,
+            geometry: box(4000, 3000),
+            assets: [
+              { assetId: moved.id, x: 10, y: 20 },
+              { assetId: stays.id, x: 30, y: 40 },
+            ],
+          },
+        ],
+      });
+      await call("PATCH", `/api/v1/assets/${moved.id}`, {
+        json: { roomId: cellar.id },
+      });
+      const shape = `/api/v1/floor-plans/${p.id}/rooms/${p.rooms[0].id}`;
+      expect((await leave(call, kitchen.id, shape)).res.ok).toBe(true);
+      const names = (r: FloorPlan["rooms"][number]) =>
+        r.assets.map((a) => a.name);
+      expect(names((await plan(call, p.id)).rooms[0])).toEqual(["Backofen"]);
+      const given = await call("PATCH", shape, { json: { roomId: attic.id } });
+      expect(names(given.body as FloorPlan["rooms"][number])).toEqual([
+        "Backofen",
+      ]);
+      expect((await asset(call, moved.id)).roomId).toBe(cellar.id);
+      expect((await asset(call, stays.id)).roomId).toBe(attic.id);
+    },
+  );
+
   it("keeps the shape of a deleted room, and rooms and devices when a shape or the plan goes", async () => {
     const call = await member();
     const kitchen = await room(call, "Küche");

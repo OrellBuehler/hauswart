@@ -45,5 +45,10 @@
   "m_floorplan_review_more": "Weiteren Raum scannen",
   "m_floorplan_review_save": "Speichern",
   "m_floorplan_numbered": "{number}. {name}",
+  "m_floorplan_place_middle": "In die Mitte des Raums stellen",
+  "m_floorplan_step_left": "20 cm nach links",
+  "m_floorplan_step_right": "20 cm nach rechts",
+  "m_floorplan_step_up": "20 cm nach oben",
+  "m_floorplan_step_down": "20 cm nach unten",
   "m_outbox_label_scan": "Grundriss: {rooms}"
 }

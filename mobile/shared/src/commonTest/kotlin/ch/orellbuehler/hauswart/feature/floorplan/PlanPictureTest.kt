@@ -2,6 +2,7 @@ package ch.orellbuehler.hauswart.feature.floorplan
 
 import ch.orellbuehler.hauswart.api.generated.FloorPlanObject
 import ch.orellbuehler.hauswart.api.generated.FloorPlanOpening
+import ch.orellbuehler.hauswart.api.generated.FloorPlanRoom
 import ch.orellbuehler.hauswart.i18n.I18n
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -11,6 +12,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+
+private fun shapeOf(
+    room: FloorPlanRoom,
+    highlighted: String? = null,
+) = shapesOf(listOf(toDraw(room, highlighted))).single()
 
 private fun length(line: PlanLine) = hypot(line.x2 - line.x1, line.y2 - line.y1)
 
@@ -99,6 +105,40 @@ class PlanPictureTest {
     }
 
     @Test
+    fun aDoorBetweenTwoRoomsIsDrawnOnceAndCutsBothWalls() {
+        val door = FloorPlanOpening("door", 2_000, -450, 2_000, 450)
+        val kitchen = shape("s1", "r1", "Küche", geometry = boxGeometry(4_000, 3_000, openings = listOf(door)))
+        // the hall is the smaller one; its scan saw the same door from the other side of the wall, and a window
+        val seen = listOf(FloorPlanOpening("door", -1_000, -440, -1_000, 460), FloorPlanOpening("window", 1_000, -400, 1_000, 400))
+        val hall = shape("s2", "r2", "Gang", x = 3_100, geometry = boxGeometry(2_000, 3_000, openings = seen))
+        val (large, small) = shapesOf(listOf(kitchen, hall).map { toDraw(it) })
+        assertEquals(listOf("s1", "s2"), listOf(large.id, small.id))
+        assertEquals(0, large.outlines.size)
+        assertEquals(1, small.outlines.size)
+        assertEquals(5, large.walls.size)
+        assertEquals(6, small.walls.size)
+
+        // a hall whose own scan missed the door has the gap all the same
+        val blind = hall.copy(geometry = boxGeometry(2_000, 3_000, openings = emptyList()))
+        val (first, second) = shapesOf(listOf(kitchen, blind).map { toDraw(it) })
+        assertEquals(1, first.outlines.size)
+        assertEquals(5, second.walls.size)
+        // its window is no gap in the wall of another room
+        val beside = kitchen.copy(id = "s3", x = 6_200, geometry = boxGeometry(4_000, 3_000, openings = emptyList()))
+        assertEquals(4, shapesOf(listOf(hall, beside).map { toDraw(it) }).last().walls.size)
+    }
+
+    @Test
+    fun aSmallRoomLiesOnTopOfALargeOne() {
+        val bath = shape("s1", "r1", "Bad", geometry = boxGeometry(1_000, 1_000))
+        val picture = assertNotNull(pictureOf(listOf(bath, shape("s2", "r2", "Stube")).map { toDraw(it) }))
+        assertEquals(listOf("s1", "s2"), picture.shapes.map { it.id })
+        assertEquals(listOf("s2", "s1"), picture.painted.map { it.id })
+        assertEquals("s1", picture.shapeAt(0.0, 0.0)?.id)
+        assertEquals("s2", picture.shapeAt(1_500.0, 0.0)?.id)
+    }
+
+    @Test
     fun aTurnedRoomCarriesItsFurnitureAndDevicesAlong() {
         val fridge = FloorPlanObject("refrigerator", 1_700, -1_200, 600, 650, 0)
         val room =
@@ -144,7 +184,7 @@ class PlanPictureTest {
 
     @Test
     fun aPictureFitsItsViewAndATapComesBackToThePlan() {
-        val picture = assertNotNull(pictureOf(listOf(shapeOf(shape("s1", "r1", "A")), shapeOf(shape("s2", "r2", "B", x = 4_200)))))
+        val picture = assertNotNull(pictureOf(listOf(toDraw(shape("s1", "r1", "A")), toDraw(shape("s2", "r2", "B", x = 4_200)))))
         val fit = fitPlan(picture, width = 360.0, height = 400.0, padding = 16.0)
         assertTrue(abs(fit.x(picture.minX) - 16) < 0.01)
         assertTrue(abs(fit.x(picture.minX + picture.width) - 344) < 0.01)
@@ -156,7 +196,7 @@ class PlanPictureTest {
 
     @Test
     fun aDragTakesTheChosenRoomAlsoFromBelowAnother() {
-        val picture = assertNotNull(pictureOf(listOf(shapeOf(shape("s1", "r1", "A")), shapeOf(shape("s2", "r2", "B", x = 500)))))
+        val picture = assertNotNull(pictureOf(listOf(toDraw(shape("s1", "r1", "A")), toDraw(shape("s2", "r2", "B", x = 500)))))
         assertEquals("s2", picture.shapeToDrag(0.0, 0.0, selectedId = null)?.id)
         assertEquals("s1", picture.shapeToDrag(0.0, 0.0, selectedId = "s1")?.id)
         assertEquals("s2", picture.shapeToDrag(2_300.0, 0.0, selectedId = "s1")?.id)
