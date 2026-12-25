@@ -3,6 +3,11 @@ import { assets, immutable } from "$app/manifest";
 import { self } from "$app/service-worker";
 import skip from "virtual:precache-skip";
 import {
+  buttonRequest,
+  shownNotification,
+  type PushData,
+} from "#lib/pwa/push.ts";
+import {
   cacheName,
   OFFLINE_PATH,
   planFetch,
@@ -61,4 +66,33 @@ self.addEventListener("fetch", (event) => {
       }),
     );
   }
+});
+
+self.addEventListener("push", (event) => {
+  const { title, options } = shownNotification(event.data?.text());
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const data = event.notification.data as PushData;
+  const button = buttonRequest(event.action, data, Date.now());
+  event.waitUntil(
+    (async () => {
+      if (button) {
+        try {
+          const res = await fetch(button.path, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(button.body),
+          });
+          if (res.ok) return;
+        } catch (err) {
+          console.warn("notification button failed", err);
+        }
+      }
+      // a tap, or a button that could not do it (signed out, settled meanwhile, no connection): the page shows how things are
+      await self.clients.openWindow(data.path);
+    })(),
+  );
 });

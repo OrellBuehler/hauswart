@@ -386,6 +386,8 @@ export const NOT_SYNCED: Record<string, string> = {
     "dates read from other systems; their effect shows in the task verdicts",
   pending_reactions: "queue of reactions to hints",
   notification_deliveries: "outward delivery bookkeeping",
+  push_subscriptions:
+    "the caller's own browsers that receive web push, session-only in the web app",
   ical_feeds: "calendar feed addresses, session-only in the web app",
   guest_links: "guest link addresses, session-only in the web app",
   finance_sync_state: "bookkeeping of the finance sync",

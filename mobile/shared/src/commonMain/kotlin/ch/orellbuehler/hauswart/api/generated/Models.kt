@@ -2765,6 +2765,16 @@ data class NotificationTarget(
 )
 
 @Serializable
+data class PushDevice(
+    val id: String,
+    val label: String,
+    /** date-time */
+    val createdAt: String,
+    /** date-time */
+    val lastSentAt: String?,
+)
+
+@Serializable
 data class Integration(
     /** homeassistant | paperless | kept */
     val kind: String,

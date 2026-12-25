@@ -1,0 +1,70 @@
+import type { UserLocale } from "#lib/api/enums.ts";
+import { m } from "#lib/paraglide/messages.js";
+import type { DeliverableNotification } from "./channels";
+
+type Render = (
+  params: Record<string, string | number>,
+  options: { locale: UserLocale },
+) => string;
+
+const INTL_LOCALE: Record<UserLocale, string> = { de: "de-CH", en: "en-GB" };
+const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+function localizedParams(
+  params: Record<string, string | number>,
+  locale: UserLocale,
+): Record<string, string | number> {
+  const out = { ...params };
+  if (typeof out.date === "string") {
+    out.date = CALENDAR_DATE.test(out.date)
+      ? new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+          dateStyle: "medium",
+          timeZone: "UTC",
+        }).format(new Date(`${out.date}T00:00:00Z`))
+      : "–";
+  }
+  return out;
+}
+
+const TITLES: Record<string, Render> = {
+  prep: (p, o) => m.push_title_prep(p, o),
+  due_soon: (p, o) => m.push_title_due_soon(p, o),
+  due: (p, o) => m.push_title_due(p, o),
+  overdue: (p, o) => m.push_title_overdue(p, o),
+  digest: (p, o) => m.push_title_digest(p, o),
+  hint: (p, o) => m.push_title_hint(p, o),
+  comment: (p, o) => m.push_title_comment(p, o),
+  info: (p, o) => m.push_title_info(p, o),
+  receipt: (p, o) => m.push_title_receipt(p, o),
+  budget: (p, o) => m.push_title_budget(p, o),
+};
+
+/**
+ * Title and text of a notification outside the app, in the recipient's language, rendered from the stored message key and
+ * parameters. The text is empty for a message key this version does not know.
+ */
+export function pushText(
+  notification: DeliverableNotification,
+  locale: UserLocale,
+): { title: string; message: string } {
+  const render = (m as unknown as Record<string, Render>)[
+    notification.titleKey
+  ];
+  return {
+    title: (TITLES[notification.kind] ?? TITLES.info)({}, { locale }),
+    message:
+      render?.(localizedParams(notification.params, locale), { locale }) ?? "",
+  };
+}
+
+/** The path a notification leads to; the start page when it has none (or an unsafe one). */
+export function pushPath(path: string | null): string {
+  return path && path.startsWith("/") && !path.startsWith("//") ? path : "/";
+}
+
+/** The tag that makes a newer notification about the same thing replace the old one. */
+export function pushTag(notification: DeliverableNotification): string {
+  return notification.taskId
+    ? `hw-task-${notification.taskId}`
+    : `hw-n-${notification.id}`;
+}

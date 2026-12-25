@@ -10,6 +10,7 @@
   import { Label } from "#lib/components/ui/label/index.js";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { expirePushMarker } from "#lib/push/browser.ts";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
@@ -25,6 +26,7 @@
     error = undefined;
     try {
       await api.call(endpoints.authLogin, { body: { username, password } });
+      expirePushMarker();
       // Full navigation: the server set the account's language cookie.
       window.location.assign(data.redirectTo);
     } catch (err) {

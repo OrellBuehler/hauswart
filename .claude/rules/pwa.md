@@ -29,6 +29,8 @@ paths:
   from the cache; navigations to app pages go to the network and get `/offline` only when it fails (`planFetch`). `/api`,
   `/g`, `/login`, `/setup`, `/offline`, `/sw.js`, the manifest, downloads, non-GET requests and every `fetch()` are not
   intercepted at all (`isAppNavigation`). No runtime cache.
+- **Push.** The worker also shows push messages and handles taps on them (`lib/pwa/push.ts`, `web-push.md`). It keeps nothing of them:
+  what a button needs travels in the notification itself.
 - **One chunk stays out of the precache: the 3D viewer's** (`lib/garage/viewer/`, three.js: 659 kB minified, 166 kB gzip, against
   330 kB for the next largest chunk), which loads on demand through a dynamic `import()` in `components/garage/car-viewer.svelte`, so a
   household that never opens a model does not download it with the first install and each release. SvelteKit names every client chunk

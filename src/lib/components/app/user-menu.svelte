@@ -11,6 +11,7 @@
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { endPushHere } from "#lib/push/browser.ts";
   import LocaleSwitch from "./locale-switch.svelte";
   import ThemeSwitch from "./theme-switch.svelte";
 
@@ -26,6 +27,9 @@
     loggingOut = true;
     try {
       await api.call(endpoints.authLogout);
+      await endPushHere().catch((err) =>
+        console.warn("ending push failed", err),
+      );
       await goto(resolve("login"), { refreshAll: true });
     } catch (err) {
       toast.error(apiErrorMessage(err, { internal: m.auth_logout_failed() }));

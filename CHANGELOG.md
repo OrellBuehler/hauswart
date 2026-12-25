@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+**Back up `/data` before you upgrade**; one new database migration runs at start (the devices that receive push).
+
+### Added
+
+- **Push notifications without Home Assistant.** The web app on your phone or computer receives notifications while it is closed. Switch
+  it on for each device under Settings, Notifications; on an iPhone or iPad add hauswart to the Home Screen first. Reminders for tasks
+  have the buttons "Erledigt" and "Morgen" in Chrome, Edge and Firefox. The text is encrypted for your device. The server needs outgoing
+  HTTPS access to the browsers' push services, and nothing has to be configured.
+
+### Changed
+
+- **Settings, Notifications** starts with your devices; Home Assistant's services come after the choice of what to receive.
+
 ## 1.3.0
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (the barcode of a device, and its search

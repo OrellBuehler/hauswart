@@ -128,6 +128,7 @@ it means the file about that subject.
 - `sharing.md`: share tokens, iCal feeds, the emergency page and PDF, guest links and the public `/g` pages
 - `calendar-sync.md`: pushing items into a connected calendar: provider seam, reconcile engine, runs, scheduler, the Home Assistant calendar provider, and the settings UI
 - `mcp.md`: the MCP server: the stateless HTTP endpoint, tool conventions, name resolution, tool groups, tests
+- `web-push.md`: web push to browsers and the installed web app: VAPID keys, `push_subscriptions` and the session they end with, sending, the message and its buttons, the settings card
 - `pwa.md`: the service worker and its caching rule, serving `/sw.js`, the update flow, the manifest
 - `auth-api.md`: principals, endpoint auth modes, CSRF and the origin check, errors, rate limits, hardening, the markdown worker, public paths, password change
 - `sync.md`: the `Idempotency-Key` header of POSTs (replay, 409 codes, pending takeover, pruning, which endpoints opt out), `GET /sync/state` (tokens per topic, the table-to-topic mapping and its guard test, the `updated_at` audit), the `features` flag of `GET /household`, what is not built (tombstones, `updatedSince`)

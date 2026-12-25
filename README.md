@@ -82,7 +82,7 @@ can be entered without a connection.
 |                         |                                                                                                                                                                                                            |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Tasks**               | Fixed intervals, calendar rules, minimum frequency, counters, state conditions, one-off dates, warranty and bill triggers; preparations, rotation between people, snooze, skip and undo within seven days  |
-| **Dashboard**           | Overdue, today, this week, later; in-app notifications per stage, a daily digest, per-person preferences and quiet hours                                                                                   |
+| **Dashboard**           | Overdue, today, this week, later; in-app notifications per stage, a daily digest, push to phone and computer, quiet hours                                                                                  |
 | **Inventory**           | Devices, plants and fixtures with photos, rooms, QR codes that open a device on a phone (print one or a sheet per room), care hints, a service log, a warranty overview                                    |
 | **Garage and vehicles** | A section for the household's cars: odometer, fuel log and statistics, tire sets, accessories as linked devices, task templates, an uploaded 3D model                                                      |
 | **Defects**             | Status workflow, a deadline counted from the handover with a reminder task, a timeline, comments and a PDF export                                                                                          |
@@ -264,6 +264,22 @@ docker build -t hauswart --build-arg APP_VERSION=dev .
 | `XFF_DEPTH`                 | none                    | Number of trusted proxies for `ADDRESS_HEADER`.                                                             |
 
 See [.env.example](.env.example).
+
+## Push notifications
+
+hauswart sends notifications to the web app on your phone or computer, also while it is closed. Everybody switches it on for each
+of their devices under Settings, Notifications, and picks there what to receive and the quiet hours. There is nothing to configure
+on the server.
+
+- The app must be open over HTTPS (or on `localhost`), and the server needs outgoing HTTPS access to the push service of the
+  browser: Apple's for Safari, Google's for Chrome, Mozilla's for Firefox, Microsoft's for Edge. The text is encrypted for your device; the
+  push service passes it on without being able to read it.
+- **iPhone and iPad**: add hauswart to the Home Screen first and switch push on in the installed app (iOS 16.4 or later).
+- Reminders for tasks have the buttons "Done" and "Tomorrow" in Chrome, Edge and Firefox. Safari shows none; a tap opens the task.
+- Signing out or changing your password ends push on that device. Push also ends everywhere when `HAUSWART_SECRET_KEY` changes, and
+  starts again on a device within a day of opening the app there.
+
+Home Assistant can send notifications as well, see below. The native apps remind you by themselves.
 
 ## Integrations
 

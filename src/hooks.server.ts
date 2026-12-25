@@ -31,6 +31,7 @@ import { startAttachmentRerender } from "#lib/server/docs/pages.ts";
 import { registerHomeAssistant } from "#lib/server/integrations/homeassistant/index.ts";
 import { registerKept } from "#lib/server/integrations/kept/index.ts";
 import { registerPaperless } from "#lib/server/integrations/paperless/index.ts";
+import { registerWebPush } from "#lib/server/push/channel.ts";
 import { registerSignalWorker } from "#lib/server/signals/worker.ts";
 import { registerEvaluator } from "#lib/server/tasks/scheduler.ts";
 import { countUsers } from "#lib/server/users/users.ts";
@@ -44,6 +45,7 @@ export async function init() {
   registerEvaluator();
   registerCostRecurrences();
   registerSignalWorker();
+  registerWebPush();
   registerHomeAssistant();
   registerKept();
   registerPaperless();

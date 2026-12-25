@@ -49,13 +49,15 @@ src/lib/server/tasks/            tasks CRUD, previewTrigger, evaluator (task_sta
                                  assignees.ts (`assignedToSql`: whether a person is one of the current assignees, over `task_state`)
 src/lib/server/notifications/    in-app notifications, generateNotifications, channel registry, deliveries (preferences, quiet hours,
                                  one-time action tokens, retries), the "done" action, per-person targets and preferences
-                                 (`notifyPerson`: one row and its delivery, for the kinds other domains make)
+                                 (`notifyPerson`: one row and its delivery, for the kinds other domains make); text.ts (title, text, path and tag of a pushed notification)
+src/lib/server/push/             web push: crypto.ts (VAPID keys and token, payload encryption), subscriptions.ts (the devices of a person), channel.ts (the `web_push` channel, test message)
+src/lib/push/                    web push in the page: plan.ts (what this browser can do, when to renew; pure), browser.ts (subscribe, renew, end)
 src/lib/server/signals/          readings the adapters store (`signals`, `signal_samples`, `external_dates`), watch list,
                                  ingest (auto-complete, hint reactions, re-evaluation), worker for the time-driven parts
 src/lib/server/connections/      generic connections to outside systems (encrypted token, health), adapter registry
 src/lib/server/process/          `createIsolatedRunner`: runs one job (a PDF) in a process of its own under kernel limits, a memory watchdog and a time limit; isolated-child.ts is the child side, protocol.ts the framing
 src/lib/server/net/host-policy.ts  which addresses the server may connect to (link-local, metadata, loopback), DNS check; `resolvePublicUrl` is the strict mode (public addresses only, resolves once and returns the checked addresses)
-src/lib/server/net/public-fetch.ts  `fetchPublicFile`: downloads a file under the strict mode (connects to the checked address, hand-followed redirects, one timeout, size cap)
+src/lib/server/net/public-fetch.ts  `fetchPublicFile`: downloads a file under the strict mode (connects to the checked address, hand-followed redirects, one timeout, size cap); `postPublic` sends a body under the same rules (web push)
 src/lib/hosts.ts                 host allow-list entries: normalisation + exact matching (client-safe)
 src/lib/server/documents/        documents of an outside document system: provider seam (`provider.ts`), per-person cache, links,
                                  warranty from documents, suggestions, uploads, search (see "Documents and the document provider")
@@ -136,7 +138,7 @@ src/lib/components/garage/       car-card, car-stage (the viewer or the photo), 
                                  part-menu, latest-bills-card, accessories-panel (the car's accessories), link-accessory-dialog
 src/lib/server/pdf/render.ts     shared pdfmake wrapper (A4, Roboto from node_modules, no network or file access)
 src/lib/pwa/                     client-safe PWA parts: colors.ts (theme colours, tested against app.css), manifest.ts, worker.ts
-                                 (the service worker's whole behaviour; see "Installable app"), skip.ts (the chunk of the 3D viewer, which the worker does not precache);
+                                 (the service worker's whole behaviour; see "Installable app"), skip.ts (the chunk of the 3D viewer, which the worker does not precache), push.ts (the push message, its notification and buttons);
                                  the worker itself is src/service-worker/index.ts, `virtual:precache-skip` comes from scripts/service-worker-precache-skip.ts
 src/lib/server/pwa/service-worker.ts  serves the built worker (build/server/sw.js) with Cache-Control: no-cache and an ETag
 src/lib/server/public-origin.ts  `ORIGIN` for the production entry (scripts/start.ts -> build/start.js): the adapter has no such setting

@@ -7,9 +7,10 @@ import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ fetch, url }) => {
   const api = createApiClient(fetch);
-  const [settings, integrations, { household }] = await orFail(
+  const [settings, push, integrations, { household }] = await orFail(
     Promise.all([
       api.call(endpoints.notificationSettingsGet),
+      api.call(endpoints.pushDevicesList),
       api.call(endpoints.integrationsList),
       loadHousehold(api),
     ]),
@@ -33,6 +34,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
   }
   return {
     settings,
+    push,
     connected,
     services,
     servicesError,

@@ -274,6 +274,12 @@ import {
   notificationSettingsSchema,
 } from "./schemas/notification-settings";
 import {
+  pushDeviceRequestSchema,
+  pushDeviceSchema,
+  pushDevicesResponseSchema,
+  pushTestResponseSchema,
+} from "./schemas/push";
+import {
   commentSchema,
   createCommentRequestSchema,
   listCommentsQuerySchema,
@@ -3830,6 +3836,82 @@ export const endpoints = {
     scopes: ["write"],
     body: notificationSettingsSchema,
     response: notificationSettingsResponseSchema,
+  }),
+
+  pushDevicesList: defineEndpoint({
+    id: "pushDevicesList",
+    method: "GET",
+    path: "/api/v1/me/push-devices",
+    summary:
+      "The caller's browsers that receive web push, and the key to subscribe with",
+    description:
+      "Browsers and installed web apps the caller switched push on for; other people's are not visible. `publicKey` is the `applicationServerKey` for `PushManager.subscribe()`. What is pushed and when follows the notification settings.",
+    tags: ["notifications"],
+    auth: "session",
+    scopes: [],
+    response: pushDevicesResponseSchema,
+  }),
+
+  pushDevicesCreate: defineEndpoint({
+    id: "pushDevicesCreate",
+    method: "POST",
+    path: "/api/v1/me/push-devices",
+    summary: "Switch web push on for the calling browser",
+    description:
+      "Takes the subscription of the browser (`PushSubscription.toJSON()` without `expirationTime`). The same address registered before, by anybody, is replaced. The device is removed when this session is signed out or ended by a password change, not when it merely runs out. At most 20 per person; the one renewed longest ago makes room.",
+    tags: ["notifications"],
+    auth: "session",
+    scopes: [],
+    body: pushDeviceRequestSchema,
+    response: pushDeviceSchema,
+    status: 201,
+  }),
+
+  pushDevicesRenew: defineEndpoint({
+    id: "pushDevicesRenew",
+    method: "PUT",
+    path: "/api/v1/me/push-devices/{id}",
+    summary: "Update the calling browser's subscription",
+    description:
+      "For the web app, which sends its current subscription now and then: browsers change the address, and a new login has a new session. 404 when the device was removed or signed out meanwhile (it is not switched on again).",
+    tags: ["notifications"],
+    auth: "session",
+    scopes: [],
+    params: idParamsSchema,
+    body: pushDeviceRequestSchema,
+    response: pushDeviceSchema,
+    errors: ["not_found"],
+  }),
+
+  pushDevicesDelete: defineEndpoint({
+    id: "pushDevicesDelete",
+    method: "DELETE",
+    path: "/api/v1/me/push-devices/{id}",
+    summary: "Switch web push off for one of the caller's devices",
+    description: "Other people's devices are not visible: 404.",
+    tags: ["notifications"],
+    auth: "session",
+    scopes: [],
+    params: idParamsSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["not_found"],
+  }),
+
+  pushDevicesTest: defineEndpoint({
+    id: "pushDevicesTest",
+    method: "POST",
+    path: "/api/v1/me/push-devices/{id}/test",
+    summary: "Send a test message to one of the caller's devices",
+    description:
+      "Sent at once, whatever the notification settings say. `sent` means the browser's push service took it; `gone` that the browser dropped its subscription, and the device was removed.",
+    tags: ["notifications"],
+    auth: "session",
+    scopes: [],
+    params: idParamsSchema,
+    response: pushTestResponseSchema,
+    errors: ["not_found"],
+    idempotencyKey: false,
   }),
 
   integrationsList: defineEndpoint({

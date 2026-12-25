@@ -1738,6 +1738,39 @@ export const notificationPrefs = sqliteTable("notification_prefs", {
 });
 
 /**
+ * Browsers and installed web apps that receive web push, one row per device a person switched it on for. The row goes with
+ * the session it was made or last renewed in, so a device that is signed out gets nothing more; a session that only ran
+ * out is kept while a row points at it (`auth/sessions.ts`), so reminders do not end because nobody opened the app.
+ */
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    /** The address at the browser's push service. */
+    endpoint: text("endpoint").notNull().unique(),
+    /** The browser's public key and authentication secret (base64url): what the payload is encrypted for. */
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** The address of this app as the browser knows it, for the links in the notifications. */
+    origin: text("origin").notNull(),
+    /** "Chrome, Android", made by the browser. */
+    label: text("label").notNull(),
+    lastSentAt: integer("last_sent_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [
+    index("push_subscriptions_user_id_idx").on(t.userId),
+    index("push_subscriptions_session_id_idx").on(t.sessionId),
+  ],
+);
+
+/**
  * Calendar subscription addresses (`/api/public/cal/<token>.ics`). The token's sha256 finds the
  * feed; `tokenEnc` (AES-GCM) lets the owner see the address again. A revoked feed keeps its row
  * (and its hash, so the address stays dead) until the purge removes it.

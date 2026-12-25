@@ -171,6 +171,7 @@ describe("openapi document", () => {
       "PartMovement",
       "PartyBalance",
       "Preparation",
+      "PushDevice",
       "RecentCategories",
       "Room",
       "RoomAreaImport",
