@@ -127,7 +127,9 @@ paths:
   book that does not share) sends no split so the book's own applies, any other choice is `equal` among the ticked (`quickSplit`). **Nobody ticked is not guessed**: in a book that shares it is `unchosen`
   (a warning under the chips, the save refused with an error on `participants`) until the person ticks somebody or taps the chip "Nicht teilen" (`notShared`, which
   sends `none`; ticking a person ends it); in a book that does not share, nobody ticked is the book's own "not shared" and the chip is on. A sentence under the
-  chips says what the chips mean. The link "Ausführliches Formular" carries no hint. `LeaveGuard` asks before a typed amount, a picked receipt or another choice is thrown away; it is switched off once the entry is booked. `POST /costs`, then `uploadAttachment` (owner `cost`): done = `/costs?book=` plus a 10 s toast with "Rückgängig" (`DELETE`) and "Noch eine";
+  chips says what the chips mean. "Ausführliches Formular"
+  hands the whole draft over (`lib/costs/handover.ts`: `handOver` / `takeHandover`, once; `draftFromQuick`): the cost form opens in place of the quick
+  entry (`replaceState`) with everything typed, the receipt and the save's key, and counts as changed from the start. A full form that cannot be loaded leaves the quick entry as it is. `LeaveGuard` asks before a typed amount, a picked receipt or another choice is thrown away; it is switched off once the entry is booked. `POST /costs`, then `uploadAttachment` (owner `cost`): done = `/costs?book=` plus a 10 s toast with "Rückgängig" (`DELETE`) and "Noch eine";
   a failed upload keeps the entry and offers retry, "ohne Beleg fertig" and undo. **Every draft has a key** (`newIdempotencyKey()`,
   `lib/idempotency.ts`; sent as `idempotencyKey` with `POST /costs` and `POST /ai-tasks`): a save that got no answer is simply tried again with
   the same key (the words say so: the entry is not booked twice), the key is renewed after the entry is booked and when the server answers
@@ -218,6 +220,9 @@ paths:
   "Weitere Angaben" (`FormMore`, closed for a new and an existing entry, "n ausgefüllt", the summary line for who pays and how it is split, opens on a field error also the server's).
   `lib/costs/more.ts` holds one tested pair per form (`costMoreFilled` / `costMoreSummary`, `recurrenceMore*`, `acceptMore*`, `quickMore*`, `settlementMore*`, `bookMore*`) and the list of request fields inside
   (`COST_MORE_FIELDS`, ...): a server error on one of them opens the section (`hasMoreError`).
+  **A new entry in the cost form** and a new recurring cost start without a category (`category: ""`, required). A new entry takes a receipt under "Zuordnung"
+  (uploaded after the booking; one that fails is named in a toast and can be added on the entry's page) and sends an `idempotencyKey` like the quick entry; when a save got no
+  answer, what was changed before it is sent again is saved with a `PATCH` on the entry the first one booked.
   **Cost form**: Buch (only with several books), Titel, Betrag (the label names the currency, `cost_amount_in`, while the picker sits behind the section), Datum, Kategorie, the bank matches directly under; "Betrag" (Art, Währung,
   Umrechnung), "Bezahlung und Aufteilung" (payer or several payers, split, who, payee, counts as expense, tax class) and "Zuordnung" (device, room, defect, service entry, tags, notes) are inside. **Recurring cost**: Buch, Titel, Betrag, Kategorie,
   Häufigkeit, Beginn and the rule preview; inside Art, Währung, "Abstand" (a select 1 to 12 with the unit) and "Tag im Monat" (a select 1 to 31, 31 is "Letzter Tag des Monats"), Ende and the rest. **Payment**: Von, swap, An, Betrag;

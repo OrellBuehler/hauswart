@@ -392,6 +392,7 @@
             id="rec-category"
             bind:value={draft.category}
             options={categoryOptions}
+            placeholder={m.cost_category_choose()}
             onchange={pickCategory}
             {invalid}
             {describedby}
