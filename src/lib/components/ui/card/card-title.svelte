@@ -4,15 +4,21 @@
 
   let {
     ref = $bindable(null),
+    level = 2,
     class: className,
     children,
     ...restProps
-  }: WithElementRef<HTMLAttributes<HTMLDivElement>> = $props();
+  }: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
+    /** The heading level a screen reader announces: 2, a section of the page. */
+    level?: number;
+  } = $props();
 </script>
 
 <div
   bind:this={ref}
   data-slot="card-title"
+  role="heading"
+  aria-level={level}
   class={cn("leading-none font-semibold [overflow-wrap:anywhere]", className)}
   {...restProps}
 >
