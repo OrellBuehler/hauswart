@@ -2240,8 +2240,8 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
         current_assignee_user_ids: '["u2"]',
       },
     ]);
-    // Every table is still there, and the only table a later migration added is the one of the idempotency keys (0039): a
-    // stray table, or one left over from the rebuild, still fails here.
+    // Every table is still there, and the only tables later migrations added are the one of the idempotency keys (0039) and those
+    // of the floor plans (0042): a stray table, or one left over from the rebuild, still fails here.
     const tablesAfter = rows(
       db,
       "select name from sqlite_master where type = 'table' order by name",
@@ -2249,6 +2249,9 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
     expect(tablesAfter).toEqual(expect.arrayContaining(tablesBefore));
     const before = new Set(tablesBefore.map((t) => t.name));
     expect(tablesAfter.filter((t) => !before.has(t.name))).toEqual([
+      { name: "floor_plan_assets" },
+      { name: "floor_plan_rooms" },
+      { name: "floor_plans" },
       { name: "idempotency_keys" },
     ]);
     expect(

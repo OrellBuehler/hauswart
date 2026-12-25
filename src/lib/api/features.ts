@@ -7,5 +7,6 @@ export const API_FEATURES = [
   "sync",
   "fuelReceipts",
   "assetBarcode",
+  "floorPlans",
 ] as const;
 export type ApiFeature = (typeof API_FEATURES)[number];

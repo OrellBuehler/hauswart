@@ -43,6 +43,19 @@ import { syncStateSchema } from "./schemas/sync";
 import { healthResponseSchema, openApiDocumentSchema } from "./schemas/system";
 import { mcpRequestSchema } from "./schemas/mcp";
 import {
+  FLOOR_PLAN_MAX_REQUEST_BYTES,
+  floorPlanAssetSchema,
+  floorPlanRoomParamsSchema,
+  floorPlanRoomSchema,
+  floorPlanSchema,
+  listFloorPlansQuerySchema,
+  listFloorPlansResponseSchema,
+  placeAssetRequestSchema,
+  saveFloorPlanScanRequestSchema,
+  updateFloorPlanRequestSchema,
+  updateFloorPlanRoomRequestSchema,
+} from "./schemas/floor-plans";
+import {
   assetByQrParamsSchema,
   assetSchema,
   createAssetRequestSchema,
@@ -966,6 +979,143 @@ export const endpoints = {
     errors: ["not_found"],
   }),
 
+  floorPlansList: defineEndpoint({
+    id: "floorPlansList",
+    method: "GET",
+    path: "/api/v1/floor-plans",
+    summary: "List floor plans",
+    description:
+      "Every plan (a level of the home) whole: its rooms with their shapes and the assets that stand in them. An asset is listed where it was placed only while it belongs to that room and is not archived.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["read"],
+    query: listFloorPlansQuerySchema,
+    response: listFloorPlansResponseSchema,
+  }),
+
+  floorPlansGet: defineEndpoint({
+    id: "floorPlansGet",
+    method: "GET",
+    path: "/api/v1/floor-plans/{id}",
+    summary: "Get a floor plan",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["read"],
+    params: idParamsSchema,
+    response: floorPlanSchema,
+    errors: ["not_found"],
+  }),
+
+  floorPlansSaveScan: defineEndpoint({
+    id: "floorPlansSaveScan",
+    method: "POST",
+    path: "/api/v1/floor-plans/scan",
+    summary: "Store scanned rooms",
+    description:
+      "Adds the rooms a scan measured to a plan (`planId`), or to a new one (`name`), in one transaction. Per room: `roomId` or `newRoom` says which room it is (neither: a shape without a room). A room that is on a plan already gets the new shape and moves to this plan; assets that stood in it keep their places, brought back onto the floor when the new shape is smaller. `assets` are the devices to place, existing ones or new ones to create; a placed asset moves to the room it stands in. Places off the floor are moved to its edge. Unknown rooms and assets, and vehicles, are a 400 and nothing is stored.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    body: saveFloorPlanScanRequestSchema,
+    maxBodyBytes: FLOOR_PLAN_MAX_REQUEST_BYTES,
+    response: floorPlanSchema,
+    status: 201,
+    errors: ["not_found"],
+  }),
+
+  floorPlansUpdate: defineEndpoint({
+    id: "floorPlansUpdate",
+    method: "PATCH",
+    path: "/api/v1/floor-plans/{id}",
+    summary: "Rename or sort a floor plan",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    body: updateFloorPlanRequestSchema,
+    response: floorPlanSchema,
+    errors: ["not_found"],
+  }),
+
+  floorPlansDelete: defineEndpoint({
+    id: "floorPlansDelete",
+    method: "DELETE",
+    path: "/api/v1/floor-plans/{id}",
+    summary: "Delete a floor plan",
+    description:
+      "The shapes and the places of the assets go with it; rooms and assets stay.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["not_found"],
+  }),
+
+  floorPlanRoomsUpdate: defineEndpoint({
+    id: "floorPlanRoomsUpdate",
+    method: "PATCH",
+    path: "/api/v1/floor-plans/{id}/rooms/{planRoomId}",
+    summary: "Move, turn or assign a room on a floor plan",
+    description:
+      "`x`, `y` and `rotation` move the shape with everything in it. `roomId` says which room the shape stands for (null: none); the assets that stand in it move to that room. 409 `conflict` with `details.code` `room_on_plan` when the room has a shape already.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: floorPlanRoomParamsSchema,
+    body: updateFloorPlanRoomRequestSchema,
+    response: floorPlanRoomSchema,
+    errors: ["not_found", "conflict"],
+  }),
+
+  floorPlanRoomsDelete: defineEndpoint({
+    id: "floorPlanRoomsDelete",
+    method: "DELETE",
+    path: "/api/v1/floor-plans/{id}/rooms/{planRoomId}",
+    summary: "Take a room off a floor plan",
+    description:
+      "The shape and the places in it are deleted; the room and its assets stay.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: floorPlanRoomParamsSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["not_found"],
+  }),
+
+  floorPlanAssetsPlace: defineEndpoint({
+    id: "floorPlanAssetsPlace",
+    method: "PUT",
+    path: "/api/v1/assets/{id}/floor-plan-place",
+    summary: "Place an asset on a floor plan",
+    description:
+      "`x` and `y` are in the system of the shape (`planRoomId`); a point off the floor is moved to its edge. The asset leaves the place it had and moves to the room the shape stands for. A vehicle is a 400.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    body: placeAssetRequestSchema,
+    response: floorPlanAssetSchema,
+    errors: ["not_found"],
+  }),
+
+  floorPlanAssetsRemove: defineEndpoint({
+    id: "floorPlanAssetsRemove",
+    method: "DELETE",
+    path: "/api/v1/assets/{id}/floor-plan-place",
+    summary: "Take an asset off the floor plan",
+    description: "The asset stays in its room.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["not_found"],
+  }),
+
   assetsList: defineEndpoint({
     id: "assetsList",
     method: "GET",
@@ -1394,7 +1544,7 @@ export const endpoints = {
     path: "/api/v1/sync/state",
     summary: "Which parts of the data changed: one token per topic",
     description:
-      "For a client that keeps a copy of the household's data: ask first, then read again only the topics whose token differs from the one it saved. `topics` maps each topic (`household`, `tasks`, `appointments`, `assets`, `rooms`, `contacts`, `defects`, `parts`, `costs`, `docs`, `documents`, `insurance`, `vehicles`, `notifications`) to an opaque token; only equality means anything. A token moves when a row behind the topic is added, changed or deleted, and, for the topics whose screens show something relative to the date (`tasks`, `assets`, `parts`, `costs`, `vehicles`), when the household's day changes (`today`). A topic covers the lists, details and worked-out numbers of that part of the data (the dashboard is the tasks, costs, defects and parts together) and the names of other rows its screens show (a task shows its device's name, so a renamed device moves the `tasks` token too). `notifications` and `documents` are the caller's own; every other topic is the same for every member. The token is a hash over the number of rows and the newest change time of each table behind the topic, so a change that leaves both as they were (a second edit within the same millisecond, a write that keeps the change time on purpose) is not seen, and a client that must be sure reads the topic again. Cheap enough to ask whenever the app comes to the front.",
+      "For a client that keeps a copy of the household's data: ask first, then read again only the topics whose token differs from the one it saved. `topics` maps each topic (`household`, `tasks`, `appointments`, `assets`, `rooms`, `contacts`, `defects`, `parts`, `costs`, `docs`, `documents`, `insurance`, `vehicles`, `notifications`, `floorPlans`) to an opaque token; only equality means anything. A token moves when a row behind the topic is added, changed or deleted, and, for the topics whose screens show something relative to the date (`tasks`, `assets`, `parts`, `costs`, `vehicles`), when the household's day changes (`today`). A topic covers the lists, details and worked-out numbers of that part of the data (the dashboard is the tasks, costs, defects and parts together) and the names of other rows its screens show (a task shows its device's name, so a renamed device moves the `tasks` token too). `notifications` and `documents` are the caller's own; every other topic is the same for every member. The token is a hash over the number of rows and the newest change time of each table behind the topic, so a change that leaves both as they were (a second edit within the same millisecond, a write that keeps the change time on purpose) is not seen, and a client that must be sure reads the topic again. Cheap enough to ask whenever the app comes to the front.",
     tags: ["sync"],
     auth: "both",
     scopes: ["read"],

@@ -81,6 +81,7 @@ import {
   WARRANTY_SOURCES,
   type VehicleModelPart,
 } from "#lib/api/enums.ts";
+import type { FloorPlanGeometry } from "#lib/api/schemas/floor-plans.ts";
 import type { Scope } from "#lib/api/scopes.ts";
 import type { Minor } from "#lib/money.ts";
 
@@ -266,6 +267,60 @@ export const assets = sqliteTable(
     index("assets_parent_asset_id_idx").on(t.parentAssetId),
     uniqueIndex("assets_external_idx").on(t.externalSource, t.externalRef),
   ],
+);
+
+/** A level of the home (usually one): the scanned rooms lie on it, see `floorPlanRooms`. */
+export const floorPlans = sqliteTable("floor_plans", {
+  id: id(),
+  name: text("name").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+});
+
+/**
+ * The shape of a room on a plan. `geometry` is in millimetres in the shape's own system; `x`, `y` and `rotation` (degrees,
+ * clockwise as seen) put it on the plan, so moving a shape takes its devices along. A room has one shape at most; a shape
+ * whose room was deleted stays and can be given another room.
+ */
+export const floorPlanRooms = sqliteTable(
+  "floor_plan_rooms",
+  {
+    id: id(),
+    planId: text("plan_id")
+      .notNull()
+      .references(() => floorPlans.id, { onDelete: "cascade" }),
+    roomId: text("room_id").references(() => rooms.id, {
+      onDelete: "set null",
+    }),
+    x: integer("x").notNull(),
+    y: integer("y").notNull(),
+    rotation: integer("rotation").notNull().default(0),
+    geometry: text("geometry", { mode: "json" })
+      .$type<FloorPlanGeometry>()
+      .notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    index("floor_plan_rooms_plan_id_idx").on(t.planId),
+    uniqueIndex("floor_plan_rooms_room_id_idx").on(t.roomId),
+  ],
+);
+
+/** Where an asset stands: one place at most, in the system of the shape it stands in. */
+export const floorPlanAssets = sqliteTable(
+  "floor_plan_assets",
+  {
+    assetId: text("asset_id")
+      .primaryKey()
+      .references(() => assets.id, { onDelete: "cascade" }),
+    planRoomId: text("plan_room_id")
+      .notNull()
+      .references(() => floorPlanRooms.id, { onDelete: "cascade" }),
+    x: integer("x").notNull(),
+    y: integer("y").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("floor_plan_assets_plan_room_id_idx").on(t.planRoomId)],
 );
 
 /** What only a vehicle has (assets of kind `vehicle`); one row per vehicle, created by the first save. */

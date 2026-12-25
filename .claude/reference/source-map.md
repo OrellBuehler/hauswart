@@ -40,6 +40,8 @@ src/lib/server/idempotency/      the `Idempotency-Key` header of POSTs: keys.ts 
                                  `idempotency_keys`), digest.ts (`requestDigest`: what makes two requests the same, the caller's privileges included; `privilegesOf`); pruned by `auth/purge.ts` (see `sync.md`)
 src/lib/server/sync/             `GET /sync/state`: state.ts (`TOPIC_TABLES`: which tables stand behind which topic, `NOT_SYNCED`, `syncState`: one token per topic
                                  from row counts and newest change times); state.test.ts holds the guard that every table is placed (see `sync.md`)
+src/lib/server/floor-plans/      floor plans: shapes of rooms, places of assets, storing a scan (see floor-plans.md)
+src/lib/floor-plans/             client-safe plan geometry (toPlan / toShape, onFloor, area, label point)
 src/lib/server/rooms/            rooms CRUD, slugs; areas.ts takes the areas of a connected system over as rooms (see "Signals,
                                  integrations and delivery")
 src/lib/server/assets/           assets (devices, plants, fixtures), slugs, QR slugs, archive, the vehicle an accessory belongs to

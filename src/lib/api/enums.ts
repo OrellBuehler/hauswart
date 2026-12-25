@@ -173,8 +173,35 @@ export const SYNC_TOPICS = [
   "insurance",
   "vehicles",
   "notifications",
+  "floorPlans",
 ] as const;
 export type SyncTopic = (typeof SYNC_TOPICS)[number];
+
+/** What a break in the wall of a scanned room is. */
+export const FLOOR_PLAN_OPENING_KINDS = ["door", "window", "opening"] as const;
+export type FloorPlanOpeningKind = (typeof FLOOR_PLAN_OPENING_KINDS)[number];
+
+/** What a room scan recognises in a room (the categories of Apple's RoomPlan), and `other` for what a newer one adds. */
+export const FLOOR_PLAN_OBJECT_KINDS = [
+  "refrigerator",
+  "stove",
+  "oven",
+  "dishwasher",
+  "washer_dryer",
+  "television",
+  "fireplace",
+  "toilet",
+  "bathtub",
+  "sink",
+  "storage",
+  "bed",
+  "table",
+  "sofa",
+  "chair",
+  "stairs",
+  "other",
+] as const;
+export type FloorPlanObjectKind = (typeof FLOOR_PLAN_OBJECT_KINDS)[number];
 
 /**
  * Which kind of 409 the `Idempotency-Key` header of a POST answers, in `error.details.code`: the key was used for another
