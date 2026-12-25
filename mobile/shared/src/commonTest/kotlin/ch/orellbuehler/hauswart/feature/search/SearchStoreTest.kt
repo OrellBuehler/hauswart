@@ -105,7 +105,7 @@ class SearchStoreTest {
             assertEquals(listOf("", "page", "asset", "task", "asset_hint"), state.filters.map { it.type })
             assertEquals(listOf(4, 1, 1, 1, 1), state.filters.map { it.count })
             val query = server.requests.single { it.path == "/api/v1/search" }.query
-            assertTrue("q=boiler" in query && "limit=50" in query)
+            assertTrue("q=boiler" in query && "limit=50" in query && "costs=true" in query)
             store.close()
         }
 

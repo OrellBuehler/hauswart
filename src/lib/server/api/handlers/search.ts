@@ -9,15 +9,15 @@ import {
 import type { Handler } from "../bind";
 
 export const search: Handler<typeof endpoints.search> = ({ ctx, query }) => {
-  const { q, type, limit } = query;
+  const { q, type, limit, costs = false } = query;
   const wanted = (kind: (typeof SEARCH_HIT_TYPES)[number]) =>
     type === undefined || type === kind;
   const items =
     type === "document" || type === "budget"
       ? []
-      : runSearch(ctx, { q, limit, ...(type ? { type } : {}) });
+      : runSearch(ctx, { q, limit, costs, ...(type ? { type } : {}) });
   const others = (similar: boolean): SearchHit[] => [
-    ...(wanted("budget")
+    ...(type === "budget" || (costs && wanted("budget"))
       ? searchBudgets(ctx, ctx.user.locale, q, limit, similar)
       : []),
     ...(wanted("document")

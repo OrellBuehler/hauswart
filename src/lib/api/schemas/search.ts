@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { queryBooleanSchema } from "./common";
 
 export const SEARCH_HIT_TYPES = [
   "page",
@@ -22,6 +23,8 @@ export const searchQuerySchema = z.object({
   q: z.string().trim().min(1).max(100),
   /** Restrict to one kind of result. */
   type: searchHitTypeSchema.optional(),
+  /** Also find cost entries, recurring costs and budgets. Without it they are only found as the `type` asked for: apps up to 1.3.0 do not know them. */
+  costs: queryBooleanSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 

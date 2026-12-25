@@ -134,7 +134,8 @@ interface Row {
 }
 
 /**
- * Best matches first, without the cost entries unless they are the kind asked for. The index (`search_fts`, maintained by
+ * Best matches first, without the cost entries unless they are the kind asked for, and without the recurring costs unless `costs`
+ * is set or they are. The index (`search_fts`, maintained by
  * triggers, see the search migration) holds no secret text, so neither do the rows or snippets returned here.
  */
 function query(
@@ -142,11 +143,15 @@ function query(
   text: string,
   kind: SearchKind | undefined,
   limit: number,
+  costs = false,
 ): Row[] {
+  const kinds = costs
+    ? "kind <> 'cost'"
+    : "kind NOT IN ('cost', 'recurring_cost')";
   const statement = ctx.db.$client.query(
     `SELECT kind, ref, title, snippet(search_fts, 3, '', '', '…', 14) AS snippet
      FROM search_fts
-     WHERE search_fts MATCH ? AND ${kind ? "kind = ?" : "kind <> ?"}
+     WHERE search_fts MATCH ? AND ${kind ? "kind = ?" : kinds}
      ORDER BY bm25(search_fts, 0.0, 0.0, 6.0, 1.0)
      LIMIT ?`,
   );
@@ -154,7 +159,8 @@ function query(
     ctx,
     text,
     limit,
-    (expression) => statement.all(expression, kind ?? "cost", limit) as Row[],
+    (expression) =>
+      statement.all(expression, ...(kind ? [kind] : []), limit) as Row[],
   );
 }
 
@@ -329,13 +335,16 @@ function recurringAmounts(ctx: Db, ids: string[]) {
   return new Map(rows.map(({ id, ...amount }) => [id, amount]));
 }
 
+/** `costs`: with the cost entries and the recurring costs. A caller that does not ask for them may not know these kinds. */
 export function search(
   ctx: Db,
-  input: { q: string; type?: SearchKind; limit: number },
+  input: { q: string; type?: SearchKind; limit: number; costs?: boolean },
 ): SearchHit[] {
-  const { q, type, limit } = input;
+  const { q, type, limit, costs = false } = input;
   if (type === "cost") return searchCosts(ctx, q, limit);
-  const rows = query(ctx, q, type, limit) as (Row & { kind: IndexKind })[];
+  const rows = query(ctx, q, type, limit, costs) as (Row & {
+    kind: IndexKind;
+  })[];
   const refs = (kind: IndexKind) =>
     rows.filter((row) => row.kind === kind).map((row) => row.ref);
   const urls = new Map(
@@ -360,5 +369,5 @@ export function search(
       ...(amount ? { cost: { ...amount, date: null } } : {}),
     });
   }
-  return type ? hits : [...hits, ...searchCosts(ctx, q, limit)];
+  return type || !costs ? hits : [...hits, ...searchCosts(ctx, q, limit)];
 }

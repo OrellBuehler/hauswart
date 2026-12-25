@@ -784,7 +784,8 @@ Code: `feature/search/` (`SearchStore`, `SearchCopy`, `SearchMatch`, `RecentSear
 - **Same rules as the server** (`src/lib/server/search/match.ts`, "Search" in `.claude/rules/docs-attachments-search-backup.md`): start of a word, inside a word, then typos. `SearchMatch.kt` mirrors that file, with the same cases in
   `SearchMatchTest`; **change both together**. The kinds and fields are the server's index, so a phone number or an address is found in neither, and a text that mentions a secret ends at its first block (`withoutSecrets`).
 - **What the copy leaves out:** documentation pages beyond title and excerpt, cost entries older than the previous year, archived things, the text of files.
-- **Costs** show day, amount and the matching text (`detailOf`). Hits of a kind this build does not know are dropped (a newer server may send some).
+- **Costs** show day, amount and the matching text (`detailOf`). The store asks for them (`costs = true`): a server sends these kinds to no app that does not, because the builds up to
+  1.3.0 count a hit of a kind they do not know and show nothing for it. This build drops such hits, but a new kind still needs a parameter of its own for the older ones.
 - **Recent searches** (`RecentSearches`): the last 8 on this device, in the plain settings storage, never sent to the server, gone when the session ends. A search is kept when it was used (`SearchStore.remember`: a hit opened, or the
   keyboard's search key), not while somebody types. They show while the field is empty.
 - **To verify on a device:** iOS: a tap on a recent search fills the field and finds, "Löschen" empties the list, a hit opens on one tap and coming back shows the search as it was; the search key of the keyboard keeps the hits. Both: flight

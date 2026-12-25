@@ -53,7 +53,7 @@
       const id = ++run;
       try {
         const result = await api.call(endpoints.search, {
-          query: { q: current, limit: LIMIT },
+          query: { q: current, limit: LIMIT, costs: "true" },
         });
         if (id !== run) return;
         hits = result.items;

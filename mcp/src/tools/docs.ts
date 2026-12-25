@@ -60,7 +60,9 @@ export const search = defineTool({
     limit: int.default(20),
   },
   async handler(args, ctx) {
-    const { items } = await ctx.api.call(endpoints.search, { query: args });
+    const { items } = await ctx.api.call(endpoints.search, {
+      query: { ...args, costs: "true" },
+    });
     const row = (hit: z.infer<typeof searchHitSchema>) => ({
       type: hit.type,
       id: hit.id,

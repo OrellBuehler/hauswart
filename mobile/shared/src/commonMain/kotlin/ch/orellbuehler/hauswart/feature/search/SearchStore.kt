@@ -186,7 +186,7 @@ class SearchStore(
                 // a proxy's page or a gateway's error gives no answer either: "needs a connection", not an error of the server's
                 val result =
                     try {
-                        app.api.search.search(q = text, limit = LIMIT)
+                        app.api.search.search(q = text, costs = true, limit = LIMIT)
                     } catch (e: ApiException) {
                         if (!e.isUnreachable) throw e
                         if (ticket == generation && !unanswered) searchCopy(text, ticket)

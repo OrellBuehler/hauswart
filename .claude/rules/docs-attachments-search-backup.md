@@ -93,7 +93,8 @@ paths:
   word), so the index still finds the rows. The stages are searched one after the other and the hits of a stricter one stay in front. The list of pages (`GET /pages?q=`,
   `searchRefs`) gets the same. The apps repeat the rules of `match.ts` for the copy on the device (`feature/search/SearchMatch.kt`): change both, the rows of `match.test.ts` and
   `SearchMatchTest.kt` are the same.
-- **Costs in the search**: a hit of a cost entry, a recurring cost or a budget carries `cost` (`amountMinor`, `currency`, `date`: the day of an entry, else null), because twenty entries
+- **Costs in the search** are sent only to a caller that asks for them (`costs=true`, or their `type`), as the web app, the MCP server and the apps after 1.3.0 do: released apps count a hit of
+  a kind they do not know and show nothing for it, so **a new kind of hit always needs a parameter of its own**. A hit of a cost entry, a recurring cost or a budget carries `cost` (`amountMinor`, `currency`, `date`: the day of an entry, else null), because twenty entries
   "Einkauf" cannot be told apart by their title. Cost entries come the newest first, after the other hits and with the `limit` for themselves, as budgets and linked documents do: a household has far more
   of them than of anything else. **Budgets** are not in the index (their name is a category in the caller's language and a book): `costs/budget-search.ts` compares the names,
   as `documents/search.ts` compares the titles of linked documents; both take a typo only when nothing else was found (`handlers/search.ts`).

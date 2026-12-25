@@ -92,7 +92,7 @@ describe("search", () => {
   const asset = (input: Record<string, unknown>) =>
     createAsset(ctx(), createAssetRequestSchema.parse(input));
   const find = (q: string, extra: Record<string, unknown> = {}) =>
-    search(ctx(), { q, limit: 20, ...extra });
+    search(ctx(), { q, limit: 20, costs: true, ...extra });
 
   it("finds pages, assets, rooms and tasks with typed hits, urls and plain snippets", async () => {
     const p = await page({
