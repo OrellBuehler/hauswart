@@ -2,10 +2,15 @@ package ch.orellbuehler.hauswart.feature.tasks
 
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiHttp
+import ch.orellbuehler.hauswart.api.generated.Task
+import ch.orellbuehler.hauswart.api.generated.TasksSnoozeRequest
 import ch.orellbuehler.hauswart.feature.outbox.refusedTextFor
 import ch.orellbuehler.hauswart.feature.outbox.waitingTextFor
+import ch.orellbuehler.hauswart.offline.Delivery
 import ch.orellbuehler.hauswart.offline.OutboxLabel
 import ch.orellbuehler.hauswart.offline.OutboxRequest
+import ch.orellbuehler.hauswart.offline.STATUS_PENDING
+import ch.orellbuehler.hauswart.offline.sendOrQueue
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonObject
 
@@ -30,6 +35,28 @@ internal fun taskRefusedText(
     taskId: String,
     withReason: Boolean,
 ): String? = refusedTextFor(app, taskTarget(taskId), withReason)
+
+/** Whether a completion of the task waits in the outbox or is on its way (see [taskWaitingText]). */
+internal fun completionWaits(
+    app: HauswartApp,
+    taskId: String,
+): Boolean =
+    app.outbox.state.value.items.any {
+        it.target == taskTarget(taskId) && it.status == STATUS_PENDING && it.path?.endsWith("/complete") == true
+    }
+
+/** Postpones the task until [until], a day after today, for everybody; kept on the device when the server cannot be reached. */
+internal suspend fun snoozeTask(
+    app: HauswartApp,
+    taskId: String,
+    title: String,
+    until: String,
+): Delivery<Task> {
+    val body = TasksSnoozeRequest(until = until)
+    val request =
+        taskRequest(taskId, "snooze", title, TasksSnoozeRequest.serializer(), body, listOf("tasks"), newIdempotencyKey(), false)
+    return sendOrQueue(app, request, Task.serializer()) { app.api.tasks.tasksSnooze(taskId, body) }
+}
 
 /** The occurrence a client sends with a completion or skip: the one it showed, never the "none" placeholders of a task without one. */
 internal fun occurrenceToSend(key: String?): String? = key?.takeIf { it.isNotEmpty() && it != "none" && it != "s:none" }

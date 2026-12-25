@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
         ReminderRunner.registerBackgroundTask()
         OutboxRunner.registerBackgroundTask()
+        ReminderRunner.registerButtons()
         return true
     }
 }

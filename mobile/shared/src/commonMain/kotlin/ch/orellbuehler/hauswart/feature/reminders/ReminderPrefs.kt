@@ -15,6 +15,8 @@ private data class StoredReminder(
     val body: String,
     val kind: String,
     val linkId: String? = null,
+    val actions: List<String> = emptyList(),
+    val occurrenceKey: String? = null,
 )
 
 /** The device's reminder settings, the plan last made and the server notifications already shown, in plain storage. */
@@ -42,7 +44,7 @@ class ReminderPrefs(
     }
 
     fun savePlan(plan: List<PlannedReminder>) {
-        val items = plan.map { StoredReminder(it.id, it.fireAt, it.title, it.body, it.link.kind, it.link.id) }
+        val items = plan.map { StoredReminder(it.id, it.fireAt, it.title, it.body, it.link.kind, it.link.id, it.actions, it.occurrenceKey) }
         store.save(PLAN, json.encodeToString(ListSerializer(StoredReminder.serializer()), items))
     }
 
@@ -51,7 +53,9 @@ class ReminderPrefs(
         val text = store.load(PLAN) ?: return emptyList()
         val items =
             runCatching { json.decodeFromString(ListSerializer(StoredReminder.serializer()), text) }.getOrNull() ?: return emptyList()
-        return items.map { PlannedReminder(it.id, it.fireAt, it.title, it.body, AppLink(it.kind, it.linkId)) }
+        return items.map {
+            PlannedReminder(it.id, it.fireAt, it.title, it.body, AppLink(it.kind, it.linkId), it.actions, it.occurrenceKey)
+        }
     }
 
     /** Ids of server notifications that were looked at already; null before the first sync. */

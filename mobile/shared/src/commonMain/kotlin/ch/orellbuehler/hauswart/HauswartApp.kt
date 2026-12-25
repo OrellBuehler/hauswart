@@ -384,6 +384,21 @@ class HouseholdContext internal constructor(
 
     suspend fun refresh(): HouseholdInfo = mutex.withLock { load() }
 
+    /**
+     * Takes the device's copy as the household when none was read yet, so that a short run in the background (the button of a
+     * reminder) does not wait for a server that may not answer. [get] and [supports] ask the server again as usual.
+     */
+    internal suspend fun recall() {
+        mutex.withLock {
+            if (_info.value != null) return
+            val household = app.offline.load(HouseholdKeys.HOUSEHOLD.name, HouseholdKeys.HOUSEHOLD.serializer)?.value ?: return
+            val directory = app.offline.load(HouseholdKeys.USERS.name, HouseholdKeys.USERS.serializer)?.value ?: return
+            fromDevice = true
+            askedAt = null
+            _info.value = infoOf(household, directory)
+        }
+    }
+
     internal fun clear() {
         _info.value = null
         fromDevice = false

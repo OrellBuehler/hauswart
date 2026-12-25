@@ -102,7 +102,7 @@ Every area of the web app has its screens: home, tasks (with the trigger editor)
 inventory (devices, plants, rooms, warranties), the garage (cars with their parts and accessories) and vehicles, defects, parts, contacts, costs (entries,
 quick entry, balances, budgets, recurring costs, inbox, receipts, books, tags), docs, documents,
 emergency, insurance, notifications, search, settings and local reminders (`feature/reminders`,
-planned on the device from the server's data; there is no push service).
+planned on the device from the server's data, see "Reminders and their buttons"; there is no push service).
 
 - Phone contacts (`feature/contactsync`, iOS only so far): the contacts a person switches on are written
   into the phone's address book and kept in a list "hauswart". One-way, hauswart is the source. The
@@ -175,6 +175,31 @@ planned on the device from the server's data; there is no push service).
   (`startScreenshotSession`) and opens the address of the web app it is given, through `routeForUrl`.
   A screen the stores should show is a line in `scripts/screenshots/screens.txt` and, when it needs an
   entry, a link in the repository's `scripts/demo.ts`. Release builds ignore all of it.
+
+## Reminders and their buttons
+
+Code: `feature/reminders` (`ReminderPlanner` pure, `ReminderSync` reads the server and keeps the last plan, `ReminderActions` the buttons), iOS
+`Features/Reminders/`, Android `reminders/`.
+
+- **Buttons.** The reminder of one task has "Erledigt" (`REMINDER_DONE`; not when completing the task asks for an odometer reading) and "Morgen"
+  (`REMINDER_TOMORROW`; not on the reminder of the day before). `PlannedReminder.actions` decides, both apps only draw them. A notification for several
+  tasks, an appointment or a message of the server has none. They work without opening the app and on a locked phone.
+- **What they do.** "Erledigt" completes the occurrence the reminder was planned for (`occurrenceKey` travels with the notification). "Morgen" is
+  "Verschieben, Morgen" of the task: it postpones it for everybody. Both go through the outbox, so without the server they are kept and sent later.
+  `HouseholdContext.recall()` takes the device's copy of the household first, because the time the system gives is short. A refusal of the server comes back
+  as a notification that opens the task.
+- **The kept plan follows at once** (`ReminderActionResult.plan`): the task's reminders go, and a postponed task gets its reminder for the next day although no
+  plan may be made before then. The next plan from the server says the same: `ReminderSync` also asks for the postponed tasks
+  (`GET /tasks?status=snoozed`), which the dashboard leaves out, and they remind on the day they were postponed to.
+- **Settled reminders leave the screen.** After each plan from the server the notifications whose task is done, postponed or at another occurrence are taken
+  away (`ReminderSync.isSettled`), because their button would record a second completion.
+- iOS starts the app in the background for a button (`ReminderRunner.act`, a background task ends it); the titles are registered at launch and with every
+  plan (`ReminderCenter.registerButtons`), so they follow the language. Android: `ReminderActionReceiver`, at most 8 seconds, then the outbox's worker goes on.
+
+### To verify on a device (reminders)
+
+- Both, app closed: "Erledigt" and "Morgen" on the lock screen, with and without a connection; the task on the web; the reminder of the next morning.
+- Both: complete a task in the app while its reminder is on screen: the reminder goes away. A task with an odometer reading offers only "Morgen".
 
 ## Finding a device with the camera
 

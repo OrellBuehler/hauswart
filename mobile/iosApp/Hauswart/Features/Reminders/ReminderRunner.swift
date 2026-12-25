@@ -11,13 +11,14 @@ enum ReminderRunner {
     static let taskIdentifier = "ch.orellbuehler.hauswart.refresh"
 
     private static let sync = ReminderSync(app: AppEnv.app)
+    private static let actions = ReminderActions(app: AppEnv.app)
     private static var watching: StoreSubscription?
 
     /// Plans now and replaces what is pending.
     static func syncNow() {
         ReminderCenter.clearSessionEnded()
         sync.run { plan in
-            ReminderCenter.apply(items(of: plan))
+            show(plan)
         }
     }
 
@@ -25,7 +26,68 @@ enum ReminderRunner {
     static func start() {
         guard watching == nil else { return }
         watching = sync.watch { plan in
-            ReminderCenter.apply(items(of: plan))
+            show(plan)
+        }
+    }
+
+    /// Replaces what is pending with a new plan, and takes away what is on screen for a task that is settled by now.
+    private static func show(_ plan: [PlannedReminder]) {
+        ReminderCenter.apply(items(of: plan))
+        ReminderCenter.removeTasks { sync.isSettled(taskId: $0, occurrenceKey: $1) }
+    }
+
+    /// Does what a button of a reminder says ("Erledigt", "Morgen"), usually while the app is closed: iOS starts it in the
+    /// background for this and lets it sleep again after `done`. The request is on the device before it is sent, so when the
+    /// time runs out it goes later (`OutboxRunner`).
+    static func act(_ press: ReminderPress, done: @escaping () -> Void) {
+        ReminderCenter.removeTasks { taskId, _ in taskId == press.taskId }
+        let run = ButtonRun(done: done)
+        run.begin()
+        let pressed = PressedReminder(
+            taskId: press.taskId,
+            title: press.title,
+            occurrenceKey: press.occurrenceKey,
+            actions: press.actions
+        )
+        actions.run(action: press.action, pressed: pressed) { result in
+            ReminderCenter.apply(items(of: result.plan))
+            if let notice = result.notice {
+                for item in items(of: [notice]) {
+                    ReminderCenter.deliver(item)
+                }
+            }
+            run.finish()
+        }
+    }
+
+    /// Registers the buttons at launch: the titles are in the app's language, which the shared app sets.
+    static func registerButtons() {
+        _ = AppEnv.app
+        ReminderCenter.registerButtons()
+    }
+
+    /// The time iOS gives the app for a pressed button. It ends once: with the result or when iOS says that the time is up.
+    @MainActor
+    private final class ButtonRun {
+        private var done: (() -> Void)?
+        private var time = UIBackgroundTaskIdentifier.invalid
+
+        init(done: @escaping () -> Void) {
+            self.done = done
+        }
+
+        func begin() {
+            time = UIApplication.shared.beginBackgroundTask(withName: "reminder-button") {
+                MainActor.assumeIsolated { self.finish() }
+            }
+        }
+
+        func finish() {
+            guard let done else { return }
+            self.done = nil
+            OutboxRunner.scheduleProcessing()
+            done()
+            if time != .invalid { UIApplication.shared.endBackgroundTask(time) }
         }
     }
 
@@ -75,7 +137,7 @@ enum ReminderRunner {
             }
         }
         sync.run { plan in
-            ReminderCenter.apply(items(of: plan))
+            show(plan)
             // The server refused the token: nobody sees the app, so say that the person has to sign in again.
             if sync.sessionEnded {
                 for item in items(of: [sync.sessionEndedNotice()]) {
@@ -106,7 +168,9 @@ enum ReminderRunner {
                 title: reminder.title,
                 body: reminder.body,
                 linkKind: reminder.link.kind,
-                linkId: reminder.link.id
+                linkId: reminder.link.id,
+                actions: reminder.actions,
+                occurrenceKey: reminder.occurrenceKey
             )
         }
     }

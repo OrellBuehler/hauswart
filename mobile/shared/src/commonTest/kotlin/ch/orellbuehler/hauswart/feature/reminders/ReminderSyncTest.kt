@@ -4,6 +4,8 @@ import ch.orellbuehler.hauswart.feature.applink.AppLink
 import ch.orellbuehler.hauswart.feature.applink.LINK_HOME
 import ch.orellbuehler.hauswart.feature.applink.LINK_TASK
 import ch.orellbuehler.hauswart.feature.notifications.notificationText
+import ch.orellbuehler.hauswart.feature.tasks.page
+import ch.orellbuehler.hauswart.feature.tasks.taskJson
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
@@ -39,6 +41,7 @@ class ReminderSyncTest {
         server.on("GET", "/api/v1/dashboard", dashboard())
         server.on("GET", "/api/v1/appointments", """{"items":[],"nextCursor":null}""")
         server.on("GET", "/api/v1/notifications", """{"items":[],"nextCursor":null}""")
+        server.on("GET", "/api/v1/tasks", """{"items":[],"nextCursor":null}""")
     }
 
     @AfterTest
@@ -51,10 +54,13 @@ class ReminderSyncTest {
         date: String?,
         status: String = "due",
         estimated: Boolean = false,
+        occurrence: String = "d:$date",
+        odometerAssetId: String? = null,
     ) = """{"taskId":"$id","title":"Task $id","category":"cleaning","priority":"normal","assetId":null,"assetName":null,
         "roomId":null,"roomName":null,"assigneeUserId":null,"assigneeName":null,"status":"$status","dueKind":"exact",
         "date":${if (date == null) "null" else "\"$date\""},"estimated":$estimated,"estimate":null,"progress":null,
-        "stepCount":0,"openNoteCount":0,"odometerAssetId":null,"nextAppointment":null}"""
+        "stepCount":0,"openNoteCount":0,"odometerAssetId":${odometerAssetId?.let { "\"$it\"" }},"nextAppointment":null,
+        "occurrenceKey":"$occurrence"}"""
 
     private fun dashboard(vararg today: String) =
         """{"today":"2026-11-21","generatedAt":"2026-11-21T05:00:00.000Z",
@@ -90,6 +96,49 @@ class ReminderSyncTest {
             val plan = sync().plan()
             assertEquals(listOf("task:a:2026-11-21:due"), plan.map { it.id })
             assertNull(sync().lastError)
+        }
+
+    @Test
+    fun theReminderOfATaskHasItsButtonsAndItsOccurrence() =
+        runTest {
+            server.on(
+                "GET",
+                "/api/v1/dashboard",
+                dashboard(task("a", "2026-11-21", occurrence = "o1"), task("b", "2026-11-21", odometerAssetId = "car")),
+            )
+            val plan = sync().plan().associateBy { it.link.id }
+            assertEquals(listOf(REMINDER_DONE, REMINDER_TOMORROW), plan.getValue("a").actions)
+            assertEquals("o1", plan.getValue("a").occurrenceKey)
+            assertEquals(listOf(REMINDER_TOMORROW), plan.getValue("b").actions)
+            assertEquals(plan.values.toSet(), sync().stored().toSet())
+        }
+
+    @Test
+    fun aPostponedTaskRemindsOnTheDayItWasPostponedTo() =
+        runTest {
+            server.onQuery(
+                "GET",
+                "/api/v1/tasks",
+                "status=snoozed",
+                page(taskJson("z", "Clean filter", status = "snoozed", dueDate = "2026-11-20", snoozedUntil = "2026-11-24")),
+            )
+            val reminder = sync().plan().single()
+            assertEquals("task:z:2026-11-24:due", reminder.id)
+            assertEquals(zonedMillis("2026-11-24", "08:00", "Europe/Zurich"), reminder.fireAt)
+            assertEquals(tr("m_reminder_task_overdue"), reminder.title)
+        }
+
+    @Test
+    fun aReminderIsSettledOnceItsTaskIsDoneOrAtAnotherOccurrence() =
+        runTest {
+            server.on("GET", "/api/v1/dashboard", dashboard(task("a", "2026-11-21", occurrence = "o2")))
+            val reminders = sync()
+            assertTrue(!reminders.isSettled("gone", "o1"))
+            reminders.plan()
+            assertTrue(!reminders.isSettled("a", "o2"))
+            assertTrue(!reminders.isSettled("a", null))
+            assertTrue(reminders.isSettled("a", "o1"))
+            assertTrue(reminders.isSettled("gone", "o1"))
         }
 
     @Test
