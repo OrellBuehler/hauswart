@@ -32,6 +32,7 @@ import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
+import ch.orellbuehler.hauswart.android.ui.floorplan.FloorPlanCard
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.inventory.RoomDetailStore
@@ -80,6 +81,7 @@ fun RoomDetailScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        FloorPlanCard(room.id)
                         AddSection(
                             title = tr("rooms_assets_title"),
                             addLabel = tr("m_room_new_asset"),

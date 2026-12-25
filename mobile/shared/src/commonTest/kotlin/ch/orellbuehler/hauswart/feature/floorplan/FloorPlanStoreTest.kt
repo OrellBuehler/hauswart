@@ -240,6 +240,12 @@ class FloorPlanStoreTest {
             val store = store()
             val choices = store.await { !it.loading }.roomChoices
             assertEquals(listOf("Küche" to true, "Bad" to true, "Keller" to false), choices.map { it.name to it.taken })
+            store.startArranging()
+            store.select("s2")
+            assertEquals(listOf(true, false, false), store.value.roomChoices.map { it.taken })
+            assertEquals(listOf(false, true, false), store.value.roomChoices.map { it.chosen })
+            store.assignRoom("s2", "r2")
+            assertFalse(store.value.busy, "it stands for that room already")
             store.assignRoom("s2", "r3")
             server.awaitRequest("PATCH", "/api/v1/floor-plans/p1/rooms/s2") { it.json["roomId"]?.jsonPrimitive?.content == "r3" }
             store.await { !it.busy }

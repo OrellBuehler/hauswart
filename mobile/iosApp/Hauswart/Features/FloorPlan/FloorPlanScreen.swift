@@ -406,9 +406,9 @@ private struct AssignRoomSheet: View {
         NavigationStack {
             List {
                 Section {
-                    row(tr("floorplan_no_room"), id: "", taken: false)
+                    row(tr("floorplan_no_room"), id: "", taken: false, chosen: !rooms.contains { $0.chosen })
                     ForEach(rooms, id: \.id) { room in
-                        row(room.name, id: room.id, taken: room.taken)
+                        row(room.name, id: room.id, taken: room.taken, chosen: room.chosen)
                     }
                 } header: {
                     Text(tr("floorplan_assign_hint"))
@@ -425,25 +425,33 @@ private struct AssignRoomSheet: View {
         }
     }
 
-    private func row(_ name: String, id: String, taken: Bool) -> some View {
+    private func row(_ name: String, id: String, taken: Bool, chosen: Bool) -> some View {
         Button {
             onChoose(id)
             dismiss()
         } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                    .foregroundStyle(taken ? Color.secondary : Color.primary)
-                if taken {
-                    Text(tr("floorplan_room_taken"))
-                        .font(.footnote)
-                        .foregroundStyle(Color.secondary)
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .foregroundStyle(taken ? Color.secondary : Color.primary)
+                    if taken {
+                        Text(tr("floorplan_room_taken"))
+                            .font(.footnote)
+                            .foregroundStyle(Color.secondary)
+                    }
+                }
+                Spacer()
+                if chosen {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(Color.accentColor)
+                        .accessibilityHidden(true)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(taken)
+        .selectedTrait(chosen)
     }
 }
 

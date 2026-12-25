@@ -5,6 +5,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import ch.orellbuehler.hauswart.android.ui.floorplan.FloorPlanScreen
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 
 private const val ASSET_EDIT = "assets/{id}/edit"
@@ -36,11 +37,28 @@ private val newAssetArguments =
         },
     )
 
+private val floorPlanArguments =
+    listOf("shape", "room", "asset").map {
+        navArgument(it) {
+            type = NavType.StringType
+            nullable = true
+            defaultValue = null
+        }
+    }
+
 /** Inventory, plants, rooms, warranties and the asset screens. */
 fun NavGraphBuilder.inventoryGraph(nav: NavController) {
     composable(Routes.INVENTORY) { InventoryScreen(nav) }
     composable(Routes.PLANTS) { PlantsScreen(nav) }
     composable(Routes.ROOMS) { RoomsScreen(nav) }
+    composable(Routes.FLOOR_PLAN_ROUTE, arguments = floorPlanArguments) { entry ->
+        FloorPlanScreen(
+            nav,
+            entry.arguments?.getString("shape"),
+            entry.arguments?.getString("room"),
+            entry.arguments?.getString("asset"),
+        )
+    }
     composable(Routes.WARRANTIES) { WarrantiesScreen(nav) }
     composable(Routes.ASSET_NEW_ROUTE, arguments = newAssetArguments) { entry ->
         AssetEditScreen(

@@ -48,11 +48,12 @@ data class PlanRoomDetail(
     val unplaced: List<PlanDevice>,
 )
 
-/** A room a shape can be given; [taken] when it is on a plan already. */
+/** A room a shape can be given; [taken] when another shape stands for it, [chosen] when the chosen shape does. */
 data class PlanRoomChoice(
     val id: String,
     val name: String,
     val taken: Boolean,
+    val chosen: Boolean,
 )
 
 data class FloorPlanState(
@@ -265,6 +266,14 @@ class FloorPlanStore(
         roomId: String,
     ) {
         val plan = planId ?: return
+        if (plan()
+                ?.rooms
+                ?.firstOrNull { it.id == shapeId }
+                ?.roomId
+                .orEmpty() == roomId
+        ) {
+            return
+        }
         act {
             app.api.floorPlans.floorPlanRoomsUpdate(
                 plan,
@@ -401,6 +410,7 @@ class FloorPlanStore(
         val onPlan = plans.flatMap { p -> p.rooms.mapNotNull { it.roomId } }.toSet()
         update {
             val placing = it.placingId?.takeIf { open != null }
+            val chosenRoom = plan?.rooms?.firstOrNull { r -> r.id == it.selectedId }?.roomId
             and(
                 it.copy(
                     plans = plans.map { p -> InventoryChoice(p.id, p.name) },
@@ -423,7 +433,11 @@ class FloorPlanStore(
                     selectedId = it.selectedId?.takeIf { id -> plan?.rooms?.any { r -> r.id == id } == true },
                     selectedName = plan?.rooms?.firstOrNull { r -> r.id == it.selectedId }?.let(::nameOf),
                     arranging = it.arranging && plan != null && open == null,
-                    roomChoices = rooms.map { r -> PlanRoomChoice(r.id, r.name, r.id in onPlan) },
+                    roomChoices =
+                        rooms.map { r ->
+                            val chosen = r.id == chosenRoom
+                            PlanRoomChoice(r.id, r.name, taken = r.id in onPlan && !chosen, chosen = chosen)
+                        },
                 ),
             )
         }
