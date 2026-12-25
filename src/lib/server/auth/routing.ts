@@ -1,3 +1,5 @@
+import { VERSIONED_API_PATH } from "#lib/api/constants.ts";
+
 const PUBLIC_EXACT = new Set([
   "/login",
   "/setup",
@@ -40,9 +42,9 @@ export function isApiPath(pathname: string): boolean {
   return pathname === "/api" || pathname.startsWith("/api/");
 }
 
-/** The versioned API: every route there is a registry endpoint run through `bind`. */
+/** The versioned API (`/api/v1`, `/api/v2`, ...): every route there is a registry endpoint run through `bind`. */
 export function isVersionedApiPath(pathname: string): boolean {
-  return pathname.startsWith("/api/v1/");
+  return VERSIONED_API_PATH.test(pathname);
 }
 
 /** Bearer tokens are honoured on the versioned API only. */

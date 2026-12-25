@@ -96,7 +96,9 @@ describe("path classification", () => {
     expect(isBearerPath("/api/v1/auth/me")).toBe(true);
     expect(isBearerPath("/api/v1")).toBe(false);
     expect(isBearerPath("/api/health")).toBe(false);
-    expect(isBearerPath("/api/v2/x")).toBe(false);
+    expect(isBearerPath("/api/v2/x")).toBe(true);
+    expect(isBearerPath("/api/v2")).toBe(false);
+    expect(isBearerPath("/api/v99/x")).toBe(false);
     expect(isBearerPath("/")).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { RequestEvent } from "@sveltejs/kit";
 import { SCOPES, scopesForRole, type Scope } from "#lib/api/scopes.ts";
 import { endpointList, type AnyEndpoint } from "#lib/api/registry.ts";
-import { isPublicPath } from "#lib/server/auth/routing.ts";
+import { isPublicPath, isVersionedApiPath } from "#lib/server/auth/routing.ts";
 import {
   createTestToken,
   createTestUser,
@@ -17,7 +17,7 @@ import { callRoute, type RouteResult } from "#lib/testing/route.ts";
  *
  * Every route file (+server.ts, +page.server.ts, +layout.server.ts, +page.ts,
  * +layout.ts) is either listed in `legacy` with its access class or is an
- * `/api/v1` route, which is covered automatically from the registry below.
+ * route of the versioned API, which is covered automatically from the registry below.
  * Adding a route file fails the inventory until it is listed.
  *
  *  - access "public": reachable without a login (listed deliberately; its
@@ -65,14 +65,15 @@ const loaders = {
   ...import.meta.glob("/src/routes/**/+server.ts"),
 } as Record<string, () => Promise<Record<string, unknown>>>;
 
-const isV1 = (file: string) => file.startsWith("/src/routes/api/v1/");
+const isVersioned = (file: string) =>
+  isVersionedApiPath(file.replace("/src/routes", ""));
 /** Pages of the authenticated app shell: universal loads that only call `/api/v1`. */
 const isAppPage = (file: string) => file.startsWith("/src/routes/(app)/");
 
 describe("route inventory", () => {
-  it("every route file is an /api/v1 route or listed in the matrix", () => {
+  it("every route file is a route of the versioned API or listed in the matrix", () => {
     const unlisted = Object.keys(loaders).filter(
-      (f) => !isV1(f) && !isAppPage(f) && !(f in legacy),
+      (f) => !isVersioned(f) && !isAppPage(f) && !(f in legacy),
     );
     expect(unlisted, "add these routes to the matrix in authz.test.ts").toEqual(
       [],
@@ -119,7 +120,7 @@ const urlOfRouteFile = (file: string) =>
       .replace(/\[(\w+)\]/g, "sample") || "/"
   }`;
 
-describe("routes outside /api/v1", () => {
+describe("routes outside the versioned API", () => {
   it.each(Object.keys(legacy))(
     "%s: the hook refuses writes from another origin or without Origin before any handler runs",
     async (file) => {
@@ -171,7 +172,7 @@ const isBlocked = (r: RouteResult) =>
 const codeOf = (r: RouteResult) =>
   (r.body as { error?: { code?: string } })?.error?.code;
 
-describe("/api/v1 authorization matrix", () => {
+describe("versioned API authorization matrix", () => {
   useTestDB();
 
   let admin: TestUser;
