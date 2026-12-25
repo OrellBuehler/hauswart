@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+**Back up `/data` before you upgrade**; one new database migration runs at start (the floor plans).
+
+### Added
+
+- **A floor plan with your devices on it.** Rooms, "Grundriss" shows the home from above: tap a room to see which devices stand in it, and
+  place or move them with a tap. A room's page shows the room on the plan and a device's page leads to the spot where it
+  stands. Rooms can be moved, turned and assigned; a home with several levels has a plan for each.
+- **Scan the rooms with an iPhone Pro.** The next version of the iOS app measures the rooms with the LiDAR scanner (iPhone 12 Pro
+  and later Pro models), one after the other, and lays them beside each other as they are in the home. It recognises the
+  fridge, stove, oven, dishwasher, washing machine, toilet and more, suggests which of your devices they are, and creates the
+  missing ones when you say so. It measures on the phone and stores walls, doors, windows and outlines, no pictures. Without a
+  connection the scan waits on the phone. The next version of the Android app and every other iPhone show the plan and place devices.
+- **`/floor-plans` in the API**, and `floorPlans` in the `features` of `GET /household`.
+
 ## 1.3.0
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (the barcode of a device, and its search

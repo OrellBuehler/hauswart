@@ -36,3 +36,24 @@ client shows the plan, places devices and arranges rooms.
   `floorPlans` (the three tables, rooms, assets). Limits: 60 rooms a plan, 200 corners a room, 2 MiB a scan.
 - **Not built**: drawing a room by hand, the 3D model of the scan (USDZ is not kept), MCP tools, plans on guest or emergency pages, tasks or
   defects on the plan.
+
+## UI (web)
+
+- **Page** `/rooms/plan`, reached from the header button of `/rooms`; the nav entry is Rooms. The address says what is shown: `?plan=<id>` a plan
+  (else the first), `?room=<planRoomId>` one shape, `?asset=<assetId>` the shape the device stands in, or that of its room when it is not placed,
+  with the device marked (`viewOf`, `floorPlanHref`). The load reads the address in `untrack`, so going from room to room fetches nothing. On
+  phones the header arrow leads from a room back to its plan (`back-target.ts`).
+- **Drawing** (`components/floor-plans/floor-plan-drawing.svelte`, pure math in `lib/floor-plans/drawing.ts`): inline SVG in plan millimetres.
+  Text, dots and markers keep their pixel size; walls are 100 mm, kept between 2 and 7 px. A door or opening of another shape within 300 mm
+  cuts the wall too, and a door two rooms have is drawn once. Smaller shapes are painted on top, so one dropped onto a larger one stays in
+  reach. A room's name and area shrink, lose the area, are cut short or are left out rather than cross a wall.
+- **One room**: numbered markers, spread apart and kept on the floor, match the list of placed devices; a second list has the room's devices
+  without a place (no vehicles, no archived ones). Placing and moving: a hint bar, then a tap (or arrows and Enter) on the drawing; the point is
+  turned into the shape's system and clamped with `onFloor`. Cancel or Escape ends it, a failed save keeps it open.
+- **Arranging** (whole plan): drag (`touch-action: none` on the drawing only then), arrows 100 mm (Shift 10 mm), turns by 90° about the shape's
+  visible middle. The view holds still meanwhile. `Arrangement` (`lib/floor-plans/arrange.svelte.ts`) shows a change at once, saves in order, one
+  PATCH for a run of arrow keys (600 ms), and puts the old place back when a save fails.
+- **Menu** (`write`): assign a room (rooms on a plan are disabled; a 409 reads the plans again), take the room off the plan, rename and delete the
+  plan. The room actions are about the room shown, or the one chosen while arranging.
+- **Elsewhere**: the room page has a card with the shape (`RoomPlanCard`), a device that stands on a plan a link to it (`AssetPlanLink`). Both
+  read the plans with `loadFloorPlans`: a failed read does not fail the page, the card or line says so and offers a retry.

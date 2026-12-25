@@ -79,23 +79,23 @@ can be entered without a connection.
 
 ## Features
 
-|                         |                                                                                                                                                                                                            |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tasks**               | Fixed intervals, calendar rules, minimum frequency, counters, state conditions, one-off dates, warranty and bill triggers; preparations, rotation between people, snooze, skip and undo within seven days  |
-| **Dashboard**           | Overdue, today, this week, later; in-app notifications per stage, a daily digest, per-person preferences and quiet hours                                                                                   |
-| **Inventory**           | Devices, plants and fixtures with photos, rooms, QR codes that open a device on a phone (print one or a sheet per room), care hints, a service log, a warranty overview                                    |
-| **Garage and vehicles** | A section for the household's cars: odometer, fuel log and statistics, tire sets, accessories as linked devices, task templates, an uploaded 3D model                                                      |
-| **Defects**             | Status workflow, a deadline counted from the handover with a reminder task, a timeline, comments and a PDF export                                                                                          |
-| **Spare parts**         | Stock, orders and an "order now" list that accounts for lead time; completing a task books used parts out of stock                                                                                         |
-| **Costs**               | Cost books, splits, balances and settle-up, other currencies, several payers, tags, budgets, recurring costs, a receipt queue, spreadsheet import (including Splid), CSV export, people without an account |
-| **Insurance**           | Policies with a cancellation deadline and a reminder task; they appear on the emergency sheet                                                                                                              |
-| **Appointments**        | Timed or all-day, attached to tasks, devices and contacts; can complete a task; pushed into a connected calendar                                                                                           |
-| **Documentation**       | Markdown wiki with revisions, backlinks and secret blocks, attachments on most entries, steps with pictures for tasks, full-text search (Ctrl+K)                                                           |
-| **Contacts**            | People and companies with a role per device                                                                                                                                                                |
-| **Sharing**             | iCal feeds, an emergency sheet as PDF, guest links with PIN, expiry and a choice of sections                                                                                                               |
-| **Integrations**        | Home Assistant (readings, auto-complete, push with a "Done" button, calendar), Paperless-ngx (documents per person), Kept (finance inbox and bank matching)                                                |
-| **Interfaces**          | REST API with OpenAPI, MCP server, installable PWA, native Android and iOS apps                                                                                                                            |
-| **Languages**           | German (default) and English                                                                                                                                                                               |
+|                         |                                                                                                                                                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tasks**               | Fixed intervals, calendar rules, minimum frequency, counters, state conditions, one-off dates, warranty and bill triggers; preparations, rotation between people, snooze, skip and undo within seven days        |
+| **Dashboard**           | Overdue, today, this week, later; in-app notifications per stage, a daily digest, per-person preferences and quiet hours                                                                                         |
+| **Inventory**           | Devices, plants and fixtures with photos, rooms, a floor plan scanned with an iPhone Pro, QR codes that open a device on a phone (print one or a sheet per room), care hints, a service log, a warranty overview |
+| **Garage and vehicles** | A section for the household's cars: odometer, fuel log and statistics, tire sets, accessories as linked devices, task templates, an uploaded 3D model                                                            |
+| **Defects**             | Status workflow, a deadline counted from the handover with a reminder task, a timeline, comments and a PDF export                                                                                                |
+| **Spare parts**         | Stock, orders and an "order now" list that accounts for lead time; completing a task books used parts out of stock                                                                                               |
+| **Costs**               | Cost books, splits, balances and settle-up, other currencies, several payers, tags, budgets, recurring costs, a receipt queue, spreadsheet import (including Splid), CSV export, people without an account       |
+| **Insurance**           | Policies with a cancellation deadline and a reminder task; they appear on the emergency sheet                                                                                                                    |
+| **Appointments**        | Timed or all-day, attached to tasks, devices and contacts; can complete a task; pushed into a connected calendar                                                                                                 |
+| **Documentation**       | Markdown wiki with revisions, backlinks and secret blocks, attachments on most entries, steps with pictures for tasks, full-text search (Ctrl+K)                                                                 |
+| **Contacts**            | People and companies with a role per device                                                                                                                                                                      |
+| **Sharing**             | iCal feeds, an emergency sheet as PDF, guest links with PIN, expiry and a choice of sections                                                                                                                     |
+| **Integrations**        | Home Assistant (readings, auto-complete, push with a "Done" button, calendar), Paperless-ngx (documents per person), Kept (finance inbox and bank matching)                                                      |
+| **Interfaces**          | REST API with OpenAPI, MCP server, installable PWA, native Android and iOS apps                                                                                                                                  |
+| **Languages**           | German (default) and English                                                                                                                                                                                     |
 
 ## How it fits together
 
