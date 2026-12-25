@@ -82,7 +82,7 @@ internal fun PlanCanvas(
         PlanColors(
             floor = scheme.surfaceContainerHighest,
             selected = scheme.primaryContainer,
-            outline = scheme.outlineVariant,
+            outline = scheme.outline,
             fine = scheme.onSurfaceVariant,
             wall = scheme.onSurface,
             marker = scheme.onSurfaceVariant,
