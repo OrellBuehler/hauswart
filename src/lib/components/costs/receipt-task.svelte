@@ -3,6 +3,7 @@
   import BatteryChargingIcon from "@lucide/svelte/icons/battery-charging";
   import CircleCheckIcon from "@lucide/svelte/icons/circle-check";
   import ClockIcon from "@lucide/svelte/icons/clock";
+  import EllipsisIcon from "@lucide/svelte/icons/ellipsis";
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
   import EyeIcon from "@lucide/svelte/icons/eye";
   import FileQuestionIcon from "@lucide/svelte/icons/file-question";
@@ -14,6 +15,7 @@
   import { contentHref } from "#lib/attachments/files.ts";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import {
     closedViaLabel,
     isImageTask,
@@ -203,6 +205,35 @@
         <!-- eslint-enable svelte/no-navigation-without-resolve -->
       {/if}
     </div>
+
+    {#if canDelete}
+      <!-- Apart from "do not book": deleting takes the receipt and its file away for good. -->
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger>
+          {#snippet child({ props })}
+            <Button
+              {...props}
+              variant="ghost"
+              size="icon-lg"
+              class="-me-2 -mt-1 shrink-0"
+              aria-label={m.receipts_actions()}
+            >
+              <EllipsisIcon />
+            </Button>
+          {/snippet}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end">
+          <DropdownMenu.Item
+            variant="destructive"
+            class="min-h-10"
+            onSelect={() => ondelete(task)}
+          >
+            <Trash2Icon />
+            {m.common_delete()}
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    {/if}
   </div>
 
   {#if task.status === "done" && task.result}
@@ -270,25 +301,15 @@
     </p>
   {/if}
 
-  {#if (task.status === "pending" && canDismiss) || canDelete}
-    <div class="flex flex-wrap items-center gap-2">
-      {#if task.status === "pending" && canDismiss}
-        <Button variant="outline" size="lg" onclick={() => ondismiss(task)}>
-          <BanIcon />
-          {m.receipts_dismiss()}
-        </Button>
-      {/if}
-      {#if canDelete}
-        <Button
-          variant="ghost"
-          size="lg"
-          class="text-destructive hover:text-destructive"
-          onclick={() => ondelete(task)}
-        >
-          <Trash2Icon />
-          {m.common_delete()}
-        </Button>
-      {/if}
-    </div>
+  {#if task.status === "pending" && canDismiss}
+    <Button
+      variant="outline"
+      size="lg"
+      class="self-start"
+      onclick={() => ondismiss(task)}
+    >
+      <BanIcon />
+      {m.receipts_dismiss()}
+    </Button>
   {/if}
 </li>

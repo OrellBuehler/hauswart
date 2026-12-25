@@ -6,6 +6,7 @@
 
   let {
     id,
+    label,
     value = $bindable(""),
     options,
     placeholder = "",
@@ -16,6 +17,8 @@
     onchange,
   }: {
     id?: string;
+    /** The accessible name where no `Label` names the control on screen; the chosen option is added to it. */
+    label?: string | undefined;
     value?: string;
     options: Option[];
     placeholder?: string;
@@ -42,6 +45,7 @@
 >
   <Select.Trigger
     {id}
+    aria-label={label && (current ? `${label}: ${current.label}` : label)}
     class={cn("w-full min-w-0 data-[size=default]:h-10", className)}
     aria-invalid={invalid || undefined}
     aria-describedby={describedby}

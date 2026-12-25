@@ -119,6 +119,7 @@ class CostsListStoreTest {
             val balance = assertNotNull(state.balance)
             assertEquals("Du bekommst CHF 21.25", balance.you?.text)
             assertEquals("ok", balance.you?.tone)
+            assertEquals(balance.you, state.balanceLine)
             assertEquals(listOf("Ben schuldet Anna CHF 21.25"), balance.payments)
             store.close()
         }
@@ -275,6 +276,60 @@ class CostsListStoreTest {
         }
 
     @Test
+    fun theFiltersThatAreSetAreNamedAndTakenOffOneByOne() =
+        runTest {
+            serve()
+            val store = CostsListStore(app)
+            val start = store.await { it.groups.isNotEmpty() }
+            assertTrue(start.filterChips.isEmpty())
+            assertEquals("", start.filterCountText)
+
+            store.setPaidBy("u2")
+            store.setCategory("maintenance")
+            store.setReviewOnly(true)
+            val state = store.await { it.filterChips.size == 3 }
+            assertEquals(listOf(FILTER_REVIEW, FILTER_CATEGORY, FILTER_PAID_BY), state.filterChips.map { it.key })
+            assertEquals(
+                listOf(
+                    tr("costs_filter_review"),
+                    tr("costs_filter_category") + ": " + tr("cost_category_maintenance"),
+                    tr("costs_filter_paid_by") + ": Ben",
+                ),
+                state.filterChips.map { it.text },
+            )
+            assertEquals(tr("costs_filters_count", "count" to 3), state.filterCountText)
+
+            store.clearFilter(FILTER_CATEGORY)
+            val without = store.await { it.filterChips.size == 2 }
+            assertEquals("", without.category)
+            assertEquals("u2", without.paidBy)
+            assertTrue(without.reviewOnly)
+            store.clearFilter(FILTER_PAID_BY)
+            store.clearFilter(FILTER_REVIEW)
+            assertEquals(false, store.await { it.filterChips.isEmpty() }.filtered)
+            store.close()
+        }
+
+    @Test
+    fun aGroupBookOnScreenIsToldApartForTheAddButton() =
+        runTest {
+            serve(
+                books =
+                    page(
+                        costBook("b1", "Haushalt", isDefault = true),
+                        costBook("g1", "Reise", group = true, participants = GROUP_PEOPLE),
+                    ),
+            )
+            val store = CostsListStore(app)
+            assertEquals(false, store.await { !it.loading }.groupBook)
+            store.selectBook("g1")
+            assertTrue(store.await { it.title == "Reise" }.groupBook)
+            store.selectBook("b1")
+            assertEquals(false, store.await { it.title == "Haushalt" }.groupBook)
+            store.close()
+        }
+
+    @Test
     fun anotherYearIsAskedFor() =
         runTest {
             serve()
@@ -320,6 +375,7 @@ class CostsListStoreTest {
             val state = store.await { !it.loading && it.groups.isNotEmpty() }
             assertTrue(state.balancesUnavailable)
             assertNull(state.balance)
+            assertEquals(ToneText(tr("balances_unavailable"), "muted"), state.balanceLine)
             assertNull(state.error)
             store.close()
         }

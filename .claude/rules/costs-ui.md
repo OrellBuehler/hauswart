@@ -13,6 +13,13 @@ paths:
 
 # Costs in the web app
 
+- **The costs page keeps the entries in view** (the apps do the same): above them only the books, the year, one summary card, the tabs and one row with the
+  search and the button "Filter". **One add button** (`Fab` on phones, the header from `md`, the empty state): `addHref`, the quick entry, for a group book the full form.
+  `CostsMoreMenu` holds what is used rarely: budgets, recurring costs, CSV export, import, "Einträge auswählen" and moving a device's entries; inbox and
+  receipts stay in the header because they carry a count. **All filters are in the panel** behind "Filter", the review flag too (`activeFilterCount` counts it); it
+  never opens by itself: while it is closed `FilterChips` (`lib/costs/filter-chips.ts`) names each filter that is set, a tap takes that one off. On phones the
+  summary is the year's total and one line that leads to the Saldo page (payments and notes stand there), the note naming the book is left out (the chips
+  are right above), and so is the count while nothing is filtered. A detail page shows only fields that have a value, never "–".
 - **Costs in the web app** (books, balances, settlements): the address carries the book, `/costs?book=<id>|all`. The address wins; without
   one the book the person looked at last applies (localStorage `hauswart:cost-book:<user id>`, `book-memory.ts`, written by an effect once the
   address names a book). `chooseBook` (`lib/costs/books.ts`) decides in the load, which `redirect(307)`s to the explicit address (on a hard
@@ -47,7 +54,7 @@ paths:
   the sum of `byDeductible` (`taxTotal`, tax relevant books only), not against the year's expenses. The "Für wen" preview of an equal split divides the basis points first and the amount by those (`equalPreview`),
   so it shows what the server books (300.00 among three: 100.02, 99.99, 99.99). Under `/settings/cost-books` a book that takes entries gets "Als Standard festlegen" (`isDefault`; the badge follows it, reordering never moves it).
   Reordering (rooms, books, hints) goes through `lib/reorder.ts`: `saveOrder` waits for every request, a failed one included, then refreshes, so the order shown is the server's.
-  **Moving entries**: "Auswählen" on the list (checkboxes in the cards and the table, a sticky bar with the count, at most 500) and, on a list narrowed to a device, "Alle Einträge dieses Geräts verschieben"
+  **Moving entries**: "Einträge auswählen" in the menu (checkboxes in the cards and the table, a sticky bar with the count, at most 500) and, on a list narrowed to a device, "Alle Einträge dieses Geräts verschieben"
   open `MoveCostsDialog` (`POST /costs/move-to-book`; `moveSummary` words moved / unchanged / tax class reset, `moveFailure` the 400s; for a device it first asks a dry run for the chosen book, again whenever the book changes, and shows `movePreview` above the buttons - a failed preview is worded and does not block the move). **Vehicles**: the asset form's "Kostenbuch" picks `costBookId` (every save sends it, a PUT would clear it),
   `VehicleCard` names the book, the fuel dialog offers a book (the vehicle's while it takes entries, else the default; a new fill takes that book's split; no "Für wen", the fuel API has no participants) and the list shows each fill's `bookName`.
 - **The custom split typed as amounts** (`lib/costs/custom-split.ts`, the rules and cases of the apps' `CustomSplit.kt`; `shares.ts` holds the percent
@@ -64,8 +71,7 @@ paths:
   saved in percent or the basis points differ, nothing on a sign flip of the same size; typed parts are checked against the amount as it stands
   (`customSplitError`, on `shareAmounts` or `shares`). The detail page names the mode with `entrySplitLabel` ("Individuell nach Betrag") and shows each
   person's `amountMinor`. Ids are ordered with `compareIds` (`money.ts`) like the server, never `localeCompare`.
-- **Importing a spreadsheet** (`/costs/import?book=`, see "Importing cost entries from a spreadsheet"): reached by "Importieren" next to the CSV
-  export (members with `costs:write`), the book on screen preselects where rows without a book go (`importBook`). The page keeps the `File` and sends
+- **Importing a spreadsheet** (`/costs/import?book=`, see "Importing cost entries from a spreadsheet"): reached by "Importieren" in the page's menu (members with `costs:write`), the book on screen preselects where rows without a book go (`importBook`). The page keeps the `File` and sends
   it again with every change through `LatestOnly` (`lib/costs/import-queue.ts`: one request at a time, a change while one runs waits, newer ones
   replace it, only the latest answer is applied; changes within 400 ms go out as one and at most 15 a minute, `IMPORT_PACING`, below the server's 20,
   so a booking and a retry still fit, the wait shown as "Vorschau in n s"; a new file or leaving the page drops what runs). The page's decisions are
@@ -113,7 +119,7 @@ paths:
   whoever runs hauswart has to raise it; 429 counts down `retryAfterSeconds`; `busy` and network failures offer a retry), the size is checked
   before sending (`fileProblem`), and `import-labels.test.ts` fails when a value of any import enum has no label in either language.
 - **Quick entry, receipts and the review flag in the web app**: `/costs/quick` is for one hand on a phone (no bottom bar, a sticky save bar of its
-  own; the costs page's round button leads there, the dashboard's costs card and the home screen shortcuts too; `?book=` names the book, `?mode=receipt`
+  own; the costs page's add button leads there, the dashboard's costs card and the home screen shortcuts too; `?book=` names the book, `?mode=receipt`
   opens on the receipt). The load reads nothing from the address (`untrack`), so the mode switch and `?book` fetch nothing again. **Expense**: a big
   amount field (`inputmode="decimal"`, the household currency, "12." and "12,5" read as typed), book chips (`chooseQuickBook`: the address, then the
   book of the last quick entry - `loadQuickBook`, kept apart from the costs page's remembered book -, then that one, then the default; up to five
@@ -142,7 +148,7 @@ paths:
   device hints) ends on the page `/costs/receipts` with a toast offering undo (`DELETE /ai-tasks/{id}`): open tasks are always read completely and
   listed first (`mergePendingFirst`), the history comes 30 at a time ("Mehr laden"), `?status=` filters; each row shows the thumbnail (the lightbox
   for pictures, a new tab for a PDF), uploader, note, hints, for a done task the booked entries as links with their "Zu prüfen" mark, for a dismissed one the
-  reason; anybody may dismiss (reason optional, final), deleting is for the uploader and administrators (`canDeleteTask`). The wording says receipts are
+  reason; "Nicht verbuchen" (`dismiss`: anybody, reason optional, final; the receipt stays in the list as "Nicht verbucht") is a button, deleting (`canDeleteTask`: the uploader and administrators; gone for good) is apart from it in the row's menu, in the apps too. The wording says receipts are
   "über die MCP-Verbindung verbucht". **Fuel receipt** (`kind=fuel_receipt`; type chips above the photo, only while the household has a car that is
   not archived): the car (chips, a select beyond five; preselected when it is the only one or the address names it), the odometer in the car's unit
   (`OdometerReadingField` with `prefill={false}`, so an old reading is never sent silently), "Voll getankt" and the day (today); book and note are in
@@ -151,7 +157,7 @@ paths:
   one and says the day can be changed (`receiptTaskErrors`: never "force", never the server's English). The key changes with photo, kind, car,
   reading, fill type or day, not with note, book or device. An electric car (`hasBattery`, asked per car: `VehicleReading`, `electricCarIds`) is worded
   as charging. Its queue row shows car (or that it was deleted), reading, fill type and day. **Review flag**: `CostFlags` shows "Zu prüfen", the detail page a notice with the button "Als geprüft markieren" (`POST /costs/{id}/review`; "Geprüft" stays the word for an entry that was reviewed)
-  and who reviewed when, the costs page a "Zu prüfen" chip (`?review=1`; `?year=all` lists every year and is only honoured with the review filter,
+  and who reviewed when, the costs page a filter "Zu prüfen" (`?review=1`; `?year=all` lists every year and is only honoured with the review filter,
   because that list is short), a notice under the summary that links to the entries it counts (`reviewFilters`) and the dashboard a card for
   `reviewNeededCount` that opens `REVIEW_ALL_HREF` (every book and year).
 - **Tags, budgets, recurring costs and bank matching in the web app**: **Tags** are managed under `/settings/cost-tags` (name and one of the nine palette colours, `TAG_COLOR_STYLES`;

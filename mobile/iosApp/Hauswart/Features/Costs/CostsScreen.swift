@@ -11,6 +11,7 @@ struct CostsScreen: View {
     @State private var query = ""
     @State private var quick = false
     @State private var creating = false
+    @State private var filtersOpen = false
     @State private var moving = false
     @State private var pick: MovePick? = nil
     @State private var editingPending = false
@@ -36,33 +37,35 @@ struct CostsScreen: View {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if state.selecting {
                         Button(tr("costs_select_done")) { model.store.stopSelecting() }
-                    } else if !reviewAll {
-                        NavigationLink(value: Route.costsBalances(bookArg)) {
-                            Label(tr("balances_open"), systemImage: "scalemass")
+                    } else {
+                        filterButton(state)
+                        if reviewAll {
+                            if state.shown > 0 {
+                                Button {
+                                    model.store.startSelecting()
+                                } label: {
+                                    Label(tr("costs_select_entries"), systemImage: "checklist")
+                                }
+                            }
+                        } else {
+                            CostsMoreMenu(
+                                bookArg: bookArg,
+                                year: Int(state.year),
+                                onSelect: state.shown > 0 ? { model.store.startSelecting() } : nil
+                            )
+                            // The quick entry knows household members only; an entry for a group book is made in the
+                            // full form.
+                            Button {
+                                if state.groupBook {
+                                    creating = true
+                                } else {
+                                    quick = true
+                                }
+                            } label: {
+                                Label(tr("cost_new"), systemImage: "plus")
+                            }
                         }
-                        Button {
-                            creating = true
-                        } label: {
-                            Label(tr("cost_new"), systemImage: "plus")
-                        }
-                        CostsMoreMenu(bookArg: bookArg, year: Int(state.year))
                     }
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if !reviewAll && !state.selecting {
-                    Button {
-                        quick = true
-                    } label: {
-                        Image(systemName: "bolt.fill")
-                            .font(.title2)
-                            .foregroundStyle(.white)
-                            .frame(width: 56, height: 56)
-                            .background(Color.accentColor, in: Circle())
-                            .shadow(radius: 3, y: 2)
-                    }
-                    .accessibilityLabel(tr("quick_fab"))
-                    .padding(16)
                 }
             }
             .safeAreaInset(edge: .bottom) {
@@ -100,6 +103,21 @@ struct CostsScreen: View {
                     }
                 }
             }
+    }
+
+    /// Opens the filters; it is filled while some are set, and VoiceOver reads how many.
+    private func filterButton(_ state: CostsListState) -> some View {
+        Button {
+            filtersOpen.toggle()
+        } label: {
+            Label(
+                tr("tasks_filters"),
+                systemImage: state.filterChips.isEmpty
+                    ? "line.3.horizontal.decrease.circle"
+                    : "line.3.horizontal.decrease.circle.fill"
+            )
+        }
+        .accessibilityValue(state.filterCountText)
     }
 
     private func selectionBar(_ state: CostsListState) -> some View {
@@ -175,43 +193,30 @@ struct CostsScreen: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             }
-            if !reviewAll {
-                Section {
-                    yearRow(state)
-                }
-            }
             if let summary = state.summary {
                 Section {
+                    yearRow(summary)
                     NavigationLink(value: Route.costsBalances(CostsSupportKt.bookArgOf(bookId: state.bookId))) {
-                        SummaryBlock(summary: summary, balance: state.balance, unavailable: state.balancesUnavailable)
+                        HStack {
+                            Text(tr("balances_teaser_title"))
+                                .font(.subheadline.weight(.medium))
+                            Spacer()
+                            ToneLabel(text: state.balanceLine.text, tone: state.balanceLine.tone, font: .subheadline.weight(.semibold))
+                                .multilineTextAlignment(.trailing)
+                        }
                     }
                 }
             }
-            Section {
-                if !reviewAll && (state.reviewCount > 0 || state.reviewOnly) {
-                    Toggle(state.reviewLabel, isOn: reviewBinding)
+            if filtersOpen {
+                Section(tr("tasks_filters")) {
+                    filters(state)
                 }
-                if state.shown > 0 && !state.selecting {
-                    Button(tr("costs_select")) { model.store.startSelecting() }
+            } else if !state.filterChips.isEmpty {
+                Section {
+                    filterChips(state)
                 }
-                Picker(tr("costs_filter_category"), selection: categoryBinding) {
-                    Text(tr("costs_filter_all")).tag("")
-                    ForEach(state.categories, id: \.value) { option in
-                        Text(option.label).tag(option.value)
-                    }
-                }
-                Picker(tr("costs_filter_paid_by"), selection: payerBinding) {
-                    Text(tr("costs_filter_all")).tag("")
-                    ForEach(state.payers, id: \.value) { option in
-                        Text(option.label).tag(option.value)
-                    }
-                }
-                if state.filtered {
-                    Button(tr("tasks_filter_reset")) {
-                        query = ""
-                        model.store.resetFilters()
-                    }
-                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
             if state.total == 0 && reviewAll {
                 Section {
@@ -237,7 +242,8 @@ struct CostsScreen: View {
                         systemImage: "magnifyingglass"
                     )
                 }
-            } else {
+            } else if state.filtered || reviewAll {
+                // Without a filter the year's count above says the same.
                 Section {
                     Text(state.countText)
                         .font(.footnote)
@@ -275,31 +281,100 @@ struct CostsScreen: View {
                 }
             }
         }
+        .listSectionSpacing(.compact)
         .pullToRefresh { model.store.refresh() }
-        // The quick-entry button floats over the list: room under the last entry so that its amount stays readable.
-        .contentMargins(.bottom, reviewAll || state.selecting ? 0 : 88, for: .scrollContent)
     }
 
-    private func yearRow(_ state: CostsListState) -> some View {
-        HStack {
-            Button {
-                model.store.previousYear()
-            } label: {
-                Image(systemName: "chevron.left")
+    @ViewBuilder
+    private func filters(_ state: CostsListState) -> some View {
+        if !reviewAll && (state.reviewCount > 0 || state.reviewOnly) {
+            Toggle(state.reviewLabel, isOn: reviewBinding)
+        }
+        Picker(tr("costs_filter_category"), selection: categoryBinding) {
+            Text(tr("costs_filter_all")).tag("")
+            ForEach(state.categories, id: \.value) { option in
+                Text(option.label).tag(option.value)
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(tr("costs_year_prev"))
-            Spacer()
-            Text(state.yearLabel)
-                .font(.headline)
-            Spacer()
-            Button {
-                model.store.nextYear()
-            } label: {
-                Image(systemName: "chevron.right")
+        }
+        Picker(tr("costs_filter_paid_by"), selection: payerBinding) {
+            Text(tr("costs_filter_all")).tag("")
+            ForEach(state.payers, id: \.value) { option in
+                Text(option.label).tag(option.value)
             }
-            .buttonStyle(.borderless)
-            .accessibilityLabel(tr("costs_year_next"))
+        }
+        if state.filtered {
+            Button(tr("tasks_filter_reset")) {
+                query = ""
+                model.store.resetFilters()
+            }
+        }
+    }
+
+    /// The filters that are set, each taken off with a tap, while the section that sets them is closed.
+    private func filterChips(_ state: CostsListState) -> some View {
+        FlowLayout(spacing: 8) {
+            ForEach(state.filterChips, id: \.key) { chip in
+                Button {
+                    model.store.clearFilter(key: chip.key)
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(chip.text)
+                            .lineLimit(1)
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.semibold))
+                    }
+                    .font(.subheadline)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color.secondary.opacity(0.15), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(tr("costs_filter_remove", ["filter": chip.text]))
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    /// The year with its total between the arrows to the years beside it.
+    private func yearRow(_ summary: CostSummaryView) -> some View {
+        VStack(spacing: 4) {
+            HStack {
+                Button {
+                    model.store.previousYear()
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(tr("costs_year_prev"))
+                VStack(spacing: 2) {
+                    Text(summary.title + " · " + summary.count)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Text(summary.total)
+                        .font(.title2.weight(.semibold))
+                    if let equity = summary.equity {
+                        Text(tr("costs_equity_label") + ": " + equity)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                Button {
+                    model.store.nextYear()
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(tr("costs_year_next"))
+            }
+            if let other = summary.otherCurrency {
+                Text(other)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -322,59 +397,5 @@ struct CostsScreen: View {
             get: { model.state.paidBy },
             set: { model.store.setPaidBy(userId: $0) }
         )
-    }
-}
-
-/// The year's total and, below it, where the person stands.
-private struct SummaryBlock: View {
-    let summary: CostSummaryView
-    let balance: CostBalanceView?
-    let unavailable: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(summary.title)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Text(summary.total)
-                .font(.title2.weight(.semibold))
-            Text(summary.count)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            if let equity = summary.equity {
-                Text(tr("costs_equity_label") + ": " + equity)
-                    .font(.footnote)
-            }
-            if let other = summary.otherCurrency {
-                Text(other)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            Divider()
-            Text(tr("balances_teaser_title"))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            if unavailable {
-                Text(tr("balances_unavailable"))
-                    .font(.subheadline)
-            } else if let balance {
-                if let you = balance.you {
-                    ToneLabel(text: you.text, tone: you.tone, font: .headline)
-                }
-                ForEach(balance.payments, id: \.self) { payment in
-                    Text(payment)
-                        .font(.subheadline)
-                }
-                if !balance.status.isEmpty {
-                    Text(balance.status)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Text(tr("balances_open"))
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
-        }
-        .padding(.vertical, 4)
     }
 }

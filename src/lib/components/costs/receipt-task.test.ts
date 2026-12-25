@@ -101,15 +101,23 @@ describe("a receipt in the queue", () => {
     expect(body).toContain("Eingereicht von Anna Beispiel");
     expect(body).toContain("Wocheneinkauf, bar bezahlt");
     expect(body).toContain("Buch: Haushalt");
-    expect(body).toContain("Verwerfen");
-    expect(body).toContain("Löschen");
+    expect(body).toContain("Nicht verbuchen");
+    expect(body).toContain('aria-label="Weitere Aktionen"');
   });
 
-  it("offers dismissing and deleting only to those who may", () => {
+  it("offers not booking and deleting only to those who may", () => {
     const body = html(task(), { canDismiss: false, canDelete: false });
-    expect(body).not.toContain("Verwerfen");
-    expect(body).not.toContain("Löschen");
-    expect(html(task(), { canDelete: false })).not.toContain("Löschen");
+    expect(body).not.toContain("Nicht verbuchen");
+    expect(body).not.toContain("Weitere Aktionen");
+    expect(html(task(), { canDelete: false })).not.toContain(
+      "Weitere Aktionen",
+    );
+  });
+
+  it("keeps deleting apart from not booking: it is in the menu, not next to the button", () => {
+    expect(html(task())).not.toContain("Löschen");
+    expect(html(done())).not.toContain("Nicht verbuchen");
+    expect(html(done())).toContain('aria-label="Weitere Aktionen"');
   });
 
   it("lists the entries a done task booked, with links, amounts and the review mark", () => {
@@ -124,7 +132,7 @@ describe("a receipt in the queue", () => {
     expect(body).toContain("Hinweis zur Buchung");
     expect(body).toContain("über die MCP-Verbindung abgeschlossen");
     // a task that is done cannot be dismissed any more
-    expect(body).not.toContain("Verwerfen");
+    expect(body).not.toContain("Nicht verbuchen");
   });
 
   it("names the person who closed a task, next to when and how", () => {
@@ -189,7 +197,7 @@ describe("a receipt in the queue", () => {
         completedVia: "session",
       }),
     );
-    expect(body).toContain("Verworfen");
+    expect(body).toContain("Nicht verbucht");
     expect(body).toContain("Grund: Beleg ist nicht lesbar");
     expect(body).toContain("im Browser abgeschlossen");
   });

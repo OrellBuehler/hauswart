@@ -327,61 +327,59 @@
               </dd>
             </div>
           {/if}
-          <div class="min-w-0">
-            <dt class="text-muted-foreground text-xs">{m.cost_payee()}</dt>
-            <dd class="mt-0.5 wrap-anywhere">{cost.payee ?? "–"}</dd>
-          </div>
-          <div class="min-w-0">
-            <dt class="text-muted-foreground text-xs">{m.cost_asset()}</dt>
-            <dd class="mt-0.5 wrap-anywhere">
-              {#if cost.assetId && cost.assetName}
+          {#if cost.payee}
+            <div class="min-w-0">
+              <dt class="text-muted-foreground text-xs">{m.cost_payee()}</dt>
+              <dd class="mt-0.5 wrap-anywhere">{cost.payee}</dd>
+            </div>
+          {/if}
+          {#if cost.assetId && cost.assetName}
+            <div class="min-w-0">
+              <dt class="text-muted-foreground text-xs">{m.cost_asset()}</dt>
+              <dd class="mt-0.5 wrap-anywhere">
                 <a href={assetHref(cost.assetId)} class={linkClass}>
                   {cost.assetName}
                 </a>
-              {:else}
-                –
-              {/if}
-            </dd>
-          </div>
-          <div class="min-w-0">
-            <dt class="text-muted-foreground text-xs">{m.cost_room()}</dt>
-            <dd class="mt-0.5 wrap-anywhere">
-              {#if cost.roomId && cost.roomName}
+              </dd>
+            </div>
+          {/if}
+          {#if cost.roomId && cost.roomName}
+            <div class="min-w-0">
+              <dt class="text-muted-foreground text-xs">{m.cost_room()}</dt>
+              <dd class="mt-0.5 wrap-anywhere">
                 <a href={roomHref(cost.roomId)} class={linkClass}>
                   {cost.roomName}
                 </a>
-              {:else}
-                –
-              {/if}
-            </dd>
-          </div>
-          <div class="col-span-2 min-w-0 sm:col-span-1">
-            <dt class="text-muted-foreground text-xs">{m.cost_defect()}</dt>
-            <dd class="mt-0.5 wrap-anywhere">
-              {#if cost.defectId}
+              </dd>
+            </div>
+          {/if}
+          {#if cost.defectId}
+            <div class="col-span-2 min-w-0 sm:col-span-1">
+              <dt class="text-muted-foreground text-xs">{m.cost_defect()}</dt>
+              <dd class="mt-0.5 wrap-anywhere">
                 <a href={resolve(`defects/${cost.defectId}`)} class={linkClass}>
                   #{cost.defectNumber}
                   {cost.defectTitle}
                 </a>
-              {:else}
-                –
-              {/if}
-            </dd>
-          </div>
-          <div class="col-span-2 min-w-0 sm:col-span-1">
-            <dt class="text-muted-foreground text-xs">
-              {m.cost_service_entry()}
-            </dt>
-            <dd class="mt-0.5 wrap-anywhere">
-              {#if cost.serviceLogId && cost.assetId}
-                <a href={assetHref(cost.assetId)} class={linkClass}>
+              </dd>
+            </div>
+          {/if}
+          {#if cost.serviceLogTitle}
+            <div class="col-span-2 min-w-0 sm:col-span-1">
+              <dt class="text-muted-foreground text-xs">
+                {m.cost_service_entry()}
+              </dt>
+              <dd class="mt-0.5 wrap-anywhere">
+                {#if cost.serviceLogId && cost.assetId}
+                  <a href={assetHref(cost.assetId)} class={linkClass}>
+                    {cost.serviceLogTitle}
+                  </a>
+                {:else}
                   {cost.serviceLogTitle}
-                </a>
-              {:else}
-                {cost.serviceLogTitle ?? "–"}
-              {/if}
-            </dd>
-          </div>
+                {/if}
+              </dd>
+            </div>
+          {/if}
           {#if cost.bookTaxRelevant || cost.deductible !== "unknown"}
             <div class="min-w-0">
               <dt class="text-muted-foreground text-xs">

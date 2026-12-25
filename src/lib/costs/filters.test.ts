@@ -239,7 +239,7 @@ describe("cost filters", () => {
         reviewNeeded: "true",
       });
       expect(isFiltered(filters)).toBe(true);
-      expect(activeFilterCount(filters)).toBe(0);
+      expect(activeFilterCount(filters)).toBe(1);
     });
 
     it("lists every year when the address says so, and only together with the review filter", () => {

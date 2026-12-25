@@ -3,18 +3,12 @@
   import ChevronLeftIcon from "@lucide/svelte/icons/chevron-left";
   import ChevronRightIcon from "@lucide/svelte/icons/chevron-right";
   import CoinsIcon from "@lucide/svelte/icons/coins";
-  import DownloadIcon from "@lucide/svelte/icons/download";
   import EyeIcon from "@lucide/svelte/icons/eye";
-  import GaugeIcon from "@lucide/svelte/icons/gauge";
   import InboxIcon from "@lucide/svelte/icons/inbox";
-  import ListChecksIcon from "@lucide/svelte/icons/list-checks";
   import FilterIcon from "@lucide/svelte/icons/list-filter";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import ReceiptTextIcon from "@lucide/svelte/icons/receipt-text";
-  import RepeatIcon from "@lucide/svelte/icons/repeat";
   import SearchIcon from "@lucide/svelte/icons/search";
-  import UploadIcon from "@lucide/svelte/icons/upload";
-  import ZapIcon from "@lucide/svelte/icons/zap";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { goto } from "$app/navigation";
@@ -27,14 +21,17 @@
   import EmptyState from "#lib/components/app/empty-state.svelte";
   import Fab from "#lib/components/app/fab.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
+  import SwitchField from "#lib/components/app/switch-field.svelte";
   import CommentCount from "#lib/components/comments/comment-count.svelte";
   import BookFormDialog from "#lib/components/costs/book-form-dialog.svelte";
   import BookSwitcher from "#lib/components/costs/book-switcher.svelte";
   import CostAmount from "#lib/components/costs/cost-amount.svelte";
   import CostFlags from "#lib/components/costs/cost-flags.svelte";
   import CostRow from "#lib/components/costs/cost-row.svelte";
+  import CostsMoreMenu from "#lib/components/costs/costs-more-menu.svelte";
   import CostsReport from "#lib/components/costs/costs-report.svelte";
   import CostsSummary from "#lib/components/costs/costs-summary.svelte";
+  import FilterChips from "#lib/components/costs/filter-chips.svelte";
   import MoveCostsDialog from "#lib/components/costs/move-costs-dialog.svelte";
   import TagChips from "#lib/components/costs/tag-chips.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
@@ -54,6 +51,7 @@
     payerSummary,
   } from "#lib/costs/entry-display.ts";
   import { expensesShown as expensesOf } from "#lib/costs/spend.ts";
+  import { filterChips } from "#lib/costs/filter-chips.ts";
   import {
     MAX_YEAR,
     MIN_YEAR,
@@ -132,7 +130,7 @@
       `costs/quick${filters.bookId ? `?book=${encodeURIComponent(filters.bookId)}` : ""}`,
     ),
   );
-  /** Where the round button and the empty state lead: the quick entry knows household members only, the form every person. */
+  /** Where "Kosten erfassen" leads: the quick entry knows household members only, the form every person. */
   const addHref = $derived(group ? newHref : quickHref);
   const balancesHref = $derived(
     resolve(
@@ -199,10 +197,6 @@
   });
 
   $effect(() => {
-    if (activeCount > 0) filtersOpen = true;
-  });
-
-  $effect(() => {
     if (data.bookExplicit) rememberBook(data.user.id, data.filters.bookId);
   });
 
@@ -213,6 +207,11 @@
       for (const id of [...selected]) if (!shown.has(id)) selected.delete(id);
     });
   });
+
+  function startSelecting() {
+    tab = "list";
+    selecting = true;
+  }
 
   function stopSelecting() {
     selecting = false;
@@ -322,6 +321,23 @@
     });
   }
 
+  const chips = $derived(
+    filterChips(filters, {
+      person: (id) => {
+        const person = peopleOf(book, data.people).find(
+          (p) => p.id === (id === "me" ? data.user.id : id),
+        );
+        return person && personLabel(person);
+      },
+      asset: (id) => data.assets.find((a) => a.id === id)?.name,
+      room: (id) => data.rooms.find((r) => r.id === id)?.name,
+      defect: (id) => {
+        const defect = data.defects.find((d) => d.id === id);
+        return defect && `#${defect.number} ${defect.title}`;
+      },
+      tag: (id) => data.tags.find((t) => t.id === id)?.name,
+    }),
+  );
   const all = $derived({ value: "", label: m.costs_filter_all() });
   const yearChoices = $derived([
     ...(filters.reviewNeeded
@@ -375,7 +391,7 @@
   <title>{m.nav_costs()} · {m.app_name()}</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
+<div class="flex flex-col gap-4 md:gap-6">
   <PageHeader title={m.costs_title()} description={m.costs_description()}>
     {#snippet actions()}
       {#if showInbox}
@@ -414,44 +430,18 @@
         {/if}
       </Button>
 
-      <Button href={resolve("costs/budgets")} variant="outline" size="lg">
-        <GaugeIcon />
-        {m.costs_budgets()}
-      </Button>
-
-      <Button href={resolve("costs/recurring")} variant="outline" size="lg">
-        <RepeatIcon />
-        {m.costs_recurring()}
-      </Button>
-
-      <Button
-        href={csvHref}
-        download
-        data-sveltekit-reload
-        variant="outline"
-        size="lg"
-        title={csvHint}
-      >
-        <DownloadIcon />
-        {m.costs_csv({ year: filters.year })}
-      </Button>
+      <CostsMoreMenu
+        year={filters.year}
+        {csvHref}
+        {csvHint}
+        importHref={canWrite && !group ? importHref : undefined}
+        onselect={canMove && data.costs.length > 0 && !selecting
+          ? startSelecting
+          : undefined}
+        onmoveasset={canMove && assetName ? moveAssetEntries : undefined}
+      />
       {#if canWrite}
-        {#if !group}
-          <Button href={importHref} variant="outline" size="lg">
-            <UploadIcon />
-            {m.costs_import_open()}
-          </Button>
-          <Button
-            href={quickHref}
-            variant="outline"
-            size="lg"
-            class="max-md:hidden"
-          >
-            <ZapIcon />
-            {m.costs_quick()}
-          </Button>
-        {/if}
-        <Button href={newHref} size="lg" class="max-md:hidden">
+        <Button href={addHref} size="lg" class="max-md:hidden">
           <PlusIcon />
           {m.cost_new()}
         </Button>
@@ -483,6 +473,7 @@
     </Button>
     <OptionSelect
       id="costs-year"
+      label={m.costs_year()}
       class={cn("w-28 font-medium tabular-nums", filters.allYears && "w-40")}
       value={filters.allYears ? "all" : String(filters.year)}
       options={yearChoices}
@@ -527,7 +518,7 @@
     <Tabs.Content value="list" class="flex flex-col gap-4">
       <div class="flex flex-col gap-3">
         <div class="flex flex-wrap items-center gap-2">
-          <div class="relative min-w-0 flex-1 basis-56">
+          <div class="relative min-w-0 flex-1 basis-40">
             <SearchIcon
               class="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
               aria-hidden="true"
@@ -542,22 +533,6 @@
               oninput={onSearchInput}
             />
           </div>
-          {#if showReviewFilter}
-            <Button
-              variant="outline"
-              size="lg"
-              aria-pressed={filters.reviewNeeded}
-              class={cn(
-                filters.reviewNeeded &&
-                  "border-warning/50 bg-warning/10 text-warning hover:bg-warning/15 hover:text-warning",
-              )}
-              onclick={() => apply({ reviewNeeded: !filters.reviewNeeded })}
-            >
-              <EyeIcon />
-              {m.costs_filter_review()}
-              <span class="text-xs tabular-nums">{reviewCount}</span>
-            </Button>
-          {/if}
           <Button
             variant="outline"
             size="lg"
@@ -570,8 +545,12 @@
             {#if activeCount > 0}
               <span
                 class="bg-brand text-brand-foreground rounded-full px-1.5 text-xs tabular-nums"
+                aria-hidden="true"
               >
                 {activeCount}
+              </span>
+              <span class="sr-only">
+                {m.costs_filters_count({ count: activeCount })}
               </span>
             {/if}
           </Button>
@@ -580,9 +559,18 @@
         {#if filtersOpen}
           <div
             id="cost-filters"
-            class="bg-card shadow-card grid gap-4 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-3"
+            class="bg-card shadow-card grid grid-cols-2 gap-x-3 gap-y-4 rounded-xl border p-4 sm:gap-x-4 lg:grid-cols-3"
           >
-            <div class="flex flex-col gap-2">
+            {#if showReviewFilter}
+              <SwitchField
+                id="f-review"
+                class="col-span-2 lg:col-span-3"
+                checked={filters.reviewNeeded}
+                label={`${m.costs_filter_review()} (${reviewCount})`}
+                onchange={(checked) => apply({ reviewNeeded: checked })}
+              />
+            {/if}
+            <div class="flex min-w-0 flex-col gap-2">
               <Label for="f-category">{m.costs_filter_category()}</Label>
               <OptionSelect
                 id="f-category"
@@ -592,7 +580,7 @@
                   apply({ category: v as CostFilters["category"] })}
               />
             </div>
-            <div class="flex flex-col gap-2">
+            <div class="flex min-w-0 flex-col gap-2">
               <Label for="f-month">{m.costs_filter_month()}</Label>
               <OptionSelect
                 id="f-month"
@@ -601,7 +589,7 @@
                 onchange={(v) => apply({ month: v })}
               />
             </div>
-            <div class="flex flex-col gap-2">
+            <div class="flex min-w-0 flex-col gap-2">
               <Label for="f-paid-by">{m.costs_filter_paid_by()}</Label>
               <OptionSelect
                 id="f-paid-by"
@@ -610,7 +598,7 @@
                 onchange={(v) => apply({ paidBy: v })}
               />
             </div>
-            <div class="flex flex-col gap-2">
+            <div class="flex min-w-0 flex-col gap-2">
               <Label for="f-asset">{m.costs_filter_asset()}</Label>
               <OptionSelect
                 id="f-asset"
@@ -619,7 +607,7 @@
                 onchange={(v) => apply({ assetId: v })}
               />
             </div>
-            <div class="flex flex-col gap-2">
+            <div class="flex min-w-0 flex-col gap-2">
               <Label for="f-room">{m.costs_filter_room()}</Label>
               <OptionSelect
                 id="f-room"
@@ -628,7 +616,7 @@
                 onchange={(v) => apply({ roomId: v })}
               />
             </div>
-            <div class="flex flex-col gap-2">
+            <div class="flex min-w-0 flex-col gap-2">
               <Label for="f-defect">{m.costs_filter_defect()}</Label>
               <OptionSelect
                 id="f-defect"
@@ -638,7 +626,7 @@
               />
             </div>
             {#if data.tags.length > 0}
-              <div class="flex flex-col gap-2">
+              <div class="flex min-w-0 flex-col gap-2">
                 <Label for="f-tag">{m.costs_filter_tag()}</Label>
                 <OptionSelect
                   id="f-tag"
@@ -649,18 +637,27 @@
               </div>
             {/if}
             {#if filtered}
-              <div class="sm:col-span-2 lg:col-span-3">
+              <div class="col-span-2 lg:col-span-3">
                 <Button variant="ghost" size="lg" onclick={reset}>
                   {m.tasks_filter_reset()}
                 </Button>
               </div>
             {/if}
           </div>
+        {:else}
+          <FilterChips
+            {chips}
+            onclear={(chip) => apply(chip.clear)}
+            onreset={reset}
+          />
         {/if}
       </div>
 
       <div
-        class="text-muted-foreground -mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm"
+        class={cn(
+          "text-muted-foreground -mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-sm",
+          !filtered && "max-md:hidden",
+        )}
         aria-live="polite"
       >
         <p>{m.costs_count({ count: data.costs.length })}</p>
@@ -683,35 +680,16 @@
         </p>
       {/if}
 
-      {#if canMove && (data.costs.length > 0 || assetName)}
+      {#if selecting}
         <div class="flex flex-wrap items-center gap-2">
-          {#if selecting}
-            <Button variant="outline" size="lg" onclick={toggleAll}>
-              {allSelected ? m.costs_select_none() : m.costs_select_all()}
-            </Button>
-            <Button variant="ghost" size="lg" onclick={stopSelecting}>
-              {m.costs_select_done()}
-            </Button>
-          {:else}
-            {#if data.costs.length > 0}
-              <Button
-                variant="outline"
-                size="lg"
-                onclick={() => (selecting = true)}
-              >
-                <ListChecksIcon />
-                {m.costs_select()}
-              </Button>
-            {/if}
-            {#if assetName}
-              <Button variant="outline" size="lg" onclick={moveAssetEntries}>
-                <ArrowRightLeftIcon />
-                {m.costs_move_asset()}
-              </Button>
-            {/if}
-          {/if}
+          <Button variant="outline" size="lg" onclick={toggleAll}>
+            {allSelected ? m.costs_select_none() : m.costs_select_all()}
+          </Button>
+          <Button variant="ghost" size="lg" onclick={stopSelecting}>
+            {m.costs_select_done()}
+          </Button>
         </div>
-        {#if selecting && data.costs.length > MOVE_COSTS_MAX_IDS}
+        {#if data.costs.length > MOVE_COSTS_MAX_IDS}
           <p class="text-muted-foreground -mt-2 text-xs text-pretty">
             {m.costs_select_limit({ max: MOVE_COSTS_MAX_IDS })}
           </p>
@@ -719,7 +697,7 @@
       {/if}
 
       {#if data.costs.length === 0}
-        {#if filters.reviewNeeded && activeCount === 0 && filters.q === ""}
+        {#if filters.reviewNeeded && activeCount === 1 && filters.q === ""}
           <EmptyState
             icon={EyeIcon}
             title={m.costs_empty_review_title()}
@@ -756,13 +734,7 @@
           >
             {#snippet actions()}
               {#if canWrite}
-                {#if !group}
-                  <Button href={quickHref}>
-                    <ZapIcon />
-                    {m.costs_quick()}
-                  </Button>
-                {/if}
-                <Button href={newHref} variant={group ? "default" : "outline"}>
+                <Button href={addHref}>
                   <PlusIcon />
                   {m.cost_new()}
                 </Button>
@@ -934,7 +906,7 @@
 
 {#if canWrite}
   {#if !selecting}
-    <Fab href={addHref} label={group ? m.cost_new() : m.quick_fab()} />
+    <Fab href={addHref} label={m.cost_new()} />
   {/if}
   <MoveCostsDialog
     bind:open={moveOpen}
