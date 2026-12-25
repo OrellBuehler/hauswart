@@ -102,6 +102,8 @@ export async function switchPushOn(
   if ((await Notification.requestPermission()) !== "granted") return false;
   const manager = await pushManager();
   if (!manager) throw new Error("no service worker");
+  // One that is still there may be dead: its push service refused it, which only the server knows.
+  await (await manager.getSubscription())?.unsubscribe();
   const subscription = await subscribe(manager, publicKey);
   const device = await api.call(endpoints.pushDevicesCreate, {
     body: requestBody(subscription),

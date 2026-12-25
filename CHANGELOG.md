@@ -18,6 +18,8 @@ saving the notification settings in one switches it off; the next version of the
 ### Changed
 
 - **Settings, Notifications** starts with your devices; Home Assistant's services come after the choice of what to receive.
+- **A postponed task reminds you again on the day it was postponed to**, also when the same reminder had come before.
+- A comment on a task no longer replaces the task's reminder on the phone (Home Assistant).
 
 ## 1.3.0
 

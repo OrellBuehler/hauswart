@@ -39,22 +39,27 @@ do not use it.
 - **Sending** (`postPublic` in `net/public-fetch.ts`): the address comes from a browser, so it is an SSRF surface and gets the strict
   policy of `task-steps.md` (public addresses only, connection pinned to the checked address, no redirect followed); the caller learns a
   status code and nothing of the answer. TTL 24 h, `Topic` from the tag, urgency `high` except for `digest` and `info`. 404 and 410 delete the
-  row (outcome `skipped`, `gone`); any other answer outside 2xx is `failed` and retried by the core. There is no setting for a push
+  row (outcome `skipped`, `gone`), unless the browser has renewed it with another address in the meantime; any other answer outside 2xx is `failed` and retried by the core. There is no setting for a push
   service on a private address.
 - **The message** (`PushMessage` in `lib/pwa/push.ts`) is a declarative one (`web_push: 8030`): Safari 18.4 and later show it and open
   `navigate` without the worker. Every other browser hands it to the worker (`shownNotification`), which has to show something for every
-  push, so an unreadable message becomes a bare one. Title and text come from `notifications/text.ts` (`pushText`, `pushPath`, `pushTag`), which the
-  Home Assistant adapter uses too. A newer message with the same tag (`hw-task-<id>`) replaces the older one.
+  push, so an unreadable message becomes a bare one. A Safari that does call the worker gives it the notification it has read
+  (`event.notification`) and no text; the worker leaves showing it to Safari (`shownByBrowser`). Title and text come from `notifications/text.ts` (`pushText`, `pushPath`, `pushTag`), which the
+  Home Assistant adapter uses too. A newer message with the same tag replaces the older one: `hw-task-<id>` for the stages of a task (`TASK_STAGES`), one of its own for
+  everything else, so a comment on a task leaves the reminder standing.
 - **Buttons "Erledigt" and "Morgen"** on a task's reminder, added by the worker from `data.task` (Chromium and Firefox; Safari shows no
   buttons). `buttonRequest` turns a tap into the ordinary `POST /tasks/{id}/complete` (source `notification`, `idempotencyKey`
-  `push:<notificationId>`, the occurrence of the reminder, so a late tap never completes the next one) or `/snooze` until tomorrow in the
-  household's time zone, with the browser's session cookie. They do not use the one-time token of the Home Assistant button. When the request
-  fails (signed out, settled meanwhile, no connection) the task's page opens instead.
+  `push:<notificationId>`, the occurrence of the reminder) or `/snooze` until tomorrow in the household's time zone, with the browser's session
+  cookie. They do not use the one-time token of the Home Assistant button. The API records whatever occurrence it is told (`tasks.md`), so
+  `pressButton` reads the task first: at another occurrence, completed, skipped, or (for "Morgen") postponed already, it changes nothing.
+  Then, and when a request fails (signed out, no connection), the task's page opens instead. After "Morgen" the reminder comes back the next day,
+  because a snooze that has ended starts the stages anew (`dedupeKey` in `tasks.md`).
 - **The page** (`lib/push/browser.ts`; decisions in `plan.ts`, pure and tested). `hauswart-push` in `localStorage` remembers `{userId, id,
 endpoint, at}`. `PushKeeper` in the app layout runs `keepPush` once per load: renew once a day, after a login (`expirePushMarker`) and when the
   browser changed its address; unsubscribe when somebody else signed in or the permission was taken back; on a 404 unsubscribe and say so in a
   toast. Signing out unsubscribes after the session has ended. `switchPushOn` must be called straight from the tap (the browser asks for the
-  permission only then) and lets a waiting worker take over first, because one of an older release does not know pushes.
+  permission only then) and lets a waiting worker take over first, because one of an older release does not know pushes (the update toast then only
+  reloads). It ends a subscription that is still there and makes a new one: the old one may be the address the push service just refused.
 - **Settings page** (`settings/notifications`): the card "Push auf deine Geräte" (`push-devices.svelte`) first, then what to receive, with Home
   Assistant's services below the stages; the card about Home Assistant's "Erledigt" button only shows while it is connected. On an iPhone or iPad
   outside the installed app the card says to install it (iOS has push only there), and `denied` / `unsupported` have a note each. There is no

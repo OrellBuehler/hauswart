@@ -186,6 +186,43 @@ describe("web push channel", () => {
     },
   );
 
+  it("keeps a device that renewed itself while the old address was refused", async () => {
+    const anna = await createTestUser();
+    const renewed = "https://push.example.org/new";
+    const service = pushService(() => {
+      test.db.update(pushSubscriptions).set({ endpoint: renewed }).run();
+      return 410;
+    });
+    device(anna.id, `${service.origin}/old`);
+    await notifyPerson(ctx("2026-06-15"), comment(), {
+      id: anna.id,
+      locale: "de",
+    });
+    expect(
+      test.db
+        .select()
+        .from(pushSubscriptions)
+        .all()
+        .map((r) => r.endpoint),
+    ).toEqual([renewed]);
+  });
+
+  it("does not replace a task's reminder by a comment on it", async () => {
+    const service = pushService();
+    const anna = await createTestUser();
+    const phone = device(anna.id, `${service.origin}/phone`);
+    const task = await makeTask(ctx("2026-06-15"), {
+      trigger: everyDays(30, "2026-06-15", "schedule"),
+    });
+    await notifyPerson(
+      ctx("2026-06-15"),
+      { ...comment(), taskId: task.id, url: `/tasks/${task.id}` },
+      { id: anna.id, locale: "de" },
+    );
+    const { tag } = phone.read(service.received[0]!.body).notification;
+    expect(tag).toMatch(/^hw-n-/);
+  });
+
   it("retries only the device that failed", async () => {
     let down = true;
     const failing = pushService(() => (down ? 503 : 201));

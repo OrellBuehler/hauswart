@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { UserLocale } from "#lib/api/enums.ts";
 import { m } from "#lib/paraglide/messages.js";
 import type { PushMessage } from "#lib/pwa/push.ts";
@@ -109,11 +109,13 @@ async function send(
     if (!(err instanceof PublicFetchError)) throw err;
     return { status: "failed", target, error: err.code };
   }
+  // the browser may have renewed itself with another address in the meantime
+  const asked = and(
+    eq(pushSubscriptions.id, device.id),
+    eq(pushSubscriptions.endpoint, device.endpoint),
+  );
   if (status === 404 || status === 410) {
-    ctx.db
-      .delete(pushSubscriptions)
-      .where(eq(pushSubscriptions.id, device.id))
-      .run();
+    ctx.db.delete(pushSubscriptions).where(asked).run();
     return { status: "skipped", target, error: "gone" };
   }
   if (status < 200 || status > 299) {
@@ -126,7 +128,7 @@ async function send(
       // `updated_at` says when the browser last renewed itself
       updatedAt: device.updatedAt,
     })
-    .where(eq(pushSubscriptions.id, device.id))
+    .where(asked)
     .run();
   return { status: "sent", target };
 }

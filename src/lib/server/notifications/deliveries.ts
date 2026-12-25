@@ -20,9 +20,8 @@ import {
 import { createNotification, type NewNotification } from "./notifications";
 import { inQuietHours } from "./quiet-hours";
 import { getPrefs } from "./settings";
+import { TASK_STAGES } from "./text";
 
-/** Stages that offer a "done" button: they are about one occurrence of a task. */
-const ACTIONABLE_KINDS = new Set(["prep", "due_soon", "due", "overdue"]);
 export const MAX_DELIVERY_ATTEMPTS = 3;
 /** A held-back or failed notification older than this is not sent any more. */
 export const DELIVERY_EXPIRY_MS = 24 * 60 * 60 * 1000;
@@ -77,7 +76,7 @@ interface AttemptInput {
 async function attempt(ctx: Ctx, input: AttemptInput): Promise<void> {
   const { notification, recipient, channel } = input;
   const minted =
-    ACTIONABLE_KINDS.has(notification.kind) && notification.taskId
+    TASK_STAGES.has(notification.kind) && notification.taskId
       ? mintActionToken()
       : null;
   const actions: ChannelAction[] = minted
@@ -274,7 +273,7 @@ export async function retryDeliveries(ctx: Ctx): Promise<RetrySummary> {
       drop("read");
       continue;
     }
-    if (ACTIONABLE_KINDS.has(notification.kind) && notification.taskId) {
+    if (TASK_STAGES.has(notification.kind) && notification.taskId) {
       const state = ctx.db
         .select({ occurrenceKey: taskState.occurrenceKey })
         .from(taskState)

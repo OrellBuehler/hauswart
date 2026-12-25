@@ -84,7 +84,8 @@ paths:
   both fields; `rotate` still keeps `rotationOrder`. Seed files: `assign: {mode: "fixed", user}` or `{mode: "fixed", users: [...]}`
   (exactly one of the two). Migration `0038` adds the two columns and backfills them from the single ones.
 - **Notifications** are rows per person with a Paraglide `titleKey` plus `params` (rendered by the
-  reader). `dedupeKey` = `<taskId>:<occurrence>:<stage>[:n]:<userId>`; stages are a preparation
+  reader). `dedupeKey` = `<taskId>:<occurrence>[:after-<snoozedUntil>]:<stage>[:n]:<userId>`, so a stage that was
+  announced before is announced once more on the day a snooze ends; stages are a preparation
   becoming relevant, due soon, due, overdue (when it becomes overdue, then weekly, four in all) and
   one digest per person per day after the household's digest time (skipped when empty). Snoozed and
   archived tasks are silent. `userId` null means household-wide (shared read state). Outward

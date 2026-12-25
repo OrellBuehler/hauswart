@@ -79,7 +79,8 @@ function isDueSoon(c: Candidate, today: string, fallback: number): boolean {
  * relevant, a task coming up, due, or overdue (weekly, four times), and one
  * digest per person per day at the household's digest time. Safe to run as
  * often as you like: every notification has a dedupe key, so a stage is
- * announced once per person and occurrence. Snoozed tasks stay silent.
+ * announced once per person and occurrence, and once more after a snooze.
+ * Snoozed tasks stay silent.
  */
 export async function generateNotifications(
   ctx: ServiceContext,
@@ -165,7 +166,9 @@ export async function generateNotifications(
   for (const candidate of active) {
     const { task, state } = candidate;
     const recipients = recipientsFor(candidate, people);
-    const base = `${task.id}:${state.occurrenceKey}`;
+    // Postponing asks to be reminded again on that day, so a snooze that has ended starts the stages anew.
+    const again = task.snoozedUntil ? `:after-${task.snoozedUntil}` : "";
+    const base = `${task.id}:${state.occurrenceKey}${again}`;
     // The date of the stage texts is the due date (the hard limit, if there is one); a
     // preparation is about the date the task is shown with, which may be the earlier guess.
     const date = state.dueDate ?? state.estimate?.date ?? "";

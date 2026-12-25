@@ -49,7 +49,8 @@ paths:
   `scripts/docker-smoke.sh` checks manifest, worker and offline page.
 - **Update flow.** A new worker waits (no `skipWaiting` on install) until the person clicks "Reload" in the toast,
   which posts `SKIP_WAITING` (the message the workbox worker took too); the worker then claims the open pages and only
-  that tab reloads (`controllerchange`). A first worker takes over silently. An update check runs hourly and when the
+  that tab reloads (`controllerchange`). Switching push on lets a waiting worker take over too (`web-push.md`); the toast's
+  "Reload" then only reloads. A first worker takes over silently. An update check runs hourly and when the
   app becomes visible again (at most once a minute).
 - **Absolute asset paths.** `paths.relative` is `false` (pinned by `src/paths.test.ts`): the precached `/offline`
   page is served as the fallback on any URL, and relative `./_app/…` links would miss the cache on nested paths.

@@ -283,6 +283,10 @@
           <p class="text-warning text-xs text-pretty">
             {m.notify_nowhere()}
           </p>
+        {:else if !pushEnabled && data.push.items.length > 0}
+          <p class="text-warning text-xs text-pretty">
+            {m.notify_off()}
+          </p>
         {/if}
 
         <section class="flex flex-col gap-3" aria-labelledby="notify-stages">

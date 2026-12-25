@@ -2152,6 +2152,7 @@
   "notify_ha_hint": "In addition to the devices above: phones or services that Home Assistant notifies.",
   "notify_ha_not_connected": "Home Assistant is not connected. Push on your devices does not need it.",
   "notify_nowhere": "Push is on, but no device has it switched on. Nothing will be sent.",
+  "notify_off": "Push is on for your devices, but not here. Nothing will be sent.",
   "settings_tab_calendar": "Calendar",
   "settings_tab_guest_links": "Guest links",
   "feeds_title": "Calendar subscriptions",

@@ -2152,6 +2152,7 @@
   "notify_ha_hint": "Zusätzlich zu den Geräten oben: Handys oder Dienste, die Home Assistant benachrichtigt.",
   "notify_ha_not_connected": "Home Assistant ist nicht verbunden. Für Push auf deine Geräte brauchst du es nicht.",
   "notify_nowhere": "Push ist an, aber auf keinem Gerät eingeschaltet. Es wird nichts gesendet.",
+  "notify_off": "Auf deinen Geräten ist Push eingeschaltet, hier aber nicht. Es wird nichts gesendet.",
   "settings_tab_calendar": "Kalender",
   "settings_tab_guest_links": "Gästelinks",
   "feeds_title": "Kalender-Abos",

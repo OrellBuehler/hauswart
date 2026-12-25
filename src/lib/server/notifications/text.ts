@@ -63,9 +63,17 @@ export function pushPath(path: string | null): string {
   return path && path.startsWith("/") && !path.startsWith("//") ? path : "/";
 }
 
-/** The tag that makes a newer notification about the same thing replace the old one. */
+/** Stages of a task: they are about one occurrence of it, offer a "done" button, and the next one replaces the last. */
+export const TASK_STAGES: ReadonlySet<string> = new Set([
+  "prep",
+  "due_soon",
+  "due",
+  "overdue",
+]);
+
+/** The tag that makes a newer notification about the same thing replace the old one. A comment on a task is another thing. */
 export function pushTag(notification: DeliverableNotification): string {
-  return notification.taskId
+  return notification.taskId && TASK_STAGES.has(notification.kind)
     ? `hw-task-${notification.taskId}`
     : `hw-n-${notification.id}`;
 }
