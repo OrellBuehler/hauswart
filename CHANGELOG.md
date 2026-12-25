@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+**Back up `/data` before you upgrade**; one new database migration runs at start (the cost entries and recurring costs are
+added to the search index).
+
+### Added
+
+- **The search finds parts of words and forgives typos.** "reifen" finds "Winterreifen aufziehen" and "haftpflicht" finds
+  "Privathaftpflicht"; hits at the start of a word come first. When nothing fits, words with one wrong letter are found
+  too (two in long words), never in numbers.
+- **Cost entries, recurring costs and budgets are in the search**, each with its amount, in the web app, `GET /search` and the
+  assistants' `search` tool. Older apps do not show these hits, though they count them; the next version of the apps does.
+- **The search in the mobile apps works without a connection** and says what the copy on the device leaves out. It also
+  offers the last searches made on the device. Both come with the next version of the Android and iOS apps.
+
 ## 1.3.0
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (the barcode of a device, and its search

@@ -34,6 +34,7 @@ import ch.orellbuehler.hauswart.feature.applink.LINK_PARTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_PLANTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_POLICY
 import ch.orellbuehler.hauswart.feature.applink.LINK_RECEIPTS
+import ch.orellbuehler.hauswart.feature.applink.LINK_RECURRING
 import ch.orellbuehler.hauswart.feature.applink.LINK_ROOM
 import ch.orellbuehler.hauswart.feature.applink.LINK_ROOMS
 import ch.orellbuehler.hauswart.feature.applink.LINK_SEARCH
@@ -80,6 +81,7 @@ fun routeOf(link: AppLink): String? {
         LINK_COST -> Routes.cost(id)
         LINK_RECEIPTS -> Routes.costsReceipts()
         LINK_BUDGETS -> Routes.COSTS_BUDGETS
+        LINK_RECURRING -> Routes.recurring(id)
         LINK_NOTIFICATIONS -> Routes.NOTIFICATIONS
         LINK_SEARCH -> Routes.SEARCH
         LINK_SETTINGS -> Routes.SETTINGS

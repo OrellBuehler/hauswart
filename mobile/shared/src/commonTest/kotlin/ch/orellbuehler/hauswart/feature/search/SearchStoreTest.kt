@@ -353,7 +353,18 @@ class SearchStoreTest {
             assertEquals(1, state.total)
 
             store.setQuery("SN1")
-            assertTrue(store.await { it.needsConnection }.groups.isEmpty())
+            assertEquals(listOf("asset"), store.await { it.query == "SN1" && !it.loading }.groups.map { it.type })
+            store.close()
+        }
+
+    @Test
+    fun withoutTheServerAndWithoutACopyItNeedsAConnection() =
+        runTest {
+            server.offline = true
+            val store = SearchStore(app)
+            store.setQuery("boiler")
+            val state = store.await { it.needsConnection }
+            assertTrue(state.groups.isEmpty() && !state.empty && state.offlineText == null)
             store.close()
         }
 

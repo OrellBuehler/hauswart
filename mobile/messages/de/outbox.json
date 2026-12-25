@@ -77,7 +77,7 @@
   "m_outbox_label_cost_review": "Eintrag geprüft: {title}",
   "m_outbox_label_suggestion_dismiss": "Vorschlag verwerfen: {title}",
   "m_search_needs_connection_title": "Die Suche braucht eine Verbindung",
-  "m_search_needs_connection_body": "Gesucht wird auf dem Server. Sobald die Verbindung zurück ist, geht die Suche weiter.",
+  "m_search_needs_connection_body": "Auf diesem Gerät ist noch keine Kopie der Daten, in der sich suchen lässt. Sobald die Verbindung zurück ist, geht die Suche weiter.",
   "m_balances_payment_waiting": "{count, plural, one {1 Zahlung wartet auf den Versand; die Salden zeigen sie noch nicht} other {{count} Zahlungen warten auf den Versand; die Salden zeigen sie noch nicht}}",
   "m_docs_offline_search_note": "Ohne Verbindung wird nur im Titel und im Auszug gesucht.",
   "m_cost_review_waiting": "Die Prüfung wartet auf den Versand."

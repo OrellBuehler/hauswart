@@ -3,6 +3,8 @@ package ch.orellbuehler.hauswart.feature.search
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.generated.SearchHit
+import ch.orellbuehler.hauswart.core.Dates
+import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.feature.applink.AppLink
@@ -34,6 +36,7 @@ data class SearchHitRow(
     val key: String,
     val type: String,
     val title: String,
+    /** What stands below the title: the text around the match, after the day and the amount for a cost. */
     val snippet: String,
     val link: AppLink?,
 )
@@ -62,8 +65,12 @@ data class SearchState(
     val idle: Boolean = true,
     val loading: Boolean = false,
     val error: UiError? = null,
-    /** The search could not reach the server: it needs a connection (there is no copy to search on the device). Not an error. */
+    /** The server cannot be reached and there is no copy on the device to search either. Not an error. */
     val needsConnection: Boolean = false,
+    /** "Offline. Stand: ..." and what the copy leaves out, while the hits come from the copy on the device. */
+    val offlineText: String? = null,
+    /** What this person last searched for on this device, the latest first; shown while nothing is typed. */
+    val recent: List<String> = emptyList(),
     /** The kind shown; empty for all. */
     val type: String = "",
     /** Chips for "all" and every kind that has hits; empty while there are fewer than two kinds. */
@@ -80,11 +87,18 @@ data class SearchState(
     val empty: Boolean get() = !idle && !loading && error == null && !needsConnection && total == 0
 }
 
-/** Full-text search over pages, devices, rooms, tasks, defects, contacts, parts, hints and more. */
+/**
+ * Full-text search over pages, devices, rooms, tasks, defects, contacts, parts, hints, costs and more. The server searches; while it cannot
+ * be reached the copy on the device does ([SearchCopy]).
+ */
 class SearchStore(
     private val app: HauswartApp,
-) : Store<SearchState>(SearchState()) {
+) : Store<SearchState>(SearchState(recent = RecentSearches(app.settings).list())) {
+    private val recent = RecentSearches(app.settings)
     private var hits: List<SearchHit> = emptyList()
+
+    /** The copy as it was read for the first search without the server; read again after the next answer. */
+    private var copy: SearchCopy? = null
 
     /** The devices that fit the scan [current]`.query` came from; found on the device, so they are there without the server. */
     private var scanned: List<SearchHitRow> = emptyList()
@@ -96,7 +110,7 @@ class SearchStore(
 
     init {
         // the server answers again: the search that needed it is run once more
-        onChange(app) { if (unanswered) search() }
+        onChange(app) { if (unanswered && running?.isActive != true) search() }
     }
 
     fun setQuery(query: String) {
@@ -135,6 +149,17 @@ class SearchStore(
         search()
     }
 
+    /** The person used the search as it stands (opened a hit, or pressed "search"): it is among the recent ones from now on. */
+    fun remember() {
+        recent.add(current.query.take(MAX_QUERY))
+        update { it.copy(recent = recent.list()) }
+    }
+
+    fun clearRecent() {
+        recent.clear()
+        update { it.copy(recent = emptyList()) }
+    }
+
     /** Searches for the query as [change] leaves it. Every step is one update: a state never says "done" before its hits are in it. */
     private fun search(change: (SearchState) -> SearchState = { it }) {
         running?.cancel()
@@ -144,7 +169,7 @@ class SearchStore(
         if (text.isEmpty()) {
             hits = emptyList()
             unanswered = false
-            update { SearchState(query = next.query, scans = next.scans) }
+            update { SearchState(query = next.query, scans = next.scans, recent = next.recent) }
             return
         }
         unanswered = false
@@ -152,26 +177,44 @@ class SearchStore(
         running =
             launch({ e ->
                 if (ticket == generation) {
-                    update { it.copy(loading = false, error = e, needsConnection = false) }
+                    update { it.copy(loading = false, error = e, needsConnection = false, offlineText = null) }
                 }
             }) {
                 delay(DELAY_MS)
+                // known to be away: the copy answers at once, and the server is asked all the same
+                if (app.connection.unreachable) searchCopy(text, ticket)
                 // a proxy's page or a gateway's error gives no answer either: "needs a connection", not an error of the server's
                 val result =
                     try {
                         app.api.search.search(q = text, limit = LIMIT)
                     } catch (e: ApiException) {
                         if (!e.isUnreachable) throw e
-                        if (ticket != generation) return@launch
-                        unanswered = true
-                        hits = emptyList()
-                        update { shown(it.copy(loading = false, error = null, needsConnection = scanned.isEmpty())) }
+                        if (ticket == generation && !unanswered) searchCopy(text, ticket)
                         return@launch
                     }
                 if (ticket != generation) return@launch
-                hits = result.items.filter { safe(it.url) }
-                update { shown(it.copy(loading = false, needsConnection = false)) }
+                unanswered = false
+                copy = null
+                hits = result.items.filter { safe(it.url) && it.type in SEARCH_TYPES }
+                update { shown(it.copy(loading = false, needsConnection = false, offlineText = null)) }
             }
+    }
+
+    /** Shows what the copy on the device has for [text]; without a copy only what was scanned, or that a connection is needed. */
+    private suspend fun searchCopy(
+        text: String,
+        ticket: Int,
+    ) {
+        val source = copy ?: SearchCopy.load(app)
+        val found = source?.find(text)
+        if (ticket != generation) return
+        copy = source
+        unanswered = true
+        hits = found.orEmpty()
+        val hint = source?.hint?.let { tr("m_search_copy", "hint" to it) }
+        update {
+            shown(it.copy(loading = false, error = null, offlineText = hint, needsConnection = source == null && scanned.isEmpty()))
+        }
     }
 
     /** [state] with the groups, filters and counts of [hits] and [scanned] under its kind filter. */
@@ -194,7 +237,7 @@ class SearchStore(
                         kind,
                         searchTypeLabel(kind),
                         members.map {
-                            SearchHitRow("${it.type}:${it.id}", it.type, it.title, it.snippet, routeForUrl(it.url))
+                            SearchHitRow("${it.type}:${it.id}", it.type, it.title, detailOf(it), routeForUrl(it.url))
                         },
                     )
                 }
@@ -210,6 +253,12 @@ class SearchStore(
                     kinds.map { SearchTypeFilter(it, searchTypeLabel(it), counts.getValue(it)) }
             }
         return state.copy(type = type, groups = groups, filters = filters, total = total, shown = visible.size + fitting.size)
+    }
+
+    private fun detailOf(hit: SearchHit): String {
+        val cost = hit.cost ?: return hit.snippet
+        val amount = Money.format(cost.amountMinor, cost.currency)
+        return listOfNotNull(cost.date?.let(Dates::format), amount, hit.snippet.ifBlank { null }).joinToString(" · ")
     }
 
     /** A hit's url is an app path; anything else (another origin, a `//host` url) is not followed. */

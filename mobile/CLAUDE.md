@@ -434,7 +434,7 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
   `force` (the person decides after seeing a refusal, online), a tire mount, link and unlink, edits, deletes, vehicle details, the model upload, warranty edits, clearing an order. **A new plant with a watering plan and a new vehicle** are made in two requests (the new id is needed for the second), so they need the server: offline the
   form says so (`AssetEditState.planNeedsConnection`, or the error `needs_connection` for a vehicle) and offers "Ohne Giessplan speichern" (`saveWithoutPlan`), which queues the plant alone; the key of
   the failed first attempt is reused (`attempt`), so a create that did reach the server is never made twice. Half a create is never queued. A new room sends no `sortOrder` (the server appends). The defects, comments and files of "Defects, comments and files offline" below are queued too. What is not built offline needs the server and fails as before:
-  **editing and deleting** existing things, search (it needs the server: the screen says so), every create and action of "Contacts, documentation, insurance, documents, search and the rest of the costs offline" below that is not listed there. **Dates are pinned:** where the request has an optional date that defaults to today on the server (fuel, odometer, tread, service entry) the store always sends the form's date, so a send on
+  **editing and deleting** existing things, every create and action of "Contacts, documentation, insurance, documents, search and the rest of the costs offline" below that is not listed there. **Dates are pinned:** where the request has an optional date that defaults to today on the server (fuel, odometer, tread, service entry) the store always sends the form's date, so a send on
   Wednesday still says Monday. A stock movement, a note and the order mark have no date in the request: the server stamps the time of the send (a change that needs a date there needs a server change). Converting the other stores is "one request each": build an `OutboxRequest` and call `sendOrQueue`.
   Against a server without the `idempotency` feature (`features` of `GET /household`, `app.household.idempotency` / `supports`) nothing new is ever
   queued: the stores behave as before. `supports` answers from what is known (the household of the session, or the device's copy while the server
@@ -667,7 +667,7 @@ tire sets with their details, insurance policies; parts (list, order-now, per pa
   `ReplicaAreasTest` (the whole world, `world.extend` keeps the big household when a token moves): a first pass about 520 requests (with 200 assets the details alone are about 800 requests, about 7 minutes at the 120 a minute
   budget, resumed across runs), an unchanged pass 1, a new day (every topic moved, with the rolling quotas: 15 tasks x 2, 3 assets x 4, 1 vehicle, 3 parts) about 70, one part change about 7, after an own write to one device 9
   (state, assets, warranties, hints, its 4 details, dashboard). A pass that runs for any moved token pays the rolling quotas, so they stay small (`ASSET_QUOTA` 3, `PART_QUOTA` 3, `VEHICLE_QUOTA` 1, `DETAIL_QUOTA` 15).
-- **Not built:** search offline, offline edits and deletes (conflicts), a copy of older notification pages or older history pages, a copy of the files ahead of use (only thumbnails and files the person opened are kept, see "Defects, comments and files offline").
+- **Not built:** offline edits and deletes (conflicts), a copy of older notification pages or older history pages, a copy of the files ahead of use (only thumbnails and files the person opened are kept, see "Defects, comments and files offline").
 
 - **Changing the cost form.** The outbox stores the request, not the form: a new request field travels without a change, but add it to
   `formOfPending` (request to form) as well as to `createRequest` (form to request), or editing a waiting item loses it. A field the
@@ -747,8 +747,7 @@ The last area step. **Copied** (sources in `REPLICA_SOURCES` order after `TASKS_
   (2 requests) and the detail from them. **Documentation:** the list of all pages with the archived (the search offline looks only into title, excerpt and slug, the screen says so), per page the detail (stamp: the summary's `updatedAt`, quota 3);
   **page pictures** go through the file cache (`DocImages.inline` uses `attachmentContent`): a picture seen once online shows offline, one never seen shows its alt text. **Documents (Paperless):** the connection, the first 25 documents
   unfiltered, the links of all things and the thumbnails (file cache, `doc-thumb.<provider>.<id>`); search, filters, "more", the detail, preview, download, linking and pushing are online-only. The keys sit under the signed-in person
-  like every key, so **another person on the same device never reads the first one's documents, inbox or notifications** (a test per area). **Search** needs the server: offline the screen shows "braucht eine Verbindung"
-  (`SearchState.needsConnection`) and searches again by itself when the connection is back.
+  like every key, so **another person on the same device never reads the first one's documents, inbox or notifications** (a test per area). **Search** looks into the copy, see "Search" below.
 - **The rest of the costs:** `COST_LEDGER_SOURCE` keeps per book and for the current and the previous year the entry list and the summary, per book the balances and all payments, and a derived "all books" list (0 extra requests; the
   union of the per-book lists). Stamps come from the book's row (`entryCount`, `settlementCount`, `updatedAt`), the rolling quota is 2 details, the own writes invalidate `costs/<book>` (that book's ledger and the union of all books) or `costs/all` (every book: a moved entry, a deleted book) through `app.changedAt`;
   a queued request says what it touches with `OutboxRequest.invalidates` (a payment and a review: their book, a fuel entry: its book, or `costs/all` when it books money into a book it does not name), and a target that names no book of the
@@ -774,6 +773,22 @@ The last area step. **Copied** (sources in `REPLICA_SOURCES` order after `TASKS_
   online-only:** the badge and the list come from the copy, an optimistic merge would need state of its own and the value is small. Against a server without `idempotency` none of this is queued.
   **Not converted:** edits and deletes, book / tag / budget / recurring management, moving entries, imports, completing a receipt, linking and pushing documents, restoring a revision, sharing.
 - **iOS and Android** show the same: `OfflineNote`, `PendingGroupSection` / `pendingItems` above the lists (`showEmpty` hides the empty state while a row waits), `QueuedNotice` in the forms; iOS Swift is compiled only by CI.
+
+### Search
+
+Code: `feature/search/` (`SearchStore`, `SearchCopy`, `SearchMatch`, `RecentSearches`), Android `ui/search/`, iOS `Features/Search/`. Strings: `messages/{de,en}/search.json`.
+
+- **The server searches; the copy does while it cannot be reached** (`SearchCopy.load` reads the whole lists of the replica through `OfflineReads.fromDevice`, no key of its own). When the connection is known to be away the
+  copy answers at once and the server is asked all the same; a search that got no answer runs again by itself when the server is back. `offlineText` ("Offline. Stand: ..." and what the copy leaves out) stands above such hits;
+  only a device without a copy shows "braucht eine Verbindung" (`needsConnection`).
+- **Same rules as the server** (`src/lib/server/search/match.ts`, "Search" in `.claude/rules/docs-attachments-search-backup.md`): start of a word, inside a word, then typos. `SearchMatch.kt` mirrors that file, with the same cases in
+  `SearchMatchTest`; **change both together**. The kinds and fields are the server's index, so a phone number or an address is found in neither, and a text that mentions a secret ends at its first block (`withoutSecrets`).
+- **What the copy leaves out:** documentation pages beyond title and excerpt, cost entries older than the previous year, archived things, the text of files.
+- **Costs** show day, amount and the matching text (`detailOf`). Hits of a kind this build does not know are dropped (a newer server may send some).
+- **Recent searches** (`RecentSearches`): the last 8 on this device, in the plain settings storage, never sent to the server, gone when the session ends. A search is kept when it was used (`SearchStore.remember`: a hit opened, or the
+  keyboard's search key), not while somebody types. They show while the field is empty.
+- **To verify on a device:** iOS: a tap on a recent search fills the field and finds, "Löschen" empties the list, a hit opens on one tap and coming back shows the search as it was; the search key of the keyboard keeps the hits. Both: flight
+  mode, a part of a word ("reifen"), a typo and a cost entry are found in the copy; without the copy (fresh sign-in in flight mode is not possible, so right after signing in) the screen says it needs a connection.
 
 ### Checked on an emulator (offline)
 
@@ -822,7 +837,7 @@ What the emulator check does not cover needs a phone (iOS all of it); check befo
   reading named), a tread measurement, a service entry, a note, a stock change, an order mark (a second one is not offered), a new part, device, plant and room: each says it is saved on the device, shows "Wartet auf den Versand" on its
   thing or as a row above its list, and goes once when the connection is back (also with the app closed). The server holds each once; a fill entered on Monday and sent on Wednesday is dated Monday.
 - After a copy, flight mode, kill the app: contacts (list and a detail), the emergency page, insurance, documentation (list, a page with a picture seen before), the documents' first page, budgets,
-  recurring costs, cost books, the report, balances and the inbox open with the "Offline. Stand" line; search says it needs a connection and searches by itself when it is back; the phone address book is not touched. Offline: a new contact,
+  recurring costs, cost books, the report, balances and the inbox open with the "Offline. Stand" line; search finds devices, tasks, contacts and costs in the copy, says what it leaves out, and searches the server by itself when the connection is back; the phone address book is not touched. Offline: a new contact,
   a policy, a page, a payment, "reviewed" on an entry, dismiss a suggestion: each waits visibly and goes once when the connection is back (a payment shows on the balances only after it was sent).
 - iOS only: the folder is excluded from the iCloud backup, `NWPathMonitor` reports a path after the connection returns, the sheet's notice
   closes the sheet. Swift for this feature is compiled only by CI.
