@@ -302,7 +302,7 @@ async function run() {
     });
   }
 
-  await api.call(endpoints.floorPlansSaveScan, {
+  const plan = await api.call(endpoints.floorPlansSaveScan, {
     body: {
       name: t.plan,
       rooms: [
@@ -566,6 +566,7 @@ async function run() {
       vehicle: `/assets/${asset(6).id}`,
       plants: "/plants",
       floorPlan: "/rooms/plan",
+      floorPlanRoom: `/rooms/plan?room=${plan.rooms.find((r) => r.roomId === room(0).id)?.id}`,
       defects: "/defects",
       defect: `/defects/${tap.id}`,
       parts: "/parts",

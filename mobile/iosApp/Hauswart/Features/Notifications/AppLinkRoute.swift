@@ -26,6 +26,7 @@ extension Route {
         case "car_accessories": return .carAccessories(id)
         case "rooms": return .rooms
         case "room": return .room(id)
+        case "floor_plan": return .floorPlan(link.id, nil, nil)
         case "plants": return .plants
         case "docs": return .docs
         case "doc": return .doc(id)

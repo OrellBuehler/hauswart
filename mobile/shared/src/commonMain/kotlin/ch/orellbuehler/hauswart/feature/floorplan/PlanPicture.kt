@@ -73,6 +73,13 @@ data class PlanPicture(
         x: Double,
         y: Double,
     ): PlanShape? = shapes.lastOrNull { contains(it.floor.points, PlanPoint(x, y)) }
+
+    /** The room a drag that starts at a point takes along: the chosen one if it lies there, also below another, else the one on top. */
+    fun shapeToDrag(
+        x: Double,
+        y: Double,
+        selectedId: String?,
+    ): PlanShape? = shapes.firstOrNull { it.id == selectedId && contains(it.floor.points, PlanPoint(x, y)) } ?: shapeAt(x, y)
 }
 
 /** How a picture lies on a view: from millimetres of the plan to points of the screen and back. */

@@ -208,6 +208,42 @@ scanner), `Features/DeviceSearch/` (the system's camera search and Shortcuts). S
   name, room, brand and model, and a tap opens the device, with the app closed and with a form open. The same with a screenshot. Signed out: no results.
 - Shortcuts lists "Gerät öffnen" with the devices to choose from.
 
+## Floor plans and the room scan
+
+What a plan is and what the server does with it: `.claude/rules/floor-plans.md`. Code: `feature/floorplan/`, Android `ui/floorplan/`, iOS
+`Features/FloorPlan/`. Strings: `messages/{de,en}/floorplan.json`; the words the web has too are `floorplan_*` there.
+
+- **Offered** when the server's `features` have `floorPlans` (`FEATURE_FLOOR_PLANS`, `RoomsState.showFloorPlan`: the entry above the rooms). A room's page shows
+  the room on its plan and a device's page leads to where it stands (`FloorPlanSpotStore`), both only when they are on one. `LINK_FLOOR_PLAN` is
+  the web's `/rooms/plan?room=<shape>`.
+- **The picture is made in the shared code** (`PlanPicture.kt`): lines, door swings, windows, markers and where a name fits, in millimetres of the plan. The apps scale
+  it (`fitPlan`, `PlanFit`) and paint it; what a tap or a drag hits is asked there too (`shapeAt`, `shapeToDrag`). A new kind of line is a field of
+  `PlanShape`, not a rule in a canvas.
+- **Changes need the server** (placing, taking off, arranging, assigning, renaming, deleting); the plan itself is in the copy (`FLOOR_PLANS_SOURCE`). A move is shown at
+  once and sent one after the other; an answer that arrives while moves are on their way is not shown.
+- **The scan is iOS only** (Apple's RoomPlan, an iPhone Pro with LiDAR; `RoomScan.isSupported`). Any other phone says so and shows the plan. `RoomCapture.swift` is the one
+  file that knows RoomPlan: it turns a `CapturedRoom` into a `RoomRecording` (metres, seen from above: RoomPlan's x and z) and decides
+  nothing. `ScanLayout.kt` straightens the rooms and lays them beside each other, `ScanMatching.kt` guesses which room and which devices they are, `RoomScanStore` holds
+  the review.
+  - **Rooms scanned without a break share one system** (`stop(pauseARSession: false)`, then `run` again), so they lie as they do in the home; they carry the same `group`.
+    After an error or with the app in the background the phone has lost its place: the next room is a new `group` and is laid to the right of the plan, unless
+    a room of its group is on the plan already.
+  - **A room scanned again** keeps its place, its turn and its devices: the new shape is turned and moved onto the old one.
+  - **Nothing is made without being asked for**: a recognised device is matched with one of the same room (or of no room), else left out until the person picks or creates one.
+  - **Saving goes through the outbox** (`floor-plans/scan`, one request for everything): without a connection the scan waits on the phone. Before that it is only in memory,
+    so leaving asks.
+- **CI:** RoomPlan is left out of the simulator build, so `RoomCapture.swift` compiles only in the device build of `mobile-ios.yml`.
+
+### To verify on a device (room scan)
+
+- iPhone Pro: scan two rooms in one go through an open door: they lie beside each other with the door in both walls, nothing is mirrored (a window left of the door is left of
+  it on the plan, seen from above). "Raum wiederholen" keeps the first room; the camera permission refused leads to the settings.
+- The fridge, the oven, the dishwasher, the washing machine and the toilet are recognised and suggested with the right devices; "Alle neu anlegen" makes the missing ones.
+- Press the home button during a scan and come back: the text says so, the next room starts afresh and lies to the right of the plan; it can be moved and turned.
+- Scan a room again whose devices are placed: its outline is new, the devices stay. In flight mode: the scan waits, the plan says so, and it is there after the connection is back.
+- An iPhone without LiDAR: no scan button, the explanation, and the plan of somebody else.
+- Both: arrange with the finger (drag, turn), place a device by a tap, take it off, dark mode, the largest text size.
+
 ## Markdown text
 
 The free-text fields of the household are Markdown. The apps render the **source** the API returns (`bodyMd`, `descriptionMd`,

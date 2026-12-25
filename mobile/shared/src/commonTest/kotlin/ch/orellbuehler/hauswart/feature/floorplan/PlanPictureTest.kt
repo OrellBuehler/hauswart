@@ -155,6 +155,15 @@ class PlanPictureTest {
     }
 
     @Test
+    fun aDragTakesTheChosenRoomAlsoFromBelowAnother() {
+        val picture = assertNotNull(pictureOf(listOf(shapeOf(shape("s1", "r1", "A")), shapeOf(shape("s2", "r2", "B", x = 500)))))
+        assertEquals("s2", picture.shapeToDrag(0.0, 0.0, selectedId = null)?.id)
+        assertEquals("s1", picture.shapeToDrag(0.0, 0.0, selectedId = "s1")?.id)
+        assertEquals("s2", picture.shapeToDrag(2_300.0, 0.0, selectedId = "s1")?.id)
+        assertNull(picture.shapeToDrag(9_000.0, 0.0, selectedId = "s1"))
+    }
+
+    @Test
     fun aQuarterTurnKeepsTheMiddleWhereItIs() {
         val lopsided = boxGeometry(4_000, 3_000).let { g -> g.copy(floor = g.floor.map { it.copy(x = it.x + 700, y = it.y - 200) }) }
         var room = shape("s1", "r1", "A", x = 1_000, y = 2_000, rotation = 90, geometry = lopsided)

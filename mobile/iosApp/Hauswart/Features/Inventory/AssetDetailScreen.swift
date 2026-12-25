@@ -100,6 +100,7 @@ struct AssetDetailScreen: View {
                     }
                     header(asset)
                     accessoryOf(asset)
+                    AssetOnPlanCard(assetId: id)
                     facts(asset)
                     tasks(state)
                     AssetNotesSection(assetId: id)
