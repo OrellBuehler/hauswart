@@ -29,4 +29,12 @@ describe("round action button", () => {
   it("draws a plus by default", () => {
     expect(body).toContain("lucide-plus");
   });
+
+  it("is a button without an address, so that it can open a menu", () => {
+    const menu = render(Fab as never, {
+      props: { label: "Hinzufügen", "aria-haspopup": "menu" } as never,
+    }).body;
+    expect(menu).toMatch(/<button\b[^>]*aria-haspopup="menu"/);
+    expect(menu).toMatch(/aria-label="Hinzufügen"/);
+  });
 });

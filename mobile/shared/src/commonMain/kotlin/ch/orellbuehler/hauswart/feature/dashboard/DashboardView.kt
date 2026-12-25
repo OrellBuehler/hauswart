@@ -13,6 +13,9 @@ import ch.orellbuehler.hauswart.core.relativeDays
 import ch.orellbuehler.hauswart.core.shortDate
 import ch.orellbuehler.hauswart.feature.appointments.AppointmentChip
 import ch.orellbuehler.hauswart.feature.appointments.appointmentChipOf
+import ch.orellbuehler.hauswart.feature.tasks.DUE_OVERDUE
+import ch.orellbuehler.hauswart.feature.tasks.DUE_THIS_WEEK
+import ch.orellbuehler.hauswart.feature.tasks.DUE_TODAY
 import ch.orellbuehler.hauswart.feature.tasks.assigneeLine
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlin.math.abs
@@ -44,6 +47,8 @@ data class CountTile(
     val label: String,
     val value: Long,
     val tone: String,
+    /** The due filter of the task list with the tasks counted here ([DUE_OVERDUE], [DUE_TODAY] or [DUE_THIS_WEEK]). */
+    val due: String,
 )
 
 data class TaskItem(
@@ -214,9 +219,10 @@ fun dashboardView(
                     } else {
                         TONE_NORMAL
                     },
+                    DUE_OVERDUE,
                 ),
-                CountTile(SECTION_TODAY, tr("dashboard_today"), dashboard.counts.today, TONE_NORMAL),
-                CountTile(SECTION_WEEK, tr("dashboard_this_week"), dashboard.counts.thisWeek, TONE_NORMAL),
+                CountTile(SECTION_TODAY, tr("dashboard_today"), dashboard.counts.today, TONE_NORMAL, DUE_TODAY),
+                CountTile(SECTION_WEEK, tr("dashboard_this_week"), dashboard.counts.thisWeek, TONE_NORMAL, DUE_THIS_WEEK),
             ),
         sections = sections,
         recent =

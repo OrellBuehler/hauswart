@@ -13,6 +13,8 @@ import ch.orellbuehler.hauswart.feature.tasks.runUndo
 import ch.orellbuehler.hauswart.feature.tasks.taskRefusedText
 import ch.orellbuehler.hauswart.feature.tasks.taskWaitingText
 import ch.orellbuehler.hauswart.i18n.tr
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 data class DashboardState(
@@ -32,11 +34,13 @@ data class DashboardState(
     val actionError: UiError? = null,
     /** "Offline. Stand: ..." while the screen shows the last answer kept on the device, else null. */
     val offlineText: String? = null,
+    /** The entries of the add button. */
+    val addActions: List<AddAction> = emptyList(),
 )
 
 class DashboardStore(
     private val app: HauswartApp,
-) : Store<DashboardState>(DashboardState()) {
+) : Store<DashboardState>(DashboardState(addActions = addActions(emptyList()))) {
     init {
         onChange(app, "tasks", "appointments", "defects", "parts", "costs", "assets", "notifications") { load() }
         scope.launch {
@@ -134,11 +138,13 @@ class DashboardStore(
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             val household = app.household.get()
             val reads = app.reads()
-            val dashboard = reads.read(DashboardKeys.DASHBOARD) { app.api.dashboard.dashboard() }
-            val unread =
-                reads
-                    .read(NotificationKeys.UNREAD_COUNT) { fetchUnreadCount(app) }
-                    .count
+            val (dashboard, unread, cars) =
+                coroutineScope {
+                    val dashboard = async { reads.read(DashboardKeys.DASHBOARD) { app.api.dashboard.dashboard() } }
+                    val unread = async { reads.read(NotificationKeys.UNREAD_COUNT) { fetchUnreadCount(app) }.count }
+                    val cars = async { reads.carsOrNone(app) }
+                    Triple(dashboard.await(), unread.await(), cars.await())
+                }
             val user = app.session.user
             val view = withOutboxHints(dashboardView(dashboard, current.laterExpanded, app.household.timezone))
             update {
@@ -150,6 +156,7 @@ class DashboardStore(
                     greeting = tr("dashboard_greeting", "name" to (user?.displayName?.ifBlank { null } ?: user?.username ?: "")),
                     view = view,
                     offlineText = reads.hint(),
+                    addActions = addActions(cars),
                 )
             }
         }

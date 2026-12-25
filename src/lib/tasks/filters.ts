@@ -1,5 +1,10 @@
-import { TASK_CATEGORIES, type TaskCategory } from "#lib/api/enums.ts";
-import { DUE_STATUSES } from "#lib/api/enums.ts";
+import {
+  DUE_PERIODS,
+  DUE_STATUSES,
+  TASK_CATEGORIES,
+  type DuePeriod,
+  type TaskCategory,
+} from "#lib/api/enums.ts";
 import type { DueStatus } from "./engine/types";
 
 export const TASK_VIEWS = ["status", "due", "title"] as const;
@@ -8,6 +13,8 @@ export type TaskView = (typeof TASK_VIEWS)[number];
 export type TaskFilters = {
   q: string;
   status: DueStatus | "";
+  /** What a count of the dashboard stands for: past, today or the rest of the week. */
+  due: DuePeriod | "";
   category: TaskCategory | "";
   /** "me" or "" for everyone. */
   assignee: "me" | "";
@@ -20,6 +27,7 @@ export type TaskFilters = {
 export const DEFAULT_FILTERS: TaskFilters = {
   q: "",
   status: "",
+  due: "",
   category: "",
   assignee: "",
   roomId: "",
@@ -39,6 +47,7 @@ export function parseTaskFilters(params: URLSearchParams): TaskFilters {
   return {
     q: (params.get("q") ?? "").trim().slice(0, 100),
     status: pick(params.get("status"), DUE_STATUSES),
+    due: pick(params.get("due"), DUE_PERIODS),
     category: pick(params.get("category"), TASK_CATEGORIES),
     assignee: params.get("assignee") === "me" ? "me" : "",
     roomId: params.get("room") ?? "",
@@ -53,6 +62,7 @@ export function taskFilterQuery(filters: TaskFilters): string {
   const params = new URLSearchParams();
   if (filters.q) params.set("q", filters.q);
   if (filters.status) params.set("status", filters.status);
+  if (filters.due) params.set("due", filters.due);
   if (filters.category) params.set("category", filters.category);
   if (filters.assignee) params.set("assignee", filters.assignee);
   if (filters.roomId) params.set("room", filters.roomId);
@@ -66,6 +76,7 @@ export function taskFilterQuery(filters: TaskFilters): string {
 export function activeFilterCount(filters: TaskFilters): number {
   return [
     filters.status,
+    filters.due,
     filters.category,
     filters.assignee,
     filters.roomId,
@@ -83,6 +94,7 @@ export function tasksQuery(filters: TaskFilters, cursor?: string) {
     ...(cursor ? { cursor } : {}),
     ...(filters.q ? { q: filters.q } : {}),
     ...(filters.status ? { status: filters.status } : {}),
+    ...(filters.due ? { due: filters.due } : {}),
     ...(filters.category ? { category: filters.category } : {}),
     ...(filters.assignee ? { assignee: filters.assignee } : {}),
     ...(filters.roomId ? { roomId: filters.roomId } : {}),

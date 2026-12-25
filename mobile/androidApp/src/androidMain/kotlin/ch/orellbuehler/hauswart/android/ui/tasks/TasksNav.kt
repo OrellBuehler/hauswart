@@ -22,6 +22,10 @@ private val assetArgument =
 fun NavGraphBuilder.tasksGraph(nav: NavController) {
     composable(Routes.TASKS) { TasksScreen(nav) }
     composable(
+        Routes.TASKS_DUE_ROUTE,
+        arguments = listOf(navArgument("due") { type = NavType.StringType }),
+    ) { entry -> TasksScreen(nav, requireNotNull(entry.arguments?.getString("due"))) }
+    composable(
         Routes.TASK_NEW_ROUTE,
         arguments = assetArgument,
     ) { entry -> TaskEditScreen(nav, null, entry.arguments?.getString("assetId")) }

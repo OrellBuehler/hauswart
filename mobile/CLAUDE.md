@@ -162,6 +162,9 @@ planned on the device from the server's data; there is no push service).
   above the view a language change rebuilds. `formToolbar` also gives the keyboard its "Fertig" bar.
 - iOS task rows (list and dashboard) end with a check, `CompleteTaskButton`, next to the swipe that does the same: a swipe alone is not found. A
   button inside a `NavigationLink` row needs `.buttonStyle(.borderless)`, else its tap opens the link.
+- The dashboard's counts open the task list with their due filter (`CountTile.due`, `TasksListStore(app, due)`: iOS `Route.tasksDue`, Android
+  `Routes.tasksDue`), which filters on the device with `duePeriodOf` (`TaskRows.kt`, the server's rule). Its add button (iOS a menu in the toolbar, Android a floating
+  button with a menu) shows `DashboardState.addActions` and only opens existing forms; the entries are made in `feature/dashboard/AddActions.kt`.
 - iOS lists, two traps: a `TapGesture` on a `NavigationLink` takes the tap away from the link (use a `Button` that acts and then
   calls `pushRoute`, as the notifications do), and a `Label` on a filled button needs
   `.labelStyle(.filledButton)`, else its icon has the colour of the button.

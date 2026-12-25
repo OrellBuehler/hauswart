@@ -4,6 +4,7 @@ import {
   COMPLETION_KINDS,
   COMPLETION_SOURCES,
   DUE_KINDS,
+  DUE_PERIODS,
   DUE_REASONS,
   DUE_STATUSES,
   NOTIFY_MODES,
@@ -269,6 +270,8 @@ export const listTasksQuerySchema = paginationQuerySchema.extend({
   externalRef: z.string().min(1).max(255).optional(),
   /** `true`: only tasks with steps; `false`: only tasks without. */
   hasSteps: queryBooleanSchema.optional(),
+  /** What the dashboard counts under the same name, by the date a task is shown with; snoozed tasks and tasks without a date never match. */
+  due: z.enum(DUE_PERIODS).optional(),
 });
 export const listTasksResponseSchema = paginated(taskSchema);
 

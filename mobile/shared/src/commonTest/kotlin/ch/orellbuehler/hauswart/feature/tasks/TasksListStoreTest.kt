@@ -1,5 +1,8 @@
 package ch.orellbuehler.hauswart.feature.tasks
 
+import ch.orellbuehler.hauswart.api.generated.TaskState
+import ch.orellbuehler.hauswart.core.Dates
+import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.testing.TestApp
 import ch.orellbuehler.hauswart.testing.await
 import io.ktor.http.HttpStatusCode
@@ -119,6 +122,67 @@ class TasksListStoreTest {
             )
             store.close()
         }
+
+    @Test
+    fun aCountOfTheDashboardOpensTheListWithItsTasks() =
+        runTest {
+            setup()
+            val today = app.household.today()
+            server.tasks(
+                taskJson("t1", "Late", status = "overdue", dueDate = Dates.addDays(today, -1)),
+                taskJson("t2", "Now", status = "due", dueDate = today),
+                taskJson("t3", "Paused", status = "snoozed", dueDate = Dates.addDays(today, -1), snoozedUntil = "2099-01-01"),
+                taskJson("t4", "Far off", status = "ok", dueDate = Dates.addDays(today, 8)),
+            )
+            val store = TasksListStore(app, DUE_OVERDUE)
+            val late = store.await { !it.loading }
+            assertEquals(listOf("t1"), late.groups.flatMap { it.rows }.map { it.id })
+            assertEquals(1, late.filterCount)
+            assertEquals(tr("dashboard_overdue") + " · " + tr("tasks_count", "count" to 1), late.summary)
+
+            store.setDue(DUE_TODAY)
+            val now = store.await { it.due == DUE_TODAY && it.summary != late.summary }
+            assertEquals(listOf("t2"), now.groups.flatMap { it.rows }.map { it.id })
+
+            store.resetFilters()
+            val all = store.await { it.shown == 4 }
+            assertEquals("", all.due)
+            assertEquals(tr("tasks_count", "count" to 4), all.summary)
+            store.close()
+        }
+
+    @Test
+    fun theDuePeriodFollowsTheDateTheTaskIsShownWith() {
+        val monday = "2026-10-05"
+
+        fun period(
+            date: String?,
+            status: String = "ok",
+            kind: String = "exact",
+        ) = duePeriodOf(
+            TaskState(
+                status = status,
+                dueDate = date,
+                dueKind = kind,
+                occurrenceKey = "k",
+                windowStart = null,
+                progress = null,
+                estimate = null,
+                missedCount = 0,
+                reasons = emptyList(),
+                currentAssigneeUserId = null,
+                evaluatedAt = "2026-10-05T00:00:00.000Z",
+            ),
+            monday,
+        )
+        assertEquals(DUE_OVERDUE, period("2026-10-04"))
+        assertEquals(DUE_TODAY, period(monday))
+        assertEquals(DUE_THIS_WEEK, period("2026-10-11"))
+        assertNull(period("2026-10-12"))
+        assertNull(period(null))
+        assertNull(period("2026-10-04", status = "snoozed"))
+        assertEquals(DUE_TODAY, period("2026-10-04", kind = "estimated"))
+    }
 
     @Test
     fun aRowCarriesItsCommentCountAndTheNextAppointment() =

@@ -1,14 +1,19 @@
 import shared
 import SwiftUI
 
-/// The tab with every task: filters, search, grouped rows with a check and swipe actions.
+/// The tab with every task: filters, search, grouped rows with a check and swipe actions. With `due` it is opened from a
+/// count of the dashboard.
 struct TasksScreen: View {
-    @StateObject private var model = Observed(TasksListStore(app: AppEnv.app))
+    @StateObject private var model: Observed<TasksListStore, TasksListState>
     @State private var query = ""
     @State private var creating = false
     @State private var filtersOpen = false
     @State private var action: TaskActionRequest? = nil
     @State private var appointmentId: String? = nil
+
+    init(due: String = "") {
+        _model = StateObject(wrappedValue: Observed(TasksListStore(app: AppEnv.app, due: due)))
+    }
 
     var body: some View {
         let state = model.state
@@ -90,7 +95,7 @@ struct TasksScreen: View {
                             model.store.resetFilters()
                         }
                     }
-                    Text(tr("tasks_count", ["count": state.shown]))
+                    Text(state.summary)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -176,6 +181,11 @@ struct TasksScreen: View {
             label: tr("tasks_filter_status"),
             selection: Binding(get: { model.state.status }, set: { model.store.setStatus(value: $0) }),
             options: taskChoices(TasksListStoreKt.taskStatusOptions())
+        )
+        ChoiceEntry(
+            label: tr("tasks_filter_due"),
+            selection: Binding(get: { model.state.due }, set: { model.store.setDue(value: $0) }),
+            options: taskChoices(TasksListStoreKt.taskDueOptions())
         )
         ChoiceEntry(
             label: tr("tasks_filter_category"),

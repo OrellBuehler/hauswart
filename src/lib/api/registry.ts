@@ -1060,7 +1060,7 @@ export const endpoints = {
     path: "/api/v1/tasks",
     summary: "List tasks with their due state",
     description:
-      "Ordered overdue first, then by due date. assignee=me or a user id matches the tasks that person is responsible for now (one of the fixed assignees, or the person whose turn it is in a rotation). hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`).",
+      "Ordered overdue first, then by due date. assignee=me or a user id matches the tasks that person is responsible for now (one of the fixed assignees, or the person whose turn it is in a rotation). hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`). due=overdue, today or thisWeek (tomorrow to Sunday) lists the tasks the dashboard counts under that name, by the date a task is shown with.",
     tags: ["tasks"],
     auth: "both",
     scopes: ["read"],

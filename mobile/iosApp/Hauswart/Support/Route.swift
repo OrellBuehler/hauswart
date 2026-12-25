@@ -47,6 +47,8 @@ enum Route: Hashable {
     case carPapers(String)
     case carAccessories(String)
 
+    // Tasks: the list with the tasks behind a count of the dashboard (`CountTile.due`)
+    case tasksDue(String)
     // Tasks: a new task, optionally for an asset
     case taskNew(String?)
 
@@ -107,6 +109,7 @@ func destination(for route: Route) -> AnyView {
 
     // Tasks
     case .tasks: return AnyView(TasksScreen())
+    case let .tasksDue(due): return AnyView(TasksScreen(due: due))
     case let .task(id): return AnyView(TaskDetailScreen(id: id))
     case let .taskNew(assetId): return AnyView(TaskEditScreen(id: nil, assetId: assetId, embedded: true))
 

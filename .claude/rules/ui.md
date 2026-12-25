@@ -15,7 +15,7 @@ paths:
   routes and while a field that opens the keyboard has focus. `--bottom-nav` (on `:root`, `0px` unless the bar is
   shown) positions everything fixed at the bottom: always write `var(--bottom-nav, 0px)` in `calc()`. The content
   wrapper already pads for the bar plus a floating button, so pages add no bottom padding; floating "new" buttons
-  use `components/app/fab.svelte`. The mobile header shows a back arrow on nested routes (`back-target.ts`, a link,
+  use `components/app/fab.svelte` (without `href` it is a button: the trigger of the dashboard's add menu). The mobile header shows a back arrow on nested routes (`back-target.ts`, a link,
   never `history.back()`), so in-page "back to …" links are `max-md:hidden`. A navigation progress bar and an
   `invalidateAll()` after more than 60 s in the background are part of the shell.
 - **Touch sizes come from the primitives**: `ui/*` add `pointer-coarse:` heights (buttons, inputs, select and menu
