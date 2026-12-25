@@ -127,6 +127,31 @@ struct TaskRowView: View {
     }
 }
 
+/// The check at the end of a task's row: completes the task, or opens the dialog of one that asks for a reading.
+/// The store runs one action at a time, so the checks of the other rows wait for it.
+struct CompleteTaskButton: View {
+    let taskId: String
+    let title: String
+    let busyId: String?
+    let onComplete: () -> Void
+
+    var body: some View {
+        if busyId == taskId {
+            ProgressView()
+                .iconButtonTarget()
+        } else {
+            Button(action: onComplete) {
+                Image(systemName: "checkmark.circle")
+                    .font(.title2)
+                    .iconButtonTarget()
+            }
+            .buttonStyle(.borderless)
+            .disabled(busyId != nil)
+            .accessibilityLabel(tr("task_complete_aria", ["title": title]))
+        }
+    }
+}
+
 /// A bar at the bottom that tells what was done and offers "Undo"; it goes away by itself.
 struct NoticeBar: View {
     let notice: TaskNotice

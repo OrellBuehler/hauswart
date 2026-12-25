@@ -90,7 +90,7 @@ struct DashboardScreen: View {
                     }
                 }
                 ForEach(view.sections, id: \.id) { section in
-                    taskSection(section)
+                    taskSection(section, busyId: state.busyId)
                 }
                 ForEach(view.attention, id: \.id) { card in
                     attentionSection(card)
@@ -119,11 +119,11 @@ struct DashboardScreen: View {
         }
     }
 
-    private func taskSection(_ section: TaskSection) -> some View {
+    private func taskSection(_ section: TaskSection, busyId: String?) -> some View {
         Section {
             ForEach(section.items, id: \.id) { item in
                 NavigationLink(value: Route.task(item.id)) {
-                    TaskItemRow(item: item, onOpenAppointment: { appointmentId = $0 })
+                    itemLabel(item, busyId: busyId)
                 }
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     if item.actionable && item.waitingText == nil {
@@ -164,6 +164,18 @@ struct DashboardScreen: View {
         } header: {
             Text(section.title + " (" + String(section.total) + ")")
                 .foregroundStyle(Tone.color(section.tone == "normal" ? "muted" : section.tone))
+        }
+    }
+
+    private func itemLabel(_ item: TaskItem, busyId: String?) -> some View {
+        HStack(spacing: 8) {
+            TaskItemRow(item: item, onOpenAppointment: { appointmentId = $0 })
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if item.actionable && item.waitingText == nil {
+                CompleteTaskButton(taskId: item.id, title: item.title, busyId: busyId) {
+                    complete(item)
+                }
+            }
         }
     }
 

@@ -1,7 +1,7 @@
 import shared
 import SwiftUI
 
-/// The tab with every task: filters, search, grouped rows with swipe actions.
+/// The tab with every task: filters, search, grouped rows with a check and swipe actions.
 struct TasksScreen: View {
     @StateObject private var model = Observed(TasksListStore(app: AppEnv.app))
     @State private var query = ""
@@ -113,7 +113,7 @@ struct TasksScreen: View {
                     Section(group.title.isEmpty ? "" : group.title + " (" + String(group.rows.count) + ")") {
                         ForEach(group.rows, id: \.id) { row in
                             NavigationLink(value: Route.task(row.id)) {
-                                TaskRowView(row: row, onOpenAppointment: { appointmentId = $0 })
+                                rowLabel(row, busyId: state.busyId)
                             }
                             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                 if !row.archived && row.waitingText == nil {
@@ -155,6 +155,18 @@ struct TasksScreen: View {
                 }
             }
             .pullToRefresh { model.store.refresh() }
+        }
+    }
+
+    private func rowLabel(_ row: TaskRow, busyId: String?) -> some View {
+        HStack(spacing: 8) {
+            TaskRowView(row: row, onOpenAppointment: { appointmentId = $0 })
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !row.archived && row.waitingText == nil {
+                CompleteTaskButton(taskId: row.id, title: row.title, busyId: busyId) {
+                    complete(row)
+                }
+            }
         }
     }
 

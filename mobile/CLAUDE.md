@@ -160,6 +160,8 @@ planned on the device from the server's data; there is no push service).
   spinner would vanish at once). A tappable row is a `Button` or a `NavigationLink`, never `onTapGesture`. Coloured text uses
   `Tone.red` / `.orange` / `.green` (darker in light mode). The selected tab and the pushed screens live in `NavigationModel`
   above the view a language change rebuilds. `formToolbar` also gives the keyboard its "Fertig" bar.
+- iOS task rows (list and dashboard) end with a check, `CompleteTaskButton`, next to the swipe that does the same: a swipe alone is not found. A
+  button inside a `NavigationLink` row needs `.buttonStyle(.borderless)`, else its tap opens the link.
 - iOS lists, two traps: a `TapGesture` on a `NavigationLink` takes the tap away from the link (use a `Button` that acts and then
   calls `pushRoute`, as the notifications do), and a `Label` on a filled button needs
   `.labelStyle(.filledButton)`, else its icon has the colour of the button.
