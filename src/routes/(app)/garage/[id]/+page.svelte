@@ -420,7 +420,6 @@
         timeZone={data.timeZone}
         today={data.today}
         {canWrite}
-        emptyBody={m.garage_appointments_empty()}
         defaults={{ assetId: asset.id, assetName: asset.name }}
       />
 
@@ -530,7 +529,6 @@
             createHref={newDocHref({ assetId: asset.id, section: "device" })}
             moreHref={docsFilterHref({ assetId: asset.id })}
             emptyTitle={m.asset_docs_empty_title()}
-            emptyBody={m.asset_docs_empty_body()}
             createLabel={m.docs_create_page()}
             moreLabel={m.docs_show_all({ count: data.pages.length })}
             canWrite={canWriteDocs}

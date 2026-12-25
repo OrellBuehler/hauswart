@@ -188,6 +188,7 @@
   "dashboard_prep_for": "für",
   "dashboard_prep_due": "fällig {when}",
   "dashboard_prep_done_aria": "Vorbereitung «{title}» erledigt",
+  "due_until": "bis {date}",
   "due_estimated_hint": "Geschätzt aus dem bisherigen Verlauf",
   "due_estimated_sr": "geschätzt",
   "progress_aria": "Fortschritt: {text}",

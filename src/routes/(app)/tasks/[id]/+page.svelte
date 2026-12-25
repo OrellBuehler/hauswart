@@ -601,7 +601,6 @@
         {today}
         canWrite={canWrite && !archived}
         addLabel={m.appointment_schedule()}
-        emptyBody={m.appointments_card_empty_task()}
         defaults={{
           title: task.title,
           taskId: task.id,

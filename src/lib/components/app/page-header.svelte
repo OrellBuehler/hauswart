@@ -5,11 +5,15 @@
   let {
     title,
     description,
+    keepDescription = false,
     actions,
     class: className,
   }: {
     title: string;
+    /** One sentence about the page. A phone leaves it out: the list below is what people came for. */
     description?: string;
+    /** The description says something the page does not show otherwise, so a phone shows it too. */
+    keepDescription?: boolean;
     actions?: Snippet;
     class?: string;
   } = $props();
@@ -28,7 +32,12 @@
       {title}
     </h1>
     {#if description}
-      <p class="text-muted-foreground mt-1 text-sm text-pretty">
+      <p
+        class={cn(
+          "text-muted-foreground mt-1 text-sm text-pretty",
+          !keepDescription && "max-md:hidden",
+        )}
+      >
         {description}
       </p>
     {/if}

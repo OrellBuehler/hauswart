@@ -5,10 +5,8 @@
   import ArchiveIcon from "@lucide/svelte/icons/archive";
   import ArchiveRestoreIcon from "@lucide/svelte/icons/archive-restore";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
-  import BoxesIcon from "@lucide/svelte/icons/boxes";
   import EllipsisVerticalIcon from "@lucide/svelte/icons/ellipsis-vertical";
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
-  import ListChecksIcon from "@lucide/svelte/icons/list-checks";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import MinusIcon from "@lucide/svelte/icons/minus";
   import PencilIcon from "@lucide/svelte/icons/pencil";
@@ -25,7 +23,7 @@
   import Attachments from "#lib/components/attachments/attachments.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import NoteText from "#lib/components/markdown/note-text.svelte";
   import AssetPartDialog from "#lib/components/parts/asset-part-dialog.svelte";
   import OrderedBadge from "#lib/components/parts/ordered-badge.svelte";
@@ -516,28 +514,36 @@
         </Card.Content>
       </Card.Root>
 
-      <Card.Root>
-        <Card.Header>
-          <Card.Title>{m.part_assets_title()}</Card.Title>
-          <Card.Action>
+      {#if part.assets.length === 0}
+        <EmptySection
+          title={m.part_assets_title()}
+          note={m.part_assets_empty_title()}
+        >
+          {#snippet actions()}
             <Button
+              onclick={() => (assetLinkOpen = true)}
               size="sm"
               variant="outline"
-              onclick={() => (assetLinkOpen = true)}
             >
               <PlusIcon />{m.part_link_add()}
             </Button>
-          </Card.Action>
-        </Card.Header>
-        <Card.Content>
-          {#if part.assets.length === 0}
-            <EmptyState
-              icon={BoxesIcon}
-              title={m.part_assets_empty_title()}
-              description={m.part_assets_empty_body()}
-              class="py-8"
-            />
-          {:else}
+          {/snippet}
+        </EmptySection>
+      {:else}
+        <Card.Root>
+          <Card.Header>
+            <Card.Title>{m.part_assets_title()}</Card.Title>
+            <Card.Action>
+              <Button
+                size="sm"
+                variant="outline"
+                onclick={() => (assetLinkOpen = true)}
+              >
+                <PlusIcon />{m.part_link_add()}
+              </Button>
+            </Card.Action>
+          </Card.Header>
+          <Card.Content>
             <ul class="divide-y">
               {#each part.assets as asset (asset.id)}
                 <li class="flex items-center justify-between gap-2">
@@ -559,32 +565,40 @@
                 </li>
               {/each}
             </ul>
-          {/if}
-        </Card.Content>
-      </Card.Root>
+          </Card.Content>
+        </Card.Root>
+      {/if}
 
-      <Card.Root>
-        <Card.Header>
-          <Card.Title>{m.part_tasks_title()}</Card.Title>
-          <Card.Action>
+      {#if part.tasks.length === 0}
+        <EmptySection
+          title={m.part_tasks_title()}
+          note={m.part_tasks_empty_title()}
+        >
+          {#snippet actions()}
             <Button
+              onclick={() => (taskLinkOpen = true)}
               size="sm"
               variant="outline"
-              onclick={() => (taskLinkOpen = true)}
             >
               <PlusIcon />{m.part_link_add()}
             </Button>
-          </Card.Action>
-        </Card.Header>
-        <Card.Content>
-          {#if part.tasks.length === 0}
-            <EmptyState
-              icon={ListChecksIcon}
-              title={m.part_tasks_empty_title()}
-              description={m.part_tasks_empty_body()}
-              class="py-8"
-            />
-          {:else}
+          {/snippet}
+        </EmptySection>
+      {:else}
+        <Card.Root>
+          <Card.Header>
+            <Card.Title>{m.part_tasks_title()}</Card.Title>
+            <Card.Action>
+              <Button
+                size="sm"
+                variant="outline"
+                onclick={() => (taskLinkOpen = true)}
+              >
+                <PlusIcon />{m.part_link_add()}
+              </Button>
+            </Card.Action>
+          </Card.Header>
+          <Card.Content>
             <ul class="divide-y">
               {#each part.tasks as task (task.id)}
                 <li class="flex items-center justify-between gap-2">
@@ -615,9 +629,9 @@
                 </li>
               {/each}
             </ul>
-          {/if}
-        </Card.Content>
-      </Card.Root>
+          </Card.Content>
+        </Card.Root>
+      {/if}
 
       <Attachments
         ownerType="part"

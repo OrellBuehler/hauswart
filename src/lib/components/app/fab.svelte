@@ -7,17 +7,19 @@
   /**
    * The main action of a page as a round button above the bottom bar on phones (hidden from `md`
    * up, where the page header offers the same action). `href` is the resolved address
-   * (`resolve("tasks/new")`); `label` is the accessible name. The icon is a component (a plus by
-   * default); a `children` snippet replaces the whole content.
+   * (`resolve("tasks/new")`), or `onclick` opens the form in a dialog; `label` is the accessible name. The
+   * icon is a component (a plus by default); a `children` snippet replaces the whole content.
    */
   let {
     href,
+    onclick,
     label,
     icon: Icon = PlusIcon,
     children,
     class: className,
   }: {
-    href: string;
+    href?: string;
+    onclick?: () => void;
     label: string;
     icon?: Component;
     children?: Snippet;
@@ -27,6 +29,7 @@
 
 <Button
   {href}
+  {onclick}
   aria-label={label}
   size="icon-lg"
   class={cn(

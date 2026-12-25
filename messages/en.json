@@ -188,6 +188,7 @@
   "dashboard_prep_for": "for",
   "dashboard_prep_due": "due {when}",
   "dashboard_prep_done_aria": "Preparation \"{title}\" done",
+  "due_until": "by {date}",
   "due_estimated_hint": "Estimated from past history",
   "due_estimated_sr": "estimated",
   "progress_aria": "Progress: {text}",

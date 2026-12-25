@@ -7,7 +7,6 @@
   import EyeIcon from "@lucide/svelte/icons/eye";
   import FileTextIcon from "@lucide/svelte/icons/file-text";
   import FileUpIcon from "@lucide/svelte/icons/file-up";
-  import ImageIcon from "@lucide/svelte/icons/image";
   import ImagePlusIcon from "@lucide/svelte/icons/image-plus";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import PencilIcon from "@lucide/svelte/icons/pencil";
@@ -23,7 +22,7 @@
   import type { AttachmentOwnerType } from "#lib/api/enums.ts";
   import type { Attachment } from "#lib/api/schemas/attachments.ts";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -136,6 +135,12 @@
 
   const compact = $derived(variant === "compact");
   const guestOwner = $derived(GUEST_OWNERS.includes(ownerType));
+  const empty = $derived(
+    !compact &&
+      list.phase === "ready" &&
+      list.items.length === 0 &&
+      list.jobs.length === 0,
+  );
   const images = $derived(list.items.filter(isImage));
   const files = $derived(list.items.filter((a) => !isImage(a)));
 
@@ -526,25 +531,6 @@
 
       <PushJobs {ownerType} {ownerId} />
 
-      {#if list.items.length === 0 && list.jobs.length === 0}
-        {#if !compact}
-          <EmptyState
-            icon={ImageIcon}
-            title={m.attach_empty_title()}
-            description={editable
-              ? m.attach_empty_body()
-              : m.attach_empty_readonly()}
-            class="py-8"
-          >
-            {#snippet actions()}
-              {#if editable}
-                {@render addButton("default", "default")}
-              {/if}
-            {/snippet}
-          </EmptyState>
-        {/if}
-      {/if}
-
       {#if images.length > 0}
         <ul
           class={cn(
@@ -712,6 +698,32 @@
   <div class={className}>
     {@render body()}
   </div>
+{:else if empty}
+  <div
+    class={cn(
+      "flex min-w-0 flex-col gap-3 rounded-xl transition-colors",
+      dragging && "ring-brand bg-brand/5 ring-2 ring-offset-4",
+      className,
+    )}
+    {ondragenter}
+    {ondragleave}
+    {ondragover}
+    {ondrop}
+    role="group"
+    aria-label={title ?? m.attach_title()}
+  >
+    <EmptySection
+      title={title ?? m.attach_title()}
+      note={m.attach_empty_title()}
+    >
+      {#snippet actions()}
+        {#if editable}
+          {@render uploadButton()}
+        {/if}
+      {/snippet}
+    </EmptySection>
+    <PushJobs {ownerType} {ownerId} />
+  </div>
 {:else}
   <Card.Root class={className}>
     <Card.Header>
@@ -719,7 +731,7 @@
       {#if description}
         <Card.Description>{description}</Card.Description>
       {/if}
-      {#if editable && list.phase === "ready" && list.items.length + list.jobs.length > 0}
+      {#if editable && list.phase === "ready"}
         <Card.Action>{@render uploadButton()}</Card.Action>
       {/if}
     </Card.Header>
