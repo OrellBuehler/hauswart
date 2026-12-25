@@ -394,6 +394,21 @@ struct ValueRow: View {
     }
 }
 
+/// The button in the bar of a list that opens its filters: filled while one is in use, and the count is read aloud.
+struct FilterButton: View {
+    let count: Int32
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(
+                count > 0 ? tr("tasks_filters") + " (" + String(count) + ")" : tr("tasks_filters"),
+                systemImage: count > 0 ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
+            )
+        }
+    }
+}
+
 struct Badge: View {
     let text: String
     var color: Color = .secondary

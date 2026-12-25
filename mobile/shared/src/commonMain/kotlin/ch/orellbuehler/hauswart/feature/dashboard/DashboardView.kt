@@ -331,7 +331,7 @@ private fun taskItem(
         id = task.taskId,
         title = task.title,
         place = listOfNotNull(task.roomName, task.assetName).joinToString(" · "),
-        whenText = task.date?.let { dueText(it, today, task.estimated) } ?: "",
+        whenText = task.date?.let { dueText(it, today, task.estimated, task.status) } ?: "",
         assignee = assigneeLine(task.assigneeNames ?: listOfNotNull(task.assigneeName)),
         statusLabel = taskStatusLabel(task.status),
         tone = taskTone(task.status),
@@ -367,12 +367,13 @@ fun defectDeadline(
 ): Pair<String, String> {
     if (date == null) return tr("defect_deadline_none") to TONE_MUTED
     val days = Dates.diffDays(today, date)
+    val label = tr("defect_deadline") + ": "
     val text = shortDate(date, today) + " · " + relativeDays(days)
     return when {
-        status in CLOSED_DEFECTS -> text to TONE_MUTED
-        days < 0 -> (tr("defect_deadline_overdue") + " · " + text) to TONE_OVERDUE
-        days <= DEADLINE_SOON_DAYS -> text to TONE_DUE
-        else -> text to TONE_MUTED
+        status in CLOSED_DEFECTS -> label + text to TONE_MUTED
+        days < 0 -> label + tr("defect_deadline_overdue") + " · " + text to TONE_OVERDUE
+        days <= DEADLINE_SOON_DAYS -> label + text to TONE_DUE
+        else -> label + text to TONE_MUTED
     }
 }
 

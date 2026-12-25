@@ -92,7 +92,6 @@ fun moreGroups(
         MoreGroup(
             tr("nav_group_home"),
             listOfNotNull(
-                item("inventory"),
                 item("garage"),
                 item("rooms"),
                 item("plants"),

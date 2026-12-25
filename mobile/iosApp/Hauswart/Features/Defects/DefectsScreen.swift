@@ -126,7 +126,7 @@ struct DefectsScreen: View {
                         model.store.reset()
                     }
                 }
-                Text(state.countText + " · " + tr("defects_pdf_scope", ["filter": state.pdfScope]))
+                Text(state.countText + " · " + tr("m_defects_pdf_scope", ["filter": state.pdfScope]))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

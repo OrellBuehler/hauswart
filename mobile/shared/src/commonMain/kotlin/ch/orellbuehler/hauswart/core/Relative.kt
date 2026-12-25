@@ -25,9 +25,18 @@ fun shortDate(
     today: String,
 ): String = if (date.take(4) == today.take(4)) Dates.short(date) else Dates.format(date)
 
-/** "in 3 days · 24 Nov", with a leading "~ " for a date the server estimated. */
+/**
+ * "in 3 days · 24 Nov", with a leading "~ " for a date the server estimated. A task that is due with days left reads
+ * "by 24 Nov · in 3 days": "due" beside "in 3 days" looks like a contradiction.
+ */
 fun dueText(
     date: String,
     today: String,
     estimated: Boolean = false,
-): String = (if (estimated) "~ " else "") + relativeDays(Dates.diffDays(today, date)) + " · " + shortDate(date, today)
+    status: String = "",
+): String {
+    val days = Dates.diffDays(today, date)
+    val day = shortDate(date, today)
+    if (status == "due" && !estimated && days > 0) return tr("due_until", "date" to day) + " · " + relativeDays(days)
+    return (if (estimated) "~ " else "") + relativeDays(days) + " · " + day
+}

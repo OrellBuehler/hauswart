@@ -27,6 +27,13 @@ struct AssetHintsSection: View {
     var body: some View {
         let state = model.state
         CardSection(title: tr("asset_hints_title")) {
+            Button {
+                model.store.clearForm()
+                sheet = HintSheet(hint: nil)
+            } label: {
+                AddIcon(label: tr("asset_hints_title") + ": " + tr("hint_add"))
+            }
+        } content: {
             OfflineNote(text: state.offlineText)
             if state.notice != nil {
                 NoticeBanner(notice: state.notice, dismiss: { model.store.dismissNotice() })
@@ -59,12 +66,6 @@ struct AssetHintsSection: View {
                     }
                 )
                 Divider()
-            }
-            Button {
-                model.store.clearForm()
-                sheet = HintSheet(hint: nil)
-            } label: {
-                Label(tr("hint_add"), systemImage: "plus")
             }
         }
         .sheet(item: $sheet) { open in
@@ -480,6 +481,13 @@ struct AssetServiceLogSection: View {
     var body: some View {
         let state = model.state
         CardSection(title: tr("asset_service_title")) {
+            Button {
+                model.store.clearForm()
+                sheet = ServiceSheet(entry: nil)
+            } label: {
+                AddIcon(label: tr("asset_service_title") + ": " + tr("service_add"))
+            }
+        } content: {
             OfflineNote(text: state.offlineText)
             if state.notice != nil {
                 NoticeBanner(notice: state.notice, dismiss: { model.store.dismissNotice() })
@@ -501,12 +509,6 @@ struct AssetServiceLogSection: View {
             if state.hasMore {
                 Button(tr("common_load_more")) { model.store.loadMore() }
                     .disabled(state.loadingMore)
-            }
-            Button {
-                model.store.clearForm()
-                sheet = ServiceSheet(entry: nil)
-            } label: {
-                Label(tr("service_add"), systemImage: "plus")
             }
         }
         .sheet(item: $sheet) { open in
@@ -686,6 +688,13 @@ struct AssetContactsSection: View {
     var body: some View {
         let state = model.state
         CardSection(title: tr("asset_contacts_title")) {
+            Button {
+                model.store.clearForm()
+                sheet = ContactLinkSheet()
+            } label: {
+                AddIcon(label: tr("asset_contacts_title") + ": " + tr("contact_link_add"))
+            }
+        } content: {
             OfflineNote(text: state.offlineText)
             if state.notice != nil {
                 NoticeBanner(notice: state.notice, undo: { model.store.undo() }, dismiss: { model.store.dismissNotice() })
@@ -722,12 +731,6 @@ struct AssetContactsSection: View {
                     .accessibilityLabel(tr("contact_unlink_aria", ["name": link.name]))
                 }
                 Divider()
-            }
-            Button {
-                model.store.clearForm()
-                sheet = ContactLinkSheet()
-            } label: {
-                Label(tr("contact_link_add"), systemImage: "plus")
             }
         }
         .sheet(item: $sheet) { _ in
@@ -791,6 +794,13 @@ struct AssetPartsSection: View {
     var body: some View {
         let state = model.state
         CardSection(title: tr("asset_parts_title")) {
+            Button {
+                model.store.clearForm()
+                sheet = PartLinkSheet()
+            } label: {
+                AddIcon(label: tr("asset_parts_title") + ": " + tr("part_link_add"))
+            }
+        } content: {
             OfflineNote(text: state.offlineText)
             if state.notice != nil {
                 NoticeBanner(notice: state.notice, undo: { model.store.undo() }, dismiss: { model.store.dismissNotice() })
@@ -829,12 +839,6 @@ struct AssetPartsSection: View {
                     .accessibilityLabel(tr("part_unlink_aria", ["name": part.name]))
                 }
                 Divider()
-            }
-            Button {
-                model.store.clearForm()
-                sheet = PartLinkSheet()
-            } label: {
-                Label(tr("part_link_add"), systemImage: "plus")
             }
         }
         .sheet(item: $sheet) { _ in

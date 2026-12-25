@@ -80,7 +80,8 @@ data class TaskDetailView(
     val dueValue: String,
     val dueLimit: String?,
     val progress: ProgressInfo?,
-    val graceText: String,
+    /** Null without grace days. */
+    val graceText: String?,
     val dueSoonText: String?,
     val reasons: List<String>,
     val assignmentLines: List<String>,
@@ -218,7 +219,7 @@ fun taskDetailView(
             date
                 ?.let {
                     ch.orellbuehler.hauswart.core
-                        .dueText(it, today, shownDateIsEstimate(state))
+                        .dueText(it, today, shownDateIsEstimate(state), status)
                 }.orEmpty(),
         chips = chips,
         appointment = appointmentChipOf(task.nextAppointment, timeZone, today),
@@ -232,7 +233,7 @@ fun taskDetailView(
         dueValue = dueValue,
         dueLimit = dueLimit,
         progress = progressOf(state),
-        graceText = tr("task_days", "days" to task.graceDays),
+        graceText = if (task.graceDays > 0) tr("task_days", "days" to task.graceDays) else null,
         dueSoonText = task.dueSoonDays?.let { tr("task_days", "days" to it) },
         reasons = (state?.reasons.orEmpty()).filter { it != "never_completed" || history.isEmpty() }.map { reasonLabel(it) },
         assignmentLines = assignment,

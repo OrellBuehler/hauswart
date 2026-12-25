@@ -176,7 +176,7 @@ fun DefectsScreen(nav: NavController) {
                                     )
                                 }
                                 Text(
-                                    state.countText + " · " + tr("defects_pdf_scope", "filter" to state.pdfScope),
+                                    state.countText + " · " + tr("m_defects_pdf_scope", "filter" to state.pdfScope),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

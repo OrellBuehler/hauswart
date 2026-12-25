@@ -6,6 +6,7 @@ struct InventoryScreen: View {
     @State private var query = ""
     @State private var creating: AssetCreation?
     @State private var discardingPending: String?
+    @State private var filtersOpen = false
 
     var body: some View {
         let state = model.state
@@ -17,6 +18,11 @@ struct InventoryScreen: View {
                 model.store.search(query: value)
             }
             .toolbar {
+                if !state.empty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        FilterButton(count: state.filter.count) { filtersOpen.toggle() }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         creating = AssetCreation(kind: "device", roomId: nil)
@@ -59,23 +65,25 @@ struct InventoryScreen: View {
                     }
                 } else {
                     Section {
-                        Picker(tr("asset_room"), selection: roomBinding) {
-                            ForEach(state.roomOptions, id: \.value) { option in
-                                Text(option.label).tag(option.value)
+                        if filtersOpen {
+                            Picker(tr("asset_room"), selection: roomBinding) {
+                                ForEach(state.roomOptions, id: \.value) { option in
+                                    Text(option.label).tag(option.value)
+                                }
                             }
-                        }
-                        Picker(tr("asset_kind"), selection: kindBinding) {
-                            ForEach(state.kindOptions, id: \.value) { option in
-                                Text(option.label).tag(option.value)
+                            Picker(tr("asset_kind"), selection: kindBinding) {
+                                ForEach(state.kindOptions, id: \.value) { option in
+                                    Text(option.label).tag(option.value)
+                                }
                             }
-                        }
-                        Picker(tr("asset_warranty"), selection: warrantyBinding) {
-                            ForEach(state.warrantyOptions, id: \.value) { option in
-                                Text(option.label).tag(option.value)
+                            Picker(tr("asset_warranty"), selection: warrantyBinding) {
+                                ForEach(state.warrantyOptions, id: \.value) { option in
+                                    Text(option.label).tag(option.value)
+                                }
                             }
-                        }
-                        if state.hasArchived {
-                            Toggle(tr("inventory_show_archived"), isOn: archivedBinding)
+                            if state.hasArchived {
+                                Toggle(tr("inventory_show_archived"), isOn: archivedBinding)
+                            }
                         }
                     } footer: {
                         HStack {

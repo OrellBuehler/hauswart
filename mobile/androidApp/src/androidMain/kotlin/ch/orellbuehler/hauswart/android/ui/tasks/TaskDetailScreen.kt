@@ -57,7 +57,6 @@ import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
-import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
@@ -68,9 +67,11 @@ import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
+import ch.orellbuehler.hauswart.android.ui.components.SectionEmpty
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.components.rememberUriOpener
+import ch.orellbuehler.hauswart.android.ui.inventory.AddSection
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.nav.open
 import ch.orellbuehler.hauswart.android.ui.rememberStore
@@ -303,7 +304,7 @@ private fun DetailBody(
     SectionCard(title = tr("task_schedule")) {
         Text(view.triggerSummary, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.titleSmall)
         if (view.dueValue.isNotEmpty()) LabeledValue(tr("task_due"), view.dueValue + (view.dueLimit?.let { "\n$it" } ?: ""))
-        LabeledValue(tr("task_grace_days"), view.graceText)
+        view.graceText?.let { LabeledValue(tr("task_grace_days"), it) }
         view.dueSoonText?.let { LabeledValue(tr("task_due_soon_days"), it) }
         view.reasons.forEach {
             Text(
@@ -315,15 +316,8 @@ private fun DetailBody(
         }
     }
     AppointmentsSection(nav, taskId = view.id)
-    SectionCard(title = tr("task_description")) {
-        if (view.description.isBlank()) {
-            Text(
-                tr("task_description_empty"),
-                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
+    if (view.description.isNotBlank()) {
+        SectionCard(title = tr("task_description")) {
             MarkdownText(
                 view.description,
                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -332,39 +326,37 @@ private fun DetailBody(
             )
         }
     }
-    SectionCard(title = tr("task_preparations")) {
-        if (view.preparations.isEmpty()) {
-            Text(
-                tr("task_preparations_empty"),
-                Modifier.padding(horizontal = 16.dp),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        view.preparations.forEach { prep ->
-            ListRow(
-                title = prep.title,
-                subtitle = listOfNotNull(prep.kindLabel, prep.leadText, prep.stateLabel).joinToString(" · "),
-                trailing =
-                    if (prep.open) {
-                        {
-                            IconButton(onClick = { onPrep(prep.id) }, enabled = !state.busy) {
-                                Icon(Icons.Outlined.Check, contentDescription = tr("dashboard_prep_done_aria", "title" to prep.title))
+    if (view.preparations.isNotEmpty()) {
+        SectionCard(title = tr("task_preparations")) {
+            view.preparations.forEach { prep ->
+                ListRow(
+                    title = prep.title,
+                    subtitle = listOfNotNull(prep.kindLabel, prep.leadText, prep.stateLabel).joinToString(" · "),
+                    trailing =
+                        if (prep.open) {
+                            {
+                                IconButton(onClick = { onPrep(prep.id) }, enabled = !state.busy) {
+                                    Icon(Icons.Outlined.Check, contentDescription = tr("dashboard_prep_done_aria", "title" to prep.title))
+                                }
                             }
-                        }
-                    } else {
-                        null
-                    },
-            )
+                        } else {
+                            null
+                        },
+                )
+            }
         }
     }
-    SectionCard(title = tr("task_parts_title")) {
-        Text(
-            tr("task_parts_description"),
-            Modifier.padding(horizontal = 16.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (view.parts.isEmpty()) EmptyState(tr("task_parts_empty_title"), tr("task_parts_empty_body"))
+    AddSection(tr("task_parts_title"), tr("part_link_add"), onAdd = onAddPart) {
+        if (view.parts.isEmpty()) {
+            SectionEmpty(tr("task_parts_empty_title"))
+        } else {
+            Text(
+                tr("task_parts_description"),
+                Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         view.parts.forEach { part ->
             ListRow(
                 title = part.name,
@@ -379,21 +371,17 @@ private fun DetailBody(
                 },
             )
         }
-        TextButton(onClick = onAddPart, Modifier.padding(horizontal = 8.dp)) { Text(tr("part_link_add"), maxLines = 1) }
     }
     DocumentLinksSection(ownerType = "task", ownerId = view.id)
     SectionCard(title = tr("task_history")) {
-        Text(
-            tr("task_history_description"),
-            Modifier.padding(horizontal = 16.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         if (view.history.isEmpty()) {
+            SectionEmpty(tr("task_history_empty"))
+        } else {
             Text(
-                tr("task_history_empty"),
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
+                tr("task_history_description"),
+                Modifier.padding(horizontal = 16.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         view.history.forEach { c ->

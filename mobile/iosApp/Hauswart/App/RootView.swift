@@ -64,7 +64,7 @@ final class NavigationModel: ObservableObject {
 
     private static func startPaths() -> [Int: NavigationPath] {
         var paths: [Int: NavigationPath] = [:]
-        for tab in 0 ... 3 {
+        for tab in 0 ... 4 {
             var path = NavigationPath()
             for route in ScreenshotRun.routes(tab: tab) {
                 path.append(route)
@@ -90,9 +90,12 @@ struct MainTabs: View {
             RouteStack(path: navigation.path(2)) { destination(for: .costs) }
                 .tabItem { Label(tr("nav_costs"), systemImage: "banknote") }
                 .tag(2)
-            RouteStack(path: navigation.path(3)) { MoreScreen() }
-                .tabItem { Label(tr("m_nav_more"), systemImage: "ellipsis.circle") }
+            RouteStack(path: navigation.path(3)) { destination(for: .inventory) }
+                .tabItem { Label(tr("nav_inventory"), systemImage: "shippingbox") }
                 .tag(3)
+            RouteStack(path: navigation.path(4)) { MoreScreen() }
+                .tabItem { Label(tr("m_nav_more"), systemImage: "ellipsis.circle") }
+                .tag(4)
         }
         .sheet(item: $reminders.pending) { link in
             ReminderLinkSheet(link: link)

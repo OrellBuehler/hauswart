@@ -15,10 +15,13 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
@@ -29,10 +32,13 @@ import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
+import ch.orellbuehler.hauswart.android.ui.components.FilterAction
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
+import ch.orellbuehler.hauswart.android.ui.components.SectionCard
+import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.components.pendingItems
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
@@ -44,10 +50,13 @@ import ch.orellbuehler.hauswart.i18n.tr
 fun InventoryScreen(nav: NavController) {
     val store = rememberStore { InventoryStore(it) }
     val state = store.collect()
+    var filtersOpen by remember { mutableStateOf(false) }
     val error = state.error
     AppScaffold(
         title = tr("nav_inventory"),
-        onBack = { nav.popBackStack() },
+        actions = {
+            if (!state.empty) FilterAction(state.filter.count, onClick = { filtersOpen = !filtersOpen })
+        },
         floatingActionButton = {
             FloatingActionButton(onClick = { nav.navigate(Routes.assetNew("device")) }) {
                 Icon(Icons.Outlined.Add, contentDescription = tr("inventory_create"))
@@ -98,36 +107,31 @@ fun InventoryScreen(nav: NavController) {
                                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                                     imeAction = ImeAction.Search,
                                 )
-                                ChoiceField(
-                                    label = tr("asset_room"),
-                                    value = state.filter.roomId,
-                                    options = state.roomOptions.pairs(),
-                                    onChange = store::setRoom,
-                                )
-                                ChoiceField(
-                                    label = tr("asset_kind"),
-                                    value = state.filter.kind,
-                                    options = state.kindOptions.pairs(),
-                                    onChange = store::setKind,
-                                )
-                                ChoiceField(
-                                    label = tr("asset_warranty"),
-                                    value = state.filter.warranty,
-                                    options = state.warrantyOptions.pairs(),
-                                    onChange = store::setWarranty,
-                                )
-                                if (state.hasArchived) {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Switch(checked = state.filter.archived, onCheckedChange = store::setShowArchived)
-                                        Text(
-                                            tr("inventory_show_archived"),
-                                            Modifier.weight(1f),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                        )
+                                if (filtersOpen) {
+                                    SectionCard(title = tr("tasks_filters")) {
+                                        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            ChoiceField(
+                                                label = tr("asset_room"),
+                                                value = state.filter.roomId,
+                                                options = state.roomOptions.pairs(),
+                                                onChange = store::setRoom,
+                                            )
+                                            ChoiceField(
+                                                label = tr("asset_kind"),
+                                                value = state.filter.kind,
+                                                options = state.kindOptions.pairs(),
+                                                onChange = store::setKind,
+                                            )
+                                            ChoiceField(
+                                                label = tr("asset_warranty"),
+                                                value = state.filter.warranty,
+                                                options = state.warrantyOptions.pairs(),
+                                                onChange = store::setWarranty,
+                                            )
+                                            if (state.hasArchived) {
+                                                SwitchField(tr("inventory_show_archived"), state.filter.archived, store::setShowArchived)
+                                            }
+                                        }
                                     }
                                 }
                             }

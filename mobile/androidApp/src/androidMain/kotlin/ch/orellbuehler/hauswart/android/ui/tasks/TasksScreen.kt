@@ -11,12 +11,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -37,6 +35,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
+import ch.orellbuehler.hauswart.android.ui.components.FilterAction
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
@@ -80,9 +79,7 @@ fun TasksScreen(nav: NavController) {
         title = tr("nav_tasks"),
         snackbarHostState = snackbar,
         actions = {
-            IconButton(onClick = { filtersOpen = !filtersOpen }) {
-                Icon(Icons.Outlined.FilterList, contentDescription = tr("tasks_filters"))
-            }
+            FilterAction(state.filterCount, onClick = { filtersOpen = !filtersOpen })
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { nav.navigate(Routes.taskNew()) }) {

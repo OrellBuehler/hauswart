@@ -21,11 +21,7 @@ struct TasksScreen: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        filtersOpen.toggle()
-                    } label: {
-                        Label(tr("tasks_filters"), systemImage: "line.3.horizontal.decrease.circle")
-                    }
+                    FilterButton(count: state.filterCount) { filtersOpen.toggle() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {

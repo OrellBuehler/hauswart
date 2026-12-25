@@ -96,6 +96,20 @@ fun EmptyState(
     }
 }
 
+/** An empty section of a detail screen: one quiet line under its title. */
+@Composable
+fun SectionEmpty(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text,
+        modifier.padding(horizontal = ScreenPadding, vertical = 4.dp),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
 /**
  * A reload that failed while the screen still shows what it had ([hasData]): say so in a snackbar. A screen without data
  * shows the error itself, with a retry button. The stores clear the error when a load starts, so every failure shows once.

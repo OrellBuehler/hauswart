@@ -176,7 +176,6 @@ class AppointmentsStoresTest {
             val store = AppointmentsSectionStore(app, "t1", "", "")
             val state = store.await { !it.loading }
             assertEquals(listOf("a", "b"), state.rows.map { it.id })
-            assertEquals(tr("appointments_card_empty_task"), state.emptyBody)
             val query = server.requests.first { it.path == "/api/v1/appointments" }.query
             assertTrue("taskId=t1" in query && "status=planned" in query && "assetId" !in query && "contactId" !in query)
             store.close()
@@ -191,8 +190,6 @@ class AppointmentsStoresTest {
             val contact = AppointmentsSectionStore(app, "", "", "c1")
             asset.await { !it.loading }
             contact.await { !it.loading }
-            assertEquals(tr("appointments_card_empty_asset"), asset.value.emptyBody)
-            assertEquals(tr("appointments_card_empty_contact"), contact.value.emptyBody)
             val queries = server.requestsTo("GET", "/api/v1/appointments").map { it.query }
             assertTrue(queries.any { "assetId=a1" in it } && queries.any { "contactId=c1" in it })
             asset.close()

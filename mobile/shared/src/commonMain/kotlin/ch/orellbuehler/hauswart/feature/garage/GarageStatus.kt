@@ -13,7 +13,6 @@ import ch.orellbuehler.hauswart.feature.dashboard.TONE_OVERDUE
 import ch.orellbuehler.hauswart.feature.inventory.WARRANTY_EXPIRING_DAYS
 import ch.orellbuehler.hauswart.feature.inventory.shownDate
 import ch.orellbuehler.hauswart.feature.inventory.shownDateIsEstimate
-import ch.orellbuehler.hauswart.feature.inventory.sortTasks
 import ch.orellbuehler.hauswart.feature.inventory.warrantyInfoOf
 import ch.orellbuehler.hauswart.feature.vehicles.consumptionText
 import ch.orellbuehler.hauswart.feature.vehicles.odometerText
@@ -56,8 +55,6 @@ data class AppointmentStart(
     val startDate: String?,
 )
 
-private fun needsAction(task: Task): Boolean = task.state?.status.let { it == "due" || it == "open" }
-
 private fun taskDay(
     state: ch.orellbuehler.hauswart.api.generated.TaskState,
     today: String,
@@ -70,47 +67,15 @@ private fun taskDay(
     }
 }
 
-/**
- * Overview: what the car needs next. A task that is overdue or due comes first (the most urgent one is named, the
- * others counted), then the next planned appointment ([appointments] soonest first, as the API lists them), then the
- * next task that has a date.
- */
-fun overviewStatus(
-    tasks: List<Task>,
+/** "Next appointment: ..." from the planned [appointments] (soonest first, as the API lists them); null without one. */
+fun nextAppointmentText(
     appointments: List<AppointmentStart>,
     today: String,
     timeZone: String,
-): PartStatus {
-    val sorted = sortTasks(tasks)
-    val overdue = sorted.filter { it.state?.status == "overdue" }
-    val urgent = overdue + sorted.filter(::needsAction)
-    val first = urgent.firstOrNull()
-    if (first != null) {
-        val text =
-            when (first.state?.status) {
-                "overdue" -> tr("garage_status_task_overdue", "title" to first.title)
-                "due" -> tr("garage_status_task_due", "title" to first.title)
-                else -> tr("garage_status_task_due_soon", "title" to first.title)
-            }
-        val more = urgent.size - 1
-        return status(
-            if (more > 0) listOf(text, tr("garage_status_more", "count" to more)) else listOf(text),
-            if (overdue.isNotEmpty()) TONE_OVERDUE else TONE_DUE,
-        )
+): String? =
+    appointments.firstOrNull()?.let {
+        tr("garage_status_next_appointment", "when" to formatAppointmentStart(it.allDay, it.startsAt, it.startDate, timeZone, today))
     }
-    val appointment = appointments.firstOrNull()
-    if (appointment != null) {
-        val whenText = formatAppointmentStart(appointment.allDay, appointment.startsAt, appointment.startDate, timeZone, today)
-        return status(listOf(tr("garage_status_next_appointment", "when" to whenText)))
-    }
-    for (task in sorted) {
-        val date = task.state?.let { shownDate(it) }
-        if (date != null) {
-            return status(listOf(tr("garage_status_next_task", "title" to task.title, "date" to day(date, today))))
-        }
-    }
-    return status(listOf(tr("garage_status_nothing_due")))
-}
 
 /** The mounted tire set as the status line needs it. */
 data class MountedTire(
