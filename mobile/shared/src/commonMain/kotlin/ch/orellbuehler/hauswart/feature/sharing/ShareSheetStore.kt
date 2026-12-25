@@ -174,6 +174,8 @@ class ShareSheetStore internal constructor(
         val app = app ?: return
         val state = current
         if (!state.canSend) return
+        // The chosen one as it is now: the list may be replaced while the files are on their way.
+        val place = placesOf(state.target).firstOrNull { it.id == state.placeId }
         show { it.copy(sending = true, error = null) }
         // In the app's scope: a sheet that is closed lets the request that is on its way finish, for as long as the process lives.
         launchIn(app.background, { e -> failed(e) }) {
@@ -184,7 +186,7 @@ class ShareSheetStore internal constructor(
                     file.problem = tr("m_attach_cannot_read")
                     continue
                 }
-                if (deliver(app, file, bytes, state, kept)) kept = true
+                if (deliver(app, file, bytes, state, place, kept)) kept = true
                 file.done = true
             }
             val count = files.count { it.done }
@@ -208,6 +210,7 @@ class ShareSheetStore internal constructor(
         file: SharedFile,
         bytes: ByteArray,
         state: ShareSheetState,
+        place: SharePlace?,
         offline: Boolean,
     ): Boolean {
         val note = state.note.trim()
@@ -215,11 +218,10 @@ class ShareSheetStore internal constructor(
         val identity = listOf(state.target, state.placeId.orEmpty(), note)
         if (file.sentAs != null && file.sentAs != identity) file.key = newIdempotencyKey()
         file.sentAs = identity
-        if (state.target == SHARE_TO_RECEIPTS) {
+        if (place == null) {
             if (offline && app.outbox.addReceipt(file.name, file.mime, bytes, note, "", "", file.key) != null) return true
             return deliverReceipt(app, file, bytes, note)
         }
-        val place = placesOf(state.target).firstOrNull { it.id == state.placeId } ?: return false
         val request = attachmentRequest(state.target, place.id, place.title, file.name, file.mime, bytes, file.key)
         if (offline && app.household.idempotency && app.outbox.add(request) != null) return true
         val delivery =
