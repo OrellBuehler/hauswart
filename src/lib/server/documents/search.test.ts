@@ -44,6 +44,19 @@ describe("search over linked documents", () => {
     expect(searchLinkedDocuments(ctx(), user.id, "   ", 10)).toEqual([]);
   });
 
+  it("finds a word inside a longer one, and one with a typo only when asked to", async () => {
+    const { user, connection, asset } = await setup();
+    cacheDocument(test.db, connection.id, 1, { title: "KÜCHENGERÄT Garantie" });
+    linkDocument(test.db, { externalId: 1, ownerId: asset.id });
+    const find = (q: string, similar?: boolean) =>
+      searchLinkedDocuments(ctx(), user.id, q, 10, similar);
+    for (const q of ["geraet", "gerät küche", "GARANTIE"]) {
+      expect(find(q), q).toHaveLength(1);
+    }
+    expect(find("garantei")).toEqual([]);
+    expect(find("garantei", true)).toHaveLength(1);
+  });
+
   it("treats wildcards and quotes in the text as plain characters", async () => {
     const { user, connection, asset } = await setup();
     cacheDocument(test.db, connection.id, 1, { title: "100% done_ok" });

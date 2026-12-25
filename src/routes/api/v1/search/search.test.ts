@@ -124,6 +124,62 @@ describe("search API", () => {
     });
   });
 
+  it("finds costs, recurring costs and budgets, the budgets by their name in the caller's language", async () => {
+    const { call } = await member();
+    const split = { splitMode: "none", amountMinor: 5000 };
+    await call("POST", "/api/v1/costs", {
+      json: {
+        ...split,
+        title: "Lebensmittelladen",
+        date: "2026-06-01",
+        category: "groceries",
+      },
+    });
+    await call("POST", "/api/v1/cost-recurrences", {
+      json: {
+        ...split,
+        title: "Lebensmittelabo",
+        category: "groceries",
+        frequency: "monthly",
+        startDate: "2050-01-01",
+      },
+    });
+    const budget = (
+      await call("POST", "/api/v1/cost-budgets", {
+        json: { category: "groceries", period: "month", amountMinor: 60000 },
+      })
+    ).body as { id: string };
+    const find = async (query: string) =>
+      (
+        (await call("GET", `/api/v1/search?${query}`)).body as {
+          items: { type: string; id: string }[];
+        }
+      ).items;
+    expect((await find("q=lebensmittel")).map((i) => i.type)).toEqual([
+      "recurring_cost",
+      "cost",
+      "budget",
+    ]);
+    expect(await find("q=mittel&type=budget")).toEqual([
+      {
+        type: "budget",
+        id: budget.id,
+        title: "Lebensmittel",
+        snippet: "Monat",
+        url: "/costs/budgets",
+        cost: { amountMinor: 60000, currency: "CHF", date: null },
+      },
+    ]);
+    expect(await find("q=lebensmitel&type=budget")).toHaveLength(1);
+    expect(await find("q=lebensmittel&type=document")).toEqual([]);
+
+    const english = await createTestUser({ locale: "en" });
+    const callEnglish = createCaller({ session: loginTestUser(english).token });
+    expect(
+      (await callEnglish("GET", "/api/v1/search?q=groceries&type=budget")).body,
+    ).toMatchObject({ items: [{ title: "Groceries", snippet: "Month" }] });
+  });
+
   it("validates the query", async () => {
     const { call } = await member();
     for (const query of [

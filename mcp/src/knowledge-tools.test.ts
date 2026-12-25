@@ -66,6 +66,20 @@ describe("documentation pages", () => {
     ]);
   });
 
+  it("finds a cost entry with its amount and day", async () => {
+    const { ok } = await mcp.connect({ scopes: [...ALL, "costs:write"] });
+    await ok("create_cost", {
+      title: "Dishwasher repair",
+      amount: "180.50",
+      category: "repair",
+      date: "2026-05-02",
+    });
+    const { hits } = await ok("search", { q: "washer", type: "cost" });
+    expect(hits).toMatchObject([
+      { type: "cost", amount: "180.50 CHF", date: "2026-05-02" },
+    ]);
+  });
+
   it("updates with the rev and reports a conflict with the current rev", async () => {
     const { ok, call } = await mcp.connect({ scopes: [...ALL] });
     await ok("create_page", { title: "Rules", bodyMd: "Quiet hours" });

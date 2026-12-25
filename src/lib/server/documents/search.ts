@@ -1,6 +1,7 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { DOCUMENT_PROVIDERS } from "#lib/api/enums.ts";
 import { documentLinks, externalDocuments } from "#lib/server/db.ts";
+import { titleMatches, wordsOf } from "#lib/server/search/match.ts";
 import type { ServiceContext } from "#lib/server/service.ts";
 import { ownerInfo } from "./owners";
 import { ownConnectionRow } from "./session";
@@ -17,10 +18,9 @@ export interface DocumentSearchHit {
   url: string;
 }
 
-const escapeLike = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
-
 /**
- * Titles (never the text of a document) of linked documents that match every word of `text`.
+ * Titles (never the text of a document) of linked documents that have every word of `text` in them, with
+ * `similar` also with a typo.
  * Only documents the caller's own connection can read are searched, so a document somebody else
  * linked from their private account never shows up for the caller.
  */
@@ -29,28 +29,24 @@ export function searchLinkedDocuments(
   userId: string,
   text: string,
   limit: number,
+  similar = false,
 ): DocumentSearchHit[] {
-  const words = text
-    .normalize("NFKC")
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu)
-    ?.slice(0, 8);
-  if (!words || limit < 1) return [];
+  const words = wordsOf(text);
+  if (words.length === 0 || limit < 1) return [];
   const out: DocumentSearchHit[] = [];
   for (const kind of DOCUMENT_PROVIDERS) {
     const row = ownConnectionRow(ctx, kind, userId);
     if (!row) continue;
     const docs = ctx.db
-      .select()
+      .select({
+        externalId: externalDocuments.externalId,
+        title: externalDocuments.title,
+      })
       .from(externalDocuments)
       .where(
         and(
           eq(externalDocuments.connectionId, row.id),
           eq(externalDocuments.ownerVisible, true),
-          ...words.map(
-            (w) =>
-              sql`lower(${externalDocuments.title}) like ${`%${escapeLike(w)}%`} escape '\\'`,
-          ),
           inArray(
             externalDocuments.externalId,
             ctx.db
@@ -60,7 +56,8 @@ export function searchLinkedDocuments(
           ),
         ),
       )
-      .all();
+      .all()
+      .filter((doc) => titleMatches(words, doc.title, similar));
     for (const doc of docs) {
       const links = ctx.db
         .select()

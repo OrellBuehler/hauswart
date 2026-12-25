@@ -11,6 +11,7 @@
   import { m } from "#lib/paraglide/messages.js";
   import {
     groupHits,
+    hitDetail,
     hitIcons,
     hitLabels,
     safeHitUrl,
@@ -118,6 +119,7 @@
       <Command.Group heading={hitLabels[group.type]()}>
         {#each group.items as hit (`${hit.type}:${hit.id}`)}
           {@const href = safeHitUrl(hit.url)}
+          {@const detail = hitDetail(hit)}
           {#if href}
             <Command.LinkItem
               value={`${hit.type}:${hit.id}`}
@@ -128,9 +130,9 @@
               <Icon class="text-muted-foreground mt-0.5" aria-hidden="true" />
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-medium">{hit.title}</span>
-                {#if hit.snippet}
+                {#if detail}
                   <span class="text-muted-foreground line-clamp-1 text-xs">
-                    {hit.snippet}
+                    {detail}
                   </span>
                 {/if}
               </span>

@@ -28,7 +28,7 @@ src/lib/server/files/            content-addressed file store, image pipeline, s
                                  `putCheckedFile` (store.ts) stores bytes a feature checked itself: the 3D model of a vehicle
 src/lib/server/attachments/      attachment rows, owner registry, orphan sweeper (see `docs-attachments-search-backup.md`); from-url.ts (download a file from a public address and attach it),
                                  preview.ts (an attachment as an assistant reads it: scaled image, PDF whole or a range of pages); see `task-steps.md`
-src/lib/server/search/           GET /search over the FTS5 index (`search_fts`, kept by triggers)
+src/lib/server/search/           GET /search over the FTS5 index (`search_fts`, kept by triggers); match.ts: words inside others and typos
 src/lib/server/backup/           daily VACUUM INTO backup + incremental mirror of the files directory
 src/lib/dates.ts                 YYYY-MM-DD date math + time-zone helpers (client-safe)
 src/lib/tasks/assignees.ts       the people a task is the responsibility of, read from the API (list, else the single assignee; client-safe)

@@ -9,6 +9,7 @@ import {
   assetHints,
   assets,
   contacts,
+  costRecurrences,
   defects,
   docPages,
   insurancePolicies,
@@ -17,54 +18,112 @@ import {
   tasks,
 } from "#lib/server/db.ts";
 import type { ServiceContext } from "#lib/server/service.ts";
+import {
+  MAX_WORDS,
+  MAX_WORD_LENGTH,
+  MIN_CODE_LENGTH,
+  closestTerms,
+  fold,
+  hasDigit,
+  searchableInside,
+  spellings,
+  wordsOf,
+} from "./match";
 
 type Db = Pick<ServiceContext, "db">;
 
-/** The kinds of the full-text index; documents are searched separately, per caller (`documents/search.ts`). */
-export type SearchKind = Exclude<(typeof SEARCH_HIT_TYPES)[number], "document">;
+/** The kinds that are not in the full-text index: documents belong to the caller, budgets are named in the caller's language. */
+type OwnSearch = "document" | "budget";
+export type SearchKind = Exclude<(typeof SEARCH_HIT_TYPES)[number], OwnSearch>;
 export type SearchHit = z.input<typeof searchHitSchema>;
 
-const MAX_WORDS = 8;
-const MAX_WORD_LENGTH = 64;
-/** Shorter numbers ("2 l", "3 5") are not looked up as one word. */
-const MIN_CODE_LENGTH = 4;
+/** The terms of the index that also stand for a word of the search text. */
+type Expand = (word: string) => string[];
 
-const UMLAUTS: Record<string, string> = { ae: "ä", oe: "ö", ue: "ü" };
+/** More of them would make the expression slow and say nothing about what was meant. */
+const MAX_TERMS = 100;
 
-/**
- * A word typed without umlauts ("kueche") also matches the umlaut spelling ("küche"). A pair after a vowel stays
- * as it is: "feuer" and "bauer" are no umlauts, so "kuechenfeuer" finds "küchenfeuer".
- */
-function term(word: string): string {
-  const text = word.slice(0, MAX_WORD_LENGTH);
-  const umlauts = text.replace(
-    /(?<![aeiouäöü])(?:ae|oe|ue)/g,
-    (pair) => UMLAUTS[pair]!,
-  );
-  return umlauts === text ? `"${text}"*` : `("${text}"* OR "${umlauts}"*)`;
-}
+const quoted = (term: string) => `"${term}"`;
 
 /**
  * FTS5 expression for free text: every word (letters and digits only, so no operator or quote
  * can get through) becomes a quoted prefix term, all of them must match. A word with "ae", "oe"
  * or "ue" may stand for an umlaut and matches both spellings. Several words with a digit in them
  * may be one number typed with separators ("SN 12-345", "2 098765 432109"), so they also match
- * written together. Null when the text has no searchable word.
+ * written together. `expand` adds terms a word may stand for as well. Null when the text has no searchable word.
  */
-export function ftsExpression(text: string): string | null {
-  const words = text
-    .normalize("NFKC")
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]+/gu);
-  if (!words) return null;
-  const used = words.slice(0, MAX_WORDS);
-  const all = used.map(term).join(" AND ");
-  const code = used.join("");
-  return used.length > 1 &&
-    code.length >= MIN_CODE_LENGTH &&
-    /\p{N}/u.test(code)
-    ? `(${all}) OR "${code.slice(0, MAX_WORD_LENGTH)}"*`
+export function ftsExpression(
+  text: string,
+  expand: Expand = () => [],
+): string | null {
+  const words = wordsOf(text).slice(0, MAX_WORDS);
+  if (words.length === 0) return null;
+  const anyOf = (word: string, forms: string[]) => {
+    const terms = [
+      ...forms.map((form) => `${quoted(form)}*`),
+      ...expand(word).map(quoted),
+    ];
+    return terms.length > 1 ? `(${terms.join(" OR ")})` : terms[0]!;
+  };
+  const all = words.map((word) => anyOf(word, spellings(word))).join(" AND ");
+  const code = words.join("");
+  return words.length > 1 && code.length >= MIN_CODE_LENGTH && hasDigit(code)
+    ? `(${all}) OR ${anyOf(code, [code.slice(0, MAX_WORD_LENGTH)])}`
     : all;
+}
+
+/**
+ * The searches for a text, strict to loose: words that begin with what was typed, then words that have it inside
+ * (`reifen` in `Winterreifen`), then, for a word that is nowhere in the index, the words closest to it when it is taken for a
+ * typo. The last one runs only while nothing was found, so a typo never adds to the hits of a word that exists.
+ */
+function* expressions(
+  ctx: Db,
+  text: string,
+  found: () => number,
+): Generator<string> {
+  const strict = ftsExpression(text);
+  if (!strict) return;
+  yield strict;
+
+  const vocabulary = ctx.db.$client
+    .query("SELECT term FROM search_vocab")
+    .values()
+    .map(([term]) => String(term));
+  const containing = (word: string) => {
+    if (!searchableInside(word)) return [];
+    const forms = spellings(word).map(fold);
+    return vocabulary.filter((term) => forms.some((f) => term.includes(f)));
+  };
+  const shortest = (terms: string[]) =>
+    terms.sort((a, b) => a.length - b.length).slice(0, MAX_TERMS);
+
+  const inside = ftsExpression(text, (word) => shortest(containing(word)))!;
+  if (inside !== strict) yield inside;
+
+  if (found() > 0) return;
+  const similar = ftsExpression(text, (word) => {
+    const terms = containing(word);
+    return shortest(terms.length > 0 ? terms : closestTerms(word, vocabulary));
+  })!;
+  if (similar !== inside) yield similar;
+}
+
+/** The rows of the searches for `text`, each once, the strict ones first. */
+function collect<T extends { ref: string }>(
+  ctx: Db,
+  text: string,
+  limit: number,
+  run: (expression: string) => T[],
+): T[] {
+  const rows = new Map<string, T>();
+  for (const expression of expressions(ctx, text, () => rows.size)) {
+    for (const row of run(expression)) {
+      if (!rows.has(row.ref)) rows.set(row.ref, row);
+    }
+    if (rows.size >= limit) break;
+  }
+  return [...rows.values()].slice(0, limit);
 }
 
 interface Row {
@@ -75,29 +134,28 @@ interface Row {
 }
 
 /**
- * Best matches first. The index (`search_fts`, maintained by triggers, see the search migration)
- * holds no secret text, so neither do the rows or snippets returned here.
+ * Best matches first, without the cost entries unless they are the kind asked for. The index (`search_fts`, maintained by
+ * triggers, see the search migration) holds no secret text, so neither do the rows or snippets returned here.
  */
 function query(
   ctx: Db,
   text: string,
-  kinds: readonly SearchKind[] | undefined,
+  kind: SearchKind | undefined,
   limit: number,
 ): Row[] {
-  const expression = ftsExpression(text);
-  if (!expression) return [];
-  const filter = kinds
-    ? ` AND kind IN (${kinds.map(() => "?").join(", ")})`
-    : "";
-  return ctx.db.$client
-    .query(
-      `SELECT kind, ref, title, snippet(search_fts, 3, '', '', '…', 14) AS snippet
-       FROM search_fts
-       WHERE search_fts MATCH ?${filter}
-       ORDER BY bm25(search_fts, 0.0, 0.0, 6.0, 1.0)
-       LIMIT ?`,
-    )
-    .all(expression, ...(kinds ?? []), limit) as Row[];
+  const statement = ctx.db.$client.query(
+    `SELECT kind, ref, title, snippet(search_fts, 3, '', '', '…', 14) AS snippet
+     FROM search_fts
+     WHERE search_fts MATCH ? AND ${kind ? "kind = ?" : "kind <> ?"}
+     ORDER BY bm25(search_fts, 0.0, 0.0, 6.0, 1.0)
+     LIMIT ?`,
+  );
+  return collect(
+    ctx,
+    text,
+    limit,
+    (expression) => statement.all(expression, kind ?? "cost", limit) as Row[],
+  );
 }
 
 /** Ids of the entities of one kind that match, best match first. */
@@ -107,9 +165,43 @@ export function searchRefs(
   text: string,
   limit = 500,
 ): string[] {
-  return query(ctx, text, [kind], limit).map((row) => row.ref);
+  return query(ctx, text, kind, limit).map((row) => row.ref);
 }
 
+/**
+ * Cost entries, the newest first: many carry the same title (a shop, a bill), so how well the text fits says little. They have
+ * a limit of their own, because a household has far more of them than of anything else and they would push the rest out.
+ */
+function searchCosts(ctx: Db, text: string, limit: number): SearchHit[] {
+  const statement = ctx.db.$client.query(
+    `SELECT ref, search_fts.title, snippet(search_fts, 3, '', '', '…', 14) AS snippet,
+       c.date, c.amount_minor AS amountMinor, c.currency
+     FROM search_fts JOIN cost_entries c ON c.id = ref
+     WHERE search_fts MATCH ? AND kind = 'cost'
+     ORDER BY c.date DESC, c.created_at DESC, c.id
+     LIMIT ?`,
+  );
+  type CostRow = Omit<Row, "kind"> & {
+    date: string;
+    amountMinor: number;
+    currency: string;
+  };
+  return collect(
+    ctx,
+    text,
+    limit,
+    (expression) => statement.all(expression, limit) as CostRow[],
+  ).map(({ ref, title, snippet, ...cost }) => ({
+    type: "cost",
+    id: ref,
+    title,
+    snippet,
+    url: `/costs/${ref}`,
+    cost,
+  }));
+}
+
+type IndexKind = Exclude<SearchKind, "cost">;
 type Urls = (ctx: Db, ids: string[]) => Map<string, string>;
 
 const urlsOf = <T extends { id: string }>(
@@ -121,7 +213,7 @@ const urlsOf = <T extends { id: string }>(
  * App path of a hit per kind (the routes of the UI). Hits whose entity is gone (an index row
  * should never outlive it) get no URL and are dropped.
  */
-const URLS: Record<SearchKind, Urls> = {
+const URLS: Record<IndexKind, Urls> = {
   page: (ctx, ids) =>
     urlsOf(
       ctx.db
@@ -203,6 +295,15 @@ const URLS: Record<SearchKind, Urls> = {
         .all(),
       (row) => `/insurance/${row.id}`,
     ),
+  recurring_cost: (ctx, ids) =>
+    urlsOf(
+      ctx.db
+        .select({ id: costRecurrences.id })
+        .from(costRecurrences)
+        .where(inArray(costRecurrences.id, ids))
+        .all(),
+      (row) => `/costs/recurring/${row.id}`,
+    ),
   appointment: (ctx, ids) =>
     urlsOf(
       ctx.db
@@ -214,38 +315,50 @@ const URLS: Record<SearchKind, Urls> = {
     ),
 };
 
+/** What a recurring cost comes to, for the hits of that kind. */
+function recurringAmounts(ctx: Db, ids: string[]) {
+  const rows = ctx.db
+    .select({
+      id: costRecurrences.id,
+      amountMinor: costRecurrences.amountMinor,
+      currency: costRecurrences.currency,
+    })
+    .from(costRecurrences)
+    .where(inArray(costRecurrences.id, ids))
+    .all();
+  return new Map(rows.map(({ id, ...amount }) => [id, amount]));
+}
+
 export function search(
   ctx: Db,
   input: { q: string; type?: SearchKind; limit: number },
 ): SearchHit[] {
-  const rows = query(
-    ctx,
-    input.q,
-    input.type ? [input.type] : undefined,
-    input.limit,
-  );
-  const urls = new Map<SearchKind, Map<string, string>>();
-  for (const kind of new Set(rows.map((row) => row.kind))) {
-    urls.set(
+  const { q, type, limit } = input;
+  if (type === "cost") return searchCosts(ctx, q, limit);
+  const rows = query(ctx, q, type, limit) as (Row & { kind: IndexKind })[];
+  const refs = (kind: IndexKind) =>
+    rows.filter((row) => row.kind === kind).map((row) => row.ref);
+  const urls = new Map(
+    [...new Set(rows.map((row) => row.kind))].map((kind) => [
       kind,
-      URLS[kind](
-        ctx,
-        rows.filter((row) => row.kind === kind).map((row) => row.ref),
-      ),
-    );
-  }
+      URLS[kind](ctx, refs(kind)),
+    ]),
+  );
+  const amounts = recurringAmounts(ctx, refs("recurring_cost"));
 
   const hits: SearchHit[] = [];
   for (const row of rows) {
     const url = urls.get(row.kind)?.get(row.ref);
     if (url === undefined) continue;
+    const amount = amounts.get(row.ref);
     hits.push({
       type: row.kind,
       id: row.ref,
       title: row.title,
       snippet: row.snippet,
       url,
+      ...(amount ? { cost: { ...amount, date: null } } : {}),
     });
   }
-  return hits;
+  return type ? hits : [...hits, ...searchCosts(ctx, q, limit)];
 }
