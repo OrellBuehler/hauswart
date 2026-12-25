@@ -1,3 +1,5 @@
+import { parsePart } from "#lib/garage/parts.ts";
+
 /** The first path segment of every page that lives in the app shell and has detail or form pages below it. */
 export const SECTIONS = [
   "tasks",
@@ -36,6 +38,7 @@ const PARENT_PAGES: Record<string, string> = {
  *
  * - `/tasks/12` -> `/tasks`, `/tasks/12/edit` -> `/tasks/12`, `/tasks/new` -> `/tasks`
  * - `/assets/12` and `/d/<slug>` -> `/inventory`, `/inventory/qr` -> `/inventory`
+ * - `/garage/12?part=tires` -> `/garage/12`, whose menu the part was chosen from
  * - `/garage/12` -> `/garage`, `/assets/new?kind=vehicle` -> `/garage` (a vehicle is not in the inventory)
  * - `/rooms/12/qr` -> `/rooms/12`, `/costs/inbox` -> `/costs`
  * - `/costs/quick?mode=receipt&kind=fuel&asset=12` -> the fuel log of that car, which the form was opened from
@@ -50,6 +53,12 @@ export function backTarget(pathname: string, search = ""): string | null {
   }
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length < 2) return null;
+  if (
+    segments[0] === "garage" &&
+    parsePart(new URLSearchParams(search).get("part")) !== "overview"
+  ) {
+    return pathname;
+  }
   if (!(SECTIONS as readonly string[]).includes(segments[0]!)) return null;
   const parent = `/${segments.slice(0, -1).join("/")}`;
   return PARENT_PAGES[parent] ?? parent;

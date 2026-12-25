@@ -1,6 +1,5 @@
 <script lang="ts">
   import FileDownIcon from "@lucide/svelte/icons/file-down";
-  import FilterIcon from "@lucide/svelte/icons/list-filter";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import SearchIcon from "@lucide/svelte/icons/search";
   import WrenchIcon from "@lucide/svelte/icons/wrench";
@@ -11,6 +10,7 @@
   import { endpoints } from "#lib/api/registry.ts";
   import EmptyState from "#lib/components/app/empty-state.svelte";
   import Fab from "#lib/components/app/fab.svelte";
+  import FilterButton from "#lib/components/app/filter-button.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import CommentCount from "#lib/components/comments/comment-count.svelte";
   import DefectDeadline from "#lib/components/defects/defect-deadline.svelte";
@@ -71,10 +71,6 @@
       search = q;
       lastApplied = q;
     }
-  });
-
-  $effect(() => {
-    if (activeCount > 0) filtersOpen = true;
   });
 
   async function apply(patch: Partial<DefectFilters>, replace = false) {
@@ -183,23 +179,11 @@
           oninput={onSearchInput}
         />
       </div>
-      <Button
-        variant="outline"
-        size="lg"
-        aria-expanded={filtersOpen}
-        aria-controls="defect-filters"
-        onclick={() => (filtersOpen = !filtersOpen)}
-      >
-        <FilterIcon />
-        {m.tasks_filters()}
-        {#if activeCount > 0}
-          <span
-            class="bg-brand text-brand-foreground rounded-full px-1.5 text-xs tabular-nums"
-          >
-            {activeCount}
-          </span>
-        {/if}
-      </Button>
+      <FilterButton
+        bind:open={filtersOpen}
+        count={activeCount}
+        controls="defect-filters"
+      />
     </div>
 
     <div

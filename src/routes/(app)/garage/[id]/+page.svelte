@@ -5,6 +5,7 @@
   import ArchiveIcon from "@lucide/svelte/icons/archive";
   import ArchiveRestoreIcon from "@lucide/svelte/icons/archive-restore";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
+  import BoxIcon from "@lucide/svelte/icons/box";
   import EllipsisVerticalIcon from "@lucide/svelte/icons/ellipsis-vertical";
   import GaugeIcon from "@lucide/svelte/icons/gauge";
   import PencilIcon from "@lucide/svelte/icons/pencil";
@@ -106,6 +107,9 @@
   /** The part in the address; the page below the hero shows its panel. */
   const part = $derived(parsePart(page.url.searchParams.get("part")));
 
+  /** A phone shows a chosen part as a page of its own: only its name and its panel, the arrow in the header leads back to the car. */
+  const partPage = $derived(part !== "overview");
+
   /**
    * The part of the 3D model that moves out of the car: the row under the pointer or with focus, else the part in
    * the address. A row whose part has no nodes in the model changes nothing, so the car stays as the address has it.
@@ -170,7 +174,7 @@
       from?.url.pathname === to?.url.pathname &&
       from?.url.searchParams.get("part") !== to?.url.searchParams.get("part")
     ) {
-      revealPanel();
+      showPart(to?.url.hash ?? "");
     }
     // The forward from `/assets/<id>` loses `#notes`; `at=notes` carries it.
     if (
@@ -191,10 +195,15 @@
   });
 
   /**
-   * Brings the panel up when it starts in the lower part of the screen. Only on a phone, where the menu is a
-   * list above the panel; from `lg` the menu sits beside the car and scrolling would take it out of view.
+   * A phone starts a chosen part at the top, like any other page. Up to `lg` the menu is a list above the panel, so the
+   * panel comes up when it starts in the lower part of the screen; from `lg` the menu sits beside the car and
+   * scrolling would take it out of view.
    */
-  function revealPanel() {
+  function showPart(hash: string) {
+    if (!matchMedia("(min-width: 768px)").matches) {
+      if (!hash) window.scrollTo(0, 0);
+      return;
+    }
     if (!panel || matchMedia("(min-width: 1024px)").matches) return;
     if (panel.getBoundingClientRect().top < window.innerHeight * 0.6) return;
     panel.scrollIntoView({
@@ -263,16 +272,36 @@
         <AssetPhoto
           kind={asset.kind}
           photoUrl={asset.photoUrl}
-          class="size-12 rounded-xl sm:size-14"
+          class={cn(
+            "size-12 rounded-xl sm:size-14",
+            partPage && "max-md:hidden",
+          )}
         />
         <div class="min-w-0">
           <h1
             class="text-2xl font-semibold tracking-tight text-balance wrap-anywhere md:text-3xl"
           >
-            {asset.name}
+            {#if partPage}
+              <span class="md:hidden">{partLabel(part, details.fuelType)}</span>
+              <span class="max-md:hidden">{asset.name}</span>
+            {:else}
+              {asset.name}
+            {/if}
           </h1>
+          {#if partPage}
+            <p
+              class="text-muted-foreground mt-0.5 text-sm wrap-anywhere md:hidden"
+            >
+              {asset.name}
+            </p>
+          {/if}
           {#if details.plate || asset.archivedAt || asset.roomId}
-            <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+            <p
+              class={cn(
+                "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm",
+                partPage && "max-md:hidden",
+              )}
+            >
               {#if details.plate}
                 <PlateBadge plate={details.plate} />
               {/if}
@@ -319,6 +348,14 @@
             >
               <PencilIcon />{m.common_edit()}
             </DropdownMenu.Item>
+            {#if canWrite && !model && !vehicle.modelFailed}
+              <DropdownMenu.Item
+                class="md:hidden"
+                onSelect={() => (modelOpen = true)}
+              >
+                <BoxIcon />{m.garage_model_upload()}
+              </DropdownMenu.Item>
+            {/if}
             <DropdownMenu.Item onSelect={toggleArchive}>
               {#if asset.archivedAt}
                 <ArchiveRestoreIcon />{m.asset_restore()}
@@ -338,7 +375,10 @@
       </div>
     </header>
     <div
-      class="bg-muted/40 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-xl border p-4"
+      class={cn(
+        "bg-muted/40 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 rounded-xl border p-4",
+        partPage && "max-md:hidden",
+      )}
     >
       <div class="min-w-0">
         <p class="text-muted-foreground text-xs">
@@ -367,7 +407,10 @@
 
   {#if pinnedHints.length > 0}
     <section
-      class="flex flex-col gap-3 print:hidden"
+      class={cn(
+        "flex flex-col gap-3 print:hidden",
+        partPage && "max-md:hidden",
+      )}
       aria-labelledby="asset-pinned-hints"
     >
       <h2 id="asset-pinned-hints" class="text-sm font-semibold">
@@ -382,9 +425,15 @@
   {/if}
 
   <div
-    class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] lg:gap-6 print:hidden"
+    class={cn(
+      "grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] lg:gap-6 print:hidden",
+      partPage && !model && "max-md:hidden",
+    )}
   >
     <CarStage
+      class={cn(
+        !model && !vehicle.modelFailed && !asset.photoUrl && "max-md:hidden",
+      )}
       {asset}
       active={part}
       {hovered}
@@ -403,6 +452,7 @@
       fuelType={details.fuelType}
       {statuses}
       bind:hovered
+      class={cn(partPage && "max-md:hidden")}
     />
   </div>
 
@@ -511,7 +561,6 @@
             assetId={asset.id}
             vehicle={details}
             books={vehicle.books}
-            today={data.today}
             {canWrite}
           />
 

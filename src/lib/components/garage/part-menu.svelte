@@ -15,7 +15,8 @@
   /**
    * The parts of a car as rows with an icon, a name and one status line. A row is a link to
    * `?part=`, so the choice is in the address (reload, share, back gesture). `hovered` follows the row
-   * under the pointer or with focus, for whatever shows the car.
+   * under the pointer or with focus, for whatever shows the car. A phone leaves the overview out: the menu is on
+   * the overview there, and a chosen part is a page of its own.
    */
   let {
     assetId,
@@ -47,7 +48,7 @@
       {@const Icon = partIcon(part, fuelType)}
       {@const status = statuses[part]}
       {@const current = part === active}
-      <li>
+      <li class={cn(part === "overview" && "max-md:hidden")}>
         <a
           href={garageHref(assetId, part)}
           aria-current={current ? "page" : undefined}

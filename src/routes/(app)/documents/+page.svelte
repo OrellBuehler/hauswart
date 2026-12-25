@@ -198,6 +198,7 @@
 <div class="flex flex-col gap-6">
   <PageHeader
     title={m.nav_documents()}
+    keepDescription
     description={m.documents_description()}
   />
 

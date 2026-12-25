@@ -199,6 +199,7 @@
 
   <PageHeader
     title={m.finance_inbox_title()}
+    keepDescription
     description={m.finance_inbox_description()}
   >
     {#snippet actions()}

@@ -33,6 +33,13 @@ describe("the back arrow in the header", () => {
     expect(backTarget(from)).toBe(to);
   });
 
+  it("leads from a part of a car to the car, and from the car to the garage", () => {
+    expect(backTarget("/garage/4", "?part=tires")).toBe("/garage/4");
+    expect(backTarget("/garage/4", "?part=overview")).toBe("/garage");
+    expect(backTarget("/garage/4", "?part=nonsense")).toBe("/garage");
+    expect(backTarget("/garage", "?part=tires")).toBeNull();
+  });
+
   it("sends the form of a new accessory to its car's accessories", () => {
     expect(backTarget("/assets/new", "?vehicle=car%201")).toBe(
       "/garage/car%201?part=accessories",

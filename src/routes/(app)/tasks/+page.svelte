@@ -1,5 +1,4 @@
 <script lang="ts">
-  import FilterIcon from "@lucide/svelte/icons/list-filter";
   import ListChecksIcon from "@lucide/svelte/icons/list-checks";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import PlusIcon from "@lucide/svelte/icons/plus";
@@ -13,6 +12,7 @@
   import type { Task } from "#lib/api/schemas/tasks.ts";
   import EmptyState from "#lib/components/app/empty-state.svelte";
   import Fab from "#lib/components/app/fab.svelte";
+  import FilterButton from "#lib/components/app/filter-button.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import TaskRow from "#lib/components/tasks/task-row.svelte";
@@ -59,10 +59,6 @@
       search = q;
       lastApplied = q;
     }
-  });
-
-  $effect(() => {
-    if (activeCount > 0) filtersOpen = true;
   });
 
   async function apply(patch: Partial<TaskFilters>, replace = false) {
@@ -237,23 +233,11 @@
           </button>
         {/each}
       </div>
-      <Button
-        variant="outline"
-        size="lg"
-        aria-expanded={filtersOpen}
-        aria-controls="task-filters"
-        onclick={() => (filtersOpen = !filtersOpen)}
-      >
-        <FilterIcon />
-        {m.tasks_filters()}
-        {#if activeCount > 0}
-          <span
-            class="bg-brand text-brand-foreground rounded-full px-1.5 text-xs tabular-nums"
-          >
-            {activeCount}
-          </span>
-        {/if}
-      </Button>
+      <FilterButton
+        bind:open={filtersOpen}
+        count={activeCount}
+        controls="task-filters"
+      />
     </div>
 
     {#if filtersOpen}

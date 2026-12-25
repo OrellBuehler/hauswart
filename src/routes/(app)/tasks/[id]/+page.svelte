@@ -25,6 +25,7 @@
   import AppointmentBadge from "#lib/components/appointments/appointment-badge.svelte";
   import AppointmentsCard from "#lib/components/appointments/appointments-card.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import OpenNotesBadge from "#lib/components/asset-notes/open-notes-badge.svelte";
   import Comments from "#lib/components/comments/comments.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
@@ -373,31 +374,23 @@
     class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
   >
     <div class="flex min-w-0 flex-col gap-6">
-      <Card.Root>
-        <Card.Header>
-          <Card.Title class="text-base">{m.task_description()}</Card.Title>
-        </Card.Header>
-        <Card.Content>
-          {#if task.descriptionMd.trim()}
+      {#if task.descriptionMd.trim()}
+        <Card.Root>
+          <Card.Header>
+            <Card.Title class="text-base">{m.task_description()}</Card.Title>
+          </Card.Header>
+          <Card.Content>
             <NoteText html={task.descriptionHtml} text={task.descriptionMd} />
-          {:else}
-            <p class="text-muted-foreground text-sm">
-              {m.task_description_empty()}
-            </p>
-          {/if}
-        </Card.Content>
-      </Card.Root>
+          </Card.Content>
+        </Card.Root>
+      {/if}
 
-      <Card.Root>
-        <Card.Header>
-          <Card.Title class="text-base">{m.task_preparations()}</Card.Title>
-        </Card.Header>
-        <Card.Content>
-          {#if task.preparations.length === 0}
-            <p class="text-muted-foreground text-sm">
-              {m.task_preparations_empty()}
-            </p>
-          {:else}
+      {#if task.preparations.length > 0}
+        <Card.Root>
+          <Card.Header>
+            <Card.Title class="text-base">{m.task_preparations()}</Card.Title>
+          </Card.Header>
+          <Card.Content>
             <ul class="divide-y">
               {#each task.preparations as prep (prep.id)}
                 {@const open = prep.state === "now" || prep.state === "not_yet"}
@@ -451,31 +444,29 @@
                 </li>
               {/each}
             </ul>
-          {/if}
-        </Card.Content>
-      </Card.Root>
+          </Card.Content>
+        </Card.Root>
+      {/if}
 
       <TaskPartsCard taskId={task.id} parts={data.parts} />
 
       <LinkedDocuments ownerType="task" ownerId={task.id} />
 
-      <Card.Root>
-        <Card.Header>
-          <Card.Title class="flex items-center gap-2 text-base">
-            <HistoryIcon
-              class="text-muted-foreground size-4"
-              aria-hidden="true"
-            />
-            {m.task_history()}
-          </Card.Title>
-          <Card.Description>{m.task_history_description()}</Card.Description>
-        </Card.Header>
-        <Card.Content>
-          {#if history.length === 0}
-            <p class="text-muted-foreground text-sm">
-              {m.task_history_empty()}
-            </p>
-          {:else}
+      {#if history.length === 0}
+        <EmptySection title={m.task_history()} note={m.task_history_empty()} />
+      {:else}
+        <Card.Root>
+          <Card.Header>
+            <Card.Title class="flex items-center gap-2 text-base">
+              <HistoryIcon
+                class="text-muted-foreground size-4"
+                aria-hidden="true"
+              />
+              {m.task_history()}
+            </Card.Title>
+            <Card.Description>{m.task_history_description()}</Card.Description>
+          </Card.Header>
+          <Card.Content>
             <ul class="divide-y">
               {#each history as completion (completion.id)}
                 <li>
@@ -504,9 +495,9 @@
                 </Button>
               </div>
             {/if}
-          {/if}
-        </Card.Content>
-      </Card.Root>
+          </Card.Content>
+        </Card.Root>
+      {/if}
 
       <Comments entityType="task" entityId={task.id} timeZone={data.timeZone} />
     </div>
@@ -568,12 +559,14 @@
                 </div>
               {/if}
             {/if}
-            <div>
-              <dt class="text-muted-foreground text-xs">
-                {m.task_grace_days()}
-              </dt>
-              <dd class="mt-0.5">{m.task_days({ days: task.graceDays })}</dd>
-            </div>
+            {#if task.graceDays > 0}
+              <div>
+                <dt class="text-muted-foreground text-xs">
+                  {m.task_grace_days()}
+                </dt>
+                <dd class="mt-0.5">{m.task_days({ days: task.graceDays })}</dd>
+              </div>
+            {/if}
             {#if task.dueSoonDays !== null}
               <div>
                 <dt class="text-muted-foreground text-xs">

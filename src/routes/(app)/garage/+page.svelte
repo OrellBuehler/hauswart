@@ -3,6 +3,7 @@
   import PlusIcon from "@lucide/svelte/icons/plus";
   import { newAssetHref } from "#lib/assets/links.ts";
   import EmptyState from "#lib/components/app/empty-state.svelte";
+  import Fab from "#lib/components/app/fab.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import CarCard from "#lib/components/garage/car-card.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -27,7 +28,7 @@
 <div class="flex flex-col gap-6">
   <PageHeader title={m.nav_garage()} description={m.garage_description()}>
     {#snippet actions()}
-      <Button href={newAssetHref("vehicle")}>
+      <Button href={newAssetHref("vehicle")} class="max-md:hidden">
         <PlusIcon />{m.vehicle_create()}
       </Button>
     {/snippet}
@@ -81,3 +82,5 @@
     {/if}
   {/if}
 </div>
+
+<Fab href={newAssetHref("vehicle")} label={m.vehicle_create()} />

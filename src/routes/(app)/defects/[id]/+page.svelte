@@ -285,20 +285,22 @@
                 </dd>
               </div>
             {/if}
-            <div>
-              <dt class="text-muted-foreground text-xs">
-                {m.defect_responsible()}
-              </dt>
-              <dd class="mt-0.5 wrap-anywhere">
-                {defect.responsibleContactName ?? m.defect_responsible_none()}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-muted-foreground text-xs">
-                {m.defect_deadline()}
-              </dt>
-              <dd class="mt-0.5">
-                {#if defect.deadlineDate}
+            {#if defect.responsibleContactName}
+              <div>
+                <dt class="text-muted-foreground text-xs">
+                  {m.defect_responsible()}
+                </dt>
+                <dd class="mt-0.5 wrap-anywhere">
+                  {defect.responsibleContactName}
+                </dd>
+              </div>
+            {/if}
+            {#if defect.deadlineDate}
+              <div>
+                <dt class="text-muted-foreground text-xs">
+                  {m.defect_deadline()}
+                </dt>
+                <dd class="mt-0.5">
                   <span class="tabular-nums">
                     {formatDay(defect.deadlineDate)}
                   </span>
@@ -307,11 +309,9 @@
                       {m.defect_deadline_from_handover()}
                     </span>
                   {/if}
-                {:else}
-                  {m.defect_deadline_none()}
-                {/if}
-              </dd>
-            </div>
+                </dd>
+              </div>
+            {/if}
             {#if defect.fixedOn}
               <div>
                 <dt class="text-muted-foreground text-xs">
@@ -357,20 +357,16 @@
       {/if}
     </aside>
 
-    <Card.Root class="min-w-0 lg:col-start-1">
-      <Card.Header>
-        <Card.Title class="text-base">{m.defect_description()}</Card.Title>
-      </Card.Header>
-      <Card.Content>
-        {#if defect.descriptionMd.trim()}
+    {#if defect.descriptionMd.trim()}
+      <Card.Root class="min-w-0 lg:col-start-1">
+        <Card.Header>
+          <Card.Title class="text-base">{m.defect_description()}</Card.Title>
+        </Card.Header>
+        <Card.Content>
           <NoteText html={defect.descriptionHtml} text={defect.descriptionMd} />
-        {:else}
-          <p class="text-muted-foreground text-sm">
-            {m.defect_description_empty()}
-          </p>
-        {/if}
-      </Card.Content>
-    </Card.Root>
+        </Card.Content>
+      </Card.Root>
+    {/if}
 
     {#if defect.resolutionMd.trim()}
       <Card.Root class="min-w-0 lg:col-start-1">
