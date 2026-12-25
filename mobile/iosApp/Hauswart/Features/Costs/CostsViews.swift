@@ -1,6 +1,12 @@
 import shared
 import SwiftUI
 
+/// The categories to pick from; while none is picked the first row asks for one.
+func categoryChoices(_ options: [CostOption], selected: String) -> [Choice] {
+    let choices = options.map { Choice(value: $0.value, label: $0.label) }
+    return selected.isEmpty ? [Choice(value: "", label: tr("cost_category_choose"))] + choices : choices
+}
+
 /// A tappable pill; tinted while it is chosen.
 struct ChipButton: View {
     let label: String

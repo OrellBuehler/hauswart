@@ -44,14 +44,16 @@ class CostEditStoreTest {
         entry?.let { server.on("GET", "/api/v1/costs/c1", it) }
     }
 
+    /** A new entry with a category picked; [category] empty is how the form really starts. */
     private suspend fun newStore(
         book: String? = null,
         asset: String? = null,
+        category: String = "other",
     ): Pair<CostEditStore, CostForm> {
         serve()
         val store = CostEditStore(app, null, book, asset)
         val form = assertNotNull(store.await { it.initial != null }.initial)
-        return store to form
+        return store to if (category.isEmpty()) form else form.copy(category = category)
     }
 
     private suspend fun editStore(entry: String = costEntry("c1", payee = "Beispiel Markt")): Pair<CostEditStore, CostForm> {
@@ -64,14 +66,16 @@ class CostEditStoreTest {
     @Test
     fun aNewEntryStartsInTheDefaultBookPaidByMe() =
         runTest {
-            val (store, form) = newStore()
+            val (store, form) = newStore(category = "")
             val state = store.value
             assertEquals("b1", form.bookId)
             assertEquals("equal", form.splitMode)
             assertEquals("CHF", form.currency)
             assertEquals("u1", form.paidByUserId)
             assertEquals(listOf("u1", "u2"), form.participants)
-            assertEquals("other", form.category)
+            assertEquals("", form.category)
+            assertTrue(form.countsAsExpense)
+            assertFalse(state.handedOver)
             assertEquals(mapOf("u1" to "50", "u2" to "50"), form.shares)
             assertEquals(listOf("b1", "b2"), state.books.map { it.id })
             assertEquals(listOf("Fest"), state.tags.map { it.name })
@@ -117,11 +121,12 @@ class CostEditStoreTest {
     @Test
     fun savingWithoutTitleOrAmountAsksNoServer() =
         runTest {
-            val (store, form) = newStore()
+            val (store, form) = newStore(category = "")
             store.save(form.copy(title = "  ", amount = "abc"))
             val state = store.await { it.fieldErrors.isNotEmpty() }
             assertEquals(tr("m_field_required"), state.fieldErrors["title"])
             assertEquals(tr("cost_amount_invalid", "decimals" to 2), state.fieldErrors["amountMinor"])
+            assertEquals(tr("quick_category_required"), state.fieldErrors["category"])
             assertTrue(server.requestsTo("POST", "/api/v1/costs").isEmpty())
             assertNull(state.savedId)
             store.close()

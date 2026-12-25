@@ -42,19 +42,36 @@ import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
-import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.costs.CostOption
 import ch.orellbuehler.hauswart.feature.costs.QuickEntryStore
-import ch.orellbuehler.hauswart.feature.costs.QuickForm
+import ch.orellbuehler.hauswart.feature.costs.QuickHandover
 import ch.orellbuehler.hauswart.feature.costs.bookOfArg
 import ch.orellbuehler.hauswart.i18n.tr
 
-/** The fast entry: the amount, what it was for, who paid and who it is for. [bookArg] is a book id or `all`. */
+/**
+ * The fast entry: the amount, what it was for, who paid and who it is for. [bookArg] is a book id or `all`. The full form takes its
+ * place on the same screen with everything typed, so there is one form to save and Back leaves both.
+ */
 @Composable
 fun QuickEntryScreen(
     nav: NavController,
     bookArg: String?,
+) {
+    var handover by remember { mutableStateOf<QuickHandover?>(null) }
+    val quick = handover
+    if (quick == null) {
+        QuickEntryForm(nav, bookArg, onFullForm = { handover = it })
+    } else {
+        CostEditScreen(nav, id = null, bookArg = null, assetId = null, quick = quick)
+    }
+}
+
+@Composable
+private fun QuickEntryForm(
+    nav: NavController,
+    bookArg: String?,
+    onFullForm: (QuickHandover) -> Unit,
 ) {
     val store = rememberStore(key = bookArg ?: "") { QuickEntryStore(it, bookOfArg(bookArg)?.ifEmpty { null }) }
     val state = store.collect()
@@ -194,7 +211,7 @@ fun QuickEntryScreen(
                             capitalization = KeyboardCapitalization.Sentences,
                         )
                     }
-                    TextButton(onClick = { nav.navigate(Routes.costNew(bookOf(current))) }) {
+                    TextButton(onClick = { onFullForm(store.handover(current)) }, enabled = !state.saving) {
                         Text(tr("quick_full_form"), maxLines = 1)
                     }
                     state.error?.let { InlineError(it.message) }
@@ -205,8 +222,6 @@ fun QuickEntryScreen(
         }
     }
 }
-
-private fun bookOf(form: QuickForm): String? = form.bookId.ifEmpty { null }
 
 @Composable
 private fun Label(text: String) {

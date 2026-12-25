@@ -181,6 +181,16 @@ data class QuickForm(
     val sharesTypedIn: String = "",
 )
 
+/**
+ * The quick form handed to the full form ([QuickEntryStore.handover], [CostEditStore]): everything typed, the key of its save, so an
+ * attempt that did arrive is not booked again, and the bank transaction that was chosen.
+ */
+class QuickHandover internal constructor(
+    internal val form: QuickForm,
+    internal val key: String,
+    internal val bank: BankMatching,
+)
+
 /** What the quick form shows around the fields, worked out from the form as it stands. */
 data class QuickView(
     val categoryChips: List<CostOption>,
@@ -275,6 +285,9 @@ class QuickEntryStore(
     fun retry() {
         load()
     }
+
+    /** What the full form takes over; the screen shows it in place of the quick form, so there is one form to save. */
+    fun handover(form: QuickForm): QuickHandover = QuickHandover(form, key, bank)
 
     fun withBook(
         form: QuickForm,

@@ -64,7 +64,8 @@ data class CostForm(
     val refund: Boolean = false,
     val currency: String = "",
     val date: String = "",
-    val category: String = "other",
+    /** Empty until the person picks one: a new entry asks for it. */
+    val category: String = "",
     val assetId: String = "",
     val payee: String = "",
     val notes: String = "",
@@ -122,6 +123,8 @@ data class CostFormView(
 
 data class CostEditState(
     val isNew: Boolean,
+    /** The form started with what was typed in the quick entry: closing it asks, although nothing changed since. */
+    val handedOver: Boolean = false,
     /** Loading what the form needs. The form is shown once [initial] is there. */
     val loading: Boolean,
     val loadError: UiError? = null,
@@ -162,7 +165,8 @@ data class CostEditState(
 
 /**
  * Books an entry in the full form ([id] null) or edits one. With [outboxId] it changes an entry that was made without the
- * server and has not been sent yet (see `Outbox`): saving puts the form in its place and sends it again.
+ * server and has not been sent yet (see `Outbox`): saving puts the form in its place and sends it again. With [quick] a new
+ * entry starts with what was typed in the quick entry.
  */
 class CostEditStore(
     private val app: HauswartApp,
@@ -170,13 +174,28 @@ class CostEditStore(
     private val requestedBook: String?,
     private val requestedAsset: String?,
     private val outboxId: String?,
-) : Store<CostEditState>(CostEditState(isNew = id == null, loading = true)) {
+    private val quick: QuickHandover?,
+) : Store<CostEditState>(CostEditState(isNew = id == null, handedOver = quick != null, loading = true)) {
     constructor(
         app: HauswartApp,
         id: String?,
         requestedBook: String?,
         requestedAsset: String?,
-    ) : this(app, id, requestedBook, requestedAsset, null)
+    ) : this(app, id, requestedBook, requestedAsset, null, null)
+
+    constructor(
+        app: HauswartApp,
+        id: String?,
+        requestedBook: String?,
+        requestedAsset: String?,
+        outboxId: String?,
+    ) : this(app, id, requestedBook, requestedAsset, outboxId, null)
+
+    /** The full form for what was typed in the quick entry. */
+    constructor(
+        app: HauswartApp,
+        quick: QuickHandover,
+    ) : this(app, null, quick.form.bookId.ifEmpty { null }, null, null, quick)
 
     private var books: List<CostBook> = emptyList()
     private var members: List<Member> = emptyList()
@@ -188,8 +207,8 @@ class CostEditStore(
     private var rates: Map<String, String> = emptyMap()
 
     /** Names this draft: the same save sent again returns the entry the first one booked. */
-    private var key: String = newIdempotencyKey()
-    private val bank = BankMatching(app)
+    private var key: String = quick?.key ?: newIdempotencyKey()
+    private val bank = quick?.bank ?: BankMatching(app)
     private var matchJob: Job? = null
     internal var matchDelayMs: Long = MATCH_DEBOUNCE_MS
 
@@ -730,6 +749,7 @@ class CostEditStore(
             errors["date"] =
                 tr("field_invalid_date")
         }
+        if (form.category.isEmpty()) errors["category"] = tr("quick_category_required")
         if (form.payee.trim().length > COST_PAYEE_MAX) errors["payee"] = tr("field_too_long", "max" to COST_PAYEE_MAX)
         if (form.notes.trim().length > COST_NOTES_MAX) errors["notes"] = tr("field_too_long", "max" to COST_NOTES_MAX)
         if (form.splitMode == "custom") customSplitError(splitOf(form), people, amountOf(form), form.currency)?.let { errors += it }
@@ -1028,7 +1048,10 @@ class CostEditStore(
             val form =
                 when {
                     pending != null -> formOfPending(pending, household.currency, Dates.today(household.timezone), userIds)
-                    saved == null -> newForm(household.currency, Dates.today(household.timezone), userIds)
+                    saved == null -> {
+                        val start = newForm(household.currency, Dates.today(household.timezone), userIds)
+                        if (quick == null) start else formOfQuick(quick.form, start)
+                    }
                     else -> formOf(saved, userIds)
                 }
             val currentBook = saved?.bookId
@@ -1189,8 +1212,46 @@ class CostEditStore(
             splitMode = book?.defaultSplitMode ?: "ownership",
             participants = defaultParticipants(),
             shares = equalShareInputs(userIds),
-            countsAsExpense = countsAsExpenseByDefault("other"),
         )
+    }
+
+    /**
+     * [start] (a new entry in the same book) with everything typed in the quick entry. The chips as the book has them stay the
+     * book's own split; nobody ticked stays an open question, which this form refuses to save. An empty title becomes the payee, as
+     * the quick entry would have named it; the category's name is not taken over.
+     */
+    private fun formOfQuick(
+        typed: QuickForm,
+        start: CostForm,
+    ): CostForm {
+        val userIds = people.map { it.id }
+        val form =
+            start.copy(
+                title = typed.title.trim().ifEmpty { typed.payee.trim() },
+                amount = typed.amount,
+                date = typed.date,
+                category = typed.category,
+                countsAsExpense = countsAsExpenseByDefault(typed.category),
+                payee = typed.payee,
+                paidByUserId = typed.paidByUserId,
+            )
+        if (typed.splitCustom) {
+            return form.copy(
+                splitMode = "custom",
+                splitTouched = true,
+                shares = typed.shares,
+                customSplitBy = typed.customSplitBy,
+                shareAmounts = typed.shareAmounts,
+                sharesTypedIn = typed.sharesTypedIn,
+            )
+        }
+        val split = quickSplit(books.firstOrNull { it.id == start.bookId }, typed.participants, userIds, typed.notShared)
+        return when (split.kind) {
+            "book_default" -> form
+            "none" -> form.copy(splitMode = "none", splitTouched = true)
+            "unchosen" -> form.copy(splitMode = "equal", splitTouched = true, participants = emptyList())
+            else -> form.copy(splitMode = "equal", splitTouched = true, participants = split.participantIds ?: userIds)
+        }
     }
 
     private fun formOf(

@@ -437,6 +437,7 @@ private struct FormToolbar: ViewModifier {
     let canSave: Bool
     let saveLabel: String
     let draft: AnyHashable?
+    let changed: Bool
     let pushed: Bool
     let onCancel: () -> Void
     let onSave: () -> Void
@@ -445,7 +446,7 @@ private struct FormToolbar: ViewModifier {
 
     private var dirty: Bool {
         guard let draft, let untouched else { return false }
-        return draft != untouched
+        return changed || draft != untouched
     }
 
     func body(content: Content) -> some View {
@@ -516,18 +517,20 @@ extension View {
     /// Cancel and save in the bar of a form sheet. They are icons: next to two words there is no room for the title.
     /// While `saving` a spinner stands in for the save button; a form that is still loading sets `canSave` to false.
     /// `draft` is what the form holds now, nil while it is loading: once it differs from the first one, closing the
-    /// sheet asks before the input is lost. A `pushed` form keeps its back button until something was typed.
+    /// sheet asks before the input is lost, and from the start when the form is `changed` already (it goes on with what was
+    /// typed elsewhere). A `pushed` form keeps its back button until something was typed.
     func formToolbar(
         saving: Bool,
         canSave: Bool = true,
         saveLabel: String = tr("common_save"),
         draft: AnyHashable? = nil,
+        changed: Bool = false,
         pushed: Bool = false,
         onCancel: @escaping () -> Void,
         onSave: @escaping () -> Void
     ) -> some View {
         modifier(FormToolbar(
-            saving: saving, canSave: canSave, saveLabel: saveLabel, draft: draft, pushed: pushed,
+            saving: saving, canSave: canSave, saveLabel: saveLabel, draft: draft, changed: changed, pushed: pushed,
             onCancel: onCancel, onSave: onSave
         ))
     }

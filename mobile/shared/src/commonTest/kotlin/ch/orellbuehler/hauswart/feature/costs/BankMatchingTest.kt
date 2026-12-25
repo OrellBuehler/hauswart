@@ -52,7 +52,7 @@ class BankMatchingTest {
     private suspend fun editForm(): Pair<CostEditStore, CostForm> {
         val store = CostEditStore(app, null, null, null).also { it.matchDelayMs = 0 }
         val form = assertNotNull(store.await { it.initial != null }.initial)
-        return store to form.copy(title = "Wocheneinkauf", amount = "42.50", date = "2026-11-12")
+        return store to form.copy(title = "Wocheneinkauf", amount = "42.50", date = "2026-11-12", category = "groceries")
     }
 
     @Test

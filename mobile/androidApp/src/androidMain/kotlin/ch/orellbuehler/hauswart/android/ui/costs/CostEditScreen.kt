@@ -40,12 +40,14 @@ import ch.orellbuehler.hauswart.android.ui.components.rememberFormLeave
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.costs.CostEditStore
 import ch.orellbuehler.hauswart.feature.costs.CostOption
+import ch.orellbuehler.hauswart.feature.costs.QuickHandover
 import ch.orellbuehler.hauswart.feature.costs.bookOfArg
 import ch.orellbuehler.hauswart.i18n.tr
 
 /**
  * Books an entry ([id] null) or edits one. [bookArg] is a book id or `all`; [assetId] ties a new entry to a device. With
- * [outboxId] it changes an entry that was made without the server and has not been sent yet.
+ * [outboxId] it changes an entry that was made without the server and has not been sent yet. With [quick] it goes on with what was
+ * typed in the quick entry.
  */
 @Composable
 fun CostEditScreen(
@@ -54,9 +56,12 @@ fun CostEditScreen(
     bookArg: String?,
     assetId: String?,
     outboxId: String? = null,
+    quick: QuickHandover? = null,
 ) {
     val store =
-        rememberStore(key = outboxId ?: id ?: "new") { CostEditStore(it, id, bookOfArg(bookArg)?.ifEmpty { null }, assetId, outboxId) }
+        rememberStore(key = outboxId ?: id ?: "new") {
+            if (quick != null) CostEditStore(it, quick) else CostEditStore(it, id, bookOfArg(bookArg)?.ifEmpty { null }, assetId, outboxId)
+        }
     val state = store.collect()
     val initial = state.initial
     val loadError = state.loadError
@@ -65,7 +70,8 @@ fun CostEditScreen(
     LaunchedEffect(state.savedId) { if (state.savedId != null) nav.popBackStack() }
     LaunchedEffect(form?.amount, form?.refund, form?.currency, form?.date) { form?.let(store::matchesFor) }
 
-    val leave = rememberFormLeave(dirty = form != null && form != initial && !state.queued, onLeave = { nav.popBackStack() })
+    val changed = state.handedOver || form != initial
+    val leave = rememberFormLeave(dirty = form != null && changed && !state.queued, onLeave = { nav.popBackStack() })
     AppScaffold(
         title = tr(if (state.isNew && outboxId == null) "cost_new" else "cost_edit_title"),
         onBack = leave,
