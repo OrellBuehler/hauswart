@@ -195,6 +195,15 @@ func getAttachment(c *app.Ctx, id string) (row.Attachment, error) {
 	return *a, nil
 }
 
+// UploadAttachment is AddAttachment as the API answers it.
+func UploadAttachment(c *app.Ctx, a NewAttachment) (contract.Attachment, error) {
+	stored, err := AddAttachment(c, a)
+	if err != nil {
+		return contract.Attachment{}, err
+	}
+	return wireAttachment(stored), nil
+}
+
 func GetAttachment(c *app.Ctx, id string) (contract.Attachment, error) {
 	a, err := getAttachment(c, id)
 	return wireAttachment(a), err
@@ -346,6 +355,35 @@ func attachmentPath(a row.Attachment, variant string) (string, error) {
 	}
 	full, err := files.Open(files.Root(), path)
 	return full, fileError(err)
+}
+
+// storedPath is attachmentPath for a file that has to be there: one that is gone is logged (id only) and a 404. A PDF
+// has no thumbnail, which is no loss to log.
+func storedPath(a row.Attachment, variant string) (string, error) {
+	path, err := attachmentPath(a, variant)
+	if err == nil && path == "" {
+		if variant == "content" || a.ThumbPath != nil {
+			logs.Warn("attachments.file_missing", "id", a.ID)
+		}
+		return "", app.NotFound("File")
+	}
+	return path, err
+}
+
+// StoredAttachment is a stored file on disk.
+type StoredAttachment struct{ Path, Filename, Mime, Sha256 string }
+
+// AttachmentFile is the file of an attachment; variant is content or thumb.
+func AttachmentFile(c *app.Ctx, id, variant string) (StoredAttachment, error) {
+	a, err := getAttachment(c, id)
+	if err != nil {
+		return StoredAttachment{}, err
+	}
+	path, err := storedPath(a, variant)
+	if err != nil {
+		return StoredAttachment{}, err
+	}
+	return StoredAttachment{path, a.Filename, a.Mime, a.Sha256}, nil
 }
 
 var shardName = regexp.MustCompile(`^[0-9a-f]{2}$`)
