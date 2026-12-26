@@ -115,6 +115,7 @@ func VerifyCredentials(c *app.Ctx, username, password string, code *string, addr
 		}
 		return VerifyPassword(candidate, user.PasswordHash)
 	}
+	var appCode string
 	ok := matches(password)
 	if !ok && code == nil {
 		// The second check runs for every such password, so its time says nothing about the account.
@@ -124,7 +125,7 @@ func VerifyCredentials(c *app.Ctx, username, password string, code *string, addr
 				return nil, err
 			}
 			if on != nil {
-				ok, code = true, &digits
+				ok, appCode = true, digits
 			}
 		}
 	}
@@ -137,7 +138,12 @@ func VerifyCredentials(c *app.Ctx, username, password string, code *string, addr
 		return nil, nil
 	}
 	release()
-	if err := requireSecondFactor(c, user, code, address); err != nil {
+	if appCode != "" {
+		err = requireAppCode(c, user, appCode, address)
+	} else {
+		err = requireSecondFactor(c, user, code, address)
+	}
+	if err != nil {
 		return nil, err
 	}
 	logAttempt("login_succeeded", &user.ID)

@@ -242,16 +242,8 @@ func secondFactorError(problem, locale string) error {
 // requireSecondFactor is the second step after the right password: a code of the app or a recovery code. It returns nil
 // when that is right, or when the account has no two-step sign-in.
 func requireSecondFactor(c *app.Ctx, user *row.User, code *string, address string) error {
-	on, err := confirmedTwoFactor(c.DB, user.ID)
-	if err != nil || on == nil {
-		return err
-	}
 	if code == nil {
-		return secondFactorError(contract.SecondFactorProblemSecondFactorRequired, user.Locale)
-	}
-	release, err := SecondFactorLimiter.Acquire(user.Username, address)
-	if err != nil {
-		return err
+		return checkSecondFactor(c, user, address, nil)
 	}
 	plain := strings.ToLower(strings.Map(func(r rune) rune {
 		if r == '-' || js.Trim(string(r)) == "" {
@@ -259,12 +251,36 @@ func requireSecondFactor(c *app.Ctx, user *row.User, code *string, address strin
 		}
 		return r
 	}, *code))
-	var ok bool
-	if totpCodeRE.MatchString(plain) {
-		ok, err = useTotpCode(c, on, plain)
-	} else if recoveryCodeRE.MatchString(plain) {
-		ok, err = useRecoveryCode(c, user.ID, plain)
+	return checkSecondFactor(c, user, address, func(on *row.TwoFactor) (bool, error) {
+		if totpCodeRE.MatchString(plain) {
+			return useTotpCode(c, on, plain)
+		}
+		if recoveryCodeRE.MatchString(plain) {
+			return useRecoveryCode(c, user.ID, plain)
+		}
+		return false, nil
+	})
+}
+
+// requireAppCode is requireSecondFactor for the digits behind a password, which are never a recovery code.
+func requireAppCode(c *app.Ctx, user *row.User, digits, address string) error {
+	return checkSecondFactor(c, user, address, func(on *row.TwoFactor) (bool, error) { return useTotpCode(c, on, digits) })
+}
+
+// checkSecondFactor asks use whether the given code is right; without use there was none.
+func checkSecondFactor(c *app.Ctx, user *row.User, address string, use func(on *row.TwoFactor) (bool, error)) error {
+	on, err := confirmedTwoFactor(c.DB, user.ID)
+	if err != nil || on == nil {
+		return err
 	}
+	if use == nil {
+		return secondFactorError(contract.SecondFactorProblemSecondFactorRequired, user.Locale)
+	}
+	release, err := SecondFactorLimiter.Acquire(user.Username, address)
+	if err != nil {
+		return err
+	}
+	ok, err := use(on)
 	if err != nil {
 		return err
 	}
