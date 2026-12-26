@@ -124,7 +124,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	call, err := api.Identify(w, r, s.settings)
 	if err != nil {
-		logs.Error("server.identify", err, "code", db.Code(err))
+		logs.Error("server.identify", err)
 		internalError(w, r)
 		return
 	}
@@ -157,7 +157,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if p == "/login" {
 		to, err := signIn(call)
 		if err != nil {
-			logs.Error("server.count_users", err, "code", db.Code(err))
+			logs.Error("server.count_users", err)
 			internalError(w, r)
 			return
 		}
@@ -177,7 +177,7 @@ func notFound(w http.ResponseWriter) {
 func (s *Server) refuse(w http.ResponseWriter, r *http.Request) {
 	users, err := auth.CountUsers(db.Current().Session())
 	if err != nil {
-		logs.Error("server.count_users", err, "code", db.Code(err))
+		logs.Error("server.count_users", err)
 		internalError(w, r)
 		return
 	}

@@ -414,7 +414,7 @@ func (c *Call) send(a *answer) {
 func (c *Call) fail(operation string, err error) {
 	known := app.AsError(err)
 	if known == nil {
-		logs.Error("api.error", err, "endpoint", operation, "code", db.Code(err))
+		logs.Error("api.error", err, "endpoint", operation)
 		known = app.NewError(contract.ErrorCodeInternal, "Internal server error")
 	}
 	WriteError(c.W, known)

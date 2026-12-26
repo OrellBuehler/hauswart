@@ -231,14 +231,6 @@ func IsUnique(err error) bool {
 // IsForeignKey says whether a foreign key refused a write.
 func IsForeignKey(err error) bool { return code(err) == sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY }
 
-// Code is the SQLite result code of an error for logs, "" for another error.
-func Code(err error) string {
-	if c := code(err); c != 0 {
-		return sqlite.ErrorCodeString[c]
-	}
-	return ""
-}
-
 var (
 	currentMu sync.RWMutex
 	current   *DB

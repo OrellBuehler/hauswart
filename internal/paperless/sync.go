@@ -53,11 +53,9 @@ func syncConnection(ctx context.Context, c *app.Ctx, conn row.Connection, ignore
 	if ctx.Err() != nil {
 		return result, ctx.Err()
 	}
-	code := db.Code(err)
+	code := logs.Kind(err)
 	if failure, ok := errors.AsType[*core.IntegrationError](err); ok {
 		code = failure.Code
-	} else if code == "" {
-		code = logs.Kind(err)
 	}
 	// The short code only: messages can carry addresses, bodies never reach them.
 	logs.Failed("paperless.sync_failed", "code", code)

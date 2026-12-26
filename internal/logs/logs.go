@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -55,9 +56,14 @@ func Warn(event string, fields ...any) { write(bad, "warn", event, fields) }
 // Failed is Error for something that went wrong without an error to name.
 func Failed(event string, fields ...any) { write(bad, "error", event, fields) }
 
-// Error logs that something failed: what kind of error, never its text, which can hold what a person wrote.
+// Error logs that something failed: what kind of error (and its number, as SQLite's have one), never its text, which can
+// hold what a person wrote.
 func Error(event string, err error, fields ...any) {
 	fields = append(fields, "name", Kind(err))
+	var numbered interface{ Code() int }
+	if errors.As(err, &numbered) {
+		fields = append(fields, "code", numbered.Code())
+	}
 	if Verbose && err != nil {
 		fields = append(fields, "text", err.Error())
 	}
@@ -79,15 +85,14 @@ func Panic(event string, p any) {
 
 // Kind names an error by its type (or by its own Kind method).
 func Kind(err error) string {
-	for e := err; e != nil; {
-		if k, ok := e.(interface{ Kind() string }); ok {
+	for {
+		if k, ok := err.(interface{ Kind() string }); ok {
 			return k.Kind()
 		}
-		u, ok := e.(interface{ Unwrap() error })
-		if !ok {
-			return fmt.Sprintf("%T", e)
+		cause := errors.Unwrap(err)
+		if cause == nil {
+			return fmt.Sprintf("%T", err)
 		}
-		e = u.Unwrap()
+		err = cause
 	}
-	return "nil"
 }

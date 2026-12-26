@@ -9,7 +9,6 @@ import (
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/auth"
 	"github.com/orellbuehler/hauswart/internal/core"
-	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/logs"
 )
 
@@ -64,7 +63,7 @@ func (s *Server) calendarFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	c := app.Background()
 	fail := func(err error) {
-		logs.Error("calendar.feed_failed", err, "code", db.Code(err))
+		logs.Error("calendar.feed_failed", err)
 		internalError(w, r)
 	}
 	feed, err := core.FeedByToken(c, token)
