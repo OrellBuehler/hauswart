@@ -5,13 +5,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/contract"
 )
 
-func GetDefect(c *app.Ctx, id string) (contract.Defect, error) {
-	panic("not ported: defects/defects.ts")
+// defectPDF is the list of the defects that fit the query as a PDF in the language given.
+func defectPDF(c *app.Ctx, q contract.ExportDefectsQuery, locale string) ([]byte, error) {
+	panic("not ported: defects/pdf.ts")
 }
-
-// insertDefect answers the id.
-func insertDefect(c *app.Ctx, in contract.CreateDefectRequest, createdBy *string) (string, error) {
-	panic("not ported: defects/defects.ts")
-}
-
-func recomputeHandoverDeadlines(c *app.Ctx) error { panic("not ported: defects/defects.ts") }

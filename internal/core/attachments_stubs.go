@@ -1,6 +1,8 @@
 package core
 
 import (
+	"time"
+
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/row"
@@ -88,4 +90,49 @@ func copyAttachment(c *app.Ctx, source row.Attachment, ownerType, ownerID string
 // moveAttachment gives the attachment another owner.
 func moveAttachment(c *app.Ctx, id, ownerType, ownerID string) error {
 	panic("not ported: attachments/attachments.ts")
+}
+
+// CheckedFile is a file in the content-addressed store.
+type CheckedFile struct {
+	SHA256 string
+	// Path is `ab/<sha256>`, relative to the files directory.
+	Path string
+	Size int64
+}
+
+// putCheckedFile stores bytes whose content the caller has checked, as they are: no type is sniffed and nothing is
+// re-encoded.
+func putCheckedFile(c *app.Ctx, data []byte) (CheckedFile, error) {
+	panic("not ported: files/store.ts putCheckedFile")
+}
+
+// openFile is where a stored file is on disk, "" when it is gone.
+func openFile(path string) (string, error) { panic("not ported: files/store.ts openFile") }
+
+// deleteIfUnreferenced removes a stored file that nothing refers to and that has not been written for minAge.
+func deleteIfUnreferenced(c *app.Ctx, sha256 string, minAge time.Duration) (bool, error) {
+	panic("not ported: files/store.ts deleteIfUnreferenced")
+}
+
+type fileOptions struct {
+	Mime, Filename, Disposition string
+	// ETag makes the request conditional on IfNoneMatch.
+	ETag, IfNoneMatch string
+	// Cache is immutable, no-store or no-cache.
+	Cache string
+}
+
+// fileResponse serves a stored file with the headers of the file policy.
+func fileResponse(path string, o fileOptions) (contract.Binary, error) {
+	panic("not ported: files/serve.ts fileResponse")
+}
+
+// sanitizeFilename makes an uploaded name safe to store and to put into a header.
+func sanitizeFilename(name, fallback string) string {
+	panic("not ported: files/filename.ts sanitizeFilename")
+}
+
+// withExtension makes the extension of a sanitized name match the type of the file.
+func withExtension(filename, ext string) string {
+	panic("not ported: files/filename.ts withExtension")
 }
