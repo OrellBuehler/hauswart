@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { API_PREFIX, MCP_PATH } from "./constants";
+import { MCP_PATH, VERSIONED_API_PATH } from "./constants";
 import {
   VEHICLE_MODEL_EXTENSIONS,
   VEHICLE_MODEL_PARTS,
@@ -550,8 +550,10 @@ export function defineEndpoint<
   R extends z.ZodType = z.ZodType,
   const T extends ResponseType = "json",
 >(def: EndpointDef<A, P, Q, B, R, T>): Endpoint<A, P, Q, B, R, T> {
-  if (!def.path.startsWith(`${API_PREFIX}/`)) {
-    throw new Error(`${def.id}: path must start with ${API_PREFIX}/`);
+  if (!VERSIONED_API_PATH.test(def.path)) {
+    throw new Error(
+      `${def.id}: path must start with /api/v1/ or a later version`,
+    );
   }
   const names = pathParamNames(def.path).sort();
   const keys = Object.keys(def.params?.shape ?? {}).sort();
