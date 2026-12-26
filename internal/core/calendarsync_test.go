@@ -20,8 +20,8 @@ import (
 	"github.com/orellbuehler/hauswart/internal/secrets"
 )
 
-// recordedLink is a link as TypeScript hands it to reconcile.
-type recordedLink struct {
+// recordedCalendarLink is a link as TypeScript hands it to reconcile.
+type recordedCalendarLink struct {
 	ID          string  `json:"id"`
 	Kind        string  `json:"kind"`
 	ItemID      string  `json:"itemId"`
@@ -33,7 +33,7 @@ type recordedLink struct {
 	PushedAt    *int64  `json:"pushedAt"`
 }
 
-func (l recordedLink) row() row.CalendarLink {
+func (l recordedCalendarLink) row() row.CalendarLink {
 	out := row.CalendarLink{ID: l.ID, Kind: l.Kind, ItemID: l.ItemID, InstanceKey: l.InstanceKey, Ref: l.Ref,
 		RemoteUid: l.RemoteUID, Status: l.Status, ContentHash: l.ContentHash}
 	if l.PushedAt != nil {
@@ -42,11 +42,11 @@ func (l recordedLink) row() row.CalendarLink {
 	return out
 }
 
-func recordedOf(l *row.CalendarLink) *recordedLink {
+func recordedCalendarLinkOf(l *row.CalendarLink) *recordedCalendarLink {
 	if l == nil {
 		return nil
 	}
-	out := &recordedLink{ID: l.ID, Kind: l.Kind, ItemID: l.ItemID, InstanceKey: l.InstanceKey, Ref: l.Ref,
+	out := &recordedCalendarLink{ID: l.ID, Kind: l.Kind, ItemID: l.ItemID, InstanceKey: l.InstanceKey, Ref: l.Ref,
 		RemoteUID: l.RemoteUid, Status: l.Status, ContentHash: l.ContentHash}
 	if l.LastPushedAt != nil {
 		out.PushedAt = new(int64(*l.LastPushedAt))
@@ -54,21 +54,21 @@ func recordedOf(l *row.CalendarLink) *recordedLink {
 	return out
 }
 
-// recordedOp is a step in the shape of TypeScript, which has other fields for each type.
-func recordedOp(op calendarOp) map[string]any {
+// recordedCalendarOp is a step in the shape of TypeScript, which has other fields for each type.
+func recordedCalendarOp(op calendarOp) map[string]any {
 	out := map[string]any{"type": op.Type}
 	switch op.Type {
 	case opSkip:
 		out["ref"], out["reason"] = op.Ref, "create_unsupported"
 		return out
 	case opDelete:
-		out["ref"], out["uid"], out["link"], out["reason"] = op.Ref, op.UID, recordedOf(op.Link), op.Reason
+		out["ref"], out["uid"], out["link"], out["reason"] = op.Ref, op.UID, recordedCalendarLinkOf(op.Link), op.Reason
 		return out
 	case opForget:
-		out["link"] = recordedOf(op.Link)
+		out["link"] = recordedCalendarLinkOf(op.Link)
 		return out
 	}
-	out["item"], out["link"] = op.Item, recordedOf(op.Link)
+	out["item"], out["link"] = op.Item, recordedCalendarLinkOf(op.Link)
 	switch op.Type {
 	case opCreate:
 		out["recreate"] = op.Link != nil
@@ -78,7 +78,7 @@ func recordedOp(op calendarOp) map[string]any {
 	return out
 }
 
-func links(recorded []recordedLink) []row.CalendarLink {
+func calendarLinkRows(recorded []recordedCalendarLink) []row.CalendarLink {
 	out := make([]row.CalendarLink, len(recorded))
 	for i, l := range recorded {
 		out[i] = l.row()
@@ -86,12 +86,12 @@ func links(recorded []recordedLink) []row.CalendarLink {
 	return out
 }
 
-type recordedTarget struct {
+type recordedCalendarTarget struct {
 	ID                  string `json:"id"`
 	ConsecutiveFailures int64  `json:"consecutiveFailures"`
 }
 
-func (t recordedTarget) stored(c *app.Ctx) (row.CalendarTarget, error) {
+func (t recordedCalendarTarget) stored(c *app.Ctx) (row.CalendarTarget, error) {
 	found, err := db.Get[row.CalendarTarget](c.DB, t.ID)
 	if err != nil || found == nil {
 		return row.CalendarTarget{}, orNotFound(err, "Calendar target")
@@ -100,12 +100,12 @@ func (t recordedTarget) stored(c *app.Ctx) (row.CalendarTarget, error) {
 	return *found, nil
 }
 
-type recordedCaller struct {
+type recordedCalendarCaller struct {
 	ID    string `json:"id"`
 	Admin bool   `json:"admin"`
 }
 
-func (who recordedCaller) on(c *app.Ctx) {
+func (who recordedCalendarCaller) on(c *app.Ctx) {
 	c.User = &app.User{ID: who.ID}
 	c.Principal = &app.Principal{User: *c.User}
 	if who.Admin {
@@ -139,7 +139,7 @@ func TestCalendarSyncAgainstTypeScript(t *testing.T) {
 		"itemHash": func(_ *app.Ctx, item CalendarItem, fingerprint string) string { return itemHash(item, fingerprint) },
 		"reconcile": func(_ *app.Ctx, in struct {
 			Desired        []desiredItem                 `json:"desired"`
-			Links          []recordedLink                `json:"links"`
+			Links          []recordedCalendarLink        `json:"links"`
 			Remote         []RemoteEvent                 `json:"remote"`
 			Capabilities   contract.CalendarCapabilities `json:"capabilities"`
 			OnRemoteDelete string                        `json:"onRemoteDelete"`
@@ -148,16 +148,16 @@ func TestCalendarSyncAgainstTypeScript(t *testing.T) {
 			} `json:"kinds"`
 			Now int64 `json:"now"`
 		}) any {
-			operations, unconfirmed := reconcile(reconcileInput{Desired: in.Desired, Links: links(in.Links), Remote: in.Remote,
+			operations, unconfirmed := reconcile(reconcileInput{Desired: in.Desired, Links: calendarLinkRows(in.Links), Remote: in.Remote,
 				Capabilities: in.Capabilities, OnRemoteDelete: in.OnRemoteDelete, Kinds: in.Kinds.Set, Now: in.Now})
 			out := []map[string]any{}
 			for _, op := range operations {
-				out = append(out, recordedOp(op))
+				out = append(out, recordedCalendarOp(op))
 			}
 			return map[string]any{"operations": out, "unconfirmed": unconfirmed}
 		},
-		"hasPendingChanges": func(_ *app.Ctx, desired []desiredItem, recorded []recordedLink) bool {
-			return hasPendingChanges(desired, links(recorded))
+		"hasPendingChanges": func(_ *app.Ctx, desired []desiredItem, recorded []recordedCalendarLink) bool {
+			return hasPendingChanges(desired, calendarLinkRows(recorded))
 		},
 		"buildDesiredItems": func(c *app.Ctx, in struct {
 			Config      contract.CalendarTargetConfig `json:"config"`
@@ -167,7 +167,7 @@ func TestCalendarSyncAgainstTypeScript(t *testing.T) {
 		}) ([]desiredItem, error) {
 			return buildDesiredItems(c, itemSettings(in))
 		},
-		"itemSettingsOf": func(c *app.Ctx, t recordedTarget) (any, error) {
+		"itemSettingsOf": func(c *app.Ctx, t recordedCalendarTarget) (any, error) {
 			stored, err := t.stored(c)
 			if err != nil {
 				return nil, err
@@ -176,14 +176,14 @@ func TestCalendarSyncAgainstTypeScript(t *testing.T) {
 			// The fingerprint is the provider's, and there is none here.
 			return map[string]any{"config": s.Config, "userId": s.UserID, "alarms": s.Alarms}, err
 		},
-		"saveCapabilities": func(c *app.Ctx, t recordedTarget, capabilities contract.CalendarCapabilities) error {
+		"saveCapabilities": func(c *app.Ctx, t recordedCalendarTarget, capabilities contract.CalendarCapabilities) error {
 			stored, err := t.stored(c)
 			if err != nil {
 				return err
 			}
 			return saveCapabilities(c, stored, capabilities)
 		},
-		"saveRemoteName": func(c *app.Ctx, t recordedTarget, name string) error {
+		"saveRemoteName": func(c *app.Ctx, t recordedCalendarTarget, name string) error {
 			stored, err := t.stored(c)
 			if err != nil {
 				return err
@@ -191,18 +191,18 @@ func TestCalendarSyncAgainstTypeScript(t *testing.T) {
 			return saveRemoteName(c, stored, name)
 		},
 		"recordTargetOk": recordTargetOk,
-		"recordTargetFailure": func(c *app.Ctx, t recordedTarget, code string, counts *contract.CalendarSyncCounts) (int64, error) {
+		"recordTargetFailure": func(c *app.Ctx, t recordedCalendarTarget, code string, counts *contract.CalendarSyncCounts) (int64, error) {
 			stored, err := t.stored(c)
 			if err != nil {
 				return 0, err
 			}
 			return stored.ConsecutiveFailures + 1, recordTargetFailure(c, stored, code, counts)
 		},
-		"listLinks": func(c *app.Ctx, targetID string) ([]*recordedLink, error) {
+		"listLinks": func(c *app.Ctx, targetID string) ([]*recordedCalendarLink, error) {
 			found, err := calendarLinks(c, targetID)
-			out := []*recordedLink{}
+			out := []*recordedCalendarLink{}
 			for _, l := range found {
-				out = append(out, recordedOf(&l))
+				out = append(out, recordedCalendarLinkOf(&l))
 			}
 			return out, err
 		},
@@ -221,12 +221,12 @@ func TestCalendarSyncAgainstTypeScript(t *testing.T) {
 		},
 		"setLinkUid": setCalendarLinkUID,
 		"deleteLink": deleteCalendarLink,
-		"listTargets": func(c *app.Ctx, who recordedCaller) ([]contract.CalendarTarget, error) {
+		"listTargets": func(c *app.Ctx, who recordedCalendarCaller) ([]contract.CalendarTarget, error) {
 			who.on(c)
 			page, err := ListCalendarTargets(c)
 			return page.Items, err
 		},
-		"updateTarget": func(c *app.Ctx, who recordedCaller, id string, in contract.UpdateCalendarTargetRequest) (contract.CalendarTarget, error) {
+		"updateTarget": func(c *app.Ctx, who recordedCalendarCaller, id string, in contract.UpdateCalendarTargetRequest) (contract.CalendarTarget, error) {
 			who.on(c)
 			return UpdateCalendarTarget(c, id, in)
 		},
