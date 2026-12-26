@@ -40,6 +40,17 @@ import {
   type RevisionSummary,
 } from "#lib/server/docs/pages.ts";
 import type { RoomRecord } from "#lib/server/rooms/rooms.ts";
+import type {
+  floorPlanAssetSchema,
+  floorPlanRoomSchema,
+  floorPlanSchema,
+} from "#lib/api/schemas/floor-plans.ts";
+import { areaSqm } from "#lib/floor-plans/geometry.ts";
+import type {
+  FloorPlanRecord,
+  PlacedAsset,
+  PlanRoomRecord,
+} from "#lib/server/floor-plans/floor-plans.ts";
 import type { AssetRecord } from "#lib/server/assets/assets.ts";
 import type { TaskRecord } from "#lib/server/tasks/tasks.ts";
 import type { TaskStateRecord } from "#lib/server/tasks/state.ts";
@@ -169,6 +180,50 @@ export function wireRoom(room: RoomRecord): z.input<typeof roomSchema> {
     notes: room.notes,
     createdAt: toIso(room.createdAt),
     updatedAt: toIso(room.updatedAt),
+  };
+}
+
+export function wireFloorPlanAsset(
+  a: PlacedAsset,
+): z.input<typeof floorPlanAssetSchema> {
+  return {
+    assetId: a.assetId,
+    name: a.name,
+    kind: a.kind,
+    category: a.category,
+    x: a.x,
+    y: a.y,
+  };
+}
+
+export function wireFloorPlanRoom(
+  r: PlanRoomRecord,
+): z.input<typeof floorPlanRoomSchema> {
+  return {
+    id: r.id,
+    roomId: r.roomId,
+    roomName: r.roomName,
+    x: r.x,
+    y: r.y,
+    rotation: r.rotation,
+    geometry: r.geometry,
+    areaSqm: areaSqm(r.geometry.floor),
+    assets: r.assets.map(wireFloorPlanAsset),
+    createdAt: toIso(r.createdAt),
+    updatedAt: toIso(r.updatedAt),
+  };
+}
+
+export function wireFloorPlan(
+  p: FloorPlanRecord,
+): z.input<typeof floorPlanSchema> {
+  return {
+    id: p.id,
+    name: p.name,
+    sortOrder: p.sortOrder,
+    rooms: p.rooms.map(wireFloorPlanRoom),
+    createdAt: toIso(p.createdAt),
+    updatedAt: toIso(p.updatedAt),
   };
 }
 

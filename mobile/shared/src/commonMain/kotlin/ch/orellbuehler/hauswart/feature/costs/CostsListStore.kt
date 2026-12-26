@@ -74,6 +74,17 @@ data class CostSummaryView(
     val otherCurrency: String?,
 )
 
+/** A filter that is set, as the row above the list shows it while the panel is closed: "Kategorie: Lebensmittel". */
+data class CostFilterChip(
+    /** One of the `FILTER_*` constants, for [CostsListStore.clearFilter]. */
+    val key: String,
+    val text: String,
+)
+
+const val FILTER_REVIEW = "review"
+const val FILTER_CATEGORY = "category"
+const val FILTER_PAID_BY = "paidBy"
+
 /** Where the person stands, from the balances of the book on screen. */
 data class CostBalanceView(
     /** "Du bekommst CHF 25.00"; null before anything happened. */
@@ -107,6 +118,8 @@ data class CostsListState(
     val summary: CostSummaryView? = null,
     val balance: CostBalanceView? = null,
     val balancesUnavailable: Boolean = false,
+    /** The one line that leads to the balances: "Du bekommst CHF 25.00", why there is none, or where the line leads. */
+    val balanceLine: ToneText = ToneText("", TONE_MUTED),
     val reviewCount: Int = 0,
     val title: String = "",
     val categories: List<CostOption> = emptyList(),
@@ -116,6 +129,12 @@ data class CostsListState(
     val countText: String = "",
     /** "Zu prüfen 2": the label of the review filter. */
     val reviewLabel: String = "",
+    /** The filters of the panel that are set, in the panel's order. */
+    val filterChips: List<CostFilterChip> = emptyList(),
+    /** "2 Filter gesetzt" for a screen reader; empty while none is. */
+    val filterCountText: String = "",
+    /** The book on screen has people of its own: a new entry opens the full form, the quick entry knows members only. */
+    val groupBook: Boolean = false,
     /** Only the entries that wait for a review, of every book and year (the home screen's card opens this). */
     val reviewAll: Boolean = false,
     /** The first load went through; before that an error replaces the screen. */
@@ -272,6 +291,15 @@ class CostsListStore(
         show()
     }
 
+    /** Takes one filter off and leaves the others. */
+    fun clearFilter(key: String) {
+        when (key) {
+            FILTER_REVIEW -> setReviewOnly(false)
+            FILTER_CATEGORY -> setCategory("")
+            FILTER_PAID_BY -> setPaidBy("")
+        }
+    }
+
     fun startSelecting() {
         update { it.copy(selecting = true) }
         show()
@@ -379,6 +407,7 @@ class CostsListStore(
                 loadedOnce = true
                 asked = null
                 val switcher = switcherBooks(books, bookId)
+                val balance = balances?.let(::balanceView)
                 update {
                     it.copy(
                         loading = false,
@@ -390,8 +419,12 @@ class CostsListStore(
                         yearLabel = year.toString(),
                         total = list.size,
                         summary = summaryView(summary, household.currency),
-                        balance = balances?.let(::balanceView),
+                        balance = balance,
                         balancesUnavailable = balances == null,
+                        balanceLine =
+                            balance?.you
+                                ?: ToneText(tr(if (balances == null) "balances_unavailable" else "balances_open"), TONE_MUTED),
+                        groupBook = isGroupBook(books.firstOrNull { b -> b.id == bookId }),
                         ready = true,
                         reviewCount = summary.reviewNeededCount.toInt(),
                         title = books.firstOrNull { b -> b.id == bookId }?.name ?: tr("costbook_all"),
@@ -480,10 +513,13 @@ class CostsListStore(
                         rows = rows.map { rowView(it, withBook, it.id in picked, currency) },
                     )
                 }
+        val chips = filterChipsOf(state)
         update {
             it.copy(
                 groups = groups,
                 shown = matching.size,
+                filterChips = chips,
+                filterCountText = if (chips.isEmpty()) "" else tr("costs_filters_count", "count" to chips.size),
                 selectedCount = picked.size,
                 selectionText = tr("costs_selected_count", "count" to picked.size),
                 allSelected = limited.isNotEmpty() && limited.all { id -> id in picked },
@@ -491,6 +527,21 @@ class CostsListStore(
                 countText = tr("costs_count", "count" to matching.size),
                 reviewLabel = tr("costs_filter_review") + " " + it.reviewCount,
             )
+        }
+    }
+
+    private fun filterChipsOf(state: CostsListState): List<CostFilterChip> {
+        fun named(
+            label: String,
+            value: String,
+            options: List<CostOption>,
+        ) = options.firstOrNull { it.value == value }?.let { tr(label) + ": " + it.label } ?: tr(label)
+        return buildList {
+            if (state.reviewOnly) add(CostFilterChip(FILTER_REVIEW, tr("costs_filter_review")))
+            if (state.category.isNotEmpty()) {
+                add(CostFilterChip(FILTER_CATEGORY, named("costs_filter_category", state.category, state.categories)))
+            }
+            if (state.paidBy.isNotEmpty()) add(CostFilterChip(FILTER_PAID_BY, named("costs_filter_paid_by", state.paidBy, state.payers)))
         }
     }
 

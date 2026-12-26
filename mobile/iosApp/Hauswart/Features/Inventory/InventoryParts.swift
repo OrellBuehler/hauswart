@@ -181,21 +181,51 @@ struct TaskLineRow: View {
 
 /// A titled card of the asset screen. Sections of an asset live in a `ScrollView` of these, not in a
 /// `List`: a sheet or dialog attached to a row of a lazy list is lost when the row scrolls away.
-struct CardSection<Content: View>: View {
-    let title: String
-    @ViewBuilder let content: () -> Content
+/// `CardSection(title: ...) { ... } content: { ... }` puts a button, usually an `AddIcon`, at the end of the title row.
+struct CardSection<Action: View, Content: View>: View {
+    private let title: String
+    private let action: Action
+    private let content: Content
+
+    init(title: String, @ViewBuilder action: () -> Action, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.action = action()
+        self.content = content()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if !title.isEmpty {
-                Text(title)
-                    .font(.headline)
+                HStack {
+                    Text(title)
+                        .font(.headline)
+                    Spacer(minLength: 8)
+                    action
+                }
             }
-            content()
+            content
         }
         .padding()
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+extension CardSection where Action == EmptyView {
+    init(title: String, @ViewBuilder content: () -> Content) {
+        self.init(title: title, action: { EmptyView() }, content: content)
+    }
+}
+
+/// The plus in the title row of a card. The label is read aloud, so it names what is added.
+struct AddIcon: View {
+    let label: String
+
+    var body: some View {
+        Label(label, systemImage: "plus.circle")
+            .labelStyle(.iconOnly)
+            .imageScale(.large)
+            .iconButtonTarget()
     }
 }
 

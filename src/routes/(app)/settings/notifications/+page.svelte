@@ -3,7 +3,6 @@
   import { page } from "$app/state";
   import { resolve } from "$app/paths";
   import BellIcon from "@lucide/svelte/icons/bell";
-  import BellOffIcon from "@lucide/svelte/icons/bell-off";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import SmartphoneIcon from "@lucide/svelte/icons/smartphone";
@@ -21,6 +20,7 @@
   import FormMore from "#lib/components/app/form-more.svelte";
   import LeaveGuard from "#lib/components/app/leave-guard.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
+  import PushDevices from "#lib/components/notifications/push-devices.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -69,6 +69,10 @@
     comment: {
       label: () => m.push_stage_comment(),
       hint: () => m.push_stage_comment_hint(),
+    },
+    defect: {
+      label: () => m.push_stage_defect(),
+      hint: () => m.push_stage_defect_hint(),
     },
     receipt: {
       label: () => m.push_stage_receipt(),
@@ -226,6 +230,7 @@
           quietStart: quietOn ? quietStart : null,
           quietEnd: quietOn ? quietEnd : null,
           pushStages: stages,
+          knownStages: [...PUSH_STAGES],
           targets: rows.map((r) => ({
             channel: "ha_notify" as const,
             target: r.target,
@@ -252,12 +257,17 @@
 
 <div class="flex flex-col gap-6">
   <LeaveGuard {dirty} />
+  <PushDevices
+    userId={data.user.id}
+    publicKey={data.push.publicKey}
+    devices={data.push.items}
+  />
   <form class="contents" onsubmit={submit} novalidate>
     <Card.Root>
       <Card.Header>
-        <Card.Title>{m.notify_title()}</Card.Title>
+        <Card.Title>{m.notify_rules_title()}</Card.Title>
         <Card.Description class="text-pretty">
-          {m.notify_description()}
+          {m.notify_rules_description()}
         </Card.Description>
       </Card.Header>
       <Card.Content class="flex flex-col gap-6">
@@ -266,35 +276,76 @@
         <SwitchField
           id="push-enabled"
           bind:checked={pushEnabled}
-          label={m.notify_push_enabled()}
+          label={m.notify_rules_enabled()}
           hint={m.notify_push_enabled_hint()}
         />
+
+        {#if pushEnabled && enabledTargets.length === 0 && data.push.items.length === 0}
+          <p class="text-warning text-xs text-pretty">
+            {m.notify_nowhere()}
+          </p>
+        {:else if !pushEnabled && data.push.items.length > 0}
+          <p class="text-warning text-xs text-pretty">
+            {m.notify_off()}
+          </p>
+        {/if}
+
+        <section class="flex flex-col gap-3" aria-labelledby="notify-stages">
+          <div class="flex flex-col gap-1">
+            <h3 id="notify-stages" class="text-sm font-medium">
+              {m.notify_stages_title()}
+            </h3>
+            <p class="text-muted-foreground text-xs text-pretty">
+              {m.notify_stages_hint()}
+            </p>
+          </div>
+          <ul class="divide-y rounded-lg border">
+            {#each PUSH_STAGES as stage (stage)}
+              <li>
+                <label
+                  class="hover:bg-accent/40 flex min-h-12 cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors"
+                >
+                  <Checkbox
+                    class="mt-0.5"
+                    checked={stages.includes(stage)}
+                    onCheckedChange={(on) => toggleStage(stage, on)}
+                    aria-label={stageLabels[stage].label()}
+                  />
+                  <span class="flex min-w-0 flex-col">
+                    <span class="text-sm font-medium">
+                      {stageLabels[stage].label()}
+                    </span>
+                    <span class="text-muted-foreground text-xs text-pretty">
+                      {stageLabels[stage].hint()}
+                    </span>
+                  </span>
+                </label>
+              </li>
+            {/each}
+          </ul>
+        </section>
 
         <section class="flex flex-col gap-3" aria-labelledby="notify-targets">
           <div class="flex flex-col gap-1">
             <h3 id="notify-targets" class="text-sm font-medium">
-              {m.notify_targets_title()}
+              {m.notify_ha_title()}
             </h3>
             <p class="text-muted-foreground text-xs text-pretty">
-              {m.notify_targets_hint()}
-            </p>
-          </div>
-
-          {#if !data.connected}
-            <Alert.Root>
-              <BellOffIcon />
-              <Alert.Title>{m.notify_not_connected_title()}</Alert.Title>
-              <Alert.Description class="text-pretty">
-                {m.notify_not_connected_body()}
+              {#if data.connected}
+                {m.notify_ha_hint()}
+              {:else}
+                {m.notify_ha_not_connected()}
                 <a
                   href={resolve("settings/integrations")}
-                  class="text-foreground mt-1 inline-flex min-h-10 items-center font-medium underline underline-offset-2"
+                  class="text-foreground tap-area underline underline-offset-2"
                 >
                   {m.notify_not_connected_link()}
                 </a>
-              </Alert.Description>
-            </Alert.Root>
-          {:else if data.servicesError}
+              {/if}
+            </p>
+          </div>
+
+          {#if data.servicesError}
             <Alert.Root variant="destructive" class="border-destructive/40">
               <TriangleAlertIcon />
               <Alert.Description class="text-pretty">
@@ -357,47 +408,6 @@
               {m.notify_services_empty()}
             </p>
           {/if}
-
-          {#if pushEnabled && enabledTargets.length === 0}
-            <p class="text-warning text-xs text-pretty">
-              {m.notify_no_target()}
-            </p>
-          {/if}
-        </section>
-
-        <section class="flex flex-col gap-3" aria-labelledby="notify-stages">
-          <div class="flex flex-col gap-1">
-            <h3 id="notify-stages" class="text-sm font-medium">
-              {m.notify_stages_title()}
-            </h3>
-            <p class="text-muted-foreground text-xs text-pretty">
-              {m.notify_stages_hint()}
-            </p>
-          </div>
-          <ul class="divide-y rounded-lg border">
-            {#each PUSH_STAGES as stage (stage)}
-              <li>
-                <label
-                  class="hover:bg-accent/40 flex min-h-12 cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors"
-                >
-                  <Checkbox
-                    class="mt-0.5"
-                    checked={stages.includes(stage)}
-                    onCheckedChange={(on) => toggleStage(stage, on)}
-                    aria-label={stageLabels[stage].label()}
-                  />
-                  <span class="flex min-w-0 flex-col">
-                    <span class="text-sm font-medium">
-                      {stageLabels[stage].label()}
-                    </span>
-                    <span class="text-muted-foreground text-xs text-pretty">
-                      {stageLabels[stage].hint()}
-                    </span>
-                  </span>
-                </label>
-              </li>
-            {/each}
-          </ul>
         </section>
 
         <FormMore
@@ -524,50 +534,52 @@
     </Card.Root>
   </form>
 
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.notify_done_title()}</Card.Title>
-      <Card.Description class="text-pretty">
-        {m.notify_done_description()}
-      </Card.Description>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-4 text-sm">
-      <ol
-        class="text-muted-foreground flex list-decimal flex-col gap-1.5 ps-5 text-pretty"
-      >
-        <li>{m.notify_done_step1()}</li>
-        <li>
-          {m.notify_done_step2()}
-          <a
-            href={resolve("settings/tokens")}
-            class="text-foreground tap-area underline underline-offset-2"
-          >
-            {m.notify_done_step2_link()}
-          </a>
-        </li>
-        <li>{m.notify_done_step3()}</li>
-      </ol>
-      <details class="rounded-lg border">
-        <summary
-          class="focus-visible:ring-ring/50 cursor-pointer rounded-lg px-3 py-3 font-medium outline-none select-none focus-visible:ring-[3px]"
+  {#if data.connected}
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>{m.notify_done_title()}</Card.Title>
+        <Card.Description class="text-pretty">
+          {m.notify_done_description()}
+        </Card.Description>
+      </Card.Header>
+      <Card.Content class="flex flex-col gap-4 text-sm">
+        <ol
+          class="text-muted-foreground flex list-decimal flex-col gap-1.5 ps-5 text-pretty"
         >
-          {m.notify_done_package()}
-        </summary>
-        <div class="flex flex-col gap-3 px-3 pb-3">
-          <p class="text-muted-foreground text-xs text-pretty">
-            {m.notify_done_package_hint()}
-          </p>
-          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <pre
-            class="bg-muted max-h-72 overflow-auto rounded-md p-3 font-mono text-xs leading-relaxed"
-            tabindex="0"
-            aria-label={m.notify_done_package()}><code>{packageYaml}</code
-            ></pre>
-          <div>
-            <CopyButton value={packageYaml} label={m.notify_done_copy()} />
+          <li>{m.notify_done_step1()}</li>
+          <li>
+            {m.notify_done_step2()}
+            <a
+              href={resolve("settings/tokens")}
+              class="text-foreground tap-area underline underline-offset-2"
+            >
+              {m.notify_done_step2_link()}
+            </a>
+          </li>
+          <li>{m.notify_done_step3()}</li>
+        </ol>
+        <details class="rounded-lg border">
+          <summary
+            class="focus-visible:ring-ring/50 cursor-pointer rounded-lg px-3 py-3 font-medium outline-none select-none focus-visible:ring-[3px]"
+          >
+            {m.notify_done_package()}
+          </summary>
+          <div class="flex flex-col gap-3 px-3 pb-3">
+            <p class="text-muted-foreground text-xs text-pretty">
+              {m.notify_done_package_hint()}
+            </p>
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <pre
+              class="bg-muted max-h-72 overflow-auto rounded-md p-3 font-mono text-xs leading-relaxed"
+              tabindex="0"
+              aria-label={m.notify_done_package()}><code>{packageYaml}</code
+              ></pre>
+            <div>
+              <CopyButton value={packageYaml} label={m.notify_done_copy()} />
+            </div>
           </div>
-        </div>
-      </details>
-    </Card.Content>
-  </Card.Root>
+        </details>
+      </Card.Content>
+    </Card.Root>
+  {/if}
 </div>

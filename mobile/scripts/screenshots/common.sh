@@ -94,9 +94,21 @@ require_signed_in() {
   exit 1
 }
 
-# big_enough <file>: true when the file is big enough to be a real screen.
-big_enough() {
-  [ "$(wc -c <"$1" | tr -d ' ')" -ge "$MIN_BYTES" ]
+# problem_of <file>: what is wrong with a screenshot, nothing when it can be used. A simulator that is
+# slow at the moment shows the screen from before for longer than the wait: blank, or still in the
+# colours of the appearance it was switched away from.
+problem_of() {
+  local file="$1" other
+  if [ "$(wc -c <"$file" | tr -d ' ')" -lt "$MIN_BYTES" ]; then
+    echo "looks blank"
+    return
+  fi
+  for other in "$(dirname "$file")"/*.png; do
+    if [ "$other" != "$file" ] && cmp -s "$other" "$file"; then
+      echo "is the same image as $(basename "$other" .png)"
+      return
+    fi
+  done
 }
 
 # Two screens that came out as the very same image show an error or the sign-in instead of what

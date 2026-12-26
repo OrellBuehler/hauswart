@@ -9,6 +9,7 @@ import {
   listDefects,
   updateDefect,
 } from "#lib/server/defects/defects.ts";
+import { notifyNewDefect } from "#lib/server/defects/notify.ts";
 import { exportDefectsPdf } from "#lib/server/defects/pdf.ts";
 import { inTurn, withNoteHtml } from "#lib/server/docs/note-html.ts";
 import type { Handler } from "../bind";
@@ -39,7 +40,11 @@ export const list: Handler<typeof endpoints.defectsList> = ({ ctx, query }) => {
 export const create: Handler<typeof endpoints.defectsCreate> = async ({
   ctx,
   body,
-}) => withHtml(await createDefect(ctx, body, ctx.user.id));
+}) => {
+  const defect = await createDefect(ctx, body, ctx.user.id);
+  await notifyNewDefect(ctx, defect, ctx.user);
+  return withHtml(defect);
+};
 
 export const get: Handler<typeof endpoints.defectsGet> = ({ ctx, params }) =>
   detailOf(getDefectDetail(ctx, params.id));

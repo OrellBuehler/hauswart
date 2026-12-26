@@ -105,7 +105,7 @@ class SearchStoreTest {
             assertEquals(listOf("", "page", "asset", "task", "asset_hint"), state.filters.map { it.type })
             assertEquals(listOf(4, 1, 1, 1, 1), state.filters.map { it.count })
             val query = server.requests.single { it.path == "/api/v1/search" }.query
-            assertTrue("q=boiler" in query && "limit=50" in query)
+            assertTrue("q=boiler" in query && "limit=50" in query && "costs=true" in query)
             store.close()
         }
 
@@ -353,7 +353,18 @@ class SearchStoreTest {
             assertEquals(1, state.total)
 
             store.setQuery("SN1")
-            assertTrue(store.await { it.needsConnection }.groups.isEmpty())
+            assertEquals(listOf("asset"), store.await { it.query == "SN1" && !it.loading }.groups.map { it.type })
+            store.close()
+        }
+
+    @Test
+    fun withoutTheServerAndWithoutACopyItNeedsAConnection() =
+        runTest {
+            server.offline = true
+            val store = SearchStore(app)
+            store.setQuery("boiler")
+            val state = store.await { it.needsConnection }
+            assertTrue(state.groups.isEmpty() && !state.empty && state.offlineText == null)
             store.close()
         }
 

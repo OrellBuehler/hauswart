@@ -7,7 +7,6 @@ import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.shortDate
 import ch.orellbuehler.hauswart.feature.appointments.formatAppointmentStart
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_DUE
-import ch.orellbuehler.hauswart.feature.dashboard.TONE_MUTED
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OVERDUE
 import ch.orellbuehler.hauswart.feature.inventory.assetJson
 import ch.orellbuehler.hauswart.feature.inventory.decodeAsset
@@ -68,11 +67,6 @@ class GarageStatusTest {
 
     private fun startText(a: AppointmentStart) = formatAppointmentStart(a.allDay, a.startsAt, a.startDate, timeZone, today)
 
-    private fun overview(
-        tasks: List<Task>,
-        appointments: List<AppointmentStart>,
-    ) = overviewStatus(tasks, appointments, today, timeZone)
-
     /** Runs [check] with the messages of both languages. */
     private fun inBoth(check: () -> Unit) {
         for (locale in listOf("de", "en")) {
@@ -82,66 +76,17 @@ class GarageStatusTest {
     }
 
     @Test
-    fun overviewLine() =
+    fun theNextAppointmentIsTheFirstOfTheList() =
         inBoth {
-            // an overdue task comes first and the other urgent ones are counted
             assertEquals(
-                PartStatus(
-                    join(tr("garage_status_task_overdue", "title" to "Service"), tr("garage_status_more", "count" to 2)),
-                    TONE_OVERDUE,
-                ),
-                overview(
-                    listOf(
-                        task("MFK", "due", today),
-                        task("Service", "overdue", "2026-11-20"),
-                        task("Vignette", "open", "2026-12-20"),
-                    ),
-                    listOf(timed),
-                ),
+                tr("garage_status_next_appointment", "when" to startText(timed)),
+                nextAppointmentText(listOf(timed, allDay), today, timeZone),
             )
-            // a task that is due is named, with a warning
             assertEquals(
-                PartStatus(tr("garage_status_task_due", "title" to "MFK"), TONE_DUE),
-                overview(listOf(task("MFK", "due", today)), emptyList()),
+                tr("garage_status_next_appointment", "when" to startText(allDay)),
+                nextAppointmentText(listOf(allDay), today, timeZone),
             )
-            // a task that is due soon says so
-            assertEquals(
-                PartStatus(tr("garage_status_task_due_soon", "title" to "Vignette"), TONE_DUE),
-                overview(listOf(task("Vignette", "open", "2026-12-20")), emptyList()),
-            )
-            // an urgent task beats an appointment
-            assertEquals(
-                PartStatus(tr("garage_status_task_due", "title" to "MFK"), TONE_DUE),
-                overview(listOf(task("MFK", "due", today)), listOf(timed)),
-            )
-            // the next appointment (the first of the list) is worded like a task's badge
-            assertEquals(
-                PartStatus(tr("garage_status_next_appointment", "when" to startText(timed)), TONE_MUTED),
-                overview(listOf(task("Service", "ok", "2027-03-01")), listOf(timed, allDay)),
-            )
-            // an all-day appointment names its day
-            assertEquals(
-                PartStatus(tr("garage_status_next_appointment", "when" to startText(allDay)), TONE_MUTED),
-                overview(emptyList(), listOf(allDay)),
-            )
-            // without urgent tasks or appointments the next dated task is shown
-            assertEquals(
-                PartStatus(tr("garage_status_next_task", "title" to "Vignette", "date" to day("2027-01-31")), TONE_MUTED),
-                overview(
-                    listOf(
-                        task("Vignette", "ok", "2027-01-31", "exact"),
-                        task("Service", "ok", "2027-03-01", "exact"),
-                    ),
-                    emptyList(),
-                ),
-            )
-            // tasks without a date, snoozed ones and tasks the engine has not judged say nothing is due
-            assertEquals(
-                PartStatus(tr("garage_status_nothing_due"), TONE_MUTED),
-                overview(listOf(task("A", "unknown"), task("B", "snoozed"), task("C", null)), emptyList()),
-            )
-            // no tasks and no appointments says nothing is due
-            assertEquals(PartStatus(tr("garage_status_nothing_due"), TONE_MUTED), overview(emptyList(), emptyList()))
+            assertEquals(null, nextAppointmentText(emptyList(), today, timeZone))
         }
 
     @Test

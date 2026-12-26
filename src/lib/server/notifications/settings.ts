@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import {
   DEFAULT_PUSH_STAGES,
+  FIRST_PUSH_STAGES,
   type NotificationTargetChannel,
   type PushStage,
 } from "#lib/api/enums.ts";
@@ -93,12 +94,23 @@ export function getSettings(
   return { ...prefs, targets: listTargets(ctx, userId) };
 }
 
-/** Replaces the person's preferences and targets in one go (what the settings form sends). */
+/**
+ * Replaces the person's preferences and targets in one go (what the settings form sends). A stage the client does not know
+ * stays as it is saved, or saving in an older app would switch it off.
+ */
 export function saveSettings(
   ctx: Db,
   userId: string,
   input: NotificationSettings,
 ): z.output<typeof notificationSettingsResponseSchema> {
+  const known = new Set<PushStage>([
+    ...(input.knownStages ?? FIRST_PUSH_STAGES),
+    ...input.pushStages,
+  ]);
+  const pushStages = [
+    ...input.pushStages,
+    ...getPrefs(ctx, userId).pushStages.filter((s) => !known.has(s)),
+  ];
   ctx.db.transaction((tx) => {
     tx.insert(notificationPrefs)
       .values({
@@ -106,7 +118,7 @@ export function saveSettings(
         pushEnabled: input.pushEnabled,
         quietStart: input.quietStart,
         quietEnd: input.quietEnd,
-        pushStages: input.pushStages,
+        pushStages,
       })
       .onConflictDoUpdate({
         target: notificationPrefs.userId,
@@ -114,7 +126,7 @@ export function saveSettings(
           pushEnabled: input.pushEnabled,
           quietStart: input.quietStart,
           quietEnd: input.quietEnd,
-          pushStages: input.pushStages,
+          pushStages,
         },
       })
       .run();

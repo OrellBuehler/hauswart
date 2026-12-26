@@ -33,6 +33,7 @@ object Routes {
     const val OUTBOX = "outbox"
 
     const val TASK_ROUTE = "tasks/{id}"
+    const val TASKS_DUE_ROUTE = "tasks/due/{due}"
     const val TASK_NEW_ROUTE = "tasks/new?assetId={assetId}"
     const val APPOINTMENT_ROUTE = "appointments/{id}"
     const val ASSET_ROUTE = "assets/{id}?part={part}"
@@ -42,6 +43,7 @@ object Routes {
     const val CAR_PAPERS_ROUTE = "garage/{id}/papers"
     const val CAR_ACCESSORIES_ROUTE = "garage/{id}/accessories"
     const val ROOM_ROUTE = "rooms/{id}"
+    const val FLOOR_PLAN_ROUTE = "floor-plan?shape={shape}&room={room}&asset={asset}"
     const val DOC_ROUTE = "docs/{slug}"
     const val DEFECT_ROUTE = "defects/{id}"
     const val PART_ROUTE = "parts/{id}"
@@ -96,6 +98,9 @@ object Routes {
 
     fun task(id: String) = "tasks/${arg(id)}"
 
+    /** The task list with the tasks behind a count of the dashboard. */
+    fun tasksDue(due: String) = "tasks/due/${arg(due)}"
+
     fun taskNew(assetId: String? = null) = "tasks/new" + (assetId?.let { "?assetId=${arg(it)}" } ?: "")
 
     fun appointment(id: String) = "appointments/${arg(id)}"
@@ -137,6 +142,13 @@ object Routes {
     fun carEnergy(id: String) = "vehicles/${arg(id)}/fuel"
 
     fun room(id: String) = "rooms/${arg(id)}"
+
+    /** The floor plan, opened on a shape, on a room or where a device stands. */
+    fun floorPlan(
+        shapeId: String? = null,
+        roomId: String? = null,
+        assetId: String? = null,
+    ) = withQuery("floor-plan", "shape" to shapeId, "room" to roomId, "asset" to assetId)
 
     fun doc(slug: String) = "docs/${arg(slug)}"
 

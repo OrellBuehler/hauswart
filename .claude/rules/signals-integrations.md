@@ -53,9 +53,14 @@ paths:
   prep / due_soon / due / overdue, passed as `actions: [{id: token, kind: "complete"}]`. Every outcome
   is a `notification_deliveries` row (status, error code, attempts, token hash, occurrence key).
   Failed targets are retried twice (2, 4 min); stale ones (read, settled occurrence, older than a day)
-  are dropped. In-app notifications never depend on any of this.
-  `pushStages` also names the kinds without a task: `hint`, `comment`, `receipt` and `budget`, on by default like the task
-  stages (only `digest` is not). Migration `0040` added `receipt` and `budget` to every saved choice that was not empty.
+  are dropped. In-app notifications never depend on any of this. Two channels exist: `ha_notify` (below) and `web_push`
+  (`web-push.md`); a person who set up both on one phone gets both. Title, text, path and tag of a pushed notification are
+  made in `notifications/text.ts` for both.
+  `pushStages` also names the kinds without a task: `hint`, `comment`, `defect`, `receipt` and `budget`, on by default like the task
+  stages (only `digest` is not). Migration `0040` added `receipt` and `budget` to every saved choice that was not empty, `0042` did so for `defect`.
+  **Saving in an older app switches nothing off it does not know**: `PUT /me/notification-settings` takes the optional `knownStages` (what the
+  client can show), and a stage that is in neither list stays as saved. Without the field `FIRST_PUSH_STAGES` count as known (apps up to 1.3.0, all but
+  `defect`; never add to it). The web page always sends it, the apps to a server that lists `defectNotifications` (the body is strict).
   `notifyPerson` (`deliveries.ts`) is `createNotification` plus `deliverToChannels` for one person.
 - **The "done" tap**: `POST /api/v1/ha/action {"action": "HW_DONE_<token>"}`, bearer token of kind `ha`
   with scope `ha:action` (another kind is 403). The token resolves to the notification's task

@@ -46,6 +46,17 @@ data class User(
 }
 
 @Serializable
+data class Passkey(
+    val id: String,
+    val name: String,
+    val backedUp: Boolean,
+    /** date-time */
+    val lastUsedAt: String?,
+    /** date-time */
+    val createdAt: String,
+)
+
+@Serializable
 data class ApiToken(
     val id: String,
     /** mobile | integration | ha | mcp */
@@ -140,6 +151,102 @@ data class RoomAreaImportItemsItem(
 @Serializable
 data class RoomAreaImport(
     val items: List<RoomAreaImportItemsItem>,
+)
+
+@Serializable
+data class FloorPlan(
+    val id: String,
+    val name: String,
+    val sortOrder: Long,
+    val rooms: List<FloorPlanRoom>,
+    /** date-time */
+    val createdAt: String,
+    /** date-time */
+    val updatedAt: String,
+)
+
+@Serializable
+data class FloorPlanPoint(
+    val x: Long,
+    val y: Long,
+)
+
+@Serializable
+data class FloorPlanWall(
+    val x1: Long,
+    val y1: Long,
+    val x2: Long,
+    val y2: Long,
+)
+
+@Serializable
+data class FloorPlanOpening(
+    /** door | window | opening */
+    val kind: String,
+    val x1: Long,
+    val y1: Long,
+    val x2: Long,
+    val y2: Long,
+) {
+    companion object {
+        val KIND_VALUES: List<String> = listOf("door", "window", "opening")
+    }
+}
+
+@Serializable
+data class FloorPlanObject(
+    /** refrigerator | stove | oven | dishwasher | washer_dryer | television | fireplace | toilet | bathtub | sink | storage | bed | table | sofa | chair | stairs | other */
+    val kind: String,
+    val x: Long,
+    val y: Long,
+    val width: Long,
+    val depth: Long,
+    val rotation: Long,
+) {
+    companion object {
+        val KIND_VALUES: List<String> = listOf("refrigerator", "stove", "oven", "dishwasher", "washer_dryer", "television", "fireplace", "toilet", "bathtub", "sink", "storage", "bed", "table", "sofa", "chair", "stairs", "other")
+    }
+}
+
+@Serializable
+data class FloorPlanGeometry(
+    val floor: List<FloorPlanPoint>,
+    val walls: List<FloorPlanWall>,
+    val openings: List<FloorPlanOpening>,
+    val objects: List<FloorPlanObject>,
+    val height: Long?,
+)
+
+@Serializable
+data class FloorPlanAsset(
+    val assetId: String,
+    val name: String,
+    /** device | plant | fixture | vehicle | other */
+    val kind: String,
+    val category: String?,
+    val x: Long,
+    val y: Long,
+) {
+    companion object {
+        val KIND_VALUES: List<String> = listOf("device", "plant", "fixture", "vehicle", "other")
+    }
+}
+
+@Serializable
+data class FloorPlanRoom(
+    val id: String,
+    val roomId: String?,
+    val roomName: String?,
+    val x: Long,
+    val y: Long,
+    val rotation: Long,
+    val geometry: FloorPlanGeometry,
+    val areaSqm: Double,
+    val assets: List<FloorPlanAsset>,
+    /** date-time */
+    val createdAt: String,
+    /** date-time */
+    val updatedAt: String,
 )
 
 @Serializable
@@ -1046,10 +1153,10 @@ data class GroupStats(
 @Serializable
 data class Notification(
     val id: String,
-    /** prep | due_soon | due | overdue | digest | info | comment | hint | receipt | budget */
+    /** prep | due_soon | due | overdue | digest | info | comment | hint | receipt | budget | defect */
     val kind: String,
     val taskId: String?,
-    /** notification_prep | notification_due_soon | notification_due | notification_due_soon_notes | notification_due_notes | notification_overdue | notification_digest | notification_info | notification_comment | notification_hint | notification_receipt_booked | notification_receipt_booked_more | notification_receipt_dismissed | notification_receipt_dismissed_reason | notification_budget_warning | notification_budget_exceeded */
+    /** notification_prep | notification_due_soon | notification_due | notification_due_soon_notes | notification_due_notes | notification_overdue | notification_digest | notification_info | notification_comment | notification_hint | notification_receipt_booked | notification_receipt_booked_more | notification_receipt_dismissed | notification_receipt_dismissed_reason | notification_budget_warning | notification_budget_exceeded | notification_defect */
     val titleKey: String,
     val params: NotificationParams,
     val url: String?,
@@ -1059,8 +1166,8 @@ data class Notification(
     val readAt: String?,
 ) {
     companion object {
-        val KIND_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "info", "comment", "hint", "receipt", "budget")
-        val TITLE_KEY_VALUES: List<String> = listOf("notification_prep", "notification_due_soon", "notification_due", "notification_due_soon_notes", "notification_due_notes", "notification_overdue", "notification_digest", "notification_info", "notification_comment", "notification_hint", "notification_receipt_booked", "notification_receipt_booked_more", "notification_receipt_dismissed", "notification_receipt_dismissed_reason", "notification_budget_warning", "notification_budget_exceeded")
+        val KIND_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "info", "comment", "hint", "receipt", "budget", "defect")
+        val TITLE_KEY_VALUES: List<String> = listOf("notification_prep", "notification_due_soon", "notification_due", "notification_due_soon_notes", "notification_due_notes", "notification_overdue", "notification_digest", "notification_info", "notification_comment", "notification_hint", "notification_receipt_booked", "notification_receipt_booked_more", "notification_receipt_dismissed", "notification_receipt_dismissed_reason", "notification_budget_warning", "notification_budget_exceeded", "notification_defect")
     }
 }
 
@@ -2728,16 +2835,24 @@ data class PageRevision(
 )
 
 @Serializable
+data class SearchHitCost(
+    val amountMinor: Long,
+    val currency: String,
+    val date: String?,
+)
+
+@Serializable
 data class SearchHit(
-    /** page | asset | room | task | defect | contact | part | asset_hint | insurance_policy | appointment | document */
+    /** page | asset | room | task | defect | contact | part | asset_hint | insurance_policy | appointment | cost | recurring_cost | budget | document */
     val type: String,
     val id: String,
     val title: String,
     val snippet: String,
     val url: String,
+    val cost: SearchHitCost? = null,
 ) {
     companion object {
-        val TYPE_VALUES: List<String> = listOf("page", "asset", "room", "task", "defect", "contact", "part", "asset_hint", "insurance_policy", "appointment", "document")
+        val TYPE_VALUES: List<String> = listOf("page", "asset", "room", "task", "defect", "contact", "part", "asset_hint", "insurance_policy", "appointment", "cost", "recurring_cost", "budget", "document")
     }
 }
 
@@ -2746,12 +2861,12 @@ data class NotificationSettings(
     val pushEnabled: Boolean,
     val quietStart: String?,
     val quietEnd: String?,
-    /** prep | due_soon | due | overdue | digest | hint | comment | receipt | budget */
+    /** prep | due_soon | due | overdue | digest | hint | comment | defect | receipt | budget */
     val pushStages: List<String>,
     val targets: List<NotificationTarget>,
 ) {
     companion object {
-        val PUSH_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "receipt", "budget")
+        val PUSH_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "defect", "receipt", "budget")
     }
 }
 
@@ -2762,6 +2877,16 @@ data class NotificationTarget(
     val channel: String,
     val target: String,
     val enabled: Boolean,
+)
+
+@Serializable
+data class PushDevice(
+    val id: String,
+    val label: String,
+    /** date-time */
+    val createdAt: String,
+    /** date-time */
+    val lastSentAt: String?,
 )
 
 @Serializable

@@ -3,9 +3,7 @@
   import { gotoFromOverlay } from "#lib/overlays/use-overlay-history.svelte.ts";
   import { resolve } from "$app/paths";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
-  import BoxesIcon from "@lucide/svelte/icons/boxes";
   import EllipsisVerticalIcon from "@lucide/svelte/icons/ellipsis-vertical";
-  import ListChecksIcon from "@lucide/svelte/icons/list-checks";
   import PencilIcon from "@lucide/svelte/icons/pencil";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import QrCodeIcon from "@lucide/svelte/icons/qr-code";
@@ -21,8 +19,9 @@
   import TaskRows from "#lib/components/assets/task-rows.svelte";
   import LinkedDocsCard from "#lib/components/docs/linked-docs-card.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
+  import RoomPlanCard from "#lib/components/floor-plans/room-plan-card.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
@@ -137,10 +136,14 @@
     {/if}
   </div>
 
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.rooms_assets_title()}</Card.Title>
-      <Card.Action class="flex gap-2">
+  <RoomPlanCard {...data.floorPlans} roomId={data.room.id} />
+
+  {#if assets.length === 0}
+    <EmptySection
+      title={m.rooms_assets_title()}
+      note={m.rooms_assets_empty_title()}
+    >
+      {#snippet actions()}
         <Button
           href={newAssetHref("device", data.room.id)}
           size="sm"
@@ -148,53 +151,61 @@
         >
           <PlusIcon />{m.rooms_add_asset()}
         </Button>
-      </Card.Action>
-    </Card.Header>
-    <Card.Content>
-      {#if assets.length === 0}
-        <EmptyState
-          icon={BoxesIcon}
-          title={m.rooms_assets_empty_title()}
-          description={m.rooms_assets_empty_body()}
-          class="py-8"
-        />
-      {:else}
+      {/snippet}
+    </EmptySection>
+  {:else}
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>{m.rooms_assets_title()}</Card.Title>
+        <Card.Action class="flex gap-2">
+          <Button
+            href={newAssetHref("device", data.room.id)}
+            size="sm"
+            variant="outline"
+          >
+            <PlusIcon />{m.rooms_add_asset()}
+          </Button>
+        </Card.Action>
+      </Card.Header>
+      <Card.Content>
         <ul class="divide-y rounded-lg border">
           {#each assets as asset (asset.id)}
             <AssetRow {asset} today={data.today} />
           {/each}
         </ul>
-      {/if}
-    </Card.Content>
-  </Card.Root>
+      </Card.Content>
+    </Card.Root>
+  {/if}
 
-  <Card.Root>
-    <Card.Header>
-      <Card.Title>{m.rooms_tasks_title()}</Card.Title>
-      <Card.Action>
-        <Button href={roomTasksHref(data.room.id)} size="sm" variant="outline">
-          {m.rooms_tasks_all()}
-        </Button>
-      </Card.Action>
-    </Card.Header>
-    <Card.Content>
-      {#if tasks.length === 0}
-        <EmptyState
-          icon={ListChecksIcon}
-          title={m.rooms_tasks_empty_title()}
-          description={m.rooms_tasks_empty_body()}
-          class="py-8"
-        />
-      {:else}
+  {#if tasks.length === 0}
+    <EmptySection
+      title={m.rooms_tasks_title()}
+      note={m.rooms_tasks_empty_title()}
+    />
+  {:else}
+    <Card.Root>
+      <Card.Header>
+        <Card.Title>{m.rooms_tasks_title()}</Card.Title>
+        <Card.Action>
+          <Button
+            href={roomTasksHref(data.room.id)}
+            size="sm"
+            variant="outline"
+          >
+            {m.rooms_tasks_all()}
+          </Button>
+        </Card.Action>
+      </Card.Header>
+      <Card.Content>
         <TaskRows
           {tasks}
           timeZone={data.timeZone}
           today={data.today}
           showAsset
         />
-      {/if}
-    </Card.Content>
-  </Card.Root>
+      </Card.Content>
+    </Card.Root>
+  {/if}
 
   <LinkedDocsCard
     title={m.room_docs_title()}
@@ -202,7 +213,6 @@
     createHref={newDocHref({ roomId: data.room.id, section: "room" })}
     moreHref={docsFilterHref({ roomId: data.room.id })}
     emptyTitle={m.room_docs_empty_title()}
-    emptyBody={m.room_docs_empty_body()}
     createLabel={m.docs_create_page()}
     moreLabel={m.docs_show_all({ count: data.pages.length })}
     canWrite={data.scopes.includes("docs:write")}

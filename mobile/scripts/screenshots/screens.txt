@@ -10,3 +10,5 @@ asset           light  asset
 vehicle         light  vehicle
 defects         light  defects
 parts           light  parts
+floorplan       light  floorPlan
+floorplan-room  light  floorPlanRoom

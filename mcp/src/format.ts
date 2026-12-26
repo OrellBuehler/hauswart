@@ -205,6 +205,7 @@ const NOTIFICATION_TEXT: Record<
     `Budget "${p.name}" is almost used up (${p.percent}%)`,
   notification_budget_exceeded: (p) =>
     `Budget "${p.name}" is exceeded (${p.percent}%)`,
+  notification_defect: (p) => `${p.author} reported a defect: "${p.title}"`,
 };
 
 export function renderNotification(n: Notification): string {

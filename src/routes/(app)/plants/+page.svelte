@@ -13,6 +13,7 @@
   import AssetPhoto from "#lib/components/assets/asset-photo.svelte";
   import DueBadge from "#lib/components/assets/due-badge.svelte";
   import EmptyState from "#lib/components/app/empty-state.svelte";
+  import Fab from "#lib/components/app/fab.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { hintKindIcons, hintTones } from "#lib/hints/labels.ts";
@@ -72,7 +73,7 @@
 <div class="flex flex-col gap-6">
   <PageHeader title={m.nav_plants()} description={m.plants_description()}>
     {#snippet actions()}
-      <Button href={newAssetHref("plant")}>
+      <Button href={newAssetHref("plant")} class="max-md:hidden">
         <PlusIcon />{m.plants_create()}
       </Button>
     {/snippet}
@@ -194,3 +195,5 @@
     </ul>
   {/if}
 </div>
+
+<Fab href={newAssetHref("plant")} label={m.plants_create()} />

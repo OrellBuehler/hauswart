@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import type { RequestEvent } from "@sveltejs/kit";
 import { ApiError } from "#lib/api/errors.ts";
 import type { endpoints } from "#lib/api/registry.ts";
 import { MOBILE_TOKEN_SCOPES } from "#lib/api/scopes.ts";
@@ -11,12 +12,23 @@ import {
   createSignInCode,
   redeemSignInCode,
 } from "#lib/server/auth/sign-in-codes.ts";
-import { AuthError, type SessionUser } from "#lib/server/auth/types.ts";
+import {
+  AuthError,
+  type Principal,
+  type SessionUser,
+} from "#lib/server/auth/types.ts";
 import {
   authenticate,
   clientKey,
+  issueLogin,
   verifyCredentials,
+  type LoginResult,
 } from "#lib/server/auth/login.ts";
+import {
+  passkeyRequestOptions,
+  relyingParty,
+  verifyPasskey,
+} from "#lib/server/auth/passkeys.ts";
 import {
   MOBILE_TOKEN_LIFETIME_MS,
   createToken,
@@ -71,6 +83,18 @@ export const setup: Handler<typeof endpoints.setup> = async ({
   return { user: wireUser(created) };
 };
 
+function startSession(
+  previous: Principal | null,
+  event: RequestEvent,
+  login: LoginResult,
+) {
+  // A new login replaces whatever session this browser had.
+  if (previous?.auth === "session") invalidateSession(previous.session.id);
+  setSessionCookie(event.cookies, login.token, login.session.expiresAt);
+  setLocaleCookie(event.cookies, login.user.locale);
+  return { user: wireUser(login.user) };
+}
+
 export const login: Handler<typeof endpoints.authLogin> = async ({
   ctx,
   body,
@@ -80,17 +104,36 @@ export const login: Handler<typeof endpoints.authLogin> = async ({
     body.username,
     body.password,
     clientKey(event.getClientAddress),
+    undefined,
+    ctx.now,
+    body.code,
   );
   if (!result) {
     throw new ApiError("invalid_credentials", "Invalid username or password");
   }
-  // A new login replaces whatever session this browser had.
-  if (ctx.principal?.auth === "session") {
-    invalidateSession(ctx.principal.session.id);
+  return startSession(ctx.principal, event, result);
+};
+
+export const passkeyOptions: Handler<
+  typeof endpoints.authPasskeyOptions
+> = async ({ ctx, event }) => ({
+  options: { ...(await passkeyRequestOptions(ctx, relyingParty(event.url))) },
+});
+
+export const passkeyLogin: Handler<typeof endpoints.authPasskey> = async ({
+  ctx,
+  body,
+  event,
+}) => {
+  const user = await verifyPasskey(
+    ctx,
+    relyingParty(event.url),
+    body.credential,
+  );
+  if (!user) {
+    throw new ApiError("invalid_credentials", "This passkey is not accepted");
   }
-  setSessionCookie(event.cookies, result.token, result.session.expiresAt);
-  setLocaleCookie(event.cookies, result.user.locale);
-  return { user: wireUser(result.user) };
+  return startSession(ctx.principal, event, issueLogin(user.id, ctx.now));
 };
 
 export const logout: Handler<typeof endpoints.authLogout> = ({
@@ -171,6 +214,8 @@ export const issueDeviceToken: Handler<typeof endpoints.authToken> = async ({
     body.username,
     body.password,
     clientKey(event.getClientAddress),
+    undefined,
+    { code: body.code, now: ctx.now },
   );
   if (!user) {
     throw new ApiError("invalid_credentials", "Invalid username or password");

@@ -29,7 +29,7 @@
         variant="outline"
         size="lg"
         class="max-w-full tabular-nums"
-        aria-label={m.contact_call_aria({ name: contact.name })}
+        aria-label={`${contact.phone}, ${m.contact_call_aria({ name: contact.name })}`}
       >
         <PhoneIcon />
         <span class="truncate">{contact.phone}</span>
@@ -40,7 +40,7 @@
         href={`mailto:${contact.email}`}
         variant="outline"
         size="lg"
-        aria-label={m.contact_mail_aria({ name: contact.name })}
+        aria-label={`${m.contact_mail()}, ${m.contact_mail_aria({ name: contact.name })}`}
       >
         <MailIcon />{m.contact_mail()}
       </Button>

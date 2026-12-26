@@ -173,8 +173,35 @@ export const SYNC_TOPICS = [
   "insurance",
   "vehicles",
   "notifications",
+  "floorPlans",
 ] as const;
 export type SyncTopic = (typeof SYNC_TOPICS)[number];
+
+/** What a break in the wall of a scanned room is. */
+export const FLOOR_PLAN_OPENING_KINDS = ["door", "window", "opening"] as const;
+export type FloorPlanOpeningKind = (typeof FLOOR_PLAN_OPENING_KINDS)[number];
+
+/** What a room scan recognises in a room (the categories of Apple's RoomPlan), and `other` for what a newer one adds. */
+export const FLOOR_PLAN_OBJECT_KINDS = [
+  "refrigerator",
+  "stove",
+  "oven",
+  "dishwasher",
+  "washer_dryer",
+  "television",
+  "fireplace",
+  "toilet",
+  "bathtub",
+  "sink",
+  "storage",
+  "bed",
+  "table",
+  "sofa",
+  "chair",
+  "stairs",
+  "other",
+] as const;
+export type FloorPlanObjectKind = (typeof FLOOR_PLAN_OBJECT_KINDS)[number];
 
 /**
  * Which kind of 409 the `Idempotency-Key` header of a POST answers, in `error.details.code`: the key was used for another
@@ -270,6 +297,10 @@ export const DUE_STATUSES = [
   "unknown",
 ] as const;
 
+/** The counts at the top of the dashboard that are days: past, today, the rest of the week (Monday to Sunday). */
+export const DUE_PERIODS = ["overdue", "today", "thisWeek"] as const;
+export type DuePeriod = (typeof DUE_PERIODS)[number];
+
 export const DUE_KINDS = [
   "exact",
   "deadline",
@@ -315,6 +346,7 @@ export const NOTIFICATION_KINDS = [
   "hint",
   "receipt",
   "budget",
+  "defect",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
@@ -336,6 +368,7 @@ export const NOTIFICATION_TITLE_KEYS = [
   "notification_receipt_dismissed_reason",
   "notification_budget_warning",
   "notification_budget_exceeded",
+  "notification_defect",
 ] as const;
 export type NotificationTitleKey = (typeof NOTIFICATION_TITLE_KEYS)[number];
 
@@ -591,10 +624,23 @@ export const PUSH_STAGES = [
   "digest",
   "hint",
   "comment",
+  "defect",
   "receipt",
   "budget",
 ] as const;
 export type PushStage = (typeof PUSH_STAGES)[number];
+/** The stages a client knows when it does not say so: those of the apps up to 1.3.0. Never add one; newer clients name theirs. */
+export const FIRST_PUSH_STAGES: readonly PushStage[] = [
+  "prep",
+  "due_soon",
+  "due",
+  "overdue",
+  "digest",
+  "hint",
+  "comment",
+  "receipt",
+  "budget",
+];
 export const DEFAULT_PUSH_STAGES: readonly PushStage[] = [
   "prep",
   "due_soon",
@@ -602,6 +648,7 @@ export const DEFAULT_PUSH_STAGES: readonly PushStage[] = [
   "overdue",
   "hint",
   "comment",
+  "defect",
   "receipt",
   "budget",
 ];

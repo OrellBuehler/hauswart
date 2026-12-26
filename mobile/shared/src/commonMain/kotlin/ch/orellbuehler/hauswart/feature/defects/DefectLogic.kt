@@ -156,7 +156,7 @@ fun defectRow(
         statusTone = defectStatusTone(defect.status),
         severityLabel = defectSeverityLabel(defect.severity),
         severityTone = defectSeverityTone(defect.severity),
-        deadlineText = deadline.text,
+        deadlineText = if (deadline.date == null) deadline.text else tr("defect_deadline") + ": " + deadline.text,
         deadlineTone = deadline.tone,
         commentCount = defect.commentCount.toInt(),
     )
@@ -337,17 +337,15 @@ fun defectView(
     defect.locationDetail?.takeIf { it.isNotBlank() }?.let { facts += DefectFact(tr("defect_location_detail"), it) }
     facts += DefectFact(tr("defect_discovered_on"), Dates.format(defect.discoveredOn))
     defect.reportedOn?.let { facts += DefectFact(tr("defect_reported_on"), Dates.format(it)) }
-    facts += DefectFact(tr("defect_responsible"), defect.responsibleContactName ?: tr("defect_responsible_none"))
-    facts +=
-        if (defect.deadlineDate != null) {
+    defect.responsibleContactName?.let { facts += DefectFact(tr("defect_responsible"), it) }
+    if (defect.deadlineDate != null) {
+        facts +=
             DefectFact(
                 tr("defect_deadline"),
                 Dates.format(defect.deadlineDate),
                 if (defect.deadlineSource == "handover") tr("defect_deadline_from_handover") else "",
             )
-        } else {
-            DefectFact(tr("defect_deadline"), tr("defect_deadline_none"))
-        }
+    }
     defect.fixedOn?.let { facts += DefectFact(tr("defect_fixed_on"), Dates.format(it)) }
     facts += DefectFact(tr("defect_created"), Dates.dateTime(defect.createdAt, timeZone))
     return DefectView(

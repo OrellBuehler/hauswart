@@ -38,6 +38,62 @@ describe("notifications API", () => {
     return { user, call: createCaller({ session: loginTestUser(user).token }) };
   }
 
+  it("gives the mobile apps the text of a kind the released ones do not know, in the person's language", async () => {
+    for (const [locale, text] of [
+      ["de", "Anna hat einen Mangel gemeldet: «Riss»"],
+      ["en", 'Anna reported a defect: "Riss"'],
+    ] as const) {
+      const user = await createTestUser({ locale });
+      const app = createCaller({
+        bearer: createTestToken(user, {
+          kind: "mobile",
+          scopes: ["read", "write"],
+        }).token,
+      });
+      const defect = notify(user.id, Date.now(), {
+        kind: "defect",
+        titleKey: "notification_defect",
+        params: { author: "Anna", title: "Riss" },
+        url: "/defects/x",
+      });
+      const known = notify(user.id);
+      const inApp = {
+        kind: "defect",
+        titleKey: "notification_info",
+        params: { message: text },
+        url: "/defects/x",
+      };
+      const { items } = (await app("GET", "/api/v1/notifications")).body as {
+        items: N[];
+      };
+      expect(items.find((n) => n.id === defect.id)).toMatchObject(inApp);
+      expect(items.find((n) => n.id === known.id)).toMatchObject({
+        titleKey: "notification_due_soon",
+        params: { title: "Filter wechseln", date: "2026-06-20" },
+      });
+      expect(
+        (await app("POST", `/api/v1/notifications/${defect.id}/read`)).body,
+      ).toMatchObject(inApp);
+
+      const others = [
+        createCaller({ session: loginTestUser(user).token }),
+        createCaller({
+          bearer: createTestToken(user, { kind: "mcp", scopes: ["read"] })
+            .token,
+        }),
+      ];
+      for (const call of others) {
+        const list = (await call("GET", "/api/v1/notifications")).body as {
+          items: N[];
+        };
+        expect(list.items.find((n) => n.id === defect.id)).toMatchObject({
+          titleKey: "notification_defect",
+          params: { author: "Anna", title: "Riss" },
+        });
+      }
+    }
+  });
+
   it("lists the caller's notifications with message key and params", async () => {
     const { user, call } = await member();
     const stranger = await createTestUser();

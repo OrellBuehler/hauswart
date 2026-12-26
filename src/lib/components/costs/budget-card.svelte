@@ -73,9 +73,9 @@
 >
   <div class="flex min-w-0 items-start gap-3">
     <div class="min-w-0 flex-1">
-      <h3 class="text-sm font-semibold text-pretty wrap-anywhere">
+      <h2 class="text-sm font-semibold text-pretty wrap-anywhere">
         {scope.title}
-      </h3>
+      </h2>
       <p class="text-muted-foreground mt-0.5 text-xs wrap-anywhere">
         {scope.subtitle}
         <span aria-hidden="true">·</span>

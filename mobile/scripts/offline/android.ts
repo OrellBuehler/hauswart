@@ -127,7 +127,7 @@ const close = () => tap("Close", label(tr("common_close")));
 
 async function quickCost(amount: string) {
   await open("/costs");
-  await tap("the quick entry button", label(tr("quick_fab")), 30);
+  await tap("the button for a new cost", label(tr("cost_new")), 30);
   await fill("the amount", label(tr("cost_amount")), amount);
   await tap("the category", label(tr("cost_category_groceries")));
   await tap("Book", startsWith(opening("quick_save_amount")));

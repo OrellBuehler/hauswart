@@ -292,10 +292,21 @@ private struct ReceiptLine: View {
                             .buttonStyle(.bordered)
                             .disabled(busy)
                     }
+                    Spacer(minLength: 0)
+                    // Apart from "do not book": deleting takes the receipt and its file away for good.
                     if row.canDelete {
-                        Button(tr("common_delete"), role: .destructive) { onDelete() }
-                            .buttonStyle(.borderless)
-                            .disabled(busy)
+                        Menu {
+                            Button(role: .destructive) {
+                                onDelete()
+                            } label: {
+                                Label(tr("common_delete"), systemImage: "trash")
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel(tr("receipts_actions"))
+                        .disabled(busy)
                     }
                 }
             }
@@ -304,7 +315,7 @@ private struct ReceiptLine: View {
     }
 }
 
-/// Asks for the reason a receipt is dismissed (optional) and dismisses it.
+/// Asks why a receipt is not booked (optional) and takes it out of the queue.
 private struct DismissReasonSheet: View {
     let taskId: String
     let store: ReceiptsStore
@@ -318,9 +329,6 @@ private struct DismissReasonSheet: View {
                     TextEntry(label: tr("receipts_dismiss_reason"), text: $reason, multiline: true)
                 } footer: {
                     Text(tr("receipts_dismiss_description") + " " + tr("receipts_dismiss_reason_hint"))
-                }
-                Section {
-                    Button(tr("receipts_dismiss"), role: .destructive) { send() }
                 }
             }
             .navigationTitle(tr("receipts_dismiss_title"))

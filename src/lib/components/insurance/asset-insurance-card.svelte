@@ -1,9 +1,8 @@
 <script lang="ts">
   import PlusIcon from "@lucide/svelte/icons/plus";
-  import UmbrellaIcon from "@lucide/svelte/icons/umbrella";
   import { resolve } from "$app/paths";
   import type { InsurancePolicy } from "#lib/api/schemas/insurance.ts";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { formatMoney } from "#lib/format-money.ts";
@@ -25,30 +24,28 @@
   );
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>{m.asset_insurance_title()}</Card.Title>
-    <Card.Action>
+{#if policies.length === 0}
+  <EmptySection
+    title={m.asset_insurance_title()}
+    note={m.asset_insurance_empty_title()}
+  >
+    {#snippet actions()}
       <Button href={newHref} size="sm" variant="outline">
         <PlusIcon />{m.asset_insurance_add()}
       </Button>
-    </Card.Action>
-  </Card.Header>
-  <Card.Content>
-    {#if policies.length === 0}
-      <EmptyState
-        icon={UmbrellaIcon}
-        title={m.asset_insurance_empty_title()}
-        description={m.asset_insurance_empty_body()}
-        class="py-8"
-      >
-        {#snippet actions()}
-          <Button href={newHref}>
-            <PlusIcon />{m.asset_insurance_add()}
-          </Button>
-        {/snippet}
-      </EmptyState>
-    {:else}
+    {/snippet}
+  </EmptySection>
+{:else}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>{m.asset_insurance_title()}</Card.Title>
+      <Card.Action>
+        <Button href={newHref} size="sm" variant="outline">
+          <PlusIcon />{m.asset_insurance_add()}
+        </Button>
+      </Card.Action>
+    </Card.Header>
+    <Card.Content>
       <ul class="divide-y rounded-lg border">
         {#each policies as policy (policy.id)}
           <li>
@@ -86,6 +83,6 @@
           </li>
         {/each}
       </ul>
-    {/if}
-  </Card.Content>
-</Card.Root>
+    </Card.Content>
+  </Card.Root>
+{/if}

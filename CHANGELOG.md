@@ -2,13 +2,60 @@
 
 ## Unreleased
 
+**Back up `/data` before you upgrade**; four new database migrations run at start: the devices that receive push, with the new kind of
+notification switched on in saved notification settings, the cost entries and recurring costs in the search index, the floor plans, and
+the tables for two-step sign-in and passkeys. Older apps keep working: they show the text of the new notification, and saving the
+notification settings in one leaves it as it is. Switching it on or off needs the web app or the next version of the apps.
+
 ### Added
 
+- **Push notifications without Home Assistant.** The web app on your phone or computer receives notifications while it is closed. Switch
+  it on for each device under Settings, Notifications; on an iPhone or iPad add hauswart to the Home Screen first. Reminders for tasks
+  have the buttons "Erledigt" and "Morgen" in Chrome, Edge and Firefox. The text is encrypted for your device. The server needs outgoing
+  HTTPS access to the browsers' push services, and nothing has to be configured.
+- **A notification when somebody else reports a defect**, also for a note that becomes one. `GET /household` lists `defectNotifications` in
+  `features`. `PUT /me/notification-settings` takes `knownStages`, the kinds a client can show; the others stay as saved.
+- **The search finds parts of words and forgives typos.** "reifen" finds "Winterreifen aufziehen" and "haftpflicht" finds
+  "Privathaftpflicht"; hits at the start of a word come first. When nothing fits, words with one wrong letter are found
+  too (two in long words), never in numbers.
+- **Cost entries, recurring costs and budgets are in the search**, each with its amount, in the web app, the assistants' `search`
+  tool and the next version of the apps. `GET /search` returns them with `costs=true` or their `type`, so the search in older
+  apps stays as it is.
+- **The search in the mobile apps works without a connection** and says what the copy on the device leaves out. It also
+  offers the last searches made on the device. Both come with the next version of the Android and iOS apps.
+- **A floor plan with your devices on it.** Rooms, "Grundriss" shows the home from above: tap a room to see which devices stand in it, and
+  place or move them with a tap. A room's page shows the room on the plan and a device's page leads to the spot where it
+  stands. Rooms can be moved, turned and assigned; a home with several levels has a plan for each.
+- **Scan the rooms with an iPhone Pro.** The next version of the iOS app measures the rooms with the LiDAR scanner (iPhone 12 Pro
+  and later Pro models), one after the other, and lays them beside each other as they are in the home. It recognises the
+  fridge, stove, oven, dishwasher, washing machine, toilet and more, suggests which of your devices they are, and creates the
+  missing ones when you say so. It measures on the phone and stores walls, doors, windows and outlines, no pictures. Without a
+  connection the scan waits on the phone. The next version of the Android app and every other iPhone show the plan and place devices.
+- **`/floor-plans` in the API**, and `floorPlans` in the `features` of `GET /household`.
+- **Two-step sign-in.** Under Einstellungen, Konto each person can have hauswart ask for a code from an authenticator app after
+  the password, with ten recovery codes for the day the phone is gone. The next version of the apps has a field for the code;
+  in older ones type the six digits right behind the password. Devices that are signed in stay signed in.
+- **Passkeys in the web app.** Sign in with a fingerprint, a face or the device's PIN, without a user name, password or code. They need an
+  https address with a name (not an IP address).
+- An administrator's password reset also switches the person's two-step sign-in off and removes their passkeys.
+  `HAUSWART_TWO_FACTOR_RESET=<username>` does the first for the only administrator.
 - **Sign an iPhone in with a QR code.** "iPhone anmelden" under Einstellungen, Geräte shows a code that works once and for five
   minutes. Scanning it in the app replaces typing the server address, the user name and the password. It comes with the next
   version of the iOS app; new in the API are `POST /auth/sign-in-code` and `POST /auth/token/code`.
 - **An app lock on iOS.** Switched on in the app's settings, it asks for Face ID, Touch ID or the passcode when the app is opened and
   after more than a minute in the background, and covers the content in the app switcher. It comes with the next version of the iOS app.
+- **One button on the dashboard** adds a cost, a receipt, a defect, a task or an odometer reading. Its counts open the tasks they count,
+  and the next version of the iPhone app has a check on every task row.
+
+### Changed
+
+- **Shorter pages, the same words everywhere.** An empty section is one row with its add button, fields without a value are left out, the
+  filters sit behind one button with the number in use, and the web app and both apps have the same five tabs and one word per task state.
+- **The full cost form takes over everything typed in the quick entry**, and the costs page shows its entries sooner: filters behind one
+  button, rare actions in one menu.
+- **Settings, Notifications** starts with your devices; Home Assistant's services come after the choice of what to receive.
+- **A postponed task reminds you again on the day it was postponed to**, also when the same reminder had come before.
+- A comment on a task no longer replaces the task's reminder on the phone (Home Assistant).
 
 ## 1.3.0
 

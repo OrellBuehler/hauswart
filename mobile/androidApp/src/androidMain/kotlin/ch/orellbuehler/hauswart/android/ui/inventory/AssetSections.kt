@@ -50,7 +50,6 @@ import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
-import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
@@ -59,6 +58,7 @@ import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
+import ch.orellbuehler.hauswart.android.ui.components.SectionEmpty
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.SwitchField
 import ch.orellbuehler.hauswart.android.ui.components.TextField
@@ -106,7 +106,7 @@ internal fun AssetHintsSection(
         OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding))
         state.error?.let { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding)) }
         if (!state.loading && state.items.isEmpty() && state.error == null) {
-            EmptyState(tr("hints_empty_title"), tr("hints_empty_body"))
+            SectionEmpty(tr("hints_empty_title"))
         }
         state.items.forEach { hint ->
             HintRow(
@@ -347,8 +347,8 @@ internal fun AssetNotesSection(
                 enabled = !state.saving,
             )
             if (editing == null) state.formError?.let { InlineError(it.message) }
-            if (state.open.isEmpty() && !state.loading) EmptyState(tr("asset_notes_empty_title"), tr("asset_notes_empty_body"))
         }
+        if (state.open.isEmpty() && !state.loading) SectionEmpty(tr("asset_notes_empty_title"))
         state.open.forEach { note ->
             NoteRow(
                 note = note,
@@ -579,7 +579,7 @@ internal fun AssetServiceLogSection(
         OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding))
         state.error?.let { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding)) }
         if (!state.loading && state.items.isEmpty() && state.error == null) {
-            EmptyState(tr("service_empty_title"), tr("service_empty_body"))
+            SectionEmpty(tr("service_empty_title"))
         }
         state.items.forEach { entry ->
             var menu by remember { mutableStateOf(false) }
@@ -736,7 +736,7 @@ internal fun AssetContactsSection(
         OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding))
         state.error?.let { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding)) }
         if (!state.loading && state.items.isEmpty() && state.error == null) {
-            EmptyState(tr("asset_contacts_empty_title"), tr("asset_contacts_empty_body"))
+            SectionEmpty(tr("asset_contacts_empty_title"))
         }
         state.items.forEach { link ->
             ListRow(
@@ -803,7 +803,7 @@ internal fun AssetPartsSection(
         OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding))
         state.error?.let { InlineError(it.message, Modifier.padding(horizontal = ScreenPadding)) }
         if (!state.loading && state.items.isEmpty() && state.error == null) {
-            EmptyState(tr("asset_parts_empty_title"), tr("asset_parts_empty_body"))
+            SectionEmpty(tr("asset_parts_empty_title"))
         }
         state.items.forEach { part ->
             ListRow(

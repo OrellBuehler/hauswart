@@ -172,10 +172,9 @@ class GarageStoresTest {
             assertEquals("45'200 km", car.odometer)
             assertEquals(tr("vehicle_odometer_as_of", "date" to "01.10.2026"), car.odometerDate)
 
-            assertEquals(listOf("overview", "tires", "service", "energy", "papers", "accessories"), state.parts.map { it.part })
+            assertEquals(listOf("tires", "service", "energy", "papers", "accessories"), state.parts.map { it.part })
             assertEquals(
                 listOf(
-                    "garage_part_overview",
                     "garage_part_tires",
                     "garage_part_service",
                     "garage_part_energy_tank",
@@ -188,8 +187,6 @@ class GarageStoresTest {
             val title =
                 ch.orellbuehler.hauswart.feature.vehicles
                     .templateTitle("service")
-            assertEquals(tr("garage_status_task_due", "title" to title), line["overview"])
-            assertEquals(TONE_DUE, state.parts.first { it.part == "overview" }.tone)
             assertEquals(tr("garage_status_tires_tread", "season" to tr("tire_season_winter"), "depth" to "6.5"), line["tires"])
             assertEquals("${tr("due_due")} · ${tr("garage_status_notes", "count" to 1)}", line["service"])
             assertEquals("Ø 7.5 l/100 km · ${tr("garage_status_energy_last_fuel", "date" to short("2026-10-01"))}", line["energy"])
@@ -231,7 +228,7 @@ class GarageStoresTest {
             assertEquals(tr("garage_status_policies_none"), state.parts.first { it.part == "papers" }.status)
             assertEquals(tr("garage_status_accessories"), state.parts.first { it.part == "accessories" }.status)
             assertEquals(tr("garage_status_service_none"), state.parts.first { it.part == "service" }.status)
-            assertEquals(tr("garage_status_nothing_due"), state.parts.first { it.part == "overview" }.status)
+            assertNull(state.nextAppointment)
             assertTrue(state.bills.isEmpty())
             store.close()
         }
@@ -289,13 +286,12 @@ class GarageStoresTest {
             assertEquals(tr("m_garage_incomplete"), state.error?.message)
             val line = state.parts.associate { it.part to it.status }
             val unavailable = tr("m_garage_part_unavailable")
-            assertEquals(unavailable, line["overview"])
             assertEquals(unavailable, line["energy"])
             assertEquals(unavailable, line["papers"])
             assertEquals(tr("garage_status_tires_tread", "season" to tr("tire_season_winter"), "depth" to "6.5"), line["tires"])
             assertEquals(tr("garage_accessories_count", "count" to 1), line["accessories"])
             assertTrue(state.bills.isEmpty())
-            assertEquals(6, state.parts.size)
+            assertEquals(5, state.parts.size)
 
             server.on("GET", "/api/v1/assets/c1/insurance-policies", page())
             server.on("GET", "/api/v1/assets/c1/vehicle/stats", statsJson())
@@ -316,7 +312,6 @@ class GarageStoresTest {
             val state = store.await { !it.loading }
             assertNotNull(state.car)
             val line = state.parts.associate { it.part to it.status }
-            assertEquals(tr("m_garage_part_unavailable"), line["overview"])
             assertEquals(tr("m_garage_part_unavailable"), line["service"])
             assertTrue(state.tasks.isEmpty())
             store.close()

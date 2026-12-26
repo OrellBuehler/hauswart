@@ -45,6 +45,9 @@ import {
   documentUploads,
   externalDocuments,
   financeSuggestions,
+  floorPlanAssets,
+  floorPlanRooms,
+  floorPlans,
   fuelLogs,
   household,
   insurancePolicies,
@@ -361,6 +364,12 @@ export const TOPIC_TABLES: Record<SyncTopic, TopicDefinition> = {
     ],
     today: false,
   },
+  floorPlans: {
+    sources: [floorPlans, floorPlanRooms, floorPlanAssets, rooms, assets].map(
+      whole,
+    ),
+    today: false,
+  },
 };
 
 /**
@@ -373,6 +382,9 @@ export const NOT_SYNCED: Record<string, string> = {
   auth_events:
     "an audit log for administrators, never shown in a screen of the apps",
   api_tokens: "credentials, listed by their own session-only endpoints",
+  two_factor: "credentials, session-only in the web app",
+  recovery_codes: "credentials, session-only in the web app",
+  passkeys: "credentials, session-only in the web app",
   idempotency_keys: "bookkeeping of retried requests",
   connections:
     "settings and health of the caller's integrations; the health changes with every sync, so the topics that show what a connection delivers read the delivered rows instead",
@@ -386,6 +398,8 @@ export const NOT_SYNCED: Record<string, string> = {
     "dates read from other systems; their effect shows in the task verdicts",
   pending_reactions: "queue of reactions to hints",
   notification_deliveries: "outward delivery bookkeeping",
+  push_subscriptions:
+    "the caller's own browsers that receive web push, session-only in the web app",
   ical_feeds: "calendar feed addresses, session-only in the web app",
   guest_links: "guest link addresses, session-only in the web app",
   finance_sync_state: "bookkeeping of the finance sync",

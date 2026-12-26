@@ -16,8 +16,8 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Inventory2
@@ -55,7 +55,6 @@ import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
-import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
@@ -66,6 +65,7 @@ import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
+import ch.orellbuehler.hauswart.android.ui.components.SectionEmpty
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.toneColor
 import ch.orellbuehler.hauswart.android.ui.inventory.AddSection
@@ -88,7 +88,7 @@ import ch.orellbuehler.hauswart.feature.garage.GaragePartRow
 import ch.orellbuehler.hauswart.feature.garage.hasBattery
 import ch.orellbuehler.hauswart.i18n.tr
 
-/** One car: header, the part menu and, below it, what is due on the overview. */
+/** One car: header, the part menu and, below it, its appointments, tasks, notes and latest bills. */
 @Composable
 fun CarScreen(
     nav: NavController,
@@ -160,13 +160,13 @@ fun CarScreen(
                                     row,
                                     battery = hasBattery(car.fuelType),
                                     selected = model.selectedMenuPart == row.part,
-                                    onClick = if (row.part == "overview") null else ({ nav.navigate(partRoute(row.part, id)) }),
+                                    onClick = { nav.navigate(partRoute(row.part, id)) },
                                 )
                             }
                         }
                         AppointmentsSection(nav, assetId = id)
                         AddSection(tr("asset_tasks_title"), tr("asset_add_task"), onAdd = { nav.navigate(Routes.taskNew(id)) }) {
-                            if (state.tasks.isEmpty()) EmptyState(tr("asset_tasks_empty_title"), tr("asset_tasks_empty_body"))
+                            if (state.tasks.isEmpty()) SectionEmpty(tr("asset_tasks_empty_title"))
                             state.tasks.forEach { line -> TaskLineRow(line, onClick = { nav.navigate(Routes.task(line.id)) }) }
                             ListRow(
                                 title = tr("vehicle_setup_open"),
@@ -231,7 +231,7 @@ private fun partIcon(
         "energy" -> if (battery) Icons.Outlined.BatteryChargingFull else Icons.Outlined.LocalGasStation
         "papers" -> Icons.Outlined.Description
         "accessories" -> Icons.Outlined.Inventory2
-        else -> Icons.Outlined.Dashboard
+        else -> Icons.Outlined.DirectionsCar
     }
 
 /** The top of the car screen: the 3D view when the car has a model, then name, plate, odometer and the way to record a reading. */
@@ -281,23 +281,18 @@ private fun PartRow(
     row: GaragePartRow,
     battery: Boolean,
     selected: Boolean,
-    onClick: (() -> Unit)?,
+    onClick: () -> Unit,
 ) {
     val requester = remember { BringIntoViewRequester() }
     LaunchedEffect(selected) { if (selected) requester.bringIntoView() }
     ListItem(
         headlineContent = { Text(row.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        modifier = (if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).bringIntoViewRequester(requester),
+        modifier = Modifier.clickable(onClick = onClick).bringIntoViewRequester(requester),
         supportingContent = {
             Text(row.status, maxLines = 2, overflow = TextOverflow.Ellipsis, color = toneColor(row.tone))
         },
         leadingContent = { RowIcon(partIcon(row.part, battery)) },
-        trailingContent =
-            if (onClick != null) {
-                { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null) }
-            } else {
-                null
-            },
+        trailingContent = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null) },
         colors =
             ListItemDefaults.colors(
                 containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
@@ -320,7 +315,7 @@ private fun BillsCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else if (bills.isEmpty()) {
-            EmptyState(tr("garage_bills_empty_title"), tr("garage_bills_empty_body"))
+            SectionEmpty(tr("garage_bills_empty_title"))
         }
         bills.forEach { bill ->
             ListRow(

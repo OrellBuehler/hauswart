@@ -521,6 +521,44 @@ describe("generateNotifications", () => {
       ).toBeGreaterThan(0);
     });
 
+    it("a stage that was announced before comes back once when the snooze ends", async () => {
+      const [anna] = await household();
+      const task = await makeTask(ctx("2026-06-15"), {
+        trigger: everyDays(30, "2026-06-15"),
+        graceDays: 14,
+      });
+      const due = () => rows(test.db, { kind: "due", userId: anna.id });
+      await runEvaluationCycle(ctx("2026-06-15", "09:00"));
+      expect(due()).toHaveLength(1);
+      await snoozeTask(ctx("2026-06-15"), task.id, "2026-06-16");
+      await runEvaluationCycle(ctx("2026-06-15", "13:00"));
+      expect(due()).toHaveLength(1);
+      await runEvaluationCycle(ctx("2026-06-16", "09:00"));
+      await runEvaluationCycle(ctx("2026-06-16", "13:00"));
+      expect(due()).toHaveLength(2);
+      await snoozeTask(ctx("2026-06-16"), task.id, "2026-06-17");
+      await runEvaluationCycle(ctx("2026-06-17", "09:00"));
+      expect(due()).toHaveLength(3);
+    });
+
+    it("an overdue task comes back after a snooze and stays with its weekly rhythm", async () => {
+      const [anna] = await household();
+      const task = await makeTask(ctx("2026-06-15"), {
+        trigger: everyDays(30, "2026-06-10"),
+        graceDays: 0,
+      });
+      const overdue = () => rows(test.db, { kind: "overdue", userId: anna.id });
+      await runEvaluationCycle(ctx("2026-06-12", "09:00"));
+      expect(overdue()).toHaveLength(1);
+      await snoozeTask(ctx("2026-06-12"), task.id, "2026-06-13");
+      await runEvaluationCycle(ctx("2026-06-13", "09:00"));
+      expect(overdue()).toHaveLength(2);
+      await runEvaluationCycle(ctx("2026-06-17", "09:00"));
+      expect(overdue()).toHaveLength(2);
+      await runEvaluationCycle(ctx("2026-06-18", "09:00"));
+      expect(overdue()).toHaveLength(3);
+    });
+
     it("archived tasks are silent", async () => {
       await household();
       const task = await makeTask(ctx("2026-06-15"), {

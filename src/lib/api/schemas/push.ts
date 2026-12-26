@@ -1,0 +1,42 @@
+import { z } from "zod";
+import { isoTimestampSchema } from "./common";
+
+const base64urlSchema = z
+  .string()
+  .max(200)
+  .regex(/^[A-Za-z0-9_-]+={0,2}$/, {
+    error: "Expected base64url",
+  });
+
+export const PUSH_LABEL_MAX = 64;
+
+/** What `PushManager.subscribe()` gives a browser, and what to call the device. */
+export const pushDeviceRequestSchema = z.strictObject({
+  endpoint: z.url({ protocol: /^https$/ }).max(2048),
+  keys: z.strictObject({ p256dh: base64urlSchema, auth: base64urlSchema }),
+  label: z.string().trim().min(1).max(PUSH_LABEL_MAX),
+});
+export type PushDeviceRequest = z.output<typeof pushDeviceRequestSchema>;
+
+export const pushDeviceSchema = z
+  .object({
+    id: z.string(),
+    label: z.string(),
+    createdAt: isoTimestampSchema,
+    /** When a message last reached its push service; null before the first. */
+    lastSentAt: isoTimestampSchema.nullable(),
+  })
+  .meta({ id: "PushDevice" });
+export type PushDevice = z.infer<typeof pushDeviceSchema>;
+
+export const pushDevicesResponseSchema = z.object({
+  /** This server's public key (base64url), the `applicationServerKey` a browser subscribes with. */
+  publicKey: z.string(),
+  items: z.array(pushDeviceSchema),
+});
+
+/** `gone`: the browser no longer takes messages and the device was removed. `error` is a short code. */
+export const pushTestResponseSchema = z.object({
+  status: z.enum(["sent", "failed", "gone"]),
+  error: z.string().nullable(),
+});

@@ -10,6 +10,7 @@
   "m_attach_dismiss": "Meldung schliessen",
   "m_attach_no_camera": "Auf diesem Gerät ist keine Kamera-App vorhanden.",
   "m_attach_not_kept": "Diese Datei wurde auf diesem Gerät nicht gespeichert. Öffne sie mit einer Verbindung zum Server.",
+  "m_defects_pdf_scope": "PDF enthält: {filter}",
   "m_defect_photos_max": "Höchstens {count} Fotos pro Mangel.",
   "m_defect_photos_title": "Fotos",
   "m_defect_photos_add": "Foto hinzufügen",

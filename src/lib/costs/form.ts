@@ -84,7 +84,8 @@ export type CostDraft = {
   refund: boolean;
   currency: string;
   date: string;
-  category: CostCategory;
+  /** Empty while the person has not chosen one: a new entry starts without, so that nothing is booked as "other" unasked. */
+  category: CostCategory | "";
   assetId: string;
   roomId: string;
   defectId: string;
@@ -129,6 +130,11 @@ export type CostDraft = {
    */
   financeSuggestionId: string;
 };
+
+/** Whether an entry of the category counts as an expense unless the person says otherwise. */
+export function countsByDefault(category: CostCategory | ""): boolean {
+  return category === "" || COST_CATEGORY_COUNTS_AS_EXPENSE[category];
+}
 
 export type NewDraftDefaults = {
   today: string;
@@ -192,7 +198,7 @@ export function newDraft(defaults: NewDraftDefaults): CostDraft {
     refund: false,
     currency: defaults.currency,
     date: defaults.today,
-    category: "other",
+    category: "",
     assetId: defaults.assetId ?? "",
     roomId: defaults.roomId ?? "",
     defectId: defaults.defectId ?? "",
@@ -211,7 +217,7 @@ export function newDraft(defaults: NewDraftDefaults): CostDraft {
     shareAmounts: {},
     shareParts: {},
     sharesTypedIn: "",
-    countsAsExpense: COST_CATEGORY_COUNTS_AS_EXPENSE.other,
+    countsAsExpense: countsByDefault(""),
     countsTouched: false,
     deductible: "unknown",
     tagIds: [...(defaults.tagIds ?? [])],
@@ -327,8 +333,7 @@ export function draftFromEntry(
     sharesTypedIn:
       entry.splitMode !== "custom" ? "" : byAmount ? "amount" : "percent",
     countsAsExpense: entry.countsAsExpense,
-    countsTouched:
-      entry.countsAsExpense !== COST_CATEGORY_COUNTS_AS_EXPENSE[entry.category],
+    countsTouched: entry.countsAsExpense !== countsByDefault(entry.category),
     deductible: entry.deductible,
     tagIds: tagIdsOf(entry.tags),
     financeSuggestionId: "",
@@ -463,6 +468,7 @@ function check(
   if (!amount.ok && !errors.currency) errors.amountMinor = amount.error;
   if (!draft.date) errors.date = m.field_required();
   else if (!isValidDate(draft.date)) errors.date = m.field_invalid_date();
+  if (draft.category === "") errors.category = m.quick_category_required();
 
   let shares: CostShareItem[] = [];
   let amounts: ShareAmountItem[] = [];

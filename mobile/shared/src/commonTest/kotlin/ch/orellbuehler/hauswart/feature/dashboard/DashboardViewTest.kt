@@ -1,7 +1,12 @@
 package ch.orellbuehler.hauswart.feature.dashboard
 
+import ch.orellbuehler.hauswart.feature.inventory.assetJson
+import ch.orellbuehler.hauswart.feature.tasks.DUE_OVERDUE
+import ch.orellbuehler.hauswart.feature.tasks.DUE_THIS_WEEK
+import ch.orellbuehler.hauswart.feature.tasks.DUE_TODAY
 import ch.orellbuehler.hauswart.feature.tasks.SYNC_FEATURES
 import ch.orellbuehler.hauswart.feature.tasks.completionJson
+import ch.orellbuehler.hauswart.feature.tasks.page
 import ch.orellbuehler.hauswart.feature.tasks.taskJson
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.i18n.tr
@@ -74,6 +79,7 @@ class DashboardViewTest {
         runTest {
             server.household(features = SYNC_FEATURES)
             server.on("GET", "/api/v1/notifications/unread-count", """{"count":3}""")
+            server.on("GET", "/api/v1/assets", page())
             server.on("GET", "/api/v1/dashboard", dashboard(overdue = task("t1", "overdue", "2026-11-19", room = "Kitchen")))
             val store = DashboardStore(server.app)
             val state = store.await { !it.loading }
@@ -128,6 +134,7 @@ class DashboardViewTest {
             val later = (1..7).joinToString(",") { task("l$it", "ok", "2026-12-0$it") }
             server.household(features = SYNC_FEATURES)
             server.on("GET", "/api/v1/notifications/unread-count", """{"count":0}""")
+            server.on("GET", "/api/v1/assets", page())
             server.on("GET", "/api/v1/dashboard", dashboard(later = later))
             val store = DashboardStore(server.app)
             val folded =
@@ -150,12 +157,47 @@ class DashboardViewTest {
             store.close()
         }
 
-    private fun load(dashboard: String): DashboardStore {
+    private fun load(
+        dashboard: String,
+        vararg cars: String,
+    ): DashboardStore {
         server.household(features = SYNC_FEATURES)
         server.on("GET", "/api/v1/notifications/unread-count", """{"count":0}""")
+        server.on("GET", "/api/v1/assets", page(*cars))
         server.on("GET", "/api/v1/dashboard", dashboard)
         return DashboardStore(server.app)
     }
+
+    @Test
+    fun theCountsNameTheDueFilterOfTheirTasks() =
+        runTest {
+            val store = load(dashboard(overdue = task("t1", "overdue", "2026-11-19")))
+            val tiles = store.await { it.view != null }.view!!.tiles
+            assertEquals(listOf(DUE_OVERDUE, DUE_TODAY, DUE_THIS_WEEK), tiles.map { it.due })
+            assertEquals(listOf(1L, 0L, 0L), tiles.map { it.value })
+            store.close()
+        }
+
+    @Test
+    fun theAddButtonOffersTheOdometerOfEveryCar() =
+        runTest {
+            val without = load(dashboard())
+            val none = without.await { !it.loading }.addActions
+            assertEquals(listOf(ADD_COST, ADD_RECEIPT, ADD_DEFECT, ADD_TASK), none.map { it.kind })
+            without.close()
+
+            val one = load(dashboard(), assetJson("a1", "Van", kind = "vehicle"))
+            val single = one.await { !it.loading }.addActions.last()
+            assertEquals(listOf(ADD_ODOMETER, "a1", tr("vehicle_record_odometer")), listOf(single.kind, single.carId, single.label))
+            one.close()
+
+            val several =
+                load(dashboard(), assetJson("a1", "Van", kind = "vehicle"), assetJson("a2", "Car", kind = "vehicle"))
+            val odometers = several.await { !it.loading }.addActions.filter { it.kind == ADD_ODOMETER }
+            assertEquals(listOf("Kilometerstand Car", "Kilometerstand Van"), odometers.map { it.label })
+            assertEquals(listOf("a2", "a1"), odometers.map { it.carId })
+            several.close()
+        }
 
     @Test
     fun rowsKnowTheirAppointmentTheReadingAndWhetherTheyCanBeActedOn() =
@@ -295,6 +337,8 @@ class DashboardViewTest {
     @Test
     fun defectsWithoutADateOrClosedHaveNoUrgency() {
         assertEquals(tr("defect_deadline_none") to TONE_MUTED, defectDeadline(null, "open", "2026-11-21"))
+        assertEquals("Frist: 01.12. · in 10 Tagen", defectDeadline("2026-12-01", "open", "2026-11-21").first)
+        assertEquals("Frist: Überfällig · 20.11. · gestern", defectDeadline("2026-11-20", "open", "2026-11-21").first)
         assertEquals(TONE_MUTED, defectDeadline("2026-01-01", "fixed", "2026-11-21").second)
         assertEquals(TONE_DUE, defectDeadline("2026-12-01", "open", "2026-11-21").second)
         assertEquals(TONE_MUTED, defectDeadline("2027-06-01", "open", "2026-11-21").second)

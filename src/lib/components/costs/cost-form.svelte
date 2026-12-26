@@ -12,15 +12,22 @@
     COST_DEDUCTIBLE,
     type CostCategory,
   } from "#lib/api/enums.ts";
+  import { isApiError } from "#lib/api/errors.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { Asset } from "#lib/api/schemas/assets.ts";
   import type { CostBook } from "#lib/api/schemas/cost-books.ts";
   import type { CostTag } from "#lib/api/schemas/cost-tags.ts";
-  import type { CostEntry, ExchangeRates } from "#lib/api/schemas/costs.ts";
+  import type {
+    CostEntry,
+    CreateCostRequest,
+    ExchangeRates,
+  } from "#lib/api/schemas/costs.ts";
   import type { Defect } from "#lib/api/schemas/defects.ts";
   import type { Room } from "#lib/api/schemas/rooms.ts";
   import type { ServiceLogEntry } from "#lib/api/schemas/service-log.ts";
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
+  import { uploadErrorMessage } from "#lib/attachments/errors.ts";
+  import { uploadAttachment } from "#lib/attachments/upload.ts";
   import CurrencySelect from "#lib/components/app/currency-select.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
   import LeaveGuard from "#lib/components/app/leave-guard.svelte";
@@ -60,8 +67,10 @@
     type CostDraft,
   } from "#lib/costs/form.ts";
   import { fuelLogOfConflict } from "#lib/costs/fuel-owner.ts";
+  import { draftFromQuick, takeHandover } from "#lib/costs/handover.ts";
   import { categoryLabels, deductibleLabels } from "#lib/costs/labels.ts";
   import { matchQuery, tieFailure } from "#lib/costs/matches.ts";
+  import { isKeyConflict, quickErrorMessage } from "#lib/costs/quick.ts";
   import { SEVERAL_PAYERS, severalFrom } from "#lib/costs/payers.ts";
   import {
     choosablePeople,
@@ -76,6 +85,7 @@
   import { COST_NOTES_MAX, COST_TITLE_MAX } from "#lib/api/schemas/costs.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { formatDay } from "#lib/format.ts";
+  import { newIdempotencyKey } from "#lib/idempotency.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
   import { fuelLogHref } from "#lib/vehicles/links.ts";
@@ -84,6 +94,7 @@
   import ExchangeFields from "./exchange-fields.svelte";
   import FinanceMatches from "./finance-matches.svelte";
   import PayersEditor from "./payers-editor.svelte";
+  import ReceiptPicker from "./receipt-picker.svelte";
   import SplitEditor from "./split-editor.svelte";
   import TagPicker from "./tag-picker.svelte";
 
@@ -159,26 +170,44 @@
     household: currency,
   });
 
+  /** The form before anything was typed. */
+  const start = untrack(() =>
+    entry
+      ? draftFromEntry(
+          entry,
+          formPeople.map((p) => p.id),
+          currency,
+        )
+      : newDraft({
+          today,
+          currency,
+          paidByUserId: formPeople.some((p) => p.id === currentUserId)
+            ? currentUserId
+            : "",
+          userIds: formPeople.map((p) => p.id),
+          books,
+          ...defaults,
+        }),
+  );
+  /** What was typed in the quick entry before the person changed to this form. */
+  const handed = untrack(() => (entry ? null : takeHandover()));
+
   let draft = $state<CostDraft>(
     untrack(() =>
-      entry
-        ? draftFromEntry(
-            entry,
-            formPeople.map((p) => p.id),
-            currency,
-          )
-        : newDraft({
-            today,
-            currency,
-            paidByUserId: formPeople.some((p) => p.id === currentUserId)
-              ? currentUserId
-              : "",
-            userIds: formPeople.map((p) => p.id),
+      handed
+        ? draftFromQuick(handed.draft, start, {
             books,
-            ...defaults,
-          }),
+            userIds: formPeople.map((p) => p.id),
+          })
+        : start,
     ),
   );
+  /** The receipt of a new entry, uploaded once the entry is booked. */
+  let file = $state<File | null>(handed?.file ?? null);
+  /** Names the save of a new entry, so that sending it again never books it twice (see `quick-entry.svelte`). */
+  let idempotencyKey = $state(handed?.idempotencyKey ?? newIdempotencyKey());
+  /** A save with this key got no answer: the entry may be booked already, as it was typed then. */
+  let unanswered = $state(handed?.unanswered ?? false);
   /** What the entry had for another currency, to come back to when the currency is typed back. */
   const originalExchange = untrack(() =>
     entry && entry.currency !== currency
@@ -192,11 +221,15 @@
   let errors = $state<Record<string, string>>({});
   let formError = $state<string | undefined>();
   let pending = $state(false);
+  /** How much of the receipt is uploaded; null while nothing is. */
+  let progress = $state<number | null>(null);
   let formEl = $state<HTMLFormElement | null>(null);
   /** The form as it opened, to tell whether anything was typed; `leaving` is set before the form navigates itself. */
-  let opened = $state(untrack(() => JSON.stringify(draft)));
+  let opened = $state(JSON.stringify(start));
   let leaving = $state(false);
-  const dirty = $derived(!leaving && JSON.stringify(draft) !== opened);
+  const dirty = $derived(
+    !leaving && (JSON.stringify(draft) !== opened || file !== null),
+  );
   /** Counts up when the bank transactions are to be asked for again (the chosen one was refused). */
   let matchRefresh = $state(0);
   /** What changing the book did to the people of the form: who was dropped, that the split by ownership went. */
@@ -369,7 +402,9 @@
       "ownership",
     taxApplies,
   });
-  const moreFilled = $derived(costMoreFilled(draft, moreContext));
+  const moreFilled = $derived(
+    costMoreFilled(draft, { ...moreContext, receipt: file !== null }),
+  );
   const moreSummary = $derived(costMoreSummary(draft, moreContext));
   const moreInvalid = $derived(hasMoreError(errors, COST_MORE_FIELDS));
 
@@ -416,13 +451,13 @@
 
   onMount(() => {
     // The page the form opened from could not name a book; the one looked at last on the costs page is the next guess.
-    if (entry || defaults.bookId) return;
+    if (entry || handed || defaults.bookId) return;
     const remembered = loadRememberedBook(currentUserId);
     const book = openBooks(books).find((b) => b.id === remembered);
     if (book && book.id !== draft.bookId) pickBook(book.id);
   });
   onMount(() => {
-    opened = JSON.stringify(draft);
+    if (!handed) opened = JSON.stringify(draft);
   });
 
   function pickCategory(next: string) {
@@ -465,20 +500,64 @@
     invalid?.focus();
   }
 
+  /**
+   * Books a new entry. A save that is sent again after no answer returns the entry the first one booked, as it was typed
+   * then: what was changed since is saved on it.
+   */
+  async function create(body: CreateCostRequest): Promise<CostEntry> {
+    const saved = await api.call(endpoints.costsCreate, {
+      body: { ...body, idempotencyKey },
+    });
+    if (!unanswered) return saved;
+    const { body: changes } = buildUpdateBody(
+      { ...draft, financeSuggestionId: "" },
+      saved,
+      userIds,
+      books,
+      buildOptions,
+    );
+    if (!changes || Object.keys(changes).length === 0) return saved;
+    return api.call(endpoints.costsUpdate, {
+      params: { id: saved.id },
+      body: changes,
+    });
+  }
+
+  /** The entry is booked: a receipt that does not arrive is named, and can be added on the page of the entry. */
+  async function attach(saved: CostEntry, receipt: File) {
+    progress = 0;
+    try {
+      await uploadAttachment(
+        { file: receipt, ownerType: "cost", ownerId: saved.id },
+        (fraction) => (progress = fraction),
+      );
+    } catch (err) {
+      toast.error(m.quick_orphan_title(), {
+        description: uploadErrorMessage(err),
+        duration: 10_000,
+      });
+    } finally {
+      progress = null;
+    }
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     if (pending) return;
     formError = undefined;
-    const built = entry
+    const update = entry
       ? buildUpdateBody(draft, entry, userIds, books, buildOptions)
+      : null;
+    const creation = entry
+      ? null
       : buildCreateBody(draft, userIds, books, buildOptions);
-    errors = built.errors;
-    if (!built.body) {
+    errors = (update ?? creation)?.errors ?? {};
+    if (!update?.body && !creation?.body) {
       formError = m.form_check_fields();
       focusFirstError();
       return;
     }
-    if (entry && Object.keys(built.body).length === 0) {
+    if (entry && update?.body && Object.keys(update.body).length === 0) {
       toast.info(m.cost_form_no_changes());
       leaving = true;
       await goto(resolve(`costs/${entry.id}`));
@@ -487,14 +566,18 @@
     pending = true;
     const sentTie = draft.financeSuggestionId !== "";
     try {
-      const saved = entry
-        ? await api.call(endpoints.costsUpdate, {
-            params: { id: entry.id },
-            body: built.body as never,
-          })
-        : await api.call(endpoints.costsCreate, {
-            body: built.body as never,
-          });
+      const saved =
+        entry && update?.body
+          ? await api.call(endpoints.costsUpdate, {
+              params: { id: entry.id },
+              body: update.body,
+            })
+          : await create(creation?.body as CreateCostRequest);
+      if (!entry) {
+        idempotencyKey = newIdempotencyKey();
+        unanswered = false;
+        if (file) await attach(saved, file);
+      }
       toast.success(
         entry
           ? m.cost_saved_toast({ title: saved.title })
@@ -505,6 +588,12 @@
         refreshAll: true,
       });
     } catch (err) {
+      if (isKeyConflict(err)) {
+        idempotencyKey = newIdempotencyKey();
+        unanswered = false;
+      } else if (!isApiError(err)) {
+        unanswered = true;
+      }
       errors = apiFieldErrors(err);
       const tie = tieFailure(err, sentTie);
       if (tie) {
@@ -514,10 +603,14 @@
         matchRefresh += 1;
         formError = m.form_check_fields();
       } else {
-        formError = apiErrorMessage(
-          err,
-          fuelLogOfConflict(err) ? { conflict: m.cost_fuel_conflict() } : {},
-        );
+        formError = entry
+          ? apiErrorMessage(
+              err,
+              fuelLogOfConflict(err)
+                ? { conflict: m.cost_fuel_conflict() }
+                : {},
+            )
+          : quickErrorMessage(err);
       }
       focusFirstError();
     } finally {
@@ -621,6 +714,7 @@
               id="cost-category"
               bind:value={draft.category}
               options={categoryOptions}
+              placeholder={m.cost_category_choose()}
               onchange={pickCategory}
               {invalid}
               {describedby}
@@ -929,9 +1023,15 @@
             {/snippet}
           </Field>
           {#if !entry}
-            <p class="text-muted-foreground -mt-2 text-xs text-pretty">
-              {m.cost_receipts_after_create()}
-            </p>
+            <div class="flex min-w-0 flex-col gap-2">
+              <span class="text-sm leading-none font-medium">
+                {m.quick_receipt_file()}
+                <span class="text-muted-foreground font-normal">
+                  ({m.common_optional()})
+                </span>
+              </span>
+              <ReceiptPicker id="cost-receipt" bind:file disabled={pending} />
+            </div>
           {/if}
         </section>
       </FormMore>
@@ -960,7 +1060,11 @@
         class="flex-1 sm:flex-none"
         disabled={pending}
       >
-        {#if pending}
+        {#if progress !== null}
+          <LoaderCircleIcon class="animate-spin" />{m.quick_receipt_uploading({
+            percent: Math.round(progress * 100),
+          })}
+        {:else if pending}
           <LoaderCircleIcon class="animate-spin" />{m.common_saving()}
         {:else if entry}
           {m.common_save()}

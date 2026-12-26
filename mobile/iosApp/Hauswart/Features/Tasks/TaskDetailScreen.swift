@@ -131,15 +131,14 @@ struct TaskDetailScreen: View {
                     scheduleSection(view)
                     AppointmentsSection(taskId: id)
                 }
-                Section(tr("task_description")) {
-                    if view.description_.isEmpty {
-                        Text(tr("task_description_empty"))
-                            .foregroundStyle(.secondary)
-                    } else {
+                if !view.description_.isEmpty {
+                    Section(tr("task_description")) {
                         MarkdownText(view.description_)
                     }
                 }
-                preparationsSection(view, state)
+                if !view.preparations.isEmpty {
+                    preparationsSection(view, state)
+                }
                 Group {
                     partsSection(view, state)
                     DocumentLinksSection(ownerType: "task", ownerId: id)
@@ -253,7 +252,7 @@ struct TaskDetailScreen: View {
                 LabeledContent(tr("task_due"), value: view.dueValue)
                 ValueRow(label: "", value: view.dueLimit)
             }
-            LabeledContent(tr("task_grace_days"), value: view.graceText)
+            ValueRow(label: tr("task_grace_days"), value: view.graceText)
             ValueRow(label: tr("task_due_soon_days"), value: view.dueSoonText)
             ForEach(view.reasons, id: \.self) { reason in
                 Text("• " + reason)
@@ -266,10 +265,6 @@ struct TaskDetailScreen: View {
     @ViewBuilder
     private func preparationsSection(_ view: TaskDetailView, _ state: TaskDetailState) -> some View {
         Section(tr("task_preparations")) {
-            if view.preparations.isEmpty {
-                Text(tr("task_preparations_empty"))
-                    .foregroundStyle(.secondary)
-            }
             ForEach(view.preparations, id: \.id) { prep in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -305,11 +300,12 @@ struct TaskDetailScreen: View {
     @ViewBuilder
     private func partsSection(_ view: TaskDetailView, _ state: TaskDetailState) -> some View {
         Section(tr("task_parts_title")) {
-            Text(tr("task_parts_description"))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
             if view.parts.isEmpty {
                 Text(tr("task_parts_empty_title"))
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(tr("task_parts_description"))
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(view.parts, id: \.partId) { part in
@@ -344,11 +340,12 @@ struct TaskDetailScreen: View {
     @ViewBuilder
     private func historySection(_ view: TaskDetailView, _ state: TaskDetailState) -> some View {
         Section(tr("task_history")) {
-            Text(tr("task_history_description"))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
             if view.history.isEmpty {
                 Text(tr("task_history_empty"))
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(tr("task_history_description"))
+                    .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(view.history, id: \.id) { item in

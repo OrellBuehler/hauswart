@@ -11,6 +11,8 @@
   import { untrack } from "svelte";
   import type { DocSection } from "#lib/api/enums.ts";
   import EmptyState from "#lib/components/app/empty-state.svelte";
+  import Fab from "#lib/components/app/fab.svelte";
+  import FilterButton from "#lib/components/app/filter-button.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import OptionSelect from "#lib/components/assets/option-select.svelte";
   import RoomPicker from "#lib/components/assets/room-picker.svelte";
@@ -50,6 +52,12 @@
   const filtered = $derived(
     Boolean(filter.q || filter.section || filter.assetId || filter.roomId),
   );
+  const activeCount = $derived(
+    [filter.section, filter.assetId, filter.roomId, filter.archived].filter(
+      Boolean,
+    ).length,
+  );
+  let filtersOpen = $state(false);
   const loading = $derived(navigating.to?.url.pathname === resolve("docs"));
   const assetNames = $derived(new Map(data.assets.map((a) => [a.id, a.name])));
   const roomNames = $derived(new Map(data.rooms.map((r) => [r.id, r.name])));
@@ -138,82 +146,108 @@
 <div class="flex flex-col gap-6">
   <PageHeader title={m.nav_docs()} description={m.docs_description()}>
     {#snippet actions()}
-      <Button href={createHref} size="lg">
+      <Button href={createHref} size="lg" class="max-md:hidden">
         <PlusIcon />{m.docs_new()}
       </Button>
     {/snippet}
   </PageHeader>
 
   <section class="flex flex-col gap-3" aria-label={m.docs_filters()}>
-    <div class="relative">
-      <SearchIcon
-        class="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
-        aria-hidden="true"
-      />
-      <Input
-        type="search"
-        class="h-10 px-9"
-        placeholder={m.docs_search_placeholder()}
-        aria-label={m.docs_search()}
-        autocomplete="off"
-        maxlength={100}
-        bind:value={q}
-        oninput={onsearch}
-        onkeydown={(event) => {
-          if (event.key === "Enter") {
-            clearTimeout(timer);
-            const trimmed = q.trim();
-            if (trimmed !== (filter.q ?? "")) apply({ q: trimmed || null });
-          }
-        }}
-      />
-      {#if q}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          class="absolute end-1 top-1/2 size-7 -translate-y-1/2 pointer-coarse:end-0 pointer-coarse:size-10"
-          aria-label={m.docs_search_clear()}
-          onclick={clearSearch}
-        >
-          <XIcon />
-        </Button>
-      {/if}
-    </div>
-    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <OptionSelect
-        options={sectionOptions}
-        bind:value={
-          () => filter.section ?? null, (value) => apply({ section: value })
-        }
-        noneLabel={m.docs_filter_all_sections()}
-      />
-      <OptionSelect
-        options={assetOptions}
-        bind:value={
-          () => filter.assetId ?? null, (value) => apply({ assetId: value })
-        }
-        noneLabel={m.docs_filter_all_assets()}
-      />
-      <RoomPicker
-        rooms={data.rooms}
-        bind:value={
-          () => filter.roomId ?? null, (value) => apply({ roomId: value })
-        }
-        noneLabel={m.inventory_filter_all_rooms()}
-      />
-      <div class="flex h-10 items-center gap-2">
-        <Switch
-          id="docs-archived"
-          bind:checked={
-            () => filter.archived, (value) => apply({ archived: value })
-          }
+    <div class="flex items-center gap-2">
+      <div class="relative min-w-0 flex-1">
+        <SearchIcon
+          class="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
+          aria-hidden="true"
         />
-        <Label for="docs-archived" class="font-normal">
-          {m.docs_show_archived()}
-        </Label>
+        <Input
+          type="search"
+          class="h-10 px-9"
+          placeholder={m.docs_search_placeholder()}
+          aria-label={m.docs_search()}
+          autocomplete="off"
+          maxlength={100}
+          bind:value={q}
+          oninput={onsearch}
+          onkeydown={(event) => {
+            if (event.key === "Enter") {
+              clearTimeout(timer);
+              const trimmed = q.trim();
+              if (trimmed !== (filter.q ?? "")) apply({ q: trimmed || null });
+            }
+          }}
+        />
+        {#if q}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            class="absolute end-1 top-1/2 size-7 -translate-y-1/2 pointer-coarse:end-0 pointer-coarse:size-10"
+            aria-label={m.docs_search_clear()}
+            onclick={clearSearch}
+          >
+            <XIcon />
+          </Button>
+        {/if}
       </div>
+      <FilterButton
+        bind:open={filtersOpen}
+        count={activeCount}
+        controls="docs-filters"
+      />
     </div>
+    {#if filtersOpen}
+      <div
+        id="docs-filters"
+        class="bg-card shadow-card grid gap-4 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-3"
+      >
+        <div class="flex min-w-0 flex-col gap-2">
+          <Label for="docs-section">{m.docs_field_section()}</Label>
+          <OptionSelect
+            id="docs-section"
+            options={sectionOptions}
+            bind:value={
+              () => filter.section ?? null, (value) => apply({ section: value })
+            }
+            noneLabel={m.docs_filter_all_sections()}
+          />
+        </div>
+        <div class="flex min-w-0 flex-col gap-2">
+          <Label for="docs-asset">{m.tasks_filter_asset()}</Label>
+          <OptionSelect
+            id="docs-asset"
+            options={assetOptions}
+            bind:value={
+              () => filter.assetId ?? null, (value) => apply({ assetId: value })
+            }
+            noneLabel={m.docs_filter_all_assets()}
+          />
+        </div>
+        <div class="flex min-w-0 flex-col gap-2">
+          <Label for="docs-room">{m.asset_room()}</Label>
+          <RoomPicker
+            id="docs-room"
+            rooms={data.rooms}
+            bind:value={
+              () => filter.roomId ?? null, (value) => apply({ roomId: value })
+            }
+            noneLabel={m.inventory_filter_all_rooms()}
+          />
+        </div>
+        <div
+          class="flex items-center justify-between gap-3 sm:self-end sm:pb-2"
+        >
+          <Label for="docs-archived">
+            {m.docs_show_archived()}
+          </Label>
+          <Switch
+            id="docs-archived"
+            bind:checked={
+              () => filter.archived, (value) => apply({ archived: value })
+            }
+          />
+        </div>
+      </div>
+    {/if}
     <div
       class="text-muted-foreground flex items-center justify-between text-xs"
     >
@@ -332,3 +366,5 @@
     {/if}
   </div>
 </div>
+
+<Fab href={createHref} label={m.docs_new()} />

@@ -61,6 +61,7 @@
     </Button>
     <PageHeader
       title={heading}
+      keepDescription
       description={parent
         ? m.garage_accessories_create_description({ vehicle: parent.name })
         : m.asset_create_description()}

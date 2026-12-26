@@ -17,6 +17,18 @@ export function logPasswordChangeFailed(userId: string): void {
   );
 }
 
+/** Logs a wrong password at the step before a change to two-step sign-in or passkeys. */
+export function logPasswordConfirmFailed(userId: string): void {
+  console.info(
+    JSON.stringify({ event: "auth.password_confirm_failed", userId }),
+  );
+}
+
+/** Logs a wrong code after the right password: somebody who is not the owner may know the password. */
+export function logSecondFactorFailed(userId: string): void {
+  console.info(JSON.stringify({ event: "auth.second_factor_failed", userId }));
+}
+
 /**
  * Logs a sign-in attempt without storing it: successes carry the user id, failures carry it
  * only when the user exists. Never pass a username, address or password.

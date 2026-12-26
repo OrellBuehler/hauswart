@@ -5,7 +5,12 @@
   import { m } from "#lib/paraglide/messages.js";
   import { cn } from "#lib/utils.ts";
 
-  type Item = { value: string; label: string; detail?: string | null };
+  type Item = {
+    value: string;
+    label: string;
+    detail?: string | null;
+    disabled?: boolean;
+  };
 
   let {
     id,
@@ -73,8 +78,9 @@
               type="button"
               role="radio"
               aria-checked={selected}
+              disabled={item.disabled}
               class={cn(
-                "hover:bg-accent/50 focus-visible:ring-ring/50 flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-start transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-inset",
+                "hover:bg-accent/50 focus-visible:ring-ring/50 flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-start transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-60",
                 selected && "bg-accent",
               )}
               onclick={() => (value = item.value)}
@@ -84,7 +90,12 @@
                   {item.label}
                 </span>
                 {#if item.detail}
-                  <span class="text-muted-foreground block truncate text-xs">
+                  <span
+                    class={cn(
+                      "text-muted-foreground block text-xs",
+                      item.disabled ? "text-pretty" : "truncate",
+                    )}
+                  >
                     {item.detail}
                   </span>
                 {/if}

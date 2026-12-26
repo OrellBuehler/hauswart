@@ -81,6 +81,7 @@ import {
   WARRANTY_SOURCES,
   type VehicleModelPart,
 } from "#lib/api/enums.ts";
+import type { FloorPlanGeometry } from "#lib/api/schemas/floor-plans.ts";
 import type { Scope } from "#lib/api/scopes.ts";
 import type { Minor } from "#lib/money.ts";
 
@@ -139,6 +140,12 @@ export const AUTH_EVENT_TYPES = [
   "password_changed",
   "token_created",
   "token_revoked",
+  "two_factor_enabled",
+  "two_factor_disabled",
+  "recovery_codes_renewed",
+  "recovery_code_used",
+  "passkey_added",
+  "passkey_removed",
 ] as const;
 export type AuthEventType = (typeof AUTH_EVENT_TYPES)[number];
 
@@ -153,6 +160,62 @@ export const authEvents = sqliteTable(
     ...timestamps,
   },
   (t) => [index("auth_events_user_id_idx").on(t.userId)],
+);
+
+/** Two-step sign-in of a user. It is on once `confirmedAt` is set; before that the row holds a secret being set up. */
+export const twoFactor = sqliteTable("two_factor", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** The authenticator app's secret, encrypted (`encryptSecret`). */
+  secret: text("secret").notNull(),
+  confirmedAt: integer("confirmed_at", { mode: "timestamp_ms" }),
+  /** The 30-second step of the last accepted code: a code works once. */
+  lastUsedStep: integer("last_used_step"),
+  ...timestamps,
+});
+
+/** One-time codes for a lost authenticator app. Only their sha256 is stored. */
+export const recoveryCodes = sqliteTable(
+  "recovery_codes",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("recovery_codes_user_hash_idx").on(t.userId, t.codeHash)],
+);
+
+/** Passkeys (WebAuthn credentials) a user signs in with. Only the public key is known here. */
+export const passkeys = sqliteTable(
+  "passkeys",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    credentialId: text("credential_id").notNull().unique(),
+    /** COSE key as base64url. */
+    publicKey: text("public_key").notNull(),
+    /** The authenticator's signature counter; stays 0 for synced passkeys. */
+    counter: integer("counter").notNull().default(0),
+    transports: text("transports", { mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
+    /** Synced by its provider (iCloud, Google, a password manager), so it survives the loss of the device. */
+    backedUp: integer("backed_up", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [index("passkeys_user_id_idx").on(t.userId)],
 );
 
 /**
@@ -266,6 +329,60 @@ export const assets = sqliteTable(
     index("assets_parent_asset_id_idx").on(t.parentAssetId),
     uniqueIndex("assets_external_idx").on(t.externalSource, t.externalRef),
   ],
+);
+
+/** A level of the home (usually one): the scanned rooms lie on it, see `floorPlanRooms`. */
+export const floorPlans = sqliteTable("floor_plans", {
+  id: id(),
+  name: text("name").notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  ...timestamps,
+});
+
+/**
+ * The shape of a room on a plan. `geometry` is in millimetres in the shape's own system; `x`, `y` and `rotation` (degrees,
+ * clockwise as seen) put it on the plan, so moving a shape takes its devices along. A room has one shape at most; a shape
+ * whose room was deleted stays and can be given another room.
+ */
+export const floorPlanRooms = sqliteTable(
+  "floor_plan_rooms",
+  {
+    id: id(),
+    planId: text("plan_id")
+      .notNull()
+      .references(() => floorPlans.id, { onDelete: "cascade" }),
+    roomId: text("room_id").references(() => rooms.id, {
+      onDelete: "set null",
+    }),
+    x: integer("x").notNull(),
+    y: integer("y").notNull(),
+    rotation: integer("rotation").notNull().default(0),
+    geometry: text("geometry", { mode: "json" })
+      .$type<FloorPlanGeometry>()
+      .notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    index("floor_plan_rooms_plan_id_idx").on(t.planId),
+    uniqueIndex("floor_plan_rooms_room_id_idx").on(t.roomId),
+  ],
+);
+
+/** Where an asset stands: one place at most, in the system of the shape it stands in. */
+export const floorPlanAssets = sqliteTable(
+  "floor_plan_assets",
+  {
+    assetId: text("asset_id")
+      .primaryKey()
+      .references(() => assets.id, { onDelete: "cascade" }),
+    planRoomId: text("plan_room_id")
+      .notNull()
+      .references(() => floorPlanRooms.id, { onDelete: "cascade" }),
+    x: integer("x").notNull(),
+    y: integer("y").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("floor_plan_assets_plan_room_id_idx").on(t.planRoomId)],
 );
 
 /** What only a vehicle has (assets of kind `vehicle`); one row per vehicle, created by the first save. */
@@ -1736,6 +1853,39 @@ export const notificationPrefs = sqliteTable("notification_prefs", {
   pushStages: text("push_stages", { mode: "json" }).$type<string[]>().notNull(),
   ...timestamps,
 });
+
+/**
+ * Browsers and installed web apps that receive web push, one row per device a person switched it on for. The row goes with
+ * the session it was made or last renewed in, so a device that is signed out gets nothing more; a session that only ran
+ * out is kept while a row points at it (`auth/sessions.ts`), so reminders do not end because nobody opened the app.
+ */
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    /** The address at the browser's push service. */
+    endpoint: text("endpoint").notNull().unique(),
+    /** The browser's public key and authentication secret (base64url): what the payload is encrypted for. */
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** The address of this app as the browser knows it, for the links in the notifications. */
+    origin: text("origin").notNull(),
+    /** "Chrome, Android", made by the browser. */
+    label: text("label").notNull(),
+    lastSentAt: integer("last_sent_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [
+    index("push_subscriptions_user_id_idx").on(t.userId),
+    index("push_subscriptions_session_id_idx").on(t.sessionId),
+  ],
+);
 
 /**
  * Calendar subscription addresses (`/api/public/cal/<token>.ics`). The token's sha256 finds the

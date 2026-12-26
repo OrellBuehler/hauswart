@@ -23,6 +23,7 @@ import ch.orellbuehler.hauswart.feature.applink.LINK_DOC
 import ch.orellbuehler.hauswart.feature.applink.LINK_DOCS
 import ch.orellbuehler.hauswart.feature.applink.LINK_DOCUMENTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_EMERGENCY
+import ch.orellbuehler.hauswart.feature.applink.LINK_FLOOR_PLAN
 import ch.orellbuehler.hauswart.feature.applink.LINK_GARAGE
 import ch.orellbuehler.hauswart.feature.applink.LINK_HOME
 import ch.orellbuehler.hauswart.feature.applink.LINK_INSURANCE
@@ -34,6 +35,7 @@ import ch.orellbuehler.hauswart.feature.applink.LINK_PARTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_PLANTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_POLICY
 import ch.orellbuehler.hauswart.feature.applink.LINK_RECEIPTS
+import ch.orellbuehler.hauswart.feature.applink.LINK_RECURRING
 import ch.orellbuehler.hauswart.feature.applink.LINK_ROOM
 import ch.orellbuehler.hauswart.feature.applink.LINK_ROOMS
 import ch.orellbuehler.hauswart.feature.applink.LINK_SEARCH
@@ -62,6 +64,7 @@ fun routeOf(link: AppLink): String? {
         LINK_CAR_ACCESSORIES -> Routes.carAccessories(id)
         LINK_ROOMS -> Routes.ROOMS
         LINK_ROOM -> Routes.room(id)
+        LINK_FLOOR_PLAN -> Routes.floorPlan(shapeId = link.id)
         LINK_PLANTS -> Routes.PLANTS
         LINK_DOCS -> Routes.DOCS
         LINK_DOC -> Routes.doc(id)
@@ -80,6 +83,7 @@ fun routeOf(link: AppLink): String? {
         LINK_COST -> Routes.cost(id)
         LINK_RECEIPTS -> Routes.costsReceipts()
         LINK_BUDGETS -> Routes.COSTS_BUDGETS
+        LINK_RECURRING -> Routes.recurring(id)
         LINK_NOTIFICATIONS -> Routes.NOTIFICATIONS
         LINK_SEARCH -> Routes.SEARCH
         LINK_SETTINGS -> Routes.SETTINGS
@@ -88,7 +92,7 @@ fun routeOf(link: AppLink): String? {
     }
 }
 
-private val tabRoutes = setOf(Routes.HOME, Routes.TASKS, Routes.COSTS)
+private val tabRoutes = setOf(Routes.HOME, Routes.TASKS, Routes.COSTS, Routes.INVENTORY)
 
 /**
  * Opens what [link] points at. From inside the app a screen is pushed, a tab as well (it lands on the list itself, and back

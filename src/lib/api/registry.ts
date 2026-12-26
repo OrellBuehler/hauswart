@@ -29,6 +29,18 @@ import {
   userEnvelopeSchema,
 } from "./schemas/auth";
 import {
+  confirmPasswordRequestSchema,
+  createPasskeyRequestSchema,
+  enableTwoFactorRequestSchema,
+  passkeyCreationOptionsSchema,
+  passkeyRequestOptionsSchema,
+  passkeySchema,
+  passkeySignInRequestSchema,
+  recoveryCodesSchema,
+  securitySchema,
+  twoFactorSetupSchema,
+} from "./schemas/security";
+import {
   createTokenRequestSchema,
   createdTokenSchema,
   listTokensResponseSchema,
@@ -44,6 +56,19 @@ import {
 import { syncStateSchema } from "./schemas/sync";
 import { healthResponseSchema, openApiDocumentSchema } from "./schemas/system";
 import { mcpRequestSchema } from "./schemas/mcp";
+import {
+  FLOOR_PLAN_MAX_REQUEST_BYTES,
+  floorPlanAssetSchema,
+  floorPlanRoomParamsSchema,
+  floorPlanRoomSchema,
+  floorPlanSchema,
+  listFloorPlansQuerySchema,
+  listFloorPlansResponseSchema,
+  placeAssetRequestSchema,
+  saveFloorPlanScanRequestSchema,
+  updateFloorPlanRequestSchema,
+  updateFloorPlanRoomRequestSchema,
+} from "./schemas/floor-plans";
 import {
   assetByQrParamsSchema,
   assetSchema,
@@ -275,6 +300,12 @@ import {
   notificationSettingsResponseSchema,
   notificationSettingsSchema,
 } from "./schemas/notification-settings";
+import {
+  pushDeviceRequestSchema,
+  pushDeviceSchema,
+  pushDevicesResponseSchema,
+  pushTestResponseSchema,
+} from "./schemas/push";
 import {
   commentSchema,
   createCommentRequestSchema,
@@ -632,6 +663,14 @@ function odometerRefusal(field: string): string {
   return `A reading below the one before its date or above the one after it is a 400 on the value field (\`${field}\` here) whose \`details\` carry \`code\` (\`lower_than_previous\` or \`higher_than_next\`), \`field\` and \`reading\` (\`{value, date}\` of the neighbouring reading in the way) besides the English field error; no such code for any other problem.`;
 }
 
+/** Said by every endpoint that changes how a person signs in. */
+const CONFIRM_PASSWORD =
+  "Needs the current password; a wrong one is a field error on `currentPassword` and counts against the failed-password budget of sign-in.";
+
+/** Said by both endpoints that take a username and a password. */
+const SECOND_FACTOR =
+  "When the account has two-step sign-in and the password is right, a missing `code` is a 400 `invalid_request` with `details.code` `second_factor_required`, and a wrong, expired or used one `second_factor_invalid` (10 wrong codes an hour per account, then 429). A client without a field for the code sends its six digits right behind the password.";
+
 export const endpoints = {
   health: defineEndpoint({
     id: "health",
@@ -708,13 +747,41 @@ export const endpoints = {
     method: "POST",
     path: "/api/v1/auth/login",
     summary: "Sign in with a username and password",
-    description:
-      "Starts a browser session (sets the session cookie). Failed attempts are rate limited per user and client address.",
+    description: `Starts a browser session (sets the session cookie). Failed attempts are rate limited per user and client address. ${SECOND_FACTOR}`,
     tags: ["auth"],
     auth: "public",
     scopes: [],
     setsSession: true,
     body: loginRequestSchema,
+    response: userEnvelopeSchema,
+    errors: ["invalid_credentials"],
+  }),
+
+  authPasskeyOptions: defineEndpoint({
+    id: "authPasskeyOptions",
+    method: "POST",
+    path: "/api/v1/auth/passkey/options",
+    summary: "Start a sign-in with a passkey",
+    description:
+      "What the browser needs to ask for a passkey of this server's address. Good for one sign-in within 5 minutes.",
+    tags: ["auth"],
+    auth: "public",
+    scopes: [],
+    response: passkeyRequestOptionsSchema,
+  }),
+
+  authPasskey: defineEndpoint({
+    id: "authPasskey",
+    method: "POST",
+    path: "/api/v1/auth/passkey",
+    summary: "Sign in with a passkey",
+    description:
+      "Starts a browser session (sets the session cookie) with the browser's answer to `POST /auth/passkey/options`. No username, password or code is needed, also for an account with two-step sign-in: unlocking the device is the second factor. An unknown passkey, a wrong signature or an expired start is a 401 `invalid_credentials`.",
+    tags: ["auth"],
+    auth: "public",
+    scopes: [],
+    setsSession: true,
+    body: passkeySignInRequestSchema,
     response: userEnvelopeSchema,
     errors: ["invalid_credentials"],
   }),
@@ -773,13 +840,131 @@ export const endpoints = {
     idempotencyKey: false,
   }),
 
+  meSecurity: defineEndpoint({
+    id: "meSecurity",
+    method: "GET",
+    path: "/api/v1/me/security",
+    summary: "Two-step sign-in and passkeys of the calling user",
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    response: securitySchema,
+  }),
+
+  twoFactorSetup: defineEndpoint({
+    id: "twoFactorSetup",
+    method: "POST",
+    path: "/api/v1/me/two-factor/setup",
+    summary: "Create a secret for an authenticator app",
+    description: `Nothing changes at sign-in until \`POST /me/two-factor/enable\` gets a code made with it. Asking again replaces the secret; 409 when two-step sign-in is already on. ${CONFIRM_PASSWORD}`,
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: confirmPasswordRequestSchema,
+    response: twoFactorSetupSchema,
+    errors: ["conflict", "rate_limited"],
+    idempotencyKey: false,
+  }),
+
+  twoFactorEnable: defineEndpoint({
+    id: "twoFactorEnable",
+    method: "POST",
+    path: "/api/v1/me/two-factor/enable",
+    summary: "Turn two-step sign-in on",
+    description:
+      "Takes a code of the app that got the secret (a wrong one is a field error on `code`) and answers with ten recovery codes, shown once. From then on a sign-in with the password needs a code. Sessions and API tokens stay valid.",
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: enableTwoFactorRequestSchema,
+    response: recoveryCodesSchema,
+    errors: ["conflict"],
+    idempotencyKey: false,
+  }),
+
+  twoFactorDisable: defineEndpoint({
+    id: "twoFactorDisable",
+    method: "POST",
+    path: "/api/v1/me/two-factor/disable",
+    summary: "Turn two-step sign-in off",
+    description: `Deletes the secret and the recovery codes. ${CONFIRM_PASSWORD}`,
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: confirmPasswordRequestSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["rate_limited"],
+    idempotencyKey: false,
+  }),
+
+  twoFactorRecoveryCodes: defineEndpoint({
+    id: "twoFactorRecoveryCodes",
+    method: "POST",
+    path: "/api/v1/me/two-factor/recovery-codes",
+    summary: "Replace the recovery codes",
+    description: `The old ones stop working. 409 when two-step sign-in is off. ${CONFIRM_PASSWORD}`,
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: confirmPasswordRequestSchema,
+    response: recoveryCodesSchema,
+    errors: ["conflict", "rate_limited"],
+    idempotencyKey: false,
+  }),
+
+  passkeysOptions: defineEndpoint({
+    id: "passkeysOptions",
+    method: "POST",
+    path: "/api/v1/me/passkeys/options",
+    summary: "Start adding a passkey",
+    description: `What the browser needs to create one for this server's address. Good for one passkey within 5 minutes. ${CONFIRM_PASSWORD}`,
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: confirmPasswordRequestSchema,
+    response: passkeyCreationOptionsSchema,
+    errors: ["rate_limited"],
+    idempotencyKey: false,
+  }),
+
+  passkeysCreate: defineEndpoint({
+    id: "passkeysCreate",
+    method: "POST",
+    path: "/api/v1/me/passkeys",
+    summary: "Add a passkey",
+    description:
+      "Takes the browser's answer to `POST /me/passkeys/options`. One that cannot be verified, or that comes too late, is a field error on `credential`. At most 20 per person (409).",
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: createPasskeyRequestSchema,
+    response: passkeySchema,
+    status: 201,
+    errors: ["conflict"],
+  }),
+
+  passkeysDelete: defineEndpoint({
+    id: "passkeysDelete",
+    method: "DELETE",
+    path: "/api/v1/me/passkeys/{id}",
+    summary: "Remove one of the calling user's passkeys",
+    description: "Other users' passkeys are not visible: 404.",
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    params: idParamsSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["not_found"],
+  }),
+
   authToken: defineEndpoint({
     id: "authToken",
     method: "POST",
     path: "/api/v1/auth/token",
     summary: "Exchange a username and password for a device token",
-    description:
-      "Issues a `mobile` bearer token (scopes read, write, docs:write, costs:write; valid for 90 days, and for 90 days again whenever it is used; `GET /auth/me` says when it ends). The token is shown once. Failed attempts share the login rate limit.",
+    description: `Issues a \`mobile\` bearer token (scopes read, write, docs:write, costs:write; valid for 90 days, and for 90 days again whenever it is used; \`GET /auth/me\` says when it ends). The token is shown once. Failed attempts share the login rate limit. ${SECOND_FACTOR}`,
     tags: ["auth"],
     auth: "public",
     scopes: [],
@@ -1001,6 +1186,143 @@ export const endpoints = {
     errors: ["not_found"],
   }),
 
+  floorPlansList: defineEndpoint({
+    id: "floorPlansList",
+    method: "GET",
+    path: "/api/v1/floor-plans",
+    summary: "List floor plans",
+    description:
+      "Every plan (a level of the home) whole: its rooms with their shapes and the assets that stand in them. An asset is listed where it was placed only while it belongs to that room and is not archived.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["read"],
+    query: listFloorPlansQuerySchema,
+    response: listFloorPlansResponseSchema,
+  }),
+
+  floorPlansGet: defineEndpoint({
+    id: "floorPlansGet",
+    method: "GET",
+    path: "/api/v1/floor-plans/{id}",
+    summary: "Get a floor plan",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["read"],
+    params: idParamsSchema,
+    response: floorPlanSchema,
+    errors: ["not_found"],
+  }),
+
+  floorPlansSaveScan: defineEndpoint({
+    id: "floorPlansSaveScan",
+    method: "POST",
+    path: "/api/v1/floor-plans/scan",
+    summary: "Store scanned rooms",
+    description:
+      "Adds the rooms a scan measured to a plan (`planId`), or to a new one (`name`), in one transaction. Per room: `roomId` or `newRoom` says which room it is (neither: a shape without a room). A room that is on a plan already gets the new shape and moves to this plan; assets that stood in it keep their places, brought back onto the floor when the new shape is smaller. `assets` are the devices to place, existing ones or new ones to create; a placed asset moves to the room it stands in. Places off the floor are moved to its edge. Unknown rooms and assets, and vehicles, are a 400 and nothing is stored.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    body: saveFloorPlanScanRequestSchema,
+    maxBodyBytes: FLOOR_PLAN_MAX_REQUEST_BYTES,
+    response: floorPlanSchema,
+    status: 201,
+    errors: ["not_found"],
+  }),
+
+  floorPlansUpdate: defineEndpoint({
+    id: "floorPlansUpdate",
+    method: "PATCH",
+    path: "/api/v1/floor-plans/{id}",
+    summary: "Rename or sort a floor plan",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    body: updateFloorPlanRequestSchema,
+    response: floorPlanSchema,
+    errors: ["not_found"],
+  }),
+
+  floorPlansDelete: defineEndpoint({
+    id: "floorPlansDelete",
+    method: "DELETE",
+    path: "/api/v1/floor-plans/{id}",
+    summary: "Delete a floor plan",
+    description:
+      "The shapes and the places of the assets go with it; rooms and assets stay.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["not_found"],
+  }),
+
+  floorPlanRoomsUpdate: defineEndpoint({
+    id: "floorPlanRoomsUpdate",
+    method: "PATCH",
+    path: "/api/v1/floor-plans/{id}/rooms/{planRoomId}",
+    summary: "Move, turn or assign a room on a floor plan",
+    description:
+      "`x`, `y` and `rotation` move the shape with everything in it. `roomId` says which room the shape stands for (null: none); the assets that stand in it move to that room. 409 `conflict` with `details.code` `room_on_plan` when the room has a shape already.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: floorPlanRoomParamsSchema,
+    body: updateFloorPlanRoomRequestSchema,
+    response: floorPlanRoomSchema,
+    errors: ["not_found", "conflict"],
+  }),
+
+  floorPlanRoomsDelete: defineEndpoint({
+    id: "floorPlanRoomsDelete",
+    method: "DELETE",
+    path: "/api/v1/floor-plans/{id}/rooms/{planRoomId}",
+    summary: "Take a room off a floor plan",
+    description:
+      "The shape and the places in it are deleted; the room and its assets stay.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: floorPlanRoomParamsSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["not_found"],
+  }),
+
+  floorPlanAssetsPlace: defineEndpoint({
+    id: "floorPlanAssetsPlace",
+    method: "PUT",
+    path: "/api/v1/assets/{id}/floor-plan-place",
+    summary: "Place an asset on a floor plan",
+    description:
+      "`x` and `y` are in the system of the shape (`planRoomId`); a point off the floor is moved to its edge. The asset leaves the place it had and moves to the room the shape stands for. A vehicle is a 400.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    body: placeAssetRequestSchema,
+    response: floorPlanAssetSchema,
+    errors: ["not_found"],
+  }),
+
+  floorPlanAssetsRemove: defineEndpoint({
+    id: "floorPlanAssetsRemove",
+    method: "DELETE",
+    path: "/api/v1/assets/{id}/floor-plan-place",
+    summary: "Take an asset off the floor plan",
+    description: "The asset stays in its room.",
+    tags: ["floor-plans"],
+    auth: "both",
+    scopes: ["write"],
+    params: idParamsSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["not_found"],
+  }),
+
   assetsList: defineEndpoint({
     id: "assetsList",
     method: "GET",
@@ -1095,7 +1417,7 @@ export const endpoints = {
     path: "/api/v1/tasks",
     summary: "List tasks with their due state",
     description:
-      "Ordered overdue first, then by due date. assignee=me or a user id matches the tasks that person is responsible for now (one of the fixed assignees, or the person whose turn it is in a rotation). hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`).",
+      "Ordered overdue first, then by due date. assignee=me or a user id matches the tasks that person is responsible for now (one of the fixed assignees, or the person whose turn it is in a rotation). hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`). due=overdue, today or thisWeek (tomorrow to Sunday) lists the tasks the dashboard counts under that name, by the date a task is shown with.",
     tags: ["tasks"],
     auth: "both",
     scopes: ["read"],
@@ -1379,7 +1701,7 @@ export const endpoints = {
     path: "/api/v1/notifications",
     summary: "The caller's notifications, newest first",
     description:
-      "Own and household-wide notifications. Text is a message key plus params, rendered in the reader's language.",
+      "Own and household-wide notifications. Text is a message key plus params, rendered in the reader's language. A token of the kind `mobile` gets `notification_info` with the finished text (`message`) for a kind the released apps have no text for (`defect`).",
     tags: ["notifications"],
     auth: "both",
     scopes: ["read"],
@@ -1429,7 +1751,7 @@ export const endpoints = {
     path: "/api/v1/sync/state",
     summary: "Which parts of the data changed: one token per topic",
     description:
-      "For a client that keeps a copy of the household's data: ask first, then read again only the topics whose token differs from the one it saved. `topics` maps each topic (`household`, `tasks`, `appointments`, `assets`, `rooms`, `contacts`, `defects`, `parts`, `costs`, `docs`, `documents`, `insurance`, `vehicles`, `notifications`) to an opaque token; only equality means anything. A token moves when a row behind the topic is added, changed or deleted, and, for the topics whose screens show something relative to the date (`tasks`, `assets`, `parts`, `costs`, `vehicles`), when the household's day changes (`today`). A topic covers the lists, details and worked-out numbers of that part of the data (the dashboard is the tasks, costs, defects and parts together) and the names of other rows its screens show (a task shows its device's name, so a renamed device moves the `tasks` token too). `notifications` and `documents` are the caller's own; every other topic is the same for every member. The token is a hash over the number of rows and the newest change time of each table behind the topic, so a change that leaves both as they were (a second edit within the same millisecond, a write that keeps the change time on purpose) is not seen, and a client that must be sure reads the topic again. Cheap enough to ask whenever the app comes to the front.",
+      "For a client that keeps a copy of the household's data: ask first, then read again only the topics whose token differs from the one it saved. `topics` maps each topic (`household`, `tasks`, `appointments`, `assets`, `rooms`, `contacts`, `defects`, `parts`, `costs`, `docs`, `documents`, `insurance`, `vehicles`, `notifications`, `floorPlans`) to an opaque token; only equality means anything. A token moves when a row behind the topic is added, changed or deleted, and, for the topics whose screens show something relative to the date (`tasks`, `assets`, `parts`, `costs`, `vehicles`), when the household's day changes (`today`). A topic covers the lists, details and worked-out numbers of that part of the data (the dashboard is the tasks, costs, defects and parts together) and the names of other rows its screens show (a task shows its device's name, so a renamed device moves the `tasks` token too). `notifications` and `documents` are the caller's own; every other topic is the same for every member. The token is a hash over the number of rows and the newest change time of each table behind the topic, so a change that leaves both as they were (a second edit within the same millisecond, a write that keeps the change time on purpose) is not seen, and a client that must be sure reads the topic again. Cheap enough to ask whenever the app comes to the front.",
     tags: ["sync"],
     auth: "both",
     scopes: ["read"],
@@ -3681,9 +4003,9 @@ export const endpoints = {
     method: "GET",
     path: "/api/v1/search",
     summary:
-      "Search pages, assets, rooms, tasks, defects, contacts, parts and care hints",
+      "Search pages, assets, rooms, tasks, defects, contacts, parts, care hints, costs and more",
     description:
-      "Full-text search, best match first; every word is matched as a prefix. Archived pages, assets, tasks and parts are not searched. Searched fields: titles and names, plus page text, device data and notes, descriptions, a defect's location, a contact's company and notes (never phone, e-mail or address), a part's number, supplier and notes, a hint's text. Pages are searched without their secret blocks, and every other free text is cut off at the first `:::` block when it mentions a secret, so a snippet never contains secret text. Snippets are plain text. `url` is the app path of the hit.",
+      "Full-text search, best match first; every word is matched at the start of a word, then inside a word (`reifen` finds `Winterreifen`), and, for a word that is nowhere, with one typo (from 4 letters on) or two (from 9 on). Cost entries, recurring costs and budgets are left out unless `costs=true` or their `type` asks for them, because older apps do not know these kinds; a caller must skip kinds it does not know. Without `type` the cost entries, budgets and documents each have the `limit` for themselves and follow the other hits, so `items` can hold more than `limit`; cost entries are ordered by date, the newest first. Archived pages, assets, tasks and parts are not searched. Searched fields: titles and names, plus page text, device data and notes, descriptions, a defect's location, a contact's company and notes (never phone, e-mail or address), a part's number, supplier and notes, a hint's text, a cost entry's and a recurring cost's payee and notes; a budget by its category (in the caller's language) and book. Pages are searched without their secret blocks, and every other free text is cut off at the first `:::` block when it mentions a secret, so a snippet never contains secret text. Snippets are plain text. `url` is the app path of the hit.",
     tags: ["search"],
     auth: "both",
     scopes: ["read"],
@@ -3859,12 +4181,88 @@ export const endpoints = {
     path: "/api/v1/me/notification-settings",
     summary: "Replace the caller's push preferences and targets",
     description:
-      "Replaces preferences and the whole list of targets (at most 10). Target names are lowercase letters, digits and underscores.",
+      "Replaces preferences and the whole list of targets (at most 10). Target names are lowercase letters, digits and underscores. `knownStages` names the stages the client can show: any other one stays as it is saved, so that a client older than the server does not switch it off. Without it, those of the apps up to 1.3.0 count as known (all but `defect`).",
     tags: ["notifications"],
     auth: "both",
     scopes: ["write"],
     body: notificationSettingsSchema,
     response: notificationSettingsResponseSchema,
+  }),
+
+  pushDevicesList: defineEndpoint({
+    id: "pushDevicesList",
+    method: "GET",
+    path: "/api/v1/me/push-devices",
+    summary:
+      "The caller's browsers that receive web push, and the key to subscribe with",
+    description:
+      "Browsers and installed web apps the caller switched push on for; other people's are not visible. `publicKey` is the `applicationServerKey` for `PushManager.subscribe()`. What is pushed and when follows the notification settings.",
+    tags: ["notifications"],
+    auth: "session",
+    scopes: [],
+    response: pushDevicesResponseSchema,
+  }),
+
+  pushDevicesCreate: defineEndpoint({
+    id: "pushDevicesCreate",
+    method: "POST",
+    path: "/api/v1/me/push-devices",
+    summary: "Switch web push on for the calling browser",
+    description:
+      "Takes the subscription of the browser (`PushSubscription.toJSON()` without `expirationTime`). The same address registered before, by anybody, is replaced. The device is removed when this session is signed out or ended by a password change, not when it merely runs out. At most 20 per person; the one renewed longest ago makes room.",
+    tags: ["notifications"],
+    auth: "session",
+    scopes: [],
+    body: pushDeviceRequestSchema,
+    response: pushDeviceSchema,
+    status: 201,
+  }),
+
+  pushDevicesRenew: defineEndpoint({
+    id: "pushDevicesRenew",
+    method: "PUT",
+    path: "/api/v1/me/push-devices/{id}",
+    summary: "Update the calling browser's subscription",
+    description:
+      "For the web app, which sends its current subscription now and then: browsers change the address, and a new login has a new session. 404 when the device was removed or signed out meanwhile (it is not switched on again).",
+    tags: ["notifications"],
+    auth: "session",
+    scopes: [],
+    params: idParamsSchema,
+    body: pushDeviceRequestSchema,
+    response: pushDeviceSchema,
+    errors: ["not_found"],
+  }),
+
+  pushDevicesDelete: defineEndpoint({
+    id: "pushDevicesDelete",
+    method: "DELETE",
+    path: "/api/v1/me/push-devices/{id}",
+    summary: "Switch web push off for one of the caller's devices",
+    description: "Other people's devices are not visible: 404.",
+    tags: ["notifications"],
+    auth: "session",
+    scopes: [],
+    params: idParamsSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["not_found"],
+  }),
+
+  pushDevicesTest: defineEndpoint({
+    id: "pushDevicesTest",
+    method: "POST",
+    path: "/api/v1/me/push-devices/{id}/test",
+    summary: "Send a test message to one of the caller's devices",
+    description:
+      "Sent at once, whatever the notification settings say. `sent` means the browser's push service took it; `gone` that the browser dropped its subscription, and the device was removed.",
+    tags: ["notifications"],
+    auth: "session",
+    scopes: [],
+    params: idParamsSchema,
+    response: pushTestResponseSchema,
+    errors: ["not_found"],
+    idempotencyKey: false,
   }),
 
   integrationsList: defineEndpoint({

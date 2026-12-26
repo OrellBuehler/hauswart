@@ -1,13 +1,14 @@
 import { and, eq, inArray, isNull, not, or, sql, type SQL } from "drizzle-orm";
 import type { DueStatus } from "#lib/tasks/engine/index.ts";
 import {
+  duePeriodOf,
   evaluateTask,
   shownDate,
   triggerSchema,
   type Trigger,
 } from "#lib/tasks/engine/index.ts";
 import { zonedTimeToInstant } from "#lib/dates.ts";
-import type { TaskCategory } from "#lib/api/enums.ts";
+import type { DuePeriod, TaskCategory } from "#lib/api/enums.ts";
 import type {
   CreateTaskRequest,
   NextAppointment,
@@ -125,6 +126,8 @@ export interface TaskFilter {
   externalRef?: string;
   /** `true`: only tasks with steps, `false`: only tasks without. */
   hasSteps?: boolean;
+  /** The tasks a count of the dashboard stands for. */
+  due?: DuePeriod;
 }
 
 function escapeLike(value: string): string {
@@ -154,7 +157,7 @@ function compareTasks(a: TaskRecord, b: TaskRecord): number {
 }
 
 export function listTasks(
-  ctx: Pick<ServiceContext, "db">,
+  ctx: ServiceContext,
   filter: TaskFilter,
   page: { cursor?: string; limit: number },
   viewerId: string,
@@ -188,10 +191,15 @@ export function listTasks(
       ) as SQL,
     );
   }
+  const { today } = clockAt(ctx.now);
   const rows = selectTasks(ctx.db)
     .where(and(...where))
     .all()
     .map(toRecord)
+    .filter(
+      ({ state }) =>
+        !filter.due || (state && duePeriodOf(state, today) === filter.due),
+    )
     .sort(compareTasks);
   return paginateArray(rows, page.cursor, page.limit);
 }

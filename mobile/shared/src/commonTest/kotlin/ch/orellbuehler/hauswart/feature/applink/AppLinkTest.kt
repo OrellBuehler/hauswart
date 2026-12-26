@@ -26,6 +26,9 @@ class AppLinkTest {
                 "/costs/receipts" to AppLink(LINK_RECEIPTS, null),
                 "/costs/receipts?status=pending" to AppLink(LINK_RECEIPTS, null),
                 "/costs/budgets" to AppLink(LINK_BUDGETS, null),
+                "/costs/recurring" to AppLink(LINK_COSTS, null),
+                "/costs/recurring/new" to AppLink(LINK_COSTS, null),
+                "/costs/recurring/r1" to AppLink(LINK_RECURRING, "r1"),
                 "/contacts/k1" to AppLink(LINK_CONTACT, "k1"),
                 "/rooms/r1" to AppLink(LINK_ROOM, "r1"),
                 "/insurance/i1" to AppLink(LINK_POLICY, "i1"),
@@ -54,6 +57,9 @@ class AppLinkTest {
                 "/assets/a1?part=wheels" to AppLink(LINK_ASSET, "a1"),
                 "/assets/a1?part=" to AppLink(LINK_ASSET, "a1"),
                 "/assets/a1?part=overview" to AppLink(LINK_ASSET, "a1"),
+                "/rooms/plan" to AppLink(LINK_FLOOR_PLAN, null),
+                "/rooms/plan?room=s%201&asset=a1" to AppLink(LINK_FLOOR_PLAN, "s 1"),
+                "/rooms/plan?plan=p1&room=" to AppLink(LINK_FLOOR_PLAN, null),
                 "/settings/integrations" to AppLink(LINK_SETTINGS, null),
             )
         cases.forEach { (url, link) ->

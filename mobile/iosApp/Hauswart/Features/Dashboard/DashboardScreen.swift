@@ -1,9 +1,19 @@
 import shared
 import SwiftUI
 
+/// A form the add menu opened.
+private struct AddRequest: Identifiable {
+    let kind: String
+    let carId: String?
+
+    var id: String { kind + (carId ?? "") }
+}
+
 struct DashboardScreen: View {
     @StateObject private var model = Observed(DashboardStore(app: AppEnv.app))
+    @Environment(\.pushRoute) private var pushRoute
     @State private var action: TaskActionRequest? = nil
+    @State private var adding: AddRequest? = nil
     @State private var appointmentId: String? = nil
 
     var body: some View {
@@ -21,7 +31,11 @@ struct DashboardScreen: View {
                             systemImage: state.unreadNotifications > 0 ? "bell.badge" : "bell"
                         )
                     }
+                    addMenu(state.addActions)
                 }
+            }
+            .sheet(item: $adding) { request in
+                addForm(request)
             }
             .sheet(item: $action) { request in
                 TaskActionSheet(taskId: request.taskId, mode: request.mode) { notice in
@@ -40,6 +54,45 @@ struct DashboardScreen: View {
                     )
                 }
             }
+    }
+
+    private func addMenu(_ actions: [AddAction]) -> some View {
+        Menu {
+            ForEach(actions, id: \.id) { action in
+                Button {
+                    adding = AddRequest(kind: action.kind, carId: action.carId)
+                } label: {
+                    Label(action.label, systemImage: addIcon(action.kind))
+                }
+            }
+        } label: {
+            Label(tr("common_add"), systemImage: "plus")
+        }
+    }
+
+    private func addIcon(_ kind: String) -> String {
+        switch kind {
+        case AddActionsKt.ADD_COST: return "creditcard"
+        case AddActionsKt.ADD_RECEIPT: return "doc.text.viewfinder"
+        case AddActionsKt.ADD_DEFECT: return "wrench.and.screwdriver"
+        case AddActionsKt.ADD_TASK: return "checklist"
+        default: return "gauge"
+        }
+    }
+
+    @ViewBuilder
+    private func addForm(_ request: AddRequest) -> some View {
+        if let carId = request.carId {
+            RecordOdometerSheet(assetId: carId)
+        } else if request.kind == AddActionsKt.ADD_COST {
+            QuickEntryScreen(bookArg: CostsSupportKt.bookArgOf(bookId: ""))
+        } else if request.kind == AddActionsKt.ADD_RECEIPT {
+            ReceiptSubmitScreen()
+        } else if request.kind == AddActionsKt.ADD_DEFECT {
+            DefectEditScreen(id: nil, assetId: nil, roomId: nil, embedded: false, onSaved: { id in pushRoute?(.defect(id)) })
+        } else {
+            TaskEditScreen(id: nil, assetId: nil)
+        }
     }
 
     private func complete(_ item: TaskItem) {
@@ -72,7 +125,12 @@ struct DashboardScreen: View {
                 Section {
                     HStack(spacing: 8) {
                         ForEach(view.tiles, id: \.id) { tile in
-                            CountTileView(tile: tile)
+                            Button {
+                                pushRoute?(.tasksDue(tile.due))
+                            } label: {
+                                CountTileView(tile: tile)
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                     .listRowInsets(EdgeInsets())
@@ -90,7 +148,7 @@ struct DashboardScreen: View {
                     }
                 }
                 ForEach(view.sections, id: \.id) { section in
-                    taskSection(section)
+                    taskSection(section, busyId: state.busyId)
                 }
                 ForEach(view.attention, id: \.id) { card in
                     attentionSection(card)
@@ -119,11 +177,11 @@ struct DashboardScreen: View {
         }
     }
 
-    private func taskSection(_ section: TaskSection) -> some View {
+    private func taskSection(_ section: TaskSection, busyId: String?) -> some View {
         Section {
             ForEach(section.items, id: \.id) { item in
                 NavigationLink(value: Route.task(item.id)) {
-                    TaskItemRow(item: item, onOpenAppointment: { appointmentId = $0 })
+                    itemLabel(item, busyId: busyId)
                 }
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
                     if item.actionable && item.waitingText == nil {
@@ -164,6 +222,18 @@ struct DashboardScreen: View {
         } header: {
             Text(section.title + " (" + String(section.total) + ")")
                 .foregroundStyle(Tone.color(section.tone == "normal" ? "muted" : section.tone))
+        }
+    }
+
+    private func itemLabel(_ item: TaskItem, busyId: String?) -> some View {
+        HStack(spacing: 8) {
+            TaskItemRow(item: item, onOpenAppointment: { appointmentId = $0 })
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if item.actionable && item.waitingText == nil {
+                CompleteTaskButton(taskId: item.id, title: item.title, busyId: busyId) {
+                    complete(item)
+                }
+            }
         }
     }
 

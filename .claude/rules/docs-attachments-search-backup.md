@@ -74,7 +74,7 @@ paths:
 - **Search** (`search_fts`, FTS5, created in custom migration `0006_search_index`): triggers on pages,
   assets, rooms, tasks, defects (title, description, location), contacts (name, company, notes; never
   phone, e-mail or address), parts (name, part number, supplier, notes), asset hints (title, body) and insurance
-  policies (title, policy number, notes; custom migration `0018`) and appointments (title, place, notes; custom migration `0023`) keep it current (archived assets, tasks, pages and
+  policies (title, policy number, notes; custom migration `0018`), appointments (title, place, notes; custom migration `0023`), cost entries and recurring costs (title, payee, notes; custom migration `0043_search_costs`) keep it current (archived assets, tasks, pages and
   parts are dropped). The plate of a vehicle is part of its asset's row (custom migration `0016_vehicle_search`:
   replaces `search_assets_au`, adds triggers on `vehicle_details`); nothing else of `vehicle_details` is indexed. The serial number and the
   barcode of an asset are in its row as entered and, when that differs, once more without spaces, hyphens, dots, slashes and colons (custom part of migration `0041_asset_barcode`, which
@@ -82,10 +82,22 @@ paths:
   indexed column of `assets` replaces all of them. No secret text enters the
   index: pages index `plain_text`; every other free text is cut off at the first `:::` when it
   mentions "secret" anywhere. Hit `url`s are the UI routes (`/docs/<slug>`, `/assets/<id>` also for
-  plants and hints, `/rooms/<id>`, `/tasks/<id>`, `/defects/<id>`, `/parts/<id>`, `/contacts/<id>`, `/insurance/<id>`, `/appointments/<id>`).
+  plants and hints, `/rooms/<id>`, `/tasks/<id>`, `/defects/<id>`, `/parts/<id>`, `/contacts/<id>`, `/insurance/<id>`, `/appointments/<id>`, `/costs/<id>`, `/costs/recurring/<id>`, `/costs/budgets` for every budget).
   New searchable entities need their own triggers in a new migration and an entry in `URLS`
   (`search/search.ts`). Queries become quoted prefix terms (`ftsExpression`), so no FTS syntax reaches SQLite. A word with `ae`, `oe` or `ue` also matches its umlaut spelling (`kueche` finds `Küche`), as `("kueche"* OR "küche"*)`. The words are joined with an explicit `AND`: FTS5 takes no implicit one next to parentheses, so `kueche filter` was a syntax error. Several words
   with a digit among them (from 4 characters on) also match written together (`("sn"* AND "12"* AND "345"*) OR "sn12345"*`), so a number typed as it is printed (`2 098765 432109`) finds the one stored without separators.
+- **From strict to loose** (`expressions` in `search/search.ts`, what counts as a match in pure `search/match.ts`): first the words that begin with what was typed, then
+  the words that have it inside (`reifen` finds `Winterreifen`; from 3 letters or 4 characters with a digit on), then, only while nothing was found and only for a word
+  that is nowhere in the index, the words closest to it as a typo (one from 4 letters on, two from 9 on, a swap counts as one, inside a compound too, never in a number). The words
+  come from `search_vocab`, an fts5vocab view of `search_fts` (migration `0043`) that stores nothing; they are added to the FTS5 expression as terms (at most 100 per
+  word), so the index still finds the rows. The stages are searched one after the other and the hits of a stricter one stay in front. The list of pages (`GET /pages?q=`,
+  `searchRefs`) gets the same. The apps repeat the rules of `match.ts` for the copy on the device (`feature/search/SearchMatch.kt`): change both, the rows of `match.test.ts` and
+  `SearchMatchTest.kt` are the same.
+- **Costs in the search** are sent only to a caller that asks for them (`costs=true`, or their `type`), as the web app, the MCP server and the apps after 1.3.0 do: released apps count a hit of
+  a kind they do not know and show nothing for it, so **a new kind of hit always needs a parameter of its own**. A hit of a cost entry, a recurring cost or a budget carries `cost` (`amountMinor`, `currency`, `date`: the day of an entry, else null), because twenty entries
+  "Einkauf" cannot be told apart by their title. Cost entries come the newest first, after the other hits and with the `limit` for themselves, as budgets and linked documents do: a household has far more
+  of them than of anything else. **Budgets** are not in the index (their name is a category in the caller's language and a book): `costs/budget-search.ts` compares the names,
+  as `documents/search.ts` compares the titles of linked documents; both take a typo only when nothing else was found (`handlers/search.ts`).
 - **Backup** (`backup/`): on by default (`HAUSWART_BACKUP_DIR` default `./data/backups`, set it empty
   to turn off; `HAUSWART_BACKUP_KEEP` default 14). Hourly check: a `VACUUM INTO` copy
   (`hauswart-backup-<UTC>.db`) when the newest is a day old, then `mirrorFiles` copies the stored

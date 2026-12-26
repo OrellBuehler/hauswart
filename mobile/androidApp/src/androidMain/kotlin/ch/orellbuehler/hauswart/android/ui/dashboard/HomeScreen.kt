@@ -2,6 +2,7 @@ package ch.orellbuehler.hauswart.android.ui.dashboard
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,13 +11,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.Receipt
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -33,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,14 +63,21 @@ import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.toneColor
 import ch.orellbuehler.hauswart.android.ui.connect.SessionExpiryNotice
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
+import ch.orellbuehler.hauswart.android.ui.receipts.openReceiptSubmit
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.android.ui.tasks.AppointmentBadge
 import ch.orellbuehler.hauswart.android.ui.tasks.NoticeEffect
 import ch.orellbuehler.hauswart.android.ui.tasks.TaskActionDialog
 import ch.orellbuehler.hauswart.android.ui.tasks.TaskActionRequest
 import ch.orellbuehler.hauswart.android.ui.tasks.TaskRowActions
+import ch.orellbuehler.hauswart.android.ui.vehicles.OdometerRecordDialog
+import ch.orellbuehler.hauswart.feature.dashboard.ADD_COST
+import ch.orellbuehler.hauswart.feature.dashboard.ADD_DEFECT
+import ch.orellbuehler.hauswart.feature.dashboard.ADD_RECEIPT
+import ch.orellbuehler.hauswart.feature.dashboard.ADD_TASK
 import ch.orellbuehler.hauswart.feature.dashboard.ATTENTION_FINANCE
 import ch.orellbuehler.hauswart.feature.dashboard.ATTENTION_RECEIPTS
+import ch.orellbuehler.hauswart.feature.dashboard.AddAction
 import ch.orellbuehler.hauswart.feature.dashboard.CostsCard
 import ch.orellbuehler.hauswart.feature.dashboard.DashboardStore
 import ch.orellbuehler.hauswart.feature.dashboard.DashboardView
@@ -78,6 +96,7 @@ fun HomeScreen(nav: NavController) {
     val unread = state.unreadNotifications
     val snackbar = remember { SnackbarHostState() }
     var action by remember { mutableStateOf<TaskActionRequest?>(null) }
+    var odometerCar by remember { mutableStateOf<String?>(null) }
     NoticeEffect(state.notice, snackbar, onUndo = store::undo, onConsumed = store::consumeNotice)
     LaunchedEffect(state.actionError) {
         state.actionError?.let {
@@ -104,6 +123,7 @@ fun HomeScreen(nav: NavController) {
                 }
             }
         },
+        floatingActionButton = { AddButton(nav, state.addActions, onOdometer = { odometerCar = it }) },
     ) { padding ->
         val view = state.view
         val error = state.error
@@ -111,7 +131,7 @@ fun HomeScreen(nav: NavController) {
             view != null ->
                 PullToRefresh(onRefresh = store::refresh, modifier = Modifier.padding(padding)) {
                     LazyColumn(
-                        contentPadding = PaddingValues(ScreenPadding),
+                        contentPadding = PaddingValues(ScreenPadding, ScreenPadding, ScreenPadding, 88.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         state.offlineText?.let { text ->
@@ -157,7 +177,50 @@ fun HomeScreen(nav: NavController) {
     action?.let { open ->
         TaskActionDialog(open.taskId, open.mode, onDismiss = { action = null }, onDone = store::announce)
     }
+    odometerCar?.let { car -> OdometerRecordDialog(car, onDismiss = { odometerCar = null }) }
 }
+
+/** The one button to add something: a menu with the forms. */
+@Composable
+private fun AddButton(
+    nav: NavController,
+    actions: List<AddAction>,
+    onOdometer: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FloatingActionButton(onClick = { open = true }) {
+            Icon(Icons.Outlined.Add, contentDescription = tr("common_add"))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            actions.forEach { action ->
+                DropdownMenuItem(
+                    text = { Text(action.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    leadingIcon = { Icon(addIcon(action.kind), contentDescription = null) },
+                    onClick = {
+                        open = false
+                        when (action.kind) {
+                            ADD_COST -> nav.navigate(Routes.costsQuick())
+                            ADD_RECEIPT -> nav.openReceiptSubmit()
+                            ADD_DEFECT -> nav.navigate(Routes.defectNew())
+                            ADD_TASK -> nav.navigate(Routes.taskNew())
+                            else -> action.carId?.let(onOdometer)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+private fun addIcon(kind: String): ImageVector =
+    when (kind) {
+        ADD_COST -> Icons.Outlined.Payments
+        ADD_RECEIPT -> Icons.Outlined.Receipt
+        ADD_DEFECT -> Icons.Outlined.Build
+        ADD_TASK -> Icons.AutoMirrored.Outlined.ListAlt
+        else -> Icons.Outlined.Speed
+    }
 
 private fun LazyListScope.dashboardContent(
     nav: NavController,
@@ -171,7 +234,8 @@ private fun LazyListScope.dashboardContent(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             view.tiles.forEach { tile ->
                 Card(
-                    Modifier.weight(1f),
+                    onClick = { nav.navigate(Routes.tasksDue(tile.due)) },
+                    modifier = Modifier.weight(1f),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 ) {
                     Column(Modifier.padding(12.dp)) {

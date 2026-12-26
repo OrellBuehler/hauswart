@@ -10,7 +10,6 @@ import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Description
@@ -44,7 +43,6 @@ private val destinations: Map<String, Pair<String, ImageVector>> =
     mapOf(
         "outbox" to (Routes.OUTBOX to Icons.Outlined.CloudOff),
         "appointments" to (Routes.APPOINTMENTS to Icons.AutoMirrored.Outlined.EventNote),
-        "inventory" to (Routes.INVENTORY to Icons.Outlined.Category),
         "garage" to (Routes.GARAGE to Icons.Outlined.DirectionsCar),
         "rooms" to (Routes.ROOMS to Icons.Outlined.MeetingRoom),
         "plants" to (Routes.PLANTS to Icons.Outlined.Yard),

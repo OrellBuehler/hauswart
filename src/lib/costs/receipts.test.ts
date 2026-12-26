@@ -160,7 +160,7 @@ describe("the words", () => {
   it("names the three statuses", () => {
     expect(statusLabels.pending()).toBe("Offen");
     expect(statusLabels.done()).toBe("Verbucht");
-    expect(statusLabels.dismissed()).toBe("Verworfen");
+    expect(statusLabels.dismissed()).toBe("Nicht verbucht");
   });
 
   it("says how a task was closed, if it was", () => {

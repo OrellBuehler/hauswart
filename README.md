@@ -79,23 +79,24 @@ can be entered without a connection.
 
 ## Features
 
-|                         |                                                                                                                                                                                                            |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tasks**               | Fixed intervals, calendar rules, minimum frequency, counters, state conditions, one-off dates, warranty and bill triggers; preparations, rotation between people, snooze, skip and undo within seven days  |
-| **Dashboard**           | Overdue, today, this week, later; in-app notifications per stage, a daily digest, per-person preferences and quiet hours                                                                                   |
-| **Inventory**           | Devices, plants and fixtures with photos, rooms, QR codes that open a device on a phone (print one or a sheet per room), care hints, a service log, a warranty overview                                    |
-| **Garage and vehicles** | A section for the household's cars: odometer, fuel log and statistics, tire sets, accessories as linked devices, task templates, an uploaded 3D model                                                      |
-| **Defects**             | Status workflow, a deadline counted from the handover with a reminder task, a timeline, comments and a PDF export                                                                                          |
-| **Spare parts**         | Stock, orders and an "order now" list that accounts for lead time; completing a task books used parts out of stock                                                                                         |
-| **Costs**               | Cost books, splits, balances and settle-up, other currencies, several payers, tags, budgets, recurring costs, a receipt queue, spreadsheet import (including Splid), CSV export, people without an account |
-| **Insurance**           | Policies with a cancellation deadline and a reminder task; they appear on the emergency sheet                                                                                                              |
-| **Appointments**        | Timed or all-day, attached to tasks, devices and contacts; can complete a task; pushed into a connected calendar                                                                                           |
-| **Documentation**       | Markdown wiki with revisions, backlinks and secret blocks, attachments on most entries, steps with pictures for tasks, full-text search (Ctrl+K)                                                           |
-| **Contacts**            | People and companies with a role per device                                                                                                                                                                |
-| **Sharing**             | iCal feeds, an emergency sheet as PDF, guest links with PIN, expiry and a choice of sections                                                                                                               |
-| **Integrations**        | Home Assistant (readings, auto-complete, push with a "Done" button, calendar), Paperless-ngx (documents per person), Kept (finance inbox and bank matching)                                                |
-| **Interfaces**          | REST API with OpenAPI, MCP server, installable PWA, native Android and iOS apps                                                                                                                            |
-| **Languages**           | German (default) and English                                                                                                                                                                               |
+|                         |                                                                                                                                                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tasks**               | Fixed intervals, calendar rules, minimum frequency, counters, state conditions, one-off dates, warranty and bill triggers; preparations, rotation between people, snooze, skip and undo within seven days        |
+| **Dashboard**           | Overdue, today, this week, later; in-app notifications per stage, a daily digest, push to phone and computer, quiet hours                                                                                        |
+| **Inventory**           | Devices, plants and fixtures with photos, rooms, a floor plan scanned with an iPhone Pro, QR codes that open a device on a phone (print one or a sheet per room), care hints, a service log, a warranty overview |
+| **Garage and vehicles** | A section for the household's cars: odometer, fuel log and statistics, tire sets, accessories as linked devices, task templates, an uploaded 3D model                                                            |
+| **Defects**             | Status workflow, a deadline counted from the handover with a reminder task, a timeline, comments and a PDF export                                                                                                |
+| **Spare parts**         | Stock, orders and an "order now" list that accounts for lead time; completing a task books used parts out of stock                                                                                               |
+| **Costs**               | Cost books, splits, balances and settle-up, other currencies, several payers, tags, budgets, recurring costs, a receipt queue, spreadsheet import (including Splid), CSV export, people without an account       |
+| **Insurance**           | Policies with a cancellation deadline and a reminder task; they appear on the emergency sheet                                                                                                                    |
+| **Appointments**        | Timed or all-day, attached to tasks, devices and contacts; can complete a task; pushed into a connected calendar                                                                                                 |
+| **Documentation**       | Markdown wiki with revisions, backlinks and secret blocks, attachments on most entries, steps with pictures for tasks, full-text search (Ctrl+K)                                                                 |
+| **Contacts**            | People and companies with a role per device                                                                                                                                                                      |
+| **Sharing**             | iCal feeds, an emergency sheet as PDF, guest links with PIN, expiry and a choice of sections                                                                                                                     |
+| **Integrations**        | Home Assistant (readings, auto-complete, push with a "Done" button, calendar), Paperless-ngx (documents per person), Kept (finance inbox and bank matching)                                                      |
+| **Interfaces**          | REST API with OpenAPI, MCP server, installable PWA, native Android and iOS apps                                                                                                                                  |
+| **Signing in**          | Password, two-step sign-in with an authenticator app and recovery codes, passkeys in the web app                                                                                                                 |
+| **Languages**           | German (default) and English                                                                                                                                                                                     |
 
 ## How it fits together
 
@@ -225,6 +226,20 @@ The same apartment in English is `seed/example.en.json`. On a server that has no
 `bun scripts/demo.ts --url http://localhost:3000 --locale en` creates a whole invented household
 instead (two people, the example apartment, costs, defects, parts) and prints its sign-in.
 
+### Signing in with a second step or a passkey
+
+Everybody can switch on two-step sign-in under Settings, Account: after the password, hauswart asks for a code from
+an authenticator app. Keep the ten recovery codes it shows; each one replaces a code once. In a version of
+the mobile app that has no field for the code, type the six digits right behind your password.
+
+Passkeys (fingerprint, face or the PIN of the device) sign you in to the web app without a password or a code. They need
+an https address with a name, not an IP address, and belong to that address: after moving hauswart to another one, add
+them again.
+
+Somebody who lost both the authenticator app and the recovery codes gets a new password from an administrator (Users,
+"Reset password"), which also switches the second step off and removes the passkeys. If you are the only administrator, start
+the server once with `HAUSWART_TWO_FACTOR_RESET=<your username>`, sign in with your password, and remove the variable again.
+
 ### Updating and restoring
 
 Back up first (stop the container and copy the volume, or take the newest file from `backups/`), then
@@ -258,12 +273,29 @@ docker build -t hauswart --build-arg APP_VERSION=dev .
 | `HAUSWART_TZ`               | `Europe/Zurich`         | Household time zone for calendar dates.                                                                     |
 | `HAUSWART_COOKIE_SECURE`    | `true`                  | Set to `false` only when serving over plain HTTP.                                                           |
 | `HAUSWART_SETUP_TOKEN`      | none                    | If set, first-run setup asks for this value (guards a new install).                                         |
+| `HAUSWART_TWO_FACTOR_RESET` | none                    | A username: switches that person's two-step sign-in off at start. Remove it afterwards.                     |
 | `BODY_SIZE_LIMIT`           | `512K` (image: `30M`)   | Largest request body the server accepts; uploads are up to 25 MiB.                                          |
 | `ORIGIN`                    | none                    | Public URL; required behind a proxy and on plain HTTP (CSRF check).                                         |
 | `ADDRESS_HEADER`            | none                    | Header carrying the client address (for example `X-Forwarded-For`).                                         |
 | `XFF_DEPTH`                 | none                    | Number of trusted proxies for `ADDRESS_HEADER`.                                                             |
 
 See [.env.example](.env.example).
+
+## Push notifications
+
+hauswart sends notifications to the web app on your phone or computer, also while it is closed. Everybody switches it on for each
+of their devices under Settings, Notifications, and picks there what to receive and the quiet hours. There is nothing to configure
+on the server.
+
+- The app must be open over HTTPS (or on `localhost`), and the server needs outgoing HTTPS access to the push service of the
+  browser: Apple's for Safari, Google's for Chrome, Mozilla's for Firefox, Microsoft's for Edge. The text is encrypted for your device; the
+  push service passes it on without being able to read it.
+- **iPhone and iPad**: add hauswart to the Home Screen first and switch push on in the installed app (iOS 16.4 or later).
+- Reminders for tasks have the buttons "Done" and "Tomorrow" in Chrome, Edge and Firefox. Safari shows none; a tap opens the task.
+- Signing out or changing your password ends push on that device. Push also ends everywhere when `HAUSWART_SECRET_KEY` changes, and
+  starts again on a device within a day of opening the app there.
+
+Home Assistant can send notifications as well, see below. The native apps remind you by themselves.
 
 ## Integrations
 
@@ -399,13 +431,13 @@ Native apps for Android and iOS live in [`mobile/`](mobile/) (Kotlin Multiplatfo
 Jetpack Compose and SwiftUI on top). They are in testing and not yet in the public stores: the iPhone app
 is a public beta on TestFlight ([join the beta](https://testflight.apple.com/join/exR3BAu7)), the
 Android app is in a closed test on Google Play that is not open yet. At first start the app asks for the address of your hauswart
-server, then signs in with your user name and password and keeps a device token (listed under
+server, then signs in with your user name and password (and the code, with two-step sign-in) and keeps a device token (listed under
 Settings, Devices in the web app, where it can be revoked). The apps cover the same areas as the web
 app and remind you of due tasks and appointments with local notifications; nothing passes through a
 third-party push service.
 
 What stays in the browser, because the server allows it with a browser session only: changing the
-password, API tokens, user management, calendar feeds and guest links.
+password, two-step sign-in and passkeys, API tokens, user management, calendar feeds and guest links.
 
 Building and releasing them is described in [`mobile/RELEASING.md`](mobile/RELEASING.md).
 

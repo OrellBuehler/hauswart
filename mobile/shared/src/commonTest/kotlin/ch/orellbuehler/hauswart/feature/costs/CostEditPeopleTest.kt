@@ -50,7 +50,7 @@ class CostEditPeopleTest {
     ): Pair<CostEditStore, CostForm> {
         serve(people = people)
         val store = CostEditStore(app, null, book, null)
-        return store to assertNotNull(store.await { it.initial != null }.initial)
+        return store to assertNotNull(store.await { it.initial != null }.initial).copy(category = "other")
     }
 
     private suspend fun editStore(entry: String): Pair<CostEditStore, CostForm> {
@@ -444,7 +444,7 @@ class CostEditPeopleTest {
             server.on("GET", "/api/v1/costs/exchange-rates", """{"baseCurrency":"CHF","items":[]}""")
             val store = CostEditStore(app, null, null, null)
             val form = assertNotNull(store.await { it.initial != null }.initial)
-            val yen = store.withCurrency(form.copy(title = "Ramen", amount = "2000"), "JPY")
+            val yen = store.withCurrency(form.copy(title = "Ramen", amount = "2000", category = "dining"), "JPY")
             assertEquals("", yen.exchangeRate)
             val view = assertNotNull(store.view(yen).conversion)
             assertEquals(tr("m_cost_not_counted_hint", "currency" to "CHF"), view.hint)

@@ -100,7 +100,10 @@ struct AssetDetailScreen: View {
                     }
                     header(asset)
                     accessoryOf(asset)
-                    facts(asset)
+                    AssetOnPlanCard(assetId: id)
+                    if asset.hasFacts {
+                        facts(asset)
+                    }
                     tasks(state)
                     AssetNotesSection(assetId: id)
                     AssetHintsSection(assetId: id)
@@ -173,13 +176,19 @@ struct AssetDetailScreen: View {
             ForEach(asset.facts, id: \.label) { fact in
                 ValueRow(label: fact.label, value: fact.value)
             }
-            LabeledContent(tr("asset_emergency_short"), value: asset.showOnEmergency ? tr("common_yes") : tr("common_no"))
+            if asset.showOnEmergency {
+                LabeledContent(tr("asset_emergency_short"), value: tr("common_yes"))
+            }
             ValueRow(label: tr("asset_notes"), value: asset.notes, markdown: true)
         }
     }
 
     private func tasks(_ state: AssetDetailState) -> some View {
         CardSection(title: tr("asset_tasks_title")) {
+            NavigationLink(value: Route.taskNew(id)) {
+                AddIcon(label: tr("asset_add_task"))
+            }
+        } content: {
             if state.tasks.isEmpty {
                 Text(tr("asset_tasks_empty_title"))
                     .foregroundStyle(.secondary)
@@ -189,9 +198,6 @@ struct AssetDetailScreen: View {
                     TaskLineRow(line: line)
                 }
                 Divider()
-            }
-            LinkRow(route: Route.taskNew(id)) {
-                Label(tr("asset_add_task"), systemImage: "plus")
             }
         }
     }

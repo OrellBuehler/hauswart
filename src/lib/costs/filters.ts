@@ -102,9 +102,10 @@ export function narrowsBeyondBook(params: URLSearchParams): boolean {
   ].some((key) => (params.get(key) ?? "").trim() !== "");
 }
 
-/** Filters set in the panel (the year and the search box are counted apart). */
+/** Filters set in the panel, the review filter among them (the year and the search box are counted apart). */
 export function activeFilterCount(filters: CostFilters): number {
   return [
+    filters.reviewNeeded,
     filters.category,
     filters.assetId,
     filters.roomId,
@@ -115,11 +116,9 @@ export function activeFilterCount(filters: CostFilters): number {
   ].filter(Boolean).length;
 }
 
-/** Whether anything but the year and the book narrows the list: the panel's filters, the search or the review filter. */
+/** Whether anything but the year and the book narrows the list: the panel's filters or the search. */
 export function isFiltered(filters: CostFilters): boolean {
-  return (
-    activeFilterCount(filters) > 0 || filters.q !== "" || filters.reviewNeeded
-  );
+  return activeFilterCount(filters) > 0 || filters.q !== "";
 }
 
 /** The first and last day of a month of `year`. */

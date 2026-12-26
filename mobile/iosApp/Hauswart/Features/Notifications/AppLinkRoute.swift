@@ -26,6 +26,7 @@ extension Route {
         case "car_accessories": return .carAccessories(id)
         case "rooms": return .rooms
         case "room": return .room(id)
+        case "floor_plan": return .floorPlan(link.id, nil, nil)
         case "plants": return .plants
         case "docs": return .docs
         case "doc": return .doc(id)
@@ -44,6 +45,7 @@ extension Route {
         case "cost": return .cost(id)
         case "receipts": return .costsReceipts("all")
         case "budgets": return .costsBudgets
+        case "recurring_cost": return .recurringDetail(id)
         case "notifications": return .notifications
         case "search": return .search
         case "settings": return .settings

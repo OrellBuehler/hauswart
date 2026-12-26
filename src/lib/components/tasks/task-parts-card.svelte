@@ -1,13 +1,12 @@
 <script lang="ts">
   import { refreshAll } from "$app/navigation";
   import PlusIcon from "@lucide/svelte/icons/plus";
-  import PuzzleIcon from "@lucide/svelte/icons/puzzle";
   import UnlinkIcon from "@lucide/svelte/icons/unlink";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { TaskPart } from "#lib/api/schemas/parts.ts";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import StockBadge from "#lib/components/parts/stock-badge.svelte";
   import TaskPartDialog from "#lib/components/parts/task-part-dialog.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -52,25 +51,26 @@
   }
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title class="text-base">{m.task_parts_title()}</Card.Title>
-    <Card.Description>{m.task_parts_description()}</Card.Description>
-    <Card.Action>
-      <Button size="sm" variant="outline" onclick={() => (linkOpen = true)}>
+{#if parts.length === 0}
+  <EmptySection title={m.task_parts_title()} note={m.task_parts_empty_title()}>
+    {#snippet actions()}
+      <Button onclick={() => (linkOpen = true)} size="sm" variant="outline">
         <PlusIcon />{m.part_link_add()}
       </Button>
-    </Card.Action>
-  </Card.Header>
-  <Card.Content>
-    {#if parts.length === 0}
-      <EmptyState
-        icon={PuzzleIcon}
-        title={m.task_parts_empty_title()}
-        description={m.task_parts_empty_body()}
-        class="py-8"
-      />
-    {:else}
+    {/snippet}
+  </EmptySection>
+{:else}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title class="text-base">{m.task_parts_title()}</Card.Title>
+      <Card.Description>{m.task_parts_description()}</Card.Description>
+      <Card.Action>
+        <Button size="sm" variant="outline" onclick={() => (linkOpen = true)}>
+          <PlusIcon />{m.part_link_add()}
+        </Button>
+      </Card.Action>
+    </Card.Header>
+    <Card.Content>
       <ul class="divide-y">
         {#each parts as link (link.partId)}
           <li class="flex items-center gap-2 py-2.5 first:pt-0 last:pb-0">
@@ -106,9 +106,9 @@
           </li>
         {/each}
       </ul>
-    {/if}
-  </Card.Content>
-</Card.Root>
+    </Card.Content>
+  </Card.Root>
+{/if}
 
 <TaskPartDialog
   bind:open={linkOpen}

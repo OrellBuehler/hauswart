@@ -7,7 +7,9 @@ paths:
   - "src/lib/api/schemas/{tasks,notifications,seed,dashboard}.ts"
   - "src/lib/server/api/handlers/{tasks,preparations,notifications,dashboard}.ts"
   - "src/routes/api/v1/{tasks,completions,notifications,dashboard,stats}/**"
-  - "src/lib/components/tasks/**"
+  - "src/lib/components/{tasks,dashboard}/**"
+  - "src/routes/(app)/+page.*"
+  - "src/routes/(app)/tasks/**"
   - "seed/**"
   - "scripts/seed.ts"
 ---
@@ -84,7 +86,8 @@ paths:
   both fields; `rotate` still keeps `rotationOrder`. Seed files: `assign: {mode: "fixed", user}` or `{mode: "fixed", users: [...]}`
   (exactly one of the two). Migration `0038` adds the two columns and backfills them from the single ones.
 - **Notifications** are rows per person with a Paraglide `titleKey` plus `params` (rendered by the
-  reader). `dedupeKey` = `<taskId>:<occurrence>:<stage>[:n]:<userId>`; stages are a preparation
+  reader). `dedupeKey` = `<taskId>:<occurrence>[:after-<snoozedUntil>]:<stage>[:n]:<userId>`, so a stage that was
+  announced before is announced once more on the day a snooze ends; stages are a preparation
   becoming relevant, due soon, due, overdue (when it becomes overdue, then weekly, four in all) and
   one digest per person per day after the household's digest time (skipped when empty). Snoozed and
   archived tasks are silent. `userId` null means household-wide (shared read state). Outward
@@ -92,10 +95,15 @@ paths:
   list needs none and is newest first for every filter, read or not (keyset on `(createdAt, id)`), so a row keeps
   its place when it is marked read; a cursor of the earlier unread-first order (it carried `u` too) still works. A task whose asset has open notes announces due soon and due with the `*_notes` variants
   of the message (see "Insurance policies and asset notes"). Kinds without a task are made by their domains: `comment`, `hint`,
-  `receipt` (to the uploader, when a receipt leaves the queue: `receipt-queue.md`) and `budget` (to every member, by the same
-  cycle as the task notifications: `costs-tags-budgets-recurring.md`). `notifications.kind` and `title_key` are plain text
+  `receipt` (to the uploader, when a receipt leaves the queue: `receipt-queue.md`), `budget` (to every member, by the same
+  cycle as the task notifications: `costs-tags-budgets-recurring.md`) and `defect` (to everybody but the person who reported
+  one: `parts-defects-comments.md`). `notifications.kind` and `title_key` are plain text
   columns, so a new one needs no migration; it needs `NOTIFICATION_KINDS` / `NOTIFICATION_TITLE_KEYS`, the messages of both
-  languages, the Home Assistant renderer (`TITLES`, `LEVELS`), the MCP texts and the icon and tone maps of the web list.
+  languages, `TITLES` in `notifications/text.ts`, `LEVELS` in the Home Assistant renderer, the MCP texts and the icon and tone maps of the web list and the apps. One people can choose (`PUSH_STAGES`)
+  also needs its labels, a migration that adds it to saved choices, and a name in `API_FEATURES`, so an app does not send it to an older server.
+  **Released apps show a message key they do not know as it is.** So a new key also goes into `KEYS_NEWER_THAN_APPS` (`notifications/text.ts`):
+  a token of the kind `mobile` gets it as `notification_info` with the finished text in the language of the person's account (`GET /notifications`,
+  `POST …/read`; `kind` stays, sessions and other tokens get the key).
 - **Seed files** (`seedSchema`, `seed/*.json`; real data in gitignored `seed/local/`) are imported
   by `scripts/seed.ts` through the REST API and matched by `key`, so repeating it changes nothing:
   rooms and assets by slug, tasks by `externalSource: "seed"` + `externalRef`, preparations by title.
@@ -113,3 +121,11 @@ paths:
   profile, cached in process, absent when blank); the lists, `complete`, `skip` and `snooze` do not. Step `body` stays plain text;
   see "Notes and descriptions as Markdown" in `parts-defects-comments.md`.
 - **The task form** asks for the essentials first: title, rhythm (the type, whose picker comes first with `interval` and the presets first, and what it needs to be due at all), who is responsible and the device. Everything else is in one "Weitere Angaben" (`FormMore` / `MoreSections` / `MoreFields`): description, category, priority, effort, room, "Rhythmus im Detail" (`triggerHasMore`: the first date and the anchor of an interval, seasons, a calendar rule's start, a warranty's extension and lead time, a counter's time limit `orEvery`, a state condition's estimate, a calendar entry's text filter, the auto-complete rules), reminders and preparations. `lib/tasks/form-more.ts` (`taskMoreFilled`, `taskMoreSummary`, `taskMoreInvalid`, `triggerMoreInvalid`) and `TaskForm.moreFilled` / `moreSummary`, `TaskEditState.moreHasError` and `isTriggerMoreError` in the apps decide count, summary ("Erster Termin 12.01.2027", "Ohne Zuständige gehen Erinnerungen an alle") and whether an error (also a server error such as `trigger.startDate`) opens it. The type order is interval, calendar, one-off, minimum per period, warranty, counter, state, Home Assistant calendar. Choosing "Feste Personen" with nobody ticked ticks the person using the client (`withAssignMode`). A full-page form asks before it drops input (`LeaveGuard`); the apps' sheet confirms through `formToolbar`. The task action dialog (complete, skip, snooze) asks as well, and its button names what happens ("Wird übersprungen ...").
+- **The counts of the dashboard** (overdue, today, this week) lead to the task list with the same tasks: `GET /tasks?due=overdue|today|thisWeek` and
+  the page's `?due=`. `duePeriodOf` (`engine/upcoming.ts`) is the one rule for both (by the date the task is shown with; a snoozed task and one without a
+  date belong to none), so a count and its list cannot disagree. Coming from a count the filter panel stays closed and the filter shows as a chip that
+  can be removed. The preparations have no list of their own: their count jumps to the section of the dashboard. The apps filter on the
+  device (`duePeriodOf` in `TaskRows.kt`), so it works offline and with an older server.
+- **Adding from the dashboard**: one button ("Hinzufügen") opens a menu with cost, receipt (both only with `costs:write`), defect, task and the
+  odometer (one entry per car that is not archived, named after the car when there are several). It only opens the existing forms. Web
+  `components/dashboard/add-menu.svelte`; the apps get the list from `DashboardState.addActions`.

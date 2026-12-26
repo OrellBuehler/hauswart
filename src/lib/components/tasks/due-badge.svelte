@@ -22,6 +22,10 @@
   } = $props();
 
   const wording = $derived(date ? dueWording(date, today) : null);
+  /** Due already, with time left: "due" beside "in 6 days" reads as a contradiction, so the day says "by". */
+  const until = $derived(
+    status === "due" && !estimated && wording !== null && wording.days > 0,
+  );
 </script>
 
 <span
@@ -46,7 +50,8 @@
     >
       {#if estimated}<span aria-hidden="true">~ </span><span class="sr-only">
           {m.due_estimated_sr()}
-        </span>{/if}{wording.relative} · {wording.absolute}
+        </span>{/if}{#if until}{m.due_until({ date: wording.absolute })} · {wording.relative}{:else}{wording.relative}
+        · {wording.absolute}{/if}
     </span>
   {/if}
 </span>

@@ -22,6 +22,11 @@
   }
 
   function apply(waiting: ServiceWorker) {
+    // Switching push on lets a waiting version take over without asking: only the reload is left.
+    if (waiting.state !== "installed") {
+      window.location.reload();
+      return;
+    }
     toast.loading(m.pwa_update_applying(), { id: TOAST_ID, action: undefined });
     setTimeout(failed, APPLY_TIMEOUT_MS);
     // The new worker takes over this page (and every other open one) once it is told to; only

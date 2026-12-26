@@ -1,15 +1,10 @@
 package ch.orellbuehler.hauswart.android.ui.appointments
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,7 +17,8 @@ import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
-import ch.orellbuehler.hauswart.android.ui.components.SectionCard
+import ch.orellbuehler.hauswart.android.ui.components.SectionEmpty
+import ch.orellbuehler.hauswart.android.ui.inventory.AddSection
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.appointments.AppointmentsSectionStore
@@ -47,7 +43,12 @@ fun AppointmentsSection(
 ) {
     val store = rememberStore(key = "appts-$taskId-$assetId-$contactId") { AppointmentsSectionStore(it, taskId, assetId, contactId) }
     val state = store.collect()
-    SectionCard(modifier = modifier, title = tr("appointments_card_title")) {
+    AddSection(
+        title = tr("appointments_card_title"),
+        addLabel = tr("appointment_new"),
+        onAdd = { nav.navigate(Routes.appointmentNew(taskId = taskId, assetId = assetId, contactId = contactId)) },
+        modifier = modifier,
+    ) {
         val error = state.error
         state.offlineText?.let { OfflineNote(it, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         when {
@@ -57,11 +58,7 @@ fun AppointmentsSection(
                     InlineError(error.message)
                     TextButton(onClick = store::refresh) { Text(tr("common_retry")) }
                 }
-            state.rows.isEmpty() ->
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tr("appointments_card_empty_title"), style = MaterialTheme.typography.titleSmall)
-                    Text(state.emptyBody, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+            state.rows.isEmpty() -> SectionEmpty(tr("appointments_card_empty_title"))
             else ->
                 state.rows.forEach { row ->
                     ListRow(
@@ -72,13 +69,6 @@ fun AppointmentsSection(
                         onClick = { nav.navigate(Routes.appointment(row.id)) },
                     )
                 }
-        }
-        FilledTonalButton(
-            onClick = { nav.navigate(Routes.appointmentNew(taskId = taskId, assetId = assetId, contactId = contactId)) },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            Icon(Icons.Outlined.Add, contentDescription = null)
-            Text(tr("appointment_new"), Modifier.padding(start = 8.dp), maxLines = 1)
         }
     }
 }

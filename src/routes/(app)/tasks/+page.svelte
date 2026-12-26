@@ -1,18 +1,23 @@
 <script lang="ts">
-  import FilterIcon from "@lucide/svelte/icons/list-filter";
   import ListChecksIcon from "@lucide/svelte/icons/list-checks";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import SearchIcon from "@lucide/svelte/icons/search";
+  import XIcon from "@lucide/svelte/icons/x";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "svelte-sonner";
-  import { DUE_STATUSES, TASK_CATEGORIES } from "#lib/api/enums.ts";
+  import {
+    DUE_PERIODS,
+    DUE_STATUSES,
+    TASK_CATEGORIES,
+  } from "#lib/api/enums.ts";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { Task } from "#lib/api/schemas/tasks.ts";
   import EmptyState from "#lib/components/app/empty-state.svelte";
   import Fab from "#lib/components/app/fab.svelte";
+  import FilterButton from "#lib/components/app/filter-button.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import TaskRow from "#lib/components/tasks/task-row.svelte";
@@ -34,7 +39,11 @@
     type TaskFilters,
     type TaskView,
   } from "#lib/tasks/filters.ts";
-  import { categoryLabels, statusLabels } from "#lib/tasks/labels.ts";
+  import {
+    categoryLabels,
+    duePeriodLabels,
+    statusLabels,
+  } from "#lib/tasks/labels.ts";
   import { rowFromTask } from "#lib/tasks/row.ts";
   import { cn } from "#lib/utils.ts";
   import { statusTones } from "#lib/components/tasks/tones.ts";
@@ -59,10 +68,6 @@
       search = q;
       lastApplied = q;
     }
-  });
-
-  $effect(() => {
-    if (activeCount > 0) filtersOpen = true;
   });
 
   async function apply(patch: Partial<TaskFilters>, replace = false) {
@@ -169,6 +174,10 @@
     { value: "", label: m.tasks_filter_all() },
     ...DUE_STATUSES.map((s) => ({ value: s, label: statusLabels[s]() })),
   ]);
+  const dueOptions = $derived([
+    { value: "", label: m.tasks_filter_all() },
+    ...DUE_PERIODS.map((p) => ({ value: p, label: duePeriodLabels[p]() })),
+  ]);
   const categoryOptions = $derived([
     { value: "", label: m.tasks_filter_all() },
     ...TASK_CATEGORIES.map((c) => ({ value: c, label: categoryLabels[c]() })),
@@ -237,24 +246,26 @@
           </button>
         {/each}
       </div>
-      <Button
-        variant="outline"
-        size="lg"
-        aria-expanded={filtersOpen}
-        aria-controls="task-filters"
-        onclick={() => (filtersOpen = !filtersOpen)}
-      >
-        <FilterIcon />
-        {m.tasks_filters()}
-        {#if activeCount > 0}
-          <span
-            class="bg-brand text-brand-foreground rounded-full px-1.5 text-xs tabular-nums"
-          >
-            {activeCount}
-          </span>
-        {/if}
-      </Button>
+      <FilterButton
+        bind:open={filtersOpen}
+        count={activeCount}
+        controls="task-filters"
+      />
     </div>
+
+    {#if filters.due && !filtersOpen}
+      {@const label = duePeriodLabels[filters.due]()}
+      <div>
+        <Button
+          variant="secondary"
+          aria-label={m.tasks_filter_remove({ label })}
+          onclick={() => apply({ due: "" })}
+        >
+          {label}
+          <XIcon />
+        </Button>
+      </div>
+    {/if}
 
     {#if filtersOpen}
       <div
@@ -268,6 +279,15 @@
             value={filters.status}
             options={statusOptions}
             onchange={(v) => apply({ status: v as TaskFilters["status"] })}
+          />
+        </div>
+        <div class="flex flex-col gap-2">
+          <Label for="f-due">{m.tasks_filter_due()}</Label>
+          <OptionSelect
+            id="f-due"
+            value={filters.due}
+            options={dueOptions}
+            onchange={(v) => apply({ due: v as TaskFilters["due"] })}
           />
         </div>
         <div class="flex flex-col gap-2">

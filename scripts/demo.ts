@@ -1,10 +1,13 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import type { z } from "zod";
 import { ApiError } from "../src/lib/api/errors.ts";
 import { createApiClient } from "../src/lib/api/client.ts";
 import { endpoints } from "../src/lib/api/registry.ts";
 import { seedSchema } from "../src/lib/api/schemas/seed.ts";
+import type { saveFloorPlanScanRequestSchema } from "../src/lib/api/schemas/floor-plans.ts";
 import { addDays, todayIn, zonedTimeToInstant } from "../src/lib/dates.ts";
+import { boxOf } from "../src/lib/floor-plans/geometry.ts";
 import { importSeed } from "../src/lib/server/seed/import.ts";
 
 const USAGE = `Usage: bun scripts/demo.ts --url <http://host:3000> [--locale de|en] [--out <file.json>]
@@ -60,6 +63,7 @@ const TEXTS = {
     garage: "Garage Muster",
     station: "Tankstelle Muster",
     fuel: "",
+    plan: "Wohnung",
     books: {} as Record<string, string>,
   },
   en: {
@@ -97,6 +101,7 @@ const TEXTS = {
     station: "Sample filling station",
     // The books a new server starts with and the entries it writes for a fill-up have German names.
     fuel: "Fuel",
+    plan: "Flat",
     books: { Wohnung: "Flat", Haushalt: "Household", Auto: "Car" } as Record<
       string,
       string
@@ -133,6 +138,57 @@ const FILL_UPS = [
   [16, 41_830, 41.5, 7430],
   [6, 42_410, 39.7, 7215],
 ] as const;
+
+type ScanRequest = z.input<typeof saveFloorPlanScanRequestSchema>;
+type ScanRoom = ScanRequest["rooms"][number];
+type Opening = NonNullable<ScanRoom["geometry"]["openings"]>[number];
+type Furniture = NonNullable<ScanRoom["geometry"]["objects"]>[number];
+
+/** A room of the demo's floor plan, written down in millimetres on the plan and stored around its own middle. */
+function planRoom(
+  roomId: string,
+  corners: [number, number][],
+  openings: [Opening["kind"], number, number, number, number][],
+  objects: [Furniture["kind"], number, number, number, number][],
+  devices: [string, number, number][],
+): ScanRoom {
+  const box = boxOf(corners.map(([x, y]) => ({ x, y })));
+  const cx = Math.round((box.minX + box.maxX) / 2);
+  const cy = Math.round((box.minY + box.maxY) / 2);
+  const floor = corners.map(([x, y]) => ({ x: x - cx, y: y - cy }));
+  return {
+    roomId,
+    x: cx,
+    y: cy,
+    geometry: {
+      floor,
+      walls: floor.map((a, i) => {
+        const b = floor[(i + 1) % floor.length];
+        return { x1: a.x, y1: a.y, x2: b.x, y2: b.y };
+      }),
+      openings: openings.map(([kind, x1, y1, x2, y2]) => ({
+        kind,
+        x1: x1 - cx,
+        y1: y1 - cy,
+        x2: x2 - cx,
+        y2: y2 - cy,
+      })),
+      objects: objects.map(([kind, x, y, width, depth]) => ({
+        kind,
+        x: x - cx,
+        y: y - cy,
+        width,
+        depth,
+      })),
+      height: 2400,
+    },
+    assets: devices.map(([assetId, x, y]) => ({
+      assetId,
+      x: x - cx,
+      y: y - cy,
+    })),
+  };
+}
 
 function fail(message: string): never {
   console.error(message);
@@ -245,6 +301,103 @@ async function run() {
       },
     });
   }
+
+  const plan = await api.call(endpoints.floorPlansSaveScan, {
+    body: {
+      name: t.plan,
+      rooms: [
+        planRoom(
+          room(0).id,
+          [
+            [0, 0],
+            [3600, 0],
+            [3600, 3200],
+            [0, 3200],
+          ],
+          [
+            ["window", 900, 0, 2500, 0],
+            ["door", 2500, 3200, 3400, 3200],
+          ],
+          [
+            ["refrigerator", 300, 350, 600, 650],
+            ["sink", 1700, 300, 800, 600],
+            ["dishwasher", 900, 300, 600, 600],
+            ["stove", 3300, 1000, 600, 800],
+            ["oven", 3300, 1850, 600, 700],
+            ["table", 1200, 2300, 1200, 800],
+          ],
+          [
+            [asset(1).id, 300, 350],
+            [asset(2).id, 3300, 1850],
+            [asset(3).id, 3300, 1000],
+          ],
+        ),
+        planRoom(
+          room(1).id,
+          [
+            [3750, 0],
+            [6150, 0],
+            [6150, 3200],
+            [3750, 3200],
+          ],
+          [
+            ["window", 4600, 0, 5300, 0],
+            ["door", 4000, 3200, 4850, 3200],
+          ],
+          [
+            ["bathtub", 5750, 900, 750, 1700],
+            ["toilet", 4050, 1900, 550, 400],
+            ["sink", 4050, 1000, 500, 700],
+            ["washer_dryer", 5800, 2850, 600, 600],
+          ],
+          [[asset(0).id, 5800, 2850]],
+        ),
+        planRoom(
+          room(4).id,
+          [
+            [6300, 0],
+            [10300, 0],
+            [10300, 3200],
+            [6300, 3200],
+          ],
+          [
+            ["window", 7400, 0, 9200, 0],
+            ["door", 6500, 3200, 7350, 3200],
+          ],
+          [
+            ["bed", 9250, 1700, 2050, 1600],
+            ["storage", 6600, 1100, 600, 2000],
+          ],
+          [[asset(4).id, 8300, 80]],
+        ),
+        planRoom(
+          room(2).id,
+          [
+            [0, 3350],
+            [10300, 3350],
+            [10300, 6350],
+            [6150, 6350],
+            [6150, 8350],
+            [0, 8350],
+          ],
+          [
+            ["door", 8800, 6350, 9700, 6350],
+            ["window", 0, 4600, 0, 7000],
+            ["window", 1700, 8350, 4500, 8350],
+          ],
+          [
+            ["sofa", 2300, 7500, 2400, 950],
+            ["television", 2300, 4100, 1300, 150],
+            ["table", 2300, 6100, 1100, 600],
+            ["table", 7600, 5400, 1800, 900],
+            ["chair", 7200, 4700, 450, 450],
+            ["chair", 8000, 4700, 450, 450],
+          ],
+          [[asset(5).id, 500, 7900]],
+        ),
+      ],
+    },
+  });
 
   const management = await api.call(endpoints.contactsCreate, {
     body: {
@@ -412,6 +565,8 @@ async function run() {
       asset: `/assets/${asset(0).id}`,
       vehicle: `/assets/${asset(6).id}`,
       plants: "/plants",
+      floorPlan: "/rooms/plan",
+      floorPlanRoom: `/rooms/plan?room=${plan.rooms.find((r) => r.roomId === room(0).id)?.id}`,
       defects: "/defects",
       defect: `/defects/${tap.id}`,
       parts: "/parts",

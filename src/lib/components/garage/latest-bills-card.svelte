@@ -1,9 +1,8 @@
 <script lang="ts">
   import PlusIcon from "@lucide/svelte/icons/plus";
-  import ReceiptIcon from "@lucide/svelte/icons/receipt";
   import { resolve } from "$app/paths";
   import type { CostEntry } from "#lib/api/schemas/costs.ts";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { categoryLabels } from "#lib/costs/labels.ts";
@@ -24,28 +23,26 @@
   } = $props();
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>{m.garage_bills_title()}</Card.Title>
-    <Card.Description>{m.garage_bills_description()}</Card.Description>
-  </Card.Header>
-  <Card.Content class="flex flex-col gap-4">
-    {#if entries.length === 0}
-      <EmptyState
-        icon={ReceiptIcon}
-        title={m.garage_bills_empty_title()}
-        description={m.garage_bills_empty_body()}
-        class="py-8"
-      >
-        {#snippet actions()}
-          {#if canAddCost}
-            <Button href={newVehicleCostHref(assetId)}>
-              <PlusIcon />{m.vehicle_costs_add()}
-            </Button>
-          {/if}
-        {/snippet}
-      </EmptyState>
-    {:else}
+{#if entries.length === 0}
+  <EmptySection
+    title={m.garage_bills_title()}
+    note={m.garage_bills_empty_title()}
+  >
+    {#snippet actions()}
+      {#if canAddCost}
+        <Button href={newVehicleCostHref(assetId)} size="sm" variant="outline">
+          <PlusIcon />{m.vehicle_costs_add()}
+        </Button>
+      {/if}
+    {/snippet}
+  </EmptySection>
+{:else}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>{m.garage_bills_title()}</Card.Title>
+      <Card.Description>{m.garage_bills_description()}</Card.Description>
+    </Card.Header>
+    <Card.Content class="flex flex-col gap-4">
       <ul class="divide-y rounded-lg border">
         {#each entries as entry (entry.id)}
           <li>
@@ -72,6 +69,6 @@
           </li>
         {/each}
       </ul>
-    {/if}
-  </Card.Content>
-</Card.Root>
+    </Card.Content>
+  </Card.Root>
+{/if}

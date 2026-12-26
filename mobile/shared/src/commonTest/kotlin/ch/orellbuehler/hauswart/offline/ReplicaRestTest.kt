@@ -177,14 +177,16 @@ class ReplicaRestTest {
         }
 
     @Test
-    fun searchSaysItNeedsAConnectionWhenThereIsNone() =
+    fun theSearchFindsWhatTheCopyHasWhenThereIsNoConnection() =
         test {
             copyThenGoOffline()
             val store = SearchStore(second.app)
-            store.setQuery("boiler")
-            val state = store.await { it.needsConnection }
+            store.setQuery("oiler")
+            val state = store.await { it.total > 0 }
             assertNull(state.error)
-            assertTrue(state.needsConnection)
+            assertTrue(!state.needsConnection)
+            assertTrue(state.groups.any { group -> group.type == "page" && group.hits.any { it.title == "Boiler" } })
+            state.offlineText.filled()
             store.close()
         }
 

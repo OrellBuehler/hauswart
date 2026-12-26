@@ -1,10 +1,11 @@
 <script lang="ts">
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import { onMount, tick, untrack } from "svelte";
-  import { goto, refreshAll } from "$app/navigation";
+  import { goto, preloadData, refreshAll } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
+  import { isApiError } from "#lib/api/errors.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { Asset } from "#lib/api/schemas/assets.ts";
   import type { CostBook } from "#lib/api/schemas/cost-books.ts";
@@ -28,6 +29,7 @@
   import { bookIconFor, memberBooks } from "#lib/costs/books.ts";
   import { categoryIcons, categoryLabels } from "#lib/costs/labels.ts";
   import { parseDraftAmount } from "#lib/costs/form.ts";
+  import { handOver, takeHandover } from "#lib/costs/handover.ts";
   import { matchQuery, tieFailure, tieRefused } from "#lib/costs/matches.ts";
   import {
     quickMoreFilled,
@@ -121,12 +123,14 @@
    * booked; a new key is taken after the entry is booked, and when the server says another entry has this one.
    */
   let idempotencyKey = $state(newIdempotencyKey());
+  /** A save with this key got no answer: the entry may be booked already. */
+  let unanswered = $state(false);
   /** What the recent entries used, to rank the category chips; read after the page opened (see `onMount`). */
   let history = $state.raw<CategoryHistory[]>([]);
   let file = $state<File | null>(null);
   let errors = $state<Record<string, string>>({});
   let formError = $state<string | undefined>();
-  let busy = $state<"saving" | "attaching" | null>(null);
+  let busy = $state<"saving" | "attaching" | "moving" | null>(null);
   let progress = $state(0);
   let moreCategories = $state(false);
   let moreOpen = $state(false);
@@ -401,12 +405,18 @@
         }
       }
       // Only a key that stands for another entry is spent; for every other failure the same key is right for the retry.
-      if (isKeyConflict(err)) idempotencyKey = newIdempotencyKey();
+      if (isKeyConflict(err)) {
+        idempotencyKey = newIdempotencyKey();
+        unanswered = false;
+      } else if (!isApiError(err)) {
+        unanswered = true;
+      }
       busy = null;
       focusFirstError();
       return;
     }
     idempotencyKey = newIdempotencyKey();
+    unanswered = false;
     leaving = true;
     rememberQuickBook(currentUserId, saved.bookId);
     if (file) {
@@ -415,6 +425,38 @@
     }
     busy = null;
     await finish(saved);
+  }
+
+  /**
+   * The full form takes over everything typed here, in place of this page: Back leads to where the quick entry was opened.
+   * While the full form cannot be loaded this one stays as it is.
+   */
+  async function openFullForm() {
+    if (busy) return;
+    busy = "moving";
+    formError = undefined;
+    const href = resolve(
+      `costs/new${draft.bookId ? `?book=${encodeURIComponent(draft.bookId)}` : ""}`,
+    );
+    try {
+      const loaded = await preloadData(href);
+      if (loaded.type !== "loaded" || loaded.status >= 400) {
+        formError = m.quick_full_form_failed();
+        return;
+      }
+      leaving = true;
+      handOver({
+        draft: $state.snapshot(draft),
+        file,
+        idempotencyKey,
+        unanswered,
+      });
+      await goto(href, { replaceState: true });
+    } finally {
+      takeHandover();
+      leaving = false;
+      busy = null;
+    }
   }
 
   async function retryReceipt() {
@@ -789,16 +831,15 @@
       </Field>
     </FormMore>
 
-    <p class="text-sm">
-      <a
-        href={resolve(
-          `costs/new${draft.bookId ? `?book=${encodeURIComponent(draft.bookId)}` : ""}`,
-        )}
-        class="text-foreground focus-visible:ring-ring/50 rounded font-medium underline underline-offset-4 outline-none focus-visible:ring-[3px]"
-      >
-        {m.quick_full_form()}
-      </a>
-    </p>
+    <Button
+      type="button"
+      variant="link"
+      class="text-foreground h-auto w-fit p-0 underline"
+      disabled={busy !== null}
+      onclick={openFullForm}
+    >
+      {m.quick_full_form()}
+    </Button>
 
     <div
       class={cn(

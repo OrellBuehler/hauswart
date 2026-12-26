@@ -14,6 +14,7 @@
   import SearchTrigger from "#lib/components/search/search-trigger.svelte";
   import TireMountOffer from "#lib/components/vehicles/tire-mount-offer.svelte";
   import NotificationBell from "#lib/components/notifications/notification-bell.svelte";
+  import PushKeeper from "#lib/components/notifications/push-keeper.svelte";
   import {
     adminNavItems,
     headerTitleFor,
@@ -72,6 +73,7 @@
 <svelte:document {onvisibilitychange} />
 
 <NavProgress />
+<PushKeeper userId={data.user.id} />
 
 <Sidebar.Provider>
   <Sidebar.Root collapsible="icon">

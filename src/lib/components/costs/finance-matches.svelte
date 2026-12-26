@@ -53,6 +53,8 @@
   let failed = $state(false);
   let retry = $state(0);
   let released = $state(false);
+  /** The first question is answered (or there is none): before that a choice that came along is not known to misfit. */
+  let answered = $state(false);
 
   const key = $derived(matchKey(query));
   const fitting = $derived(fittingMatches(matches, query));
@@ -65,6 +67,7 @@
     if (!asked) {
       matches = [];
       failed = false;
+      answered = true;
       return;
     }
     let current = true;
@@ -76,6 +79,7 @@
         if (!current) return;
         matches = result.items;
         failed = false;
+        answered = true;
       } catch (err) {
         if (!current) return;
         console.warn(
@@ -84,6 +88,7 @@
         );
         matches = [];
         failed = true;
+        answered = true;
       }
     }, MATCH_DEBOUNCE_MS);
     return () => {
@@ -94,6 +99,7 @@
 
   // A choice that does not fit the entry any more (the amount or date moved) is released at once: it would be refused.
   $effect(() => {
+    if (!answered) return;
     const keep = chosenId(value, matches, query);
     untrack(() => {
       if (value !== "" && keep === "") {

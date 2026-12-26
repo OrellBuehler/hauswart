@@ -11,11 +11,12 @@ paths:
 # Phones and the installed app
 
 - **Shell** (`(app)/+layout.svelte`): below `md` a bottom tab bar (`components/app/bottom-nav.svelte`; tabs in
-  `nav.ts` `mobileTabs`, "More" opens the sidebar sheet) replaces the hamburger; it hides on `/new` and `/edit`
+  `nav.ts` `mobileTabs`: Dashboard, Aufgaben, Kosten, Inventar, the same five with "Mehr" as in both apps; "More" opens the
+  sidebar sheet) replaces the hamburger; it hides on `/new` and `/edit`
   routes and while a field that opens the keyboard has focus. `--bottom-nav` (on `:root`, `0px` unless the bar is
   shown) positions everything fixed at the bottom: always write `var(--bottom-nav, 0px)` in `calc()`. The content
   wrapper already pads for the bar plus a floating button, so pages add no bottom padding; floating "new" buttons
-  use `components/app/fab.svelte`. The mobile header shows a back arrow on nested routes (`back-target.ts`, a link,
+  use `components/app/fab.svelte` (without `href` it is a button: the trigger of the dashboard's add menu). The mobile header shows a back arrow on nested routes (`back-target.ts`, a link,
   never `history.back()`), so in-page "back to …" links are `max-md:hidden`. A navigation progress bar and an
   `invalidateAll()` after more than 60 s in the background are part of the shell.
 - **Touch sizes come from the primitives**: `ui/*` add `pointer-coarse:` heights (buttons, inputs, select and menu
@@ -45,6 +46,30 @@ paths:
   `prose-hw prose-hw-compact` block (no margin above its first or below its last child, so it sits flush in a dense row), so a Tailwind text colour or size on it loses: use `muted` or the `!` modifier, and never put
   `whitespace-pre-line` on a wrapper). Their textareas carry the shared hint `common_markdown_hint` (a `Field` `hint`, or a
   `text-muted-foreground text-xs` paragraph with `aria-describedby`), without a live preview.
+
+## Lists and detail pages
+
+The same rules hold for the web and both apps.
+
+- **An empty section is one row**: `EmptySection` (`components/app/empty-section.svelte`: title, one quiet line, the add button as
+  `children`) instead of a card with an illustration and a paragraph. Android: `SectionEmpty` in an `AddSection`; iOS: one secondary
+  `Text` in the section, with an `AddIcon` in the title row of a `CardSection`. A section nobody can fill from there (a description,
+  preparations) is left out while it is empty. The big empty state (`empty-state.svelte`, `EmptyState`, `EmptyStateView`) is for a page or list that
+  has nothing at all.
+- **A field without a value is not shown**: no "Garantie unbekannt", "Notfallseite Nein", "Keine Frist" or "0 Tage Kulanz" on a
+  detail page or a row. The filters still offer "unbekannt".
+- **Filters sit behind one button** with the number in use: `FilterButton` (`components/app/filter-button.svelte`: `open`, `count`, `controls`) and
+  a labelled panel that starts closed; the search field stays outside. `activeFilterCount` per list counts the filters without the search text. Apps:
+  `FilterAction` (Android) and `FilterButton` (iOS) in the bar. Docs and insurance have a single choice in the apps and keep it open.
+- **"New" is the floating button on phones** (`Fab`, with `href` or `onclick`) and a header button from `md` (`max-md:hidden`), both
+  behind `canWrite`.
+- **Page intros** (`PageHeader` `description`) are hidden below `md`; `keepDescription` keeps one that the page needs to be understood.
+- **One word per task state** everywhere (`statusLabels` on the web, `taskStatusLabel` in the apps). A task that is due with days left says
+  "bis 24. Nov. · in 3 Tagen" (`due_until`), because "Fällig" beside "in 3 Tagen" contradicts itself; an estimate keeps its "~". The garage's status
+  lines have their own short words (`due_*`). A defect's deadline in a row is prefixed with "Frist".
+- **Settings** has ten sections: a dropdown below `md`, the tab row from there.
+- **Names for assistive technology**: every select and filter has an `aria-label` or a `Label`; the `aria-label` of a link or button starts with its
+  visible text; `Card.Title` is a heading (`level`, 2 by default), so a page goes h1, h2, h3 without a gap.
 
 ## Forms
 

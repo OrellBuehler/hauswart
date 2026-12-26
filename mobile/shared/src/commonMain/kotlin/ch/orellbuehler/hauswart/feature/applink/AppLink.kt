@@ -29,6 +29,9 @@ const val LINK_CAR_PAPERS = "car_papers"
 const val LINK_CAR_ACCESSORIES = "car_accessories"
 const val LINK_ROOMS = "rooms"
 const val LINK_ROOM = "room"
+
+/** The floor plan; the id, when there is one, is the room of it (a shape) to open. */
+const val LINK_FLOOR_PLAN = "floor_plan"
 const val LINK_PLANTS = "plants"
 const val LINK_DOCS = "docs"
 const val LINK_DOC = "doc"
@@ -49,6 +52,7 @@ const val LINK_COST = "cost"
 /** The receipt queue and the budgets, pages of their own under `/costs`. */
 const val LINK_RECEIPTS = "receipts"
 const val LINK_BUDGETS = "budgets"
+const val LINK_RECURRING = "recurring_cost"
 const val LINK_NOTIFICATIONS = "notifications"
 const val LINK_SEARCH = "search"
 const val LINK_SETTINGS = "settings"
@@ -114,17 +118,31 @@ fun routeForUrl(url: String?): AppLink? {
     val first = parts[0]
     val second = parts.getOrNull(1)
     if (second == null || second == "new") return sections[first]?.let { AppLink(it, null) }
+    if (first == "costs" && second == "recurring") parts.getOrNull(2)?.let { if (it != "new") return AppLink(LINK_RECURRING, it) }
     if (first == "costs" && second in costSections) return AppLink(LINK_COSTS, null)
     if (first == "costs") costScreens[second]?.let { return AppLink(it, null) }
     if (first == "inventory") return AppLink(LINK_INVENTORY, null)
-    val kind = entries[first] ?: return null
     val query = text.substringBefore('#').substringAfter('?', "")
+    if (first == "rooms" && second == "plan") return AppLink(LINK_FLOOR_PLAN, valueOf(query, "room"))
+    val kind = entries[first] ?: return null
     if (kind == LINK_CAR) return AppLink(carKind(partOf(query)), second)
     if (kind == LINK_ASSET) return AppLink(kind, second, partOf(query))
     return AppLink(kind, second)
 }
 
 private val carParts = setOf("tires", "service", "energy", "papers", "accessories")
+
+/** The value of [name] in a query string, decoded; null when it is missing or empty. */
+private fun valueOf(
+    query: String,
+    name: String,
+): String? =
+    query
+        .split('&')
+        .firstOrNull { it.startsWith("$name=") }
+        ?.removePrefix("$name=")
+        ?.let(::decodePathSegment)
+        ?.ifEmpty { null }
 
 /** The part a query string names (`part=tires`); null for none or one the app does not know. */
 private fun partOf(query: String): String? =

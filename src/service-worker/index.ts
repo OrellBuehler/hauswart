@@ -3,6 +3,12 @@ import { assets, immutable } from "$app/manifest";
 import { self } from "$app/service-worker";
 import skip from "virtual:precache-skip";
 import {
+  pressButton,
+  shownByBrowser,
+  shownNotification,
+  type PushData,
+} from "#lib/pwa/push.ts";
+import {
   cacheName,
   OFFLINE_PATH,
   planFetch,
@@ -61,4 +67,20 @@ self.addEventListener("fetch", (event) => {
       }),
     );
   }
+});
+
+self.addEventListener("push", (event) => {
+  if (shownByBrowser(event)) return;
+  const { title, options } = shownNotification(event.data?.text());
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const data = event.notification.data as PushData;
+  event.waitUntil(
+    pressButton(event.action, data, Date.now()).then(async (done) => {
+      if (!done) await self.clients.openWindow(data.url);
+    }),
+  );
 });

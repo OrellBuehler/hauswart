@@ -2240,8 +2240,9 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
         current_assignee_user_ids: '["u2"]',
       },
     ]);
-    // Every table is still there, and the only table a later migration added is the one of the idempotency keys (0039): a
-    // stray table, or one left over from the rebuild, still fails here.
+    // Every table is still there, and the only tables later migrations added are the idempotency keys (0039), the push
+    // subscriptions (0042), the words of the search index (0043), the floor plans (0044) and those of two-step sign-in and
+    // passkeys (0045): a stray table, or one left over from the rebuild, still fails here.
     const tablesAfter = rows(
       db,
       "select name from sqlite_master where type = 'table' order by name",
@@ -2249,7 +2250,15 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
     expect(tablesAfter).toEqual(expect.arrayContaining(tablesBefore));
     const before = new Set(tablesBefore.map((t) => t.name));
     expect(tablesAfter.filter((t) => !before.has(t.name))).toEqual([
+      { name: "floor_plan_assets" },
+      { name: "floor_plan_rooms" },
+      { name: "floor_plans" },
       { name: "idempotency_keys" },
+      { name: "passkeys" },
+      { name: "push_subscriptions" },
+      { name: "recovery_codes" },
+      { name: "search_vocab" },
+      { name: "two_factor" },
     ]);
     expect(
       rows(db, "select name from sqlite_master where name like '__new_%'"),
@@ -2265,7 +2274,7 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
     expect(rows(db, "pragma foreign_key_check")).toEqual([]);
   });
 
-  it("give receipt tasks the fill's columns and turn the new notification kinds on for saved choices", () => {
+  it("give receipt tasks the fill's columns and turn the new notification kinds on for saved choices (defects since 0042)", () => {
     const db = databaseAt("0039_idempotency_keys");
     db.$client.exec(`
       insert into users (id, username, password_hash) values ('u1', 'anna', 'x'), ('u2', 'ben', 'x'), ('u3', 'cleo', 'x');
@@ -2296,8 +2305,8 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
       "select user_id, push_stages, updated_at from notification_prefs order by user_id",
     );
     expect(prefs.map((p) => [p.user_id, p.push_stages])).toEqual([
-      ["u1", '["due","overdue","receipt","budget"]'],
-      ["u2", '["comment","receipt","budget"]'],
+      ["u1", '["due","overdue","receipt","budget","defect"]'],
+      ["u2", '["comment","receipt","budget","defect"]'],
       ["u3", "[]"],
     ]);
     // Changed rows are dated, so a cached copy of the settings is fetched again.

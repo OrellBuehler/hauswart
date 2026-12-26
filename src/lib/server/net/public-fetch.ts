@@ -205,7 +205,7 @@ function pinnedUrl(url: URL, address: string): URL {
 }
 
 /**
- * Sends one GET request to `url`. A host that is a name goes to the addresses that were checked for it (`target`), the first
+ * Sends one request to `url`, a GET or, with a `body`, a POST. A host that is a name goes to the addresses that were checked for it (`target`), the first
  * one that can be connected to answers: the URL carries the address, the name travels as the `Host` header and, for https,
  * as the name the certificate is verified against (Bun's `tls.serverName`; the host of the URL, an address, is not what is
  * verified). A failure to connect or to verify moves on to the next address, up to `PUBLIC_FETCH_MAX_ADDRESSES`; an answer
@@ -217,9 +217,10 @@ async function request(
   target: PublicTarget,
   headers: Record<string, string>,
   signal: AbortSignal,
+  body?: Uint8Array<ArrayBuffer>,
 ): Promise<Response> {
   const base: BunFetchRequestInit = {
-    method: "GET",
+    ...(body ? { method: "POST", body } : { method: "GET" }),
     redirect: "manual",
     signal,
     proxy: false,
@@ -243,6 +244,38 @@ async function request(
     }
   }
   throw failure;
+}
+
+/**
+ * Posts `body` to an address a browser gave (a push service) under the same rules, and answers the status alone: a redirect
+ * is not followed and what the server says is not read.
+ */
+export async function postPublic(
+  address: string,
+  options: {
+    headers: Record<string, string>;
+    body: Uint8Array<ArrayBuffer>;
+    timeoutMs?: number;
+  },
+): Promise<number> {
+  const signal = AbortSignal.timeout(
+    options.timeoutMs ?? PUBLIC_FETCH_TIMEOUT_MS,
+  );
+  try {
+    const url = new URL(address);
+    const target = await resolvePublicUrl(url, { signal });
+    const res = await request(
+      url,
+      target,
+      options.headers,
+      signal,
+      options.body,
+    );
+    await discard(res);
+    return res.status;
+  } catch (err) {
+    throw classify(err);
+  }
 }
 
 export async function fetchPublicFile(

@@ -10,6 +10,7 @@ import ch.orellbuehler.hauswart.feature.dashboard.TONE_DUE
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_MUTED
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OK
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OVERDUE
+import ch.orellbuehler.hauswart.feature.dashboard.taskStatusLabel
 import ch.orellbuehler.hauswart.i18n.tr
 
 /** Kinds that belong in the inventory; plants have their own screen and vehicles live in the Garage. */
@@ -126,7 +127,7 @@ data class AssetRow(
     val subtitle: String,
     val archived: Boolean,
     val commentCount: Int,
-    /** Null for plants and archived assets. */
+    /** Null for plants, for archived assets and without a date. */
     val warranty: WarrantyInfo?,
 )
 
@@ -150,7 +151,14 @@ fun assetRow(
             ).filter { it.isNotBlank() }.joinToString(" · "),
         archived = asset.archivedAt != null,
         commentCount = asset.commentCount.toInt(),
-        warranty = if (asset.archivedAt == null && asset.kind != "plant") warrantyInfoOf(asset, today) else null,
+        warranty =
+            if (asset.archivedAt == null &&
+                asset.kind != "plant"
+            ) {
+                warrantyInfoOf(asset, today).takeIf { it.until != null }
+            } else {
+                null
+            },
     )
 
 /** The inventory's search and filters. An empty string means "no filter". */
@@ -161,7 +169,10 @@ data class AssetFilter(
     val warranty: String = "",
     val archived: Boolean = false,
 ) {
-    val active: Boolean get() = query.isNotBlank() || roomId.isNotEmpty() || kind.isNotEmpty() || warranty.isNotEmpty() || archived
+    /** The filters in use; the search text is counted apart. */
+    val count: Int get() = listOf(roomId.isNotEmpty(), kind.isNotEmpty(), warranty.isNotEmpty(), archived).count { it }
+
+    val active: Boolean get() = query.isNotBlank() || count > 0
 }
 
 private fun haystack(asset: Asset): String {
@@ -250,15 +261,7 @@ fun taskLine(task: Task): TaskLine {
         id = task.id,
         title = task.title,
         assetName = task.assetName,
-        statusLabel =
-            when (status) {
-                "overdue" -> tr("due_overdue")
-                "due" -> tr("due_due")
-                "open" -> tr("due_open")
-                "ok" -> tr("due_ok")
-                "snoozed" -> tr("due_snoozed")
-                else -> tr("due_unknown")
-            },
+        statusLabel = taskStatusLabel(status),
         tone =
             when (status) {
                 "overdue" -> TONE_OVERDUE

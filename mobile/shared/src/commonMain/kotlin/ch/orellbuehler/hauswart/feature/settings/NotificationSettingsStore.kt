@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.settings
 
+import ch.orellbuehler.hauswart.FEATURE_DEFECT_NOTIFICATIONS
 import ch.orellbuehler.hauswart.FEATURE_FUEL_RECEIPTS
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.generated.Integration
@@ -20,8 +21,13 @@ private const val DEFAULT_QUIET_START = "22:00"
 private const val DEFAULT_QUIET_END = "07:00"
 private const val PHONE_PREFIX = "mobile_app_"
 
-/** The stages that came with [FEATURE_FUEL_RECEIPTS]: an older server refuses to save one. */
-private val RECEIPT_AND_BUDGET_STAGES = setOf("receipt", "budget")
+/** The stages that came later, with what the server says when it knows them: an older one refuses to save one. */
+private val STAGE_FEATURES =
+    mapOf(
+        "receipt" to FEATURE_FUEL_RECEIPTS,
+        "budget" to FEATURE_FUEL_RECEIPTS,
+        "defect" to FEATURE_DEFECT_NOTIFICATIONS,
+    )
 private val targetPattern = Regex("^[a-z0-9_]+$")
 
 /** One kind of notification that can reach the phone. */
@@ -201,12 +207,16 @@ class NotificationSettingsStore(
             update { it.copy(saveError = problem) }
             return
         }
+        val known = NotificationSettings.PUSH_STAGES_VALUES
         val body =
             NotificationSettingsPutRequest(
                 pushEnabled = pushEnabled,
                 quietStart = if (quietOn) quietStart else null,
                 quietEnd = if (quietOn) quietEnd else null,
-                pushStages = NotificationSettings.PUSH_STAGES_VALUES.filter { it in stages },
+                // A stage only a newer server knows is sent back as it came, or saving here would switch it off.
+                pushStages = known.filter { it in stages } + (stages - known.toSet()),
+                // Without this field the server leaves "defect" as it is; one that does not know the stage refuses the field.
+                knownStages = known.takeIf { FEATURE_DEFECT_NOTIFICATIONS in app.household.features },
                 targets = drafts.map { NotificationSettingsPutRequestTargetsItem("ha_notify", it.target, it.enabled) },
             )
         update { it.copy(saving = true, saveError = null) }
@@ -289,10 +299,10 @@ class NotificationSettingsStore(
                     phone = name.startsWith(PHONE_PREFIX),
                 )
             }
-        val known = FEATURE_FUEL_RECEIPTS in app.household.features
+        val features = app.household.features
         val stageRows =
             NotificationSettings.PUSH_STAGES_VALUES
-                .filter { known || it !in RECEIPT_AND_BUDGET_STAGES || it in stages }
+                .filter { stage -> stage in stages || STAGE_FEATURES[stage].let { it == null || it in features } }
                 .map { stage -> NotifyStageRow(stage, tr("push_stage_$stage"), tr("push_stage_${stage}_hint"), stage in stages) }
         update {
             it.copy(

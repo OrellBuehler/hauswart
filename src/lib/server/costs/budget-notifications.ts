@@ -1,19 +1,9 @@
 import { like } from "drizzle-orm";
-import type { UserLocale } from "#lib/api/enums.ts";
 import { notifications, users } from "#lib/server/db.ts";
 import { notifyPerson } from "#lib/server/notifications/deliveries.ts";
 import type { ServiceContext } from "#lib/server/service.ts";
-import { costBudgetStatus, type CostBudgetRecord } from "./budgets";
-import { categoryLabel } from "./import/categories";
-
-/** A budget by what it covers: the category, the book, or "category (book)". */
-function budgetName(budget: CostBudgetRecord, locale: UserLocale): string {
-  const category = budget.category
-    ? categoryLabel(budget.category, locale)
-    : null;
-  if (category && budget.bookName) return `${category} (${budget.bookName})`;
-  return category ?? budget.bookName ?? "";
-}
+import { budgetName } from "./budget-name";
+import { costBudgetStatus } from "./budgets";
 
 /** `prefix` holds a budget id and a date, so nothing in it is a wildcard. */
 const announced = (ctx: Pick<ServiceContext, "db">, prefix: string): boolean =>

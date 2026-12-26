@@ -22,6 +22,11 @@ struct DefectsScreen: View {
                 model.store.search(query: value)
             }
             .toolbar {
+                if !state.loading, !state.showEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        FilterButton(count: state.filterCount) { filtersOpen.toggle() }
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     if state.exporting {
                         ProgressView()
@@ -95,7 +100,7 @@ struct DefectsScreen: View {
                     }
                 }
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                DisclosureGroup(filterTitle(state), isExpanded: $filtersOpen) {
+                if filtersOpen {
                     ChoiceEntry(
                         label: tr("defects_filter_severity"),
                         selection: Binding(
@@ -126,7 +131,7 @@ struct DefectsScreen: View {
                         model.store.reset()
                     }
                 }
-                Text(state.countText + " · " + tr("defects_pdf_scope", ["filter": state.pdfScope]))
+                Text(state.countText + " · " + tr("m_defects_pdf_scope", ["filter": state.pdfScope]))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -141,10 +146,6 @@ struct DefectsScreen: View {
         }
         .pullToRefresh { model.store.refresh() }
         .pendingDiscardDialog($discardingPending) { id in model.store.discardPending(id: id) }
-    }
-
-    private func filterTitle(_ state: DefectsListState) -> String {
-        state.filterCount > 0 ? tr("tasks_filters") + " (" + String(state.filterCount) + ")" : tr("tasks_filters")
     }
 
     private func statusChip(_ choice: DefectChoice, selected: Bool) -> some View {

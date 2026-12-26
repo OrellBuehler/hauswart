@@ -26,12 +26,13 @@ The server half of offline use in the apps: a client that kept a copy of the dat
   registry loads. **The rule for opting out, in one sentence: no key where the answer holds a secret, where a repeat must run
   again, or where nothing is written.** **Opted out**: nothing is written, `tasksPreview` and `pagesPreview` (a repeat is as good
   as the first); the answer holds a secret that is shown once and must not be stored again for 90 days (or the request holds a
-  password), `authLogout` (ends the credential the key would be checked against), `authChangePassword`, `tokensCreate`,
+  password), `authLogout` (ends the credential the key would be checked against), `authChangePassword`, `twoFactorSetup`, `twoFactorEnable`,
+  `twoFactorDisable`, `twoFactorRecoveryCodes`, `passkeysOptions`, `tokensCreate`,
   `usersCreate`, `calendarFeedsCreate`, `calendarFeedsRotate`, `guestLinksCreate`, `guestLinksRotate`; a repeat must run again,
-  because the point is what happens now: `integrationsTest` (a connection test), `financeSync` and `calendarTargetsSync` (a sync),
+  because the point is what happens now: `integrationsTest` (a connection test), `pushDevicesTest` (a test message), `financeSync` and `calendarTargetsSync` (a sync),
   `costRecurrencesRun` (books the next occurrence that is due), `usersRevokeTokens` (revokes the tokens that exist now); and
   `costsImport` (a stateless preview whose answer is large, and whose commit has a key per row of its own). Public endpoints
-  (`setup`, `authLogin`, `authToken`) and binary ones (`mcp`) never take it. `registry.test.ts` pins the list, so a new POST takes
+  (`setup`, `authLogin`, `authToken`, `authPasskeyOptions`, `authPasskey`) and binary ones (`mcp`) never take it. `registry.test.ts` pins the list, so a new POST takes
   the header unless somebody opts it out on purpose. The OpenAPI document gets the optional header parameter, a `409` and, next to
   the success response, a `200` (or `204`) with the `Idempotency-Replayed` header, all generated from the flag; the semantics are
   written once, in the API description (`IDEMPOTENCY_API_DOC` in `openapi.ts`). The generated Kotlin client ignores header
@@ -111,7 +112,7 @@ The server half of offline use in the apps: a client that kept a copy of the dat
   `MOBILE_TOKEN_SCOPES`), answers `{today, topics: {<topic>: "<token>"}}`. `topics` is a record of string to string in the schema, so
   a newer server may add a topic and an older client keeps reading; the names are `SYNC_TOPICS` in `enums.ts`: `household`,
   `tasks`, `appointments`, `assets`, `rooms`, `contacts`, `defects`, `parts`, `costs`, `docs`, `documents`, `insurance`,
-  `vehicles`, `notifications`. A client compares a token with the one it saved, never parses it (16 hex characters today).
+  `vehicles`, `notifications`, `floorPlans`. A client compares a token with the one it saved, never parses it (16 hex characters today).
 - **The token** of a topic is a SHA-256 over the topic's name and, per source of the topic, `count(*)` and `max(updated_at)`
   (`max(created_at)` for a table without `updated_at`), plus `today` for a date-dependent topic. Aggregate queries only, no row
   is loaded; a source that several topics share is read once per request. About 35 ms for 50,000 rows in each of three big
@@ -186,7 +187,7 @@ The server half of offline use in the apps: a client that kept a copy of the dat
 
 ## `features` on `GET /household`
 
-`features: string[]` (`API_FEATURES` in `lib/api/features.ts`, `["idempotency", "sync", "fuelReceipts", "assetBarcode"]`; optional in the schema, always sent,
+`features: string[]` (`API_FEATURES` in `lib/api/features.ts`, `["idempotency", "sync", "fuelReceipts", "assetBarcode", "floorPlans"]`; optional in the schema, always sent,
 so a client reads an older server's answer without it): what this server can do beyond the first API, so an app can ask before
 it sends a header or calls an endpoint, instead of guessing from a 400 or a 404. Names are only ever added; never remove one.
 Add a name to the constant when a feature that needs the server's help ships.

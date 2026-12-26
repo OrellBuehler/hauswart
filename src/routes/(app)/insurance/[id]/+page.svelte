@@ -404,7 +404,7 @@
               href={telHref(policy.assistancePhone)}
               size="lg"
               class="h-12 w-full gap-3 text-base font-semibold tabular-nums"
-              aria-label={m.insurance_call_aria({ title: policy.title })}
+              aria-label={`${policy.assistancePhone}, ${m.insurance_call_aria({ title: policy.title })}`}
             >
               <PhoneIcon class="shrink-0" aria-hidden="true" />
               <span class="min-w-0 truncate">{policy.assistancePhone}</span>

@@ -1,7 +1,7 @@
 import shared
 import SwiftUI
 
-/// One car: header, the part menu and, below it, what is due on the overview.
+/// One car: header, the part menu and, below it, its appointments, tasks, notes and latest bills.
 struct CarScreen: View {
     private let id: String
     @StateObject private var model: Observed<GarageCarStore, GarageCarState>
@@ -129,7 +129,7 @@ struct CarScreen: View {
                         }
                         headerCard(car)
                         partMenu(state, car: car)
-                        appointments()
+                        appointments(state)
                         tasks(state)
                         AssetNotesSection(assetId: id)
                         bills(state)
@@ -213,23 +213,30 @@ struct CarScreen: View {
                     }
                     .id(row.part)
                     .background(selected == row.part ? Color.accentColor.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-                } else {
-                    PartRowContent(row: row, battery: false)
-                        .id(row.part)
-                        .background(selected == row.part ? Color.accentColor.opacity(0.15) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                    Divider()
                 }
-                Divider()
             }
         }
     }
 
-    private func appointments() -> some View {
+    private func appointments(_ state: GarageCarState) -> some View {
         CardSection(title: "") {
             NavigationLink {
                 CarAppointmentsScreen(assetId: id)
             } label: {
                 HStack {
-                    Label(tr("appointments_card_title"), systemImage: "calendar")
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(tr("appointments_card_title"))
+                            if let next = state.nextAppointment {
+                                Text(next)
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    } icon: {
+                        Image(systemName: "calendar")
+                    }
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.footnote)
@@ -243,6 +250,10 @@ struct CarScreen: View {
 
     private func tasks(_ state: GarageCarState) -> some View {
         CardSection(title: tr("asset_tasks_title")) {
+            NavigationLink(value: Route.taskNew(id)) {
+                AddIcon(label: tr("asset_add_task"))
+            }
+        } content: {
             if state.tasks.isEmpty {
                 Text(tr("asset_tasks_empty_title"))
                     .foregroundStyle(.secondary)
@@ -252,9 +263,6 @@ struct CarScreen: View {
                     TaskLineRow(line: line)
                 }
                 Divider()
-            }
-            LinkRow(route: Route.taskNew(id)) {
-                Label(tr("asset_add_task"), systemImage: "plus")
             }
             Button {
                 settingUp = true
@@ -272,9 +280,6 @@ struct CarScreen: View {
                     .foregroundStyle(.secondary)
             } else if state.bills.isEmpty {
                 Text(tr("garage_bills_empty_title"))
-                    .font(.subheadline.weight(.semibold))
-                Text(tr("garage_bills_empty_body"))
-                    .font(.footnote)
                     .foregroundStyle(.secondary)
             }
             ForEach(state.bills, id: \.id) { bill in
@@ -299,7 +304,7 @@ struct CarScreen: View {
     }
 }
 
-/// The route a part of the car opens; nil for the overview, which is this screen.
+/// The route a part of the car opens; nil for one this app does not know.
 func partRoute(_ part: String, id: String) -> Route? {
     switch part {
     case "tires": return Route.vehicleTires(id)

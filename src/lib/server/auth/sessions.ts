@@ -1,7 +1,7 @@
 import type { Cookies } from "@sveltejs/kit";
-import { and, eq, lt, ne } from "drizzle-orm";
+import { and, eq, lt, ne, notExists } from "drizzle-orm";
 import { SESSION_COOKIE } from "#lib/api/constants.ts";
-import { getDB, sessions, users } from "#lib/server/db.ts";
+import { getDB, pushSubscriptions, sessions, users } from "#lib/server/db.ts";
 import type { SessionInfo, SessionUser } from "./types";
 
 export { SESSION_COOKIE };
@@ -32,6 +32,19 @@ export function createSession(
     .values({ id, userId, expiresAt, createdAt: new Date(now) })
     .run();
   return { token, session: { id, expiresAt } };
+}
+
+/**
+ * For deleting sessions that ran out: one whose device receives web push stays as a row (it signs nobody in any more), because
+ * the subscription goes with it. Ending a session on purpose deletes both.
+ */
+export function receivesNoPush() {
+  return notExists(
+    getDB()
+      .select({ id: pushSubscriptions.id })
+      .from(pushSubscriptions)
+      .where(eq(pushSubscriptions.sessionId, sessions.id)),
+  );
 }
 
 export interface ValidatedSession {
@@ -65,7 +78,9 @@ export function validateSessionToken(
 
   const lastValid = row.createdAt.getTime() + SESSION_MAX_LIFETIME_MS;
   if (row.expiresAt.getTime() <= now || lastValid <= now) {
-    db.delete(sessions).where(eq(sessions.id, id)).run();
+    db.delete(sessions)
+      .where(and(eq(sessions.id, id), receivesNoPush()))
+      .run();
     return null;
   }
 
@@ -127,7 +142,7 @@ export function invalidateUserSessions(
 export function purgeExpiredSessions(now: number = Date.now()): void {
   getDB()
     .delete(sessions)
-    .where(lt(sessions.expiresAt, new Date(now)))
+    .where(and(lt(sessions.expiresAt, new Date(now)), receivesNoPush()))
     .run();
 }
 

@@ -120,6 +120,11 @@ class NotificationsStoreTest {
                     mapOf("name" to JsonPrimitive("Haushalt"), "percent" to JsonPrimitive(104)),
                     "Budget «Haushalt» ist überschritten (104 %)",
                 ),
+                Triple(
+                    "notification_defect",
+                    mapOf("author" to JsonPrimitive("Anna"), "title" to JsonPrimitive("Riss")),
+                    "Anna hat einen Mangel gemeldet: «Riss»",
+                ),
             )
         cases.forEach { (key, params, text) -> assertEquals(text, notificationText(key, params), key) }
     }

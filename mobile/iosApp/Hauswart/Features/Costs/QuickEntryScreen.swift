@@ -61,8 +61,23 @@ struct QuickFields {
 }
 
 /// The fast entry: the amount, what it was for, who paid and who it is for. Presented as a sheet; `bookArg` is a
-/// book id or `all`.
+/// book id or `all`. The full form takes its place in the same sheet with everything typed, so there is one form to save
+/// and saving it closes the sheet.
 struct QuickEntryScreen: View {
+    let bookArg: String
+    @State private var handover: QuickHandover? = nil
+
+    var body: some View {
+        if let handover {
+            CostEditScreen(quick: handover)
+        } else {
+            QuickEntryForm(bookArg: bookArg) { handover = $0 }
+        }
+    }
+}
+
+private struct QuickEntryForm: View {
+    private let onFullForm: (QuickHandover) -> Void
     @StateObject private var model: Observed<QuickEntryStore, QuickEntryState>
     @Environment(\.dismiss) private var dismiss
     @FocusState private var amountFocused: Bool
@@ -70,9 +85,9 @@ struct QuickEntryScreen: View {
     @State private var loaded = false
     @State private var fields = QuickFields()
     @State private var expanded = false
-    @State private var fullForm = false
 
-    init(bookArg: String) {
+    init(bookArg: String, onFullForm: @escaping (QuickHandover) -> Void) {
+        self.onFullForm = onFullForm
         let requested = CostsSupportKt.bookOfArg(arg: bookArg)
         _model = StateObject(
             wrappedValue: Observed(QuickEntryStore(app: AppEnv.app, requestedBook: requested == "" ? nil : requested))
@@ -103,9 +118,6 @@ struct QuickEntryScreen: View {
         }
         .onChange(of: matchKey) { _, _ in
             if loaded { model.store.matchesFor(form: fields.kotlin) }
-        }
-        .sheet(isPresented: $fullForm) {
-            CostEditScreen(id: nil, bookArg: fields.bookId.isEmpty ? nil : fields.bookId, assetId: nil)
         }
     }
 
@@ -196,11 +208,11 @@ struct QuickEntryScreen: View {
                         CostChipGrid(
                             options: whoOptions(state),
                             isSelected: { value in
-                                value == QuickEntryScreen.notSharedValue ? view.notSharedOn : fields.participants
+                                value == QuickEntryForm.notSharedValue ? view.notSharedOn : fields.participants
                                     .contains(value)
                             },
                             onTap: { value in
-                                if value == QuickEntryScreen.notSharedValue {
+                                if value == QuickEntryForm.notSharedValue {
                                     fields = QuickFields(model.store.chooseNotShared(form: fields.kotlin))
                                 } else {
                                     fields = QuickFields(
@@ -254,7 +266,8 @@ struct QuickEntryScreen: View {
                 }
             }
             Section {
-                Button(tr("quick_full_form")) { fullForm = true }
+                Button(tr("quick_full_form")) { onFullForm(model.store.handover(form: fields.kotlin)) }
+                    .disabled(state.saving)
             }
         }
     }
@@ -274,7 +287,7 @@ struct QuickEntryScreen: View {
 
     private func whoOptions(_ state: QuickEntryState) -> [Choice] {
         state.people.map { Choice(value: $0.id, label: $0.name) }
-            + [Choice(value: QuickEntryScreen.notSharedValue, label: tr("quick_split_not_shared"))]
+            + [Choice(value: QuickEntryForm.notSharedValue, label: tr("quick_split_not_shared"))]
     }
 
     private func fill(_ initial: QuickForm?) {

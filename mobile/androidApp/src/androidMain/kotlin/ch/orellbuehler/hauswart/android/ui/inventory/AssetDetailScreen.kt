@@ -36,7 +36,6 @@ import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
-import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
@@ -47,7 +46,9 @@ import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
+import ch.orellbuehler.hauswart.android.ui.components.SectionEmpty
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
+import ch.orellbuehler.hauswart.android.ui.floorplan.FloorPlanRow
 import ch.orellbuehler.hauswart.android.ui.garage.partRoute
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
@@ -148,31 +149,34 @@ fun AssetDetailScreen(
                                 )
                             }
                         }
-                        SectionCard(title = tr("asset_facts_title")) {
-                            asset.warranty?.let { w ->
-                                Column(
-                                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        tr("asset_warranty"),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    StatusChip(w.label, tone = w.tone)
-                                    w.daysText?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                                    asset.warrantyDetail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                                    if (asset.warrantyFromDocument) {
-                                        Text(tr("asset_warranty_from_document"), style = MaterialTheme.typography.bodySmall)
+                        if (asset.hasFacts) {
+                            SectionCard(title = tr("asset_facts_title")) {
+                                asset.warranty?.let { w ->
+                                    Column(
+                                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Text(
+                                            tr("asset_warranty"),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        StatusChip(w.label, tone = w.tone)
+                                        w.daysText?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                        asset.warrantyDetail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                                        if (asset.warrantyFromDocument) {
+                                            Text(tr("asset_warranty_from_document"), style = MaterialTheme.typography.bodySmall)
+                                        }
                                     }
                                 }
+                                asset.facts.forEach { LabeledValue(it.label, it.value) }
+                                if (asset.showOnEmergency) LabeledValue(tr("asset_emergency_short"), tr("common_yes"))
+                                asset.notes?.let { LabeledValue(tr("asset_notes"), it, markdown = true) }
                             }
-                            asset.facts.forEach { LabeledValue(it.label, it.value) }
-                            LabeledValue(tr("asset_emergency_short"), tr(if (asset.showOnEmergency) "common_yes" else "common_no"))
-                            asset.notes?.let { LabeledValue(tr("asset_notes"), it, markdown = true) }
                         }
+                        FloorPlanRow(id)
                         AddSection(tr("asset_tasks_title"), tr("asset_add_task"), onAdd = { nav.navigate(Routes.taskNew(id)) }) {
-                            if (state.tasks.isEmpty()) EmptyState(tr("asset_tasks_empty_title"), tr("asset_tasks_empty_body"))
+                            if (state.tasks.isEmpty()) SectionEmpty(tr("asset_tasks_empty_title"))
                             state.tasks.forEach { line -> TaskLineRow(line, onClick = { nav.navigate(Routes.task(line.id)) }) }
                         }
                         AssetNotesSection(nav, id, snackbar)

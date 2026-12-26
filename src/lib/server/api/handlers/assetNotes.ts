@@ -10,6 +10,7 @@ import {
   updateNote,
   type AssetNoteRecord,
 } from "#lib/server/asset-notes/notes.ts";
+import { notifyNewDefect } from "#lib/server/defects/notify.ts";
 import { inTurn, withNoteHtml } from "#lib/server/docs/note-html.ts";
 import type { Handler } from "../bind";
 import { wireDefect } from "../wire";
@@ -76,5 +77,6 @@ export const toDefect: Handler<typeof endpoints.assetNotesToDefect> = async ({
   params,
 }) => {
   const { note, defect } = noteToDefect(ctx, params.id, ctx.user.id);
+  await notifyNewDefect(ctx, defect, ctx.user);
   return { note: await withHtml(note), defect: wireDefect(defect) };
 };

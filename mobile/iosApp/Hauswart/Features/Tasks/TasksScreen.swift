@@ -1,14 +1,19 @@
 import shared
 import SwiftUI
 
-/// The tab with every task: filters, search, grouped rows with swipe actions.
+/// The tab with every task: filters, search, grouped rows with a check and swipe actions. With `due` it is opened from a
+/// count of the dashboard.
 struct TasksScreen: View {
-    @StateObject private var model = Observed(TasksListStore(app: AppEnv.app))
+    @StateObject private var model: Observed<TasksListStore, TasksListState>
     @State private var query = ""
     @State private var creating = false
     @State private var filtersOpen = false
     @State private var action: TaskActionRequest? = nil
     @State private var appointmentId: String? = nil
+
+    init(due: String = "") {
+        _model = StateObject(wrappedValue: Observed(TasksListStore(app: AppEnv.app, due: due)))
+    }
 
     var body: some View {
         let state = model.state
@@ -21,11 +26,7 @@ struct TasksScreen: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        filtersOpen.toggle()
-                    } label: {
-                        Label(tr("tasks_filters"), systemImage: "line.3.horizontal.decrease.circle")
-                    }
+                    FilterButton(count: state.filterCount) { filtersOpen.toggle() }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -90,7 +91,7 @@ struct TasksScreen: View {
                             model.store.resetFilters()
                         }
                     }
-                    Text(tr("tasks_count", ["count": state.shown]))
+                    Text(state.summary)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -113,7 +114,7 @@ struct TasksScreen: View {
                     Section(group.title.isEmpty ? "" : group.title + " (" + String(group.rows.count) + ")") {
                         ForEach(group.rows, id: \.id) { row in
                             NavigationLink(value: Route.task(row.id)) {
-                                TaskRowView(row: row, onOpenAppointment: { appointmentId = $0 })
+                                rowLabel(row, busyId: state.busyId)
                             }
                             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                 if !row.archived && row.waitingText == nil {
@@ -158,12 +159,29 @@ struct TasksScreen: View {
         }
     }
 
+    private func rowLabel(_ row: TaskRow, busyId: String?) -> some View {
+        HStack(spacing: 8) {
+            TaskRowView(row: row, onOpenAppointment: { appointmentId = $0 })
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if !row.archived && row.waitingText == nil {
+                CompleteTaskButton(taskId: row.id, title: row.title, busyId: busyId) {
+                    complete(row)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private func filters(_ state: TasksListState) -> some View {
         ChoiceEntry(
             label: tr("tasks_filter_status"),
             selection: Binding(get: { model.state.status }, set: { model.store.setStatus(value: $0) }),
             options: taskChoices(TasksListStoreKt.taskStatusOptions())
+        )
+        ChoiceEntry(
+            label: tr("tasks_filter_due"),
+            selection: Binding(get: { model.state.due }, set: { model.store.setDue(value: $0) }),
+            options: taskChoices(TasksListStoreKt.taskDueOptions())
         )
         ChoiceEntry(
             label: tr("tasks_filter_category"),

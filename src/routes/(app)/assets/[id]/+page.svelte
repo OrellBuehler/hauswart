@@ -27,6 +27,7 @@
   import LinkedDocsCard from "#lib/components/docs/linked-docs-card.svelte";
   import Comments from "#lib/components/comments/comments.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
+  import AssetPlanLink from "#lib/components/floor-plans/asset-plan-link.svelte";
   import HintCallout from "#lib/components/hints/hint-callout.svelte";
   import AppointmentsCard from "#lib/components/appointments/appointments-card.svelte";
   import AssetInsuranceCard from "#lib/components/insurance/asset-insurance-card.svelte";
@@ -129,6 +130,7 @@
                 {asset.roomName}
               </a>
             {/if}
+            <AssetPlanLink {...data.floorPlans} assetId={asset.id} />
             {#if asset.parentAssetId && asset.parentAssetName}
               <span aria-hidden="true">·</span>
               <a
@@ -225,7 +227,6 @@
         timeZone={data.timeZone}
         today={data.today}
         {canWrite}
-        emptyBody={m.appointments_card_empty_asset()}
         defaults={{ assetId: asset.id, assetName: asset.name }}
       />
 
@@ -250,7 +251,6 @@
         createHref={newDocHref({ assetId: asset.id, section: "device" })}
         moreHref={docsFilterHref({ assetId: asset.id })}
         emptyTitle={m.asset_docs_empty_title()}
-        emptyBody={m.asset_docs_empty_body()}
         createLabel={m.docs_create_page()}
         moreLabel={m.docs_show_all({ count: data.pages.length })}
         canWrite={canWriteDocs}

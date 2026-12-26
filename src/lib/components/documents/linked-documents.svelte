@@ -3,7 +3,6 @@
   import DownloadIcon from "@lucide/svelte/icons/download";
   import EllipsisVerticalIcon from "@lucide/svelte/icons/ellipsis-vertical";
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
-  import FileSearchIcon from "@lucide/svelte/icons/file-search";
   import FileSymlinkIcon from "@lucide/svelte/icons/file-symlink";
   import LockKeyholeIcon from "@lucide/svelte/icons/lock-keyhole";
   import PlusIcon from "@lucide/svelte/icons/plus";
@@ -17,7 +16,7 @@
   import { endpoints } from "#lib/api/registry.ts";
   import type { DocumentLink } from "#lib/api/schemas/documents.ts";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -338,26 +337,7 @@
       {/each}
     </ul>
   {:else if links.length === 0}
-    {#if compact}
-      <div>{@render addButton("sm")}</div>
-    {:else}
-      <EmptyState
-        icon={FileSearchIcon}
-        title={m.document_links_empty_title()}
-        description={canAdd
-          ? m.document_links_empty_body()
-          : m.document_links_empty_readonly()}
-        class="py-8"
-      >
-        {#snippet actions()}
-          {#if canAdd}
-            <Button onclick={() => (addOpen = true)}>
-              <PlusIcon />{m.document_link_add()}
-            </Button>
-          {/if}
-        {/snippet}
-      </EmptyState>
-    {/if}
+    <div>{@render addButton("sm")}</div>
   {:else}
     <ul
       class="divide-y rounded-lg border"
@@ -378,6 +358,18 @@
     <div class={className}>
       {@render body()}
     </div>
+  {:else if phase === "ready" && links.length === 0}
+    <EmptySection
+      class={className}
+      title={title ?? m.document_links_title()}
+      note={m.document_links_empty_title()}
+    >
+      {#snippet actions()}
+        {#if canAdd}
+          {@render addButton("sm")}
+        {/if}
+      {/snippet}
+    </EmptySection>
   {:else}
     <Card.Root class={className}>
       <Card.Header>
@@ -385,7 +377,7 @@
         <Card.Description>
           {description ?? m.document_links_description()}
         </Card.Description>
-        {#if canAdd && phase === "ready" && links.length > 0}
+        {#if canAdd && phase === "ready"}
           <Card.Action>{@render headerAddButton()}</Card.Action>
         {/if}
       </Card.Header>

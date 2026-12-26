@@ -57,6 +57,20 @@
   );
 </script>
 
+{#snippet otherCurrency()}
+  <p
+    class="text-muted-foreground flex items-start gap-2 border-t pt-3 text-xs text-pretty"
+  >
+    <InfoIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+    <span>
+      {m.costs_other_currency({
+        count: summary.otherCurrencyCount,
+        currency: summary.currency,
+      })}
+    </span>
+  </p>
+{/snippet}
+
 {#snippet extras()}
   {#if summary.equityTotalMinor !== 0}
     <div class="flex flex-col gap-1 border-t pt-3">
@@ -72,17 +86,7 @@
     </div>
   {/if}
   {#if summary.otherCurrencyCount > 0}
-    <p
-      class="text-muted-foreground flex items-start gap-2 border-t pt-3 text-xs text-pretty"
-    >
-      <InfoIcon class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-      <span>
-        {m.costs_other_currency({
-          count: summary.otherCurrencyCount,
-          currency: summary.currency,
-        })}
-      </span>
-    </p>
+    {@render otherCurrency()}
   {/if}
 {/snippet}
 
@@ -105,8 +109,12 @@
     <!-- eslint-enable svelte/no-navigation-without-resolve -->
   {/if}
   {#if asset || bookName || tagName}
+    <!-- On a phone the book chips stand right above, so a note that only names the book would repeat them. -->
     <p
-      class="bg-muted/50 text-muted-foreground flex items-start gap-2 rounded-lg border px-3 py-2 text-sm text-pretty"
+      class={cn(
+        "bg-muted/50 text-muted-foreground flex items-start gap-2 rounded-lg border px-3 py-2 text-sm text-pretty",
+        !asset && !tagName && "max-lg:hidden",
+      )}
     >
       <FilterIcon class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
       <span class="min-w-0 wrap-anywhere">
@@ -124,36 +132,51 @@
     </p>
   {/if}
 
-  <Card.Root class="gap-3 py-4 lg:hidden">
+  <Card.Root class="gap-3 pt-4 pb-0 lg:hidden">
     <Card.Header class="gap-0.5">
       <Card.Description>
         {m.costs_expenses_title({ year: summary.year })}
         <span aria-hidden="true">·</span>
         {m.costs_expenses_count({ count: entryCount })}
       </Card.Description>
-      <Card.Title class="text-3xl font-semibold tabular-nums">
+      <Card.Title class="text-2xl font-semibold tabular-nums">
         {money(summary.expenseTotalMinor)}
       </Card.Title>
-    </Card.Header>
-    <Card.Content class="flex flex-col gap-3 text-sm">
-      {@render extras()}
-      <section class="flex flex-col gap-2.5 border-t pt-3">
-        <h3 class="text-sm font-medium">{balanceTitle}</h3>
-        <p class="text-muted-foreground -mt-1.5 text-xs">
-          {m.balances_teaser_hint()}
+      {#if summary.equityTotalMinor !== 0}
+        <p class="text-muted-foreground text-sm tabular-nums">
+          {m.costs_equity_label()}: {money(summary.equityTotalMinor)}
         </p>
-        {#if you}
-          <p class={cn("text-lg font-semibold tabular-nums", tones[you.tone])}>
-            {you.text}
-          </p>
-        {/if}
-        <BalanceOverview
-          {balances}
-          {userId}
-          href={balancesHref}
-          showYou={false}
+      {/if}
+    </Card.Header>
+    <Card.Content class="flex flex-col text-sm">
+      {#if summary.otherCurrencyCount > 0}
+        <div class="pb-3">{@render otherCurrency()}</div>
+      {/if}
+      <!-- eslint-disable svelte/no-navigation-without-resolve -- the page hands over the resolved address -->
+      <a
+        href={balancesHref}
+        class="focus-visible:ring-ring/50 flex min-h-12 items-center gap-x-3 gap-y-0.5 border-t py-2 outline-none focus-visible:ring-[3px]"
+      >
+        <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3">
+          <span class="font-medium">{m.balances_teaser_title()}</span>
+          <span
+            class={cn(
+              "ms-auto text-end text-pretty wrap-anywhere tabular-nums",
+              you
+                ? ["font-semibold", tones[you.tone]]
+                : "text-muted-foreground",
+            )}
+          >
+            {you?.text ??
+              (balances ? m.balances_open() : m.balances_unavailable())}
+          </span>
+        </span>
+        <ArrowRightIcon
+          class="text-muted-foreground size-4 shrink-0"
+          aria-hidden="true"
         />
-      </section>
+      </a>
+      <!-- eslint-enable svelte/no-navigation-without-resolve -->
     </Card.Content>
   </Card.Root>
 

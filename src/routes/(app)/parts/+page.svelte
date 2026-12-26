@@ -7,6 +7,7 @@
   import ShoppingCartIcon from "@lucide/svelte/icons/shopping-cart";
   import TriangleAlertIcon from "@lucide/svelte/icons/triangle-alert";
   import EmptyState from "#lib/components/app/empty-state.svelte";
+  import Fab from "#lib/components/app/fab.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import OrderNowItem from "#lib/components/parts/order-now-item.svelte";
   import PartFormDialog from "#lib/components/parts/part-form-dialog.svelte";
@@ -72,7 +73,11 @@
 <div class="flex flex-col gap-6">
   <PageHeader title={m.nav_parts()} description={m.parts_description()}>
     {#snippet actions()}
-      <Button size="lg" onclick={() => (createOpen = true)}>
+      <Button
+        size="lg"
+        class="max-md:hidden"
+        onclick={() => (createOpen = true)}
+      >
         <PlusIcon />{m.parts_create()}
       </Button>
     {/snippet}
@@ -195,6 +200,8 @@
     {/if}
   {/if}
 </div>
+
+<Fab onclick={() => (createOpen = true)} label={m.parts_create()} />
 
 <PartFormDialog
   bind:open={createOpen}

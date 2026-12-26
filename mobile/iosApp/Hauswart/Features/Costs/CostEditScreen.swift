@@ -9,7 +9,7 @@ struct CostFields {
     var refund = false
     var currency = ""
     var date = ""
-    var category = "other"
+    var category = ""
     var assetId = ""
     var payee = ""
     var notes = ""
@@ -100,7 +100,8 @@ struct CostFields {
 }
 
 /// Books an entry (`id` nil) or edits one. Presented as a sheet. `bookArg` is a book id or `all`; `assetId` ties a new
-/// entry to a device. With `outboxId` it changes an entry that was made without the server and is not sent yet.
+/// entry to a device. With `outboxId` it changes an entry that was made without the server and is not sent yet. With
+/// `quick` it goes on with what was typed in the quick entry.
 struct CostEditScreen: View {
     private let editsPending: Bool
     @StateObject private var model: Observed<CostEditStore, CostEditState>
@@ -127,6 +128,11 @@ struct CostEditScreen: View {
         )
     }
 
+    init(quick: QuickHandover) {
+        editsPending = false
+        _model = StateObject(wrappedValue: Observed(CostEditStore(app: AppEnv.app, quick: quick)))
+    }
+
     var body: some View {
         let state = model.state
         NavigationStack {
@@ -137,6 +143,7 @@ struct CostEditScreen: View {
                     saving: state.saving,
                     canSave: loaded && !state.queued,
                     draft: loaded && !state.queued ? AnyHashable(fields.kotlin) : nil,
+                    changed: state.handedOver,
                     onCancel: { dismiss() },
                     onSave: { model.store.save(form: fields.kotlin) }
                 )
@@ -207,8 +214,9 @@ struct CostEditScreen: View {
                 ChoiceEntry(
                     label: tr("cost_category"),
                     selection: categoryBinding,
-                    options: state.categories.map { Choice(value: $0.value, label: $0.label) }
+                    options: categoryChoices(state.categories, selected: fields.category)
                 )
+                FieldError(text: errors["category"])
                 if let note = state.fuelNote {
                     Text(note)
                         .font(.footnote)

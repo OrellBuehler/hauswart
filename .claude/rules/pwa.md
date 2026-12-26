@@ -29,6 +29,8 @@ paths:
   from the cache; navigations to app pages go to the network and get `/offline` only when it fails (`planFetch`). `/api`,
   `/g`, `/login`, `/setup`, `/offline`, `/sw.js`, the manifest, downloads, non-GET requests and every `fetch()` are not
   intercepted at all (`isAppNavigation`). No runtime cache.
+- **Push.** The worker also shows push messages and handles taps on them (`lib/pwa/push.ts`, `web-push.md`). It keeps nothing of them:
+  what a button needs travels in the notification itself.
 - **One chunk stays out of the precache: the 3D viewer's** (`lib/garage/viewer/`, three.js: 659 kB minified, 166 kB gzip, against
   330 kB for the next largest chunk), which loads on demand through a dynamic `import()` in `components/garage/car-viewer.svelte`, so a
   household that never opens a model does not download it with the first install and each release. SvelteKit names every client chunk
@@ -47,7 +49,8 @@ paths:
   `scripts/docker-smoke.sh` checks manifest, worker and offline page.
 - **Update flow.** A new worker waits (no `skipWaiting` on install) until the person clicks "Reload" in the toast,
   which posts `SKIP_WAITING` (the message the workbox worker took too); the worker then claims the open pages and only
-  that tab reloads (`controllerchange`). A first worker takes over silently. An update check runs hourly and when the
+  that tab reloads (`controllerchange`). Switching push on lets a waiting worker take over too (`web-push.md`); the toast's
+  "Reload" then only reloads. A first worker takes over silently. An update check runs hourly and when the
   app becomes visible again (at most once a minute).
 - **Absolute asset paths.** `paths.relative` is `false` (pinned by `src/paths.test.ts`): the precached `/offline`
   page is served as the fallback on any URL, and relative `./_app/…` links would miss the cache on nested paths.

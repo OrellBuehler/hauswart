@@ -11,12 +11,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -37,6 +35,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
+import ch.orellbuehler.hauswart.android.ui.components.FilterAction
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
@@ -53,14 +52,18 @@ import ch.orellbuehler.hauswart.feature.tasks.ACTION_SKIP
 import ch.orellbuehler.hauswart.feature.tasks.ACTION_SNOOZE
 import ch.orellbuehler.hauswart.feature.tasks.TasksListStore
 import ch.orellbuehler.hauswart.feature.tasks.taskCategoryFilterOptions
+import ch.orellbuehler.hauswart.feature.tasks.taskDueOptions
 import ch.orellbuehler.hauswart.feature.tasks.taskStatusOptions
 import ch.orellbuehler.hauswart.feature.tasks.taskViewOptions
 import ch.orellbuehler.hauswart.i18n.tr
 
-/** The tab with every task: filters, search, grouped rows with quick actions. */
+/** The tab with every task: filters, search, grouped rows with quick actions. With [due] it is opened from a count of the dashboard. */
 @Composable
-fun TasksScreen(nav: NavController) {
-    val store = rememberStore { TasksListStore(it) }
+fun TasksScreen(
+    nav: NavController,
+    due: String = "",
+) {
+    val store = rememberStore { TasksListStore(it, due) }
     val state = store.collect()
     val snackbar = remember { SnackbarHostState() }
     var filtersOpen by remember { mutableStateOf(false) }
@@ -78,11 +81,10 @@ fun TasksScreen(nav: NavController) {
 
     AppScaffold(
         title = tr("nav_tasks"),
+        onBack = if (due.isEmpty()) null else ({ nav.popBackStack() }),
         snackbarHostState = snackbar,
         actions = {
-            IconButton(onClick = { filtersOpen = !filtersOpen }) {
-                Icon(Icons.Outlined.FilterList, contentDescription = tr("tasks_filters"))
-            }
+            FilterAction(state.filterCount, onClick = { filtersOpen = !filtersOpen })
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { nav.navigate(Routes.taskNew()) }) {
@@ -136,6 +138,12 @@ fun TasksScreen(nav: NavController) {
                                                 store::setStatus,
                                             )
                                             ChoiceField(
+                                                tr("tasks_filter_due"),
+                                                state.due,
+                                                taskDueOptions().map { it.value to it.label },
+                                                store::setDue,
+                                            )
+                                            ChoiceField(
                                                 tr("tasks_filter_category"),
                                                 state.category,
                                                 taskCategoryFilterOptions().map { it.value to it.label },
@@ -165,7 +173,7 @@ fun TasksScreen(nav: NavController) {
                                 }
                                 if (state.shown > 0 || state.filtered) {
                                     Text(
-                                        tr("tasks_count", "count" to state.shown),
+                                        state.summary,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

@@ -240,7 +240,7 @@ class TaskEditStore(
                                     date
                                         ?.let { d ->
                                             ch.orellbuehler.hauswart.core
-                                                .dueText(d, app.household.today(), estimated)
+                                                .dueText(d, app.household.today(), estimated, result.status)
                                         }.orEmpty(),
                                 progress =
                                     progress?.let { p ->

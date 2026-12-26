@@ -2,7 +2,7 @@ import { and, isNotNull, lt, or } from "drizzle-orm";
 import { apiTokens, getDB, sessions } from "#lib/server/db.ts";
 import { pruneIdempotencyKeys } from "#lib/server/idempotency/keys.ts";
 import { purgeDeadShareLinks } from "#lib/server/share/purge.ts";
-import { SESSION_MAX_LIFETIME_MS } from "./sessions";
+import { receivesNoPush, SESSION_MAX_LIFETIME_MS } from "./sessions";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const EXPIRED_SESSION_RETENTION_MS = 7 * DAY_MS;
@@ -25,9 +25,12 @@ export function purgeStaleCredentials(now: number = Date.now()): PurgeResult {
   const removedSessions = db
     .delete(sessions)
     .where(
-      or(
-        lt(sessions.expiresAt, new Date(now - EXPIRED_SESSION_RETENTION_MS)),
-        lt(sessions.createdAt, new Date(now - SESSION_MAX_LIFETIME_MS)),
+      and(
+        or(
+          lt(sessions.expiresAt, new Date(now - EXPIRED_SESSION_RETENTION_MS)),
+          lt(sessions.createdAt, new Date(now - SESSION_MAX_LIFETIME_MS)),
+        ),
+        receivesNoPush(),
       ),
     )
     .returning({ id: sessions.id })

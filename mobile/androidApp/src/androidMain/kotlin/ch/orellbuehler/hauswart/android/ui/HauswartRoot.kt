@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ListAlt
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Payments
@@ -52,6 +53,7 @@ private val tabs =
         Tab(Routes.HOME, "nav_dashboard", Icons.Outlined.Home),
         Tab(Routes.TASKS, "nav_tasks", Icons.AutoMirrored.Outlined.ListAlt),
         Tab(Routes.COSTS, "nav_costs", Icons.Outlined.Payments),
+        Tab(Routes.INVENTORY, "nav_inventory", Icons.Outlined.Category),
         Tab(Routes.MORE, "m_nav_more", Icons.Outlined.Menu),
     )
 

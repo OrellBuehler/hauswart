@@ -1,10 +1,9 @@
 <script lang="ts">
   import CalendarCheckIcon from "@lucide/svelte/icons/calendar-check";
-  import ListChecksIcon from "@lucide/svelte/icons/list-checks";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import type { Task } from "#lib/api/schemas/tasks.ts";
   import { newTaskHref } from "#lib/assets/links.ts";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { m } from "#lib/paraglide/messages.js";
@@ -28,35 +27,33 @@
   } = $props();
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>{m.asset_tasks_title()}</Card.Title>
-    <Card.Action>
+{#if tasks.length === 0}
+  <EmptySection
+    title={m.asset_tasks_title()}
+    note={m.asset_tasks_empty_title()}
+  >
+    {#snippet actions()}
       <Button href={newTaskHref(assetId)} size="sm" variant="outline">
         <PlusIcon />{m.asset_add_task()}
       </Button>
-    </Card.Action>
-  </Card.Header>
-  <Card.Content>
-    {#if tasks.length === 0}
-      <EmptyState
-        icon={ListChecksIcon}
-        title={m.asset_tasks_empty_title()}
-        description={m.asset_tasks_empty_body()}
-        class="py-8"
-      >
-        {#snippet actions()}
-          <Button href={newTaskHref(assetId)}>
-            <PlusIcon />{m.asset_add_task()}
-          </Button>
-          {#if onsetup}
-            <Button variant="outline" onclick={onsetup}>
-              <CalendarCheckIcon />{m.vehicle_setup_open()}
-            </Button>
-          {/if}
-        {/snippet}
-      </EmptyState>
-    {:else}
+      {#if onsetup}
+        <Button size="sm" variant="outline" onclick={onsetup}>
+          <CalendarCheckIcon />{m.vehicle_setup_open()}
+        </Button>
+      {/if}
+    {/snippet}
+  </EmptySection>
+{:else}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>{m.asset_tasks_title()}</Card.Title>
+      <Card.Action>
+        <Button href={newTaskHref(assetId)} size="sm" variant="outline">
+          <PlusIcon />{m.asset_add_task()}
+        </Button>
+      </Card.Action>
+    </Card.Header>
+    <Card.Content>
       <TaskRows {tasks} {timeZone} {today} />
       {#if onsetup}
         <div class="mt-3">
@@ -65,6 +62,6 @@
           </Button>
         </div>
       {/if}
-    {/if}
-  </Card.Content>
-</Card.Root>
+    </Card.Content>
+  </Card.Root>
+{/if}

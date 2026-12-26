@@ -68,6 +68,16 @@ describe("registry", () => {
         "GET /api/v1/auth/me both",
         "PATCH /api/v1/auth/me session",
         "POST /api/v1/auth/token public",
+        "POST /api/v1/auth/passkey public",
+        "POST /api/v1/auth/passkey/options public",
+        "GET /api/v1/me/security session",
+        "POST /api/v1/me/two-factor/setup session",
+        "POST /api/v1/me/two-factor/enable session",
+        "POST /api/v1/me/two-factor/disable session",
+        "POST /api/v1/me/two-factor/recovery-codes session",
+        "POST /api/v1/me/passkeys/options session",
+        "POST /api/v1/me/passkeys session",
+        "DELETE /api/v1/me/passkeys/{id} session",
         "POST /api/v1/auth/token/code public",
         "POST /api/v1/auth/sign-in-code session",
         "DELETE /api/v1/auth/token bearer",
@@ -206,6 +216,15 @@ describe("registry", () => {
         "POST /api/v1/assets/{id}/fuel-logs both",
         "GET /api/v1/fuel-logs/{id} both",
         "PATCH /api/v1/fuel-logs/{id} both",
+        "DELETE /api/v1/assets/{id}/floor-plan-place both",
+        "PUT /api/v1/assets/{id}/floor-plan-place both",
+        "GET /api/v1/floor-plans both",
+        "POST /api/v1/floor-plans/scan both",
+        "GET /api/v1/floor-plans/{id} both",
+        "PATCH /api/v1/floor-plans/{id} both",
+        "DELETE /api/v1/floor-plans/{id} both",
+        "PATCH /api/v1/floor-plans/{id}/rooms/{planRoomId} both",
+        "DELETE /api/v1/floor-plans/{id}/rooms/{planRoomId} both",
         "DELETE /api/v1/fuel-logs/{id} both",
         "GET /api/v1/defects both",
         "POST /api/v1/defects both",
@@ -248,6 +267,11 @@ describe("registry", () => {
         "POST /api/v1/mcp bearer",
         "GET /api/v1/me/notification-settings both",
         "PUT /api/v1/me/notification-settings both",
+        "GET /api/v1/me/push-devices session",
+        "POST /api/v1/me/push-devices session",
+        "PUT /api/v1/me/push-devices/{id} session",
+        "DELETE /api/v1/me/push-devices/{id} session",
+        "POST /api/v1/me/push-devices/{id}/test session",
         "GET /api/v1/integrations both",
         "PUT /api/v1/integrations/{kind} both",
         "DELETE /api/v1/integrations/{kind} both",
@@ -568,6 +592,8 @@ describe("the Idempotency-Key header", () => {
         "authChangePassword",
         "authLogin",
         "authLogout",
+        "authPasskey",
+        "authPasskeyOptions",
         "authSignInCode",
         "authToken",
         "authTokenFromCode",
@@ -582,9 +608,15 @@ describe("the Idempotency-Key header", () => {
         "integrationsTest",
         "mcp",
         "pagesPreview",
+        "passkeysOptions",
+        "pushDevicesTest",
         "setup",
         "tasksPreview",
         "tokensCreate",
+        "twoFactorDisable",
+        "twoFactorEnable",
+        "twoFactorRecoveryCodes",
+        "twoFactorSetup",
         "usersCreate",
         "usersRevokeTokens",
       ].sort(),
@@ -605,7 +637,11 @@ describe("typed call input", () => {
       params: { id: string };
     }>();
     expectTypeOf<CallInput<typeof endpoints.authLogin>>().toEqualTypeOf<{
-      body: { username: string; password: string };
+      body: {
+        username: string;
+        password: string;
+        code?: string | undefined;
+      };
     }>();
   });
 });
