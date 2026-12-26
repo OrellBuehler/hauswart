@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 
@@ -125,6 +126,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.app.file(w, r) {
 		return
 	}
+	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && p != "/" && strings.HasSuffix(p, "/") {
+		u := url.URL{Path: "/" + strings.Trim(p, "/"), RawQuery: r.URL.RawQuery}
+		http.Redirect(w, r, safeRedirect(u.String()), http.StatusPermanentRedirect)
+		return
+	}
 	call, err := api.Identify(w, r, s.settings)
 	if err != nil {
 		logs.Error("server.identify", err)
@@ -152,12 +158,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if p != "/" && strings.HasSuffix(p, "/") {
-		u := url.URL{Path: "/" + strings.Trim(p, "/"), RawQuery: r.URL.RawQuery}
-		http.Redirect(w, r, safeRedirect(u.String()), http.StatusPermanentRedirect)
-		return
-	}
-	if p == "/login" {
+	if p == "/login" || p == "/setup" && call.Principal != nil {
 		to, err := signIn(call)
 		if err != nil {
 			logs.Error("server.count_users", err)
@@ -169,6 +170,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusSeeOther)
 			return
 		}
+	}
+	// The app shows its own page for an unknown address. What asks for a file (/favicon.ico) is told so.
+	if strings.Contains(path.Base(p), ".") {
+		http.Error(w, "Not found", http.StatusNotFound)
+		return
 	}
 	s.app.page(w, r)
 }

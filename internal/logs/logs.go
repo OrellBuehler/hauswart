@@ -44,7 +44,7 @@ func write(w io.Writer, level, event string, fields []any) {
 	w.Write(line.Bytes())
 }
 
-// Verbose adds the text of errors. Only the server under the tests sets it.
+// Verbose writes the text of errors, too, on a line of its own that Observe does not see. Only the server under the tests sets it.
 var Verbose bool
 
 // Info writes an event with its fields, given as name and value in turn.
@@ -64,10 +64,12 @@ func Error(event string, err error, fields ...any) {
 	if errors.As(err, &numbered) {
 		fields = append(fields, "code", numbered.Code())
 	}
-	if Verbose && err != nil {
-		fields = append(fields, "text", err.Error())
-	}
 	write(bad, "error", event, fields)
+	if Verbose && err != nil {
+		mu.Lock()
+		defer mu.Unlock()
+		fmt.Fprintf(bad, "\t%s: %v\n", event, err)
+	}
 }
 
 // Panic logs a recovered panic: where it happened, and what when the program itself or the runtime said it. Neither holds

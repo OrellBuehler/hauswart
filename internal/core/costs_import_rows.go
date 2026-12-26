@@ -429,10 +429,10 @@ func interpretRow(cells []sheet.Cell, rowNumber int64, ctx *rowContext) *rowPlan
 		seen := map[string]bool{}
 		for _, raw := range strings.FieldsFunc(tagText, func(r rune) bool { return r == ',' || r == ';' }) {
 			name := js.Trim(raw)
-			if name == "" || seen[costNameKey(name)] {
+			if name == "" || seen[js.NameKey(name)] {
 				continue
 			}
-			seen[costNameKey(name)] = true
+			seen[js.NameKey(name)] = true
 			if js.Len(name) > contract.CostTagNameMax {
 				fail("tags", contract.CostImportRowCodeTagInvalid,
 					fmt.Sprintf("A tag name has more than %d characters", contract.CostTagNameMax), name)

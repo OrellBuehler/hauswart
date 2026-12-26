@@ -24,17 +24,17 @@ tokens, integration connections and preferences belong to a single user.
 ## Commands
 
 ```bash
-bun dev                  # dev server
-bun run verify           # format:check + lint + check + test — run before every commit
+bun dev                  # the web app with hot reload on port 5173 and the Go server behind it on port 3000
+bun run verify           # format:check + lint + check + test + verify:server — run before every commit
+bun run verify:server    # the Go side alone: go:gen --check, gofmt, go vet, go test
 bun run format           # prettier --write
 bun run lint:fix         # eslint --fix
 bun run check            # paraglide compile + svelte-kit sync + svelte-check
-bun run test             # vitest (unit)
-bun run test:go          # the API tests of the ported areas against the Go server (cmd/, internal/)
-bun run go:gen           # regenerate the Go types and schemas from src/lib/api and schema.ts
+bun run test             # vitest: the web app's unit tests and the API tests in tests/ against the Go server
+bun run go:gen           # regenerate the Go types and schemas after editing src/lib/api or drizzle/schema.ts
 bun run test:coverage
-bun run build && bun run start
-bun run db:generate      # after editing src/lib/server/schema.ts
+bun run build && bun run start  # one program: build/hauswart
+bun run db:generate      # after editing drizzle/schema.ts
 bun run openapi          # regenerate docs/openapi.json from the registry (a test fails if stale)
 bun run mobile:api       # regenerate the mobile apps' Kotlin client from docs/openapi.json (a test fails if stale)
 bun run mobile:release-api # keep the API of an app release in mobile/released-apis (before the release workflow; every later change is checked against it)
@@ -45,7 +45,7 @@ bun scripts/seed.ts --file seed/example.de.json --token hw_… [--url http://loc
 bun scripts/demo.ts --url http://localhost:3000 [--locale de|en]  # fill an empty server with an invented household (seed/example.<locale>.json and more)
 bun scripts/generate-pwa-icons.ts  # re-render static/icons from static/logo.svg (commit the PNGs)
 bun mobile/scripts/generate-app-icon.ts  # re-render the iOS app icon from static/logo.svg (commit the PNG)
-bun run mcp              # stdio MCP server from source, for development (HAUSWART_URL, HAUSWART_TOKEN); the app serves MCP at /api/v1/mcp
+go run ./cmd/hauswart mcp  # the MCP tools over stdio (HAUSWART_URL, HAUSWART_TOKEN); the server has them at /api/v1/mcp
 bun run security         # semgrep, bun audit, trivy
 ```
 
@@ -57,10 +57,11 @@ message modules leave the dev client with a stale manifest.
 
 ## Stack
 
-Bun · SvelteKit 3 (`@sveltejs/adapter-bun`, options in `kit.config.ts`) · TypeScript strict · Svelte 5 runes · Tailwind CSS v4 ·
-shadcn-svelte (`#lib/components/ui/`, add with `bunx shadcn-svelte@latest add <name>`) ·
-`@lucide/svelte` · Drizzle ORM on SQLite via `bun:sqlite` · Zod · Paraglide JS (de base locale,
-en) · Vitest.
+**Server**: Go (version in `go.mod`), SQLite without cgo (`modernc.org/sqlite`), one static binary with the web app embedded.
+**Web app**: Svelte 5 runes · SvelteKit 3 as a single page app (`@sveltejs/adapter-static`, options in `kit.config.ts`) ·
+TypeScript strict · Tailwind CSS v4 · shadcn-svelte (`#lib/components/ui/`, add with `bunx shadcn-svelte@latest add <name>`) ·
+`@lucide/svelte` · Paraglide JS (de base locale, en). **Between them**: Zod schemas, which the Go types and the OpenAPI
+document are generated from. **Tools**: Bun, Vitest, Drizzle Kit for the migrations.
 
 ## Architecture
 
@@ -70,34 +71,30 @@ consumes that API through a typed client — the same API the native mobile app,
 the MCP server use.
 
 ```
-src/lib/api/                  the contract, client-safe: enums.ts, scopes.ts, errors.ts, schemas/ (Zod per domain),
+src/lib/api/                  the contract: enums.ts, scopes.ts, errors.ts, schemas/ (Zod per domain),
                               registry.ts (defineEndpoint + `endpoints`), client.ts (createApiClient -> api.call),
                               browser.ts (`api` for event handlers), openapi.ts (-> docs/openapi.json)
-src/lib/server/api/           bind.ts (authn/authz, scopes, CSRF, Zod, errors), handlers/ (({ctx, params, query, body, event}) -> body)
-src/lib/server/auth/          sessions, passwords, login + rate limits, API tokens, guards, routing, origin check
-src/lib/server/<domain>/      services: plain functions, no HTTP types (tasks, costs, vehicles, documents, ...)
-src/lib/<domain>/             client-safe pure logic and UI helpers of a domain (tasks/engine, costs, vehicles, ...)
-src/lib/server/integrations/  optional adapters (homeassistant/, paperless/, kept/); the core never imports these
-src/lib/server/service.ts     ServiceContext {db, now}, notFound/conflict/invalidField, isUniqueViolation
-src/lib/server/pagination.ts  opaque cursors: paginateArray (offset) and pageOf (keyset)
-src/lib/server/events.ts      typed in-process domain events, emitted inside the writer's transaction;
-                              domain-events.ts wires reactions and attachment owners at startup and in useTestDB()
-src/lib/server/schema.ts      Drizzle schema — one file, every table has created_at/updated_at
-src/lib/server/db.ts          SQLite connection (WAL, foreign keys); migrator.ts runs migrations on startup
-src/lib/server/crypto.ts      AES-256-GCM for stored secrets (HAUSWART_SECRET_KEY)
-src/lib/dates.ts              YYYY-MM-DD date math + time-zone helpers (client-safe)
-src/lib/money.ts              minor-unit money type, parsing/formatting, ownership shares
-src/lib/testing/              useTestDB, createTestUser/Token, createTestEvent, callRoute, fixtures/
+drizzle/                      schema.ts (one file, every table has created_at/updated_at) and the migrations made from it
+cmd/hauswart/                 the program: serve (default), mcp, health, version; jobs.go lists what recurs
+internal/contract, row        generated from src/lib/api and drizzle/schema.ts (`bun run go:gen`), never edited
+internal/api/                 HTTP: bind.go (authn/authz, scopes, CSRF, validation, errors), one file per area with its endpoints
+internal/core/                the domains: plain functions of a *app.Ctx, no HTTP; file names start with the domain
+internal/auth/                sessions, passwords, two-step sign-in, passkeys, sign-in and its limits, API tokens
+internal/engine/              the task engine: pure, no clock, no database
+internal/{homeassistant,paperless,kept}/  optional adapters; nothing but cmd/ imports them
+internal/mcp/                 the MCP server, a REST client like the others; mcp/README.md
+internal/web/                 everything outside the API: the app shell, static files, headers, guest pages, the iCal feed
+internal/db/                  SQLite (WAL, foreign keys), queries, the migrator that runs at start
+internal/process/             hostile files (PDF, spreadsheets) are read by the program started again, with limits
+src/lib/<domain>/             pure logic and UI helpers of a domain (tasks, costs, vehicles, ...)
+src/lib/dates.ts, money.ts    date math and minor-unit money of the web app; internal/dates and internal/money are the server's
 src/lib/components/           ui/ (shadcn-svelte), app/ (shell), one folder per domain
-src/hooks.server.ts           init (secret key, time zone, migrations, schedulers, adapters) + auth gate + Paraglide locale
-src/routes/api/v1/**          one-liner route files: export const GET = bind(endpoints.x, handler)
-src/routes/api/health         liveness probe, no database
-src/routes/{login,setup}      the only pages that exist outside the app shell; they call the API
-src/routes/(app)/             pages; they read and write through the typed client
-src/routes/g/, api/public/    public guest pages and the iCal feed, outside the registry
-mcp/src/                      MCP server, a REST client like the others (client-safe imports only); mcp/README.md
+src/routes/(app)/             pages; they load (+page.ts) and write through the typed client
+src/routes/{login,setup}      the only pages outside the app shell besides /offline
+src/lib/testing/              useTestDB, createTestUser/Token, callRoute, fixtures/
+tests/                        API and MCP tests against the Go server (cmd/testserver)
 docs/openapi.json             generated; commit it with every contract change
-messages/{de,en}.json         Paraglide messages (ICU); src/lib/paraglide is generated, gitignored
+messages/{de,en}.json         Paraglide messages (ICU), which the server reads as well; src/lib/paraglide is generated, gitignored
 ```
 
 The file-by-file map is `.claude/reference/source-map.md`.
@@ -116,7 +113,7 @@ it means the file about that subject.
 - `costs-people-currency.md`: several payers on an entry, amounts in other currencies with a frozen conversion (`GET /costs/exchange-rates`), people outside the household in a cost book (group books, `PUT /cost-books/{id}/participants`, their own balances), what stays out of the household's balances
 - `costs-tags-budgets-recurring.md`: cost tags, budgets and their status, recurring costs and their booking
 - `costs-import.md`: the spreadsheet import (`POST /costs/import`): cells, layouts and mapping, per-person columns, payments, duplicates and idempotency, booking
-- `costs-import-parser.md`: reading an uploaded spreadsheet: the parser process and its limits, the rebuilt xlsx and xls, the caps, the vendored SheetJS, residual risks
+- `costs-import-parser.md`: reading an uploaded spreadsheet: the parser process and its limits, the xlsx, xls and csv readers, the caps, residual risks
 - `finance-matching.md`: matching bank transactions with entries made by hand (`link` suggestions, `GET /finance/matches`)
 - `kept.md`: the Kept adapter: connection settings, sync, books, back-links
 - `costs-ui.md`: the costs pages: books in the address, balances, moving entries, quick entry, receipts page, review flag, tags, budgets, recurring costs, bank matching, several payers, parts, other currencies and group books in the forms and on the balances page
@@ -132,11 +129,11 @@ it means the file about that subject.
 - `appointments.md`: appointments (timed and all-day), completing with a task's occurrence, `nextAppointment`, the iCal part, and their UI
 - `sharing.md`: share tokens, iCal feeds, the emergency page and PDF, guest links and the public `/g` pages
 - `calendar-sync.md`: pushing items into a connected calendar: provider seam, reconcile engine, runs, scheduler, the Home Assistant calendar provider, and the settings UI
-- `go-server.md`: the Go server that takes over from the TypeScript one (`internal/`, `cmd/`, `bun run go:gen`, `bun run test:go`): layout, how a domain is ported, recorded calls
+- `go-server.md`: the Go server (`internal/`, `cmd/`, `bun run go:gen`): layout, how a domain is written, its tests
 - `mcp.md`: the MCP server: the stateless HTTP endpoint, tool conventions, name resolution, tool groups, tests
 - `web-push.md`: web push to browsers and the installed web app: VAPID keys, `push_subscriptions` and the session they end with, sending, the message and its buttons, the settings card
 - `pwa.md`: the service worker and its caching rule, serving `/sw.js`, the update flow, the manifest
-- `auth-api.md`: principals, endpoint auth modes, CSRF and the origin check, errors, rate limits, hardening, the markdown worker, public paths, password change
+- `auth-api.md`: principals, endpoint auth modes, CSRF and the origin check, errors, rate limits, hardening, the limits of Markdown, public paths, password change
 - `sync.md`: the `Idempotency-Key` header of POSTs (replay, 409 codes, pending takeover, pruning, which endpoints opt out), `GET /sync/state` (tokens per topic, the table-to-topic mapping and its guard test, the `updated_at` audit), the `features` flag of `GET /household`, what is not built (tombstones, `updatedSince`)
 - `api-versions.md`: what may change in `/api/v1`, a new version of an endpoint, the check against the API of every released app
 - `migrations.md`: how the migrator runs migrations: foreign keys off, integrity check, groups, safety copy
@@ -149,33 +146,32 @@ file over 40,000 characters is cut off when it loads, so split one that grows pa
 ## Invariants
 
 - **REST-first.** Domain logic lives in services and is reachable only through the versioned API. Pages
-  call the typed client; no SvelteKit form actions for domain logic. A route file is a one-liner
-  and the registry guard test (`src/routes/api/registry.test.ts`) enforces it.
+  call the typed client. An endpoint is defined in the registry and bound in `internal/api`; the server does not start
+  when one of them lacks the other.
 - **A server update never breaks a released app** (`.claude/rules/api-versions.md`).
-- **Zod at every boundary**: request bodies, query strings, env, integration payloads, imported
-  files. Inside a boundary trust the types. One schema serves validation, types and OpenAPI.
+- **The schemas of the contract at every boundary**: request bodies, query strings, integration payloads, imported
+  files. Inside a boundary trust the types. One Zod schema serves validation on both sides, types and OpenAPI.
 - **Dates are `YYYY-MM-DD` strings in the household time zone** (`HAUSWART_TZ`); instants are
-  `timestamp_ms` integers in the database and UTC ISO strings on the wire (`toIso`). Never derive a
-  calendar date from `toISOString()` or the server zone; handlers get `ctx.today`.
-- **Money is integer minor units** (`Minor`) plus an ISO 4217 code. Never floats. Cost splits are
-  largest-remainder (`allocate`, parts add up exactly) over frozen shares taken from `ownership_bps`.
+  `timestamp_ms` integers in the database and UTC ISO strings on the wire (`dates.Instant`). Never derive a
+  calendar date from `toISOString()` or the server zone; services have `c.Today`.
+- **Money is integer minor units** (`int64`, `Minor`) plus an ISO 4217 code. Never floats. Cost splits are
+  largest-remainder (`money.Allocate`, parts add up exactly) over frozen shares taken from `ownership_bps`.
 - **One household, several users.** Domain data is shared by all users and needs no per-user
   scoping. Per-user resources (sessions, API tokens, integration connections - Paperless and Kept included, with their
   document cache and finance suggestions - preferences) are
   filtered by the caller's id in the service and invisible to other users (404, never 403). Every
-  endpoint is covered by the authz matrix (`src/routes/authz.test.ts`, generated from the registry):
+  endpoint is covered by the authz matrix (`tests/api/authz.test.ts`, generated from the registry):
   anonymous, wrong credential kind, missing scope, member vs administrator, cross-origin cookie
   request. No endpoint returns data the caller may not see.
-- **Integrations are adapters.** Nothing outside `integrations/<name>/` knows Home Assistant,
-  Paperless or Kept (the core says "finance provider"; the boundary test also fails on the name Kept); entities reference external ids opaquely and work without them. Adapters are
-  tested against fake servers. `src/lib/server/integrations/boundary.test.ts` fails when anything
-  but `integrations/**`, `hooks.server.ts` or an allow-listed route imports from `integrations/`.
-- **No swallowed errors.** No empty `catch`, no `catch { return null }` without logging and a
+- **Integrations are adapters.** Nothing outside `internal/<name>/` knows Home Assistant, Paperless or Kept (the core says
+  "finance provider"); entities reference external ids opaquely and work without them. The adapters register with the seams
+  of `internal/core/seams.go`, only `cmd/` imports them, and they are tested against fake servers.
+- **No swallowed errors.** No empty `catch`, no ignored `err`, no `catch { return null }` without logging and a
   user-visible outcome.
 - **Never log PII**: names, addresses, contact details, document contents, tokens.
 - **Every UI string goes through Paraglide**; add the key to `messages/de.json` and
   `messages/en.json` together (a test enforces identical key sets). German is the base locale.
-- **Migrations**: edit `schema.ts`, run `bun run db:generate`, commit the generated file. Never
+- **Migrations**: edit `drizzle/schema.ts`, run `bun run db:generate` and `bun run go:gen`, commit the generated file. Never
   edit an existing migration, never use `drizzle-kit push`. How the migrator runs them (foreign keys
   off, integrity check, groups, safety copy) is in `.claude/rules/migrations.md`.
 
@@ -195,22 +191,22 @@ dialogs and the back gesture, `invalidateAfterOverlay` / `gotoFromOverlay`) are 
 
 ## Testing
 
-- Unit tests sit next to the code (`foo.ts` → `foo.test.ts`); database tests use `useTestDB()`.
-- Route tests call the real handler through the real hook with `callRoute(GET, { session | bearer,
-json, origin, … })` from `#lib/testing/route.ts`; users and tokens come from `createTestUser`,
-  `loginTestUser` and `createTestToken`. Rate limiters are reset before every test.
+- Unit tests sit next to the code (`foo.ts` → `foo.test.ts`, `foo.go` → `foo_test.go`).
+- API tests are in `tests/api`, one folder per path: `useTestDB()`, then `callRoute(endpoints.x, { session | bearer, json,
+origin, … })` or `createCaller(…)` from `#lib/testing/`. They send requests to `cmd/testserver`, which `bun run test` builds
+  and starts; an answer has to match the schema of its endpoint. Users and tokens come from `createTestUser`, `loginTestUser`
+  and `createTestToken`; what has no endpoint is set up through `#lib/testing/core.ts` or the database.
 - Engine tests are table-driven with an injected `today`/`now` — never read the clock inside the
   engine.
+- `testdata/*.json.gz` next to the Go code are recorded calls with their answers (`internal/golden`).
 - Bug fixes start with a failing test.
 - Fixtures are synthetic and live in `src/lib/testing/fixtures/`.
-- File tests call `useTestFilesDir()` (`#lib/testing/files.ts`: temp `HAUSWART_FILES_DIR`, sample pdf/svg/
-  html/heic bytes); `callRoute` returns file bodies as `Uint8Array`.
 
 ## Subagents (`.claude/agents/`)
 
 | Agent         | Scope                                                                                 |
 | ------------- | ------------------------------------------------------------------------------------- |
-| `backend`     | schema, migrations, services, task engine, API schemas/registry/routes, authz tests   |
+| `backend`     | schema, migrations, contract, Go services and endpoints, task engine, authz tests     |
 | `frontend`    | Svelte pages and components on top of the typed client, i18n strings, responsive UI   |
 | `integration` | Home Assistant / Paperless / Kept adapters with fake servers; keeps the boundary rule |
 | `reviewer`    | read-only review of a change against these invariants, leak, i18n and authz checks    |
@@ -243,12 +239,12 @@ of the repository has to know:
 
 ## Releasing
 
-Version numbers follow `package.json` (`APP_VERSION` and the MCP server read it; the image takes it from
-the build argument). To release: bump `version` in `package.json`, add a `## <version>` section to
-`CHANGELOG.md`, merge, then publish a GitHub release for the tag `v<version>`. `docker.yml` refuses a tag
+Version numbers follow `package.json` (the build puts it into the binary). To release: bump `version` in `package.json`, add a
+`## <version>` section to `CHANGELOG.md`, merge, then publish a GitHub release for the tag `v<version>`. `docker.yml` refuses a tag
 that differs from `package.json`, runs the checks, builds the image, runs `scripts/docker-smoke.sh` against
-it (setup, Markdown worker, image upload, PDFs, MCP over HTTP, iCal, guest page) and pushes
-`ghcr.io/<owner>/<repo>` with `<version>`, `<major>.<minor>` and `latest`. Run the same smoke test locally: start the image with `ORIGIN` and `HAUSWART_COOKIE_SECURE=false` and an empty
+it (setup, a Markdown page, image upload, PDFs, MCP over HTTP, iCal, guest page), pushes
+`ghcr.io/<owner>/<repo>` with `<version>`, `<major>.<minor>` and `latest`, and attaches the server for Linux and macOS to the
+release. Run the same smoke test locally: start the image with `ORIGIN` and `HAUSWART_COOKIE_SECURE=false` and an empty
 volume, then `scripts/docker-smoke.sh <url> <version>`.
 
 ## Git

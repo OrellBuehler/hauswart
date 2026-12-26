@@ -6,6 +6,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/js"
 	"github.com/orellbuehler/hauswart/internal/row"
 )
 
@@ -52,8 +53,8 @@ func costTagNameTaken(c *app.Ctx, name, exceptID string) error {
 	if err != nil {
 		return err
 	}
-	wanted := costNameKey(name)
-	if slices.ContainsFunc(tags, func(t row.CostTag) bool { return t.ID != exceptID && costNameKey(t.Name) == wanted }) {
+	wanted := js.NameKey(name)
+	if slices.ContainsFunc(tags, func(t row.CostTag) bool { return t.ID != exceptID && js.NameKey(t.Name) == wanted }) {
 		return app.Conflict(costTagTaken)
 	}
 	return nil

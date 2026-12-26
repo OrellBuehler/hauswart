@@ -2,7 +2,8 @@
 build
 node_modules
 coverage
-drizzle
+drizzle/meta
+drizzle/*.sql
 bun.lock
 static
 src/lib/components/ui

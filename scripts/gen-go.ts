@@ -1,5 +1,5 @@
 // Writes the Go side of the contract: `internal/contract/*.gen.go` (types, constants, validation and the endpoint
-// registry of src/lib/api) and `internal/row/row.gen.go` (one row type per table of src/lib/server/schema.ts).
+// registry of src/lib/api) and `internal/row/row.gen.go` (one row type per table of drizzle/schema.ts).
 // `bun run go:gen`; `--check` fails when a committed file is stale.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { endpointList, type AnyEndpoint } from "../src/lib/api/registry.ts";
 import { errorCodesFor } from "../src/lib/api/openapi.ts";
 import { MOBILE_TOKEN_SCOPES, SCOPES } from "../src/lib/api/scopes.ts";
 import * as engineTypes from "../src/lib/tasks/engine/types.ts";
-import * as schema from "../src/lib/server/schema.ts";
+import * as schema from "../drizzle/schema.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- walks Zod's and Drizzle's internals */
 

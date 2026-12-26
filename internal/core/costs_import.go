@@ -375,14 +375,14 @@ func importNamesByText(c *app.Ctx, table string) (func(string) string, error) {
 	rows, err := db.Query[struct{ ID, Name string }](c.DB, "SELECT id, name FROM "+table)
 	ids := map[string]string{}
 	for _, r := range rows {
-		key := costNameKey(r.Name)
+		key := js.NameKey(r.Name)
 		if _, twice := ids[key]; twice {
 			ids[key] = ""
 		} else {
 			ids[key] = r.ID
 		}
 	}
-	return func(text string) string { return ids[costNameKey(text)] }, err
+	return func(text string) string { return ids[js.NameKey(text)] }, err
 }
 
 var defectNumber = regexp.MustCompile(`^#?` + jsSpace + `*(\d+)`)
@@ -538,7 +538,7 @@ type importMatch struct {
 
 func entryImportKey(book, date string, amount int64, currency, title string) importMatch {
 	return importMatch{book: book, date: date, amount: amount, currency: currency,
-		title: strings.Join(strings.FieldsFunc(costNameKey(title), isJSSpace), " ")}
+		title: strings.Join(strings.FieldsFunc(js.NameKey(title), isJSSpace), " ")}
 }
 
 // importLedger counts the entries and payments that are there already; each one makes one row a duplicate.
@@ -720,7 +720,7 @@ func planTags(c *app.Ctx, decisions []*importDecision) (tags importTags, existin
 	}
 	existing = make(map[string]string, len(stored))
 	for _, t := range stored {
-		existing[costNameKey(t.Name)] = t.ID
+		existing[js.NameKey(t.Name)] = t.ID
 	}
 	room := contract.MaxCostTags - len(stored)
 	tags = importTags{[]contract.CostImportResultUnmatchedCategory{}, map[string]int{}}
@@ -730,7 +730,7 @@ func planTags(c *app.Ctx, decisions []*importDecision) (tags importTags, existin
 		}
 		var fresh, unseen []string
 		for _, name := range d.plan.tags {
-			key := costNameKey(name)
+			key := js.NameKey(name)
 			if _, there := existing[key]; !there {
 				fresh = append(fresh, name)
 				if _, listed := tags.byKey[key]; !listed {
@@ -750,7 +750,7 @@ func planTags(c *app.Ctx, decisions []*importDecision) (tags importTags, existin
 		}
 		room -= len(unseen)
 		for _, name := range fresh {
-			key := costNameKey(name)
+			key := js.NameKey(name)
 			if i, listed := tags.byKey[key]; listed {
 				tags.list[i].Count++
 			} else {
@@ -1027,7 +1027,7 @@ func buildImport(c *app.Ctx, parsed *sheet.File, file importedFile, options cont
 func bookFinder(books []importBook, mapped map[string]importBook) func(string) (importBook, bool) {
 	byName, bySlug := map[string]importBook{}, map[string]importBook{}
 	for _, b := range books {
-		if key := costNameKey(b.Name); byName[key].ID == "" {
+		if key := js.NameKey(b.Name); byName[key].ID == "" {
 			byName[key] = b
 		}
 		if bySlug[b.Slug].ID == "" {
@@ -1038,7 +1038,7 @@ func bookFinder(books []importBook, mapped map[string]importBook) func(string) (
 		if book, ok := mapped[normalizeHeader(text)]; ok {
 			return book, true
 		}
-		if book, ok := byName[costNameKey(text)]; ok {
+		if book, ok := byName[js.NameKey(text)]; ok {
 			return book, true
 		}
 		book, ok := bySlug[strings.ToLower(js.Trim(text))]

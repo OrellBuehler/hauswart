@@ -2,12 +2,14 @@ package mcp
 
 import (
 	"encoding/json/jsontext"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/dates"
 	"github.com/orellbuehler/hauswart/internal/golden"
+	"github.com/orellbuehler/hauswart/internal/js"
 )
 
 // TestPure replays what the TypeScript server's helpers answered in its tests.
@@ -44,7 +46,7 @@ func TestPure(t *testing.T) {
 		},
 		"money":    money,
 		"moreHint": moreHint,
-		"nameKey":  nameKey,
+		"nameKey":  js.NameKey,
 		"plural": func(n int, one string, many *string) string {
 			if many != nil {
 				return plural(n, one, *many)
@@ -102,6 +104,51 @@ func TestFindTireSets(t *testing.T) {
 		}
 		if strings.Join(got, " ") != want {
 			t.Errorf("%q finds %v, not %q", ref, got, want)
+		}
+	}
+}
+
+// What the recorded calls do not hold: the words and codes of a refusal.
+func TestRefusalsAreNamed(t *testing.T) {
+	refused := func(err error, message string) {
+		t.Helper()
+		code, got := "", ""
+		if err != nil {
+			code, got = describe(err)
+		}
+		if code != contract.ErrorCodeInvalidRequest || !strings.Contains(got, message) {
+			t.Errorf("got %q %q, want invalid_request %q", code, got, message)
+		}
+	}
+	for _, blank := range []string{"", " ", "\t", " \n "} {
+		_, err := searchText("give the vehicle's id", blank)
+		refused(err, "Nothing to look for: give the vehicle's id.")
+	}
+	for _, amount := range []string{"cheap", "1.234", ""} {
+		_, err := toMinor(amount, "CHF")
+		refused(err, "")
+	}
+}
+
+func TestEveryNotificationKeyIsWritten(t *testing.T) {
+	params := map[string]any{"title": "T", "date": "2026-01-01", "days": 3.0, "prep": "P", "overdue": 1.0, "due": 2.0,
+		"soon": 3.0, "message": "M", "author": "A", "asset": "S", "more": 1.0, "reason": "R", "name": "N", "percent": 80.0}
+	for _, key := range contract.NotificationTitleKeys {
+		text := notificationText(contract.Notification{TitleKey: key, Params: params})
+		if text == "" || strings.Contains(text, "undefined") {
+			t.Errorf("%s is written as %q", key, text)
+		}
+	}
+}
+
+func TestSyncChangesKeepOneOrder(t *testing.T) {
+	want := []string{"2 new suggestions", "1 transaction matching an entry made by hand", "1 booked automatically", "1 link written back"}
+	for _, stats := range []string{
+		`{"suggestions":2,"linkSuggestions":1,"autoAccepted":1,"skipped":3,"tasksCreated":0,"linksWritten":1}`,
+		`{"linksWritten":1,"tasksCreated":0,"skipped":3,"autoAccepted":1,"linkSuggestions":1,"suggestions":2}`,
+	} {
+		if got := syncChanges(objectOf(jsontext.Value(stats))); !slices.Equal(got, want) {
+			t.Errorf("%s: %q", stats, got)
 		}
 	}
 }

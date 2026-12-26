@@ -125,7 +125,7 @@ export async function startServer(logFile: string) {
   mkdirSync(join(dir, "files"));
   const url = `http://127.0.0.1:${SERVER_PORT}`;
   const log = openSync(logFile, "w");
-  const child = Bun.spawn(["bun", "./build/start.js"], {
+  const child = Bun.spawn(["./build/hauswart"], {
     cwd: ROOT,
     stdin: "ignore",
     stdout: log,
@@ -134,7 +134,6 @@ export async function startServer(logFile: string) {
       ...process.env,
       PORT: String(SERVER_PORT),
       ORIGIN: url,
-      NODE_ENV: "production",
       HAUSWART_COOKIE_SECURE: "false",
       HAUSWART_TZ: "Europe/Zurich",
       HAUSWART_SECRET_KEY: randomBytes(32).toString("base64"),

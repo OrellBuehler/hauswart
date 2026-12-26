@@ -10,6 +10,9 @@ import (
 	"testing/fstest"
 
 	"github.com/orellbuehler/hauswart/internal/api"
+	"github.com/orellbuehler/hauswart/internal/app"
+	"github.com/orellbuehler/hauswart/internal/auth"
+	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/golden"
 	"github.com/orellbuehler/hauswart/internal/row"
@@ -68,11 +71,13 @@ func ask(s *Server, path string, headers ...string) *httptest.ResponseRecorder {
 	return w
 }
 
-func addUser(t *testing.T) {
+func addUser(t *testing.T) row.User {
 	t.Helper()
-	if _, err := db.Insert[row.User](db.Current().Session(), db.Set{"username": "ada", "password_hash": "x"}); err != nil {
+	user, err := db.Insert[row.User](db.Current().Session(), db.Set{"username": "ada", "password_hash": "x"})
+	if err != nil {
 		t.Fatal(err)
 	}
+	return user
 }
 
 func TestFilesOfTheApp(t *testing.T) {
@@ -118,13 +123,32 @@ func TestPages(t *testing.T) {
 	if to := location("/login"); to != "/setup" {
 		t.Errorf("the login before the setup: %q", to)
 	}
-	addUser(t)
+	user := addUser(t)
 	if to := location("/tasks?a=1&b=ä"); to != "/login?redirectTo=%2Ftasks%3Fa%3D1%26b%3D%C3%A4" && to != "/login?redirectTo=%2Ftasks%3Fa%3D1%26b%3Dä" {
 		t.Errorf("a page without a session: %q", to)
 	}
 	w := ask(s, "/login", "Cookie", "PARAGLIDE_LOCALE=en")
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `<html lang="en">`) || w.Header().Get("Cache-Control") != noCache {
 		t.Errorf("%d %v %s", w.Code, w.Header(), w.Body)
+	}
+	for from, want := range map[string]string{"/tasks/": "/tasks", "/api/v1/health/": "/api/v1/health", "/api/health/?a=1": "/api/health?a=1", "/g/x/": "/g/x"} {
+		if w := ask(s, from); w.Code != http.StatusPermanentRedirect || w.Header().Get("Location") != want {
+			t.Errorf("%s: %d %q", from, w.Code, w.Header().Get("Location"))
+		}
+	}
+	if w := ask(s, "/setup"); w.Code != 200 {
+		t.Errorf("the setup, which the app leaves by itself: %d", w.Code)
+	}
+	token, _, err := auth.CreateSession(db.Current().Session(), user.ID, app.Background().Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := contract.SessionCookie + "=" + token
+	for path, want := range map[string]int{"/tasks": 200, "/nowhere": 200, "/login": 303, "/setup": 303, "/favicon.ico": 404, "/docs/a.txt": 404} {
+		w := ask(s, path, "Cookie", session)
+		if w.Code != want || want == 303 && w.Header().Get("Location") != "/" {
+			t.Errorf("%s when signed in: %d %q", path, w.Code, w.Header().Get("Location"))
+		}
 	}
 	csp := w.Header().Get("Content-Security-Policy")
 	if strings.Count(csp, "'sha256-") != 2 || strings.Contains(csp, "script-src 'self' 'unsafe-inline'") || !strings.Contains(csp, "frame-ancestors 'none'") {

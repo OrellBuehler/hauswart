@@ -26,7 +26,7 @@ func GetHousehold(c *app.Ctx) (h Household, err error) {
 	zone := config.TimeZone()
 	if err == nil && (r == nil || r.Timezone != zone) {
 		r, err = db.InsertOr[row.Household](c.DB, db.Set{"id": householdID, "timezone": zone, "settings": map[string]any{}},
-			"ON CONFLICT(id) DO UPDATE SET timezone = excluded.timezone")
+			"ON CONFLICT(id) DO UPDATE SET timezone = excluded.timezone, updated_at = excluded.updated_at")
 	}
 	if err != nil {
 		return h, err

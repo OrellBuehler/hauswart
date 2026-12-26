@@ -5,7 +5,9 @@ import { diffDays, isValidDate } from "#lib/dates.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
 import { costConflictCode } from "./conflict";
-import { MATCH_DAYS } from "./match";
+
+/** A bank books a day or two after the purchase. */
+const MATCH_DAYS = 3;
 
 /** A pending cost suggestion of the person's finance app that may be the entry being typed. */
 export type FinanceMatch = Extract<FinanceSuggestion, { kind: "cost" }>;

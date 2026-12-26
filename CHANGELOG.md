@@ -49,6 +49,14 @@ notification settings in one leaves it as it is. Switching it on or off needs th
 
 ### Changed
 
+- **The server is now one program written in Go.** The Docker image is 15 MB to download instead of 148 MB, and the running container
+  takes about 20 MB of memory instead of 110 to 190 MB. Nothing changes for you: start the new image with the same `/data` and the same
+  variables. Accounts, open sessions, tokens, guest links, calendar feeds and connections stay as they are, and the API, the apps, the
+  assistants' tools and the web app work as before.
+- **It also runs without Docker.** Every release has the program for Linux (amd64, arm64) and macOS (Apple silicon), with the web app
+  inside; see "Run without Docker" in the README.
+- The image holds nothing but the program, not even a shell. If you wrote your own health check with `wget`, make it `hauswart health`.
+  `BODY_SIZE_LIMIT` is no longer read: every upload has its own limit.
 - **Shorter pages, the same words everywhere.** An empty section is one row with its add button, fields without a value are left out, the
   filters sit behind one button with the number in use, and the web app and both apps have the same five tabs and one word per task state.
 - **The full cost form takes over everything typed in the quick entry**, and the costs page shows its entries sooner: filters behind one

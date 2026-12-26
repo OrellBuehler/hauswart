@@ -22,8 +22,8 @@ import (
 	"github.com/orellbuehler/hauswart/internal/row"
 )
 
-// What only the test process can answer is asked there (src/lib/testing/go-server.ts): the names of `setHostResolver`,
-// the adapters a test registered, and every log line goes there so that a test sees it on its console.
+// What only the test process can answer is asked there (src/lib/testing/go-server.ts): the names of its host resolver and
+// the adapters a test registered. Every log line goes there too, so that a test sees it on its console.
 var hooks string
 
 var hookClient = &http.Client{Transport: &http.Transport{}, Timeout: time.Minute}
@@ -75,148 +75,110 @@ func resolve(ctx context.Context, host string) ([]string, error) {
 	return out.Addresses, nil
 }
 
-// followFinance registers the finance providers of the test process: each sync runs there.
-func followFinance(header string) error {
-	var kinds []string
-	if err := json.Unmarshal([]byte(header), &kinds); err != nil {
+func remoteFinance(kind string) core.FinanceProvider {
+	return core.FinanceProvider{Kind: kind,
+		Sync: func(ctx context.Context, c *app.Ctx, connection row.Connection) (core.FinanceSyncResult, error) {
+			result, err := call[struct {
+				OK    bool             `json:"ok"`
+				Error *remoteError     `json:"error"`
+				Stats map[string]int64 `json:"stats"`
+			}](ctx, kind, "financeSync", map[string]any{"now": c.Now,
+				"connection": map[string]any{"id": connection.ID, "userId": connection.UserID}})
+			out := core.FinanceSyncResult{OK: result.OK, Stats: result.Stats}
+			if e := result.Error; e != nil && e.Code != nil {
+				out.Error = &core.IntegrationError{Code: *e.Code, Message: e.Message}
+			}
+			return out, err
+		}}
+}
+
+// seams is what the test process has registered at the moment of a call.
+type seams struct {
+	Lenient     bool            `json:"lenient"`
+	Resolver    bool            `json:"resolver"`
+	Adapters    []remoteAdapter `json:"adapters"`
+	OwnAdapters []string        `json:"ownAdapters"`
+	Finance     []string        `json:"finance"`
+	Calendars   []string        `json:"calendars"`
+	Channels    []string        `json:"channels"`
+}
+
+var followed struct {
+	sync.Mutex
+	header string
+	remove []func()
+}
+
+// follow takes the seams over from the header of a call.
+func follow(r *http.Request) error {
+	followed.Lock()
+	defer followed.Unlock()
+	header := r.Header.Get("X-Test-Seams")
+	if header == followed.header {
+		return nil
+	}
+	var s seams
+	if err := json.Unmarshal([]byte(header), &s); err != nil {
 		return err
 	}
-	for _, kind := range contract.IntegrationKinds {
-		remove := core.FinanceProviders.Register(kind, core.FinanceProvider{Kind: kind,
-			Sync: func(ctx context.Context, c *app.Ctx, connection row.Connection) (core.FinanceSyncResult, error) {
-				result, err := call[struct {
-					OK    bool             `json:"ok"`
-					Error *remoteError     `json:"error"`
-					Stats map[string]int64 `json:"stats"`
-				}](ctx, kind, "financeSync", map[string]any{"connectionId": connection.ID, "now": c.Now})
-				out := core.FinanceSyncResult{OK: result.OK, Stats: result.Stats}
-				if e := result.Error; e != nil && e.Code != nil {
-					out.Error = &core.IntegrationError{Code: *e.Code, Message: e.Message}
-				}
-				return out, err
-			}})
-		if !slices.Contains(kinds, kind) {
-			remove()
-		}
+	followed.header = header
+	var resolver netguard.Resolver
+	if s.Resolver {
+		resolver = resolve
+	}
+	netguard.SetTestPolicy(s.Lenient, resolver)
+	for _, remove := range followed.remove {
+		remove()
+	}
+	followed.remove = nil
+	for _, a := range s.Adapters {
+		followed.remove = append(followed.remove, core.Integrations.Register(a.Kind, a.proxy()))
+	}
+	for _, kind := range s.OwnAdapters {
+		followed.remove = append(followed.remove, ownAdapters[kind]())
+	}
+	for _, kind := range s.Finance {
+		followed.remove = append(followed.remove, core.FinanceProviders.Register(kind, remoteFinance(kind)))
+	}
+	for _, kind := range s.Calendars {
+		followed.remove = append(followed.remove, core.CalendarProviders.Register(kind, remoteCalendars(kind)))
+	}
+	for _, name := range s.Channels {
+		followed.remove = append(followed.remove, core.NotificationChannels.Register(name, remoteChannel(name)))
 	}
 	return nil
 }
 
-var remoteChannels = struct {
-	sync.Mutex
-	remove map[string]func()
-}{remove: map[string]func(){}}
+var ownAdapters = map[string]func() (remove func()){paperless.Kind: paperless.Register}
 
-// followChannels registers the notification channels the test process has at the moment: each delivery runs there.
-func followChannels(header string) error {
-	var names []string
-	if header != "" {
-		if err := json.Unmarshal([]byte(header), &names); err != nil {
-			return err
-		}
-	}
-	remoteChannels.Lock()
-	defer remoteChannels.Unlock()
-	for name, remove := range remoteChannels.remove {
-		if !slices.Contains(names, name) {
-			remove()
-			delete(remoteChannels.remove, name)
-		}
-	}
-	for _, name := range names {
-		remoteChannels.remove[name] = core.NotificationChannels.Register(name, remoteChannel(name))
-	}
-	return nil
-}
-
-// remoteChannel is the notification channel of a name in the test process.
 type remoteChannel string
 
-func (k remoteChannel) Deliver(ctx context.Context, _ *app.Ctx, n core.DeliverableNotification, to core.Recipient,
-	actions []core.ChannelAction, targets []string,
-) ([]core.DeliveryOutcome, error) {
-	buttons := []map[string]string{}
-	for _, a := range actions {
-		buttons = append(buttons, map[string]string{"id": a.ID, "kind": a.Kind})
+func (name remoteChannel) Deliver(ctx context.Context, _ *app.Ctx, n core.DeliverableNotification, to core.Recipient,
+	actions []core.ChannelAction, targets []string) ([]core.DeliveryOutcome, error) {
+	offered := make([]map[string]string, len(actions))
+	for i, a := range actions {
+		offered[i] = map[string]string{"id": a.ID, "kind": a.Kind}
 	}
-	args := map[string]any{"name": string(k), "actions": buttons, "recipient": map[string]string{"id": to.ID, "locale": to.Locale},
-		"notification": map[string]any{"id": n.ID, "userId": n.UserID, "kind": n.Kind, "taskId": n.TaskID, "titleKey": n.TitleKey,
-			"params": n.Params, "url": n.URL, "createdAt": int64(n.CreatedAt), "occurrenceKey": n.OccurrenceKey}}
+	request := map[string]any{"actions": offered}
 	// Without targets the channel serves all; an empty list would mean none.
 	if targets != nil {
-		args["targets"] = targets
+		request["targets"] = targets
 	}
-	sent, err := outcome[[]struct {
+	outcomes, err := outcome[[]struct {
 		Status string `json:"status"`
 		Target string `json:"target"`
 		Error  string `json:"error"`
-	}](ctx, "/channel", args)
-	out := make([]core.DeliveryOutcome, len(sent))
-	for i, o := range sent {
-		out[i] = core.DeliveryOutcome{Status: o.Status, Target: o.Target, Error: o.Error}
+	}](ctx, "/deliver", map[string]any{"channel": string(name), "args": []any{
+		map[string]any{"id": n.ID, "userId": n.UserID, "kind": n.Kind, "taskId": n.TaskID, "titleKey": n.TitleKey,
+			"params": n.Params, "url": n.URL, "occurrenceKey": n.OccurrenceKey},
+		map[string]any{"id": to.ID, "locale": to.Locale},
+		request,
+	}})
+	out := make([]core.DeliveryOutcome, len(outcomes))
+	for i, o := range outcomes {
+		out[i] = core.DeliveryOutcome(o)
 	}
 	return out, err
-}
-
-// follow takes over, from the headers of a request, the host policy and the adapters the test has at that moment.
-func follow(r *http.Request) error {
-	if lenient := r.Header.Get("X-Test-Lenient-Hosts"); lenient != "" {
-		var resolver netguard.Resolver
-		if r.Header.Get("X-Test-Resolver") != "" {
-			resolver = resolve
-		}
-		netguard.SetTestPolicy(lenient == "true", resolver)
-	}
-	if header := r.Header.Get("X-Test-Finance-Providers"); header != "" {
-		if err := followFinance(header); err != nil {
-			return err
-		}
-	}
-	if err := followChannels(r.Header.Get("X-Test-Channels")); err != nil {
-		return err
-	}
-	header := r.Header.Get("X-Test-Integrations")
-	if header == "" {
-		return nil
-	}
-	if err := followCalendars(r.Header.Get("X-Test-Calendars")); err != nil {
-		return err
-	}
-	var listed []remoteAdapter
-	if err := json.Unmarshal([]byte(header), &listed); err != nil {
-		return err
-	}
-	for _, kind := range contract.IntegrationKinds {
-		i := slices.IndexFunc(listed, func(a remoteAdapter) bool { return a.Kind == kind })
-		if kind == paperless.Kind && holdDocuments(i >= 0 && slices.Contains(listed[i].Capabilities, "documents")) {
-			continue
-		}
-		if i >= 0 {
-			core.Integrations.Register(kind, listed[i].proxy())
-		} else {
-			core.Integrations.Register(kind, core.Integration{})()
-		}
-	}
-	return nil
-}
-
-var documentAdapter struct {
-	sync.Mutex
-	remove func()
-}
-
-// holdDocuments registers or withdraws the Go adapter and says whether it is registered. An adapter that holds documents
-// cannot be asked file by file over the hooks: the Go one runs instead, against the fake server of the test.
-func holdDocuments(wanted bool) bool {
-	documentAdapter.Lock()
-	defer documentAdapter.Unlock()
-	if wanted && documentAdapter.remove == nil {
-		documentAdapter.remove = paperless.Register()
-	} else if !wanted && documentAdapter.remove != nil {
-		documentAdapter.remove()
-		documentAdapter.remove = nil
-	}
-	return wanted
 }
 
 type remoteAdapter struct {

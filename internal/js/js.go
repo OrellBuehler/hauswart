@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // String is a number as `String(n)` writes it: 1, 1.5, 1e+21.
@@ -62,6 +64,13 @@ func isSpace(r rune) bool {
 		return true
 	}
 	return r >= 0x2000 && r <= 0x200a
+}
+
+// NameKey is what two names of cost books, tags and people are compared by, as
+// `name.trim().normalize("NFC").toLocaleLowerCase("de")`.
+func NameKey(name string) string {
+	// JavaScript keeps the dot of a capital İ; Go would drop it.
+	return strings.ToLower(strings.ReplaceAll(norm.NFC.String(Trim(name)), "İ", "i̇"))
 }
 
 // Trim is `s.trim()`.

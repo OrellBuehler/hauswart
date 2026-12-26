@@ -627,7 +627,7 @@ export function importFailure(
   }
   if (err.status === 413) {
     // The client never sends a file over the cap: a 413 without the import's code is a body limit in front of it
-    // (`BODY_SIZE_LIMIT` or a proxy) that whoever runs hauswart has to raise.
+    // (a proxy) that whoever runs hauswart has to raise.
     return {
       code: "upload_refused",
       message: m.costs_import_error_upload_refused(),

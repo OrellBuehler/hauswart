@@ -1,7 +1,12 @@
-import type { DB } from "#lib/server/db.ts";
-import { updateHousehold } from "#lib/server/household/household.ts";
+import { updateHouseholdRequestSchema } from "#lib/api/schemas/household.ts";
+import { updateHousehold } from "./core.ts";
 
 /** Puts hosts on the household's integration allow-list, so members may connect to them. */
-export function allowIntegrationHosts(db: DB, ...hosts: string[]): void {
-  updateHousehold({ db }, { settings: { integrationHostAllowlist: hosts } });
+export async function allowIntegrationHosts(...hosts: string[]): Promise<void> {
+  await updateHousehold(
+    {},
+    updateHouseholdRequestSchema.parse({
+      settings: { integrationHostAllowlist: hosts },
+    }),
+  );
 }

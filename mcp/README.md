@@ -3,9 +3,9 @@
 A [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude (Claude Code,
 Claude Desktop, any MCP client) query and operate hauswart. hauswart serves it itself at
 `/api/v1/mcp` (Streamable HTTP), so there is nothing to install next to Claude: you add the address
-and a token. The tools call hauswart's REST API (`/api/v1`) with that token, through the same typed
-client and endpoint registry as the web app (`src/lib/api`), so a contract change breaks the build
-here too.
+and a token. The tools call hauswart's REST API (`/api/v1`) with that token, through the same
+contract as the web app (`src/lib/api`, from which the server's Go types are generated), so a contract
+change breaks the build here too. The server is part of the `hauswart` program (`internal/mcp`).
 
 ## Setup
 
@@ -65,6 +65,11 @@ The header is built from an environment variable because Claude Desktop on Windo
 in arguments. For an address that is plain `http://` (a home network without TLS) add
 `"--allow-http"` to the arguments. Restart Claude Desktop afterwards.
 
+With the `hauswart` program on the same computer (a release has it for Linux and for macOS on Apple silicon) no bridge is
+needed: `hauswart mcp` serves the same tools over stdio. Use `"command": "/path/to/hauswart"`,
+`"args": ["mcp"]` and, under `"env"`, `HAUSWART_URL` (your hauswart address, without `/api/v1/mcp`)
+and `HAUSWART_TOKEN`.
+
 ### claude.ai and other connectors that sign in with OAuth
 
 The custom connectors of claude.ai (web, mobile) authenticate with OAuth. hauswart does not
@@ -92,8 +97,8 @@ connect: restart or reconnect the client).
   (`Mcp-Session-Id` is not used) and no event stream, so GET and DELETE answer `405`. Each request
   builds its own server with the tools the token's scopes allow, which is why nothing has to be
   kept between requests or shared between instances. The server speaks the protocol revisions
-  `2024-11-05` to `2025-11-25` that the SDK implements; a client that tries a newer revision first
-  gets a `400` and falls back to `initialize`.
+  `2024-10-07` to `2025-11-25`; a client that tries a newer revision first gets a `400` and falls
+  back to `initialize`.
 - **Bearer tokens only.** A missing, unknown, expired or revoked token is `401` with
   `WWW-Authenticate: Bearer`; the session cookie is never accepted (`403`); a token without
   `read` is `403`.
@@ -231,7 +236,7 @@ Rooms, assets and people can be given by name (`asset: "Dishwasher"`, `assignee:
 instead of an id (a task several people share takes a list, `assignee: ["me", "Ben"]`: they are jointly responsible, whoever completes it completes it for all; task rows show them as `assignee: "Anna, Ben"`, `mine` and the `assignee` filter match each of them), and so can contacts and parts (and the task of an appointment, by title); a vehicle can also be given by its plate (`asset: "ZH 000000"`, spaces and dashes do not matter). An ambiguous name is reported with the candidates. Tools are annotated with the
 MCP `readOnlyHint`, `destructiveHint` and `idempotentHint`: only `undo_completion`,
 `unlink_document`, `remove_odometer_reading`, `dismiss_finance_suggestion` and `dismiss_ai_task` (which cannot be undone) are marked destructive, and only those
-five, the `update_*`, `set_task_steps`, `complete_appointment`, `complete_ai_task`, `set_defect_status`, `snooze_task`, `resolve_asset_note`, `mount_tire_set`, `sync_finance` and the read tools are idempotent.
+five, the `update_*`, `link_*` (but not `link_document`), `set_task_steps`, `set_vehicle_details`, `restore_page_revision`, `mark_notifications_read`, `get_ai_task`, `complete_appointment`, `complete_ai_task`, `set_defect_status`, `snooze_task`, `resolve_asset_note`, `mount_tire_set`, `sync_finance` and the read tools are idempotent.
 Nothing here deletes data except a link (a document link, never the document; a contact or part link with `remove: true`), an odometer reading a person typed in (`remove_odometer_reading`, to correct a typo) and the steps `set_task_steps` leaves out of its list; a file of the client is never uploaded: `get_attachment` reads one and `attach_from_url` attaches one found at a public address. The finance inbox tools
 only ever see the token user's own suggestions (the inbox is private to each person) and need a Kept
 connection of that person; `accept_finance_suggestion` takes the same overrides as the REST endpoint, for the kind
@@ -241,7 +246,7 @@ Cost entries and payments name people the way the rest of the tools do, by name,
 with `people`, for example `{"Anna": "member", "Carla": "outside"}`; roles `member`, `outside`, `archived`, `removed`) has people of
 its own, among them people outside the household who have no account: in such a book `paidBy`, `participants`, `payers`, `shares`
 and the two sides of `record_settlement` are resolved among its people, and an unknown or ambiguous name is an error that lists
-them. Without `book` a name is a household member, or a person of the default book if that is a group book. A person who is part
+them. Without `book` a name is a household member (`update_cost` looks among the people of the entry's own book). A person who is part
 of entries or payments cannot be removed (the error lists them and their counts); archive them instead. `get_balances` of a group
 book answers with its own people and payments; the answer over all books leaves group books out and says so in a `note`. An entry
 can have several payers (`payers: {"Anna": "60.00", "Ben": "40.00"}`, adding up to the amount), be split by exact amounts
@@ -299,60 +304,63 @@ without a field it needs is refused with the name of the field.
 ### What the tool list costs
 
 A client hands every tool's description and input schema to the model in every conversation, so the list is kept small
-on purpose: a test (`server.test.ts`, `CONTEXT_BUDGET`) fails when the descriptions and schemas together grow past
-102,000 characters. What keeps it there: a date is a string with `format: date` (`date` in `src/input.ts`; zod's own
-pattern is 290 characters per field), a whole number is `int` from the same file (zod's `.int()` adds a safe-integer
-`minimum` and `maximum`, 112 characters per field), an object of names to values is `byName` (an open object in the schema; the tool checks the values), a long list of allowed values is written into one tool's schema and checked in the
+on purpose: tests (`tests/mcp/server.test.ts`, `internal/mcp/catalogue_test.go`) fail when the descriptions and schemas
+together grow past 102,000 characters. What keeps it there (`internal/mcp/input.go`): a date is a string with
+`format: date` (`date()`, since the pattern of a date is long), a whole number is `integer()` (`safeInt()` also writes the
+bounds of a safe integer), an object of names to values is `loose()` (an open object in the schema; the tool checks the
+values), a long list of allowed values is written into one tool's schema and checked in the
 others without being repeated (`oneOf`), the trigger types are described in `preview_trigger` only, lengths and ranges
 are left to the API, which answers a field error, and a tool that changes a record refers to the tool that creates it
 for what its fields mean.
 
 ## Adding a tool
 
-Tools live in `src/tools/`; `src/tools/index.ts` is the registry and lists the planned
-extension points (guest link, iCal feed).
-Once the endpoint exists in `src/lib/api/registry.ts`, a tool is a few lines:
+Tools live in `internal/mcp/tools_*.go`; `catalogue` in `internal/mcp/catalogue.go` lists them in the
+order `tools/list` shows them. Once the endpoint exists in `src/lib/api/registry.ts` (and
+`bun run go:gen` has run), a tool is a few lines:
 
-```ts
-export const listDefects = defineTool({
-  name: "list_defects",
-  title: "List defects",
-  description: "Open defects, newest first. Use before reporting a new one.",
-  mode: "read", // read | create | update | undo: fixes the annotations and the needed scope
-  input: { status: z.enum(["active", "all"]).default("active") },
-  async handler({ status }, ctx) {
-    const page = await ctx.api.call(endpoints.defectsList, {
-      query: { status },
-    });
-    return {
-      summary: `${page.items.length} defects.`,
-      data: { defects: page.items },
-    };
-  },
-});
+```go
+var listDefects = &tool{
+	name:        "list_defects",
+	title:       "List defects",
+	description: "Active defects, by deadline. Use before reporting a new one.",
+	mode:        reading, // reading | creating | updating | undoing: fixes the annotations and the needed scope
+	input:       fields{{"q", str().trim().opt()}},
+	run: handle(func(s *session, in struct {
+		Q *string `json:"q"`
+	}) (result, error) {
+		page, err := get(s, contract.OpDefectsList, query{"active": "true", "q": in.Q})
+		if err != nil {
+			return result{}, err
+		}
+		return result{
+			summary: plural(len(page.Items), "defect") + ".",
+			data:    row{{"defects", rows(page.Items, defectRow)}},
+		}, nil
+	}),
+}
 ```
 
-Add it to the `tools` array. A tool is registered only when the token holds its scopes (`scopes`
-defaults to `read` for read tools and `write` otherwise; pass e.g. `["write", "docs:write"]` for
-more). Keep the description short and the schema plain (see "What the tool list costs"). `ctx` offers the typed client, the token user, the household, `today()` and helpers that
-resolve rooms, assets and people by name. Only import client-safe code: `src/lib/api/**`,
-`src/lib/tasks/engine/types` and `src/lib/dates` (a test fails if the bundle reaches server code).
+Add it to `catalogue`. A tool is offered only when the token holds its scopes (`scopes` defaults to
+`read` for a reading tool and `write` otherwise; set e.g. `[]string{"docs:write"}` for more). The
+handler has to read every argument the tool declares. Keep the description short and the schema plain
+(see "What the tool list costs"). The `session` has the API client, the token user, the household,
+`today()` and helpers that resolve rooms, assets and people by name. The package is a client of the
+API only: a test (`boundary_test.go`) fails if it uses the database or the server's code.
 
 ## Development
 
 ```bash
-bun --bun vitest run mcp                     # the tools against an in-process hauswart over the SDK's in-memory transport
-bun --bun vitest run src/routes/api/v1/mcp   # the HTTP endpoint through the real hook
-HAUSWART_URL=http://localhost:5173 HAUSWART_TOKEN=hw_xxxxxxxx bun run mcp   # the same tools over stdio, from a checkout
+bun run test tests/mcp                # the tools against a test server, over stdio
+bun run test tests/api/v1/mcp         # the HTTP endpoint
+go test ./internal/mcp/               # what needs no running server
+HAUSWART_URL=http://localhost:3000 HAUSWART_TOKEN=hw_xxxxxxxx go run ./cmd/hauswart mcp   # the tools over stdio, from a checkout
 ```
 
-`bun run mcp` is the stdio entry point (`mcp/src/index.ts`), kept for working on the tools without
-a deployed hauswart: it connects to the REST API of any instance with the token in the environment,
+`hauswart mcp` is the stdio server: it connects to the REST API of the instance the environment names,
 tells you on stderr how many tools it registered, and exits with a message if the address is
-unreachable or the token was rejected. Claude Desktop can run it too (`"command": "bun"`,
-`"args": ["/path/to/hauswart/mcp/src/index.ts"]`, the two variables under `"env"`). There are no
-compiled binaries any more: the HTTP endpoint replaced them.
+unreachable or the token was rejected.
 
-`mcp/src/server.ts` builds a server in two ways: `createHauswartServer` asks the instance who the
-token belongs to first (stdio, tests), `buildHauswartServer` takes that as given (the HTTP endpoint,
-`src/lib/server/api/handlers/mcp.ts`, which has just authenticated the request itself).
+`internal/mcp` builds a server in two ways: `Connect` asks the instance who the token belongs to first
+(stdio), `New` takes that as given (the HTTP endpoint, `internal/api/mcp.go`, which has just
+authenticated the request itself).
