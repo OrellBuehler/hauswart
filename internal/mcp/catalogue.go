@@ -20,4 +20,7 @@ var catalogue = []*tool{
 	listCostTags, saveCostTag,
 	getBudgetStatus, saveCostBudget,
 	listCostRecurrences, saveCostRecurrence,
+	listHints, saveHint, addServiceLog, listServiceLog, updateServiceLog, listWarranties,
+	listInsurancePolicies, getInsurancePolicy, saveInsurancePolicy,
+	addAssetNote, listAssetNotes, resolveAssetNote,
 }
