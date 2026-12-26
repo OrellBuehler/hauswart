@@ -47,6 +47,13 @@ func init() {
 		})
 	})
 
+	bind(contract.OpAttachmentsFromURL, func(r *Req[none, none, contract.AttachFromURLRequest]) (contract.Attachment, error) {
+		if err := requireNewOwnerScope(r.Principal, r.Body.OwnerType); err != nil {
+			return contract.Attachment{}, err
+		}
+		return core.AttachFromURL(r.Call.R.Context(), r.Ctx, r.Body, &r.User.ID)
+	})
+
 	list(contract.OpAttachmentsList, core.ListAttachments)
 	get(contract.OpAttachmentsGet, core.GetAttachment)
 
