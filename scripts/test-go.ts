@@ -9,9 +9,8 @@ import { spawnSync } from "node:child_process";
  */
 const API = ["src/routes/api"];
 
-/** The first is not ported yet; the others reach into the process of the TypeScript server. */
+/** They reach into the process of the TypeScript server. */
 const LEFT_OUT = [
-  "src/routes/api/v1/costs/import.test.ts",
   "src/routes/api/v1/dashboard/dashboard.test.ts",
   "src/routes/api/v1/idempotency-header.test.ts",
   "src/routes/api/v1/notes-html.test.ts",

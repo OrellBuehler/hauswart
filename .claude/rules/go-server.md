@@ -10,8 +10,8 @@ paths:
 # The Go server
 
 `cmd/hauswart` is the server as one static binary. It takes over the TypeScript server (`src/lib/server`,
-`src/routes/api`) and works on the same SQLite file; until it is complete (`POST /costs/import` answers 501), the
-TypeScript server is the one that is built into the image. Behaviour is what the domain rule files say, whichever language it is written in.
+`src/routes/api`) and works on the same SQLite file; until the switch the TypeScript server is the one that is built into
+the image. Behaviour is what the domain rule files say, whichever language it is written in.
 
 ## Layout
 
@@ -27,6 +27,7 @@ TypeScript server is the one that is built into the image. Behaviour is what the
 | `internal/engine`, `internal/dates`, `internal/js`, `internal/i18n`, `internal/collate`, … | what needs no database; `js` has what JavaScript does differently (number text, `Math.round`, `String.length`), `i18n.T(locale, key, args)` renders a message |
 | `internal/homeassistant`, `internal/kept`, `internal/paperless`                            | the adapters: they register with the seams of `core` and export their `Jobs`; nothing else names them                                                         |
 | `internal/mcp`                                                                             | the MCP server: `POST /api/v1/mcp` and `hauswart mcp` over stdio, a REST client either way                                                                    |
+| `internal/sheet`                                                                           | reads an uploaded spreadsheet in a process of its own (`costs-import-parser.md`): own xlsx, xls and csv readers, no library                                   |
 | `internal/jobs`                                                                            | runs what recurs; `cmd/hauswart/jobs.go` lists it                                                                                                             |
 | `internal/golden`                                                                          | replays recorded TypeScript calls in Go tests                                                                                                                 |
 | `internal/web`                                                                             | everything outside `/api/v1`: headers, origin check, pages, static files                                                                                      |
