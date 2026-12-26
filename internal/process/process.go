@@ -213,7 +213,8 @@ func (r *Runner) run(input []byte, args []string) ([]byte, error) {
 	}
 	l := r.limits
 	number := func(v int64) string { return strconv.FormatInt(v, 10) }
-	cmd := exec.Command(exe, append([]string{childArg, r.name, number(max(1, int64(l.CPU/time.Second))), number(l.Data),
+	cpuSeconds := max(1, int64(l.CPU/time.Second))
+	cmd := exec.Command(exe, append([]string{childArg, r.name, number(cpuSeconds), number(l.Data),
 		number(l.RSS), number(max(1, l.Timeout.Milliseconds()))}, args...)...)
 	// Nowhere near the server's files, and with nothing of its environment. What it prints is not read.
 	cmd.Dir, cmd.Env = "/", []string{}
@@ -283,7 +284,8 @@ func (r *Runner) run(input []byte, args []string) ([]byte, error) {
 			return nil, &Error{Timeout}
 		case syscall.SIGKILL:
 			// The CPU limit, the child's own watch over its memory or the kernel's out-of-memory killer.
-			if state.UserTime()+state.SystemTime() >= l.CPU {
+			// What is counted for a process at its end can be a little less than what the kernel held against its limit.
+			if state.UserTime()+state.SystemTime() >= time.Duration(cpuSeconds)*time.Second*9/10 {
 				return nil, &Error{Timeout}
 			}
 			return nil, &Error{Memory}

@@ -52,7 +52,7 @@ func ResolveConnection(c *app.Ctx, conn row.Connection) (ResolvedConnection, err
 	// Household-wide connections and those of administrators, looked up now so that a demotion applies at once.
 	loopback := conn.UserID == nil
 	if !loopback {
-		if loopback, err = found(c, "SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND role = 'admin')", *conn.UserID); err != nil {
+		if loopback, err = found(c, "SELECT 1 FROM users WHERE id = ? AND role = 'admin'", *conn.UserID); err != nil {
 			return ResolvedConnection{}, err
 		}
 	}

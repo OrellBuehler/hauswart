@@ -2,6 +2,7 @@
 package logs
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -16,10 +17,14 @@ var (
 	bad io.Writer = os.Stderr
 )
 
-func write(w io.Writer, event string, fields []any) {
+// Observe sees every line with its level (info, warn or error). Only the server under the tests sets it.
+var Observe func(level string, line []byte)
+
+func write(w io.Writer, level, event string, fields []any) {
 	mu.Lock()
 	defer mu.Unlock()
-	enc := jsontext.NewEncoder(w)
+	var line bytes.Buffer
+	enc := jsontext.NewEncoder(&line)
 	enc.WriteToken(jsontext.BeginObject)
 	enc.WriteToken(jsontext.String("event"))
 	enc.WriteToken(jsontext.String(event))
@@ -30,16 +35,23 @@ func write(w io.Writer, event string, fields []any) {
 		}
 	}
 	enc.WriteToken(jsontext.EndObject)
+	if Observe != nil {
+		Observe(level, line.Bytes())
+	}
+	w.Write(line.Bytes())
 }
 
 // Verbose adds the text of errors. Only the server under the tests sets it.
 var Verbose bool
 
 // Info writes an event with its fields, given as name and value in turn.
-func Info(event string, fields ...any) { write(out, event, fields) }
+func Info(event string, fields ...any) { write(out, "info", event, fields) }
 
 // Warn is Info for something that needs attention.
-func Warn(event string, fields ...any) { write(bad, event, fields) }
+func Warn(event string, fields ...any) { write(bad, "warn", event, fields) }
+
+// Failed is Error for something that went wrong without an error to name.
+func Failed(event string, fields ...any) { write(bad, "error", event, fields) }
 
 // Error logs that something failed: what kind of error, never its text, which can hold what a person wrote.
 func Error(event string, err error, fields ...any) {
@@ -47,7 +59,7 @@ func Error(event string, err error, fields ...any) {
 	if Verbose && err != nil {
 		fields = append(fields, "text", err.Error())
 	}
-	write(bad, event, fields)
+	write(bad, "error", event, fields)
 }
 
 // Kind names an error by its type (or by its own Kind method).

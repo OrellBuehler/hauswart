@@ -363,7 +363,7 @@ func storedPath(a row.Attachment, variant string) (string, error) {
 	path, err := attachmentPath(a, variant)
 	if err == nil && path == "" {
 		if variant == "content" || a.ThumbPath != nil {
-			logs.Warn("attachments.file_missing", "id", a.ID)
+			logs.Failed("attachments.file_missing", "id", a.ID)
 		}
 		return "", app.NotFound("File")
 	}
