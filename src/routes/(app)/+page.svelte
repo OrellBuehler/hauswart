@@ -7,6 +7,8 @@
   import { resolve } from "$app/paths";
   import EmptyState from "#lib/components/app/empty-state.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
+  import AddMenu from "#lib/components/dashboard/add-menu.svelte";
+  import CountTiles from "#lib/components/dashboard/count-tiles.svelte";
   import CostsCard from "#lib/components/dashboard/costs-card.svelte";
   import PendingReceiptsCard from "#lib/components/dashboard/pending-receipts-card.svelte";
   import ReviewCostsCard from "#lib/components/dashboard/review-costs-card.svelte";
@@ -69,33 +71,6 @@
       preparations.length === 0,
   );
 
-  const tiles = $derived([
-    {
-      key: "overdue",
-      label: m.dashboard_overdue(),
-      value: dashboard.counts.overdue,
-      tone: dashboard.counts.overdue > 0 ? "text-destructive" : "",
-    },
-    {
-      key: "today",
-      label: m.dashboard_today(),
-      value: dashboard.counts.today,
-      tone: "",
-    },
-    {
-      key: "week",
-      label: m.dashboard_this_week(),
-      value: dashboard.counts.thisWeek,
-      tone: "",
-    },
-    {
-      key: "preparations",
-      label: m.dashboard_preparations(),
-      value: dashboard.counts.preparations,
-      tone: "",
-    },
-  ]);
-
   const now = $derived(Date.parse(dashboard.generatedAt));
 </script>
 
@@ -126,25 +101,15 @@
     description={m.dashboard_subtitle()}
   >
     {#snippet actions()}
-      <Button href={resolve("tasks/new")} size="lg">
-        <PlusIcon />
-        {m.task_new()}
-      </Button>
+      <AddMenu
+        cars={data.cars}
+        {today}
+        canBook={data.scopes.includes("costs:write")}
+      />
     {/snippet}
   </PageHeader>
 
-  <dl class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-    {#each tiles as tile (tile.key)}
-      <div class="bg-card shadow-card min-w-0 rounded-xl border px-4 py-3">
-        <dt class="text-muted-foreground text-xs font-medium break-words">
-          {tile.label}
-        </dt>
-        <dd class={cn("mt-1 text-2xl font-semibold tabular-nums", tile.tone)}>
-          {tile.value}
-        </dd>
-      </div>
-    {/each}
-  </dl>
+  <CountTiles counts={dashboard.counts} preparationsId="bucket-preparations" />
 
   <div
     class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
@@ -242,7 +207,7 @@
           <section aria-labelledby="bucket-preparations">
             <h3
               id="bucket-preparations"
-              class="flex items-center gap-2 text-sm font-semibold"
+              class="flex scroll-mt-16 items-center gap-2 text-sm font-semibold"
             >
               {m.dashboard_preparations()}
               <span

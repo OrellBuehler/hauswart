@@ -270,6 +270,10 @@ export const DUE_STATUSES = [
   "unknown",
 ] as const;
 
+/** The counts at the top of the dashboard that are days: past, today, the rest of the week (Monday to Sunday). */
+export const DUE_PERIODS = ["overdue", "today", "thisWeek"] as const;
+export type DuePeriod = (typeof DUE_PERIODS)[number];
+
 export const DUE_KINDS = [
   "exact",
   "deadline",

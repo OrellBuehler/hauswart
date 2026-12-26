@@ -53,14 +53,18 @@ import ch.orellbuehler.hauswart.feature.tasks.ACTION_SKIP
 import ch.orellbuehler.hauswart.feature.tasks.ACTION_SNOOZE
 import ch.orellbuehler.hauswart.feature.tasks.TasksListStore
 import ch.orellbuehler.hauswart.feature.tasks.taskCategoryFilterOptions
+import ch.orellbuehler.hauswart.feature.tasks.taskDueOptions
 import ch.orellbuehler.hauswart.feature.tasks.taskStatusOptions
 import ch.orellbuehler.hauswart.feature.tasks.taskViewOptions
 import ch.orellbuehler.hauswart.i18n.tr
 
-/** The tab with every task: filters, search, grouped rows with quick actions. */
+/** The tab with every task: filters, search, grouped rows with quick actions. With [due] it is opened from a count of the dashboard. */
 @Composable
-fun TasksScreen(nav: NavController) {
-    val store = rememberStore { TasksListStore(it) }
+fun TasksScreen(
+    nav: NavController,
+    due: String = "",
+) {
+    val store = rememberStore { TasksListStore(it, due) }
     val state = store.collect()
     val snackbar = remember { SnackbarHostState() }
     var filtersOpen by remember { mutableStateOf(false) }
@@ -78,6 +82,7 @@ fun TasksScreen(nav: NavController) {
 
     AppScaffold(
         title = tr("nav_tasks"),
+        onBack = if (due.isEmpty()) null else ({ nav.popBackStack() }),
         snackbarHostState = snackbar,
         actions = {
             IconButton(onClick = { filtersOpen = !filtersOpen }) {
@@ -136,6 +141,12 @@ fun TasksScreen(nav: NavController) {
                                                 store::setStatus,
                                             )
                                             ChoiceField(
+                                                tr("tasks_filter_due"),
+                                                state.due,
+                                                taskDueOptions().map { it.value to it.label },
+                                                store::setDue,
+                                            )
+                                            ChoiceField(
                                                 tr("tasks_filter_category"),
                                                 state.category,
                                                 taskCategoryFilterOptions().map { it.value to it.label },
@@ -165,7 +176,7 @@ fun TasksScreen(nav: NavController) {
                                 }
                                 if (state.shown > 0 || state.filtered) {
                                     Text(
-                                        tr("tasks_count", "count" to state.shown),
+                                        state.summary,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

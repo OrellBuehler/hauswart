@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { DUE_PERIODS } from "#lib/api/enums.ts";
 import { createAssetRequestSchema } from "#lib/api/schemas/assets.ts";
 import { createAsset } from "#lib/server/assets/assets.ts";
 import { createRoom } from "#lib/server/rooms/rooms.ts";
@@ -12,7 +13,7 @@ import { getDashboard } from "./dashboard";
 import { createPreparation } from "./preparations";
 import { setSignalProvider } from "./signals";
 import { getStats } from "./stats";
-import { getTask, updateTask } from "./tasks";
+import { getTask, listTasks, updateTask } from "./tasks";
 
 describe("dashboard", () => {
   const test = useTestDB();
@@ -65,6 +66,24 @@ describe("dashboard", () => {
     expect(titles(d.upcoming.thisWeek)).toEqual(["Diese Woche"]);
     expect(titles(d.upcoming.later)).toEqual(["Später"]);
     expect(d.counts).toMatchObject({ overdue: 1, today: 1, thisWeek: 1 });
+    for (const due of DUE_PERIODS) {
+      const listed = listTasks(ctx(), { due }, { limit: 50 }, "viewer");
+      expect(titles(listed.items)).toEqual(titles(d.upcoming[due]));
+    }
+  });
+
+  it("keeps a snoozed task out of the lists behind the counts", async () => {
+    const task = await makeTask(ctx(), {
+      title: "Verschoben",
+      trigger: everyDays(30, "2026-06-10"),
+    });
+    await snoozeTask(ctx(), task.id, "2026-06-17");
+    const d = await getDashboard(ctx());
+    expect(d.counts).toMatchObject({ overdue: 0, today: 0, thisWeek: 0 });
+    for (const due of DUE_PERIODS) {
+      const listed = listTasks(ctx(), { due }, { limit: 50 }, "viewer");
+      expect(listed.items).toEqual([]);
+    }
   });
 
   it("describes each task with its asset, room and assignee", async () => {

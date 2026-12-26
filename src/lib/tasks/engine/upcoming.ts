@@ -1,3 +1,4 @@
+import type { DuePeriod } from "#lib/api/enums.ts";
 import { addDays, isoWeekEnd } from "#lib/dates.ts";
 import type { PrepState } from "./preparations";
 import { shownDate, shownDateIsEstimate } from "./shown";
@@ -55,6 +56,22 @@ function byDate(a: UpcomingItem, b: UpcomingItem): number {
   );
 }
 
+/**
+ * Which day a task belongs to, by the date it is shown with: the bucket of the dashboard and the `due` filter of the
+ * list. Null for a snoozed task and one without a date.
+ */
+export function duePeriodOf(
+  due: Parameters<typeof shownDate>[0] & Pick<DueResult, "status">,
+  today: string,
+): DuePeriod | "later" | null {
+  const date = shownDate(due);
+  if (due.status === "snoozed" || date === null) return null;
+  // A guess that has passed is not late: it is a reason to look today.
+  if (date < today && !shownDateIsEstimate(due)) return "overdue";
+  if (date <= today) return "today";
+  return date <= isoWeekEnd(today) ? "thisWeek" : "later";
+}
+
 export function buildUpcoming(
   items: UpcomingInput[],
   today: string,
@@ -69,7 +86,6 @@ export function buildUpcoming(
     preparations: [],
   };
   const horizonEnd = addDays(today, horizonDays);
-  const weekEnd = isoWeekEnd(today);
 
   for (const item of items) {
     const { due } = item;
@@ -100,16 +116,9 @@ export function buildUpcoming(
       if (due.progress || due.status === "unknown") {
         result.signalBased.push(entry);
       }
-    } else if (date < today && !entry.estimated) {
-      result.overdue.push(entry);
-    } else if (date <= today) {
-      result.today.push(entry);
-    } else if (date > horizonEnd) {
-      continue;
-    } else if (date <= weekEnd) {
-      result.thisWeek.push(entry);
-    } else {
-      result.later.push(entry);
+    } else if (date <= horizonEnd) {
+      const period = duePeriodOf(due, today);
+      if (period) result[period].push(entry);
     }
   }
 

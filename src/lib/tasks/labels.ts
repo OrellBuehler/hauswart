@@ -10,6 +10,7 @@ import UserIcon from "@lucide/svelte/icons/user";
 import type {
   AssignMode,
   CompletionSource,
+  DuePeriod,
   NotifyMode,
   PreparationKind,
   RotationStrategy,
@@ -31,6 +32,12 @@ export const categoryLabels: Record<TaskCategory, () => string> = {
   warranty: () => m.category_warranty(),
   defect: () => m.category_defect(),
   other: () => m.category_other(),
+};
+
+export const duePeriodLabels: Record<DuePeriod, () => string> = {
+  overdue: () => m.dashboard_overdue(),
+  today: () => m.dashboard_today(),
+  thisWeek: () => m.dashboard_this_week(),
 };
 
 export const priorityLabels: Record<TaskPriority, () => string> = {

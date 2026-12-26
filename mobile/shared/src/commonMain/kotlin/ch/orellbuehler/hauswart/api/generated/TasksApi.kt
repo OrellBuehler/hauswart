@@ -24,11 +24,13 @@ class TasksApi internal constructor(
     /**
      * List tasks with their due state
      *
-     * Ordered overdue first, then by due date. assignee=me or a user id matches the tasks that person is responsible for now (one of the fixed assignees, or the person whose turn it is in a rotation). hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`).
+     * Ordered overdue first, then by due date. assignee=me or a user id matches the tasks that person is responsible for now (one of the fixed assignees, or the person whose turn it is in a rotation). hasSteps=true lists only the tasks that have steps telling how to do them, hasSteps=false only those without (every row carries `stepCount`). due=overdue, today or thisWeek (tomorrow to Sunday) lists the tasks the dashboard counts under that name, by the date a task is shown with.
      *
      * @param status ok | open | due | overdue | snoozed | unknown
      *
      * @param category cleaning | maintenance | filter | plant | waste | inspection | payment | order | warranty | defect | other
+     *
+     * @param due overdue | today | thisWeek
      */
     suspend fun tasksList(
         cursor: String? = null,
@@ -43,8 +45,9 @@ class TasksApi internal constructor(
         externalSource: String? = null,
         externalRef: String? = null,
         hasSteps: Boolean? = null,
+        due: String? = null,
     ): TasksListResponse =
-        http.json("GET", "/api/v1/tasks", listOf("cursor" to cursor, "limit" to limit, "status" to status, "category" to category, "assetId" to assetId, "roomId" to roomId, "assignee" to assignee, "q" to q, "includeArchived" to includeArchived, "externalSource" to externalSource, "externalRef" to externalRef, "hasSteps" to hasSteps), TasksListResponse.serializer())
+        http.json("GET", "/api/v1/tasks", listOf("cursor" to cursor, "limit" to limit, "status" to status, "category" to category, "assetId" to assetId, "roomId" to roomId, "assignee" to assignee, "q" to q, "includeArchived" to includeArchived, "externalSource" to externalSource, "externalRef" to externalRef, "hasSteps" to hasSteps, "due" to due), TasksListResponse.serializer())
 
     /**
      * Create a task

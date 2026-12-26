@@ -101,6 +101,8 @@ data class TasksListState(
     val error: UiError? = null,
     val query: String = "",
     val status: String = "",
+    /** [DUE_OVERDUE], [DUE_TODAY] or [DUE_THIS_WEEK]: the tasks behind a count of the dashboard; empty for all. */
+    val due: String = "",
     val category: String = "",
     val mine: Boolean = false,
     val roomId: String = "",
@@ -110,6 +112,8 @@ data class TasksListState(
     val groups: List<TaskGroup> = emptyList(),
     val total: Int = 0,
     val shown: Int = 0,
+    /** "3 tasks", with the due filter in front when one is set ("Overdue · 3 tasks"). */
+    val summary: String = "",
     val rooms: List<ChoiceOption> = emptyList(),
     val assets: List<ChoiceOption> = emptyList(),
     val today: String = "",
@@ -122,7 +126,7 @@ data class TasksListState(
 ) {
     /** How many of the filters in the filter panel are set. */
     val filterCount: Int
-        get() = listOf(status, category, roomId, assetId).count { it.isNotEmpty() } + (if (mine) 1 else 0) + (if (archived) 1 else 0)
+        get() = listOf(status, due, category, roomId, assetId).count { it.isNotEmpty() } + (if (mine) 1 else 0) + (if (archived) 1 else 0)
 
     val filtered: Boolean get() = filterCount > 0 || query.isNotBlank()
 }
@@ -137,13 +141,26 @@ fun taskStatusOptions(): List<ChoiceOption> =
             )
         }
 
+private fun dueLabel(due: String): String =
+    when (due) {
+        DUE_OVERDUE -> tr("dashboard_overdue")
+        DUE_TODAY -> tr("dashboard_today")
+        else -> tr("dashboard_this_week")
+    }
+
+fun taskDueOptions(): List<ChoiceOption> =
+    listOf(ChoiceOption("", tr("tasks_filter_all"))) +
+        listOf(DUE_OVERDUE, DUE_TODAY, DUE_THIS_WEEK).map { ChoiceOption(it, dueLabel(it)) }
+
 fun taskCategoryFilterOptions(): List<ChoiceOption> = listOf(ChoiceOption("", tr("tasks_filter_all"))) + categoryOptions()
 
 fun taskViewOptions(): List<ChoiceOption> = listOf(VIEW_STATUS, VIEW_DUE, VIEW_TITLE).map { ChoiceOption(it, tr("tasks_view_$it")) }
 
+/** [due] is the due filter the list starts with: a count of the dashboard opens it with its own, everything else with none. */
 class TasksListStore(
     private val app: HauswartApp,
-) : Store<TasksListState>(TasksListState()) {
+    due: String = "",
+) : Store<TasksListState>(TasksListState(due = due)) {
     private var all: List<Task> = emptyList()
     private var people: Map<String, String> = emptyMap()
     private var placesLoaded = false
@@ -168,6 +185,8 @@ class TasksListStore(
 
     fun setStatus(value: String) = filter { it.copy(status = value) }
 
+    fun setDue(value: String) = filter { it.copy(due = value) }
+
     fun setCategory(value: String) = filter { it.copy(category = value) }
 
     fun setMine(value: Boolean) = filter { it.copy(mine = value) }
@@ -184,7 +203,7 @@ class TasksListStore(
     }
 
     fun resetFilters() {
-        update { it.copy(query = "", status = "", category = "", mine = false, roomId = "", assetId = "") }
+        update { it.copy(query = "", status = "", due = "", category = "", mine = false, roomId = "", assetId = "") }
         if (current.archived) setArchived(false) else show()
     }
 
@@ -231,6 +250,7 @@ class TasksListStore(
             all
                 .filter { t ->
                     (s.status.isEmpty() || (t.state?.status ?: "unknown") == s.status) &&
+                        (s.due.isEmpty() || t.state?.let { duePeriodOf(it, today) } == s.due) &&
                         (s.category.isEmpty() || t.category == s.category) &&
                         (!s.mine || (me != null && me in currentAssigneeIdsOf(t.state))) &&
                         (s.roomId.isEmpty() || t.roomId == s.roomId) &&
@@ -262,7 +282,9 @@ class TasksListStore(
                 VIEW_DUE -> listOf(TaskGroup("all", "", TONE_NORMAL, rows.sortedWith(compareBy({ it.sortDate }, { it.title.lowercase() }))))
                 else -> listOf(TaskGroup("all", "", TONE_NORMAL, rows.sortedBy { it.title.lowercase() }))
             }.filter { it.rows.isNotEmpty() }
-        update { it.copy(groups = groups, total = all.size, shown = rows.size, today = today) }
+        val count = tr("tasks_count", "count" to rows.size)
+        val summary = if (s.due.isEmpty()) count else dueLabel(s.due) + " · " + count
+        update { it.copy(groups = groups, total = all.size, shown = rows.size, summary = summary, today = today) }
     }
 
     /** Completes the task without a dialog (not for a task that asks for an odometer reading). */

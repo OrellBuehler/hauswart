@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildUpcoming, type UpcomingInput } from "./upcoming";
+import { buildUpcoming, duePeriodOf, type UpcomingInput } from "./upcoming";
 import type { DueResult } from "./types";
 
 const TODAY = "2026-10-06";
@@ -400,5 +400,23 @@ describe("buildUpcoming, empty input", () => {
       signalBased: [],
       preparations: [],
     });
+  });
+});
+
+describe("duePeriodOf", () => {
+  it.each([
+    ["yesterday", { dueDate: "2026-10-05" }, "overdue"],
+    ["today", { dueDate: TODAY }, "today"],
+    ["Sunday", { dueDate: "2026-10-11" }, "thisWeek"],
+    ["next Monday", { dueDate: "2026-10-12" }, "later"],
+    ["no date", { dueDate: null }, null],
+    ["snoozed", { dueDate: "2026-10-05", status: "snoozed" }, null],
+    [
+      "a guess that has passed",
+      { dueDate: "2026-10-05", dueKind: "estimated" },
+      "today",
+    ],
+  ] as const)("%s", (_name, due, period) => {
+    expect(duePeriodOf(item("x", due).due, TODAY)).toBe(period);
   });
 });

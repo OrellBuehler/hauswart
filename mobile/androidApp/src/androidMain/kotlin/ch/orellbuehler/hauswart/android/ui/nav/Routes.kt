@@ -33,6 +33,7 @@ object Routes {
     const val OUTBOX = "outbox"
 
     const val TASK_ROUTE = "tasks/{id}"
+    const val TASKS_DUE_ROUTE = "tasks/due/{due}"
     const val TASK_NEW_ROUTE = "tasks/new?assetId={assetId}"
     const val APPOINTMENT_ROUTE = "appointments/{id}"
     const val ASSET_ROUTE = "assets/{id}?part={part}"
@@ -95,6 +96,9 @@ object Routes {
     fun appointmentEdit(id: String) = "appointments/${arg(id)}/edit"
 
     fun task(id: String) = "tasks/${arg(id)}"
+
+    /** The task list with the tasks behind a count of the dashboard. */
+    fun tasksDue(due: String) = "tasks/due/${arg(due)}"
 
     fun taskNew(assetId: String? = null) = "tasks/new" + (assetId?.let { "?assetId=${arg(it)}" } ?: "")
 

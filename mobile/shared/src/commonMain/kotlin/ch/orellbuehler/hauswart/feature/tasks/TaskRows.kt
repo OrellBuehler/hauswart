@@ -32,6 +32,28 @@ fun progressOf(state: TaskState?): ProgressInfo? {
     return ProgressInfo(text, fraction, p.current >= p.target)
 }
 
+const val DUE_OVERDUE = "overdue"
+const val DUE_TODAY = "today"
+const val DUE_THIS_WEEK = "thisWeek"
+
+/**
+ * The count of the dashboard a task belongs to, by the date it is shown with (as `duePeriodOf` of the server's engine): null
+ * for a later one, a snoozed one and one without a date. A guess that has passed is not late but a reason to look today.
+ */
+fun duePeriodOf(
+    state: TaskState,
+    today: String,
+): String? {
+    val date = shownDate(state) ?: return null
+    return when {
+        state.status == "snoozed" -> null
+        date < today && !shownDateIsEstimate(state) -> DUE_OVERDUE
+        date <= today -> DUE_TODAY
+        date <= Dates.addDays(today, 7 - isoWeekdayOf(today)) -> DUE_THIS_WEEK
+        else -> null
+    }
+}
+
 /** One task as a list shows it. */
 data class TaskRow(
     val id: String,

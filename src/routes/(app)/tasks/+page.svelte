@@ -4,10 +4,15 @@
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import SearchIcon from "@lucide/svelte/icons/search";
+  import XIcon from "@lucide/svelte/icons/x";
   import { goto } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "svelte-sonner";
-  import { DUE_STATUSES, TASK_CATEGORIES } from "#lib/api/enums.ts";
+  import {
+    DUE_PERIODS,
+    DUE_STATUSES,
+    TASK_CATEGORIES,
+  } from "#lib/api/enums.ts";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { Task } from "#lib/api/schemas/tasks.ts";
@@ -34,7 +39,11 @@
     type TaskFilters,
     type TaskView,
   } from "#lib/tasks/filters.ts";
-  import { categoryLabels, statusLabels } from "#lib/tasks/labels.ts";
+  import {
+    categoryLabels,
+    duePeriodLabels,
+    statusLabels,
+  } from "#lib/tasks/labels.ts";
   import { rowFromTask } from "#lib/tasks/row.ts";
   import { cn } from "#lib/utils.ts";
   import { statusTones } from "#lib/components/tasks/tones.ts";
@@ -61,8 +70,9 @@
     }
   });
 
+  // A count of the dashboard leads here with `?due=`: that filter shows as a chip, so that the tasks come first.
   $effect(() => {
-    if (activeCount > 0) filtersOpen = true;
+    if (activeCount > (filters.due ? 1 : 0)) filtersOpen = true;
   });
 
   async function apply(patch: Partial<TaskFilters>, replace = false) {
@@ -169,6 +179,10 @@
     { value: "", label: m.tasks_filter_all() },
     ...DUE_STATUSES.map((s) => ({ value: s, label: statusLabels[s]() })),
   ]);
+  const dueOptions = $derived([
+    { value: "", label: m.tasks_filter_all() },
+    ...DUE_PERIODS.map((p) => ({ value: p, label: duePeriodLabels[p]() })),
+  ]);
   const categoryOptions = $derived([
     { value: "", label: m.tasks_filter_all() },
     ...TASK_CATEGORIES.map((c) => ({ value: c, label: categoryLabels[c]() })),
@@ -256,6 +270,20 @@
       </Button>
     </div>
 
+    {#if filters.due && !filtersOpen}
+      {@const label = duePeriodLabels[filters.due]()}
+      <div>
+        <Button
+          variant="secondary"
+          aria-label={m.tasks_filter_remove({ label })}
+          onclick={() => apply({ due: "" })}
+        >
+          {label}
+          <XIcon />
+        </Button>
+      </div>
+    {/if}
+
     {#if filtersOpen}
       <div
         id="task-filters"
@@ -268,6 +296,15 @@
             value={filters.status}
             options={statusOptions}
             onchange={(v) => apply({ status: v as TaskFilters["status"] })}
+          />
+        </div>
+        <div class="flex flex-col gap-2">
+          <Label for="f-due">{m.tasks_filter_due()}</Label>
+          <OptionSelect
+            id="f-due"
+            value={filters.due}
+            options={dueOptions}
+            onchange={(v) => apply({ due: v as TaskFilters["due"] })}
           />
         </div>
         <div class="flex flex-col gap-2">
