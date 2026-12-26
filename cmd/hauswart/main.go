@@ -17,6 +17,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/api"
 	"github.com/orellbuehler/hauswart/internal/config"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/homeassistant"
 	"github.com/orellbuehler/hauswart/internal/jobs"
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/process"
@@ -93,6 +94,7 @@ func serve() error {
 		return err
 	}
 	db.SetCurrent(database)
+	homeassistant.Register()
 
 	handler, err := web.New(settings)
 	if err != nil {
