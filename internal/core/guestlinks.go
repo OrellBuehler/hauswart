@@ -21,7 +21,7 @@ const (
 	// maxPINFailures is the number of wrong PINs in a row after which a link closes until a member sets the PIN again.
 	maxPINFailures      = 30
 	guestViewTouchMS    = 10 * 60 * 1000
-	deadLinkRetentionMS = 30 * 24 * 60 * 60 * 1000
+	deadLinkRetentionMS = 30 * dates.DayMS
 )
 
 // guestSelection is what a link shows, as sections_json keeps it.
@@ -108,7 +108,7 @@ func checkGuestWindow(c *app.Ctx, startsAt *dates.Instant, expiresAt dates.Insta
 	switch {
 	case int64(expiresAt) <= c.Now:
 		return app.InvalidField("expiresAt", "Must be in the future")
-	case int64(expiresAt) > c.Now+contract.MaxGuestLinkDays*24*60*60*1000:
+	case int64(expiresAt) > c.Now+contract.MaxGuestLinkDays*dates.DayMS:
 		return app.InvalidField("expiresAt", "At most "+strconv.Itoa(contract.MaxGuestLinkDays)+" days from now")
 	}
 	return checkGuestStart(startsAt, expiresAt)

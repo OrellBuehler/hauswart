@@ -2,7 +2,6 @@ package web
 
 import (
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -28,15 +27,6 @@ func limited(w http.ResponseWriter, err error) {
 		}
 	}
 	plainAnswer(w, http.StatusTooManyRequests, "Too many requests")
-}
-
-func etagMatches(header, etag string) bool {
-	if header == "" {
-		return false
-	}
-	return strings.TrimSpace(header) == "*" || slices.ContainsFunc(strings.Split(header, ","), func(part string) bool {
-		return strings.TrimPrefix(strings.TrimSpace(part), "W/") == etag
-	})
 }
 
 // calendarFeed is `GET /api/public/cal/<token>.ics`. The token is the credential, so every failure looks the same (404)
@@ -91,7 +81,7 @@ func (s *Server) calendarFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Set("Cache-Control", "private, max-age=900")
 	h.Set("ETag", etag)
-	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+	if sameETag(r.Header.Get("If-None-Match"), etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}

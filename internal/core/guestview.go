@@ -12,6 +12,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/clock"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/files"
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/markdown"
 	"github.com/orellbuehler/hauswart/internal/row"
@@ -295,4 +296,22 @@ func GetGuestFile(c *app.Ctx, l row.GuestLink, id string) (*row.Attachment, erro
 		return nil, err
 	}
 	return a, err
+}
+
+// OpenGuestFile is what to send for a file a guest asks for, nil when the link does not give it or the file is gone.
+func OpenGuestFile(c *app.Ctx, l row.GuestLink, id string) (*files.Served, error) {
+	a, err := GetGuestFile(c, l, id)
+	if err != nil || a == nil {
+		return nil, err
+	}
+	path, err := attachmentPath(*a, "content")
+	if err != nil || path == "" {
+		if err == nil {
+			logs.Warn("guest.file_missing", "id", a.ID)
+		}
+		return nil, err
+	}
+	return &files.Served{
+		Mime: a.Mime, Filename: a.Filename, Disposition: files.DefaultDisposition(a.Mime), Cache: "no-store", Path: path,
+	}, nil
 }

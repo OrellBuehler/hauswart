@@ -45,6 +45,7 @@ func New(settings *api.Settings) (*Server, error) {
 		w.Write([]byte(`{"status":"ok"}`))
 	})
 	s.mux.HandleFunc("GET /api/public/cal/{file}", s.calendarFeed)
+	s.guestRoutes()
 	return s, nil
 }
 
