@@ -18,7 +18,7 @@ func (v recordedViewer) on(c *app.Ctx) *app.Ctx {
 	return c
 }
 
-// Five recorded calls are left out: the tests change the row or break the renderer while TypeScript renders.
+// Six recorded calls are left out: the tests change the row or break the renderer while TypeScript renders.
 func TestCommentsAgainstTypeScript(t *testing.T) {
 	golden.ReplayDB(t, "testdata/comments.json.gz", map[string]any{
 		"allCommentsOf": func(c *app.Ctx, v recordedViewer, entityType, id string) ([]contract.Comment, error) {
