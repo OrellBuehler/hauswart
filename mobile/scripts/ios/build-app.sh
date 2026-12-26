@@ -6,13 +6,15 @@ set -euo pipefail
 destination=$1
 
 # The staged shared.framework is arm64 only and the runner is arm64: without ARCHS the generic simulator destination
-# also builds x86_64 and finds no slice for it.
+# also builds x86_64 and finds no slice for it. A failed target does not stop the others: Macs are scarce, so one run is to
+# report the errors of the app and of both extensions.
 status=0
 xcodebuild build \
   -project Hauswart.xcodeproj \
   -scheme Hauswart \
   -destination "$destination" \
   -configuration Debug \
+  -IDEBuildingContinueBuildingAfterErrors=YES \
   CODE_SIGNING_ALLOWED=NO \
   ARCHS=arm64 > "$XCODEBUILD_LOG" 2>&1 || status=$?
 

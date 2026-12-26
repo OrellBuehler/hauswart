@@ -57,13 +57,14 @@ struct WidgetHeading: View {
 /// A circle that fills at once when it is tapped: the system draws both states ahead, and the task leaves with the next drawing.
 struct CheckStyle: ToggleStyle {
     let size: Font
+    let label: String
 
     func makeBody(configuration: Configuration) -> some View {
         Image(systemName: configuration.isOn ? "checkmark.circle.fill" : "circle")
             .font(size)
             .foregroundStyle(configuration.isOn ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
             .contentShape(Rectangle())
-            .accessibilityLabel(configuration.label)
+            .accessibilityLabel(label)
     }
 }
 
@@ -75,10 +76,11 @@ struct TaskCheck: View {
 
     var body: some View {
         if task.checkable {
+            let spoken = label + ": " + task.title
             Toggle(isOn: false, intent: CompleteTaskIntent(task: task)) {
-                Text(label + ": " + task.title)
+                Text(spoken)
             }
-            .toggleStyle(CheckStyle(size: size))
+            .toggleStyle(CheckStyle(size: size, label: spoken))
         } else {
             Image(systemName: "gauge.with.needle")
                 .font(size)
