@@ -30,7 +30,7 @@ func vehicleStats(c *app.Ctx, assetID string, year *int64) (out contract.Vehicle
 	if err != nil {
 		return out, err
 	}
-	readings, err := db.Query[vehicles.Reading](c.DB, "SELECT date, value FROM odometer_readings WHERE asset_id = ? ORDER BY date", assetID)
+	readings, err := db.Query[vehicles.Reading](c.DB, "SELECT date, value FROM odometer_readings WHERE asset_id = ? ORDER BY date, rowid", assetID)
 	if err != nil {
 		return out, err
 	}
