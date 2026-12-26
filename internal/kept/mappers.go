@@ -94,10 +94,10 @@ type assetSuggestion struct {
 	URL          string `json:"url"`
 }
 
-// transactionToAssetSuggestion is a payment that may have bought a device or furniture: enough money, going out, in one
-// of the categories the household treats as purchases.
-func transactionToAssetSuggestion(tx transaction, purchaseCategoryIDs []string) *assetSuggestion {
-	if tx.CategoryID == nil || !slices.Contains(purchaseCategoryIDs, *tx.CategoryID) || -tx.Amount < assetMinPrice {
+// transactionToAssetSuggestion is a payment that may have bought a device or furniture: at least minPrice going out, in
+// one of the categories the household treats as purchases.
+func transactionToAssetSuggestion(tx transaction, purchaseCategoryIDs []string, minPrice int64) *assetSuggestion {
+	if tx.CategoryID == nil || !slices.Contains(purchaseCategoryIDs, *tx.CategoryID) || tx.Amount >= 0 || -tx.Amount < minPrice {
 		return nil
 	}
 	name := clean(tx.Description)

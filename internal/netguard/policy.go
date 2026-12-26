@@ -280,6 +280,16 @@ func ParseURL(raw string) (*url.URL, bool) {
 
 var defaultPorts = map[string]string{"http": "80", "https": "443"}
 
+// BaseURL is an address as it is stored and put in front of paths: http or https without credentials, query or
+// fragment, and without a trailing slash (the path prefix of a reverse proxy stays). False for anything else.
+func BaseURL(raw string) (string, bool) {
+	u, ok := ParseURL(strings.TrimSpace(raw))
+	if !ok || u.Scheme != "http" && u.Scheme != "https" || u.User != nil && u.User.String() != "" {
+		return "", false
+	}
+	return u.Scheme + "://" + u.Host + strings.TrimRight(u.EscapedPath(), "/"), true
+}
+
 // HostAllowed says whether the host of the address is on an allow-list of `host` or `host:port` entries. Hosts match
 // exactly; an entry without a port allows every port of the host.
 func HostAllowed(address string, allowlist []string) bool {

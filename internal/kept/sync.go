@@ -136,7 +136,7 @@ func (r *run) offerTransaction(tx transaction) error {
 			}
 		}
 	}
-	asset := transactionToAssetSuggestion(tx, r.config.PurchaseCategoryIDs)
+	asset := transactionToAssetSuggestion(tx, r.config.PurchaseCategoryIDs, assetMinPrice)
 	if asset == nil {
 		return nil
 	}

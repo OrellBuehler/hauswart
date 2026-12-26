@@ -229,7 +229,7 @@ func describe(err error) string {
 	if f, ok := errors.AsType[*failure](err); ok {
 		return f.message
 	}
-	logs.Error("kept.unexpected_error", err)
+	logFailure("kept.unexpected_error", err)
 	return "An unexpected error occurred."
 }
 
