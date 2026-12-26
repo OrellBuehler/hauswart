@@ -5,7 +5,6 @@ import {
   sign,
   type KeyObject,
 } from "node:crypto";
-import { isoCBOR } from "@simplewebauthn/server/helpers";
 
 const FLAG = { present: 1, verified: 4, backupable: 8, backedUp: 16, key: 64 };
 
@@ -20,6 +19,30 @@ const sha256 = (data: Uint8Array | string) =>
 const b64 = (data: Uint8Array | string) =>
   Buffer.from(data).toString("base64url");
 
+type Cbor = number | string | Uint8Array | Map<number | string, Cbor>;
+
+/** As much CBOR (RFC 8949) as a passkey needs. */
+function cbor(value: Cbor): Buffer {
+  const head = (major: number, n: number) =>
+    Buffer.from(
+      n < 24
+        ? [(major << 5) | n]
+        : n < 256
+          ? [(major << 5) | 24, n]
+          : [(major << 5) | 25, n >> 8, n & 255],
+    );
+  if (typeof value === "number")
+    return value < 0 ? head(1, -1 - value) : head(0, value);
+  if (typeof value === "string")
+    return Buffer.concat([head(3, value.length), Buffer.from(value)]);
+  if (value instanceof Uint8Array)
+    return Buffer.concat([head(2, value.length), value]);
+  return Buffer.concat([
+    head(5, value.size),
+    ...[...value].flatMap(([k, v]) => [cbor(k), cbor(v)]),
+  ]);
+}
+
 /** A passkey as a phone holds it: answers the options of the server the way `navigator.credentials` does. */
 export class TestAuthenticator {
   readonly id = b64(randomBytes(16));
@@ -31,14 +54,14 @@ export class TestAuthenticator {
     const pair = generateKeyPairSync("ec", { namedCurve: "P-256" });
     this.privateKey = pair.privateKey;
     const { x, y } = pair.publicKey.export({ format: "jwk" });
-    this.cose = isoCBOR.encode(
-      new Map<number, number | Uint8Array>([
+    this.cose = cbor(
+      new Map<number, Cbor>([
         [1, 2],
         [3, -7],
         [-1, 1],
-        [-2, new Uint8Array(Buffer.from(x!, "base64url"))],
-        [-3, new Uint8Array(Buffer.from(y!, "base64url"))],
-      ]) as never,
+        [-2, Buffer.from(x!, "base64url")],
+        [-3, Buffer.from(y!, "base64url")],
+      ]),
     );
   }
 
@@ -75,12 +98,12 @@ export class TestAuthenticator {
       ceremony,
       Buffer.concat([Buffer.alloc(16), length, id, this.cose]),
     );
-    const attestation = isoCBOR.encode(
-      new Map<string, unknown>([
+    const attestation = cbor(
+      new Map<string, Cbor>([
         ["fmt", "none"],
         ["attStmt", new Map()],
-        ["authData", new Uint8Array(authData)],
-      ]) as never,
+        ["authData", authData],
+      ]),
     );
     return {
       id: this.id,

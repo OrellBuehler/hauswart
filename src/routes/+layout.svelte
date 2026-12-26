@@ -7,7 +7,7 @@
   let { children } = $props();
 </script>
 
-<!-- The theme script lives in app.html so it can carry the CSP nonce. -->
+<!-- The theme script lives in app.html: the content security policy knows its hash. -->
 <ModeWatcher disableHeadScriptInjection />
 <ThemeColor />
 <!-- Clear of the bottom bar and the round action button on phones (--toast-bottom: app.css). The mobile offset only applies up to 600px, the bar goes to 767px. -->

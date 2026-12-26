@@ -21,12 +21,12 @@ its own: every page reads and writes through the existing API. Changing what a c
   (`kinds.test.ts`), the inventory load leaves vehicles out (plants have their page already) and the page has no "new
   vehicle" button. Everything else that names an asset (search, tasks, costs, notifications, the QR sheet and the `/d/<slug>`
   code) still links to `/assets/<id>`; that address forwards (next point).
-- **`/assets/<id>` forwards a vehicle**: its `+page.ts` loads the asset first and answers a vehicle with a 307 to
-  `garageHref(id)` plus `url.search`, so `?termine=1` (a new vehicle's setup dialog) and `?part=` survive. A client-side
+- **`/assets/<id>` forwards a vehicle**: its `+page.ts` loads the asset first and sends a vehicle on to
+  `garageHref(id)` plus `url.search`, so `?termine=1` (a new vehicle's setup dialog) and `?part=` survive. The
   redirect drops the `#fragment` (a `load` cannot read `url.hash`): a link to a vehicle that needs one goes to the Garage
   directly (`fuelLogHref`, `vehicleSetupHref`), and where the kind is not known (`assetNotesHref`, the badge of open notes
   on a list row) the part goes in the query (`?part=service&at=notes#notes`; the Garage page scrolls to the element named by
-  `at`, a device ignores both and neither load runs again for a new query). A full page load keeps the fragment. The device page has no vehicle branch left.
+  `at`, a device ignores both and neither load runs again for a new query). The device page has no vehicle branch left.
 - **Links** (`lib/garage/links.ts`, `links.test.ts`): `garageListHref()`, `garageHref(assetId, part?, hash?)` (the overview
   has no parameter, so `garageHref(id)` is the plain address), `garageCostsHref`, `assetNotesHref`, `newAccessoryHref(vehicleId)`
   (`/assets/new?vehicle=<id>`, see "Accessories"). They return what

@@ -2,48 +2,10 @@ package main
 
 import (
 	"context"
-	"encoding/json/v2"
-	"slices"
-	"strings"
 
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/core"
 )
-
-// followCalendars registers the calendar providers the test process has at the moment.
-func followCalendars(header string) error {
-	var kinds []string
-	if header != "" {
-		if err := json.Unmarshal([]byte(header), &kinds); err != nil {
-			return err
-		}
-	}
-	for _, kind := range contract.CalendarProviders {
-		remove := core.CalendarProviders.Register(kind, remoteCalendars(kind))
-		if !slices.Contains(kinds, kind) {
-			remove()
-		}
-	}
-	return nil
-}
-
-// lockTargets holds the run locks the test holds in its process, until the returned function is called.
-func lockTargets(header string) func() {
-	var releases []func()
-	for id := range strings.SplitSeq(header, ",") {
-		if id == "" {
-			continue
-		}
-		if release, ok := core.LockCalendarTarget(id); ok {
-			releases = append(releases, release)
-		}
-	}
-	return func() {
-		for _, release := range releases {
-			release()
-		}
-	}
-}
 
 // remoteCalendars is the calendar provider of a kind in the test process.
 type remoteCalendars string

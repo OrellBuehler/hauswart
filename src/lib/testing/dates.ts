@@ -1,7 +1,8 @@
-import { addDays } from "#lib/dates.ts";
-import { todayInHouseholdZone } from "#lib/server/config.ts";
+import { addDays, todayIn } from "#lib/dates.ts";
 
 /** Today in the household zone plus `offset` days, for tests that go through the real clock. */
-export function today(offset = 0): string {
-  return addDays(todayInHouseholdZone(), offset);
-}
+export const today = (offset = 0): string =>
+  addDays(
+    todayIn(process.env.HAUSWART_TZ ?? "Europe/Zurich", Date.now()),
+    offset,
+  );

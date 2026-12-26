@@ -37,7 +37,7 @@ token="$(session -X POST "$base/api/v1/tokens" \
 case "$token" in hw_*) ;; *) fail "unexpected token" ;; esac
 api() { curl --fail-with-body -sS -H "Authorization: Bearer $token" "$@"; }
 
-step "documentation page (markdown worker)"
+step "documentation page (Markdown)"
 api -X POST "$base/api/v1/pages" -H 'Content-Type: application/json' \
   -d '{"title":"Smoke","bodyMd":"# Heading\n\nSome **bold** text and a [[other-page]] link.\n"}' |
   tee "$work/page.json" | jq -e '.renderedHtml | contains("<strong>bold</strong>")' >/dev/null
@@ -56,10 +56,9 @@ api "$base/api/v1/defects/export.pdf" -o "$work/defects.pdf"
 
 step "PDF preview (the PDF process)"
 # An assistant reads attachments through GET /attachments/{id}/preview, and a PDF is only ever opened in a process of its own
-# with a time and memory limit: Bun starts build/server/pdf.child.js under a shell that sets the kernel's limits. A missing
-# bundle, or an image whose /bin/sh cannot set those limits, would turn every read into an unreadable PDF, so these reads
-# passing shows that the child and its limits work inside the image. The last one is a PDF of 607 bytes whose page tree lists
-# the same child 5 ** 11 times (a reader that walks it needs seconds and over a gigabyte): it must be refused at once.
+# with a time and memory limit: the program starts itself again. These reads passing shows that this works inside the image.
+# The last one is a PDF of 607 bytes whose page tree lists the same child 5 ** 11 times (a reader that walks it needs seconds
+# and over a gigabyte): it must be refused at once.
 pdf_header() { tr -d '\r' <"$1" | { grep -i "^$2:" || true; } | head -n 1 | cut -d: -f2- | sed 's/^ *//'; }
 pdf_defect="$(api -X POST "$base/api/v1/defects" -H 'Content-Type: application/json' \
   -d '{"title":"Smoke PDF defect","severity":"low"}' | jq -r '.id')"
@@ -152,10 +151,7 @@ expect_status 403 -X POST "$base/api/v1/tokens" -b "$jar" -H "Origin: $evil" --d
 api "$base/api/v1/attachments?ownerType=defect&ownerId=$defect" | jq -e '.items | length == 1' >/dev/null
 
 step "cost import: CSV and xlsx dry runs (the spreadsheet parser process)"
-# A broken path to the bundled parser (build/server/cost-import.parser.js) would turn every import into 503 busy, and so
-# would an image whose /bin/sh cannot set the parser's kernel limits (`ulimit -d` and `-t`; busybox ash can): the runner
-# refuses to start a parser without them and logs costs.import_parser_limits_failed. So these dry runs passing means the
-# limits are in place inside the image.
+# A spreadsheet is read by the program started again, too: without its limits every import would be 503 busy.
 import_token="$(session -X POST "$base/api/v1/tokens" \
   -d '{"name":"smoke import","kind":"integration","scopes":["read","costs:write"]}' | jq -r '.token')"
 import_file() {

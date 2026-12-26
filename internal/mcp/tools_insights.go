@@ -125,6 +125,8 @@ func notificationText(n contract.Notification) string {
 		return "Budget \"" + p("name") + "\" is almost used up (" + p("percent") + "%)"
 	case "notification_budget_exceeded":
 		return "Budget \"" + p("name") + "\" is exceeded (" + p("percent") + "%)"
+	case "notification_defect":
+		return p("author") + " reported a defect: \"" + p("title") + "\""
 	}
 	return n.TitleKey
 }

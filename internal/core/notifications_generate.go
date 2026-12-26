@@ -71,7 +71,8 @@ type announcement struct {
 }
 
 // generateNotifications turns the task states into notifications: a preparation that became relevant, a task coming up,
-// due or overdue, and one digest per person and day. Every notification has a dedupe key, so it may run as often as liked.
+// due or overdue, and one digest per person and day. Every notification has a dedupe key, so it may run as often as
+// liked: a stage is announced once per person and occurrence, and once more after a snooze.
 // It answers how many were created.
 func generateNotifications(ctx context.Context, c *app.Ctx) (int64, error) {
 	var made []announcement
@@ -152,6 +153,10 @@ func announceTasks(c *app.Ctx) (made []announcement, err error) {
 		task, state := n.task, n.state
 		to := n.recipients(people)
 		base := task.ID + ":" + state.OccurrenceKey
+		// Postponing asks to be reminded again on that day, so a snooze that has ended starts the stages anew.
+		if until := filled(task.SnoozedUntil); until != nil {
+			base += ":after-" + *until
+		}
 		// The stage texts name the due date (the hard limit, if there is one); a preparation is about the date the task is
 		// shown with, which may be the earlier guess.
 		date := or(state.DueDate, "")

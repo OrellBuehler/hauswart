@@ -22,8 +22,7 @@ paths:
   are right above), and so is the count while nothing is filtered. A detail page shows only fields that have a value, never "–".
 - **Costs in the web app** (books, balances, settlements): the address carries the book, `/costs?book=<id>|all`. The address wins; without
   one the book the person looked at last applies (localStorage `hauswart:cost-book:<user id>`, `book-memory.ts`, written by an effect once the
-  address names a book). `chooseBook` (`lib/costs/books.ts`) decides in the load, which `redirect(307)`s to the explicit address (on a hard
-  reload that is a native navigation, SvelteKit's own rule for a redirect that only the browser can make); an address that narrows by device,
+  address names a book). `chooseBook` (`lib/costs/books.ts`) decides in the load, which `redirect(307)`s to the explicit address; an address that narrows by device,
   room, search ... (`narrowsBeyondBook`) ignores the memory, so `/costs?asset=` still shows that device's costs. `book` goes to the list,
   summary, CSV and balances (`costsQuery`, `costsSummaryQuery`, `costsExportQuery`, `balancesQuery`). `BookSwitcher` is a row of links (a
   scrolling row on phones that keeps the book on screen in view), the second summary card is the running balance (`BalanceOverview`, from
@@ -115,7 +114,7 @@ paths:
   information ("hindert nichts"), not as an error, and not counted among the rows with errors. Every refusal is worded from `details.code` (`importErrorMessages` with the limit, field or
   count; `too_large` by `details.limit` (`COST_IMPORT_TOO_LARGE_LIMITS`), each saying what to do (`importTooLargeMessages`, `request` included); numbers
   come from `cost-import-limits.ts` and the schemas, except the cap on entries, which is the household's (`details.max`, lower with many members) and
-  never a constant (without `max` no number is named); `busy` says that a file of the person's is still being read or the importer is busy; a 413 without a code is a body limit in front of the app (`BODY_SIZE_LIMIT` or a proxy, the client never sends a file over the cap), worded as such:
+  never a constant (without `max` no number is named); `busy` says that a file of the person's is still being read or the importer is busy; a 413 without a code is a body limit in front of the app (a proxy; the client never sends a file over the cap), worded as such:
   whoever runs hauswart has to raise it; 429 counts down `retryAfterSeconds`; `busy` and network failures offer a retry), the size is checked
   before sending (`fileProblem`), and `import-labels.test.ts` fails when a value of any import enum has no label in either language.
 - **Quick entry, receipts and the review flag in the web app**: `/costs/quick` is for one hand on a phone (no bottom bar, a sticky save bar of its

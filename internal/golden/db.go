@@ -154,7 +154,7 @@ func columnsOf(s *db.Session) (map[string][]string, error) {
 	}
 	type column struct{ Table, Name string }
 	all, err := db.Query[column](s, `SELECT m.name, c.name FROM sqlite_schema m, pragma_table_info(m.name) c
-		WHERE m.type = 'table' AND m.name NOT GLOB 'sqlite_*' AND m.name NOT GLOB '__*' AND m.name NOT LIKE '%_fts%'`)
+		WHERE m.type = 'table' AND m.name NOT GLOB 'sqlite_*' AND m.name NOT GLOB '__*' AND m.name NOT LIKE '%_fts%' AND m.name <> 'search_vocab'`)
 	if err != nil {
 		return nil, err
 	}

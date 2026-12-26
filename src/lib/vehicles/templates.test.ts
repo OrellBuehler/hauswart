@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { zonedTimeToInstant } from "#lib/dates.ts";
 import {
   createPreparationRequestSchema,
   createTaskRequestSchema,
 } from "#lib/api/schemas/tasks.ts";
-import { evaluateTask } from "#lib/tasks/engine/index.ts";
 import {
   VEHICLE_TEMPLATE_IDS,
   acService,
@@ -22,7 +20,6 @@ import {
 } from "./templates";
 import { templateOfMark } from "./template-mark";
 
-const TZ = "Europe/Zurich";
 const ASSET = "6f1c2d3e-0000-4000-8000-000000000001";
 const ctxOn = (
   today: string,
@@ -34,26 +31,6 @@ const ctxOn = (
   locale: "de",
   ...over,
 });
-
-/** What the engine says about a freshly created task, as of `today`. */
-function evaluateNew(
-  template: { task: { trigger: unknown } },
-  today: string,
-  startedOn = today,
-) {
-  const task = createTaskRequestSchema.parse({
-    title: "x",
-    ...template.task,
-  });
-  return evaluateTask({
-    trigger: task.trigger,
-    completions: [],
-    today,
-    now: zonedTimeToInstant(today, "12:00", TZ),
-    tz: TZ,
-    startedOn,
-  });
-}
 
 describe("every template", () => {
   const templates = vehicleTemplates(ctxOn("2026-10-10"));
@@ -97,16 +74,6 @@ describe("every template", () => {
       expect(template.task.externalSource).toBe("vehicle_template");
       expect(template.task.externalRef).toBe(`${ASSET}:${id}`);
       expect(templateOfMark(template.task)).toBe(id);
-    },
-  );
-
-  it.each(VEHICLE_TEMPLATE_IDS)(
-    "%s is understood by the engine and never unknown",
-    (id) => {
-      const template = templates.find((t) => t.id === id)!;
-      const result = evaluateNew(template, "2026-10-10");
-      expect(result.status).not.toBe("unknown");
-      expect(result.dueDate ?? result.estimate?.date).not.toBeNull();
     },
   );
 
@@ -192,20 +159,6 @@ describe("tire changes", () => {
     expect(trigger).toMatchObject({ startDate: start });
   });
 
-  it("is due in a few days, and open for the preparation, when October is near", () => {
-    const result = evaluateNew(tiresWinter(ctxOn("2026-10-10")), "2026-10-10");
-    expect(result).toMatchObject({
-      status: "open",
-      dueDate: "2026-10-15",
-      dueKind: "exact",
-    });
-  });
-
-  it("summer tires wait for April", () => {
-    const result = evaluateNew(tiresSummer(ctxOn("2026-10-10")), "2026-10-10");
-    expect(result).toMatchObject({ status: "ok", dueDate: "2027-04-15" });
-  });
-
   it("the day can be moved", () => {
     const template = tiresWinter(ctxOn("2026-01-01"), { day: 3 });
     expect(template.task.trigger).toMatchObject({
@@ -245,16 +198,6 @@ describe("service", () => {
       orEvery: { every: 24, unit: "month" },
     });
   });
-
-  it("shows the time limit before any odometer reading exists", () => {
-    const result = evaluateNew(service(ctxOn("2026-10-10")), "2026-10-10");
-    expect(result).toMatchObject({
-      status: "ok",
-      dueDate: "2027-10-10",
-      dueKind: "exact",
-      reasons: ["signal_missing"],
-    });
-  });
 });
 
 describe("MFK", () => {
@@ -279,10 +222,6 @@ describe("MFK", () => {
       priority: "high",
       assetId: ASSET,
       trigger: { v: 1, type: "one_off", date: "2027-02-15" },
-    });
-    expect(evaluateNew(template, "2026-10-10")).toMatchObject({
-      status: "ok",
-      dueDate: "2027-02-15",
     });
   });
 
@@ -323,13 +262,6 @@ describe("yearly payments", () => {
         startDate: "2027-01-31",
         earlyDays: 45,
       },
-    });
-    expect(evaluateNew(template, "2027-01-25")).toMatchObject({
-      status: "open",
-      dueDate: "2027-01-31",
-    });
-    expect(evaluateNew(template, "2027-02-01")).toMatchObject({
-      status: "overdue",
     });
   });
 
@@ -384,15 +316,5 @@ describe("every two years", () => {
     expect(
       acService(ctxOn("2026-10-10"), { lastDone: "2024-02-29" }).task.trigger,
     ).toMatchObject({ startDate: "2026-02-28" });
-  });
-
-  it("is overdue when it was last done more than two years ago", () => {
-    const template = brakeFluid(ctxOn("2026-10-10"), {
-      lastDone: "2024-01-15",
-    });
-    expect(evaluateNew(template, "2026-10-10")).toMatchObject({
-      status: "overdue",
-      dueDate: "2026-01-15",
-    });
   });
 });

@@ -1,6 +1,7 @@
 package netguard
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -82,7 +83,7 @@ func (f Fetch) get(ctx context.Context, address string) ([]byte, *url.URL, error
 		if err != nil {
 			return nil, nil, err
 		}
-		res, err := f.request(ctx, current, target)
+		res, err := send(ctx, http.MethodGet, current, target, http.Header{"Accept": {f.Accept}, "User-Agent": {f.UserAgent}}, nil)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -126,9 +127,42 @@ func (f Fetch) answer(res *http.Response, current *url.URL, hop int) (*url.URL, 
 	return nil, data, err
 }
 
-// request sends one GET. A name goes to the addresses that were checked for it, the first that can be connected to
-// answers; the name stays the Host and what the certificate is verified against.
-func (f Fetch) request(ctx context.Context, u *url.URL, target Target) (*http.Response, error) {
+// Post sends a body to an address a browser gave (a push service) under the same rules, and answers the status alone: a
+// redirect is not followed and what the server says is not read. The error is a *FetchError, or the caller's context's.
+func Post(ctx context.Context, address string, header http.Header, body []byte, timeout time.Duration) (int, error) {
+	timed, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	status, err := post(timed, address, header, body)
+	if err == nil {
+		return status, nil
+	}
+	if ctx.Err() != nil {
+		return 0, ctx.Err()
+	}
+	return 0, classify(timed, err)
+}
+
+func post(ctx context.Context, address string, header http.Header, body []byte) (int, error) {
+	u, ok := ParseURL(address)
+	if !ok {
+		return 0, errInvalidURL
+	}
+	target, err := ResolvePublic(ctx, u)
+	if err != nil {
+		return 0, err
+	}
+	res, err := send(ctx, http.MethodPost, u, target, header, body)
+	if err != nil {
+		return 0, err
+	}
+	res.Body.Close()
+	return res.StatusCode, nil
+}
+
+// send makes one request. A name goes to the addresses that were checked
+// for it, the first that can be connected to answers; the name stays the Host and what the certificate is verified
+// against.
+func send(ctx context.Context, method string, u *url.URL, target Target, header http.Header, body []byte) (*http.Response, error) {
 	addresses := target.Addresses[:min(len(target.Addresses), fetchMaxAddresses)]
 	if !target.Named || len(addresses) == 0 {
 		addresses = []string{""}
@@ -147,11 +181,10 @@ func (f Fetch) request(ctx context.Context, u *url.URL, target Target) (*http.Re
 			return (&net.Dialer{}).DialContext(ctx, network, address)
 		}
 		var req *http.Request
-		if req, err = http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil); err != nil {
+		if req, err = http.NewRequestWithContext(ctx, method, u.String(), bytes.NewReader(body)); err != nil {
 			return nil, err
 		}
-		req.Header.Set("Accept", f.Accept)
-		req.Header.Set("User-Agent", f.UserAgent)
+		req.Header = header.Clone()
 		var res *http.Response
 		if res, err = transport.RoundTrip(req); err == nil {
 			return res, nil

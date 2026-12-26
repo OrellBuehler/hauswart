@@ -2,7 +2,7 @@
 # Shared by ios.sh and android.sh (sourced): a server with the demo household per language, and
 # the list of screens.
 #
-# The server is the build in ./build of the repository (`bun run build`). Each language gets its
+# The server is build/hauswart of the repository (`bun run build`). Each language gets its
 # own server on its own port, because the household is in that language; the app replaces its
 # session when it is started with another address.
 
@@ -40,12 +40,12 @@ start_server() {
   SERVER_LOG="$dir/server.log"
   (
     cd "$ROOT" || exit 1
-    export PORT ORIGIN="http://127.0.0.1:$PORT" NODE_ENV=production
+    export PORT ORIGIN="http://127.0.0.1:$PORT"
     export HAUSWART_COOKIE_SECURE=false HAUSWART_TZ=Europe/Zurich
     HAUSWART_SECRET_KEY="$(openssl rand -base64 32)"
     export HAUSWART_SECRET_KEY
     export DATABASE_PATH="$dir/hauswart.db" HAUSWART_FILES_DIR="$dir/files" HAUSWART_BACKUP_DIR="$dir/backup"
-    exec bun ./build/start.js
+    exec ./build/hauswart
   ) >"$SERVER_LOG" 2>&1 &
   SERVER_PID=$!
   local up=""

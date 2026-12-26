@@ -8,7 +8,7 @@ import { seedSchema } from "../src/lib/api/schemas/seed.ts";
 import type { saveFloorPlanScanRequestSchema } from "../src/lib/api/schemas/floor-plans.ts";
 import { addDays, todayIn, zonedTimeToInstant } from "../src/lib/dates.ts";
 import { boxOf } from "../src/lib/floor-plans/geometry.ts";
-import { importSeed } from "../src/lib/server/seed/import.ts";
+import { importSeed } from "./seed/import.ts";
 
 const USAGE = `Usage: bun scripts/demo.ts --url <http://host:3000> [--locale de|en] [--out <file.json>]
 
@@ -218,7 +218,7 @@ const ownPassword = process.env.HAUSWART_DEMO_PASSWORD;
 const password = ownPassword || DEMO_PASSWORD;
 
 let cookie = "";
-const sessionFetch: typeof fetch = async (input, init) => {
+const sessionFetch = (async (input, init) => {
   const headers = new Headers(init?.headers);
   headers.set("Origin", baseUrl);
   if (cookie) headers.set("Cookie", cookie);
@@ -226,7 +226,7 @@ const sessionFetch: typeof fetch = async (input, init) => {
   const set = response.headers.getSetCookie().map((c) => c.split(";")[0]);
   if (set.length > 0) cookie = set.join("; ");
   return response;
-};
+}) as typeof fetch;
 
 async function run() {
   const session = createApiClient(sessionFetch, baseUrl);

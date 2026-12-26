@@ -1,9 +1,9 @@
 import type { z } from "zod";
 import { zonedTimeToInstant } from "#lib/dates.ts";
-import type { DB } from "#lib/server/db.ts";
-import type { ServiceContext } from "#lib/server/service.ts";
-import { createTask, type TaskRecord } from "#lib/server/tasks/tasks.ts";
+import { createAssetRequestSchema } from "#lib/api/schemas/assets.ts";
 import { createTaskRequestSchema } from "#lib/api/schemas/tasks.ts";
+import { createAsset, createTask, type CoreContext } from "./core.ts";
+import { getDB, notifications } from "./db.ts";
 
 export const TEST_TZ = "Europe/Zurich";
 
@@ -15,9 +15,7 @@ export function at(date: string, time = "12:00"): number {
 /** Monday, 2026-06-15, noon in Zurich. */
 export const NOW = at("2026-06-15");
 
-export function ctxAt(db: DB, now: number = NOW): ServiceContext {
-  return { db, now };
-}
+export const ctxAt = (now: number = NOW): CoreContext => ({ now });
 
 type TaskOverrides = z.input<typeof createTaskRequestSchema>;
 
@@ -40,12 +38,21 @@ export function taskInput(
 }
 
 export function makeTask(
-  ctx: ServiceContext,
+  ctx: CoreContext,
   overrides: Partial<TaskOverrides> = {},
   createdBy: string | null = null,
-): Promise<TaskRecord> {
+): Promise<{ id: string }> {
   return createTask(ctx, taskInput(overrides), createdBy);
 }
+
+export const makeAsset = (
+  ctx: CoreContext,
+  overrides: Partial<z.input<typeof createAssetRequestSchema>> = {},
+) =>
+  createAsset(
+    ctx,
+    createAssetRequestSchema.parse({ name: "Dishwasher", ...overrides }),
+  );
 
 export const weekly = (startDate: string, byWeekday: number[] = [1]) => ({
   v: 1 as const,
@@ -68,3 +75,20 @@ export const everyDays = (
   anchor,
   startDate,
 });
+
+/** A notification as the server would have written it, for a person or (null) the whole household. */
+export function addNotification(
+  { params, ...values }: typeof notifications.$inferInsert & { params: object },
+  now: number = Date.now(),
+) {
+  return getDB()
+    .insert(notifications)
+    .values({
+      ...values,
+      paramsJson: params as Record<string, string | number>,
+      createdAt: new Date(now),
+      updatedAt: new Date(now),
+    })
+    .returning()
+    .get();
+}

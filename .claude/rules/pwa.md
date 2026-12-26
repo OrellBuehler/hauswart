@@ -1,26 +1,28 @@
 ---
 paths:
   - "src/lib/pwa/**"
-  - "src/lib/server/pwa/**"
+  - "internal/web/{app,manifest}*.go"
   - "src/service-worker/**"
-  - "src/routes/{manifest.webmanifest,sw.js,offline}/**"
+  - "src/routes/offline/**"
+  - "tests/manifest.test.ts"
   - "src/lib/components/app/{pwa-update,theme-color}*.svelte"
   - "scripts/*service-worker*.ts"
   - "scripts/generate-pwa-icons.ts"
   - "scripts/docker-smoke.sh"
   - "vite.config.ts"
   - "kit.config.ts"
-  - "scripts/{start,build-start}.ts"
+  - "scripts/pack-web.ts"
 ---
 
 # Installable app (PWA)
 
 - **Parts.** All ours, no PWA plugin: the service worker `src/service-worker/index.ts` (SvelteKit builds it; its own
-  `tsconfig.json`, type-checked by `bun run check`), the manifest route `GET /manifest.webmanifest` (`lib/pwa/manifest.ts`:
+  `tsconfig.json`, type-checked by `bun run check`), the manifest `GET /manifest.webmanifest` (`internal/web/manifest.go`:
   standalone, `start_url`/`scope` `/`, light palette, icons from `static/icons`, `description` in the browser's language),
   registration plus update toast (`components/app/pwa-update.svelte`; `serviceWorker.register` is off in `kit.config.ts`),
-  `ThemeColor` (the `theme-color` tags follow the colour mode) and `GET /offline` (`csr = false`, light only like the guest
-  pages, see `isScriptlessPath`). The three routes are public paths and `public` in the authz inventory. Registration
+  `ThemeColor` (the `theme-color` tags follow the colour mode) and `GET /offline` (a page the build prerenders per language,
+  `csr = false`, light only like the guest pages, see `src/hooks.server.ts`). Manifest, worker and offline page are public
+  paths (`publicPaths` in `internal/web/server.go`, `tests/gate.test.ts`). Registration
   needs HTTPS or localhost and does nothing in `bun dev`.
 - **Caching rule: the worker never holds user data.** `lib/pwa/worker.ts` (pure, tested) is its whole behaviour; the
   worker file only wires it to the events. It precaches built static client files (`_app/immutable/**` js/css/woff2,
@@ -41,11 +43,12 @@ paths:
   `precacheUrls(immutable, assets, skip)`. A production build **fails** when the manifest has no such chunk (the viewer was renamed or
   imported statically), so the rule cannot rot unnoticed; `bun dev` has no build files and the list is empty. Offline, the Garage's stage
   then cannot fetch the chunk, which `car-viewer.svelte` words ("needs a connection", `navigator.onLine`) over the car's photo.
-- **Serving.** adapter-bun answers `build/client` files from its own routes before the hook and without
-  `Cache-Control`, so `bun run build` copies SvelteKit's `service-worker.js` (one file, checked) to `build/server/sw.js`
-  (`scripts/copy-service-worker.ts`) and `src/routes/sw.js` serves it as `/sw.js` (the address installed apps already
-  have registered) with `no-cache`, an ETag (304) and the hook's headers. It is a 404 in `bun dev` and tests
-  (`setServiceWorkerSource`). It is registered as `/sw.js` with `type: "module"` and scope `/`.
+- **Serving.** The server embeds the built web app (`scripts/pack-web.ts`, which fails when the worker imports other files)
+  and answers `/sw.js` (the address installed apps already have registered) with SvelteKit's `service-worker.js`, with
+  `no-cache`, an ETag (304) and the server's headers (`internal/web/app.go`). A server built without the web app answers 404.
+  Every other address gets the app's page with 200, and the app itself says when it knows none (`(app)/[...path]`); only one that
+  looks like a file (`/favicon.ico`) is a 404 from the server.
+  It is registered as `/sw.js` with `type: "module"` and scope `/`.
   `scripts/docker-smoke.sh` checks manifest, worker and offline page.
 - **Update flow.** A new worker waits (no `skipWaiting` on install) until the person clicks "Reload" in the toast,
   which posts `SKIP_WAITING` (the message the workbox worker took too); the worker then claims the open pages and only
@@ -61,7 +64,7 @@ paths:
   status bar stays `default` (iOS 26 draws an edge blur over `cover` pages), so safe-area insets are 0 except at the
   bottom where the shell adds them explicitly.
 - **No share target** (`share_target`; Chromium only, Safari ignores it): a shared file arrives as a multipart `POST` navigation to an address of the app.
-  Answering it takes either (a) a server route outside `/api/v1` (say `/costs/quick/share`): `isCrossSiteWrite` (`auth/origin.ts`) would refuse the
+  Answering it takes either (a) a server route outside `/api/v1` (say `/costs/quick/share`): `crossSiteWrite` (`internal/web/server.go`) would refuse the
   request, so that one path needs its own exemption and its own guard (the session cookie is SameSite=Lax, which is no substitute for the origin
   check), and the route should only park the file for the signed-in person and open the quick page to confirm it, never book anything; or (b) a
   service worker `fetch` handler for that one `POST` that keeps the file in the worker's

@@ -140,43 +140,9 @@ export function isoWeekStart(date: string): string {
   return addDays(date, -(weekday(date) - 1));
 }
 
-export function isoWeekEnd(date: string): string {
-  return addDays(date, 7 - weekday(date));
-}
-
-export function isoWeek(date: string): { year: number; week: number } {
-  const thursday = addDays(date, 4 - weekday(date));
-  const { year } = parseDate(thursday);
-  const dayOfYear =
-    dayNumber(thursday) - dayNumber(`${String(year).padStart(4, "0")}-01-01`);
-  return { year, week: Math.floor(dayOfYear / 7) + 1 };
-}
-
-export function monthStart(date: string): string {
-  const { year, month } = parseDate(date);
-  return formatDate(year, month, 1);
-}
-
 export function monthEnd(date: string): string {
   const { year, month } = parseDate(date);
   return formatDate(year, month, daysInMonth(year, month));
-}
-
-export function quarterStart(date: string): string {
-  const { year, month } = parseDate(date);
-  return formatDate(year, Math.floor((month - 1) / 3) * 3 + 1, 1);
-}
-
-export function quarterEnd(date: string): string {
-  return monthEnd(addMonths(quarterStart(date), 2));
-}
-
-export function yearStart(date: string): string {
-  return formatDate(parseDate(date).year, 1, 1);
-}
-
-export function yearEnd(date: string): string {
-  return formatDate(parseDate(date).year, 12, 31);
 }
 
 /** a - b in whole days. */
@@ -188,37 +154,8 @@ export function compareDates(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-export function minDate(a: string, b: string): string {
-  return a <= b ? a : b;
-}
-
 export function maxDate(a: string, b: string): string {
   return a >= b ? a : b;
-}
-
-/**
- * The nth weekday (ISO 1-7) of a month. nth 1 = first, -1 = last.
- * Returns null when the month has no such occurrence (e.g. a fifth Monday).
- */
-export function nthWeekdayOfMonth(
-  year: number,
-  month: number,
-  wd: number,
-  nth: number,
-): string | null {
-  if (!Number.isInteger(nth) || nth === 0) {
-    throw new RangeError(`nth must be a non-zero integer, got ${nth}`);
-  }
-  const dim = daysInMonth(year, month);
-  let day: number;
-  if (nth > 0) {
-    const first = weekday(formatDate(year, month, 1));
-    day = 1 + ((wd - first + 7) % 7) + 7 * (nth - 1);
-  } else {
-    const last = weekday(formatDate(year, month, dim));
-    day = dim - ((last - wd + 7) % 7) - 7 * (-nth - 1);
-  }
-  return day >= 1 && day <= dim ? formatDate(year, month, day) : null;
 }
 
 type ZonedParts = {

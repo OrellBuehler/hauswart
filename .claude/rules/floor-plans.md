@@ -1,10 +1,10 @@
 ---
 paths:
   - "src/lib/floor-plans/**"
-  - "src/lib/server/floor-plans/**"
-  - "src/lib/server/api/handlers/floorPlans.ts"
+  - "internal/core/floorplans*.go"
+  - "internal/api/inventory.go"
   - "src/lib/api/schemas/floor-plans.ts"
-  - "src/routes/api/v1/floor-plans/**"
+  - "tests/api/v1/floor-plans/**"
   - "src/lib/components/floor-plans/**"
   - "src/routes/?app?/rooms/plan/**"
   - "mobile/shared/src/commonMain/kotlin/ch/orellbuehler/hauswart/feature/floorplan/**"

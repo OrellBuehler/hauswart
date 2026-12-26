@@ -164,7 +164,7 @@ fun sharePartsStatusText(
     }
 
 /**
- * The basis points the server stores next to exact parts, as `sharesFromAmounts` in `src/lib/server/costs/split.ts`
+ * The basis points the server stores next to exact parts, as `sharesFromAmounts` in `src/lib/costs/custom-split.ts`
  * derives them. People in user id order; round by round, 10000 less one for every reserved person is split among the
  * others by their amounts (largest remainder, the earlier id first on a tie). When nobody of them got 0 that is the
  * result and every reserved person gets exactly 1; otherwise everybody who got 0 is reserved too and the round repeats.

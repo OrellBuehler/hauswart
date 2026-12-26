@@ -72,7 +72,7 @@ func NewRouter() *Router {
 		if r.meta.ID == contract.OpOpenapi.ID {
 			r.serve = serveOpenAPI
 		} else if r.serve == nil {
-			r.serve = notPorted
+			panic("nothing serves " + r.meta.ID)
 		}
 		router.root.add(strings.Split(r.meta.Path, "/"), r.meta.Method, r)
 	}
@@ -114,8 +114,4 @@ func (router *Router) Serve(c *Call) {
 		}
 	}
 	r.serve(c)
-}
-
-func notPorted(c *Call) {
-	WriteError(c.W, app.NewError(contract.ErrorCodeInternal, "Not implemented").WithStatus(http.StatusNotImplemented))
 }

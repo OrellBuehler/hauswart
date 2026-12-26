@@ -182,7 +182,7 @@ export function percentStatus(
 }
 
 /**
- * The basis points the server stores next to exact parts, as `sharesFromAmounts` in `src/lib/server/costs/split.ts`
+ * The basis points the server stores next to exact parts, as `sharesFromAmounts` in `internal/core/costs_split.go`
  * derives them (the test compares the two): people in id order; round by round the 10000 points less one per reserved
  * person are split among the others by their amounts (largest remainder), and whoever got 0 is reserved and gets exactly
  * 1, until nobody gets 0.

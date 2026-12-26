@@ -53,8 +53,30 @@ type UserEnvelope struct {
 }
 
 type LoginRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Username string  `json:"username"`
+	Password string  `json:"password"`
+	Code     *string `json:"code,omitzero"`
+}
+
+type PasskeyRequestOptions struct {
+	Options map[string]any `json:"options"`
+}
+
+type PasskeySignInRequestCredentialResponse struct {
+	ClientDataJSON    string `json:"clientDataJSON"`
+	AuthenticatorData string `json:"authenticatorData"`
+	Signature         string `json:"signature"`
+}
+
+type PasskeySignInRequestCredential struct {
+	ID       string                                 `json:"id"`
+	RawID    string                                 `json:"rawId"`
+	Type     string                                 `json:"type"`
+	Response PasskeySignInRequestCredentialResponse `json:"response"`
+}
+
+type PasskeySignInRequest struct {
+	Credential PasskeySignInRequestCredential `json:"credential"`
 }
 
 type MeResponse struct {
@@ -74,9 +96,70 @@ type ChangePasswordRequest struct {
 	NewPassword     string `json:"newPassword"`
 }
 
+type SecurityTwoFactor struct {
+	Enabled           bool           `json:"enabled"`
+	EnabledAt         *dates.Instant `json:"enabledAt"`
+	RecoveryCodesLeft int64          `json:"recoveryCodesLeft"`
+}
+
+type Passkey struct {
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	BackedUp   bool           `json:"backedUp"`
+	LastUsedAt *dates.Instant `json:"lastUsedAt"`
+	CreatedAt  dates.Instant  `json:"createdAt"`
+}
+
+type Security struct {
+	TwoFactor SecurityTwoFactor `json:"twoFactor"`
+	Passkeys  []Passkey         `json:"passkeys"`
+}
+
+type ConfirmPasswordRequest struct {
+	CurrentPassword string `json:"currentPassword"`
+}
+
+type TwoFactorSetup struct {
+	Secret string `json:"secret"`
+	Uri    string `json:"uri"`
+}
+
+type EnableTwoFactorRequest struct {
+	Code string `json:"code"`
+}
+
+type RecoveryCodes struct {
+	RecoveryCodes []string `json:"recoveryCodes"`
+}
+
+type PasskeyCreationOptions struct {
+	Options map[string]any `json:"options"`
+}
+
+type CreatePasskeyRequestCredentialResponse struct {
+	ClientDataJSON    string   `json:"clientDataJSON"`
+	AttestationObject string   `json:"attestationObject"`
+	Transports        []string `json:"transports,omitzero"`
+}
+
+type CreatePasskeyRequestCredential struct {
+	ID       string                                 `json:"id"`
+	RawID    string                                 `json:"rawId"`
+	Type     string                                 `json:"type"`
+	Response CreatePasskeyRequestCredentialResponse `json:"response"`
+}
+
+type CreatePasskeyRequest struct {
+	Name       string                         `json:"name"`
+	Credential CreatePasskeyRequestCredential `json:"credential"`
+}
+
+type IDParams struct {
+	ID string `json:"id"`
+}
+
 type TokenRequest struct {
-	Username   string  `json:"username"`
-	Password   string  `json:"password"`
+	LoginRequest
 	DeviceName string  `json:"deviceName"`
 	Platform   *string `json:"platform,omitzero"`
 }
@@ -119,10 +202,6 @@ type CreateTokenRequest struct {
 type CreatedAPIToken struct {
 	APIToken
 	Token string `json:"token"`
-}
-
-type IDParams struct {
-	ID string `json:"id"`
 }
 
 type AdminUser struct {
@@ -200,6 +279,144 @@ type RoomAreaImportItem struct {
 
 type RoomAreaImport struct {
 	Items []RoomAreaImportItem `json:"items"`
+}
+
+type FloorPlanPoint struct {
+	X int64 `json:"x"`
+	Y int64 `json:"y"`
+}
+
+type FloorPlanWall struct {
+	X1 int64 `json:"x1"`
+	Y1 int64 `json:"y1"`
+	X2 int64 `json:"x2"`
+	Y2 int64 `json:"y2"`
+}
+
+type FloorPlanOpening struct {
+	FloorPlanWall
+	Kind string `json:"kind"`
+}
+
+type FloorPlanObject struct {
+	Kind     string `json:"kind"`
+	X        int64  `json:"x"`
+	Y        int64  `json:"y"`
+	Width    int64  `json:"width"`
+	Depth    int64  `json:"depth"`
+	Rotation int64  `json:"rotation"`
+}
+
+type FloorPlanGeometry struct {
+	Floor    []FloorPlanPoint   `json:"floor"`
+	Walls    []FloorPlanWall    `json:"walls"`
+	Openings []FloorPlanOpening `json:"openings"`
+	Objects  []FloorPlanObject  `json:"objects"`
+	Height   *int64             `json:"height"`
+}
+
+type FloorPlanAsset struct {
+	AssetID  string  `json:"assetId"`
+	Name     string  `json:"name"`
+	Kind     string  `json:"kind"`
+	Category *string `json:"category"`
+	X        int64   `json:"x"`
+	Y        int64   `json:"y"`
+}
+
+type FloorPlanRoom struct {
+	ID        string            `json:"id"`
+	RoomID    *string           `json:"roomId"`
+	RoomName  *string           `json:"roomName"`
+	X         int64             `json:"x"`
+	Y         int64             `json:"y"`
+	Rotation  int64             `json:"rotation"`
+	Geometry  FloorPlanGeometry `json:"geometry"`
+	AreaSqm   float64           `json:"areaSqm"`
+	Assets    []FloorPlanAsset  `json:"assets"`
+	CreatedAt dates.Instant     `json:"createdAt"`
+	UpdatedAt dates.Instant     `json:"updatedAt"`
+}
+
+type FloorPlan struct {
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	SortOrder int64           `json:"sortOrder"`
+	Rooms     []FloorPlanRoom `json:"rooms"`
+	CreatedAt dates.Instant   `json:"createdAt"`
+	UpdatedAt dates.Instant   `json:"updatedAt"`
+}
+
+type SaveFloorPlanScanRequestRoomNewRoom struct {
+	Name string             `json:"name"`
+	Icon schema.Opt[string] `json:"icon,omitzero"`
+}
+
+type SaveFloorPlanScanRequestRoomGeometryFloor = FloorPlanPoint
+
+type SaveFloorPlanScanRequestRoomGeometryWall = FloorPlanWall
+
+type SaveFloorPlanScanRequestRoomGeometryOpening = FloorPlanOpening
+
+type SaveFloorPlanScanRequestRoomGeometryObject = FloorPlanObject
+
+type SaveFloorPlanScanRequestRoomGeometry struct {
+	Floor    []SaveFloorPlanScanRequestRoomGeometryFloor   `json:"floor"`
+	Walls    []SaveFloorPlanScanRequestRoomGeometryWall    `json:"walls"`
+	Openings []SaveFloorPlanScanRequestRoomGeometryOpening `json:"openings"`
+	Objects  []SaveFloorPlanScanRequestRoomGeometryObject  `json:"objects"`
+	Height   *int64                                        `json:"height"`
+}
+
+type SaveFloorPlanScanRequestRoomAssetNewAsset struct {
+	Name     string             `json:"name"`
+	Category schema.Opt[string] `json:"category,omitzero"`
+}
+
+type SaveFloorPlanScanRequestRoomAsset struct {
+	AssetID  *string                                    `json:"assetId,omitzero"`
+	NewAsset *SaveFloorPlanScanRequestRoomAssetNewAsset `json:"newAsset,omitzero"`
+	X        int64                                      `json:"x"`
+	Y        int64                                      `json:"y"`
+}
+
+type SaveFloorPlanScanRequestRoom struct {
+	RoomID   *string                              `json:"roomId,omitzero"`
+	NewRoom  *SaveFloorPlanScanRequestRoomNewRoom `json:"newRoom,omitzero"`
+	X        int64                                `json:"x"`
+	Y        int64                                `json:"y"`
+	Rotation int64                                `json:"rotation"`
+	Geometry SaveFloorPlanScanRequestRoomGeometry `json:"geometry"`
+	Assets   []SaveFloorPlanScanRequestRoomAsset  `json:"assets"`
+}
+
+type SaveFloorPlanScanRequest struct {
+	PlanID *string                        `json:"planId,omitzero"`
+	Name   *string                        `json:"name,omitzero"`
+	Rooms  []SaveFloorPlanScanRequestRoom `json:"rooms"`
+}
+
+type UpdateFloorPlanRequest struct {
+	Name      *string `json:"name,omitzero"`
+	SortOrder *int64  `json:"sortOrder,omitzero"`
+}
+
+type FloorPlanRoomParams struct {
+	ID         string `json:"id"`
+	PlanRoomID string `json:"planRoomId"`
+}
+
+type UpdateFloorPlanRoomRequest struct {
+	RoomID   schema.Opt[string] `json:"roomId,omitzero"`
+	X        *int64             `json:"x,omitzero"`
+	Y        *int64             `json:"y,omitzero"`
+	Rotation *int64             `json:"rotation,omitzero"`
+}
+
+type PlaceAssetRequest struct {
+	PlanRoomID string `json:"planRoomId"`
+	X          int64  `json:"x"`
+	Y          int64  `json:"y"`
 }
 
 type ListAssetsQuery struct {
@@ -328,6 +545,7 @@ type ListTasksQuery struct {
 	ExternalSource  *string `json:"externalSource,omitzero"`
 	ExternalRef     *string `json:"externalRef,omitzero"`
 	HasSteps        *bool   `json:"hasSteps,omitzero"`
+	Due             *string `json:"due,omitzero"`
 }
 
 type Season struct {
@@ -3287,15 +3505,23 @@ type PageRevision struct {
 type SearchQuery struct {
 	Q     string  `json:"q"`
 	Type  *string `json:"type,omitzero"`
+	Costs *bool   `json:"costs,omitzero"`
 	Limit int64   `json:"limit"`
 }
 
+type SearchHitCost struct {
+	AmountMinor int64   `json:"amountMinor"`
+	Currency    string  `json:"currency"`
+	Date        *string `json:"date"`
+}
+
 type SearchHit struct {
-	Type    string `json:"type"`
-	ID      string `json:"id"`
-	Title   string `json:"title"`
-	Snippet string `json:"snippet"`
-	URL     string `json:"url"`
+	Type    string         `json:"type"`
+	ID      string         `json:"id"`
+	Title   string         `json:"title"`
+	Snippet string         `json:"snippet"`
+	URL     string         `json:"url"`
+	Cost    *SearchHitCost `json:"cost,omitzero"`
 }
 
 type SearchResponse struct {
@@ -3364,7 +3590,36 @@ type NotificationSettingsPutRequest struct {
 	QuietStart  *string                   `json:"quietStart"`
 	QuietEnd    *string                   `json:"quietEnd"`
 	PushStages  []string                  `json:"pushStages"`
+	KnownStages []string                  `json:"knownStages,omitzero"`
 	Targets     []NotificationTargetInput `json:"targets"`
+}
+
+type PushDevice struct {
+	ID         string         `json:"id"`
+	Label      string         `json:"label"`
+	CreatedAt  dates.Instant  `json:"createdAt"`
+	LastSentAt *dates.Instant `json:"lastSentAt"`
+}
+
+type PushDevicesResponse struct {
+	PublicKey string       `json:"publicKey"`
+	Items     []PushDevice `json:"items"`
+}
+
+type PushDeviceRequestKeys struct {
+	P256dh string `json:"p256dh"`
+	Auth   string `json:"auth"`
+}
+
+type PushDeviceRequest struct {
+	Endpoint string                `json:"endpoint"`
+	Keys     PushDeviceRequestKeys `json:"keys"`
+	Label    string                `json:"label"`
+}
+
+type PushTestResponse struct {
+	Status string  `json:"status"`
+	Error  *string `json:"error"`
 }
 
 type Integration struct {

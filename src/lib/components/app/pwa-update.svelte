@@ -82,7 +82,7 @@
   }
 
   // Production builds only (SvelteKit does not bundle the worker in `bun dev`), and a secure
-  // context, so plain HTTP never registers. /sw.js is src/service-worker, served by src/routes/sw.js.
+  // context, so plain HTTP never registers. /sw.js is src/service-worker, served by the server (internal/web).
   $effect(() => {
     if (dev || !window.isSecureContext || !("serviceWorker" in navigator)) {
       return;

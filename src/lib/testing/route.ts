@@ -1,15 +1,15 @@
-import type { RequestEvent } from "@sveltejs/kit";
 import type { AnyEndpoint } from "#lib/api/registry.ts";
 import { SESSION_COOKIE } from "#lib/api/constants.ts";
-import { handle } from "../../hooks.server";
-import {
-  createTestEvent,
-  type FakeCookies,
-  type TestEventOptions,
-} from "./event";
-import { callGoServer, usesGoServer } from "./go-server.ts";
+import { FakeCookies } from "./cookies.ts";
+import { sendToServer } from "./go-server.ts";
 
-export interface CallOptions extends Omit<TestEventOptions, "body" | "locals"> {
+export interface CallOptions {
+  /** The address; of an endpoint only its query counts. */
+  url?: string;
+  params?: Record<string, string>;
+  method?: string;
+  headers?: Record<string, string>;
+  cookies?: Record<string, string>;
   /** Session token (from `loginTestUser`), sent as the session cookie. */
   session?: string;
   /** API token plaintext, sent as `Authorization: Bearer`. */
@@ -17,132 +17,98 @@ export interface CallOptions extends Omit<TestEventOptions, "body" | "locals"> {
   /** JSON request body; sets `content-type: application/json`. */
   json?: unknown;
   /** Raw body, for malformed-input tests. */
-  rawBody?: string;
+  rawBody?: string | Uint8Array;
+  form?: Record<string, string | File> | FormData;
   /** `Origin` header. Defaults to the app origin on state-changing requests; null sends none. */
   origin?: string | null;
+  /** The address of the client. */
+  ip?: string;
 }
 
 export interface RouteResult {
   res: Response;
   /** Parsed JSON, text for other text types, bytes (`Uint8Array`) for files; null when empty. */
   body: unknown;
+  /** The answer's body as it came. */
+  bytes: Uint8Array;
   cookies: FakeCookies;
-  event: ReturnType<typeof createTestEvent>;
 }
 
 /**
- * Runs a route handler through the real `handle` hook, the way a request
- * reaches it in production: hook auth, then the handler. Same-origin and JSON
- * headers are filled in unless overridden.
+ * Sends a request to the server under test: to an endpoint of the registry, whose answer has to match its schema, or
+ * with null to the address given. Same-origin and JSON headers are filled in unless overridden.
  */
 export async function callRoute(
-  handler: (event: RequestEvent) => Response | Promise<Response>,
+  endpoint: AnyEndpoint | null,
   opts: CallOptions = {},
 ): Promise<RouteResult> {
-  const {
-    session,
-    bearer,
-    json,
-    rawBody,
-    origin,
-    headers = {},
-    ...rest
-  } = opts;
-  const url = rest.url ?? "http://localhost/";
-  const method =
-    rest.method ??
-    (json !== undefined || rawBody !== undefined || rest.form !== undefined
-      ? "POST"
-      : "GET");
-  const merged: Record<string, string> = { ...headers };
-  const has = (name: string) =>
-    Object.keys(merged).some((k) => k.toLowerCase() === name);
+  const { json, rawBody, form, origin, params = {} } = opts;
+  const url = new URL(opts.url ?? "http://localhost/");
+  if (endpoint) {
+    url.pathname = endpoint.path.replace(/\{(\w+)\}/g, (_, name: string) =>
+      encodeURIComponent(params[name] ?? ""),
+    );
+  }
+  const hasBody =
+    json !== undefined || rawBody !== undefined || form !== undefined;
+  const method = opts.method ?? endpoint?.method ?? (hasBody ? "POST" : "GET");
+  const headers = new Headers(opts.headers);
   if (json !== undefined || rawBody !== undefined) {
-    if (!has("content-type")) merged["content-type"] = "application/json";
+    if (!headers.has("content-type"))
+      headers.set("content-type", "application/json");
   }
-  if (bearer) merged.authorization = `Bearer ${bearer}`;
-  if (origin !== null && !has("origin") && method !== "GET") {
-    merged.origin = origin ?? new URL(url).origin;
-  } else if (origin) {
-    merged.origin = origin;
-  }
-  const event = createTestEvent({
-    ...rest,
-    url,
-    method,
-    headers: merged,
-    body: rawBody ?? (json === undefined ? undefined : JSON.stringify(json)),
-    cookies: {
-      ...(session ? { [SESSION_COOKIE]: session } : {}),
-      ...rest.cookies,
-    },
+  if (opts.bearer) headers.set("authorization", `Bearer ${opts.bearer}`);
+  if (origin) headers.set("origin", origin);
+  else if (origin !== null && !headers.has("origin") && method !== "GET")
+    headers.set("origin", url.origin);
+
+  let body: BodyInit | undefined;
+  if (form instanceof FormData) body = form;
+  else if (form) {
+    body = new FormData();
+    for (const [k, v] of Object.entries(form)) body.append(k, v);
+  } else if (rawBody !== undefined) body = rawBody as BodyInit;
+  else if (json !== undefined) body = JSON.stringify(json);
+
+  const cookies = new FakeCookies({
+    ...(opts.session ? { [SESSION_COOKIE]: opts.session } : {}),
+    ...opts.cookies,
   });
-  const res = usesGoServer
-    ? await callGo(handler, event)
-    : await handle({
-        event: event as never,
-        resolve: ((e: RequestEvent) => handler(e)) as never,
-      });
+  if (cookies.jar.size > 0 && !headers.has("cookie"))
+    headers.set("cookie", cookies.header());
+  const { response: res, setCookies } = await sendToServer(
+    new Request(url, { method, headers, body }),
+    opts.ip ?? "203.0.113.7",
+  );
+  setCookies.forEach((header) => cookies.store(header));
+
   const bytes = new Uint8Array(await res.arrayBuffer());
   const type = res.headers.get("content-type") ?? "";
-  let body: unknown = null;
-  if (bytes.length > 0) {
-    if (
-      /^(image|model\/gltf-binary|application\/(pdf|octet-stream))/i.test(type)
-    ) {
-      body = bytes;
-    } else {
-      const text = new TextDecoder().decode(bytes);
-      try {
-        body = JSON.parse(text);
-      } catch (err) {
-        if (!(err instanceof SyntaxError)) throw err;
-        body = text;
-      }
+  let content: unknown = null;
+  if (
+    /^(image|model\/gltf-binary|application\/(pdf|octet-stream))/i.test(type)
+  ) {
+    content = bytes.length > 0 ? bytes : null;
+  } else if (bytes.length > 0) {
+    const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+    try {
+      content = JSON.parse(text);
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err;
+      content = text;
     }
   }
-  return { res, body, cookies: event.cookies, event };
-}
-
-/** Sends the request of a test event to the Go server; the cookies it sets end up on the event. */
-export async function callGo(
-  handler: unknown,
-  event: ReturnType<typeof createTestEvent>,
-): Promise<Response> {
-  const { response, cookies } = await callGoServer(
-    (handler as { endpoint?: AnyEndpoint }).endpoint,
-    {
-      url: event.url,
-      request: event.request,
-      params: event.params,
-      cookies: event.cookies.getAll(),
-      address: event.getClientAddress(),
-    },
-  );
-  for (const header of cookies) {
-    const [pair, ...attributes] = header.split("; ");
-    const name = pair!.slice(0, pair!.indexOf("="));
-    const value = pair!.slice(pair!.indexOf("=") + 1);
-    const given = new Map(
-      attributes.map((a) => {
-        const [k, v] = a.split("=");
-        return [k!.toLowerCase(), v];
-      }),
-    );
-    if (given.get("max-age") === "0") {
-      event.cookies.delete(name);
-      continue;
-    }
-    event.cookies.set(name, value, {
-      path: given.get("path"),
-      httpOnly: given.has("httponly"),
-      sameSite: given.get("samesite")?.toLowerCase(),
-      ...(given.has("secure") ? {} : { secure: false }),
-      ...(given.has("expires")
-        ? { expires: new Date(given.get("expires")!) }
-        : {}),
-      ...(given.has("max-age") ? { maxAge: Number(given.get("max-age")) } : {}),
-    });
+  if (
+    endpoint &&
+    res.ok &&
+    res.status !== 204 &&
+    endpoint.responseType !== "binary"
+  ) {
+    const check = endpoint.response.safeParse(content);
+    if (!check.success)
+      throw new Error(
+        `The answer of ${endpoint.id} does not match its schema: ${check.error.message}`,
+      );
   }
-  return response;
+  return { res, body: content, bytes, cookies };
 }

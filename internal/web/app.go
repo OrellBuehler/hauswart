@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"io"
 	"io/fs"
-	"mime"
 	"net/http"
 	"net/url"
 	"path"
@@ -35,18 +34,19 @@ const (
 	immutable = "public, max-age=31536000, immutable"
 )
 
-// asset is a file of the app, ready to send.
+// asset is a file of the app. It is read when it is sent: held in memory, the app would be a third of the idle server.
 type asset struct {
-	body  []byte
+	open  func() (io.ReadCloser, error)
+	size  int
 	gzip  bool
 	mime  string
 	etag  string
 	cache string
 }
 
-func newAsset(name string, body []byte, zipped bool) asset {
+func newAsset(name string, body []byte, zipped bool, open func() (io.ReadCloser, error)) asset {
 	sum := sha256.Sum256(body)
-	a := asset{body: body, gzip: zipped, mime: mime.TypeByExtension(path.Ext(name)), etag: `"` + hex.EncodeToString(sum[:16]) + `"`, cache: noCache}
+	a := asset{open: open, size: len(body), gzip: zipped, mime: mimeTypes[path.Ext(name)], etag: `"` + hex.EncodeToString(sum[:16]) + `"`, cache: noCache}
 	if strings.HasPrefix(name, "/_app/immutable/") {
 		a.cache = immutable
 	}
@@ -63,18 +63,10 @@ type webApp struct {
 	styles string
 }
 
+// mimeTypes are the types of the files of the app; the table of the system must not decide what the browser gets.
 var mimeTypes = map[string]string{
 	".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
 	".woff2": "font/woff2", ".json": "application/json", ".html": htmlType,
-}
-
-func init() {
-	// The system's own table must not decide what the browser gets.
-	for ext, t := range mimeTypes {
-		if err := mime.AddExtensionType(ext, t); err != nil {
-			panic(err)
-		}
-	}
 }
 
 var (
@@ -94,7 +86,7 @@ func loadApp(files fs.FS) (*webApp, error) {
 			return err
 		}
 		plain, zipped := strings.CutSuffix("/"+name, ".gz")
-		a.files[plain] = newAsset(plain, body, zipped)
+		a.files[plain] = newAsset(plain, body, zipped, func() (io.ReadCloser, error) { return files.Open(name) })
 		return nil
 	})
 	if err != nil {
@@ -122,20 +114,25 @@ func loadApp(files fs.FS) (*webApp, error) {
 		if err != nil {
 			return nil, err
 		}
-		a.shell[locale] = newAsset("/index.html", zipped, true)
+		a.shell[locale] = newAsset("/index.html", zipped, true, func() (io.ReadCloser, error) {
+			return io.NopCloser(bytes.NewReader(zipped)), nil
+		})
 	}
 	return a, nil
 }
 
 func (a asset) text() ([]byte, error) {
-	if !a.gzip {
-		return a.body, nil
-	}
-	r, err := gzip.NewReader(bytes.NewReader(a.body))
+	body, err := a.open()
 	if err != nil {
 		return nil, err
 	}
-	return io.ReadAll(r)
+	defer body.Close()
+	if a.gzip {
+		if body, err = gzip.NewReader(body); err != nil {
+			return nil, err
+		}
+	}
+	return io.ReadAll(body)
 }
 
 func compress(text []byte) ([]byte, error) {
@@ -169,24 +166,35 @@ func (a asset) send(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	body := a.body
+	size, open := a.size, a.open
 	if a.gzip {
 		h.Add("Vary", "Accept-Encoding")
 		if acceptsGzip(r) {
 			h.Set("Content-Encoding", "gzip")
 		} else {
-			var err error
-			if body, err = a.text(); err != nil {
-				logs.Error("web.asset", err)
-				http.Error(w, "Internal Error", http.StatusInternalServerError)
+			text, err := a.text()
+			if err != nil {
+				assetFailed(w, err)
 				return
 			}
+			size, open = len(text), func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(text)), nil }
 		}
 	}
-	h.Set("Content-Length", strconv.Itoa(len(body)))
-	if r.Method != http.MethodHead {
-		w.Write(body)
+	body, err := open()
+	if err != nil {
+		assetFailed(w, err)
+		return
 	}
+	defer body.Close()
+	h.Set("Content-Length", strconv.Itoa(size))
+	if r.Method != http.MethodHead {
+		io.Copy(w, body)
+	}
+}
+
+func assetFailed(w http.ResponseWriter, err error) {
+	logs.Error("web.asset", err)
+	http.Error(w, "Internal Error", http.StatusInternalServerError)
 }
 
 // sameETag: If-None-Match may list several tags, and a proxy may have weakened them (`W/"…"`).

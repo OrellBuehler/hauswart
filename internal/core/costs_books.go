@@ -7,6 +7,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/js"
 	"github.com/orellbuehler/hauswart/internal/row"
 )
 
@@ -179,11 +180,12 @@ func GetCostBook(c *app.Ctx, id string) (contract.CostBook, error) {
 	return books[0], nil
 }
 
-// costBookNameTaken compares names by costNameKey, so that "auto" cannot join an "Auto" a picker would show twice.
+// costBookNameTaken compares names by js.NameKey (SQLite's own lower() folds ASCII only), so that "auto" cannot join an
+// "Auto" a picker would show twice.
 func costBookNameTaken(c *app.Ctx, name, except string) (bool, error) {
 	books, err := db.List[row.CostBook](c.DB, "")
 	return slices.ContainsFunc(books, func(b row.CostBook) bool {
-		return b.ID != except && costNameKey(b.Name) == costNameKey(name)
+		return b.ID != except && js.NameKey(b.Name) == js.NameKey(name)
 	}), err
 }
 

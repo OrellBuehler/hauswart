@@ -10,6 +10,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/dates"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/js"
 	"github.com/orellbuehler/hauswart/internal/row"
 )
 
@@ -24,7 +25,7 @@ func bookImport(c *app.Ctx, decisions []*importDecision, tags importTags, tagIDs
 		if err != nil {
 			return nil, err
 		}
-		tagIDs[costNameKey(tag.Text)] = created.ID
+		tagIDs[js.NameKey(tag.Text)] = created.ID
 		booked.TagsCreated++
 	}
 	var costs []contract.CreateCostRequest
@@ -40,7 +41,7 @@ func bookImport(c *app.Ctx, decisions []*importDecision, tags importTags, tagIDs
 			payments = append(payments, d.plan.payment.request)
 			dated(*d.plan.payment.request.Date)
 		case d.action == contract.CostImportRowActionEntry:
-			ids := mapSlice(d.plan.tags, func(name string) string { return tagIDs[costNameKey(name)] })
+			ids := mapSlice(d.plan.tags, func(name string) string { return tagIDs[js.NameKey(name)] })
 			for _, e := range d.insert {
 				request := e.request
 				request.TagIDs = ids

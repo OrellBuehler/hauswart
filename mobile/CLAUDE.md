@@ -871,7 +871,7 @@ Code: `feature/search/` (`SearchStore`, `SearchCopy`, `SearchMatch`, `RecentSear
 - **The server searches; the copy does while it cannot be reached** (`SearchCopy.load` reads the whole lists of the replica through `OfflineReads.fromDevice`, no key of its own). When the connection is known to be away the
   copy answers at once and the server is asked all the same; a search that got no answer runs again by itself when the server is back. `offlineText` ("Offline. Stand: ..." and what the copy leaves out) stands above such hits;
   only a device without a copy shows "braucht eine Verbindung" (`needsConnection`).
-- **Same rules as the server** (`src/lib/server/search/match.ts`, "Search" in `.claude/rules/docs-attachments-search-backup.md`): start of a word, inside a word, then typos. `SearchMatch.kt` mirrors that file, with the same cases in
+- **Same rules as the server** (`internal/core/search_match.go`, "Search" in `.claude/rules/docs-attachments-search-backup.md`): start of a word, inside a word, then typos. `SearchMatch.kt` mirrors that file, with the same cases in
   `SearchMatchTest`; **change both together**. The kinds and fields are the server's index, so a phone number or an address is found in neither, and a text that mentions a secret ends at its first block (`withoutSecrets`).
 - **What the copy leaves out:** documentation pages beyond title and excerpt, cost entries older than the previous year, archived things, the text of files.
 - **Costs** show day, amount and the matching text (`detailOf`). The store asks for them (`costs = true`): a server sends these kinds to no app that does not, because the builds up to

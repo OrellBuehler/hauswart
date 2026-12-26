@@ -1,9 +1,11 @@
 ---
 paths:
-  - "src/lib/server/integrations/kept/**"
+  - "internal/kept/**"
+  - "src/lib/connections/kept.ts"
+  - "src/lib/components/connections/kept-*.svelte"
 ---
 
-# Kept adapter (`integrations/kept/`)
+# Kept adapter (`internal/kept/`)
 
 - **Connection** per person (`kept`, `INTEGRATION_LEVELS` user): `PUT /integrations/kept` with `config`
   `{categoryMap: {keptCategoryId: costCategory}, purchaseCategoryIds, autoAcceptCategoryIds (subset of the
@@ -11,8 +13,8 @@ map), billTasks, billCreditorFilter (case-insensitive exact creditor names; appl
 "owner", syncFrom}`; unknown keys are dropped. Everything is opt-in: no category, nothing read. `test` calls
   `me()` and reports `info.missingScopes` (of `transactions:read, bills:read, links:write, categories:read`)
   and `info.backLinks` (false without `ORIGIN`: no back-links can be written then; the card says so).
-- **Sync** (`syncConnection`, scheduler every 30 min, backoff 1, 2, 4 ... 15 min via the connection's
-  health, immediately when a connection is saved, overlap guard per connection and in the scheduler; each
+- **Sync** (`syncConnection`, job `kept.scheduler` every 30 min, backoff 1, 2, 4 ... 15 min via the connection's
+  health, immediately when a connection is saved, overlap guard per connection (a job never overlaps itself); each
   part runs on its own and the first failure becomes the connection's `lastError` code):
   - transactions of every mapped or purchase category since the cursor (`finance_sync_state`, per scope:
     a different category set, `syncFrom` or choice of books starts over; first run from `syncFrom` or 1 January) become `cost`
@@ -32,14 +34,14 @@ map), billTasks, billCreditorFilter (case-insensitive exact creditor names; appl
   category without one and of paid invoices (`billCostCategory`; they have no Kept category). `bookFor` (sync.ts) takes
   the category's book, else the default, else none; a book that is deleted or archived counts as none and the next choice
   is tried, none meaning the household's default book. The id goes into the suggestion's payload (`bookId`, left out when
-  none) and, in an automatic category, to `acceptSuggestion` as the body's `bookId` (the adapter passes it, the core
+  none) and, in an automatic category, to `core.AcceptSuggestion` as the body's `bookId` (the adapter passes it, the core
   knows no Kept). The cursors of the transactions and of the paid invoices carry a digest of the books the settings
   name (`booksScope`: the category map and the default book for transactions, the default book alone for invoices), so
   a changed choice reads everything since `syncFrom` again and the offers still waiting take the new `bookId` (a
-  decided one never changes: `recordSuggestion` rewrites pending ones only). Book ids are checked when settings are saved: the adapter's `checkReferences` (a generic hook of
-  `IntegrationAdapter`, run by `saveConnection` with the database after `validate`, and only when the request sends
-  `config`, so a save that leaves the stored settings alone never trips over a book deleted since) throws an
-  `IntegrationError` with `field: "config"`, which becomes a 400 on `config` naming the book. A book that does not exist
+  decided one never changes: `core.RecordSuggestion` rewrites pending ones only). Book ids are checked when settings are saved: the adapter's `checkBooks` (the generic hook `CheckReferences` of
+  `core.Integration`, run by `core.SaveIntegration` with the database after `Validate`, and only when the request sends
+  `config`, so a save that leaves the stored settings alone never trips over a book deleted since) returns an
+  `IntegrationError` with `Field: "config"`, which becomes a 400 on `config` naming the book. A book that does not exist
   is refused, an archived one is allowed (it counts as none when used, the form warns), and the choice for a category that
   is not mapped is dropped before the check. The web settings form has a book select under each mapped category (empty = the connection's default) and one for `defaultBookId` (empty = the household's default book); an archived choice shows a warning, a refused one `integration_kept_book_gone_error`; the accept dialog preselects the book offered with a suggestion.
 - Logs carry codes only (`kept.transaction_failed {code}`), never titles, amounts, creditors or tokens.

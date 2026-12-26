@@ -30,7 +30,46 @@ permissions:
   contents: read
 
 jobs:
+  # For both runners: the one with Xcode has no Go.
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Build the server
+        run: |
+          bun install --frozen-lockfile
+          bun run build:web
+          for os in linux/amd64 darwin/arm64; do
+            GOOS="${os%/*}" GOARCH="${os#*/}" bun run build:server
+            mkdir -p "$RUNNER_TEMP/${os%/*}"
+            mv build/hauswart "$RUNNER_TEMP/${os%/*}/"
+          done
+
+      - name: Keep the server for the iPhone
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: screenshots-server-darwin
+          path: ${{ runner.temp }}/darwin/hauswart
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Keep the server for Android
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: screenshots-server-linux
+          path: ${{ runner.temp }}/linux/hauswart
+          retention-days: 1
+          if-no-files-found: error
+
   ios:
+    needs: [server]
     runs-on: xcode-27
     timeout-minutes: 60
     defaults:
@@ -48,11 +87,18 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      - name: Build the server
+      - name: Fetch the server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: screenshots-server-darwin
+          path: build
+
+      # An artifact does not keep that a file can be run.
+      - name: Prepare the server and the demo household
         working-directory: ${{ github.workspace }}
         run: |
+          chmod +x build/hauswart
           bun install --frozen-lockfile
-          bun run build
 
       - name: Build shared iOS framework
         run: ./gradlew shared:linkDebugFrameworkIosSimulatorArm64
@@ -133,6 +179,7 @@ jobs:
           if-no-files-found: error
 
   android:
+    needs: [server]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -172,11 +219,18 @@ jobs:
         with:
           bun-version-file: .bun-version
 
-      - name: Build the server
+      - name: Fetch the server
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: screenshots-server-linux
+          path: build
+
+      # An artifact does not keep that a file can be run.
+      - name: Prepare the server and the demo household
         working-directory: ${{ github.workspace }}
         run: |
+          chmod +x build/hauswart
           bun install --frozen-lockfile
-          bun run build
 
       - name: Build debug APK
         run: ./gradlew androidApp:assembleDebug

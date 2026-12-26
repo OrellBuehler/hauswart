@@ -4,12 +4,8 @@ package core
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strconv"
-	"strings"
-
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/collate"
@@ -136,14 +132,12 @@ func contactSuggestions(c *app.Ctx, connections []row.Connection) ([]contract.Do
 	return out, nil
 }
 
-var documentSearchWord = regexp.MustCompile(`[\p{L}\p{N}]+`)
-
-// searchLinkedDocuments finds the titles (never the text of a document) of linked documents that match every word. Only
-// documents the person's own connection can read are searched, so a document somebody else linked from their private
+// searchLinkedDocuments finds the titles (never the text of a document) of linked documents that have every word in
+// them, with similar also with a typo. Only documents the person's own connection can read are searched, so a document somebody else linked from their private
 // account never shows up for them.
-func searchLinkedDocuments(c *app.Ctx, userID, text string, limit int64) ([]contract.SearchHit, error) {
+func searchLinkedDocuments(c *app.Ctx, userID, text string, limit int64, similar bool) ([]contract.SearchHit, error) {
 	out := []contract.SearchHit{}
-	words := documentSearchWord.FindAllString(strings.ToLower(norm.NFKC.String(text)), 8)
+	words := searchWords(text)
 	if len(words) == 0 || limit < 1 {
 		return out, nil
 	}
@@ -155,11 +149,6 @@ func searchLinkedDocuments(c *app.Ctx, userID, text string, limit int64) ([]cont
 		if conn == nil {
 			continue
 		}
-		var f db.Filter
-		f.Add("d.connection_id = ? AND d.owner_visible = 1 AND l.provider = ?", conn.ID, provider)
-		for _, w := range words {
-			f.Add(`lower(d.title) LIKE ? ESCAPE '\'`, likePattern(w))
-		}
 		type link struct {
 			ExternalID int64
 			Title      string
@@ -167,7 +156,8 @@ func searchLinkedDocuments(c *app.Ctx, userID, text string, limit int64) ([]cont
 			OwnerID    string
 		}
 		links, err := db.Query[link](c.DB, "SELECT d.external_id, d.title, l.owner_type, l.owner_id FROM external_documents d"+
-			" JOIN document_links l ON l.external_id = d.external_id "+f.Where()+" ORDER BY d.external_id, l.created_at, l.id", f.Args...)
+			" JOIN document_links l ON l.external_id = d.external_id"+
+			" WHERE d.connection_id = ? AND d.owner_visible = 1 AND l.provider = ? ORDER BY d.external_id, l.created_at, l.id", conn.ID, provider)
 		if err != nil {
 			return nil, err
 		}
@@ -175,6 +165,10 @@ func searchLinkedDocuments(c *app.Ctx, userID, text string, limit int64) ([]cont
 		done := int64(-1)
 		for _, l := range links {
 			if l.ExternalID == done {
+				continue
+			}
+			if !titleMatches(words, l.Title, similar) {
+				done = l.ExternalID
 				continue
 			}
 			owner, err := documentOwner(c, l.OwnerType, l.OwnerID)

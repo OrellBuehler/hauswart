@@ -1,15 +1,17 @@
 ---
 paths:
-  - "src/lib/server/calendar-sync/**"
-  - "src/lib/server/calendar/**"
+  - "internal/core/calendar.go"
+  - "internal/core/calendarsync*.go"
+  - "internal/api/calendartargets.go"
+  - "internal/homeassistant/calendar.go"
+  - "internal/mcp/tools_insights.go"
   - "src/lib/calendar-sync/**"
-  - "src/lib/server/integrations/homeassistant/calendar-*.ts"
   - "src/lib/api/schemas/calendar-sync.ts"
-  - "src/lib/server/api/handlers/calendarTargets.ts"
-  - "src/routes/api/v1/calendar-targets/**"
   - "src/lib/components/calendar-sync/**"
   - "src/routes/*/settings/calendar/**"
-  - "mcp/src/tools/calendar-targets.ts"
+  - "src/lib/testing/fake-calendars.ts"
+  - "tests/api/v1/calendar-targets/**"
+  - "tests/mcp/calendar-targets-tools.test.ts"
 ---
 
 # Calendar sync
@@ -17,19 +19,19 @@ paths:
 Pushes appointments, due dates, preparations and deadlines into a calendar of a connected system, so they show up next to everything else
 people plan. Optional like every adapter: without a target nothing happens, and the core knows no calendar system by name.
 
-- **The seam** (`calendar-sync/provider.ts`): an adapter calls `registerCalendarProvider({kind, listCalendars, open, fingerprint?})` (`kind` is in
-  `CALENDAR_PROVIDERS` in `enums.ts`, and is also an integration kind). `open(connection, calendarId)` resolves the calendar once per run
-  and returns a `CalendarSession`: `name`, `capabilities` `{create, update, delete, alarms}`, `listEvents(range)` (every event, ours with
-  a `ref`, foreign ones with `ref: null`), `create(item)` (answers `{uid}`, or `uid: null` when the system does not tell),
-  `update(uid, item)` and `delete(uid)`. All throw `IntegrationError(code, message)`. A `CalendarItem` is `ref`, `summary`, `description`
-  (no marker), `location`, `when` (`{allDay, startDate, endDate}` with an **exclusive** end, or `{startsAt, endsAt}` instants), `path`
-  (`/tasks/<id>`, the provider may add the app address) and `alarmMinutes`. A CalDAV adapter plugs in with no core change: it hands back
-  `ref` from wherever it keeps it (the UID, an X-property), returns the `uid` it chose from `create`, and sets `alarms: true` to receive
-  `alarmMinutes`.
+- **The seam** (`internal/core/seams.go`): an adapter registers a `CalendarProvider` (`ListCalendars`, `Open`, `Fingerprint`) in
+  `core.CalendarProviders` (its kind is in `CALENDAR_PROVIDERS` in `enums.ts`, and is also an integration kind). `Open(connection,
+calendarID)` resolves the calendar once per run and returns a `CalendarSession`: `Name`, `Capabilities` `{create, update, delete,
+alarms}`, `ListEvents` over a span (every event, ours with a `Ref`, foreign ones with a nil one), `Create(item)` (answers the uid, or
+  nil when the system does not tell), `Update(uid, item)` and `Delete(uid)`. All fail with an `*IntegrationError` (code and message). A
+  `CalendarItem` is `Ref`, `Summary`, `Description` (no marker), `Location`, `When` (`AllDay`, `StartDate`, `EndDate` with an
+  **exclusive** end, or `StartsAt`, `EndsAt` instants), `Path` (`/tasks/<id>`, the provider may add the app address) and `AlarmMinutes`.
+  A CalDAV adapter plugs in with no core change: it hands back the ref from wherever it keeps it (the UID, an X-property), returns the
+  uid it chose from `Create`, and sets `alarms` to receive `AlarmMinutes`.
 - **Tables** (migrations `0024_calendar_sync`, `0025_calendar_target_remote_name`): `calendar_targets` holds the connection, provider, `remoteCalendarId`, `remoteName` (the calendar's own
   name as the system last reported it, updated by every run; `name` is the target's, given when it was added), name, `level`
   (`household|user`) with the `userId` the check requires, `enabled`, `configJson`, `capabilitiesJson` (from the last time the calendar was
-  opened) and the health: `status`, `lastError` code, `lastOkAt`, `lastCheckedAt` (the last attempt), `consecutiveFailures`, `lastStatsJson` (null for a run that failed before it counted anything). The API adds `nextAttemptAt`: `lastCheckedAt` plus the back-off after failures, else plus 15 minutes (`schedule.ts`), null for a target that is off or was never tried.
+  opened) and the health: `status`, `lastError` code, `lastOkAt`, `lastCheckedAt` (the last attempt), `consecutiveFailures`, `lastStatsJson` (null for a run that failed before it counted anything). The API adds `nextAttemptAt`: `lastCheckedAt` plus the back-off after failures, else plus 15 minutes (`nextAttemptAt`), null for a target that is off or was never tried.
   It is **unique per provider and calendar**, because two targets in one calendar would delete each other's events. `calendar_links` holds
   target, `kind`, `itemId`, `instanceKey`, `ref`, `remoteUid` (nullable), `status` (`synced|forgotten`), `contentHash` and `lastPushedAt`,
   unique per target, kind, item and occurrence. Deleting the connection or the person removes their targets and links; events already in the
@@ -44,48 +46,48 @@ people plan. Optional like every adapter: without a target nothing happens, and 
   `titlePrefix`, `onRemoteDelete` (`recreate|forget`), `conflictPolicy` (only `hauswart_wins`: edits in the calendar are not detected, an
   event is only written again when the item changes in hauswart; `remote_wins` needs the pull direction) and `locale` (the language of
   generated titles and descriptions).
-- **One reading** (`calendar/entries.ts` `readCalendarEntries`): the iCal feed and sync share it, so they cannot disagree about what is in a
-  calendar. Entries carry titles, places and dates only: never task descriptions, notes, comments, policy numbers or secrets (a test plants
-  text in every one of them). A defect's or policy's own entry stands for its reminder task when that kind is carried (`skipTaskSources`).
+- **One reading** (`readCalendarEntries` in `core/calendar.go`): the iCal feed and sync share it, so they cannot disagree about what is in a
+  calendar. Entries carry titles, places and dates only: never task descriptions, notes, comments, policy numbers or secrets (the
+  recorded calls plant text in them). A defect's or policy's own entry stands for its reminder task when that kind is carried (`SkipTaskSources`).
   `insurance_deadlines` is the cancellation deadline of an active policy (`insurance-<id>-cancel`), from today on. UIDs are `task-<id>-<occurrence>`,
   `prep-...`, `appointment-<id>`, `defect-<id>-deadline`, `warranty-<id>`: a completed occurrence is another item than the next one.
-- **Items** (`items.ts` `buildDesiredItems`): the entries inside the horizon (31 days back to 400 ahead; estimates are never carried), with the
+- **Items** (`buildDesiredItems` in `core/calendarsync_items.go`): the entries inside the horizon (31 days back to 400 ahead; estimates are never carried), with the
   prefix, timing and reminder of the target, sorted by start. `hash` = sha256 (32 hex) of ref, summary, description, location, when, path,
   alarm and the provider's fingerprint; it does not depend on `updatedAt`. The reminder is only part of an item for a calendar with
   `capabilities.alarms` (a provider that keeps none never has its events rewritten for it), and the fingerprint is what the provider adds on top
-  of the item (`CalendarProvider.fingerprint(connection.config)`, no calendar call; for Home Assistant the app address its links are built
+  of the item (`CalendarProvider.Fingerprint(config)`, no calendar call; for Home Assistant the app address its links are built
   from), so a changed `appUrl` or `ORIGIN` writes the events again once. `itemSettingsOf` gives the scheduler the same settings a run builds.
-- **The marker** (`ref.ts`): an event is ours only if its description (or the provider's own field) carries `hw-ref: <ref>@sync.hauswart`.
+- **The marker** (`core/calendarsync_ref.go`): an event is ours only if its description (or the provider's own field) carries `hw-ref: <ref>@sync.hauswart`.
   The engine never names an event without it, whatever its id says. Text that merely mentions it does not count (the whole line must match).
-- **Reconcile** (`reconcile.ts`, pure, table-tested including a simulated calendar that must settle in at most three passes): per ref,
+- **Reconcile** (`reconcile` in `core/calendarsync_reconcile.go`, pure): per ref,
   from desired items, links, the events found and the capabilities. Wanted and found: nothing when the link's hash is the item's, else
   `update`; without update but with create and delete `replace` (delete, then write; the link is dropped in between so a failed write
   is simply written again); create-only calendars keep the old event and only remember the new hash (`acknowledge`, so it is not tried
   every minute). Wanted, linked, not found: somebody deleted it; `recreate` writes it again, `forget` keeps a `forgotten` link that is
   never written again until the item is gone. A link without an id that is not found (written a moment ago) is waited for, never written
-  twice (`unconfirmed`), but for 30 minutes after it was pushed (`UNCONFIRMED_GRACE_MS`, from `lastPushedAt`): after that it counts as
+  twice (`unconfirmed`), but for 30 minutes after it was pushed (`unconfirmedGraceMS`, from `lastPushedAt`): after that it counts as
   deleted like any other (`onRemoteDelete`), which is how a target recovers once a calendar keeps the marker again (the events it dropped
   the marker from stay in the calendar as foreign ones).
-  A calendar that lists events without ids keeps them as they are: the link remembers `NO_UID` (`''`), such an event is neither changed nor deleted (the link goes when its item goes).
+  A calendar that lists events without ids keeps them as they are: the link remembers `NoUID` (`''`), such an event is neither changed nor deleted (the link goes when its item goes).
   Not wanted: the event is deleted when the calendar allows and it was found (otherwise only the link goes), including events of
   ours that nothing remembers when their kind is carried; duplicates of one ref keep the one the link names. The result is a mirror of the
   horizon: an occurrence that was completed disappears from the calendar. Steps are ordered delete, change, create, each by date.
-- **A run** (`sync.ts` `syncTarget`): open, read the events of the horizon plus two days, reconcile, apply with at most 100 calendar calls
+- **A run** (`syncCalendarTarget` in `core/calendarsync.go`): open, read the events of the horizon plus two days, reconcile, apply with at most 100 calendar calls
   (a replace is two; `counts.remaining` says how many steps are left; the scheduler goes on at once), save the link after every step, then look the ids of new events up
-  by their marker (`uid: null` creates): the first such create of a run is looked up at once, and when the marker did not survive (a
+  by their marker (creates that got no uid): the first such create of a run is looked up at once, and when the marker did not survive (a
   calendar that drops the description) the run stops with `unconfirmed`, so such a calendar gets one stray event per run and not one per
   item; the ids of the others are looked up together at the end. A refusal of the system (`unauthorized`, `forbidden`, `network`, `timeout`, `tls`, `server`, ...)
   stops the calls, any other failure is counted and the rest goes on; five failures stop too. A delete that finds its event gone has done what it should; a change that finds it gone (deleted after the events were read) writes it again or leaves it, as `onRemoteDelete` says. The outcome is the target's health:
-  `status`, `lastError`, `consecutiveFailures` and the usual 1, 2, 4 ... 15 minute back-off (`dueForAttempt`). Codes: the connection's own and `calendar_missing`, `unsupported`
+  `status`, `lastError`, `consecutiveFailures` and the usual 1, 2, 4 ... 15 minute back-off (`DueForAttempt`). Codes: the connection's own and `calendar_missing`, `unsupported`
   (the calendar cannot create), `unconfirmed`, `config_invalid`; a target that is switched off, whose connection is off or whose adapter
   does not run is answered (`disabled`, `no_connection`, `provider_unavailable`, `busy` for a second run at once) without touching its health.
   A target deleted during its run stops the run at the next step (a 404 as for any missing target) and nothing is saved for it. Logs carry codes only.
-- **Scheduler** (`registerCalendarSync()` in `init()`): every minute it compares what hauswart knows with the links **without calling any
+- **Scheduler** (job `calendar_sync.scheduler` in `cmd/hauswart/jobs.go`, `SweepCalendarSync`): every minute it compares what hauswart knows with the links **without calling any
   calendar** (`hasPendingChanges`) and syncs the targets with a difference, which is how a change is written within a minute without
   instrumenting every service; every 15 minutes every target is synced regardless (that is how a deleted event is noticed). A saved target
-  (event `calendarTargetChanged`), a saved connection and a completion (`completionRecorded`/`Revoked`, which move the next due date) kick a
+  (event `OnCalendarTargetChanged`), a saved connection and a completion (`OnCompletionRecorded`/`Revoked`, which move the next due date) kick a
   run after two seconds; targets that failed back off and are tried again as soon as the back-off is over (pending changes or not), and a run that was cut short by its size goes on at once, but a failed one does not. A request
-  that finds its target busy (a manual sync) comes round again. Overlap guard, `unref`, injectable intervals and clock.
+  that finds its target busy (a manual sync) comes round again. Runs of the job never overlap.
 - **API**: `GET /calendar-targets`, `POST` (404 without a working connection or adapter, 400 on `remoteCalendarId` for a calendar that does not
   exist (`details.code` `calendar_not_found`) or cannot create (`calendar_unsupported`), 409 for a calendar that has a target, 502 `upstream_error` with `details.code`), `PATCH /{id}` (`config` is merged),
   `DELETE /{id}?removeRemote=true` (deletes the events carrying the marker first, linked or not, holding the target's run lock so no sync
@@ -95,21 +97,21 @@ people plan. Optional like every adapter: without a target nothing happens, and 
   exist and the next sync would write the events again, and a second try goes on) and `POST /{id}/sync` (run now, a failed run is
   `ok: false` with the code, not an HTTP error). Scopes `read`/`write`; household targets additionally need the `admin` scope (403). The calendar
   picker `GET /integrations/{kind}/calendars` carries `capabilities` per calendar.
-- **Home Assistant** (`integrations/homeassistant/calendar-provider.ts`, `calendar-events.ts`): a calendar is a `calendar.*` entity and
+- **Home Assistant** (`internal/homeassistant/calendar.go`): a calendar is a `calendar.*` entity and
   `supported_features` says what it takes (create 1, delete 2, update 4); Home Assistant has **only a service for creating**
-  (`calendar.create_event`, which does not return the id), so update and delete are the WebSocket commands `calendar/event/update|delete`
-  (`haWsCall`), and the id of a new event is found again in `GET /api/calendars/<entity>` through the marker (the Local Calendar supports all
+  (`calendar.create_event`, which does not return the id), so update and delete are the WebSocket commands `calendar/event/update|delete`,
+  and the id of a new event is found again in `GET /api/calendars/<entity>` through the marker (the Local Calendar supports all
   three, Google create and delete, CalDAV create only; `alarms` is always false, Home Assistant keeps no reminders). Times are naive wall-clock
   strings in the zone of `GET /api/config` (`2026-06-20T09:00:00`; the household zone is converted by instant, and both ends need no common offset across
   the night the clocks change; in the night the clocks go back a time between 02:00 and 03:00 exists twice and Home Assistant reads it as the first
   one, so an event there can sit an hour off, and an event that starts in the first pass and ends in the second, which would end before it starts on the
   clock, gets its end as start plus its length so that Home Assistant accepts it), all-day items `start_date`/`end_date` with the exclusive end. The description is the item's text, a link when `appUrl`
-  or `ORIGIN` is known, an empty line and the marker. Reads and `update` are retried twice (`retryTransient`, 300 and 600 ms) on `timeout`, `network`,
+  or `ORIGIN` is known, an empty line and the marker. Reads and `update` are retried twice (`retrying`, 300 and 600 ms) on `timeout`, `network`,
   `server`; `create` and `delete` never (a second event, or a delete of a deleted event). Home Assistant refuses a change or delete of an event it
   does not know with the same bare code `failed` as every other refusal (`not_found` is only the entity), so after such a refusal the adapter reads
-  the span it listed last and answers `not_found` if the id is not in it (else the refusal stands). Fake: `fake-server.ts` models features, `create_event`,
-  the commands and the zone; tests in `calendar-provider.test.ts` (calls, zones, failures, timeouts, malformed bodies) and `calendar-sync.test.ts` (the core runner against
-  full, create-only and create-and-delete calendars). A core test must not import the adapter: `calendar-sync/testing.ts` has in-memory fake calendars.
+  the span it listed last and answers `not_found` if the id is not in it (else the refusal stands). Fake: `fake_test.go` models features, `create_event`,
+  the commands and the zone; `TestCalendarSession` covers the adapter and `core/calendarsync_test.go` the runner. A core test must not
+  import the adapter: the API tests use the in-memory calendars of `src/lib/testing/fake-calendars.ts`.
 - **Not built yet**: CalDAV/iCloud (the seam is meant for it), the pull direction (`pull`, `both`, `remote_wins`), `.ics` URL subscriptions as
   triggers, detecting edits made in the calendar. One hauswart per calendar: another install writing the same marker into a calendar would
   delete the events of the first.
