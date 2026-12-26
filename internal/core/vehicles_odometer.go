@@ -335,14 +335,14 @@ type readingCursor struct {
 }
 
 // ListReadings is newest first by date, then by when entered; keyset pages on (date, created_at, rowid).
-func ListReadings(c *app.Ctx, assetID string, cursor *string, limit int64) (out contract.Page[contract.OdometerReading], err error) {
+func ListReadings(c *app.Ctx, assetID string, q contract.PaginationQuery) (out contract.Page[contract.OdometerReading], err error) {
 	if err := assertVehicleForRead(c, assetID); err != nil {
 		return out, err
 	}
 	var f db.Filter
 	f.Add("asset_id = ?", assetID)
-	if filled(cursor) != nil {
-		at, err := app.DecodeCursor[readingCursor](*cursor)
+	if filled(q.Cursor) != nil {
+		at, err := app.DecodeCursor[readingCursor](*q.Cursor)
 		if err != nil {
 			return out, err
 		}
@@ -353,11 +353,11 @@ func ListReadings(c *app.Ctx, assetID string, cursor *string, limit int64) (out 
 		Rowid int64
 	}
 	rows, err := db.Query[numbered](c.DB, "SELECT "+row.OdometerReadingTable.Cols("")+", rowid FROM odometer_readings "+
-		f.Where()+newestReading+" LIMIT ?", append(f.Args, limit+1)...)
+		f.Where()+newestReading+" LIMIT ?", append(f.Args, q.Limit+1)...)
 	if err != nil {
 		return out, err
 	}
-	rows, out.NextCursor = app.PageOf(rows, limit, func(r numbered) any {
+	rows, out.NextCursor = app.PageOf(rows, q.Limit, func(r numbered) any {
 		return readingCursor{r.Date, int64(r.CreatedAt), r.Rowid}
 	})
 	out.Items = mapSlice(rows, func(r numbered) contract.OdometerReading { return wire[contract.OdometerReading](r.OdometerReading) })
