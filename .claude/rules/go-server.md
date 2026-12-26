@@ -10,8 +10,8 @@ paths:
 # The Go server
 
 `cmd/hauswart` is the server as one static binary. It takes over the TypeScript server (`src/lib/server`,
-`src/routes/api`) area by area and works on the same SQLite file; until every area is there, the TypeScript server is the
-one that is built into the image. Behaviour is what the domain rule files say, whichever language it is written in.
+`src/routes/api`) and works on the same SQLite file; until it is complete (`POST /costs/import` answers 501), the
+TypeScript server is the one that is built into the image. Behaviour is what the domain rule files say, whichever language it is written in.
 
 ## Layout
 
@@ -25,6 +25,9 @@ one that is built into the image. Behaviour is what the domain rule files say, w
 | `internal/api`                                                                             | HTTP: `bind` and the shapes in `shapes.go` (`list`, `create`, `get`, `update`, `remove`, `listOf`, `read`), one file per area                                 |
 | `internal/core`                                                                            | the domains; file names start with the domain                                                                                                                 |
 | `internal/engine`, `internal/dates`, `internal/js`, `internal/i18n`, `internal/collate`, … | what needs no database; `js` has what JavaScript does differently (number text, `Math.round`, `String.length`), `i18n.T(locale, key, args)` renders a message |
+| `internal/homeassistant`, `internal/kept`, `internal/paperless`                            | the adapters: they register with the seams of `core` and export their `Jobs`; nothing else names them                                                         |
+| `internal/mcp`                                                                             | the MCP server: `POST /api/v1/mcp` and `hauswart mcp` over stdio, a REST client either way                                                                    |
+| `internal/jobs`                                                                            | runs what recurs; `cmd/hauswart/jobs.go` lists it                                                                                                             |
 | `internal/golden`                                                                          | replays recorded TypeScript calls in Go tests                                                                                                                 |
 | `internal/web`                                                                             | everything outside `/api/v1`: headers, origin check, pages, static files                                                                                      |
 
@@ -49,21 +52,19 @@ example. In short:
 - Sorting: SQLite's own order is what it was. Where TypeScript sorts with `localeCompare("de")`, use `collate.Compare`.
 - Reactions between domains go through the events in `events.go` (listeners in an `init` of the domain that reacts).
   Connected systems register with the seams in `seams.go`; core never names one.
-- `<domain>_stubs.go` declare what other domains need from one that is still to come. Porting a domain means replacing its
-  stubs by the real functions (a signature may change if all callers follow) and deleting the file.
 - Unexported helpers of a domain carry its name when the bare word could be another domain's too. General ones are in
   `core.go`; look there and in `db` first.
 - Comments say why, in plain words, as in the TypeScript source; do not translate comments that say what the code says.
 
 ## Tests
 
-- **API tests** (`src/routes/api/**`): `bun run test:go <path> …` runs them against the Go server. A domain counts as ported
-  when all of its tests pass this way; then its paths go into `PORTED` in `scripts/test-go.ts`. The list at the end says
-  what the server complained about (`panic: not ported: …` names the stub).
+- **API tests** (`src/routes/api/**`): `bun run test:go` runs them against the Go server, `bun run test:go <path> …` some
+  of them. `LEFT_OUT` in `scripts/test-go.ts` names those that cannot run there. The list at the end says what the server
+  complained about.
 - **Recorded calls**: `bun scripts/golden/record.ts <out.json.gz> <module>[,<module>…] <test path>… [--max N]` writes down
   every call the unit tests make to the exported functions of a module; `golden.Replay` (pure functions) and
   `golden.ReplayDB` (services: with the rows before and after) run them in Go. A function that takes its arguments in another
-  shape gets a small adapter in the test. Calls that end in a stub are listed (`go test -v`), not failed. A function
-  without a counterpart is named in `skip`. Keep a file under about 300 KB (`--max`).
+  shape gets a small adapter in the test. A function without a counterpart is named in `skip`. Keep a file under about
+  300 KB (`--max`).
 - What neither covers (concurrency, files, child processes) gets a Go test.
 - `go vet ./internal/... ./cmd/...`, `gofmt -l internal cmd`.
