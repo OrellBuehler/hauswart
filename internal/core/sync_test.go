@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/contract"
+	"github.com/orellbuehler/hauswart/internal/golden"
 	"github.com/orellbuehler/hauswart/internal/row"
 )
 
@@ -32,4 +34,13 @@ func TestSyncCoversEveryTable(t *testing.T) {
 			t.Errorf("%s: in a topic %v, listed as not synced %v", table.Name, synced[table.Name], slices.Contains(notSynced, table.Name))
 		}
 	}
+}
+
+func TestSyncAgainstTypeScript(t *testing.T) {
+	golden.ReplayDB(t, "testdata/sync.json.gz", map[string]any{
+		"syncState": func(c *app.Ctx, user, today string) (contract.SyncState, error) {
+			c.Today = today
+			return SyncState(asUser(c, user))
+		},
+	})
 }

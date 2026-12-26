@@ -25,7 +25,10 @@ const (
 func init() {
 	OnAttachmentsChanged.On(func(c *app.Ctx, ids []string) error {
 		c.DB.AfterCommit(func() {
-			background("docs.rerender_failed", func(c *app.Ctx) error { return rerenderPagesUsing(c, ids) })
+			background("docs.rerender_failed", func(c *app.Ctx) error {
+				_, err := rerenderPagesUsing(c, ids)
+				return err
+			})
 		})
 		return nil
 	})
@@ -396,13 +399,13 @@ func RestorePageRevision(c *app.Ctx, slug string, rev int64) (contract.DocPage, 
 }
 
 // rerenderPagesUsing renders the cached HTML of the pages that embed one of the attachments again. Only the two HTML
-// columns change, and only when the page was not saved in the meantime.
-func rerenderPagesUsing(c *app.Ctx, attachmentIDs []string) error {
+// columns change, and only when the page was not saved in the meantime. It answers how many changed.
+func rerenderPagesUsing(c *app.Ctx, attachmentIDs []string) (updated int, err error) {
 	done := map[string]bool{}
 	for _, id := range attachmentIDs {
 		pages, err := db.List[row.DocPage](c.DB, "WHERE body_md LIKE ?", "%attachment:"+id+"%")
 		if err != nil {
-			return err
+			return updated, err
 		}
 		for _, page := range pages {
 			if done[page.ID] || !slices.Contains(referencedAttachmentIDs(page.BodyMd), id) {
@@ -411,16 +414,18 @@ func rerenderPagesUsing(c *app.Ctx, attachmentIDs []string) error {
 			done[page.ID] = true
 			rendered, err := renderPage(c, page.BodyMd)
 			if err != nil {
-				return err
+				return updated, err
 			}
-			if _, err := db.Update[row.DocPage](c.DB, db.Set{
+			saved, err := db.Update[row.DocPage](c.DB, db.Set{
 				"rendered_html_member": rendered["rendered_html_member"],
 				"rendered_html_guest":  rendered["rendered_html_guest"],
 				"updated_at":           page.UpdatedAt,
-			}, "WHERE id = ? AND rev = ?", page.ID, page.Rev); err != nil {
-				return err
+			}, "WHERE id = ? AND rev = ?", page.ID, page.Rev)
+			if err != nil {
+				return updated, err
 			}
+			updated += len(saved)
 		}
 	}
-	return nil
+	return updated, nil
 }

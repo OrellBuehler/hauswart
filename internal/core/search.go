@@ -2,6 +2,7 @@ package core
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -59,7 +60,7 @@ func ftsExpression(text string) string {
 }
 
 // searchIndex are the best matches first, only of one kind unless kind is "". The index (search_fts, kept by triggers)
-// holds no secret text, so neither do the snippets. The URL is "" when the entity is gone.
+// holds no secret text, so neither do the snippets. A hit whose entity is gone has no URL and is dropped.
 func searchIndex(c *app.Ctx, text, kind string, limit int64) ([]contract.SearchHit, error) {
 	expression := ftsExpression(text)
 	if expression == "" {
@@ -70,7 +71,11 @@ func searchIndex(c *app.Ctx, text, kind string, limit int64) ([]contract.SearchH
 	if kind != "" {
 		f.Add("kind = ?", kind)
 	}
-	return db.Query[contract.SearchHit](c.DB, `SELECT kind, ref, title, snippet(search_fts, 3, '', '', '…', 14), coalesce(CASE kind
+	// The URLs are looked up over the finished list: beside the ORDER BY, SQLite would read them for other rows.
+	hits, err := db.Query[contract.SearchHit](c.DB, `WITH hits AS MATERIALIZED (
+		SELECT kind, ref, title, snippet(search_fts, 3, '', '', '…', 14) AS snippet FROM search_fts `+f.Where()+`
+		ORDER BY bm25(search_fts, 0.0, 0.0, 6.0, 1.0) LIMIT ?)
+		SELECT kind, ref, title, snippet, coalesce(CASE kind
 		WHEN 'page' THEN '/docs/' || (SELECT slug FROM doc_pages WHERE id = ref)
 		WHEN 'asset' THEN '/assets/' || (SELECT id FROM assets WHERE id = ref)
 		WHEN 'room' THEN '/rooms/' || (SELECT id FROM rooms WHERE id = ref)
@@ -81,8 +86,8 @@ func searchIndex(c *app.Ctx, text, kind string, limit int64) ([]contract.SearchH
 		WHEN 'asset_hint' THEN '/assets/' || (SELECT asset_id FROM asset_hints WHERE id = ref)
 		WHEN 'insurance_policy' THEN '/insurance/' || (SELECT id FROM insurance_policies WHERE id = ref)
 		WHEN 'appointment' THEN '/appointments/' || (SELECT id FROM appointments WHERE id = ref)
-		END, '') FROM search_fts `+f.Where()+` ORDER BY bm25(search_fts, 0.0, 0.0, 6.0, 1.0) LIMIT ?`,
-		append(f.Args, limit)...)
+		END, '') FROM hits`, append(f.Args, limit)...)
+	return slices.DeleteFunc(hits, func(h contract.SearchHit) bool { return h.URL == "" }), err
 }
 
 // searchRefs are the ids of the records of a kind that match the text, best first.
@@ -100,11 +105,7 @@ func Search(c *app.Ctx, q contract.SearchQuery) (contract.SearchResponse, error)
 		if err != nil {
 			return out, err
 		}
-		for _, hit := range hits {
-			if hit.URL != "" {
-				out.Items = append(out.Items, hit)
-			}
-		}
+		out.Items = append(out.Items, hits...)
 	}
 	if kind == "" || kind == "document" {
 		documents, err := searchLinkedDocuments(c, c.User.ID, q.Q, q.Limit)
