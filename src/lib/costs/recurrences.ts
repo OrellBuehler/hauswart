@@ -1,5 +1,4 @@
 import {
-  COST_CATEGORY_COUNTS_AS_EXPENSE,
   type CostRecurrenceFrequency,
   type UserLocale,
 } from "#lib/api/enums.ts";
@@ -32,6 +31,7 @@ import { currencySchema } from "#lib/api/schemas/household.ts";
 import { currencyExponent, minor, toDecimalString } from "#lib/money.ts";
 import {
   chosenParticipants,
+  countsByDefault,
   equalShares,
   newDraft,
   parseDraftAmount,
@@ -388,8 +388,7 @@ export function draftFromRecurrence(
       : equalShares(userIds),
     countsAsExpense: recurrence.countsAsExpense,
     countsTouched:
-      recurrence.countsAsExpense !==
-      COST_CATEGORY_COUNTS_AS_EXPENSE[recurrence.category],
+      recurrence.countsAsExpense !== countsByDefault(recurrence.category),
     deductible: recurrence.deductible,
     tagIds: tagIdsOf(recurrence.tags),
     frequency: recurrence.frequency,
@@ -438,6 +437,7 @@ function check(draft: RecurrenceDraft, userIds: readonly string[]): Checked {
   }
   const amount = parseDraftAmount(draft.amount, draft.refund, draft.currency);
   if (!amount.ok && !errors.currency) errors.amountMinor = amount.error;
+  if (draft.category === "") errors.category = m.quick_category_required();
 
   let shares: Checked["shares"] = [];
   if (draft.splitMode === "custom") {

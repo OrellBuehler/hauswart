@@ -200,6 +200,7 @@ class RecurringStoresTest {
             assertEquals("b1", form.bookId)
             assertEquals("CHF", form.currency)
             assertEquals("u1", form.paidByUserId)
+            assertEquals("", form.category)
             assertEquals(app.household.today(), form.startDate)
             assertEquals(
                 app.household
@@ -260,6 +261,7 @@ class RecurringStoresTest {
             store.save(form.copy(title = "", amount = "10", interval = "13", dayOfMonth = "0"))
             val state = store.await { it.fieldErrors.isNotEmpty() }
             assertEquals(tr("m_field_required"), state.fieldErrors["title"])
+            assertEquals(tr("quick_category_required"), state.fieldErrors["category"])
             assertEquals(tr("recurrence_error_interval"), state.fieldErrors["interval"])
             assertEquals(tr("recurrence_error_day"), state.fieldErrors["dayOfMonth"])
             assertTrue(server.requestsTo("POST", "/api/v1/cost-recurrences").isEmpty())

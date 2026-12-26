@@ -336,6 +336,23 @@ describe("creating", () => {
     ).toBeTruthy();
   });
 
+  it("starts without a category and asks for one", () => {
+    const d = newDraft({
+      today: "2026-10-07",
+      currency: "CHF",
+      paidByUserId: "u1",
+      userIds: USERS,
+    });
+    expect(d.category).toBe("");
+    expect(d.countsAsExpense).toBe(true);
+    const { body, errors } = buildCreateBody(
+      { ...d, title: "x", amount: "1" },
+      USERS,
+    );
+    expect(body).toBeUndefined();
+    expect(Object.keys(errors)).toEqual(["category"]);
+  });
+
   it("lets a mortgage repayment stay out of the expenses by default", () => {
     const base = newDraft({
       today: "2026-10-07",
@@ -598,6 +615,7 @@ function newIn(bookId?: string): CostDraft {
     }),
     title: "Wocheneinkauf",
     amount: "84.20",
+    category: "groceries",
   };
 }
 
@@ -630,7 +648,10 @@ describe("books in a new entry", () => {
     expect(d.bookId).toBe("");
     expect(d.splitMode).toBe("ownership");
     expect(
-      buildCreateBody({ ...d, title: "x", amount: "1" }, USERS).body,
+      buildCreateBody(
+        { ...d, title: "x", amount: "1", category: "other" },
+        USERS,
+      ).body,
     ).not.toHaveProperty("bookId");
   });
 

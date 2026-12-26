@@ -8,7 +8,7 @@ struct RecurringFields {
     var amount = ""
     var refund = false
     var currency = ""
-    var category = "other"
+    var category = ""
     var assetId = ""
     var roomId = ""
     var payee = ""
@@ -166,8 +166,9 @@ struct RecurringEditScreen: View {
                 ChoiceEntry(
                     label: tr("cost_category"),
                     selection: categoryBinding,
-                    options: state.categories.map { Choice(value: $0.value, label: $0.label) }
+                    options: categoryChoices(state.categories, selected: fields.category)
                 )
+                FieldError(text: errors["category"])
                 ChoiceEntry(
                     label: tr("recurrence_frequency"),
                     selection: $fields.frequency,

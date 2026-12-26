@@ -299,38 +299,36 @@
               {recurrence.paidByName ?? m.cost_payer_open()}
             </dd>
           </div>
-          <div class="min-w-0">
-            <dt class="text-muted-foreground text-xs">{m.cost_payee()}</dt>
-            <dd class="mt-0.5 wrap-anywhere">{recurrence.payee ?? "–"}</dd>
-          </div>
+          {#if recurrence.payee}
+            <div class="min-w-0">
+              <dt class="text-muted-foreground text-xs">{m.cost_payee()}</dt>
+              <dd class="mt-0.5 wrap-anywhere">{recurrence.payee}</dd>
+            </div>
+          {/if}
           <div class="min-w-0">
             <dt class="text-muted-foreground text-xs">{m.cost_split()}</dt>
             <dd class="mt-0.5">{splitModeLabels[recurrence.splitMode]()}</dd>
           </div>
-          <div class="min-w-0">
-            <dt class="text-muted-foreground text-xs">{m.cost_asset()}</dt>
-            <dd class="mt-0.5 wrap-anywhere">
-              {#if recurrence.assetId && recurrence.assetName}
+          {#if recurrence.assetId && recurrence.assetName}
+            <div class="min-w-0">
+              <dt class="text-muted-foreground text-xs">{m.cost_asset()}</dt>
+              <dd class="mt-0.5 wrap-anywhere">
                 <a href={assetHref(recurrence.assetId)} class={linkClass}>
                   {recurrence.assetName}
                 </a>
-              {:else}
-                –
-              {/if}
-            </dd>
-          </div>
-          <div class="min-w-0">
-            <dt class="text-muted-foreground text-xs">{m.cost_room()}</dt>
-            <dd class="mt-0.5 wrap-anywhere">
-              {#if recurrence.roomId && recurrence.roomName}
+              </dd>
+            </div>
+          {/if}
+          {#if recurrence.roomId && recurrence.roomName}
+            <div class="min-w-0">
+              <dt class="text-muted-foreground text-xs">{m.cost_room()}</dt>
+              <dd class="mt-0.5 wrap-anywhere">
                 <a href={roomHref(recurrence.roomId)} class={linkClass}>
                   {recurrence.roomName}
                 </a>
-              {:else}
-                –
-              {/if}
-            </dd>
-          </div>
+              </dd>
+            </div>
+          {/if}
           <div class="min-w-0">
             <dt class="text-muted-foreground text-xs">
               {m.cost_counts_as_expense()}

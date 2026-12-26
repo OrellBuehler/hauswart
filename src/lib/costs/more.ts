@@ -1,12 +1,8 @@
-import {
-  COST_CATEGORY_COUNTS_AS_EXPENSE,
-  type CostBookSplitMode,
-  type CostSplitMode,
-} from "#lib/api/enums.ts";
+import type { CostBookSplitMode, CostSplitMode } from "#lib/api/enums.ts";
 import type { CostBook } from "#lib/api/schemas/cost-books.ts";
 import { formatList } from "#lib/format.ts";
 import { m } from "#lib/paraglide/messages.js";
-import type { CostDraft } from "./form";
+import { countsByDefault, type CostDraft } from "./form";
 import type { QuickDraft, QuickSplit, ReceiptDraft } from "./quick";
 import type { RecurrenceDraft } from "./recurrences";
 import type { SettlementDraft } from "./settlements";
@@ -153,7 +149,7 @@ function paymentFilled(
       people: ctx.people,
       bookMode: ctx.bookMode,
     }),
-    draft.countsAsExpense !== COST_CATEGORY_COUNTS_AS_EXPENSE[draft.category],
+    draft.countsAsExpense !== countsByDefault(draft.category),
     ctx.taxApplies && draft.deductible !== "unknown",
     draft.assetId !== "",
     draft.roomId !== "",
@@ -206,15 +202,17 @@ export const COST_MORE_FIELDS = [
   "notes",
 ] as const;
 
-/** How many fields of the cost form's section hold something other than a new entry's start. */
+/** How many fields of the cost form's section hold something other than a new entry's start; `receipt`: one is picked. */
 export function costMoreFilled(
   draft: CostDraft,
-  ctx: PaymentMoreContext,
+  ctx: PaymentMoreContext & { receipt?: boolean },
 ): number {
   return paymentFilled(
     { ...draft, several: draft.payerMode === "several" },
     ctx,
-    (draft.defectId !== "" ? 1 : 0) + (draft.serviceLogId !== "" ? 1 : 0),
+    (draft.defectId !== "" ? 1 : 0) +
+      (draft.serviceLogId !== "" ? 1 : 0) +
+      (ctx.receipt ? 1 : 0),
   );
 }
 

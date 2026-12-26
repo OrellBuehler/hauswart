@@ -543,6 +543,23 @@ describe("creating a recurring cost", () => {
     ...over,
   });
 
+  it("starts without a category and asks for one", () => {
+    const start = newRecurrenceDraft({
+      today: TODAY,
+      currency: "CHF",
+      paidByUserId: "u1",
+      userIds: USERS,
+    });
+    expect(start.category).toBe("");
+    const { body, errors } = buildRecurrenceCreateBody(
+      { ...start, title: "Miete", amount: "1850" },
+      USERS,
+      books,
+    );
+    expect(body).toBeUndefined();
+    expect(Object.keys(errors)).toEqual(["category"]);
+  });
+
   it("builds the request with the template and the rule", () => {
     const { body, errors } = buildRecurrenceCreateBody(draft(), USERS, books);
     expect(errors).toEqual({});

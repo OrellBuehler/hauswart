@@ -63,7 +63,8 @@ data class RecurringForm(
     val amount: String = "",
     val refund: Boolean = false,
     val currency: String = "",
-    val category: String = "other",
+    /** Empty until the person picks one: a new recurring cost asks for it. */
+    val category: String = "",
     val assetId: String = "",
     val roomId: String = "",
     val payee: String = "",
@@ -349,6 +350,7 @@ class RecurringEditStore(
         } else {
             parseAmountText(form.amount, form.currency, form.refund).error?.let { errors["amountMinor"] = it }
         }
+        if (form.category.isEmpty()) errors["category"] = tr("quick_category_required")
         if (form.payee.trim().length > COST_PAYEE_MAX) errors["payee"] = tr("field_too_long", "max" to COST_PAYEE_MAX)
         if (form.notes.trim().length > COST_NOTES_MAX) errors["notes"] = tr("field_too_long", "max" to COST_NOTES_MAX)
         if (form.splitMode == "custom") checkCustomShares(form.shares, people).error?.let { errors["shares"] = it }
@@ -572,7 +574,6 @@ class RecurringEditStore(
             splitMode = book?.defaultSplitMode ?: "ownership",
             participants = userIds,
             shares = equalShareInputs(userIds),
-            countsAsExpense = countsAsExpenseByDefault("other"),
             dayOfMonth =
                 today
                     .drop(8)

@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -44,13 +45,14 @@ private fun routeOf(
 
 /**
  * The menu in the toolbar of the costs tab: budgets, recurring costs, the finance inbox (only while a finance app is
- * connected), the receipts, the cost books and the tags.
+ * connected), the receipts, the cost books, the tags and, with [onSelect], picking entries to move.
  */
 @Composable
 fun CostsMoreMenu(
     nav: NavController,
     bookArg: String,
     year: Int,
+    onSelect: (() -> Unit)?,
 ) {
     val store = rememberStore { CostsMenuStore(it) }
     val entries = store.collect().entries
@@ -65,6 +67,16 @@ fun CostsMoreMenu(
                 onClick = {
                     open = false
                     routeOf(entry.key, bookArg, year)?.let { nav.navigate(it) }
+                },
+            )
+        }
+        if (onSelect != null) {
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(tr("costs_select_entries"), maxLines = 1) },
+                onClick = {
+                    open = false
+                    onSelect()
                 },
             )
         }
