@@ -13,4 +13,6 @@ var catalogue = []*tool{
 	searchDocuments, getDocument, listDocumentLinks, linkDocument, unlinkDocument,
 	updateDefect, listDefects, getDefect, createDefect, setDefectStatus,
 	listParts, adjustStock, savePart, linkPart,
+	listContacts, getContact, saveContact, linkContact,
+	listComments, addComment,
 }
