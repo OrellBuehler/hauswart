@@ -23,12 +23,11 @@ var scopeConfig = map[string]any{"sharedTagIds": []int64{1}, "receiptTagIds": []
 
 // world is the adapter registered over an empty database, with a fake Paperless to connect to.
 type world struct {
-	t      *testing.T
-	c      *app.Ctx
-	f      *fake
-	start  int64
-	users  int
-	kicked []time.Duration
+	t     *testing.T
+	c     *app.Ctx
+	f     *fake
+	start int64
+	users int
 }
 
 func newWorld(t *testing.T) *world {
@@ -39,7 +38,7 @@ func newWorld(t *testing.T) *world {
 	before := db.SetCurrent(database)
 	t.Cleanup(func() { db.SetCurrent(before) })
 	w := &world{t: t, f: newFake(t), start: time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC).UnixMilli()}
-	t.Cleanup(Register(func(after time.Duration) { w.kicked = append(w.kicked, after) }))
+	t.Cleanup(Register())
 	t.Cleanup(core.SettleBackground)
 	t.Cleanup(forgetTaxonomies)
 	w.c = app.New(database.Session(), w.start)
@@ -336,14 +335,18 @@ func TestRegisterAndSweep(t *testing.T) {
 	if len(w.f.to("/api/", "")) != 0 {
 		t.Error("asked although backing off")
 	}
+	job.Asked()
 	w.must(core.OnConnectionChanged.Emit(w.c, "homeassistant"))
-	if len(w.kicked) != 0 {
+	if _, ok := job.Asked(); ok {
 		t.Error("another system's connection")
 	}
 	w.must(core.OnConnectionChanged.Emit(w.c, Kind))
+	if pause, ok := job.Asked(); !ok || pause != settle {
+		t.Error("asked for no pass after a new connection")
+	}
 	w.must(core.OnDocumentLinksChanged.Emit(w.c, struct{}{}))
-	if !slices.Equal(w.kicked, []time.Duration{settle, settle}) {
-		t.Error(w.kicked)
+	if _, ok := job.Asked(); !ok {
+		t.Error("asked for no pass after a new link")
 	}
 	w.must(Sweep(t.Context(), w.at(0)))
 	if after := w.reload(conn); after.Status != "ok" || forced.Load() {
@@ -352,7 +355,7 @@ func TestRegisterAndSweep(t *testing.T) {
 }
 
 func TestRemove(t *testing.T) {
-	remove := Register(nil)
+	remove := Register()
 	remove()
 	_, provider := core.DocumentProviders.Get(Kind)
 	_, kind := core.Integrations.Get(Kind)

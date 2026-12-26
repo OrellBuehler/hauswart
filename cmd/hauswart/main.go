@@ -16,8 +16,8 @@ import (
 	hauswart "github.com/orellbuehler/hauswart"
 	"github.com/orellbuehler/hauswart/internal/api"
 	"github.com/orellbuehler/hauswart/internal/config"
+	"github.com/orellbuehler/hauswart/internal/core"
 	"github.com/orellbuehler/hauswart/internal/db"
-	"github.com/orellbuehler/hauswart/internal/homeassistant"
 	"github.com/orellbuehler/hauswart/internal/jobs"
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/mcp"
@@ -98,8 +98,10 @@ func serve() error {
 		return err
 	}
 	db.SetCurrent(database)
-	homeassistant.Register()
-
+	work, err := background()
+	if err != nil {
+		return err
+	}
 	handler, err := web.New(settings)
 	if err != nil {
 		return err
@@ -113,7 +115,7 @@ func serve() error {
 
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	jobsEnded := jobs.Start(stop, jobs.All...)
+	jobsEnded := jobs.Start(stop, work...)
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()
 	select {
@@ -125,7 +127,16 @@ func serve() error {
 	ending, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
 	err = server.Shutdown(ending)
-	jobsEnded()
+	ended := make(chan struct{})
+	go func() {
+		jobsEnded()
+		core.SettleBackground()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-ending.Done():
+	}
 	return err
 }
 

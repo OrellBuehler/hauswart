@@ -10,6 +10,7 @@ import (
 
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/core"
+	"github.com/orellbuehler/hauswart/internal/jobs"
 )
 
 // Kind is the name under which connections and document references of this adapter are stored.
@@ -18,18 +19,18 @@ const Kind = "paperless"
 // Wait this long after a change before reading, so that a burst of edits causes one read.
 const settle = 1500 * time.Millisecond
 
+var job = &jobs.Job{Name: "paperless.scheduler", First: 30 * time.Second, Every: 30 * time.Minute, Run: Sweep}
+
+// Jobs is what the adapter does on its own.
+var Jobs = []*jobs.Job{job}
+
 // forced is set when a saved connection asks the next sweep to try even what is backing off.
 var forced atomic.Bool
 
-// Register makes the connection kind and the document provider available and returns the function that withdraws them.
-// soon asks for a Sweep after a pause: when a connection was saved (the backoff is then ignored) and when something was
-// linked, so that other people's caches catch up with a document they may see too. It may be nil.
-func Register(soon func(time.Duration)) (remove func()) {
-	kick := func() {
-		if soon != nil {
-			soon(settle)
-		}
-	}
+// Register makes the connection kind and the document provider available and returns the function that withdraws them. A
+// Sweep follows when a connection was saved (the backoff is then ignored) and when something was linked, so that other
+// people's caches catch up with a document they may see too.
+func Register() (remove func()) {
 	removals := []func(){
 		core.Integrations.Register(Kind, integration),
 		core.DocumentProviders.Register(Kind, provider{}),
@@ -37,12 +38,12 @@ func Register(soon func(time.Duration)) (remove func()) {
 			if kind == Kind {
 				forgetTaxonomies()
 				forced.Store(true)
-				kick()
+				job.Soon(settle)
 			}
 			return nil
 		}),
 		core.OnDocumentLinksChanged.On(func(*app.Ctx, struct{}) error {
-			kick()
+			job.Soon(settle)
 			return nil
 		}),
 	}

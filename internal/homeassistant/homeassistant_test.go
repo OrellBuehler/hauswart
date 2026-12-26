@@ -349,11 +349,7 @@ func TestSweep(t *testing.T) {
 		connectionChanged.Store(false)
 		clear(lastSynced)
 	})
-	var wanted []time.Duration
-	t.Cleanup(Wanted.On(func(_ *app.Ctx, pause time.Duration) error {
-		wanted = append(wanted, pause)
-		return nil
-	}))
+	job.Asked()
 
 	asset := insert[row.Asset](t, c, db.Set{"kind": "device", "name": "Boiler", "slug": "boiler", "qr_slug": "boiler-qr",
 		"warranty_source": "manual", "show_on_emergency": false})
@@ -422,8 +418,8 @@ func TestSweep(t *testing.T) {
 	if err := core.OnConnectionChanged.Emit(c, kind); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(wanted, []time.Duration{kick}) {
-		t.Errorf("wanted %v", wanted)
+	if pause, ok := job.Asked(); !ok || pause != kick {
+		t.Error("asked for no pass")
 	}
 	sweep(2*time.Minute + 2*time.Second)
 	if f.seen("GET /api/calendars/") != 2 || connection().ConsecutiveFailures != 0 {

@@ -152,7 +152,7 @@ func holdDocuments(wanted bool) bool {
 	documentAdapter.Lock()
 	defer documentAdapter.Unlock()
 	if wanted && documentAdapter.remove == nil {
-		documentAdapter.remove = paperless.Register(nil)
+		documentAdapter.remove = paperless.Register()
 	} else if !wanted && documentAdapter.remove != nil {
 		documentAdapter.remove()
 		documentAdapter.remove = nil

@@ -12,6 +12,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/clock"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/core"
+	"github.com/orellbuehler/hauswart/internal/jobs"
 )
 
 const (
@@ -25,8 +26,10 @@ const (
 	kick = 1500 * time.Millisecond
 )
 
-// Wanted: something happened that calls for a pass of Sweep after this pause. The one who runs that job listens.
-var Wanted core.Event[time.Duration]
+var job = &jobs.Job{Name: "homeassistant.scheduler", First: 20 * time.Second, Every: time.Minute, Run: Sweep}
+
+// Jobs is what the adapter does on its own.
+var Jobs = []*jobs.Job{job}
 
 // Register wires the adapter into the seams of the core and returns what undoes it. Everything is inert until an
 // administrator saves a connection.
@@ -36,14 +39,17 @@ func Register() (remove func()) {
 		core.NotificationChannels.Register(contract.NotificationTargetChannelHANotify, channel{}),
 		core.CalendarProviders.Register(kind, calendarProvider{}),
 		// A task with something new to watch has its baseline within seconds.
-		core.OnSignalNeedsChanged.On(func(c *app.Ctx, _ struct{}) error { return Wanted.Emit(c, kick) }),
-		core.OnConnectionChanged.On(func(c *app.Ctx, changed string) error {
-			if changed != kind {
-				return nil
+		core.OnSignalNeedsChanged.On(func(*app.Ctx, struct{}) error {
+			job.Soon(kick)
+			return nil
+		}),
+		core.OnConnectionChanged.On(func(_ *app.Ctx, changed string) error {
+			if changed == kind {
+				clearEntityCache()
+				connectionChanged.Store(true)
+				job.Soon(kick)
 			}
-			clearEntityCache()
-			connectionChanged.Store(true)
-			return Wanted.Emit(c, kick)
+			return nil
 		}),
 	}
 	return func() {
