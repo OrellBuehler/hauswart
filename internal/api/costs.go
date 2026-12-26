@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/orellbuehler/hauswart/internal/app"
+	"github.com/orellbuehler/hauswart/internal/auth"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/core"
 )
@@ -34,6 +35,12 @@ func init() {
 	remove(contract.OpCostsDelete, core.DeleteCost)
 	get(contract.OpCostsReview, core.ReviewCost)
 	create(contract.OpCostsMoveToBook, core.MoveCostsToBook)
+	bind(contract.OpCostsImport, func(r *Req[none, none, contract.CostImportRequest]) (contract.CostImportResult, error) {
+		if err := auth.CostImports.Hit(r.User.ID); err != nil {
+			return contract.CostImportResult{}, err
+		}
+		return core.ImportCosts(r.Call.R.Context(), r.Ctx, r.Body)
+	})
 	read(contract.OpCostsExchangeRates, core.ExchangeRates)
 	list(contract.OpCostsRecentCategories, core.RecentCategories)
 	list(contract.OpCostsSummary, func(c *app.Ctx, q contract.CostsSummaryQuery) (contract.CostsSummary, error) {
