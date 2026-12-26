@@ -24,6 +24,8 @@ func init() {
 	bind(contract.OpAuthUpdateMe, updateMe)
 	bind(contract.OpAuthChangePassword, changePassword)
 	bind(contract.OpAuthToken, issueDeviceToken)
+	bind(contract.OpAuthSignInCode, createSignInCode)
+	bind(contract.OpAuthTokenFromCode, issueDeviceTokenFromCode)
 	bind(contract.OpAuthRevokeToken, revokeCallingToken)
 	bind(contract.OpTokensList, listTokens)
 	bind(contract.OpTokensCreate, createToken)
@@ -149,17 +151,35 @@ func issueDeviceToken(r *Req[none, none, contract.TokenRequest]) (out contract.T
 	if user == nil {
 		return out, invalidCredentials()
 	}
-	name := r.Body.DeviceName
-	if r.Body.Platform != nil {
-		name += " (" + *r.Body.Platform + ")"
+	return issueMobileToken(r.Ctx, *user, r.Body.DeviceName, r.Body.Platform)
+}
+
+func issueMobileToken(c *app.Ctx, user app.User, name string, platform *string) (out contract.TokenResponse, err error) {
+	if platform != nil {
+		name += " (" + *platform + ")"
 	}
-	expires := dates.Instant(r.Now + auth.MobileTokenLifetimeMS)
-	token, _, err := auth.CreateToken(r.DB, user.ID, contract.TokenKindMobile, name, contract.MobileTokenScopes, &expires)
+	expires := dates.Instant(c.Now + auth.MobileTokenLifetimeMS)
+	token, _, err := auth.CreateToken(c.DB, user.ID, contract.TokenKindMobile, name, contract.MobileTokenScopes, &expires)
 	if err != nil {
 		return out, err
 	}
-	return contract.TokenResponse{Token: token, ExpiresAt: expires, User: wireUser(*user)},
-		auth.LogEvent(r.DB, "token_created", user.ID, user.ID)
+	return contract.TokenResponse{Token: token, ExpiresAt: expires, User: wireUser(user)}, auth.LogEvent(c.DB, "token_created", user.ID, user.ID)
+}
+
+func createSignInCode(r *Req[none, none, none]) (out contract.SignInCodeResponse, err error) {
+	out.Code, out.ExpiresAt = auth.CreateSignInCode(r.User.ID, r.Principal.Session.ID, r.Now)
+	return out, nil
+}
+
+func issueDeviceTokenFromCode(r *Req[none, none, contract.TokenFromCodeRequest]) (out contract.TokenResponse, err error) {
+	user, err := auth.RedeemSignInCode(r.DB, r.Body.Code, r.Now)
+	if err != nil {
+		return out, err
+	}
+	if user == nil {
+		return out, app.NewError(contract.ErrorCodeInvalidCredentials, "This code is not valid. Show a new one.")
+	}
+	return issueMobileToken(r.Ctx, auth.Caller(*user), r.Body.DeviceName, r.Body.Platform)
 }
 
 func revokeCallingToken(r *Req[none, none, none]) (none, error) {
@@ -255,6 +275,7 @@ func revokeUserTokens(r *Req[contract.IDParams, none, none]) (out contract.Revok
 		if err := auth.RequireUser(r.DB, r.Params.ID); err != nil {
 			return err
 		}
+		auth.DropSignInCodes(r.Params.ID)
 		if out.Revoked, err = auth.RevokeUserTokens(r.DB, r.Params.ID, "", r.Now); err != nil || out.Revoked == 0 {
 			return err
 		}

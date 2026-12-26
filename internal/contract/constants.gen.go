@@ -1278,6 +1278,8 @@ const PasswordMin = 10
 
 const PlatformMax = 32
 
+const SignInCodeLifetimeMs = 300000
+
 const MaxAlarmMinutes = 40320
 
 const MaxDueDuration = 480

@@ -87,6 +87,17 @@ type TokenResponse struct {
 	User      User          `json:"user"`
 }
 
+type SignInCodeResponse struct {
+	Code      string        `json:"code"`
+	ExpiresAt dates.Instant `json:"expiresAt"`
+}
+
+type TokenFromCodeRequest struct {
+	Code       string  `json:"code"`
+	DeviceName string  `json:"deviceName"`
+	Platform   *string `json:"platform,omitzero"`
+}
+
 type APIToken struct {
 	ID         string         `json:"id"`
 	Kind       string         `json:"kind"`

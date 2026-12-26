@@ -141,8 +141,11 @@ func Hash(text string) string {
 }
 
 // Token is 32 random bytes as base64url.
-func Token() string {
-	b := make([]byte, 32)
+func Token() string { return Random(32) }
+
+// Random is n random bytes as base64url.
+func Random(n int) string {
+	b := make([]byte, n)
 	rand.Read(b)
 	return base64.RawURLEncoding.EncodeToString(b)
 }
