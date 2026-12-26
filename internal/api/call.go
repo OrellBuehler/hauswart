@@ -104,10 +104,13 @@ func (s *Settings) OriginOf(r *http.Request) string {
 
 var warnAddress sync.Once
 
-// Address is the client's address as a key for rate limits: IPv4, or the /64 of an IPv6 address (one subscriber can use
+// Address is the client's address as a key for rate limits.
+func (c *Call) Address() string { return c.settings.AddressOf(c.R) }
+
+// AddressOf is the client's address as a key for rate limits: IPv4, or the /64 of an IPv6 address (one subscriber can use
 // billions of addresses in it).
-func (c *Call) Address() string {
-	raw, ok := c.clientAddress()
+func (s *Settings) AddressOf(r *http.Request) string {
+	raw, ok := s.clientAddress(r)
 	if !ok {
 		warnAddress.Do(func() { logs.Warn("server.client_address_unknown", "check", "ADDRESS_HEADER, XFF_DEPTH") })
 		return "unknown"
@@ -115,23 +118,23 @@ func (c *Call) Address() string {
 	return normalizeAddress(raw)
 }
 
-func (c *Call) clientAddress() (string, bool) {
-	header := c.settings.addressHeader
+func (s *Settings) clientAddress(r *http.Request) (string, bool) {
+	header := s.addressHeader
 	if header == "" {
-		host, _, err := net.SplitHostPort(c.R.RemoteAddr)
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		return host, err == nil
 	}
-	value := c.R.Header.Get(header)
+	value := r.Header.Get(header)
 	if value == "" {
 		return "", false
 	}
 	if strings.EqualFold(header, "x-forwarded-for") {
-		value = strings.Join(c.R.Header.Values(header), ",")
+		value = strings.Join(r.Header.Values(header), ",")
 		list := strings.Split(value, ",")
-		if c.settings.xffDepth > len(list) {
+		if s.xffDepth > len(list) {
 			return "", false
 		}
-		value = strings.TrimSpace(list[len(list)-c.settings.xffDepth])
+		value = strings.TrimSpace(list[len(list)-s.xffDepth])
 	}
 	return value, true
 }

@@ -3,6 +3,7 @@
 package contract
 
 import (
+	"io"
 	"net/http"
 
 	"github.com/orellbuehler/hauswart/internal/schema"
@@ -73,6 +74,8 @@ type Binary struct {
 	Body   []byte
 	// File is sent instead of Body when it is set.
 	File string
+	// Stream is sent instead of Body when it is set, and closed. One that fails cuts the answer off.
+	Stream io.ReadCloser
 }
 
 // Page is one page of a list; NextCursor is null on the last one.

@@ -44,6 +44,7 @@ func New(settings *api.Settings) (*Server, error) {
 		w.Header().Set("Content-Type", "application/json;charset=utf-8")
 		w.Write([]byte(`{"status":"ok"}`))
 	})
+	s.mux.HandleFunc("GET /api/public/cal/{file}", s.calendarFeed)
 	return s, nil
 }
 
@@ -137,7 +138,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if isAPI(p) || strings.HasPrefix(p, "/g/") {
 		if _, pattern := s.mux.Handler(r); pattern == "" {
-			api.WriteError(w, app.NewError(contract.ErrorCodeNotFound, "Not found"))
+			notFound(w)
 			return
 		}
 		s.mux.ServeHTTP(w, r)
@@ -167,6 +168,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.app.page(w, r)
+}
+
+func notFound(w http.ResponseWriter) {
+	api.WriteError(w, app.NewError(contract.ErrorCodeNotFound, "Not found"))
 }
 
 func (s *Server) refuse(w http.ResponseWriter, r *http.Request) {

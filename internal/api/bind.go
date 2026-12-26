@@ -387,6 +387,18 @@ func (c *Call) send(a *answer) {
 			}
 			return
 		}
+		if b.Stream != nil {
+			defer b.Stream.Close()
+			c.W.WriteHeader(b.Status)
+			if _, err := io.Copy(c.W, b.Stream); err != nil {
+				if c.R.Context().Err() == nil {
+					logs.Error("api.stream_failed", err)
+				}
+				// The status is out already: dropping the connection tells the client that the file is not whole.
+				panic(http.ErrAbortHandler)
+			}
+			return
+		}
 		c.W.WriteHeader(b.Status)
 		c.W.Write(b.Body)
 		return

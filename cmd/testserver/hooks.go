@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/orellbuehler/hauswart/internal/app"
@@ -17,6 +18,8 @@ import (
 	"github.com/orellbuehler/hauswart/internal/core"
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/netguard"
+	"github.com/orellbuehler/hauswart/internal/paperless"
+	"github.com/orellbuehler/hauswart/internal/row"
 )
 
 // What only the test process can answer is asked there (src/lib/testing/go-server.ts): the names of `setHostResolver`,
@@ -72,6 +75,33 @@ func resolve(ctx context.Context, host string) ([]string, error) {
 	return out.Addresses, nil
 }
 
+// followFinance registers the finance providers of the test process: each sync runs there.
+func followFinance(header string) error {
+	var kinds []string
+	if err := json.Unmarshal([]byte(header), &kinds); err != nil {
+		return err
+	}
+	for _, kind := range contract.IntegrationKinds {
+		remove := core.FinanceProviders.Register(kind, core.FinanceProvider{Kind: kind,
+			Sync: func(ctx context.Context, c *app.Ctx, connection row.Connection) (core.FinanceSyncResult, error) {
+				result, err := call[struct {
+					OK    bool             `json:"ok"`
+					Error *remoteError     `json:"error"`
+					Stats map[string]int64 `json:"stats"`
+				}](ctx, kind, "financeSync", map[string]any{"connectionId": connection.ID, "now": c.Now})
+				out := core.FinanceSyncResult{OK: result.OK, Stats: result.Stats}
+				if e := result.Error; e != nil && e.Code != nil {
+					out.Error = &core.IntegrationError{Code: *e.Code, Message: e.Message}
+				}
+				return out, err
+			}})
+		if !slices.Contains(kinds, kind) {
+			remove()
+		}
+	}
+	return nil
+}
+
 // follow takes over, from the headers of a request, the host policy and the adapters the test has at that moment.
 func follow(r *http.Request) error {
 	if lenient := r.Header.Get("X-Test-Lenient-Hosts"); lenient != "" {
@@ -80,6 +110,11 @@ func follow(r *http.Request) error {
 			resolver = resolve
 		}
 		netguard.SetTestPolicy(lenient == "true", resolver)
+	}
+	if header := r.Header.Get("X-Test-Finance-Providers"); header != "" {
+		if err := followFinance(header); err != nil {
+			return err
+		}
 	}
 	header := r.Header.Get("X-Test-Integrations")
 	if header == "" {
@@ -93,13 +128,36 @@ func follow(r *http.Request) error {
 		return err
 	}
 	for _, kind := range contract.IntegrationKinds {
-		if i := slices.IndexFunc(listed, func(a remoteAdapter) bool { return a.Kind == kind }); i >= 0 {
+		i := slices.IndexFunc(listed, func(a remoteAdapter) bool { return a.Kind == kind })
+		if kind == paperless.Kind && holdDocuments(i >= 0 && slices.Contains(listed[i].Capabilities, "documents")) {
+			continue
+		}
+		if i >= 0 {
 			core.Integrations.Register(kind, listed[i].proxy())
 		} else {
 			core.Integrations.Register(kind, core.Integration{})()
 		}
 	}
 	return nil
+}
+
+var documentAdapter struct {
+	sync.Mutex
+	remove func()
+}
+
+// holdDocuments registers or withdraws the Go adapter and says whether it is registered. An adapter that holds documents
+// cannot be asked file by file over the hooks: the Go one runs instead, against the fake server of the test.
+func holdDocuments(wanted bool) bool {
+	documentAdapter.Lock()
+	defer documentAdapter.Unlock()
+	if wanted && documentAdapter.remove == nil {
+		documentAdapter.remove = paperless.Register(nil)
+	} else if !wanted && documentAdapter.remove != nil {
+		documentAdapter.remove()
+		documentAdapter.remove = nil
+	}
+	return wanted
 }
 
 type remoteAdapter struct {

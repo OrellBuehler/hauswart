@@ -1410,7 +1410,7 @@ type GuestLink struct {
 	PINHash        *string
 	PINFailures    int64
 	IncludeSecrets bool
-	Sections       []string
+	Sections       jsontext.Value
 	Locale         string
 	LastViewedAt   *dates.Instant
 	ViewCount      int64
