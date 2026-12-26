@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	// actionDonePrefix starts the action id of the "done" button; phones post it back verbatim.
-	actionDonePrefix = "HW_DONE_"
+	// ActionDonePrefix starts the action id of the "done" button; phones post it back verbatim.
+	ActionDonePrefix = "HW_DONE_"
 	actionTokenTTLMS = 7 * 24 * 60 * 60 * 1000
 )
 
@@ -37,7 +37,7 @@ func mintActionToken() (token, hash string) {
 
 // parseDoneAction is the token inside a `HW_DONE_<token>` action id; the input is whatever a caller sends.
 func parseDoneAction(action string) (string, bool) {
-	token, ok := strings.CutPrefix(action, actionDonePrefix)
+	token, ok := strings.CutPrefix(action, ActionDonePrefix)
 	return token, ok && actionTokenForm.MatchString(token)
 }
 

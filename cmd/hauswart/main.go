@@ -17,8 +17,10 @@ import (
 	"github.com/orellbuehler/hauswart/internal/api"
 	"github.com/orellbuehler/hauswart/internal/config"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/homeassistant"
 	"github.com/orellbuehler/hauswart/internal/jobs"
 	"github.com/orellbuehler/hauswart/internal/logs"
+	"github.com/orellbuehler/hauswart/internal/mcp"
 	"github.com/orellbuehler/hauswart/internal/process"
 	"github.com/orellbuehler/hauswart/internal/secrets"
 	"github.com/orellbuehler/hauswart/internal/web"
@@ -30,6 +32,7 @@ var version = "dev"
 const usage = `Usage: hauswart [command]
 
   serve     run the server (the default)
+  mcp       serve the MCP tools over stdio for the server HAUSWART_URL names (HAUSWART_TOKEN)
   health    ask the running server whether it is well, for a container's health check
   version   print the version
 `
@@ -49,6 +52,8 @@ func main() {
 	switch command {
 	case "serve":
 		err = serve()
+	case "mcp":
+		err = mcp.Run(context.Background(), config.Version)
 	case "health":
 		err = health()
 	case "version":
@@ -93,6 +98,7 @@ func serve() error {
 		return err
 	}
 	db.SetCurrent(database)
+	homeassistant.Register()
 
 	handler, err := web.New(settings)
 	if err != nil {
