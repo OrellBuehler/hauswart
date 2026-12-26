@@ -183,12 +183,12 @@ func (c *Call) setLocaleCookie(locale string) {
 var bearerRE = regexp.MustCompile(`(?i)^Bearer(?:\s+(\S+)\s*)?$`)
 var bearerSchemeRE = regexp.MustCompile(`(?i)^Bearer(\s|$)`)
 
-// Identify works out who is calling: a bearer token on /api/v1/ (never falling back to the cookie when one is presented),
+// Identify works out who is calling: a bearer token on the versioned API (never falling back to the cookie when one is presented),
 // else the session cookie.
 func Identify(w http.ResponseWriter, r *http.Request, settings *Settings) (*Call, error) {
 	c := &Call{W: w, R: r, settings: settings}
 	s, now := db.Current().Session(), clock.Now()
-	if header := r.Header.Get("Authorization"); strings.HasPrefix(r.URL.Path, "/api/v1/") && bearerSchemeRE.MatchString(header) {
+	if header := r.Header.Get("Authorization"); Versioned(r.URL.Path) && bearerSchemeRE.MatchString(header) {
 		var err error
 		if m := bearerRE.FindStringSubmatch(header); m != nil && m[1] != "" {
 			c.Principal, err = auth.VerifyToken(s, m[1], now)

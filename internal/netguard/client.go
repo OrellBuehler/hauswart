@@ -89,7 +89,7 @@ func Client(allowLoopback, insecureTLS bool) *http.Client {
 	g.transport = &http.Transport{IdleConnTimeout: 30 * time.Second, MaxIdleConnsPerHost: 2}
 	g.transport.DialContext = g.dial
 	if insecureTLS {
-		g.transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+		g.transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12}
 	}
 	c := &http.Client{
 		Transport:     g,
