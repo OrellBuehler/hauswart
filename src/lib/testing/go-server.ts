@@ -255,6 +255,16 @@ function calendars(): Record<string, string> {
   };
 }
 
+afterAll(async () => {
+  (await running)?.child.kill("SIGKILL");
+  running = null;
+  void hooks?.stop(true);
+  hooks = null;
+  if (directory) rmSync(directory, { recursive: true, force: true });
+  directory = null;
+  count = 0;
+});
+
 function start() {
   return new Promise<{ child: ChildProcess; port: number }>(
     (resolve, reject) => {
@@ -274,15 +284,6 @@ function start() {
       child.unref();
       for (const stream of [child.stdin, child.stdout])
         (stream as unknown as { unref?: () => void }).unref?.();
-      afterAll(() => {
-        child.kill("SIGKILL");
-        running = null;
-        void hooks?.stop(true);
-        hooks = null;
-        if (directory) rmSync(directory, { recursive: true, force: true });
-        directory = null;
-        count = 0;
-      });
     },
   );
 }

@@ -301,7 +301,8 @@ func (s *Server) guestUnlock(w http.ResponseWriter, r *http.Request, page func(h
 	case unlock == nil:
 		page(w, r, http.StatusBadRequest, "wrong")
 	default:
-		http.SetCookie(w, &http.Cookie{
+		// Secure unless HAUSWART_COOKIE_SECURE=false says that the server is reached over plain HTTP.
+		http.SetCookie(w, &http.Cookie{ // nosemgrep: go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 			Name: core.GuestCookie, Value: unlock.Value, Path: "/g/" + r.PathValue("token"),
 			Expires: dates.Instant(unlock.Expires).Time(), HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: !config.InsecureCookies(),
 		})
