@@ -97,7 +97,7 @@ type shape []shapeIssue
 
 // need notes what is wrong when a member of the parameters is not of a kind, and returns it when it is.
 func (s *shape) need(o *schema.Obj, kind string, path ...string) any {
-	var v any = schema.Undefined
+	v := schema.Undefined
 	if len(path) == 0 {
 		v = o
 		if o == nil {
