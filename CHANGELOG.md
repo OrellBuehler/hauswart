@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
 **Back up `/data` before you upgrade**; four new database migrations run at start: the devices that receive push, with the new kind of
 notification switched on in saved notification settings, the cost entries and recurring costs in the search index, the floor plans, and
