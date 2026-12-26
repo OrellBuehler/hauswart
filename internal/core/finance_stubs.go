@@ -35,6 +35,11 @@ func ArchiveBillTask(c *app.Ctx, taskID string) (contract.Task, error) {
 }
 func ArchiveSettledBillTasks(c *app.Ctx) (int64, error) { panic("not ported: finance/bill-tasks.ts") }
 
+// HideForeignBillURLs takes the address in the finance system off the bill tasks of other people than the caller.
+func HideForeignBillURLs(c *app.Ctx, tasks ...*contract.Task) error {
+	panic("not ported: finance/bill-tasks.ts billUrlVisibility")
+}
+
 // UpsertFinanceBillTask answers created, updated, completed, reopened, unchanged or skipped, and the task.
 func UpsertFinanceBillTask(c *app.Ctx, in BillTaskInput) (outcome string, taskID *string, err error) {
 	panic("not ported: finance/bill-tasks.ts")

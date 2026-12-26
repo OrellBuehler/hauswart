@@ -17,6 +17,11 @@ func UpdateTask(c *app.Ctx, id string, patch contract.UpdateTaskRequest) (contra
 }
 func DeleteTask(c *app.Ctx, id string) error { panic("not ported: tasks/tasks.ts") }
 
+// CompletionSourceFor is how a completion came in: what a session asked for, else the kind of the token.
+func CompletionSourceFor(p *app.Principal, requested *string) string {
+	panic("not ported: api/handlers/tasks.ts completionSourceFor")
+}
+
 type CompleteInput struct {
 	Kind   string
 	Source string
