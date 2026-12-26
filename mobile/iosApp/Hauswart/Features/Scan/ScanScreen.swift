@@ -57,6 +57,8 @@ struct ScanEntry: View {
 /// The camera picture with what can be scanned in it, as a full screen.
 struct ScanScreen: View {
     let texts: Bool
+    /// What to point the camera at, where it is not a device.
+    var hint: String? = nil
     let onScan: (ScannedItem) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -91,7 +93,7 @@ struct ScanScreen: View {
             ScannerView(texts: texts, onScan: deliver, onFailure: { failed = true })
                 .ignoresSafeArea(edges: .bottom)
                 .overlay(alignment: .bottom) {
-                    Text(texts ? tr("m_scan_hint_number") : tr("m_scan_hint_code"))
+                    Text(hint ?? (texts ? tr("m_scan_hint_number") : tr("m_scan_hint_code")))
                         .font(.callout)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 16)

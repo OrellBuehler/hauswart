@@ -141,6 +141,89 @@ class ConnectStoreTest {
             store.close()
         }
 
+    private val link = "https://home.example.org/login#app=Ab3_-Ab3_-Ab3_-Ab3_-Ab"
+
+    @Test
+    fun aScannedCodeSignsInWithoutTyping() =
+        runTest {
+            server.on(
+                "POST",
+                "/api/v1/auth/token/code",
+                """{"token":"hw_secret","expiresAt":"2027-01-01T00:00:00.000Z",
+                    "user":{"id":"u1","username":"anna","displayName":"Anna","role":"member","locale":"en"}}""",
+                HttpStatusCode.Created,
+            )
+            val store = ConnectStore(app)
+            store.signInWithCode(link)
+            assertTrue(store.state.value.busy)
+            store.await { !it.busy }
+
+            val request = server.requestsTo("POST", "/api/v1/auth/token/code").single().json
+            assertEquals("Ab3_-Ab3_-Ab3_-Ab3_-Ab", request.getValue("code").jsonPrimitive.content)
+            assertEquals("Test phone", request.getValue("deviceName").jsonPrimitive.content)
+            assertEquals("android", request.getValue("platform").jsonPrimitive.content)
+            assertEquals("https://home.example.org", app.session.serverUrl)
+            assertTrue(app.session.state.value.signedIn)
+            assertEquals("hw_secret", app.session.token)
+            assertEquals("en", app.locale)
+            store.close()
+        }
+
+    @Test
+    fun aRefusedCodeSaysSoAndKeepsTheServer() =
+        runTest {
+            app.session.setServer("https://other.example.org")
+            server.onError("POST", "/api/v1/auth/token/code", HttpStatusCode.Unauthorized, "invalid_credentials")
+            val store = ConnectStore(app)
+            store.signInWithCode(link)
+            val state = store.await { !it.busy && it.error != null }
+            assertEquals(tr("m_connect_code_invalid"), state.error)
+            assertEquals("https://other.example.org", app.session.serverUrl)
+            assertFalse(app.session.state.value.signedIn)
+            store.close()
+        }
+
+    @Test
+    fun aScannedServerThatCannotBeReachedIsNamed() =
+        runTest {
+            server.offline = true
+            val store = ConnectStore(app)
+            store.signInWithCode(link)
+            val state = store.await { !it.busy && it.error != null }
+            assertEquals(tr("m_connect_code_unreachable", "server" to "https://home.example.org"), state.error)
+            assertNull(app.session.serverUrl)
+            store.close()
+        }
+
+    @Test
+    fun anotherQrCodeIsRefusedWithoutARequest() {
+        val store = ConnectStore(app)
+        store.signInWithCode("https://home.example.org/d/k3v9x2")
+        assertEquals(tr("m_connect_code_unknown"), store.state.value.error)
+        assertTrue(server.requests.isEmpty())
+        store.close()
+    }
+
+    @Test
+    fun onlyTheSignInLinkOfTheWebAppIsRead() {
+        val code = "Ab3_-Ab3_-Ab3_-Ab3_-Ab"
+        val cases =
+            mapOf(
+                link to SignInLink("https://home.example.org", code),
+                " http://192.0.2.5:3000/login#app=$code\n" to SignInLink("http://192.0.2.5:3000", code),
+                "home.example.org/login#app=$code" to null,
+                "ftp://home.example.org/login#app=$code" to null,
+                "https://anna@home.example.org/login#app=$code" to null,
+                "https://home.example.org/login#app=" to null,
+                "https://home.example.org/login#app=short" to null,
+                "https://home.example.org/login#app=$code&x=1" to null,
+                "https://home.example.org/login" to null,
+                "4006381333931" to null,
+                "" to null,
+            )
+        cases.forEach { (text, expected) -> assertEquals(expected, signInLinkOf(text), text) }
+    }
+
     @Test
     fun missingCredentialsAreRejectedWithoutARequest() {
         server.app.session.setServer("https://home.example.org")

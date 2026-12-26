@@ -90,6 +90,22 @@ export function validateSessionToken(
   };
 }
 
+export function sessionIsLive(
+  sessionId: string,
+  now: number = Date.now(),
+): boolean {
+  const row = getDB()
+    .select({ expiresAt: sessions.expiresAt, createdAt: sessions.createdAt })
+    .from(sessions)
+    .where(eq(sessions.id, sessionId))
+    .get();
+  return (
+    !!row &&
+    row.expiresAt.getTime() > now &&
+    row.createdAt.getTime() + SESSION_MAX_LIFETIME_MS > now
+  );
+}
+
 export function invalidateSession(sessionId: string): void {
   getDB().delete(sessions).where(eq(sessions.id, sessionId)).run();
 }
