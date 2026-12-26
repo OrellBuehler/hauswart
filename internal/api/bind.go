@@ -23,6 +23,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/clock"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/files"
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/schema"
 )
@@ -381,7 +382,21 @@ func (c *Call) send(a *answer) {
 			h.Set("Cache-Control", "no-store")
 		}
 		if b.File != "" {
-			http.ServeFile(c.W, c.R, b.File)
+			if err := files.Send(c.W, c.R, b.Status, b.File); err != nil {
+				c.fail("files.send", err)
+			}
+			return
+		}
+		if b.Stream != nil {
+			defer b.Stream.Close()
+			c.W.WriteHeader(b.Status)
+			if _, err := io.Copy(c.W, b.Stream); err != nil {
+				if c.R.Context().Err() == nil {
+					logs.Error("api.stream_failed", err)
+				}
+				// The status is out already: dropping the connection tells the client that the file is not whole.
+				panic(http.ErrAbortHandler)
+			}
 			return
 		}
 		c.W.WriteHeader(b.Status)
@@ -399,7 +414,7 @@ func (c *Call) send(a *answer) {
 func (c *Call) fail(operation string, err error) {
 	known := app.AsError(err)
 	if known == nil {
-		logs.Error("api.error", err, "endpoint", operation, "code", db.Code(err))
+		logs.Error("api.error", err, "endpoint", operation)
 		known = app.NewError(contract.ErrorCodeInternal, "Internal server error")
 	}
 	WriteError(c.W, known)

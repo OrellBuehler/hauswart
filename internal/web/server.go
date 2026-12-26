@@ -6,8 +6,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"runtime"
-	"runtime/debug"
 	"strings"
 	"sync"
 
@@ -46,6 +44,8 @@ func New(settings *api.Settings) (*Server, error) {
 		w.Header().Set("Content-Type", "application/json;charset=utf-8")
 		w.Write([]byte(`{"status":"ok"}`))
 	})
+	s.mux.HandleFunc("GET /api/public/cal/{file}", s.calendarFeed)
+	s.guestRoutes()
 	return s, nil
 }
 
@@ -73,8 +73,6 @@ func isPublic(p string) bool {
 
 func isAPI(p string) bool { return p == "/api" || strings.HasPrefix(p, "/api/") }
 
-func isV1(p string) bool { return strings.HasPrefix(p, "/api/v1/") }
-
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("X-Content-Type-Options", "nosniff")
@@ -95,15 +93,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if p == http.ErrAbortHandler {
 			panic(p)
 		}
-		// Where it happened, and what when the program itself or the runtime said it: neither holds what a person wrote.
-		message := ""
-		switch p := p.(type) {
-		case string:
-			message = p
-		case runtime.Error:
-			message = p.Error()
-		}
-		logs.Warn("server.panic", "message", message, "stack", string(debug.Stack()))
+		logs.Panic("server.panic", p)
 		internalError(w, r)
 	}()
 	s.serve(w, r)
@@ -135,7 +125,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	call, err := api.Identify(w, r, s.settings)
 	if err != nil {
-		logs.Error("server.identify", err, "code", db.Code(err))
+		logs.Error("server.identify", err)
 		internalError(w, r)
 		return
 	}
@@ -143,13 +133,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.refuse(w, r)
 		return
 	}
-	if isV1(p) {
+	if api.Versioned(p) {
 		s.api.Serve(call)
 		return
 	}
 	if isAPI(p) || strings.HasPrefix(p, "/g/") {
 		if _, pattern := s.mux.Handler(r); pattern == "" {
-			api.WriteError(w, app.NewError(contract.ErrorCodeNotFound, "Not found"))
+			notFound(w)
 			return
 		}
 		s.mux.ServeHTTP(w, r)
@@ -162,13 +152,13 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if p != "/" && strings.HasSuffix(p, "/") {
 		u := url.URL{Path: "/" + strings.Trim(p, "/"), RawQuery: r.URL.RawQuery}
-		http.Redirect(w, r, u.String(), http.StatusPermanentRedirect)
+		http.Redirect(w, r, safeRedirect(u.String()), http.StatusPermanentRedirect)
 		return
 	}
 	if p == "/login" {
 		to, err := signIn(call)
 		if err != nil {
-			logs.Error("server.count_users", err, "code", db.Code(err))
+			logs.Error("server.count_users", err)
 			internalError(w, r)
 			return
 		}
@@ -181,10 +171,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.app.page(w, r)
 }
 
+func notFound(w http.ResponseWriter) {
+	api.WriteError(w, app.NewError(contract.ErrorCodeNotFound, "Not found"))
+}
+
 func (s *Server) refuse(w http.ResponseWriter, r *http.Request) {
 	users, err := auth.CountUsers(db.Current().Session())
 	if err != nil {
-		logs.Error("server.count_users", err, "code", db.Code(err))
+		logs.Error("server.count_users", err)
 		internalError(w, r)
 		return
 	}
@@ -194,7 +188,7 @@ func (s *Server) refuse(w http.ResponseWriter, r *http.Request) {
 		if users == 0 {
 			e = app.NewError(contract.ErrorCodeSetupRequired, "Setup has not been completed")
 		}
-		if isV1(p) {
+		if api.Versioned(p) {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 		}
 		api.WriteError(w, e)
@@ -212,7 +206,7 @@ func (s *Server) refuse(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusSeeOther)
 }
 
-// crossSiteWrite: a write outside /api/v1 that does not come from the app's own pages. Inside, bind checks requests with a
+// crossSiteWrite: a write outside the versioned API that does not come from the app's own pages. Inside, bind checks requests with a
 // cookie and lets bearer ones through. A form posted from a page with `Referrer-Policy: no-referrer` sends `Origin: null`
 // even to its own server; the browser then says where it came from in Sec-Fetch-Site, which page scripts cannot set.
 func crossSiteWrite(r *http.Request, settings *api.Settings) bool {
@@ -220,7 +214,7 @@ func crossSiteWrite(r *http.Request, settings *api.Settings) bool {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 		return false
 	}
-	if isV1(r.URL.Path) {
+	if api.Versioned(r.URL.Path) {
 		return false
 	}
 	origin := r.Header.Get("Origin")

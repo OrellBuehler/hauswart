@@ -289,6 +289,11 @@ export function setLenientHostPolicy(on: boolean): void {
   lenient = on;
 }
 
+/** Tests only: what `setHostResolver` was given, for a server outside this process to ask. */
+export function testHostResolver(): HostResolver | null {
+  return resolver;
+}
+
 /** Whether the test-suite policy is on (loopback and non-standard ports allowed, names not resolved). */
 export function isLenientHostPolicy(): boolean {
   return lenient;
