@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import { afterAll, vi } from "vitest";
-import { INTEGRATION_KINDS, type IntegrationKind } from "#lib/api/enums.ts";
+import {
+  CALENDAR_PROVIDERS,
+  INTEGRATION_KINDS,
+  type CalendarProviderKind,
+  type IntegrationKind,
+} from "#lib/api/enums.ts";
 import type { AnyEndpoint } from "#lib/api/registry.ts";
 import { IntegrationError } from "#lib/server/connections/errors.ts";
 import {
@@ -18,6 +23,13 @@ import {
   testHostResolver,
 } from "#lib/server/net/host-policy.ts";
 import {
+  getCalendarProvider,
+  type CalendarItem,
+  type CalendarSession,
+} from "#lib/server/calendar-sync/provider.ts";
+import { isSyncing } from "#lib/server/calendar-sync/sync.ts";
+import {
+  calendarTargets,
   connections,
   getDB,
   migrateDatabase,
@@ -80,23 +92,10 @@ async function runFinanceSync(call: AdapterCall): Promise<unknown> {
   };
 }
 
-async function runAdapter(call: AdapterCall): Promise<unknown> {
-  const adapter = getIntegration(call.kind)!;
-  const ctx = () => ({ db: getDB(), now: call.now || Date.now() });
+/** What `run` answered or failed with, as the Go server takes it. */
+async function outcome(run: () => unknown): Promise<unknown> {
   try {
-    switch (call.method) {
-      case "validate":
-        return { result: adapter.validate!(call) };
-      case "checkReferences":
-        adapter.checkReferences!(ctx(), call.config);
-        return { result: null };
-      case "test":
-        return { result: await adapter.test(call.connection) };
-      case "operation": {
-        const run = adapter.operations![call.name]!;
-        return { result: await run(call.connection, call.query, ctx()) };
-      }
-    }
+    return { result: await run() };
   } catch (err) {
     if (!(err instanceof Error)) throw err;
     const known = err instanceof IntegrationError ? err : null;
@@ -108,6 +107,78 @@ async function runAdapter(call: AdapterCall): Promise<unknown> {
       },
     };
   }
+}
+
+function runAdapter(call: AdapterCall): Promise<unknown> {
+  const adapter = getIntegration(call.kind)!;
+  const ctx = () => ({ db: getDB(), now: call.now || Date.now() });
+  return outcome(() => {
+    switch (call.method) {
+      case "validate":
+        return adapter.validate!(call);
+      case "checkReferences":
+        adapter.checkReferences!(ctx(), call.config);
+        return null;
+      case "test":
+        return adapter.test(call.connection);
+      case "operation": {
+        const run = adapter.operations![call.name]!;
+        return run(call.connection, call.query, ctx());
+      }
+    }
+  });
+}
+
+interface CalendarCall {
+  kind: CalendarProviderKind;
+  method:
+    | "listCalendars"
+    | "open"
+    | "fingerprint"
+    | "listEvents"
+    | "create"
+    | "update"
+    | "delete";
+  connection: ResolvedConnection;
+  config: Record<string, unknown>;
+  calendarId: string;
+  session: number;
+  from: number;
+  to: number;
+  uid: string;
+  item: CalendarItem;
+}
+
+/** The calendars the Go server has open in the providers of this process. */
+const sessions: CalendarSession[] = [];
+
+function runCalendar(call: CalendarCall): Promise<unknown> {
+  const provider = getCalendarProvider(call.kind)!;
+  const session = sessions[call.session]!;
+  return outcome(async () => {
+    switch (call.method) {
+      case "listCalendars":
+        return provider.listCalendars(call.connection);
+      case "fingerprint":
+        return provider.fingerprint?.(call.config) ?? "";
+      case "open": {
+        const opened = await provider.open(call.connection, call.calendarId);
+        return {
+          session: sessions.push(opened) - 1,
+          name: opened.name,
+          capabilities: opened.capabilities,
+        };
+      }
+      case "listEvents":
+        return session.listEvents({ from: call.from, to: call.to });
+      case "create":
+        return session.create(call.item);
+      case "update":
+        return session.update(call.uid, call.item);
+      case "delete":
+        return session.delete(call.uid);
+    }
+  });
 }
 
 async function answerHook(path: string, input: unknown): Promise<unknown> {
@@ -127,6 +198,7 @@ async function answerHook(path: string, input: unknown): Promise<unknown> {
       return { error: String(err) };
     }
   }
+  if (path === "/calendar") return runCalendar(input as CalendarCall);
   const call = input as AdapterCall;
   return call.method === "financeSync"
     ? runFinanceSync(call)
@@ -166,6 +238,21 @@ const adapters = () =>
         ]
       : [];
   });
+
+/** The calendar providers registered at the moment, and the targets a run here holds the lock of. */
+function calendars(): Record<string, string> {
+  const kinds = CALENDAR_PROVIDERS.filter((kind) => getCalendarProvider(kind));
+  if (kinds.length === 0) return {};
+  const locked = getDB()
+    .select({ id: calendarTargets.id })
+    .from(calendarTargets)
+    .all()
+    .flatMap(({ id }) => (isSyncing(id) ? [id] : []));
+  return {
+    "x-test-calendars": JSON.stringify(kinds),
+    "x-test-locked-targets": locked.join(","),
+  };
+}
 
 function start() {
   return new Promise<{ child: ChildProcess; port: number }>(
@@ -312,6 +399,7 @@ export async function callGoServer(
     "x-test-finance-providers": JSON.stringify(
       financeProviders().map((p) => p.kind),
     ),
+    ...calendars(),
   };
   if (testHostResolver()) headers["x-test-resolver"] = "1";
   if (input.cookies.length > 0)
