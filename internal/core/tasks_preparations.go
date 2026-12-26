@@ -73,14 +73,17 @@ func preparationsForTasks(c *app.Ctx, states map[string]row.TaskState) (map[stri
 
 // taskStateRow is the state of a task, evaluated when there is none yet.
 func taskStateRow(c *app.Ctx, id string) (*row.TaskState, error) {
-	r, err := getTaskRecord(c, id)
-	if err != nil || r.State != nil {
-		return r.State, err
+	find := func() (*row.TaskState, error) { return db.Find[row.TaskState](c.DB, "WHERE task_id = ?", id) }
+	if state, err := find(); err != nil || state != nil {
+		return state, err
+	}
+	if err := assertExists[row.Task](c, id, "Task"); err != nil {
+		return nil, err
 	}
 	if _, err := evaluateTask(c, id); err != nil {
 		return nil, err
 	}
-	return db.Find[row.TaskState](c.DB, "WHERE task_id = ?", id)
+	return find()
 }
 
 func ListPreparations(c *app.Ctx, taskID string) ([]contract.Preparation, error) {
