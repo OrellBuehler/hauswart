@@ -1,5 +1,6 @@
 import shared
 import SwiftUI
+import VisionKit
 
 /// First start and signed-out state: choose the server, then sign in.
 struct ConnectScreen: View {
@@ -7,6 +8,7 @@ struct ConnectScreen: View {
     @State private var server = ""
     @State private var username = ""
     @State private var password = ""
+    @State private var scanning = false
     @FocusState private var focus: Field?
 
     private enum Field {
@@ -32,12 +34,36 @@ struct ConnectScreen: View {
                 } else {
                     loginStep(state)
                 }
+                scanSection(state)
             }
             .scrollDismissesKeyboard(.interactively)
         }
         .onAppear {
             if server.isEmpty { server = state.serverUrl }
             if username.isEmpty { username = state.username }
+        }
+        .fullScreenCover(isPresented: $scanning) {
+            ScanScreen(texts: false, hint: tr("m_connect_scan_camera_hint")) { item in
+                model.store.signInWithCode(scanned: item.value)
+            }
+        }
+    }
+
+    /// Instead of typing: the QR code of the web app's settings. Not shown where scanning is impossible (the simulator).
+    @ViewBuilder
+    private func scanSection(_ state: ConnectState) -> some View {
+        if DataScannerViewController.isSupported {
+            Section {
+                Button {
+                    focus = nil
+                    scanning = true
+                } label: {
+                    Label(tr("m_connect_scan"), systemImage: "qrcode.viewfinder")
+                }
+                .disabled(state.busy)
+            } footer: {
+                Text(tr("m_connect_scan_hint"))
+            }
         }
     }
 

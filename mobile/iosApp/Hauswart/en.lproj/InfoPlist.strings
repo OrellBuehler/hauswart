@@ -1,3 +1,4 @@
 "NSLocalNetworkUsageDescription" = "hauswart connects to your own server, which may be on your home network.";
-"NSCameraUsageDescription" = "hauswart uses the camera to take photos that you attach to entries, to scan the barcodes and serial numbers of your devices, and to measure your rooms for the floor plan.";
+"NSCameraUsageDescription" = "hauswart uses the camera to take photos that you attach to entries, to scan the barcodes and serial numbers of your devices and the QR code that signs you in, and to measure your rooms for the floor plan.";
+"NSFaceIDUsageDescription" = "hauswart uses Face ID to unlock the app when you have switched the app lock on.";
 "NSPhotoLibraryUsageDescription" = "hauswart reads the photos you choose to attach to entries.";

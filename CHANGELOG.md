@@ -15,6 +15,11 @@
   missing ones when you say so. It measures on the phone and stores walls, doors, windows and outlines, no pictures. Without a
   connection the scan waits on the phone. The next version of the Android app and every other iPhone show the plan and place devices.
 - **`/floor-plans` in the API**, and `floorPlans` in the `features` of `GET /household`.
+- **Sign an iPhone in with a QR code.** "iPhone anmelden" under Einstellungen, Geräte shows a code that works once and for five
+  minutes. Scanning it in the app replaces typing the server address, the user name and the password. It comes with the next
+  version of the iOS app; new in the API are `POST /auth/sign-in-code` and `POST /auth/token/code`.
+- **An app lock on iOS.** Switched on in the app's settings, it asks for Face ID, Touch ID or the passcode when the app is opened and
+  after more than a minute in the background, and covers the content in the app switcher. It comes with the next version of the iOS app.
 
 ## 1.3.0
 

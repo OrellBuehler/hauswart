@@ -3,7 +3,9 @@ package ch.orellbuehler.hauswart.feature.connect
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.ApiHttp
+import ch.orellbuehler.hauswart.api.generated.AuthTokenFromCodeRequest
 import ch.orellbuehler.hauswart.api.generated.AuthTokenRequest
+import ch.orellbuehler.hauswart.api.generated.AuthTokenResponse
 import ch.orellbuehler.hauswart.api.generated.HauswartApi
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.i18n.tr
@@ -53,7 +55,7 @@ class ConnectStore(
                 }
             },
         ) {
-            val probe = HauswartApi(ApiHttp(app.http.clientForProbe(), { url }, { null }, {}))
+            val probe = apiAt(url)
             val health = probe.system.health()
             val setup = probe.setup.setupStatus()
             app.session.setServer(url)
@@ -88,10 +90,7 @@ class ConnectStore(
                         AuthTokenRequest(
                             username = username.trim(),
                             password = password,
-                            deviceName =
-                                app.device.name
-                                    .take(64)
-                                    .ifBlank { app.device.platform },
+                            deviceName = deviceName(),
                             platform = app.device.platform,
                         ),
                     )
@@ -99,11 +98,70 @@ class ConnectStore(
                     if (e.code == "setup_required") update { it.copy(needsSetup = true) }
                     throw e
                 }
-            if (app.settingsLocaleUnset()) app.locale = response.user.locale
-            app.session.signIn(response.token, response.user, response.expiresAt)
-            update { it.copy(busy = false) }
+            signedIn(response)
         }
     }
+
+    /** Signs in with what the scanner read: the QR code of the web app's settings, which holds the server's address and a one-time code. */
+    fun signInWithCode(scanned: String) {
+        if (current.busy) return
+        val link = signInLinkOf(scanned)
+        if (link == null) {
+            update { it.copy(error = tr("m_connect_code_unknown")) }
+            return
+        }
+        update { it.copy(busy = true, error = null) }
+        launch(
+            { e ->
+                val text =
+                    when {
+                        e.code == "invalid_credentials" -> tr("m_connect_code_invalid")
+                        e.isNetwork -> tr("m_connect_code_unreachable", "server" to link.serverUrl)
+                        else -> e.message
+                    }
+                update { it.copy(busy = false, error = text) }
+            },
+        ) {
+            val response =
+                apiAt(link.serverUrl).auth.authTokenFromCode(
+                    AuthTokenFromCodeRequest(code = link.code, deviceName = deviceName(), platform = app.device.platform),
+                )
+            app.session.setServer(link.serverUrl)
+            signedIn(response)
+        }
+    }
+
+    private fun signedIn(response: AuthTokenResponse) {
+        if (app.settingsLocaleUnset()) app.locale = response.user.locale
+        app.session.signIn(response.token, response.user, response.expiresAt)
+        update { it.copy(busy = false) }
+    }
+
+    private fun deviceName(): String =
+        app.device.name
+            .take(64)
+            .ifBlank { app.device.platform }
+
+    /** The API of a server that is not the chosen one (yet). */
+    private fun apiAt(url: String) = HauswartApi(ApiHttp(app.http.clientForProbe(), { url }, { null }, {}))
+}
+
+data class SignInLink(
+    val serverUrl: String,
+    val code: String,
+)
+
+private const val SIGN_IN_MARKER = "#app="
+private val signInCode = Regex("[A-Za-z0-9_-]{16,64}")
+
+/** Reads the QR code of the web app's settings (`https://home.example.org/login#app=<code>`, `src/lib/auth/app-sign-in.ts`); null for any other. */
+fun signInLinkOf(scanned: String): SignInLink? {
+    val text = scanned.trim()
+    if (!text.startsWith("http://", ignoreCase = true) && !text.startsWith("https://", ignoreCase = true)) return null
+    val code = text.substringAfter(SIGN_IN_MARKER, "")
+    if (!signInCode.matches(code)) return null
+    val server = normalizeServerUrl(text.substringBefore(SIGN_IN_MARKER)) ?: return null
+    return SignInLink(server, code)
 }
 
 /** Whether [input] names a path after the host (`example.org/hauswart`); [normalizeServerUrl] cuts it. */

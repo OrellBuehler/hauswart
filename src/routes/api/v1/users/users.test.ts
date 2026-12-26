@@ -3,6 +3,10 @@ import { eq } from "drizzle-orm";
 import { SESSION_COOKIE } from "#lib/api/constants.ts";
 import { authEvents, users } from "#lib/server/db.ts";
 import { validateSessionToken } from "#lib/server/auth/sessions.ts";
+import {
+  createSignInCode,
+  redeemSignInCode,
+} from "#lib/server/auth/sign-in-codes.ts";
 import { verifyToken } from "#lib/server/auth/tokens.ts";
 import {
   createTestToken,
@@ -210,6 +214,7 @@ describe("users API", () => {
     const mobile = createTestToken(member, { kind: "mobile" });
     const mcp = createTestToken(member, { kind: "mcp" });
     const otherToken = createTestToken(other, { kind: "mcp" });
+    const pending = createSignInCode(member.id, memberSession.session.id);
     const r = await revoke(member.id, loginTestUser(admin).token);
     expect(r.res.status).toBe(200);
     expect(r.body).toEqual({ revoked: 2 });
@@ -217,6 +222,7 @@ describe("users API", () => {
     expect(verifyToken(mcp.token)).toBeNull();
     expect(verifyToken(otherToken.token)).not.toBeNull();
     expect(validateSessionToken(memberSession.token)).not.toBeNull();
+    expect(redeemSignInCode(pending.code)).toBeNull();
     const events = ctx.db.select().from(authEvents).all();
     expect(events.map((e) => [e.type, e.userId, e.actorId])).toEqual([
       ["token_revoked", member.id, admin.id],
