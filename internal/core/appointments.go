@@ -231,8 +231,16 @@ func appointmentColumns(a row.Appointment) db.Set {
 	}
 }
 
-// CreateAppointment: always planned; the asset defaults to that of the task.
-func CreateAppointment(c *app.Ctx, in contract.CreateAppointmentRequest) (out contract.Appointment, err error) {
+func CreateAppointment(c *app.Ctx, in contract.CreateAppointmentRequest) (contract.Appointment, error) {
+	r, err := createAppointment(c, in, c.UserID())
+	if err != nil {
+		return contract.Appointment{}, err
+	}
+	return detailedAppointment(r), nil
+}
+
+// createAppointment: always planned; the asset defaults to that of the task.
+func createAppointment(c *app.Ctx, in contract.CreateAppointmentRequest, createdBy *string) (out appointmentRecord, err error) {
 	err = c.Tx(func() error {
 		if err := referAppointment(c, in.TaskID.V, in.AssetID.V, in.ContactID.V); err != nil {
 			return err
@@ -267,20 +275,28 @@ func CreateAppointment(c *app.Ctx, in contract.CreateAppointmentRequest) (out co
 			}
 		}
 		set := appointmentColumns(a)
-		set["created_by_user_id"], set["created_at"] = c.UserID(), c.Instant()
+		set["created_by_user_id"], set["created_at"] = createdBy, c.Instant()
 		inserted, err := db.Insert[row.Appointment](c.DB, set)
 		if err != nil {
 			return err
 		}
-		out, err = GetAppointment(c, inserted.ID)
+		out, err = findAppointment(c, inserted.ID)
 		return err
 	})
 	return out, err
 }
 
-// UpdateAppointment changes what is given; the whole stays valid or nothing is written. A change that alters nothing
+func UpdateAppointment(c *app.Ctx, id string, patch contract.UpdateAppointmentRequest) (contract.Appointment, error) {
+	r, err := updateAppointment(c, id, patch)
+	if err != nil {
+		return contract.Appointment{}, err
+	}
+	return detailedAppointment(r), nil
+}
+
+// updateAppointment changes what is given; the whole stays valid or nothing is written. A change that alters nothing
 // leaves updatedAt alone (a calendar sync compares it).
-func UpdateAppointment(c *app.Ctx, id string, patch contract.UpdateAppointmentRequest) (out contract.Appointment, err error) {
+func updateAppointment(c *app.Ctx, id string, patch contract.UpdateAppointmentRequest) (out appointmentRecord, err error) {
 	err = c.Tx(func() error {
 		current, err := findAppointment(c, id)
 		if err != nil {
@@ -319,14 +335,14 @@ func UpdateAppointment(c *app.Ctx, id string, patch contract.UpdateAppointmentRe
 		next.Notes, next.Location = patch.Notes.Or(next.Notes), patch.Location.Or(next.Location)
 		next.AssetID, next.ContactID = patch.AssetID.Or(next.AssetID), patch.ContactID.Or(next.ContactID)
 		if reflect.DeepEqual(next, current.Appointment) {
-			out = detailedAppointment(current)
+			out = current
 			return nil
 		}
 		next.UpdatedAt = c.Instant()
 		if _, err := db.Update[row.Appointment](c.DB, appointmentColumns(next), "WHERE id = ?", id); err != nil {
 			return err
 		}
-		out, err = GetAppointment(c, id)
+		out, err = findAppointment(c, id)
 		return err
 	})
 	return out, err
@@ -399,12 +415,20 @@ func mayCompleteTask(a row.Appointment, task contract.Task) bool {
 	})
 }
 
-// CompleteAppointment marks the appointment done and, when it belongs to a task, completes the occurrence the
+func CompleteAppointment(c *app.Ctx, id string, in contract.CompleteAppointmentRequest) (out contract.CompleteAppointmentResponse, err error) {
+	out, err = completeAppointment(c, id, in, func() string { return CompletionSourceFor(c.Principal, nil) })
+	if err == nil {
+		out.Appointment.NotesHTML = noteHTML(out.Appointment.Notes)
+	}
+	return out, err
+}
+
+// completeAppointment marks the appointment done and, when it belongs to a task, completes the occurrence the
 // appointment is for (see mayCompleteTask). Its idempotency key makes a repeated request complete nothing twice.
 //
 // The task is left alone, and the completion is null, when it is archived or when the occurrence has been settled in the
 // meantime. Undoing the task's completion later does not reopen the appointment: it took place either way.
-func CompleteAppointment(c *app.Ctx, id string, in contract.CompleteAppointmentRequest) (out contract.CompleteAppointmentResponse, err error) {
+func completeAppointment(c *app.Ctx, id string, in contract.CompleteAppointmentRequest, source func() string) (out contract.CompleteAppointmentResponse, err error) {
 	err = c.Tx(func() error {
 		r, err := findAppointment(c, id)
 		if err != nil {
@@ -432,7 +456,7 @@ func CompleteAppointment(c *app.Ctx, id string, in contract.CompleteAppointmentR
 				out.Completion = &completion
 			case mayCompleteTask(r.Appointment, task):
 				completion, _, again, err := CompleteTask(c, *r.TaskID, CompleteInput{
-					Kind: contract.CompletionKindDone, Source: CompletionSourceFor(c.Principal, nil), UserID: c.UserID(),
+					Kind: contract.CompletionKindDone, Source: source(), UserID: c.UserID(),
 					Note: in.Note.V, OccurrenceKey: &task.State.OccurrenceKey, CompletedAt: in.CompletedAt, IdempotencyKey: &key,
 				})
 				if err != nil {
@@ -451,7 +475,7 @@ func CompleteAppointment(c *app.Ctx, id string, in contract.CompleteAppointmentR
 				return err
 			}
 		}
-		out.Appointment, out.Replayed = detailedAppointment(r), wasDone && replayed
+		out.Appointment, out.Replayed = wireAppointment(r), wasDone && replayed
 		if r.TaskID != nil {
 			// Read after the change: the task shows its next appointment, which this one no longer is.
 			task, err := GetTask(c, *r.TaskID)

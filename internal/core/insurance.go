@@ -96,11 +96,7 @@ func getPolicy(c *app.Ctx, id string) (contract.InsurancePolicy, error) {
 }
 
 func GetInsurancePolicy(c *app.Ctx, id string) (contract.InsurancePolicy, error) {
-	p, err := getPolicy(c, id)
-	if err == nil {
-		p.NotesHTML = noteHTML(p.Notes)
-	}
-	return p, err
+	return withPolicyHTML(getPolicy(c, id))
 }
 
 // ListInsurancePolicies: the policies whose cancellation deadline comes first, then by title; those without one last.
@@ -189,10 +185,22 @@ func savedPolicy(c *app.Ctx, id string) (contract.InsurancePolicy, error) {
 	if err != nil {
 		return contract.InsurancePolicy{}, err
 	}
-	return GetInsurancePolicy(c, id)
+	return getPolicy(c, id)
+}
+
+// withPolicyHTML adds the HTML of the notes to the answer for one policy.
+func withPolicyHTML(p contract.InsurancePolicy, err error) (contract.InsurancePolicy, error) {
+	if err == nil {
+		p.NotesHTML = noteHTML(p.Notes)
+	}
+	return p, err
 }
 
 func CreateInsurancePolicy(c *app.Ctx, in contract.CreateInsurancePolicyRequest) (contract.InsurancePolicy, error) {
+	return withPolicyHTML(createPolicy(c, in))
+}
+
+func createPolicy(c *app.Ctx, in contract.CreateInsurancePolicyRequest) (contract.InsurancePolicy, error) {
 	var id string
 	err := c.Tx(func() error {
 		if err := referPolicy(c, in.InsurerContactID.V, in.AssetIDs); err != nil {
@@ -222,6 +230,10 @@ func CreateInsurancePolicy(c *app.Ctx, in contract.CreateInsurancePolicyRequest)
 }
 
 func UpdateInsurancePolicy(c *app.Ctx, id string, patch contract.UpdateInsurancePolicyRequest) (contract.InsurancePolicy, error) {
+	return withPolicyHTML(updatePolicy(c, id, patch))
+}
+
+func updatePolicy(c *app.Ctx, id string, patch contract.UpdateInsurancePolicyRequest) (contract.InsurancePolicy, error) {
 	err := c.Tx(func() error {
 		current, err := getPolicy(c, id)
 		if err != nil {
