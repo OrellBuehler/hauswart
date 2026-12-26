@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"runtime"
 	"runtime/debug"
 	"strings"
 
@@ -77,8 +78,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if p == http.ErrAbortHandler {
 			panic(p)
 		}
-		// Where it happened, never what the values were.
-		logs.Warn("server.panic", "stack", string(debug.Stack()))
+		// Where it happened, and what when the program itself or the runtime said it: neither holds what a person wrote.
+		message := ""
+		switch p := p.(type) {
+		case string:
+			message = p
+		case runtime.Error:
+			message = p.Error()
+		}
+		logs.Warn("server.panic", "message", message, "stack", string(debug.Stack()))
 		internalError(w, r)
 	}()
 	s.serve(w, r)

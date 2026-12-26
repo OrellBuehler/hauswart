@@ -32,6 +32,9 @@ func write(w io.Writer, event string, fields []any) {
 	enc.WriteToken(jsontext.EndObject)
 }
 
+// Verbose adds the text of errors. Only the server under the tests sets it.
+var Verbose bool
+
 // Info writes an event with its fields, given as name and value in turn.
 func Info(event string, fields ...any) { write(out, event, fields) }
 
@@ -40,7 +43,11 @@ func Warn(event string, fields ...any) { write(bad, event, fields) }
 
 // Error logs that something failed: what kind of error, never its text, which can hold what a person wrote.
 func Error(event string, err error, fields ...any) {
-	write(bad, event, append(fields, "name", Kind(err)))
+	fields = append(fields, "name", Kind(err))
+	if Verbose && err != nil {
+		fields = append(fields, "text", err.Error())
+	}
+	write(bad, event, fields)
 }
 
 // Kind names an error by its type (or by its own Kind method).

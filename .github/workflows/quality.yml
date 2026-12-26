@@ -68,3 +68,43 @@ jobs:
 
       - name: Build
         run: bun run build
+
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+
+      # The runner's Go downloads the version go.mod asks for.
+      - name: Cache dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum', '**/bun.lock') }}
+          restore-keys: |
+            go-${{ runner.os }}-
+
+      - run: bun install --frozen-lockfile
+
+      - name: Generated code is current
+        run: bun run go:gen --check
+
+      - name: Format check (gofmt)
+        run: test -z "$(gofmt -l internal cmd embed.go | tee /dev/stderr)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Unit tests
+        run: go test ./...
+
+      - name: API tests against the Go server
+        run: bun run test:go

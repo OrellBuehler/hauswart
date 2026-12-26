@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,8 @@ import { migrateDatabase, openDatabase, type DB } from "#lib/server/db.ts";
  */
 const BINARY = process.env.HAUSWART_TEST_SERVER;
 export const usesGoServer = Boolean(BINARY);
+/** The file its log goes to instead of the terminal. */
+const LOG = process.env.HAUSWART_TEST_SERVER_LOG;
 
 /** The settings a test can change between two requests. */
 const ENV = /^(HAUSWART_(?!TEST_)|NODE_ENV$|ORIGIN$|DATABASE_PATH$)/;
@@ -28,7 +30,7 @@ function start() {
   return new Promise<{ child: ChildProcess; port: number }>(
     (resolve, reject) => {
       const child = spawn(BINARY!, [], {
-        stdio: ["pipe", "pipe", "inherit"],
+        stdio: ["pipe", "pipe", LOG ? openSync(LOG, "a") : "inherit"],
         env: { ...process.env },
       });
       let text = "";

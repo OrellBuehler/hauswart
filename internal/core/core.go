@@ -12,13 +12,14 @@ import (
 	"strings"
 	"unicode"
 
-	"golang.org/x/text/runes"
-	"golang.org/x/text/transform"
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/orellbuehler/hauswart/internal/app"
+	"github.com/orellbuehler/hauswart/internal/contract"
+	"github.com/orellbuehler/hauswart/internal/dates"
 	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/row"
+	"github.com/orellbuehler/hauswart/internal/schema"
 )
 
 func ptr[T any](v T) *T { return &v }
@@ -64,6 +65,44 @@ func mapSlice[A, B any](items []A, f func(A) B) []B {
 	return out
 }
 
+// distinct keeps the first of each value.
+func distinct[T comparable](items []T) []T {
+	seen := make(map[T]bool, len(items))
+	out := make([]T, 0, len(items))
+	for _, item := range items {
+		if !seen[item] {
+			seen[item] = true
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func some[T any](v T) schema.Opt[T] { return schema.Some(v) }
+
+// orNotFound is the error of a query, or the 404 when there was none and so no row.
+func orNotFound(err error, what string) error {
+	if err != nil {
+		return err
+	}
+	return app.NotFound(what)
+}
+
+// paginate cuts a page out of a sorted list and turns its rows into what the API shows.
+func paginate[A, B any](items []A, cursor *string, limit int64, f func(A) B) (contract.Page[B], error) {
+	page, err := app.Paginate(items, cursor, limit)
+	return contract.Page[B]{Items: mapSlice(page.Items, f), NextCursor: page.NextCursor}, err
+}
+
+// deleteByID deletes a row; none is a 404.
+func deleteByID[T any](c *app.Ctx, id, what string) error {
+	n, err := db.Delete[T](c.DB, "WHERE id = ?", id)
+	if err != nil || n == 0 {
+		return orNotFound(err, what)
+	}
+	return nil
+}
+
 const maxSlug = 64
 
 var (
@@ -71,17 +110,19 @@ var (
 	notSlug       = regexp.MustCompile(`[^a-z0-9]+`)
 )
 
+// withoutMarks takes the accents off the letters.
+func withoutMarks(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 0x300 && r <= 0x36f {
+			return -1
+		}
+		return r
+	}, norm.NFKD.String(s))
+}
+
 // Slugify: `Küche & Bad` becomes `kueche-bad`. Never empty.
 func Slugify(name string) string {
-	lowered := transliterate.Replace(strings.ToLower(name))
-	// A combining mark goes, whatever it stood on stays.
-	plain, _, err := transform.String(transform.Chain(norm.NFKD, runes.Remove(runes.Predicate(func(r rune) bool {
-		return r >= 0x300 && r <= 0x36f
-	}))), lowered)
-	if err != nil {
-		plain = lowered
-	}
-	slug := strings.Trim(notSlug.ReplaceAllString(plain, "-"), "-")
+	slug := strings.Trim(notSlug.ReplaceAllString(withoutMarks(transliterate.Replace(strings.ToLower(name))), "-"), "-")
 	if len(slug) > maxSlug-6 {
 		slug = strings.TrimRight(slug[:maxSlug-6], "-")
 	}
@@ -142,6 +183,15 @@ func exists[T any](c *app.Ctx, id string) (bool, error) {
 	return n > 0, err
 }
 
+// assertExists is a 404 when the table does not have the id.
+func assertExists[T any](c *app.Ctx, id, what string) error {
+	ok, err := exists[T](c, id)
+	if err != nil || !ok {
+		return orNotFound(err, what)
+	}
+	return nil
+}
+
 // refer checks a reference of a request: nothing to say about no id, else the row has to exist.
 func refer[T any](c *app.Ctx, id *string, field, message string) error {
 	if id == nil || *id == "" {
@@ -157,4 +207,15 @@ func refer[T any](c *app.Ctx, id *string, field, message string) error {
 
 func referRoom(c *app.Ctx, id *string) error {
 	return refer[row.Room](c, id, "roomId", "Room does not exist")
+}
+
+// archivedAt is when something was archived: it keeps the first time, nil once it is restored.
+func archivedAt(c *app.Ctx, archived bool, before *dates.Instant) *dates.Instant {
+	switch {
+	case !archived:
+		return nil
+	case before != nil:
+		return before
+	}
+	return ptr(c.Instant())
 }

@@ -12,3 +12,6 @@ var Migrations embed.FS
 //
 //go:embed docs/openapi.json
 var OpenAPI []byte
+
+//go:embed messages/de.json messages/en.json
+var Messages embed.FS

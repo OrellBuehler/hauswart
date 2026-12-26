@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -483,6 +484,56 @@ func (set Set) Patch(name string, field any) Set {
 		set[name] = field
 	}
 	return set
+}
+
+// From sets the columns to the fields of a request, by name (`haAreaId` is ha_area_id): pointers that are nil and
+// schema.Opts that are absent are left out, and so are the fields named in skip.
+func From(request any, skip ...string) Set {
+	set := Set{}
+	addFields(set, reflect.ValueOf(request), skip)
+	return set
+}
+
+func addFields(set Set, v reflect.Value, skip []string) {
+	for i := range v.NumField() {
+		f := v.Type().Field(i)
+		if f.Anonymous {
+			addFields(set, v.Field(i), skip)
+			continue
+		}
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if slices.Contains(skip, name) {
+			continue
+		}
+		field := v.Field(i)
+		value := field.Interface()
+		if o, ok := value.(interface{ Given() (any, bool) }); ok {
+			if inner, given := o.Given(); given {
+				set[snake(name)] = inner
+			}
+			continue
+		}
+		switch field.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Map, reflect.Interface:
+			if field.IsNil() {
+				continue
+			}
+		}
+		set[snake(name)] = value
+	}
+}
+
+// snake: `ownershipBps` is ownership_bps.
+func snake(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if r >= 'A' && r <= 'Z' {
+			b.WriteByte('_')
+			r += 'a' - 'A'
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func (set Set) columns(t *Table) ([]string, []any, error) {

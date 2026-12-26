@@ -7,6 +7,7 @@ import { getTableConfig, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { is } from "drizzle-orm";
 import * as enums from "../src/lib/api/enums.ts";
 import * as constants from "../src/lib/api/constants.ts";
+import * as currencies from "../src/lib/currencies.ts";
 import { API_FEATURES } from "../src/lib/api/features.ts";
 import { ERROR_CODES, ERROR_STATUS } from "../src/lib/api/errors.ts";
 import { endpointList, type AnyEndpoint } from "../src/lib/api/registry.ts";
@@ -715,7 +716,7 @@ for (const [name, value] of Object.entries({
   }
 }
 const seenConstants = new Set<string>();
-for (const mod of [constants, ...modules]) {
+for (const mod of [constants, currencies, ...modules]) {
   for (const [name, value] of Object.entries(mod as object)) {
     if (
       !/^[A-Z][A-Z0-9_]+$/.test(name) ||

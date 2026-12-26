@@ -1128,6 +1128,39 @@ const MCPPath = "/api/v1/mcp"
 
 const SessionCookie = "hauswart_session"
 
+const (
+	CurrencyChf = "CHF"
+	CurrencyEur = "EUR"
+	CurrencyUsd = "USD"
+	CurrencyGbp = "GBP"
+	CurrencySek = "SEK"
+	CurrencyNok = "NOK"
+	CurrencyDkk = "DKK"
+	CurrencyIsk = "ISK"
+	CurrencyPln = "PLN"
+	CurrencyCzk = "CZK"
+	CurrencyHuf = "HUF"
+	CurrencyRon = "RON"
+	CurrencyTry = "TRY"
+	CurrencyCad = "CAD"
+	CurrencyAud = "AUD"
+	CurrencyNzd = "NZD"
+	CurrencyJpy = "JPY"
+	CurrencyCny = "CNY"
+	CurrencyHkd = "HKD"
+	CurrencySgd = "SGD"
+	CurrencyThb = "THB"
+	CurrencyIdr = "IDR"
+	CurrencyInr = "INR"
+	CurrencyKrw = "KRW"
+	CurrencyZar = "ZAR"
+	CurrencyAed = "AED"
+	CurrencyMxn = "MXN"
+	CurrencyBrl = "BRL"
+)
+
+var Currencies = []string{CurrencyChf, CurrencyEur, CurrencyUsd, CurrencyGbp, CurrencySek, CurrencyNok, CurrencyDkk, CurrencyIsk, CurrencyPln, CurrencyCzk, CurrencyHuf, CurrencyRon, CurrencyTry, CurrencyCad, CurrencyAud, CurrencyNzd, CurrencyJpy, CurrencyCny, CurrencyHkd, CurrencySgd, CurrencyThb, CurrencyIdr, CurrencyInr, CurrencyKrw, CurrencyZar, CurrencyAed, CurrencyMxn, CurrencyBrl}
+
 const DefaultDueSoonDays = 7
 
 const DefaultGraceDays = 0
