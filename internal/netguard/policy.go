@@ -259,7 +259,7 @@ func ParseURL(raw string) (*url.URL, bool) {
 	if !ok {
 		return nil, false
 	}
-	if port := u.Port(); port != "" {
+	if port := u.Port(); port != "" && port != defaultPorts[u.Scheme] {
 		host += ":" + port
 	}
 	// The path and query of schema.ParseURL are as written; parse them as a URL to have them escaped once.
