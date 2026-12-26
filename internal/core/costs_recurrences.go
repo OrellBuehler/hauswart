@@ -163,7 +163,18 @@ func costTemplate(c *app.Ctx, r row.CostRecurrence, date string, tagIDs []string
 // CreateCostRecurrence saves a recurring cost. The template is checked as booking an entry from it would be, so a mistake
 // shows now and not on the day it is due. What it owes already is booked right away, not at the next run.
 func CreateCostRecurrence(c *app.Ctx, in contract.CreateCostRecurrenceRequest) (out contract.CostRecurrence, err error) {
-	var id string
+	id, err := createCostRecurrence(c, in)
+	if err != nil {
+		return out, err
+	}
+	if _, _, err := bookDueCostRecurrences(c, id); err != nil {
+		return out, err
+	}
+	return GetCostRecurrence(c, id)
+}
+
+// createCostRecurrence saves the template without booking anything and answers its id.
+func createCostRecurrence(c *app.Ctx, in contract.CreateCostRecurrenceRequest) (id string, err error) {
 	err = c.Tx(func() error {
 		if n, err := db.Count[row.CostRecurrence](c.DB, ""); err != nil {
 			return err
@@ -211,8 +222,8 @@ func CreateCostRecurrence(c *app.Ctx, in contract.CreateCostRecurrenceRequest) (
 		created, err := db.Insert[row.CostRecurrence](c.DB, db.Set{
 			"book_id": *template.BookID, "title": in.Title, "amount_minor": in.AmountMinor, "currency": *template.Currency,
 			"category": in.Category, "asset_id": in.AssetID.V, "room_id": in.RoomID.V, "payee": in.Payee.V, "notes": in.Notes.V,
-			"paid_by_user_id": in.PaidByUserID.V, "split_mode": prepared.splitMode, "shares_json": db.JSON{V: in.Shares},
-			"participant_ids_json": db.JSON{V: in.ParticipantIDs}, "tag_ids_json": db.JSON{V: prepared.tagIDs},
+			"paid_by_user_id": in.PaidByUserID.V, "split_mode": prepared.splitMode, "shares_json": in.Shares,
+			"participant_ids_json": in.ParticipantIDs, "tag_ids_json": prepared.tagIDs,
 			"counts_as_expense": or(in.CountsAsExpense, contract.CostCategoryCountsAsExpense[in.Category]),
 			"deductible":        cmp.Or(in.Deductible, contract.CostDeductibleUnknown), "frequency": rule.Frequency,
 			"interval": rule.Interval, "day_of_month": rule.DayOfMonth, "start_date": rule.StartDate, "end_date": rule.EndDate,
@@ -221,13 +232,7 @@ func CreateCostRecurrence(c *app.Ctx, in contract.CreateCostRecurrenceRequest) (
 		id = created.ID
 		return err
 	})
-	if err != nil {
-		return out, err
-	}
-	if _, _, err := bookDueCostRecurrences(c, id); err != nil {
-		return out, err
-	}
-	return GetCostRecurrence(c, id)
+	return id, err
 }
 
 // UpdateCostRecurrence changes a recurring cost. The template applies to entries booked from now on. A change of the rule
@@ -339,8 +344,8 @@ func updateCostRecurrence(c *app.Ctx, id string, patch contract.UpdateCostRecurr
 	}
 
 	set := db.From(patch, "shares", "participantIds", "tagIds")
-	set["split_mode"], set["shares_json"] = merged.SplitMode, db.JSON{V: merged.Shares}
-	set["participant_ids_json"], set["tag_ids_json"] = db.JSON{V: merged.ParticipantIDs}, db.JSON{V: merged.TagIDs}
+	set["split_mode"], set["shares_json"] = merged.SplitMode, merged.Shares
+	set["participant_ids_json"], set["tag_ids_json"] = merged.ParticipantIDs, merged.TagIDs
 	set["deductible"], set["counts_as_expense"] = merged.Deductible, merged.CountsAsExpense
 	set["next_date"], set["last_error"] = merged.NextDate, nil
 	_, err = db.Update[row.CostRecurrence](c.DB, set, "WHERE id = ?", id)
