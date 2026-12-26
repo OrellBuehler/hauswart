@@ -37,7 +37,7 @@ export default defineConfig(({ command }) => ({
     include: [
       "src/**/*.test.ts",
       "mcp/**/*.test.ts",
-      "mobile/viewer/**/*.test.ts",
+      "mobile/{api-generator,viewer}/**/*.test.ts",
     ],
     environment: "node",
     globalSetup: ["./scripts/vitest-global-setup.ts"],

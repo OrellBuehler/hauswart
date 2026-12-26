@@ -1116,6 +1116,13 @@ var APIFeatures = []string{APIFeatureIdempotency, APIFeatureSync, APIFeatureFuel
 
 const APIPrefix = "/api/v1"
 
+const (
+	APIVersionV1 = "v1"
+	APIVersionV2 = "v2"
+)
+
+var APIVersions = []string{APIVersionV1, APIVersionV2}
+
 const IdempotencyKeyHeader = "Idempotency-Key"
 
 const IdempotencyKeyMaxLength = 128
