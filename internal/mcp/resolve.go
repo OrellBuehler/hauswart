@@ -148,3 +148,8 @@ func (s *session) vehicleID(ref string) (string, error) {
 	vehicle, err := s.resolveVehicle(ref)
 	return vehicle.ID, err
 }
+
+func (s *session) bookID(ref string) (string, error) {
+	book, err := s.resolveBook(ref)
+	return book.ID, err
+}

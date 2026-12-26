@@ -17,4 +17,7 @@ var catalogue = []*tool{
 	listComments, addComment,
 	listCosts, costSummary, createCost, updateCost,
 	listCostBooks, getBalances, recordSettlement, listSettlements, updateSettlement, saveCostBook,
+	listCostTags, saveCostTag,
+	getBudgetStatus, saveCostBudget,
+	listCostRecurrences, saveCostRecurrence,
 }

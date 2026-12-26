@@ -89,6 +89,16 @@ func need[T any](v *T, field, what string) (T, error) {
 	return *v, nil
 }
 
+// needs refuses a new record that lacks a member it cannot do without; named are pairs of member and argument.
+func (b body) needs(what string, named ...string) error {
+	for i := 0; i < len(named); i += 2 {
+		if _, ok := b[named[i]]; !ok {
+			return invalid("%s is required to create %s.", named[i+1], what)
+		}
+	}
+	return nil
+}
+
 // idOf is the id behind a reference; null (clear) and absent (leave) pass through.
 func idOf(ref schema.Opt[string], resolve func(string) (string, error)) (schema.Opt[string], error) {
 	if !ref.Set || ref.V == nil {
