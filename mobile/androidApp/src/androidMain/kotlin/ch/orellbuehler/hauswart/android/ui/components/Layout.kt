@@ -16,10 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +46,7 @@ import ch.orellbuehler.hauswart.feature.dashboard.TONE_DUE
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_MUTED
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OK
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_OVERDUE
+import ch.orellbuehler.hauswart.i18n.tr
 
 val ScreenPadding = 16.dp
 
@@ -259,6 +265,22 @@ fun CheckboxRow(
             if (supporting != null) {
                 Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+    }
+}
+
+/** The button in the bar of a list that opens its filters; the badge says how many are in use. */
+@Composable
+fun FilterAction(
+    count: Int,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick) {
+        BadgedBox(badge = { if (count > 0) Badge { Text(count.toString()) } }) {
+            Icon(
+                Icons.Outlined.FilterList,
+                contentDescription = tr("tasks_filters") + if (count > 0) " ($count)" else "",
+            )
         }
     }
 }

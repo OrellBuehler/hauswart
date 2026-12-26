@@ -20,6 +20,8 @@
   const isPlant = $derived(asset.kind === "plant");
   const warranty = $derived(warrantyStatus(asset, today));
 
+  /** An unknown warranty and "not on the emergency page" say nothing, so they are left out like every empty field. */
+  const showWarranty = $derived(!isPlant && warranty.status !== "unknown");
   const facts = $derived(
     (
       [
@@ -42,56 +44,63 @@
       ] as const
     ).flatMap(([label, value]) => (value ? [[label, value] as const] : [])),
   );
+  const hasFacts = $derived(
+    showWarranty || facts.length > 0 || asset.showOnEmergency,
+  );
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>{m.asset_facts_title()}</Card.Title>
-  </Card.Header>
-  <Card.Content class="flex flex-col gap-5">
-    <dl
-      class="grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm sm:gap-x-6"
-    >
-      {#if !isPlant}
-        <dt class="text-muted-foreground">{m.asset_warranty()}</dt>
-        <dd class="flex flex-col items-start gap-1">
-          <WarrantyBadge info={warranty} />
-          {#if asset.warrantySource === "document" && (asset.warrantyUntil || asset.warrantyExtendedUntil)}
-            <span
-              class="text-muted-foreground flex items-center gap-1.5 text-xs"
-            >
-              <FileCheckIcon class="size-3.5" aria-hidden="true" />
-              {m.asset_warranty_from_document()}
-            </span>
+{#if hasFacts || asset.notes}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>{m.asset_facts_title()}</Card.Title>
+    </Card.Header>
+    <Card.Content class="flex flex-col gap-5">
+      {#if hasFacts}
+        <dl
+          class="grid grid-cols-[minmax(6rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-3 text-sm sm:gap-x-6"
+        >
+          {#if showWarranty}
+            <dt class="text-muted-foreground">{m.asset_warranty()}</dt>
+            <dd class="flex flex-col items-start gap-1">
+              <WarrantyBadge info={warranty} />
+              {#if asset.warrantySource === "document" && (asset.warrantyUntil || asset.warrantyExtendedUntil)}
+                <span
+                  class="text-muted-foreground flex items-center gap-1.5 text-xs"
+                >
+                  <FileCheckIcon class="size-3.5" aria-hidden="true" />
+                  {m.asset_warranty_from_document()}
+                </span>
+              {/if}
+              {#if asset.warrantyUntil && asset.warrantyExtendedUntil}
+                <span class="text-muted-foreground text-xs">
+                  {m.asset_warranty_detail({
+                    until: formatDay(asset.warrantyUntil),
+                    extended: formatDay(asset.warrantyExtendedUntil),
+                  })}
+                </span>
+              {/if}
+            </dd>
           {/if}
-          {#if asset.warrantyUntil && asset.warrantyExtendedUntil}
-            <span class="text-muted-foreground text-xs">
-              {m.asset_warranty_detail({
-                until: formatDay(asset.warrantyUntil),
-                extended: formatDay(asset.warrantyExtendedUntil),
-              })}
-            </span>
+          {#each facts as [label, value] (label)}
+            <dt class="text-muted-foreground">{label}</dt>
+            <dd class="font-medium wrap-anywhere whitespace-pre-line">
+              {value}
+            </dd>
+          {/each}
+          {#if asset.showOnEmergency}
+            <dt class="text-muted-foreground">{m.asset_emergency_short()}</dt>
+            <dd class="font-medium">{m.common_yes()}</dd>
           {/if}
-        </dd>
+        </dl>
       {/if}
-      {#each facts as [label, value] (label)}
-        <dt class="text-muted-foreground">{label}</dt>
-        <dd class="font-medium wrap-anywhere whitespace-pre-line">
-          {value}
-        </dd>
-      {/each}
-      <dt class="text-muted-foreground">{m.asset_emergency_short()}</dt>
-      <dd class="font-medium">
-        {asset.showOnEmergency ? m.common_yes() : m.common_no()}
-      </dd>
-    </dl>
-    {#if asset.notes}
-      <div class="border-t pt-4">
-        <h3 class="text-muted-foreground mb-1.5 text-sm">
-          {m.asset_notes()}
-        </h3>
-        <NoteText html={asset.notesHtml} text={asset.notes} />
-      </div>
-    {/if}
-  </Card.Content>
-</Card.Root>
+      {#if asset.notes}
+        <div class={hasFacts ? "border-t pt-4" : ""}>
+          <h3 class="text-muted-foreground mb-1.5 text-sm">
+            {m.asset_notes()}
+          </h3>
+          <NoteText html={asset.notesHtml} text={asset.notes} />
+        </div>
+      {/if}
+    </Card.Content>
+  </Card.Root>
+{/if}

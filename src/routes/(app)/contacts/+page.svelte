@@ -8,6 +8,7 @@
   import SirenIcon from "@lucide/svelte/icons/siren";
   import { CONTACT_KINDS } from "#lib/api/enums.ts";
   import EmptyState from "#lib/components/app/empty-state.svelte";
+  import Fab from "#lib/components/app/fab.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import ContactFormDialog from "#lib/components/contacts/contact-form-dialog.svelte";
   import ContactRow from "#lib/components/contacts/contact-row.svelte";
@@ -83,7 +84,11 @@
           <FileSearchIcon />{m.contacts_from_documents()}
         </Button>
       {/if}
-      <Button size="lg" onclick={() => (createOpen = true)}>
+      <Button
+        size="lg"
+        class="max-md:hidden"
+        onclick={() => (createOpen = true)}
+      >
         <PlusIcon />{m.contacts_create()}
       </Button>
     {/snippet}
@@ -194,6 +199,8 @@
     {/if}
   {/if}
 </div>
+
+<Fab onclick={() => (createOpen = true)} label={m.contacts_create()} />
 
 <ContactFormDialog bind:open={createOpen} onsaved={() => refreshAll()} />
 

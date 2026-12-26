@@ -7,6 +7,7 @@
   import { INSURANCE_TYPES } from "#lib/api/enums.ts";
   import EmptyState from "#lib/components/app/empty-state.svelte";
   import Fab from "#lib/components/app/fab.svelte";
+  import FilterButton from "#lib/components/app/filter-button.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import CommentCount from "#lib/components/comments/comment-count.svelte";
   import DeadlineHint from "#lib/components/insurance/deadline-hint.svelte";
@@ -27,6 +28,7 @@
   } from "#lib/insurance/labels.ts";
 
   import {
+    activeFilterCount,
     annualTotal,
     emptyFilter,
     filterPolicies,
@@ -55,6 +57,8 @@
     filterPolicies([...data.active, ...data.archived], filter),
   );
   const filtered = $derived(isFiltered(filter));
+  const activeCount = $derived(activeFilterCount(filter));
+  let filtersOpen = $state(false);
   const total = $derived(annualTotal(shown, data.currency));
   const nothingAtAll = $derived(
     data.active.length === 0 && data.archived.length === 0,
@@ -95,35 +99,53 @@
     </EmptyState>
   {:else}
     <section class="flex flex-col gap-3" aria-label={m.insurance_filters()}>
-      <div class="relative">
-        <SearchIcon
-          class="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
-          aria-hidden="true"
-        />
-        <Input
-          type="search"
-          class="h-10 ps-9"
-          placeholder={m.insurance_search_placeholder()}
-          aria-label={m.insurance_search_label()}
-          autocomplete="off"
-          bind:value={filter.q}
+      <div class="flex items-center gap-2">
+        <div class="relative min-w-0 flex-1">
+          <SearchIcon
+            class="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            class="h-10 ps-9"
+            placeholder={m.insurance_search_placeholder()}
+            aria-label={m.insurance_search_label()}
+            autocomplete="off"
+            bind:value={filter.q}
+          />
+        </div>
+        <FilterButton
+          bind:open={filtersOpen}
+          count={activeCount}
+          controls="insurance-filters"
         />
       </div>
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <OptionSelect
-          options={typeOptions}
-          bind:value={filter.type}
-          noneLabel={m.insurance_filter_type_all()}
-        />
-        {#if data.archived.length > 0}
-          <div class="flex h-10 items-center gap-2">
-            <Switch id="insurance-archived" bind:checked={filter.archived} />
-            <Label for="insurance-archived" class="font-normal">
-              {m.insurance_show_archived()}
-            </Label>
+      {#if filtersOpen}
+        <div
+          id="insurance-filters"
+          class="bg-card shadow-card grid gap-4 rounded-xl border p-4 sm:grid-cols-2"
+        >
+          <div class="flex min-w-0 flex-col gap-2">
+            <Label for="insurance-type">{m.insurance_type()}</Label>
+            <OptionSelect
+              id="insurance-type"
+              options={typeOptions}
+              bind:value={filter.type}
+              noneLabel={m.insurance_filter_type_all()}
+            />
           </div>
-        {/if}
-      </div>
+          {#if data.archived.length > 0}
+            <div
+              class="flex items-center justify-between gap-3 sm:self-end sm:pb-2"
+            >
+              <Label for="insurance-archived">
+                {m.insurance_show_archived()}
+              </Label>
+              <Switch id="insurance-archived" bind:checked={filter.archived} />
+            </div>
+          {/if}
+        </div>
+      {/if}
       <div
         class="text-muted-foreground flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs"
       >

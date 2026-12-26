@@ -7,9 +7,9 @@
   /**
    * The main action of a page as a round button above the bottom bar on phones (hidden from `md`
    * up, where the page header offers the same action). `href` is the resolved address
-   * (`resolve("tasks/new")`); without one it is a button, such as the trigger of a menu. `label` is the
-   * accessible name. The icon is a component (a plus by default); a `children` snippet replaces the
-   * whole content.
+   * (`resolve("tasks/new")`); without one it is a button, such as the trigger of a menu, or `onclick` opens the
+   * form in a dialog. `label` is the accessible name. The icon is a component (a plus by default); a `children`
+   * snippet replaces the whole content.
    */
   let {
     href,

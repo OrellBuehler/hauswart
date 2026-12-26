@@ -1,12 +1,11 @@
 <script lang="ts">
-  import CalendarClockIcon from "@lucide/svelte/icons/calendar-clock";
   import MapPinIcon from "@lucide/svelte/icons/map-pin";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import { refreshAll } from "$app/navigation";
   import type { Appointment } from "#lib/api/schemas/appointments.ts";
   import { formatWhen } from "#lib/appointments/format.ts";
   import type { AppointmentDefaults } from "#lib/appointments/form.ts";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { appointmentHref } from "#lib/links.ts";
@@ -20,7 +19,6 @@
     defaults,
     canWrite,
     addLabel = m.appointment_new(),
-    emptyBody,
   }: {
     /** The planned appointments of the record the card sits on, soonest first. */
     appointments: Appointment[];
@@ -31,40 +29,41 @@
     defaults: AppointmentDefaults;
     canWrite: boolean;
     addLabel?: string;
-    emptyBody: string;
   } = $props();
 
   let createOpen = $state(false);
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title class="text-base">{m.appointments_card_title()}</Card.Title>
-    {#if canWrite && appointments.length > 0}
-      <Card.Action>
-        <Button size="sm" variant="outline" onclick={() => (createOpen = true)}>
+{#if appointments.length === 0}
+  <EmptySection
+    title={m.appointments_card_title()}
+    note={m.appointments_card_empty_title()}
+  >
+    {#snippet actions()}
+      {#if canWrite}
+        <Button onclick={() => (createOpen = true)} size="sm" variant="outline">
           <PlusIcon />{addLabel}
         </Button>
-      </Card.Action>
-    {/if}
-  </Card.Header>
-  <Card.Content>
-    {#if appointments.length === 0}
-      <EmptyState
-        icon={CalendarClockIcon}
-        title={m.appointments_card_empty_title()}
-        description={emptyBody}
-        class="py-8"
-      >
-        {#snippet actions()}
-          {#if canWrite}
-            <Button onclick={() => (createOpen = true)}>
-              <PlusIcon />{addLabel}
-            </Button>
-          {/if}
-        {/snippet}
-      </EmptyState>
-    {:else}
+      {/if}
+    {/snippet}
+  </EmptySection>
+{:else}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title class="text-base">{m.appointments_card_title()}</Card.Title>
+      {#if canWrite}
+        <Card.Action>
+          <Button
+            size="sm"
+            variant="outline"
+            onclick={() => (createOpen = true)}
+          >
+            <PlusIcon />{addLabel}
+          </Button>
+        </Card.Action>
+      {/if}
+    </Card.Header>
+    <Card.Content>
       <ul class="divide-y rounded-lg border">
         {#each appointments as appointment (appointment.id)}
           <li>
@@ -93,9 +92,9 @@
           </li>
         {/each}
       </ul>
-    {/if}
-  </Card.Content>
-</Card.Root>
+    </Card.Content>
+  </Card.Root>
+{/if}
 
 {#if canWrite}
   <AppointmentFormDialog

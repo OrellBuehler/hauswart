@@ -98,6 +98,9 @@ iosApp/Hauswart/
 
 ## What exists
 
+The tabs are Dashboard, tasks, costs, inventory and More on both platforms, as in the web app's bottom bar (`HauswartRoot.kt`, `tabRoutes`; `RootView.swift`,
+`ScreenshotRun.swift`); the More list leaves out what is a tab.
+
 Every area of the web app has its screens: home, tasks (with the trigger editor), appointments,
 inventory (devices, plants, rooms, warranties), the garage (cars with their parts and accessories) and vehicles, defects, parts, contacts, costs (entries,
 quick entry, balances, budgets, recurring costs, inbox, receipts, books, tags), docs, documents,
@@ -115,7 +118,7 @@ planned on the device from the server's data; there is no push service).
   need its own writer (an account with a sync adapter) for the same plan.
 - Garage (`feature/garage`, Android `ui/garage/`, iOS `Features/Garage/`): vehicles are not in the inventory; the asset route forwards a
   vehicle to the car screen (Android navigates and pops, iOS swaps the view inside `AssetDetailScreen`). The car screen is the
-  overview plus a part menu; tires and fuel log are the vehicle screens, service, papers and accessories are screens of the garage.
+  overview (no row of the menu) plus a part menu; tires and fuel log are the vehicle screens, service, papers and accessories are screens of the garage.
   The 3D view of the car is in the header (see "The 3D view" below).
 - Receipt queue (`feature/receipts`, Android `ui/receipts/`, iOS `Features/Receipts/`, `.claude/rules/receipt-queue.md`):
   `ReceiptSubmitStore` puts a photo or PDF in the queue, `ReceiptsStore` lists the tasks. **A fuel receipt** ("Tankbeleg", "Ladebeleg"
@@ -890,7 +893,8 @@ Not testable without a phone (and, for Swift, a Mac). Check before a release tha
 Compose and Material 3. A screen is `@Composable fun XScreen(nav: NavController, ...)`; it gets its
 store with `rememberStore { XStore(it) }` and its state with `store.collect()` (`ui/StoreGlue.kt`).
 Build screens from `ui/components/` (scaffold with top bar, loading / error / empty states, rows,
-form fields, confirm dialog) before writing new layout code. Labels must hold up in German at 360 dp:
+form fields, confirm dialog) before writing new layout code. An empty section of a detail screen is a `SectionEmpty` line, its add button sits in the
+title row (`AddSection`); the filters of a list open from `FilterAction` in the bar (see "Lists and detail pages" in `.claude/rules/ui.md`). Labels must hold up in German at 360 dp:
 one line with ellipsis in rows and buttons, long choices in a dropdown instead of segmented buttons.
 Chips and buttons side by side go in a `ChipRow` (it wraps), checkboxes are a `CheckboxRow` (the label toggles too), delete in a
 menu is a `DeleteMenuItem`, platform date and time pickers sit in `WithAppLocale`, a dialog's store comes from `rememberDialogStore`.

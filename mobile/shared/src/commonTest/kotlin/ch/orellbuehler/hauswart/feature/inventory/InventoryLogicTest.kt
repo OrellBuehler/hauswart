@@ -110,6 +110,20 @@ class InventoryLogicTest {
         assertEquals(listOf("Familienauto"), names(AssetFilter(query = "zh 0000")))
         assertTrue(names(AssetFilter(query = "nothing")).isEmpty())
         assertTrue(!AssetFilter(query = "  ").active && AssetFilter(kind = "device").active)
+        assertEquals(0, AssetFilter(query = "x").count)
+        assertEquals(3, AssetFilter(roomId = "bad", kind = "fixture", archived = true).count)
+    }
+
+    @Test
+    fun aWarrantyWithoutADateIsNotShown() {
+        val unknown = decodeAsset(assetJson("1", "Rollo"))
+        assertNull(assetRow(unknown, today, showRoom = true).warranty)
+        val view = assetView(unknown, today)
+        assertNull(view.warranty)
+        assertTrue(!view.hasFacts)
+        val known = decodeAsset(assetJson("2", "Backofen", warrantyUntil = "2026-12-01"))
+        assertEquals("expiring", assetRow(known, today, showRoom = true).warranty?.status)
+        assertTrue(assetView(known, today).hasFacts)
     }
 
     @Test

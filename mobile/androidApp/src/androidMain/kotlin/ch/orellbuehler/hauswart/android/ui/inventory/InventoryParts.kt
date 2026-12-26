@@ -2,6 +2,7 @@ package ch.orellbuehler.hauswart.android.ui.inventory
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -208,9 +209,10 @@ internal fun AddSection(
     title: String,
     addLabel: String,
     onAdd: () -> Unit,
-    content: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    SectionCard {
+    SectionCard(modifier) {
         Row(
             Modifier.padding(start = ScreenPadding, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,

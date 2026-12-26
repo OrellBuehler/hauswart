@@ -44,6 +44,15 @@ class RelativeTest {
     }
 
     @Test
+    fun aDueTaskWithDaysLeftSaysUntilWhen() {
+        val today = "2026-11-21"
+        assertEquals("bis 24.11. · in 3 Tagen", dueText("2026-11-24", today, status = "due"))
+        assertEquals("heute · 21.11.", dueText(today, today, status = "due"))
+        assertEquals("~ in 3 Tagen · 24.11.", dueText("2026-11-24", today, estimated = true, status = "due"))
+        assertEquals("in 3 Tagen · 24.11.", dueText("2026-11-24", today, status = "ok"))
+    }
+
+    @Test
     fun aPickedDateRoundTrips() {
         val millis = pickerMillisOf("2026-11-21")
         assertEquals("2026-11-21", dateOfPickerMillis(requireNotNull(millis)))

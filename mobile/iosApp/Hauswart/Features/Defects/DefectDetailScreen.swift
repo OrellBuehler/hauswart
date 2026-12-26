@@ -101,11 +101,8 @@ struct DefectDetailScreen: View {
                     DefectStepperView(steps: view.steps)
                 }
                 factsSection(view)
-                Section(tr("defect_description")) {
-                    if view.body.isEmpty {
-                        Text(tr("defect_description_empty"))
-                            .foregroundStyle(.secondary)
-                    } else {
+                if !view.body.isEmpty {
+                    Section(tr("defect_description")) {
                         MarkdownText(view.body)
                     }
                 }

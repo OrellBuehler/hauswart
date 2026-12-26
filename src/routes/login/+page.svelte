@@ -51,7 +51,7 @@
 <AuthCard>
   <Card.Root class="w-full">
     <Card.Header>
-      <Card.Title class="text-xl">{m.auth_login_title()}</Card.Title>
+      <Card.Title level={1} class="text-xl">{m.auth_login_title()}</Card.Title>
       <Card.Description>{m.auth_login_description()}</Card.Description>
     </Card.Header>
     <Card.Content>

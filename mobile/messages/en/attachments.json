@@ -10,6 +10,7 @@
   "m_attach_dismiss": "Dismiss message",
   "m_attach_no_camera": "No camera app is available on this device.",
   "m_attach_not_kept": "This file is not saved on this device. Open it while connected to the server.",
+  "m_defects_pdf_scope": "PDF contains: {filter}",
   "m_defect_photos_max": "At most {count} photos per defect.",
   "m_defect_photos_title": "Photos",
   "m_defect_photos_add": "Add photo",

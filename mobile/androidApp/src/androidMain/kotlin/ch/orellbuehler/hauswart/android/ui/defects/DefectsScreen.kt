@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Build
-import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
@@ -41,6 +39,7 @@ import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
+import ch.orellbuehler.hauswart.android.ui.components.FilterAction
 import ch.orellbuehler.hauswart.android.ui.components.IconSpinner
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
@@ -85,6 +84,7 @@ fun DefectsScreen(nav: NavController) {
         onBack = { nav.popBackStack() },
         snackbarHostState = snackbar,
         actions = {
+            if (!state.loading && !state.showEmpty) FilterAction(state.filterCount, onClick = { filtersOpen = !filtersOpen })
             if (state.exporting) {
                 IconSpinner()
             } else {
@@ -139,16 +139,6 @@ fun DefectsScreen(nav: NavController) {
                                         )
                                     }
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick = { filtersOpen = !filtersOpen }) {
-                                        Icon(Icons.Outlined.FilterList, contentDescription = null)
-                                        val count = if (state.filterCount > 0) " (${state.filterCount})" else ""
-                                        Text(tr("tasks_filters") + count, maxLines = 1)
-                                    }
-                                    if (!state.isDefault) {
-                                        TextButton(onClick = store::reset) { Text(tr("tasks_filter_reset"), maxLines = 1) }
-                                    }
-                                }
                                 if (filtersOpen) {
                                     ChoiceField(
                                         label = tr("defects_filter_severity"),
@@ -176,10 +166,13 @@ fun DefectsScreen(nav: NavController) {
                                     )
                                 }
                                 Text(
-                                    state.countText + " · " + tr("defects_pdf_scope", "filter" to state.pdfScope),
+                                    state.countText + " · " + tr("m_defects_pdf_scope", "filter" to state.pdfScope),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
+                                if (!state.isDefault) {
+                                    TextButton(onClick = store::reset) { Text(tr("tasks_filter_reset"), maxLines = 1) }
+                                }
                             }
                         }
                         when {

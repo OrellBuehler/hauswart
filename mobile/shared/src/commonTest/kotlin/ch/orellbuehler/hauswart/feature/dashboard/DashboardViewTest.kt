@@ -337,6 +337,8 @@ class DashboardViewTest {
     @Test
     fun defectsWithoutADateOrClosedHaveNoUrgency() {
         assertEquals(tr("defect_deadline_none") to TONE_MUTED, defectDeadline(null, "open", "2026-11-21"))
+        assertEquals("Frist: 01.12. · in 10 Tagen", defectDeadline("2026-12-01", "open", "2026-11-21").first)
+        assertEquals("Frist: Überfällig · 20.11. · gestern", defectDeadline("2026-11-20", "open", "2026-11-21").first)
         assertEquals(TONE_MUTED, defectDeadline("2026-01-01", "fixed", "2026-11-21").second)
         assertEquals(TONE_DUE, defectDeadline("2026-12-01", "open", "2026-11-21").second)
         assertEquals(TONE_MUTED, defectDeadline("2027-06-01", "open", "2026-11-21").second)

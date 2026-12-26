@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
 /** How many of a vehicle's newest cost entries the car screen lists. */
 const val GARAGE_LATEST_BILLS = 5
 
-/** One row of the part menu: [part] is one of [GARAGE_PARTS], [status] the line under the label. */
+/** One row of the part menu, a link to the page of that [part]; [status] is the line under the label. */
 data class GaragePartRow(
     val part: String,
     val label: String,
@@ -89,6 +89,8 @@ data class GarageCarState(
     val error: UiError? = null,
     val car: CarHeader? = null,
     val parts: List<GaragePartRow> = emptyList(),
+    /** "Nächster Termin: ..." for a row that only leads to the appointments; null without a planned one. */
+    val nextAppointment: String? = null,
     val tasks: List<TaskLine> = emptyList(),
     val bills: List<CarBill> = emptyList(),
     /**
@@ -111,7 +113,7 @@ data class GarageCarState(
     val refusedText: String? = null,
 )
 
-/** One car: the header, the part menu with its status lines, and what the overview shows (tasks and latest bills). */
+/** One car: the header, the part menu with its status lines, the tasks and the latest bills. */
 class GarageCarStore(
     private val app: HauswartApp,
     private val id: String,
@@ -270,17 +272,6 @@ class GarageCarStore(
                 val fuelType = details.fuelType
                 val parts =
                     listOf(
-                        "overview" to
-                            if (data.tasks == null || data.appointments == null) {
-                                unavailableStatus()
-                            } else {
-                                overviewStatus(
-                                    data.tasks,
-                                    data.appointments.map { AppointmentStart(it.allDay, it.startsAt, it.startDate) },
-                                    today,
-                                    zone,
-                                )
-                            },
                         "tires" to
                             if (data.sets == null) {
                                 unavailableStatus()
@@ -330,6 +321,12 @@ class GarageCarStore(
                                 model = details.model?.let { m -> CarModelSummary(m.filename, m.size, m.updatedAt) },
                             ),
                         parts = parts,
+                        nextAppointment =
+                            nextAppointmentText(
+                                data.appointments.orEmpty().map { a -> AppointmentStart(a.allDay, a.startsAt, a.startDate) },
+                                today,
+                                zone,
+                            ),
                         tasks = sortTasks(data.tasks.orEmpty()).map(::taskLine),
                         bills = data.bills.orEmpty().map(::billRow),
                         billsUnavailable =

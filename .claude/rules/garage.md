@@ -14,7 +14,7 @@ its own: every page reads and writes through the existing API. Changing what a c
 (see `vehicles.md`, `insurance-asset-notes.md`), not of this one.
 
 - **Entry**: "Garage" (`nav_garage`, `CarIcon`) sits in the Home group of the sidebar directly after "Inventar"
-  (`nav.ts`); the bottom bar's `mobileTabs` did not change, so on a phone it is under "Mehr". `headerTitleFor` and
+  (`nav.ts`), so on a phone it is under "Mehr". `headerTitleFor` and
   `back-target.ts` know `/garage` (title "Garage") and `/garage/<id>` (back arrow to `/garage`), `nav.test.ts` and
   `back-target.test.ts` pin both.
 - **Vehicles are not in the inventory any more**: `INVENTORY_KINDS` (`lib/assets/kinds.ts`) is `device`, `fixture`, `other`
@@ -64,9 +64,12 @@ its own: every page reads and writes through the existing API. Changing what a c
   menu) so the page does not jump when the model arrives. With the `write` scope it carries a button: "3D-Modell hochladen" in the corner
   without a model, an icon button "3D-Modell verwalten" with one. `PartMenu` is a `<nav>` of real links (`aria-current="page"` on the active
   one, `data-sveltekit-reset="false"` (Kit 3's one option for what `noscroll` and `keepfocus` were), so a click leaves the scroll and the focus); hover and focus of a row set the bindable `hovered`. After a
-  click on a phone the page scrolls the panel into view when it starts below 60 % of the viewport (`revealPanel`, which
-  respects reduced motion; it runs for the menu's links only, a pick in the 3D view leaves the page where it is, the menu is right below the
-  stage).
+  click on a phone the chosen part starts at the top of the page (`showPart`; for the menu's links only, a pick in the 3D view leaves the page
+  where it is).
+- **On a phone a part is its own page** (below `md`): the part's name is the `h1` with the car's name under it; the odometer, the pinned
+  hints, the menu and, without a model, the stage are hidden. The header's back arrow leads to the car (`back-target.ts` reads `?part=`). The
+  car's own page has no "Übersicht" row in the menu and no stage while there is neither a model nor a photo; "3D-Modell hochladen" is then in the
+  actions menu.
 - **The status line of each row** comes from pure functions in `lib/garage/status.ts` (`status.test.ts`, table-driven,
   both languages, `today` injected): `overviewStatus` (the most urgent overdue or due task named and the others counted,
   else the next planned appointment, else the next dated task, else "Nichts fällig"), `tiresStatus` (mounted season and
@@ -236,8 +239,8 @@ superseded`, `isViewerError`): `no_meshes` is a scene with nothing to draw (afte
 
 ## In the mobile apps
 
-- **Entry and screens** (`mobile/`, `feature/garage`, Android `ui/garage/`, iOS `Features/Garage/`): "Garage" (`nav_garage`) is in the More list's Home group after the inventory. The list (`GarageListStore`: cars with plate, odometer, mounted tires, next task from `vehicleStats`, fetched in parallel so one failure only marks that row; archived switch; "add vehicle") opens the car (`GarageCarStore`: header with name, plate, odometer and "record reading", the part menu with a status line each, then appointments, the car's tasks with "Termine einrichten", open notes, the latest 5 bills, the statistics entry). The status lines come from `GarageStatus.kt` (same rules as `status.ts`, dates in the app's short form).
-- **Parts reuse the existing screens**: Tires = the tire sets screen, Energy = the fuel log (both vehicle screens), Service = odometer history link, service log and notes, Papers = vehicle details card with its edit form, the car's insurance policies (rows open the policy), care hints, contacts, parts, files, document links and comments, Accessories = the accessories screen. Overview is the car screen itself. On iOS the shared `List` sections (appointments, files, document links, comments) are one row away on their own small screens, as on the asset screen.
+- **Entry and screens** (`mobile/`, `feature/garage`, Android `ui/garage/`, iOS `Features/Garage/`): "Garage" (`nav_garage`) is in the More list's Home group. The list (`GarageListStore`: cars with plate, odometer, mounted tires, next task from `vehicleStats`, fetched in parallel so one failure only marks that row; archived switch; "add vehicle") opens the car (`GarageCarStore`: header with name, plate, odometer and "record reading", the part menu with a status line each, then appointments, the car's tasks with "Termine einrichten", open notes, the latest 5 bills, the statistics entry). The status lines come from `GarageStatus.kt` (same rules as `status.ts`, dates in the app's short form).
+- **Parts reuse the existing screens**: Tires = the tire sets screen, Energy = the fuel log (both vehicle screens), Service = odometer history link, service log and notes, Papers = vehicle details card with its edit form, the car's insurance policies (rows open the policy), care hints, contacts, parts, files, document links and comments, Accessories = the accessories screen. The car screen itself is the overview, so the menu has no row for it and `parts` has none either; on iOS the row that leads to the appointments names the next one (`GarageCarState.nextAppointment`). On iOS the shared `List` sections (appointments, files, document links, comments) are one row away on their own small screens, as on the asset screen.
 - **Vehicles left the inventory** (`INVENTORY_KINDS` without `vehicle`, no "new vehicle" there); **the asset route forwards a vehicle** to the car screen, decided once per platform in the asset detail screen (the detail store of a vehicle skips the tasks and stops reloading: the car screen loads for itself). App links: `/garage`, `/garage/<id>` and `?part=tires|service|energy|papers|accessories` (`AppLink.kt`); `/assets/<id>` of a vehicle forwards, and `/assets/<id>?part=...` carries the part (`AppLink.part`) so the forward opens that part's screen (a device ignores it). A car whose asset stops being a vehicle (`GarageCarState.notVehicle`: car, parts, tasks and bills cleared) hands over to the asset's own page: Android replaces the route, iOS swaps the view. After creating a vehicle the app opens its car screen (Android through the asset route, iOS through the sheet's `onSaved`).
 - **Forms**: tire sets, fuel log and vehicle details keep their essentials outside and the rest in "Weitere Angaben" (see `vehicles.md`, "Forms");
   the sheet that links an accessory and the other picker sheets pass `draft` / `dirty`, so closing after a choice asks first.

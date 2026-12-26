@@ -12,6 +12,7 @@
   import {
     emptyFilter,
     filterAssets,
+    activeFilterCount,
     isFiltered,
     type AssetFilter,
   } from "#lib/assets/filter.ts";
@@ -27,6 +28,8 @@
   import CommentCount from "#lib/components/comments/comment-count.svelte";
   import DocumentSuggestionsSheet from "#lib/components/documents/document-suggestions-sheet.svelte";
   import EmptyState from "#lib/components/app/empty-state.svelte";
+  import Fab from "#lib/components/app/fab.svelte";
+  import FilterButton from "#lib/components/app/filter-button.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -48,6 +51,8 @@
     capture: () => $state.snapshot(filter),
     restore: (value) => (filter = { ...emptyFilter, ...value }),
   };
+  let filtersOpen = $state(false);
+  const activeCount = $derived(activeFilterCount(filter));
   let suggestionsOpen = $state(false);
   let receiptsOpen = $state(false);
 
@@ -111,7 +116,7 @@
       >
         <QrCodeIcon />{m.inventory_qr_sheet()}
       </Button>
-      <Button href={newAssetHref("device")}>
+      <Button href={newAssetHref("device")} class="max-md:hidden">
         <PlusIcon />{m.inventory_create()}
       </Button>
     {/snippet}
@@ -141,46 +146,71 @@
     </EmptyState>
   {:else}
     <section class="flex flex-col gap-3" aria-label={m.inventory_filters()}>
-      <div class="relative">
-        <SearchIcon
-          class="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
-          aria-hidden="true"
-        />
-        <Input
-          type="search"
-          class="h-10 ps-9"
-          placeholder={m.inventory_search_placeholder()}
-          aria-label={m.inventory_search()}
-          autocomplete="off"
-          bind:value={filter.q}
+      <div class="flex items-center gap-2">
+        <div class="relative min-w-0 flex-1">
+          <SearchIcon
+            class="text-muted-foreground pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2"
+            aria-hidden="true"
+          />
+          <Input
+            type="search"
+            class="h-10 ps-9"
+            placeholder={m.inventory_search_placeholder()}
+            aria-label={m.inventory_search()}
+            autocomplete="off"
+            bind:value={filter.q}
+          />
+        </div>
+        <FilterButton
+          bind:open={filtersOpen}
+          count={activeCount}
+          controls="inventory-filters"
         />
       </div>
-      <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <RoomPicker
-          rooms={data.rooms}
-          bind:value={filter.roomId}
-          noneLabel={m.inventory_filter_all_rooms()}
-          class="max-xl:col-span-2"
-        />
-        <OptionSelect
-          options={kindOptions}
-          bind:value={filter.kind}
-          noneLabel={m.inventory_filter_all_kinds()}
-        />
-        <OptionSelect
-          options={warrantyOptions}
-          bind:value={filter.warranty}
-          noneLabel={m.inventory_filter_all_warranties()}
-        />
-        {#if hasArchived}
-          <div class="flex h-10 items-center gap-2 max-xl:col-span-2">
-            <Switch id="inventory-archived" bind:checked={filter.archived} />
-            <Label for="inventory-archived" class="font-normal">
-              {m.inventory_show_archived()}
-            </Label>
+      {#if filtersOpen}
+        <div
+          id="inventory-filters"
+          class="bg-card shadow-card grid grid-cols-2 gap-4 rounded-xl border p-4 lg:grid-cols-3"
+        >
+          <div class="flex flex-col gap-2 max-lg:col-span-2">
+            <Label for="inventory-room">{m.asset_room()}</Label>
+            <RoomPicker
+              id="inventory-room"
+              rooms={data.rooms}
+              bind:value={filter.roomId}
+              noneLabel={m.inventory_filter_all_rooms()}
+            />
           </div>
-        {/if}
-      </div>
+          <div class="flex min-w-0 flex-col gap-2">
+            <Label for="inventory-kind">{m.asset_kind()}</Label>
+            <OptionSelect
+              id="inventory-kind"
+              options={kindOptions}
+              bind:value={filter.kind}
+              noneLabel={m.inventory_filter_all_kinds()}
+            />
+          </div>
+          <div class="flex min-w-0 flex-col gap-2">
+            <Label for="inventory-warranty">{m.asset_warranty()}</Label>
+            <OptionSelect
+              id="inventory-warranty"
+              options={warrantyOptions}
+              bind:value={filter.warranty}
+              noneLabel={m.inventory_filter_all_warranties()}
+            />
+          </div>
+          {#if hasArchived}
+            <div
+              class="col-span-2 flex items-center justify-between gap-3 lg:col-span-1"
+            >
+              <Label for="inventory-archived">
+                {m.inventory_show_archived()}
+              </Label>
+              <Switch id="inventory-archived" bind:checked={filter.archived} />
+            </div>
+          {/if}
+        </div>
+      {/if}
       <div
         class="text-muted-foreground flex items-center justify-between text-xs"
       >
@@ -234,6 +264,7 @@
           </Table.Header>
           <Table.Body>
             {#each visible as asset (asset.id)}
+              {@const warranty = warrantyStatus(asset, data.today)}
               <Table.Row class="relative">
                 <Table.Cell class="font-medium">
                   <a
@@ -269,7 +300,11 @@
                   {asset.purchaseDate ? formatDay(asset.purchaseDate) : "–"}
                 </Table.Cell>
                 <Table.Cell>
-                  <WarrantyBadge info={warrantyStatus(asset, data.today)} />
+                  {#if warranty.status === "unknown"}
+                    <span class="text-muted-foreground">–</span>
+                  {:else}
+                    <WarrantyBadge info={warranty} />
+                  {/if}
                 </Table.Cell>
               </Table.Row>
             {/each}
@@ -279,6 +314,8 @@
     {/if}
   {/if}
 </div>
+
+<Fab href={newAssetHref("device")} label={m.inventory_create()} />
 
 {#if data.suggestionsAvailable}
   <DeviceSuggestionsSheet

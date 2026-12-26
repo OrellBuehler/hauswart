@@ -73,12 +73,16 @@ export function filterAssets(
   });
 }
 
+/** The filters set behind the "Filter" button; the search has its own field. */
+export function activeFilterCount(filter: AssetFilter): number {
+  return [
+    filter.roomId !== null,
+    filter.kind !== null,
+    filter.warranty !== null,
+    filter.archived,
+  ].filter(Boolean).length;
+}
+
 export function isFiltered(filter: AssetFilter): boolean {
-  return (
-    filter.q.trim() !== "" ||
-    filter.roomId !== null ||
-    filter.kind !== null ||
-    filter.warranty !== null ||
-    filter.archived
-  );
+  return filter.q.trim() !== "" || activeFilterCount(filter) > 0;
 }

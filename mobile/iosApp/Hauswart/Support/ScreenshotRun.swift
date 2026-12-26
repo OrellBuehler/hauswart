@@ -29,14 +29,15 @@ enum ScreenshotRun {
 
     private static let link: AppLink? = AppLinkKt.routeForUrl(url: argument("screenshot_link"))
 
-    /// The tab the launch starts on: 0 home, 1 tasks, 2 costs, 3 everything else.
+    /// The tab the launch starts on: 0 home, 1 tasks, 2 costs, 3 inventory, 4 everything else.
     static var tab: Int {
         guard let link else { return 0 }
         switch link.kind {
         case "home": return 0
         case "tasks", "task": return 1
         case "costs", "cost", "receipts", "budgets": return 2
-        default: return 3
+        case "inventory", "asset": return 3
+        default: return 4
         }
     }
 
@@ -44,7 +45,7 @@ enum ScreenshotRun {
     static func routes(tab: Int) -> [Route] {
         guard let link, tab == self.tab else { return [] }
         switch link.kind {
-        case "home", "tasks", "costs": return []
+        case "home", "tasks", "costs", "inventory": return []
         default:
             if let route = Route.from(link: link) { return [route] }
             return []

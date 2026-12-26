@@ -1,6 +1,5 @@
 <script lang="ts">
   import { refreshAll } from "$app/navigation";
-  import ContactIcon from "@lucide/svelte/icons/contact";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import UnlinkIcon from "@lucide/svelte/icons/unlink";
   import { toast } from "svelte-sonner";
@@ -8,7 +7,7 @@
   import type { AssetContactRole } from "#lib/api/enums.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { AssetContact } from "#lib/api/schemas/contacts.ts";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import ContactFormDialog from "#lib/components/contacts/contact-form-dialog.svelte";
   import ContactRow from "#lib/components/contacts/contact-row.svelte";
   import LinkContactDialog from "#lib/components/contacts/link-contact-dialog.svelte";
@@ -73,30 +72,28 @@
   }
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>{m.asset_contacts_title()}</Card.Title>
-    <Card.Action>
-      <Button size="sm" variant="outline" onclick={() => (linkOpen = true)}>
+{#if links.length === 0}
+  <EmptySection
+    title={m.asset_contacts_title()}
+    note={m.asset_contacts_empty_title()}
+  >
+    {#snippet actions()}
+      <Button onclick={() => (linkOpen = true)} size="sm" variant="outline">
         <PlusIcon />{m.contact_link_add()}
       </Button>
-    </Card.Action>
-  </Card.Header>
-  <Card.Content>
-    {#if links.length === 0}
-      <EmptyState
-        icon={ContactIcon}
-        title={m.asset_contacts_empty_title()}
-        description={m.asset_contacts_empty_body()}
-        class="py-8"
-      >
-        {#snippet actions()}
-          <Button onclick={() => (linkOpen = true)}>
-            <PlusIcon />{m.contact_link_add()}
-          </Button>
-        {/snippet}
-      </EmptyState>
-    {:else}
+    {/snippet}
+  </EmptySection>
+{:else}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>{m.asset_contacts_title()}</Card.Title>
+      <Card.Action>
+        <Button size="sm" variant="outline" onclick={() => (linkOpen = true)}>
+          <PlusIcon />{m.contact_link_add()}
+        </Button>
+      </Card.Action>
+    </Card.Header>
+    <Card.Content>
       <ul class="divide-y rounded-lg border">
         {#each links as link (link.id)}
           <ContactRow contact={link.contact} role={link.role}>
@@ -116,9 +113,9 @@
           </ContactRow>
         {/each}
       </ul>
-    {/if}
-  </Card.Content>
-</Card.Root>
+    </Card.Content>
+  </Card.Root>
+{/if}
 
 <LinkContactDialog
   bind:open={linkOpen}

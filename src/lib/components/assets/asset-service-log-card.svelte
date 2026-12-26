@@ -1,6 +1,5 @@
 <script lang="ts">
   import { refreshAll } from "$app/navigation";
-  import ClipboardListIcon from "@lucide/svelte/icons/clipboard-list";
   import EllipsisVerticalIcon from "@lucide/svelte/icons/ellipsis-vertical";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import PencilIcon from "@lucide/svelte/icons/pencil";
@@ -14,7 +13,7 @@
   import { formatOdometer } from "#lib/vehicles/format.ts";
   import Attachments from "#lib/components/attachments/attachments.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
   import NoteText from "#lib/components/markdown/note-text.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -107,28 +106,25 @@
   }
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>{m.asset_service_title()}</Card.Title>
-    <Card.Action>
-      <Button size="sm" variant="outline" onclick={openCreate}>
+{#if all.length === 0}
+  <EmptySection title={m.asset_service_title()} note={m.service_empty_title()}>
+    {#snippet actions()}
+      <Button onclick={openCreate} size="sm" variant="outline">
         <PlusIcon />{m.service_add()}
       </Button>
-    </Card.Action>
-  </Card.Header>
-  <Card.Content>
-    {#if all.length === 0}
-      <EmptyState
-        icon={ClipboardListIcon}
-        title={m.service_empty_title()}
-        description={m.service_empty_body()}
-        class="py-8"
-      >
-        {#snippet actions()}
-          <Button onclick={openCreate}><PlusIcon />{m.service_add()}</Button>
-        {/snippet}
-      </EmptyState>
-    {:else}
+    {/snippet}
+  </EmptySection>
+{:else}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>{m.asset_service_title()}</Card.Title>
+      <Card.Action>
+        <Button size="sm" variant="outline" onclick={openCreate}>
+          <PlusIcon />{m.service_add()}
+        </Button>
+      </Card.Action>
+    </Card.Header>
+    <Card.Content>
       <ul class="divide-y">
         {#each all as entry (entry.id)}
           <li class="flex items-start gap-2 py-3.5 first:pt-0 last:pb-0">
@@ -242,9 +238,9 @@
           </Button>
         </div>
       {/if}
-    {/if}
-  </Card.Content>
-</Card.Root>
+    </Card.Content>
+  </Card.Root>
+{/if}
 
 <ServiceLogFormDialog
   bind:open={formOpen}

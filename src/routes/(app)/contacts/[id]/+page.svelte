@@ -3,7 +3,6 @@
   import { gotoFromOverlay } from "#lib/overlays/use-overlay-history.svelte.ts";
   import { resolve } from "$app/paths";
   import ArrowLeftIcon from "@lucide/svelte/icons/arrow-left";
-  import BoxesIcon from "@lucide/svelte/icons/boxes";
   import EllipsisVerticalIcon from "@lucide/svelte/icons/ellipsis-vertical";
   import EyeIcon from "@lucide/svelte/icons/eye";
   import PencilIcon from "@lucide/svelte/icons/pencil";
@@ -15,7 +14,7 @@
   import Attachments from "#lib/components/attachments/attachments.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import AppointmentsCard from "#lib/components/appointments/appointments-card.svelte";
   import ContactActions from "#lib/components/contacts/contact-actions.svelte";
   import ContactFormDialog from "#lib/components/contacts/contact-form-dialog.svelte";
@@ -212,24 +211,21 @@
         timeZone={data.timeZone}
         today={data.today}
         canWrite={data.scopes.includes("write")}
-        emptyBody={m.appointments_card_empty_contact()}
         defaults={{ contactId: contact.id }}
       />
     </div>
 
-    <Card.Root>
-      <Card.Header>
-        <Card.Title>{m.contact_assets_title()}</Card.Title>
-      </Card.Header>
-      <Card.Content>
-        {#if contact.assets.length === 0}
-          <EmptyState
-            icon={BoxesIcon}
-            title={m.contact_assets_empty_title()}
-            description={m.contact_assets_empty_body()}
-            class="py-8"
-          />
-        {:else}
+    {#if contact.assets.length === 0}
+      <EmptySection
+        title={m.contact_assets_title()}
+        note={m.contact_assets_empty_title()}
+      />
+    {:else}
+      <Card.Root>
+        <Card.Header>
+          <Card.Title>{m.contact_assets_title()}</Card.Title>
+        </Card.Header>
+        <Card.Content>
           <ul class="divide-y">
             {#each contact.assets as link (link.linkId)}
               <li>
@@ -247,9 +243,9 @@
               </li>
             {/each}
           </ul>
-        {/if}
-      </Card.Content>
-    </Card.Root>
+        </Card.Content>
+      </Card.Root>
+    {/if}
 
     <Attachments
       ownerType="contact"

@@ -43,7 +43,6 @@ import ch.orellbuehler.hauswart.android.ui.components.ButtonSpinner
 import ch.orellbuehler.hauswart.android.ui.components.ChipRow
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
 import ch.orellbuehler.hauswart.android.ui.components.DeleteMenuItem
-import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
@@ -53,8 +52,10 @@ import ch.orellbuehler.hauswart.android.ui.components.PendingHints
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
+import ch.orellbuehler.hauswart.android.ui.components.SectionEmpty
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.rememberUriOpener
+import ch.orellbuehler.hauswart.android.ui.inventory.AddSection
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.android.ui.sections.AttachmentsSection
@@ -213,14 +214,8 @@ fun PartDetailScreen(
                             }
                             view.notes?.let { LabeledValue(tr("part_notes"), it, markdown = true) }
                         }
-                        SectionCard(title = tr("part_assets_title")) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { show(Dialog.LinkAsset) }) {
-                                    Icon(Icons.Outlined.Add, contentDescription = null)
-                                    Text(tr("part_link_add"), maxLines = 1)
-                                }
-                            }
-                            if (view.assets.isEmpty()) EmptyState(tr("part_assets_empty_title"), tr("part_assets_empty_body"))
+                        AddSection(tr("part_assets_title"), tr("part_link_add"), onAdd = { show(Dialog.LinkAsset) }) {
+                            if (view.assets.isEmpty()) SectionEmpty(tr("part_assets_empty_title"))
                             view.assets.forEach { asset ->
                                 ListRow(
                                     title = asset.name,
@@ -233,14 +228,8 @@ fun PartDetailScreen(
                                 )
                             }
                         }
-                        SectionCard(title = tr("part_tasks_title")) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
-                                TextButton(onClick = { show(Dialog.LinkTask) }) {
-                                    Icon(Icons.Outlined.Add, contentDescription = null)
-                                    Text(tr("part_link_add"), maxLines = 1)
-                                }
-                            }
-                            if (view.tasks.isEmpty()) EmptyState(tr("part_tasks_empty_title"), tr("part_tasks_empty_body"))
+                        AddSection(tr("part_tasks_title"), tr("part_link_add"), onAdd = { show(Dialog.LinkTask) }) {
+                            if (view.tasks.isEmpty()) SectionEmpty(tr("part_tasks_empty_title"))
                             view.tasks.forEach { task ->
                                 ListRow(
                                     title = task.title,

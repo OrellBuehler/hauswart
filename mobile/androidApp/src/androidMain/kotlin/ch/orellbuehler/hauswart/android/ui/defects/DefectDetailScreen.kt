@@ -126,15 +126,9 @@ fun DefectDetailScreen(
                         }
                         SectionCard { Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) { DefectStepper(view.steps) } }
                         FactsCard(nav, view)
-                        SectionCard(title = tr("defect_description")) {
-                            Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                                if (view.body.isEmpty()) {
-                                    Text(
-                                        tr("defect_description_empty"),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                } else {
+                        if (view.body.isNotEmpty()) {
+                            SectionCard(title = tr("defect_description")) {
+                                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                                     MarkdownText(view.body, style = MaterialTheme.typography.bodyMedium)
                                 }
                             }

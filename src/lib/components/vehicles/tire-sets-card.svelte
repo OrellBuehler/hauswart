@@ -335,10 +335,7 @@
                 <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <h3 class="font-medium wrap-anywhere">{setTitle(set)}</h3>
                   {#if set.mounted}
-                    <Badge
-                      variant="outline"
-                      class="border-brand/40 bg-brand/10 text-brand"
-                    >
+                    <Badge variant="outline" class="border-brand/40 text-brand">
                       {m.tire_badge_mounted()}
                     </Badge>
                   {:else if set.retiredAt}

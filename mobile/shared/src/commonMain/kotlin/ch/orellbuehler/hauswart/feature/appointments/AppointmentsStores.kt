@@ -216,8 +216,6 @@ data class AppointmentsSectionState(
     val error: UiError? = null,
     /** Planned, soonest first. */
     val rows: List<ApptSectionRow> = emptyList(),
-    /** What the empty card says: it differs for a task, a device and a contact. */
-    val emptyBody: String = "",
     /** "Offline. Stand: ..." while the card is the last answer kept on the device, else null. */
     val offlineText: String? = null,
 )
@@ -232,16 +230,7 @@ class AppointmentsSectionStore(
     private val taskId: String,
     private val assetId: String,
     private val contactId: String,
-) : Store<AppointmentsSectionState>(
-        AppointmentsSectionState(
-            emptyBody =
-                when {
-                    taskId.isNotEmpty() -> tr("appointments_card_empty_task")
-                    assetId.isNotEmpty() -> tr("appointments_card_empty_asset")
-                    else -> tr("appointments_card_empty_contact")
-                },
-        ),
-    ) {
+) : Store<AppointmentsSectionState>(AppointmentsSectionState()) {
     init {
         onChange(app, "appointments") { load() }
         load()

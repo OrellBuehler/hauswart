@@ -106,20 +106,18 @@ describe("appointments", () => {
 });
 
 describe("bottom bar on phones", () => {
-  it("has four tabs: dashboard, tasks, inventory and documentation", () => {
+  it("has the four tabs of the native apps: dashboard, tasks, costs and inventory", () => {
     expect(mobileTabs.map((item) => item.href)).toEqual([
       "/",
       "/tasks",
+      "/costs",
       "/inventory",
-      "/docs",
     ]);
   });
 
   it("names the tabs short enough for a fifth of a 360 pixel screen", () => {
     for (const item of mobileTabs) {
-      expect((item.shortLabel ?? item.label)().length, item.href).toBeLessThan(
-        11,
-      );
+      expect(item.label().length, item.href).toBeLessThan(11);
     }
   });
 
@@ -134,8 +132,8 @@ describe("bottom bar on phones", () => {
       "/inventory/qr",
       "/assets/abc",
       "/d/boiler",
-      "/docs",
-      "/docs/wifi",
+      "/costs",
+      "/costs/balances",
     ]) {
       expect(active(pathname), pathname).toBe(1);
       expect(isMoreActive(pathname), pathname).toBe(false);
@@ -144,7 +142,8 @@ describe("bottom bar on phones", () => {
 
   it("highlights More on every page that has no tab", () => {
     for (const pathname of [
-      "/costs",
+      "/docs",
+      "/docs/wifi",
       "/insurance",
       "/insurance/4",
       "/garage",

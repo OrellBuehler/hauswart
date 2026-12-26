@@ -140,15 +140,6 @@ fun serviceKindOptions(): List<ChoiceOption> =
     ch.orellbuehler.hauswart.api.generated.ServiceLogEntry.KIND_VALUES
         .map { ChoiceOption(it, serviceKindLabel(it)) }
 
-/** The days a task is due in, as the date is written in lists: "in 3 days · 24 Nov". */
-fun dueLine(
-    date: String,
-    today: String,
-    estimated: Boolean,
-): String =
-    ch.orellbuehler.hauswart.core
-        .dueText(date, today, estimated)
-
 /** The instant of noon on [date] in [timeZone] as UTC ISO text; used to backdate a completion. */
 @OptIn(kotlin.time.ExperimentalTime::class)
 fun noonInstant(

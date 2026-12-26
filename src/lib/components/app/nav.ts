@@ -46,8 +46,6 @@ export type NavItem = {
   /** More path prefixes that belong to the same section (e.g. detail pages). */
   alsoMatch?: string[];
   label: () => string;
-  /** A shorter name for the cramped bottom bar on phones; defaults to `label`. */
-  shortLabel?: () => string;
   /** The entry is only offered to people who have this feature (an optional integration). */
   requires?: "documentSystem";
   /** One sentence for the placeholder page of a section that is not built yet. */
@@ -105,7 +103,6 @@ export const navGroups: NavGroup[] = [
       {
         href: "/docs",
         label: () => m.nav_docs(),
-        shortLabel: () => m.nav_docs_short(),
         icon: BookOpenIcon,
       },
       {
@@ -221,12 +218,12 @@ export function navItemFor(href: NavHref): NavItem {
   return item;
 }
 
-/** The tabs of the bottom bar on phones. Everything else sits behind its "More" tab (the sidebar sheet). */
+/** The tabs of the bottom bar on phones, the same as in the native apps. Everything else sits behind its "More" tab (the sidebar sheet). */
 export const mobileTabs: NavItem[] = [
   navItemFor("/"),
   navItemFor("/tasks"),
+  navItemFor("/costs"),
   navItemFor("/inventory"),
-  navItemFor("/docs"),
 ];
 
 /** The "More" tab stands for every page that has no tab of its own. */

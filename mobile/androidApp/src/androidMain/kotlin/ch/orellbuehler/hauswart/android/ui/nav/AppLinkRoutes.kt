@@ -88,7 +88,7 @@ fun routeOf(link: AppLink): String? {
     }
 }
 
-private val tabRoutes = setOf(Routes.HOME, Routes.TASKS, Routes.COSTS)
+private val tabRoutes = setOf(Routes.HOME, Routes.TASKS, Routes.COSTS, Routes.INVENTORY)
 
 /**
  * Opens what [link] points at. From inside the app a screen is pushed, a tab as well (it lands on the list itself, and back

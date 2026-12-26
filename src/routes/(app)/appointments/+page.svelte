@@ -33,6 +33,7 @@
   import AppointmentFormDialog from "#lib/components/appointments/appointment-form-dialog.svelte";
   import AppointmentRow from "#lib/components/appointments/appointment-row.svelte";
   import EmptyState from "#lib/components/app/empty-state.svelte";
+  import Fab from "#lib/components/app/fab.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import Segmented from "#lib/components/tasks/segmented.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -132,7 +133,11 @@
   >
     {#snippet actions()}
       {#if canWrite}
-        <Button size="lg" onclick={() => (createOpen = true)}>
+        <Button
+          size="lg"
+          class="max-md:hidden"
+          onclick={() => (createOpen = true)}
+        >
           <PlusIcon />{m.appointment_new()}
         </Button>
       {/if}
@@ -298,6 +303,7 @@
 </div>
 
 {#if canWrite}
+  <Fab onclick={() => (createOpen = true)} label={m.appointment_new()} />
   <AppointmentFormDialog
     bind:open={createOpen}
     timeZone={data.timeZone}

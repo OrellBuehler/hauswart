@@ -240,7 +240,7 @@ data class AssetView(
     val parentId: String?,
     val parentName: String?,
     val archived: Boolean,
-    /** Null for plants. */
+    /** Null for plants and without a date. */
     val warranty: WarrantyInfo?,
     val warrantyFromDocument: Boolean,
     /** "Garantie bis …, verlängert bis …" when both dates are set. */
@@ -248,7 +248,10 @@ data class AssetView(
     val facts: List<AssetFact>,
     val showOnEmergency: Boolean,
     val notes: String?,
-)
+) {
+    /** False when the facts card would be empty. */
+    val hasFacts: Boolean get() = warranty != null || facts.isNotEmpty() || showOnEmergency || notes != null
+}
 
 fun assetView(
     asset: Asset,
@@ -271,7 +274,7 @@ fun assetView(
         parentId = asset.parentAssetId,
         parentName = asset.parentAssetName,
         archived = asset.archivedAt != null,
-        warranty = if (asset.kind == "plant") null else warrantyInfoOf(asset, today),
+        warranty = if (asset.kind == "plant") null else warrantyInfoOf(asset, today).takeIf { it.until != null },
         warrantyFromDocument = asset.warrantySource == "document" && (asset.warrantyUntil != null || asset.warrantyExtendedUntil != null),
         warrantyDetail =
             if (asset.warrantyUntil != null && asset.warrantyExtendedUntil != null) {

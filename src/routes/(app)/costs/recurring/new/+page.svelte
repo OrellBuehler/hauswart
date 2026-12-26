@@ -26,6 +26,7 @@
     </Button>
     <PageHeader
       title={m.recurrence_new_title()}
+      keepDescription
       description={m.recurrence_new_description()}
     />
   </div>

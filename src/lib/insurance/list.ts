@@ -40,6 +40,11 @@ export function isFiltered(filter: PolicyFilter): boolean {
   return filter.q.trim() !== "" || filter.type !== null;
 }
 
+/** The filters set behind the "Filter" button; the search has its own field. */
+export function activeFilterCount(filter: PolicyFilter): number {
+  return [filter.type !== null, filter.archived].filter(Boolean).length;
+}
+
 export type PremiumTotal = {
   /** The yearly premiums in the household currency added up. */
   totalMinor: number;

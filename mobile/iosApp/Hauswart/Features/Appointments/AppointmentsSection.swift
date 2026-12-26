@@ -45,13 +45,8 @@ struct AppointmentsSection: View {
                         .buttonStyle(.borderless)
                 }
             } else if state.rows.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("appointments_card_empty_title"))
-                        .font(.subheadline.weight(.semibold))
-                    Text(state.emptyBody)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
+                Text(tr("appointments_card_empty_title"))
+                    .foregroundStyle(.secondary)
             }
             ForEach(state.rows, id: \.id) { row in
                 NavigationLink(value: Route.appointment(row.id)) {

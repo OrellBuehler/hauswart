@@ -18,6 +18,7 @@
     showRoom?: boolean;
   } = $props();
 
+  const warranty = $derived(warrantyStatus(asset, today));
   const subtitle = $derived(
     [
       showRoom ? asset.roomName : null,
@@ -56,9 +57,9 @@
       >
         {m.asset_archived()}
       </Badge>
-    {:else if asset.kind !== "plant"}
+    {:else if asset.kind !== "plant" && warranty.status !== "unknown"}
       <WarrantyBadge
-        info={warrantyStatus(asset, today)}
+        info={warranty}
         class="col-start-2 justify-self-start sm:col-start-3 sm:row-start-1"
       />
     {/if}

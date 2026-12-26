@@ -1,6 +1,5 @@
 <script lang="ts">
   import ChevronDownIcon from "@lucide/svelte/icons/chevron-down";
-  import ClipboardCheckIcon from "@lucide/svelte/icons/clipboard-check";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import PlusIcon from "@lucide/svelte/icons/plus";
@@ -15,7 +14,6 @@
   import { browserShareEnv, shareOrCopy } from "#lib/asset-notes/share.ts";
   import { formatNotesList, noteExcerpt } from "#lib/asset-notes/text.ts";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
   import FormDialog from "#lib/components/app/form-dialog.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
@@ -44,6 +42,8 @@
   } = $props();
 
   let body = $state("");
+  /** The hint and the button come with the first tap into the field and stay, so nothing moves under a finger. */
+  let composing = $state(false);
   let adding = $state(false);
   let addError = $state<string | undefined>();
   let busy = $state<string | null>(null);
@@ -263,52 +263,52 @@
         </Label>
         <Textarea
           id="asset-note-new"
-          aria-describedby="asset-note-new-hint"
+          aria-describedby={composing ? "asset-note-new-hint" : undefined}
           rows={2}
           maxlength={ASSET_NOTE_MAX_LENGTH}
           placeholder={m.asset_notes_add_placeholder()}
           disabled={adding}
           bind:value={body}
+          onfocus={() => (composing = true)}
           onkeydown={addKeydown}
         />
-        <p
-          id="asset-note-new-hint"
-          class="text-muted-foreground text-xs text-pretty"
-        >
-          {m.common_markdown_hint()}
-        </p>
-        <div class="flex items-center justify-between gap-3">
+        {#if composing}
           <p
-            class={cn(
-              "text-muted-foreground text-xs tabular-nums",
-              !nearLimit && "invisible",
-            )}
-            aria-live="polite"
+            id="asset-note-new-hint"
+            class="text-muted-foreground text-xs text-pretty"
           >
-            {m.asset_notes_chars({
-              count: body.length,
-              max: ASSET_NOTE_MAX_LENGTH,
-            })}
+            {m.common_markdown_hint()}
           </p>
-          <Button type="submit" size="lg" disabled={adding || !body.trim()}>
-            {#if adding}
-              <LoaderCircleIcon class="animate-spin" />{m.asset_notes_adding()}
-            {:else}
-              <PlusIcon />{m.common_add()}
-            {/if}
-          </Button>
-        </div>
+          <div class="flex items-center justify-between gap-3">
+            <p
+              class={cn(
+                "text-muted-foreground text-xs tabular-nums",
+                !nearLimit && "invisible",
+              )}
+              aria-live="polite"
+            >
+              {m.asset_notes_chars({
+                count: body.length,
+                max: ASSET_NOTE_MAX_LENGTH,
+              })}
+            </p>
+            <Button type="submit" size="lg" disabled={adding || !body.trim()}>
+              {#if adding}
+                <LoaderCircleIcon
+                  class="animate-spin"
+                />{m.asset_notes_adding()}
+              {:else}
+                <PlusIcon />{m.common_add()}
+              {/if}
+            </Button>
+          </div>
+        {/if}
         <FormAlert message={addError} />
       </form>
     {/if}
 
     {#if notes.length === 0}
-      <EmptyState
-        icon={ClipboardCheckIcon}
-        title={m.asset_notes_empty_title()}
-        description={m.asset_notes_empty_body()}
-        class="py-8"
-      />
+      <p class="text-muted-foreground text-sm">{m.asset_notes_empty_title()}</p>
     {:else}
       <ul class="divide-y rounded-lg border">
         {#each notes as note (note.id)}

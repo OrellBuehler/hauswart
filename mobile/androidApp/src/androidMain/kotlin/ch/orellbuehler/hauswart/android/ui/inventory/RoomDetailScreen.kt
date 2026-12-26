@@ -25,13 +25,13 @@ import androidx.navigation.NavController
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
-import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
 import ch.orellbuehler.hauswart.android.ui.components.MarkdownText
 import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
+import ch.orellbuehler.hauswart.android.ui.components.SectionEmpty
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.inventory.RoomDetailStore
@@ -86,13 +86,13 @@ fun RoomDetailScreen(
                             onAdd = { nav.navigate(Routes.assetNew("device", room.id)) },
                         ) {
                             if (state.assets.isEmpty()) {
-                                EmptyState(tr("rooms_assets_empty_title"), tr("rooms_assets_empty_body"))
+                                SectionEmpty(tr("rooms_assets_empty_title"))
                             }
                             state.assets.forEach { row -> AssetListRow(row, onClick = { nav.navigate(Routes.asset(row.id)) }) }
                         }
                         ch.orellbuehler.hauswart.android.ui.components.SectionCard(title = tr("rooms_tasks_title")) {
                             if (state.tasks.isEmpty()) {
-                                EmptyState(tr("rooms_tasks_empty_title"), tr("rooms_tasks_empty_body"))
+                                SectionEmpty(tr("rooms_tasks_empty_title"))
                             }
                             state.tasks.forEach { line ->
                                 TaskLineRow(line, showAsset = true, onClick = { nav.navigate(Routes.task(line.id)) })

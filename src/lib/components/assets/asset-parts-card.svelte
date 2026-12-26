@@ -1,13 +1,12 @@
 <script lang="ts">
   import { refreshAll } from "$app/navigation";
   import PlusIcon from "@lucide/svelte/icons/plus";
-  import PuzzleIcon from "@lucide/svelte/icons/puzzle";
   import UnlinkIcon from "@lucide/svelte/icons/unlink";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { AssetPart } from "#lib/api/schemas/parts.ts";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import AssetPartDialog from "#lib/components/parts/asset-part-dialog.svelte";
   import PartFormDialog from "#lib/components/parts/part-form-dialog.svelte";
   import PartRow from "#lib/components/parts/part-row.svelte";
@@ -73,30 +72,28 @@
   }
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>{m.asset_parts_title()}</Card.Title>
-    <Card.Action>
-      <Button size="sm" variant="outline" onclick={() => (linkOpen = true)}>
+{#if parts.length === 0}
+  <EmptySection
+    title={m.asset_parts_title()}
+    note={m.asset_parts_empty_title()}
+  >
+    {#snippet actions()}
+      <Button onclick={() => (linkOpen = true)} size="sm" variant="outline">
         <PlusIcon />{m.part_link_add()}
       </Button>
-    </Card.Action>
-  </Card.Header>
-  <Card.Content>
-    {#if parts.length === 0}
-      <EmptyState
-        icon={PuzzleIcon}
-        title={m.asset_parts_empty_title()}
-        description={m.asset_parts_empty_body()}
-        class="py-8"
-      >
-        {#snippet actions()}
-          <Button onclick={() => (linkOpen = true)}>
-            <PlusIcon />{m.part_link_add()}
-          </Button>
-        {/snippet}
-      </EmptyState>
-    {:else}
+    {/snippet}
+  </EmptySection>
+{:else}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>{m.asset_parts_title()}</Card.Title>
+      <Card.Action>
+        <Button size="sm" variant="outline" onclick={() => (linkOpen = true)}>
+          <PlusIcon />{m.part_link_add()}
+        </Button>
+      </Card.Action>
+    </Card.Header>
+    <Card.Content>
       <ul class="divide-y rounded-lg border">
         {#each parts as link (link.partId)}
           <PartRow part={link.part}>
@@ -114,9 +111,9 @@
           </PartRow>
         {/each}
       </ul>
-    {/if}
-  </Card.Content>
-</Card.Root>
+    </Card.Content>
+  </Card.Root>
+{/if}
 
 <AssetPartDialog
   bind:open={linkOpen}

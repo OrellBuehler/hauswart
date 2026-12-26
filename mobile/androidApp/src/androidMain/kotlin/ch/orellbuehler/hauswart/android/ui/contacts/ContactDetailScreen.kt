@@ -36,7 +36,6 @@ import ch.orellbuehler.hauswart.android.ui.appointments.AppointmentsSection
 import ch.orellbuehler.hauswart.android.ui.collect
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.ConfirmDialog
-import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.LabeledValue
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
@@ -45,6 +44,7 @@ import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
+import ch.orellbuehler.hauswart.android.ui.components.SectionEmpty
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.rememberUriOpener
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
@@ -163,7 +163,7 @@ fun ContactDetailScreen(
                         AppointmentsSection(nav, contactId = contact.id)
                         SectionCard(title = tr("contact_assets_title")) {
                             if (contact.assets.isEmpty()) {
-                                EmptyState(tr("contact_assets_empty_title"), tr("contact_assets_empty_body"))
+                                SectionEmpty(tr("contact_assets_empty_title"))
                             }
                             contact.assets.forEach { link ->
                                 ListRow(

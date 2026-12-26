@@ -109,7 +109,7 @@ fun taskRowOf(
         status = status,
         statusLabel = taskStatusLabel(status),
         tone = taskTone(status),
-        dueText = date?.let { dueText(it, today, shownDateIsEstimate(state)) }.orEmpty(),
+        dueText = date?.let { dueText(it, today, shownDateIsEstimate(state), status) }.orEmpty(),
         assigneeNames = assigneeLine(assignees.mapNotNull { people[it] }),
         progress = progressOf(state),
         archived = task.archivedAt != null,

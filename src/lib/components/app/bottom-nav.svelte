@@ -46,7 +46,7 @@
       >
         <item.icon class="size-5" aria-hidden="true" />
         <span class="max-w-full truncate">
-          {(item.shortLabel ?? item.label)()}
+          {item.label()}
         </span>
       </a>
     {/each}

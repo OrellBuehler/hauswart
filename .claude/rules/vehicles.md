@@ -253,7 +253,7 @@ createdBy?, force?})` is what other features call when they learn the odometer o
 
 - **Vehicles in the web app** live in the Garage (`/garage`, `/garage/<id>`, see "Garage"); `/assets/<id>` of a vehicle forwards there
   and vehicles are not listed in the inventory. The page of a car is the cards of `components/vehicles/` under a part menu:
-  `VehicleCard` (odometer with its own "record" dialog, details, cost book; Papers), `OdometerHistoryCard` (Service; delete is offered for every reading; a reading that belongs to
+  `VehicleCard` (details, cost book; Papers), `OdometerHistoryCard` (Service; delete is offered for every reading; a reading that belongs to
   a completion, service log entry, fuel log entry or tire change is a 409 whose `details.source` is worded by `readingOwner`),
   `TireSetsCard` (Tires; sets with tread and age warnings, mount, measure, retire), `FuelLogCard` (Energy, anchor `#fuel-log`; consumption and
   price trends as `Sparkline`, a small SVG without a chart library; `offerReceipt`, off for an archived car, adds "Tankbeleg einreichen" next to "add

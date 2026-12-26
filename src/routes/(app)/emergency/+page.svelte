@@ -125,7 +125,7 @@
                 href={telHref(contact.phone)}
                 variant="destructive"
                 class="h-14 w-full gap-3 rounded-lg text-xl font-semibold tabular-nums print:h-auto print:justify-start print:bg-transparent print:px-0! print:text-lg print:font-semibold print:text-black print:shadow-none"
-                aria-label={m.contact_call_aria({ name: contact.name })}
+                aria-label={`${contact.phone}, ${m.contact_call_aria({ name: contact.name })}`}
               >
                 <PhoneIcon
                   class="size-5 shrink-0 print:hidden"
@@ -142,7 +142,7 @@
                 variant="outline"
                 size="lg"
                 class="max-w-full min-w-0 print:hidden"
-                aria-label={m.contact_mail_aria({ name: contact.name })}
+                aria-label={`${contact.email}, ${m.contact_mail_aria({ name: contact.name })}`}
               >
                 <MailIcon /><span class="truncate">{contact.email}</span>
               </Button>
@@ -207,7 +207,7 @@
                   href={telHref(policy.assistancePhone)}
                   variant="destructive"
                   class="h-14 w-full gap-3 rounded-lg text-xl font-semibold tabular-nums print:h-auto print:justify-start print:bg-transparent print:px-0! print:text-lg print:font-semibold print:text-black print:shadow-none"
-                  aria-label={m.insurance_call_aria({ title: policy.title })}
+                  aria-label={`${policy.assistancePhone}, ${m.insurance_call_aria({ title: policy.title })}`}
                 >
                   <PhoneIcon
                     class="size-5 shrink-0 print:hidden"
@@ -225,9 +225,11 @@
                 variant="outline"
                 size="lg"
                 class="max-w-full min-w-0 justify-start tabular-nums print:hidden"
-                aria-label={m.contact_call_aria({
-                  name: policy.insurerName ?? policy.title,
-                })}
+                aria-label={`${policy.insurerPhone} ${m.emergency_insurance_insurer()}, ${m.contact_call_aria(
+                  {
+                    name: policy.insurerName ?? policy.title,
+                  },
+                )}`}
               >
                 <PhoneIcon aria-hidden="true" />
                 <span class="min-w-0 truncate">{policy.insurerPhone}</span>

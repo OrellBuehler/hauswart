@@ -19,6 +19,7 @@
   import AreaImportDialog from "#lib/components/connections/area-import-dialog.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import EmptyState from "#lib/components/app/empty-state.svelte";
+  import Fab from "#lib/components/app/fab.svelte";
   import PageHeader from "#lib/components/app/page-header.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -112,7 +113,9 @@
           <DownloadIcon />{m.rooms_import_ha()}
         </Button>
       {/if}
-      <Button onclick={openCreate}><PlusIcon />{m.rooms_create()}</Button>
+      <Button onclick={openCreate} class="max-md:hidden">
+        <PlusIcon />{m.rooms_create()}
+      </Button>
     {/snippet}
   </PageHeader>
 
@@ -214,6 +217,8 @@
     </ul>
   {/if}
 </div>
+
+<Fab onclick={openCreate} label={m.rooms_create()} />
 
 <RoomFormDialog
   bind:open={formOpen}

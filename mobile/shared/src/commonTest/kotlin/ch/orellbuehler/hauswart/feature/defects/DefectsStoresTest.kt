@@ -106,6 +106,7 @@ class DefectsStoresTest {
             assertEquals(0, state.filterCount)
             assertTrue(state.isDefault)
             assertEquals(tr("defects_count", "count" to 2), state.countText)
+            assertTrue(state.rows.all { it.deadlineText.startsWith(tr("defect_deadline") + ": ") })
             store.close()
         }
 
@@ -213,6 +214,7 @@ class DefectsStoresTest {
             assertEquals(listOf("current", "todo", "todo", "todo"), view.steps.map { it.state })
             assertEquals(listOf("reported", "in_progress", "fixed", "rejected"), view.actions.map { it.status })
             assertEquals(listOf("reported", "fixed"), view.actions.filter { it.primary }.map { it.status })
+            assertTrue(view.facts.none { it.value == tr("defect_responsible_none") || it.value == tr("defect_deadline_none") })
             store.close()
         }
 

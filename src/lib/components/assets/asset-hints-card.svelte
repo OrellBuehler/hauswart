@@ -1,13 +1,12 @@
 <script lang="ts">
   import { refreshAll } from "$app/navigation";
-  import LightbulbIcon from "@lucide/svelte/icons/lightbulb";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { Hint } from "#lib/api/schemas/hints.ts";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
-  import EmptyState from "#lib/components/app/empty-state.svelte";
+  import EmptySection from "#lib/components/app/empty-section.svelte";
   import HintCard from "#lib/components/hints/hint-card.svelte";
   import HintFormDialog from "#lib/components/hints/hint-form-dialog.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -96,28 +95,25 @@
   }
 </script>
 
-<Card.Root>
-  <Card.Header>
-    <Card.Title>{m.asset_hints_title()}</Card.Title>
-    <Card.Action>
-      <Button size="sm" variant="outline" onclick={openCreate}>
+{#if hints.length === 0}
+  <EmptySection title={m.asset_hints_title()} note={m.hints_empty_title()}>
+    {#snippet actions()}
+      <Button onclick={openCreate} size="sm" variant="outline">
         <PlusIcon />{m.hint_add()}
       </Button>
-    </Card.Action>
-  </Card.Header>
-  <Card.Content>
-    {#if hints.length === 0}
-      <EmptyState
-        icon={LightbulbIcon}
-        title={m.hints_empty_title()}
-        description={m.hints_empty_body()}
-        class="py-8"
-      >
-        {#snippet actions()}
-          <Button onclick={openCreate}><PlusIcon />{m.hint_add()}</Button>
-        {/snippet}
-      </EmptyState>
-    {:else}
+    {/snippet}
+  </EmptySection>
+{:else}
+  <Card.Root>
+    <Card.Header>
+      <Card.Title>{m.asset_hints_title()}</Card.Title>
+      <Card.Action>
+        <Button size="sm" variant="outline" onclick={openCreate}>
+          <PlusIcon />{m.hint_add()}
+        </Button>
+      </Card.Action>
+    </Card.Header>
+    <Card.Content>
       <ul class="flex flex-col gap-3">
         {#each hints as hint, index (hint.id)}
           <HintCard
@@ -135,9 +131,9 @@
           />
         {/each}
       </ul>
-    {/if}
-  </Card.Content>
-</Card.Root>
+    </Card.Content>
+  </Card.Root>
+{/if}
 
 <HintFormDialog
   bind:open={formOpen}
