@@ -34,15 +34,15 @@ func ruleMatches(rule contract.AutoCompleteRule, prev, next SignalValue) bool {
 
 // applyAutoComplete completes the tasks whose rules match a change: a counter that dropped, a state that became the awaited
 // one. The idempotency key names the task and the transition, so the same change completes nothing twice while the next one
-// completes again. The first sight of a signal is no change. It answers how many were completed.
-func applyAutoComplete(c *app.Ctx, changes []SignalChange) (completed int64, err error) {
+// completes again. The first sight of a signal is no change. It answers the ids of the completed tasks.
+func applyAutoComplete(c *app.Ctx, changes []SignalChange) (completed []string, err error) {
 	moved := slices.DeleteFunc(slices.Clone(changes), func(change SignalChange) bool { return change.Prev == nil })
 	if len(moved) == 0 {
-		return 0, nil
+		return nil, nil
 	}
 	triggers, err := activeTriggers(c)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	for _, t := range triggers {
 		rules := autoCompleteRulesOf(t.trigger)
@@ -61,7 +61,7 @@ func applyAutoComplete(c *app.Ctx, changes []SignalChange) (completed int64, err
 			if _, _, _, err := CompleteTask(c, t.taskID, in); err != nil {
 				logs.Error("signals.auto_complete_failed", err, "taskId", t.taskID)
 			} else {
-				completed++
+				completed = append(completed, t.taskID)
 			}
 			break
 		}
@@ -75,9 +75,11 @@ func settleSignalChanges(ctx context.Context, c *app.Ctx, changes []SignalChange
 	if len(changes) == 0 {
 		return s, nil
 	}
-	if s.AutoCompleted, err = applyAutoComplete(c, changes); err != nil {
+	completed, err := applyAutoComplete(c, changes)
+	if err != nil {
 		return s, err
 	}
+	s.AutoCompleted = int64(len(completed))
 	if s.ReactionsScheduled, err = scheduleReactions(c, changes); err != nil {
 		return s, err
 	}

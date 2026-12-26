@@ -23,7 +23,7 @@ func TestPartsAgainstTypeScript(t *testing.T) {
 		},
 		"getPart":       getPart,
 		"getPartDetail": GetPartDetail,
-				"updatePart":    UpdatePart,
+		"updatePart":    UpdatePart,
 		"deletePart":    DeletePart,
 		"markOrdered": func(c *app.Ctx, id string, qty *int64) (contract.Part, error) {
 			return MarkPartOrdered(c, id, contract.MarkOrderedRequest{Qty: qty})
