@@ -9,6 +9,16 @@ import {
 } from "#lib/server/assets/assets.ts";
 import { assets, rooms, tasks } from "#lib/server/db.ts";
 import { shutdownMarkdownWorkers } from "#lib/server/docs/markdown-runner.ts";
+import { createCostRecurrenceRequestSchema } from "#lib/api/schemas/cost-recurrences.ts";
+import {
+  createCostRequestSchema,
+  updateCostRequestSchema,
+} from "#lib/api/schemas/costs.ts";
+import { createCost, deleteCost, updateCost } from "#lib/server/costs/costs.ts";
+import {
+  createCostRecurrence,
+  deleteCostRecurrence,
+} from "#lib/server/costs/recurrences.ts";
 import { createContactRequestSchema } from "#lib/api/schemas/contacts.ts";
 import { createDefectRequestSchema } from "#lib/api/schemas/defects.ts";
 import { createHintRequestSchema } from "#lib/api/schemas/hints.ts";
@@ -82,7 +92,7 @@ describe("search", () => {
   const asset = (input: Record<string, unknown>) =>
     createAsset(ctx(), createAssetRequestSchema.parse(input));
   const find = (q: string, extra: Record<string, unknown> = {}) =>
-    search(ctx(), { q, limit: 20, ...extra });
+    search(ctx(), { q, limit: 20, costs: true, ...extra });
 
   it("finds pages, assets, rooms and tasks with typed hits, urls and plain snippets", async () => {
     const p = await page({
@@ -372,6 +382,193 @@ describe("search", () => {
       ).toEqual([a.id]);
     }
     expect(find("kuechenfilter rot")).toEqual([]);
+  });
+
+  describe("words inside of others and typos", () => {
+    const titles = (q: string, extra: Record<string, unknown> = {}) =>
+      find(q, extra).map((h) => h.title);
+
+    it("finds a word inside a compound, after the words that begin with it", async () => {
+      await makeTask(ctx(), { title: "Winterreifen aufziehen" });
+      await makeTask(ctx(), { title: "Reifendruck prüfen" });
+      createRoom(ctx(), { name: "Vorratskammer" });
+      expect(titles("reifen")).toEqual([
+        "Reifendruck prüfen",
+        "Winterreifen aufziehen",
+      ]);
+      expect(titles("reifen", { limit: 1 })).toEqual(["Reifendruck prüfen"]);
+      expect(titles("kammer")).toEqual(["Vorratskammer"]);
+      expect(titles("rats")).toEqual(["Vorratskammer"]);
+    });
+
+    it("wants every word, wherever each of them is", async () => {
+      await makeTask(ctx(), {
+        title: "Winterreifen aufziehen",
+        descriptionMd: "Im Kellerabteil",
+      });
+      expect(titles("reifen keller")).toHaveLength(1);
+      expect(titles("abteil reifen")).toHaveLength(1);
+      expect(titles("abteil sommer")).toEqual([]);
+    });
+
+    it("finds an umlaut inside a compound, typed without it", () => {
+      createRoom(ctx(), { name: "Teeküche" });
+      expect(titles("kueche")).toEqual(["Teeküche"]);
+      expect(titles("küche")).toEqual(["Teeküche"]);
+      expect(titles("kuche")).toEqual(["Teeküche"]);
+    });
+
+    it("does not look for a word of two letters or a short number inside of others", () => {
+      asset({ name: "Kontrolllampe", serialNumber: "X8123" });
+      expect(titles("ol")).toEqual([]);
+      expect(titles("812")).toEqual([]);
+      expect(titles("8123")).toEqual(["Kontrolllampe"]);
+    });
+
+    it("finds the end of a number, however it is written", () => {
+      asset({ name: "Kessel", barcode: "2098765432109" });
+      expect(titles("5432109")).toEqual(["Kessel"]);
+      expect(titles("5432 109")).toEqual(["Kessel"]);
+    });
+
+    it("forgives a typo when the word is nowhere, in a compound too", async () => {
+      await makeTask(ctx(), { title: "Winterreifen aufziehen" });
+      asset({ name: "Geschirrspüler" });
+      for (const q of ["winterriefen", "reiffen", "aufzihen reifen"]) {
+        expect(titles(q), q).toEqual(["Winterreifen aufziehen"]);
+      }
+      for (const q of ["geschirspüler", "Geschirspuehler", "spüller"]) {
+        expect(titles(q), q).toEqual(["Geschirrspüler"]);
+      }
+    });
+
+    it("does not take a word that exists for a typo", async () => {
+      asset({ name: "Golf" });
+      asset({ name: "Gold" });
+      expect(titles("golf")).toEqual(["Golf"]);
+      expect(titles("golw").sort()).toEqual(["Gold", "Golf"]);
+    });
+
+    it("never forgives a typo in a number", () => {
+      asset({ name: "Kessel", serialNumber: "SN12345678" });
+      expect(titles("SN12345679")).toEqual([]);
+    });
+
+    it("leads from a page's filter to the same pages", async () => {
+      const p = await page({ title: "Privathaftpflicht", bodyMd: "kurz" });
+      expect(searchRefs(ctx(), "page", "haftpflicht")).toEqual([p.id]);
+      expect(searchRefs(ctx(), "page", "haftplicht")).toEqual([p.id]);
+    });
+
+    it("forgets a word with the last thing that had it", () => {
+      const a = asset({ name: "Winterreifen" });
+      expect(titles("reifen")).toHaveLength(1);
+      deleteAsset(ctx(), a.id);
+      expect(titles("reifen")).toEqual([]);
+      expect(titles("reiffen")).toEqual([]);
+    });
+  });
+
+  describe("costs", () => {
+    const cost = (input: Record<string, unknown>) =>
+      createCost(
+        ctx(),
+        createCostRequestSchema.parse({
+          title: "Einkauf",
+          date: "2026-06-10",
+          amountMinor: 1250,
+          category: "groceries",
+          splitMode: "none",
+          ...input,
+        }),
+        null,
+      );
+
+    it("finds an entry by title, payee and notes, with its amount and day", () => {
+      const c = cost({
+        title: "Wochenmarkt",
+        payee: "Gemüsehof Muster",
+        notes: "Vorrat für **Gäste**",
+      });
+      for (const q of [
+        "wochenmarkt",
+        "markt",
+        "gemüse",
+        "gaeste",
+        "wochemarkt",
+      ]) {
+        expect(find(q), q).toEqual([
+          {
+            type: "cost",
+            id: c.id,
+            title: "Wochenmarkt",
+            snippet: expect.stringContaining("Gemüsehof Muster"),
+            url: `/costs/${c.id}`,
+            cost: { amountMinor: 1250, currency: "CHF", date: "2026-06-10" },
+          },
+        ]);
+      }
+    });
+
+    it("lists entries the newest first, after everything else and with a limit of their own", () => {
+      for (const day of ["01", "03", "02"]) {
+        cost({ title: "Strom", date: `2026-05-${day}` });
+      }
+      createRoom(ctx(), { name: "Raum für Strom" });
+      createRoom(ctx(), { name: "Stromkasten" });
+      const hits = find("strom", { limit: 2 });
+      expect(hits.map((h) => h.type)).toEqual(["room", "room", "cost", "cost"]);
+      expect(hits.slice(2).map((h) => h.cost?.date)).toEqual([
+        "2026-05-03",
+        "2026-05-02",
+      ]);
+      expect(find("strom", { type: "cost" })).toHaveLength(3);
+      expect(find("strom", { type: "room" })).toHaveLength(2);
+    });
+
+    it("follows edits and deletion, and keeps secrets out", () => {
+      const c = cost({
+        title: "Alt",
+        notes: `Tresor\n:::secret\n${SECRET}\n:::`,
+      });
+      expect(find("tresor")).toHaveLength(1);
+      expect(find(SECRET)).toEqual([]);
+      updateCost(ctx(), c.id, updateCostRequestSchema.parse({ title: "Neu" }));
+      expect(find("alt")).toEqual([]);
+      expect(find("neu")).toHaveLength(1);
+      deleteCost(ctx(), c.id);
+      expect(find("neu")).toEqual([]);
+    });
+
+    it("finds a recurring cost with its amount and its page", () => {
+      const r = createCostRecurrence(
+        ctx(),
+        createCostRecurrenceRequestSchema.parse({
+          title: "Internetanschluss",
+          payee: "Provider Muster",
+          amountMinor: 4900,
+          category: "subscriptions",
+          frequency: "monthly",
+          startDate: "2030-01-01",
+          splitMode: "none",
+        }),
+        null,
+      );
+      for (const q of ["anschluss", "provider"]) {
+        expect(find(q), q).toEqual([
+          {
+            type: "recurring_cost",
+            id: r.id,
+            title: "Internetanschluss",
+            snippet: expect.any(String),
+            url: `/costs/recurring/${r.id}`,
+            cost: { amountMinor: 4900, currency: "CHF", date: null },
+          },
+        ]);
+      }
+      deleteCostRecurrence(ctx(), r.id);
+      expect(find("anschluss")).toEqual([]);
+    });
   });
 
   it("matches word prefixes, all words, ignoring case and diacritics", async () => {

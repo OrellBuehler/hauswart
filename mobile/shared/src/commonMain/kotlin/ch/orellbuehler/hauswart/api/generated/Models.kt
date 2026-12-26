@@ -2728,16 +2728,24 @@ data class PageRevision(
 )
 
 @Serializable
+data class SearchHitCost(
+    val amountMinor: Long,
+    val currency: String,
+    val date: String?,
+)
+
+@Serializable
 data class SearchHit(
-    /** page | asset | room | task | defect | contact | part | asset_hint | insurance_policy | appointment | document */
+    /** page | asset | room | task | defect | contact | part | asset_hint | insurance_policy | appointment | cost | recurring_cost | budget | document */
     val type: String,
     val id: String,
     val title: String,
     val snippet: String,
     val url: String,
+    val cost: SearchHitCost? = null,
 ) {
     companion object {
-        val TYPE_VALUES: List<String> = listOf("page", "asset", "room", "task", "defect", "contact", "part", "asset_hint", "insurance_policy", "appointment", "document")
+        val TYPE_VALUES: List<String> = listOf("page", "asset", "room", "task", "defect", "contact", "part", "asset_hint", "insurance_policy", "appointment", "cost", "recurring_cost", "budget", "document")
     }
 }
 

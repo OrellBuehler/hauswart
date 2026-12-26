@@ -2240,8 +2240,9 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
         current_assignee_user_ids: '["u2"]',
       },
     ]);
-    // Every table is still there, and later migrations added only the idempotency keys (0039) and the push subscriptions
-    // (0042): a stray table, or one left over from the rebuild, still fails here.
+    // Every table is still there, and the only tables later migrations added are the idempotency keys (0039), the push
+    // subscriptions (0042) and the words of the search index (0043): a stray table, or one left over from the rebuild, still
+    // fails here.
     const tablesAfter = rows(
       db,
       "select name from sqlite_master where type = 'table' order by name",
@@ -2251,6 +2252,7 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
     expect(tablesAfter.filter((t) => !before.has(t.name))).toEqual([
       { name: "idempotency_keys" },
       { name: "push_subscriptions" },
+      { name: "search_vocab" },
     ]);
     expect(
       rows(db, "select name from sqlite_master where name like '__new_%'"),

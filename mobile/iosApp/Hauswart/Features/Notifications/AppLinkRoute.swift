@@ -44,6 +44,7 @@ extension Route {
         case "cost": return .cost(id)
         case "receipts": return .costsReceipts("all")
         case "budgets": return .costsBudgets
+        case "recurring_cost": return .recurringDetail(id)
         case "notifications": return .notifications
         case "search": return .search
         case "settings": return .settings

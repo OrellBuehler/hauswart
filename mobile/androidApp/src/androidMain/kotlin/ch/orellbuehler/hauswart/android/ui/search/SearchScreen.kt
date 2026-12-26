@@ -14,6 +14,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -23,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -41,6 +43,7 @@ import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
 import ch.orellbuehler.hauswart.android.ui.components.EmptyState
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.ListRow
+import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionTitle
 import ch.orellbuehler.hauswart.android.ui.nav.open
@@ -77,13 +80,35 @@ fun SearchScreen(nav: NavController) {
                 keyboardActions =
                     KeyboardActions(
                         onSearch = {
+                            store.remember()
                             keyboard?.hide()
                             focusManager.clearFocus()
                         },
                     ),
             )
+            OfflineNote(state.offlineText, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp))
             val error = state.error
             when {
+                state.idle && state.recent.isNotEmpty() ->
+                    LazyColumn {
+                        item(key = "recent") {
+                            Row(Modifier.padding(horizontal = ScreenPadding), verticalAlignment = Alignment.CenterVertically) {
+                                SectionTitle(tr("m_search_recent"), Modifier.weight(1f))
+                                TextButton(onClick = store::clearRecent) { Text(tr("m_search_recent_clear"), maxLines = 1) }
+                            }
+                        }
+                        items(state.recent, key = { "recent-$it" }) { text ->
+                            ListRow(
+                                title = text,
+                                leading = { Icon(Icons.Outlined.History, contentDescription = null) },
+                                onClick = {
+                                    keyboard?.hide()
+                                    focusManager.clearFocus()
+                                    store.setQuery(text)
+                                },
+                            )
+                        }
+                    }
                 state.idle ->
                     EmptyState(
                         title = tr("search_page_idle_title"),
@@ -150,7 +175,13 @@ fun SearchScreen(nav: NavController) {
                                     title = hit.title,
                                     subtitle = hit.snippet,
                                     subtitleLines = 2,
-                                    onClick = hit.link?.let { link -> { nav.open(link) } },
+                                    onClick =
+                                        hit.link?.let { link ->
+                                            {
+                                                store.remember()
+                                                nav.open(link)
+                                            }
+                                        },
                                 )
                             }
                         }

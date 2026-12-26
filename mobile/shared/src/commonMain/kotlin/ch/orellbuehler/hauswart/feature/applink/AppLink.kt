@@ -49,6 +49,7 @@ const val LINK_COST = "cost"
 /** The receipt queue and the budgets, pages of their own under `/costs`. */
 const val LINK_RECEIPTS = "receipts"
 const val LINK_BUDGETS = "budgets"
+const val LINK_RECURRING = "recurring_cost"
 const val LINK_NOTIFICATIONS = "notifications"
 const val LINK_SEARCH = "search"
 const val LINK_SETTINGS = "settings"
@@ -114,6 +115,7 @@ fun routeForUrl(url: String?): AppLink? {
     val first = parts[0]
     val second = parts.getOrNull(1)
     if (second == null || second == "new") return sections[first]?.let { AppLink(it, null) }
+    if (first == "costs" && second == "recurring") parts.getOrNull(2)?.let { if (it != "new") return AppLink(LINK_RECURRING, it) }
     if (first == "costs" && second in costSections) return AppLink(LINK_COSTS, null)
     if (first == "costs") costScreens[second]?.let { return AppLink(it, null) }
     if (first == "inventory") return AppLink(LINK_INVENTORY, null)

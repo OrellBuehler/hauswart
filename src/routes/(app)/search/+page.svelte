@@ -13,6 +13,7 @@
   import {
     HIT_TYPES,
     groupHits,
+    hitDetail,
     hitIcons,
     hitLabels,
     safeHitUrl,
@@ -139,6 +140,7 @@
           <ul class="divide-y rounded-lg border">
             {#each group.items as hit (`${hit.type}:${hit.id}`)}
               {@const href = safeHitUrl(hit.url)}
+              {@const detail = hitDetail(hit)}
               <li>
                 {#if href}
                   <a
@@ -148,11 +150,11 @@
                     <span class="line-clamp-2 text-sm font-medium break-words">
                       {hit.title}
                     </span>
-                    {#if hit.snippet}
+                    {#if detail}
                       <span
                         class="text-muted-foreground line-clamp-2 text-xs text-pretty"
                       >
-                        {hit.snippet}
+                        {detail}
                       </span>
                     {/if}
                   </a>

@@ -7,6 +7,7 @@ import ch.orellbuehler.hauswart.api.generated.Household
 import ch.orellbuehler.hauswart.api.generated.UsersDirectoryResponse
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.feature.garage.ModelCache
+import ch.orellbuehler.hauswart.feature.search.RecentSearches
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.offline.DraftFiles
 import ch.orellbuehler.hauswart.offline.HouseholdKeys
@@ -245,6 +246,7 @@ class HauswartApp(
         session.signOut()
         household.clear()
         replica.release()
+        RecentSearches(settings).clear()
         background.launch {
             outbox.release()
             modelCache.clear()

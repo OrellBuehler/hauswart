@@ -124,6 +124,101 @@ describe("search API", () => {
     });
   });
 
+  it("finds costs, recurring costs and budgets, the budgets by their name in the caller's language", async () => {
+    const { call } = await member();
+    const split = { splitMode: "none", amountMinor: 5000 };
+    await call("POST", "/api/v1/costs", {
+      json: {
+        ...split,
+        title: "Lebensmittelladen",
+        date: "2026-06-01",
+        category: "groceries",
+      },
+    });
+    await call("POST", "/api/v1/cost-recurrences", {
+      json: {
+        ...split,
+        title: "Lebensmittelabo",
+        category: "groceries",
+        frequency: "monthly",
+        startDate: "2050-01-01",
+      },
+    });
+    const budget = (
+      await call("POST", "/api/v1/cost-budgets", {
+        json: { category: "groceries", period: "month", amountMinor: 60000 },
+      })
+    ).body as { id: string };
+    const find = async (query: string) =>
+      (
+        (await call("GET", `/api/v1/search?${query}`)).body as {
+          items: { type: string; id: string }[];
+        }
+      ).items;
+    expect(
+      (await find("q=lebensmittel&costs=true")).map((i) => i.type),
+    ).toEqual(["recurring_cost", "cost", "budget"]);
+    expect(await find("q=mittel&type=budget")).toEqual([
+      {
+        type: "budget",
+        id: budget.id,
+        title: "Lebensmittel",
+        snippet: "Monat",
+        url: "/costs/budgets",
+        cost: { amountMinor: 60000, currency: "CHF", date: null },
+      },
+    ]);
+    expect(await find("q=lebensmitel&type=budget")).toHaveLength(1);
+    expect(await find("q=lebensmittel&type=document")).toEqual([]);
+
+    const english = await createTestUser({ locale: "en" });
+    const callEnglish = createCaller({ session: loginTestUser(english).token });
+    expect(
+      (await callEnglish("GET", "/api/v1/search?q=groceries&type=budget")).body,
+    ).toMatchObject({ items: [{ title: "Groceries", snippet: "Month" }] });
+  });
+
+  it("sends the kinds with an amount only to a caller that asks for them", async () => {
+    const { call } = await member();
+    const cost = {
+      splitMode: "none",
+      amountMinor: 5000,
+      category: "groceries",
+    };
+    await call("POST", "/api/v1/costs", {
+      json: { ...cost, title: "Lebensmittelladen", date: "2026-06-01" },
+    });
+    await call("POST", "/api/v1/cost-recurrences", {
+      json: {
+        ...cost,
+        title: "Lebensmittelabo",
+        frequency: "monthly",
+        startDate: "2050-01-01",
+      },
+    });
+    await call("POST", "/api/v1/cost-budgets", {
+      json: { category: "groceries", period: "month", amountMinor: 60000 },
+    });
+    const types = async (query: string) =>
+      (
+        (await call("GET", `/api/v1/search?${query}`)).body as {
+          items: { type: string }[];
+        }
+      ).items.map((i) => i.type);
+    // an app up to 1.3.0 counts hits of kinds it does not know, and shows nothing for them
+    for (const q of ["lebensmittel", "lebensmitel"]) {
+      expect(await types(`q=${q}`), q).toEqual([]);
+      expect(await types(`q=${q}&costs=false`), q).toEqual([]);
+    }
+    await call("POST", "/api/v1/rooms", {
+      json: { name: "Lebensmittellager" },
+    });
+    expect(await types("q=lebensmittel&limit=1")).toEqual(["room"]);
+    for (const type of ["cost", "recurring_cost", "budget"]) {
+      expect(await types(`q=lebensmittel&type=${type}`)).toEqual([type]);
+    }
+  });
+
   it("validates the query", async () => {
     const { call } = await member();
     for (const query of [
@@ -132,6 +227,7 @@ describe("search API", () => {
       "?q=%20",
       "?q=x&type=user",
       "?q=x&limit=0",
+      "?q=x&costs=yes",
       "?q=x&limit=51",
       `?q=${"x".repeat(101)}`,
     ]) {

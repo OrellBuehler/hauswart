@@ -17,5 +17,11 @@
   "POST /api/v1/costs/import answer.issues[].errors[].field: has the new value \"createdOn\"": "the apps have no spreadsheet import",
   "POST /api/v1/costs/import answer.issues[].errors[].code: has the new value \"date_from_created\"": "the apps have no spreadsheet import",
   "POST /api/v1/costs/import answer.issues[].warnings[].field: has the new value \"createdOn\"": "the apps have no spreadsheet import",
-  "POST /api/v1/costs/import answer.issues[].warnings[].code: has the new value \"date_from_created\"": "the apps have no spreadsheet import"
+  "POST /api/v1/costs/import answer.issues[].warnings[].code: has the new value \"date_from_created\"": "the apps have no spreadsheet import",
+  "SearchHit.type: has the new value \"cost\"": "only sent to a caller that asks for it",
+  "SearchHit.type: has the new value \"recurring_cost\"": "only sent to a caller that asks for it",
+  "SearchHit.type: has the new value \"budget\"": "only sent to a caller that asks for it",
+  "Notification.kind: has the new value \"defect\"": "the app shows the general icon",
+  "Notification.titleKey: has the new value \"notification_defect\"": "never sent to a mobile token",
+  "NotificationSettings.pushStages[]: has the new value \"defect\"": "the app does not show it, and saving there leaves it as it is"
 }

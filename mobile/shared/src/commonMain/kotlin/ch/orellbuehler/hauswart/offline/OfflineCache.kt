@@ -334,7 +334,8 @@ internal class OfflineReads(
         return found
     }
 
-    private suspend fun <T> fromDevice(key: CacheKey<T>): T? {
+    /** What is kept under [key], without asking the server; null when nothing is. */
+    suspend fun <T> fromDevice(key: CacheKey<T>): T? {
         val kept = app.offline.load(key.name, key.serializer) ?: return null
         noteStale(key, kept.savedAt)
         return kept.value

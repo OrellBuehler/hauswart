@@ -2,9 +2,10 @@
 
 ## Unreleased
 
-**Back up `/data` before you upgrade**; one new database migration runs at start (the devices that receive push, and the new kind of
-notification switched on in saved notification settings). Older apps keep working: they show the text of the new notification, and
-saving the notification settings in one leaves it as it is. Switching it on or off needs the web app or the next version of the apps.
+**Back up `/data` before you upgrade**; two new database migrations run at start: the devices that receive push, with the new kind of
+notification switched on in saved notification settings, and the cost entries and recurring costs in the search index. Older apps keep
+working: they show the text of the new notification, and saving the notification settings in one leaves it as it is. Switching it on or
+off needs the web app or the next version of the apps.
 
 ### Added
 
@@ -14,6 +15,14 @@ saving the notification settings in one leaves it as it is. Switching it on or o
   HTTPS access to the browsers' push services, and nothing has to be configured.
 - **A notification when somebody else reports a defect**, also for a note that becomes one. `GET /household` lists `defectNotifications` in
   `features`. `PUT /me/notification-settings` takes `knownStages`, the kinds a client can show; the others stay as saved.
+- **The search finds parts of words and forgives typos.** "reifen" finds "Winterreifen aufziehen" and "haftpflicht" finds
+  "Privathaftpflicht"; hits at the start of a word come first. When nothing fits, words with one wrong letter are found
+  too (two in long words), never in numbers.
+- **Cost entries, recurring costs and budgets are in the search**, each with its amount, in the web app, the assistants' `search`
+  tool and the next version of the apps. `GET /search` returns them with `costs=true` or their `type`, so the search in older
+  apps stays as it is.
+- **The search in the mobile apps works without a connection** and says what the copy on the device leaves out. It also
+  offers the last searches made on the device. Both come with the next version of the Android and iOS apps.
 - **Sign an iPhone in with a QR code.** "iPhone anmelden" under Einstellungen, Geräte shows a code that works once and for five
   minutes. Scanning it in the app replaces typing the server address, the user name and the password. It comes with the next
   version of the iOS app; new in the API are `POST /auth/sign-in-code` and `POST /auth/token/code`.

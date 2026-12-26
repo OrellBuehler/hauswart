@@ -10,7 +10,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
   if (!q) return { q, hits: [] };
   const result = await orFail(
     createApiClient(fetch).call(endpoints.search, {
-      query: { q, limit: SEARCH_LIMIT },
+      query: { q, limit: SEARCH_LIMIT, costs: "true" },
     }),
     url.pathname + url.search,
   );

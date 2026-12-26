@@ -4,6 +4,7 @@ import SwiftUI
 struct SearchScreen: View {
     @StateObject private var model = Observed(SearchStore(app: AppEnv.app))
     @State private var query = ""
+    @Environment(\.pushRoute) private var pushRoute
 
     var body: some View {
         let state = model.state
@@ -17,6 +18,9 @@ struct SearchScreen: View {
             )
             .onChange(of: query) { _, value in
                 model.store.setQuery(query: value)
+            }
+            .onSubmit(of: .search) {
+                model.store.remember()
             }
             .onChange(of: state.scans) { _, _ in
                 query = model.state.query
@@ -32,7 +36,9 @@ struct SearchScreen: View {
 
     @ViewBuilder
     private func content(_ state: SearchState) -> some View {
-        if state.idle {
+        if state.idle, !state.recent.isEmpty {
+            recentList(state.recent)
+        } else if state.idle {
             EmptyStateView(
                 title: tr("search_page_idle_title"),
                 message: tr("search_idle"),
@@ -51,11 +57,16 @@ struct SearchScreen: View {
         } else if state.empty {
             EmptyStateView(
                 title: tr("search_page_empty_title"),
-                message: tr("search_empty", ["q": query.trimmingCharacters(in: .whitespaces)]),
+                message: emptyText(state),
                 systemImage: "magnifyingglass"
             )
         } else {
             List {
+                if let text = state.offlineText {
+                    Section {
+                        OfflineNote(text: text)
+                    }
+                }
                 if !state.filters.isEmpty {
                     Section {
                         ScrollView(.horizontal, showsIndicators: false) {
@@ -87,11 +98,53 @@ struct SearchScreen: View {
         }
     }
 
+    private func recentList(_ recent: [String]) -> some View {
+        List {
+            Section {
+                ForEach(recent, id: \.self) { text in
+                    Button {
+                        query = text
+                    } label: {
+                        Label(text, systemImage: "clock.arrow.circlepath")
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(1)
+                    }
+                }
+            } header: {
+                HStack {
+                    Text(tr("m_search_recent"))
+                    Spacer()
+                    Button(tr("m_search_recent_clear")) { model.store.clearRecent() }
+                        .font(.footnote)
+                        .textCase(nil)
+                }
+            }
+        }
+    }
+
+    private func emptyText(_ state: SearchState) -> String {
+        let text = tr("search_empty", ["q": query.trimmingCharacters(in: .whitespaces)])
+        guard let offline = state.offlineText else { return text }
+        return text + "\n\n" + offline
+    }
+
+    /// A button, not a `NavigationLink` with a gesture that remembers the search: in a list that gesture takes the tap
+    /// away from the link.
     @ViewBuilder
     private func hitRow(_ hit: SearchHitRow) -> some View {
-        if let link = hit.link, let route = Route.from(link: link) {
-            NavigationLink(value: route) {
-                HitView(hit: hit)
+        if let link = hit.link, let route = Route.from(link: link), let push = pushRoute {
+            Button {
+                model.store.remember()
+                push(route)
+            } label: {
+                HStack(spacing: 12) {
+                    HitView(hit: hit)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                        .accessibilityHidden(true)
+                }
             }
         } else {
             HitView(hit: hit)
@@ -112,11 +165,14 @@ private struct HitView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(hit.title)
+                .foregroundStyle(Color.primary)
+                .multilineTextAlignment(.leading)
                 .lineLimit(2)
             if !hit.snippet.isEmpty {
                 Text(hit.snippet)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.secondary)
+                    .multilineTextAlignment(.leading)
                     .lineLimit(2)
             }
         }
