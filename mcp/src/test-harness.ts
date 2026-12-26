@@ -146,7 +146,11 @@ export function useMcp() {
     const household = await api.call(endpoints.householdGet);
     return {
       tools: (await client.listTools()).tools.map((t) => t.name),
-      context: { api, household, today: () => todayIn(household.timezone, Date.now()) },
+      context: {
+        api,
+        household,
+        today: () => todayIn(household.timezone, Date.now()),
+      },
     };
   }
 
