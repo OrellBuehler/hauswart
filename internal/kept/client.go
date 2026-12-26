@@ -84,7 +84,7 @@ func webAddress(raw string) (string, bool) {
 }
 
 // A token that could not stand in a header is refused before an error could quote it.
-var tokenRE = regexp.MustCompile(`^[\x21-\x7e]{1,4096}$`)
+var tokenRE = regexp.MustCompile(`^[\x21-\x7e]+$`)
 
 type client struct {
 	base, token string
@@ -99,7 +99,7 @@ func newClient(connection core.ResolvedConnection) (*client, error) {
 	if !ok {
 		return nil, fail("invalid_url", "")
 	}
-	if !tokenRE.MatchString(connection.Token) {
+	if len(connection.Token) > 4096 || !tokenRE.MatchString(connection.Token) {
 		return nil, fail("unauthorized", "the access token is not valid")
 	}
 	return &client{base: base, token: connection.Token, timeout: requestTimeout, sleep: sleep,
