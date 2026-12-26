@@ -238,7 +238,9 @@ type DocumentSearch struct {
 }
 
 type UploadRequest struct {
-	Bytes       []byte
+	// Open reads the file from its start; it is called again when the file has to be sent once more.
+	Open        func() (io.ReadCloser, error)
+	Size        int64
 	Filename    string
 	ContentType string
 	Title       string

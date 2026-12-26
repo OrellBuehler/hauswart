@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/orellbuehler/hauswart/internal/api"
 	"github.com/orellbuehler/hauswart/internal/auth"
@@ -17,6 +19,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/core"
 	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/logs"
+	"github.com/orellbuehler/hauswart/internal/paperless"
 	"github.com/orellbuehler/hauswart/internal/process"
 	"github.com/orellbuehler/hauswart/internal/web"
 )
@@ -48,6 +51,8 @@ func apply(c control) error {
 		auth.ResetLimiters()
 	}
 	if c.Database != "" {
+		// Nothing of the test before may still run on the database that is closed here.
+		core.SettleBackground()
 		d, err := db.Open(c.Database)
 		if err != nil {
 			return err
@@ -68,6 +73,8 @@ func main() {
 	process.Main()
 	logs.Verbose = true
 	forwardLogs()
+	// A test waits for a slow push, but not for long.
+	paperless.UploadPoll, paperless.UploadTimeout = 40*time.Millisecond, 2*time.Second
 	os.Setenv("ADDRESS_HEADER", "x-test-address")
 	os.Setenv("PROTOCOL_HEADER", "x-test-protocol")
 	os.Setenv("HOST_HEADER", "x-test-host")
@@ -99,8 +106,15 @@ func main() {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		// The answer leaves when this returns: a test sees what its request set off as done. A push alone answers while
+		// its job still runs, so that a test can push again meanwhile; the next other request waits for it.
+		push := strings.HasSuffix(r.URL.Path, "/push-to-documents")
+		if !push {
+			core.SettleBackground()
+		}
 		handler.ServeHTTP(w, r)
-		// The answer leaves when this returns: a test sees what its request set off as done.
-		core.SettleBackground()
+		if !push {
+			core.SettleBackground()
+		}
 	})))
 }
