@@ -134,6 +134,19 @@ export const tokenRequestSchema = z.strictObject({
   code: secondFactorSchema,
 });
 
+export const SIGN_IN_CODE_LIFETIME_MS = 5 * 60 * 1000;
+
+export const signInCodeResponseSchema = z.object({
+  code: z.string().describe("Shown once, for `POST /auth/token/code`."),
+  expiresAt: isoTimestampSchema,
+});
+
+export const tokenFromCodeRequestSchema = z.strictObject({
+  code: z.string().trim().min(1).max(64),
+  deviceName: tokenRequestSchema.shape.deviceName,
+  platform: tokenRequestSchema.shape.platform,
+});
+
 export const tokenResponseSchema = z.object({
   token: z.string(),
   expiresAt: isoTimestampSchema,

@@ -19,6 +19,7 @@ struct RootView: View {
         // Date pickers and other system controls follow the app's language, not the phone's.
         .environment(\.locale, AppLocale.current)
         .onAppear {
+            AppLock.shared.start()
             ReminderRunner.start()
             PhoneContactRunner.start()
             OutboxRunner.start()

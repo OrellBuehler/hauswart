@@ -70,6 +70,16 @@ class AuthApi internal constructor(
      */
     suspend fun authRevokeToken() =
         http.empty("DELETE", "/api/v1/auth/token", emptyList())
+
+    /**
+     * Exchange a one-time sign-in code for a device token
+     *
+     * Issues the same `mobile` token as `POST /auth/token`, for the user who created the code (`POST /auth/sign-in-code`). An unknown, used or expired code is a 401 `invalid_credentials`.
+     */
+    suspend fun authTokenFromCode(
+        body: AuthTokenFromCodeRequest,
+    ): AuthTokenResponse =
+        http.json("POST", "/api/v1/auth/token/code", emptyList(), AuthTokenFromCodeRequest.serializer(), body, AuthTokenResponse.serializer())
 }
 
 @Serializable
@@ -145,4 +155,11 @@ data class AuthTokenResponse(
     /** date-time */
     val expiresAt: String,
     val user: User,
+)
+
+@Serializable
+data class AuthTokenFromCodeRequest(
+    val code: String,
+    val deviceName: String,
+    val platform: String? = null,
 )

@@ -14,6 +14,7 @@ const PUBLIC_EXACT = new Set([
   "/api/v1/auth/token",
   "/api/v1/auth/passkey",
   "/api/v1/auth/passkey/options",
+  "/api/v1/auth/token/code",
 ]);
 const PUBLIC_PREFIXES = ["/api/public/", "/g/"];
 

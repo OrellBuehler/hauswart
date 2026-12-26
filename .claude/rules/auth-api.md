@@ -29,6 +29,14 @@ paths:
   sessions have (it is revoked under `/settings/tokens` or by an administrator's password reset). Every other
   kind keeps the end it was given. `GET /auth/me` carries `tokenExpiresAt` for a bearer caller (null when the
   token never ends, absent for a session); the apps read it at start to know the current end.
+- **Sign-in by code** (`auth/sign-in-codes.ts`): `POST /auth/sign-in-code` (session only) gives a one-time code for 5 minutes
+  (`SIGN_IN_CODE_LIFETIME_MS`), `POST /auth/token/code` (public) exchanges it for the same `mobile` token as `POST /auth/token`.
+  Codes are kept in memory by hash (a restart ends them), one per browser session, and a code is void once that session has
+  ended (sign-out, password change elsewhere or reset) or an administrator revoked the user's tokens. Unknown, used and expired are the
+  same 401 `invalid_credentials`. The QR code (`settings/devices/sign-in-code-dialog.svelte`) holds `appSignInLink`
+  (`lib/auth/app-sign-in.ts`): `<origin of the browser>/login#app=<code>`, which `signInLinkOf` in the apps reads; released apps know this form, so
+  it must not change. The code is in the fragment so that no server sees it, and the login page tells somebody who scanned it with the
+  phone's own camera to use the app. The dialog looks every 3 s whether a new device is in the list and then closes.
 - **Endpoint auth modes**: `session` (cookie only), `bearer` (token only), `both`, `public`.
   `scopes` lists what the caller needs (all of them; `[]` = any authenticated caller). The hook only
   turns anonymous callers away (redirect to `/login?redirectTo=…`, `/setup` while there are no
@@ -90,7 +98,7 @@ application/json` (`multipart/form-data` for multipart endpoints), else 403 `csr
 - **Response validation** against the endpoint's schema runs outside production only.
 - **Public paths** (`src/lib/server/auth/routing.ts`): `/login`, `/setup`, `/api/health`,
   `/api/v1/health`, `/api/v1/openapi.json`, `/api/v1/setup`, `/api/v1/auth/login`,
-  `/api/v1/auth/token`, `/api/v1/auth/passkey`, `/api/v1/auth/passkey/options`, `/api/public/*`, `/g/*`. A new `public` endpoint must be added there (a
+  `/api/v1/auth/token`, `/api/v1/auth/token/code`, `/api/v1/auth/passkey`, `/api/v1/auth/passkey/options`, `/api/public/*`, `/g/*`. A new `public` endpoint must be added there (a
   test fails otherwise). Route files outside `/api/v1` (the calendar feed, the `/g` pages) are
   listed as `public` in the inventory of `src/routes/authz.test.ts`.
 - **Self-service password change** (`POST /api/v1/me/password`, session only, body `{currentPassword,
@@ -121,6 +129,7 @@ newPassword}`, 204; `auth/change-password.ts`, form in `settings/account`): the 
   a code, or with a wrong one, is a **400 `invalid_request`** with `details.code` `second_factor_required` or
   `second_factor_invalid` (`SECOND_FACTOR_PROBLEMS`; `lib/second-factor.ts` on the web, `ConnectStore` in the apps). A wrong password is
   the same 401 with or without a code, so nobody learns that the account has a second step before knowing the password.
+  Sign-in by code (`POST /auth/token/code`) has no second step: its code comes from a browser session that has passed it.
 - **Released apps have no field for the code.** They show `formErrors[0]` of an `invalid_request` as it is, so that text (in the
   user's language) says to type the six digits right behind the password, and `PASSWORD_WITH_CODE` in `login.ts` takes them there. Both
   must stay for as long as such an app is in use. The second password check this needs runs for every wrong password that ends in six

@@ -2,10 +2,13 @@
   import { onMount } from "svelte";
   import KeyRoundIcon from "@lucide/svelte/icons/key-round";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
+  import SmartphoneIcon from "@lucide/svelte/icons/smartphone";
+  import { isAppSignInHash } from "#lib/auth/app-sign-in.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import { api } from "#lib/api/browser.ts";
   import AuthCard from "#lib/components/app/auth-card.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
+  import * as Alert from "#lib/components/ui/alert/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -31,10 +34,13 @@
   let pending = $state<"password" | "passkey" | undefined>();
   let error = $state<string | undefined>();
   let passkeys = $state(false);
+  let appCode = $state(false);
   let codeInput = $state<HTMLInputElement | null>(null);
 
   onMount(() => {
     passkeys = passkeysAvailable();
+    // The QR code for the app, opened with the phone's camera instead.
+    appCode = isAppSignInHash(window.location.hash);
   });
 
   $effect(() => codeInput?.focus());
@@ -130,6 +136,13 @@
       </Card.Description>
     </Card.Header>
     <Card.Content class="flex flex-col gap-4">
+      {#if appCode}
+        <Alert.Root>
+          <SmartphoneIcon />
+          <Alert.Title>{m.auth_app_code_title()}</Alert.Title>
+          <Alert.Description>{m.auth_app_code_body()}</Alert.Description>
+        </Alert.Root>
+      {/if}
       <form method="post" class="flex flex-col gap-4" onsubmit={submit}>
         <FormAlert message={error} />
         {#if codeStep}

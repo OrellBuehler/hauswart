@@ -50,6 +50,7 @@ describe("path classification", () => {
       "/api/v1/auth/token",
       "/api/v1/auth/passkey",
       "/api/v1/auth/passkey/options",
+      "/api/v1/auth/token/code",
       "/api/public/hook",
       "/g/abc123",
       "/manifest.webmanifest",
