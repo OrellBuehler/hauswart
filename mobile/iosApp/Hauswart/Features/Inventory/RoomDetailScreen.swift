@@ -106,6 +106,7 @@ struct RoomDetailScreen: View {
                         }
                     }
                 }
+                RoomOnPlanSection(roomId: room.id)
                 RoomExtras(roomId: room.id)
             }
             .pullToRefresh { model.store.refresh() }

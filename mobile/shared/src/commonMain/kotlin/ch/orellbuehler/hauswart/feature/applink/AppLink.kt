@@ -29,6 +29,9 @@ const val LINK_CAR_PAPERS = "car_papers"
 const val LINK_CAR_ACCESSORIES = "car_accessories"
 const val LINK_ROOMS = "rooms"
 const val LINK_ROOM = "room"
+
+/** The floor plan; the id, when there is one, is the room of it (a shape) to open. */
+const val LINK_FLOOR_PLAN = "floor_plan"
 const val LINK_PLANTS = "plants"
 const val LINK_DOCS = "docs"
 const val LINK_DOC = "doc"
@@ -119,14 +122,27 @@ fun routeForUrl(url: String?): AppLink? {
     if (first == "costs" && second in costSections) return AppLink(LINK_COSTS, null)
     if (first == "costs") costScreens[second]?.let { return AppLink(it, null) }
     if (first == "inventory") return AppLink(LINK_INVENTORY, null)
-    val kind = entries[first] ?: return null
     val query = text.substringBefore('#').substringAfter('?', "")
+    if (first == "rooms" && second == "plan") return AppLink(LINK_FLOOR_PLAN, valueOf(query, "room"))
+    val kind = entries[first] ?: return null
     if (kind == LINK_CAR) return AppLink(carKind(partOf(query)), second)
     if (kind == LINK_ASSET) return AppLink(kind, second, partOf(query))
     return AppLink(kind, second)
 }
 
 private val carParts = setOf("tires", "service", "energy", "papers", "accessories")
+
+/** The value of [name] in a query string, decoded; null when it is missing or empty. */
+private fun valueOf(
+    query: String,
+    name: String,
+): String? =
+    query
+        .split('&')
+        .firstOrNull { it.startsWith("$name=") }
+        ?.removePrefix("$name=")
+        ?.let(::decodePathSegment)
+        ?.ifEmpty { null }
 
 /** The part a query string names (`part=tires`); null for none or one the app does not know. */
 private fun partOf(query: String): String? =

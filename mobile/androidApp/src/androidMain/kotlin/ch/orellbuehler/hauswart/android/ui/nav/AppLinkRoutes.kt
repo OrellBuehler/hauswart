@@ -23,6 +23,7 @@ import ch.orellbuehler.hauswart.feature.applink.LINK_DOC
 import ch.orellbuehler.hauswart.feature.applink.LINK_DOCS
 import ch.orellbuehler.hauswart.feature.applink.LINK_DOCUMENTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_EMERGENCY
+import ch.orellbuehler.hauswart.feature.applink.LINK_FLOOR_PLAN
 import ch.orellbuehler.hauswart.feature.applink.LINK_GARAGE
 import ch.orellbuehler.hauswart.feature.applink.LINK_HOME
 import ch.orellbuehler.hauswart.feature.applink.LINK_INSURANCE
@@ -63,6 +64,7 @@ fun routeOf(link: AppLink): String? {
         LINK_CAR_ACCESSORIES -> Routes.carAccessories(id)
         LINK_ROOMS -> Routes.ROOMS
         LINK_ROOM -> Routes.room(id)
+        LINK_FLOOR_PLAN -> Routes.floorPlan(shapeId = link.id)
         LINK_PLANTS -> Routes.PLANTS
         LINK_DOCS -> Routes.DOCS
         LINK_DOC -> Routes.doc(id)

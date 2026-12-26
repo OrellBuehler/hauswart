@@ -41,6 +41,7 @@ const PARENT_PAGES: Record<string, string> = {
  * - `/garage/12?part=tires` -> `/garage/12`, whose menu the part was chosen from
  * - `/garage/12` -> `/garage`, `/assets/new?kind=vehicle` -> `/garage` (a vehicle is not in the inventory)
  * - `/rooms/12/qr` -> `/rooms/12`, `/costs/inbox` -> `/costs`
+ * - `/rooms/plan` -> `/rooms`, `/rooms/plan?plan=3&room=5` -> the whole plan `/rooms/plan?plan=3`
  * - `/costs/quick?mode=receipt&kind=fuel&asset=12` -> the fuel log of that car, which the form was opened from
  */
 export function backTarget(pathname: string, search = ""): string | null {
@@ -51,6 +52,8 @@ export function backTarget(pathname: string, search = ""): string | null {
   if (fuelled) {
     return `/garage/${encodeURIComponent(fuelled)}?part=energy#fuel-log`;
   }
+  const whole = wholePlanOf(pathname, search);
+  if (whole) return whole;
   const segments = pathname.split("/").filter(Boolean);
   if (segments.length < 2) return null;
   if (
@@ -80,6 +83,15 @@ function fuelReceiptOf(pathname: string, search: string): string | null {
     return null;
   }
   return params.get("asset") || null;
+}
+
+/** The whole floor plan, from one room of it: `/rooms/plan?room=<id>` or `?asset=<id>`. */
+function wholePlanOf(pathname: string, search: string): string | null {
+  if (!/^\/rooms\/plan\/?$/.test(pathname)) return null;
+  const params = new URLSearchParams(search);
+  if (!params.get("room") && !params.get("asset")) return null;
+  const plan = params.get("plan");
+  return plan ? `/rooms/plan?${new URLSearchParams({ plan })}` : "/rooms/plan";
 }
 
 /** The vehicle a new accessory is for: `/assets/new?vehicle=<id>`, opened from that car's accessories. */

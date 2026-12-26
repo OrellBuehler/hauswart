@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.inventory
 
+import ch.orellbuehler.hauswart.FEATURE_FLOOR_PLANS
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.generated.Asset
 import ch.orellbuehler.hauswart.api.generated.Hint
@@ -383,6 +384,8 @@ data class RoomsState(
     val offlineText: String? = null,
     /** New rooms that wait in the outbox: shown above the list; they cannot be opened until they are sent. */
     val pending: PendingGroup = PendingGroup(),
+    /** The server keeps floor plans: the screen leads to them. */
+    val showFloorPlan: Boolean = false,
 ) {
     /** The empty state is shown (with the offline note and the waiting rows above it): no room is listed and none waits for a send. */
     val showEmpty: Boolean get() = rooms.isEmpty() && pending.rows.isEmpty()
@@ -477,9 +480,11 @@ class RoomsStore(
             rooms = loadedRooms
             loaded = true
             val stats = roomStats(assets, tasks)
+            val showFloorPlan = app.household.supports(FEATURE_FLOOR_PLANS)
             update {
                 it.copy(
                     loading = false,
+                    showFloorPlan = showFloorPlan,
                     offlineText = reads.hint(),
                     rooms =
                         loadedRooms.mapIndexed { index, room ->

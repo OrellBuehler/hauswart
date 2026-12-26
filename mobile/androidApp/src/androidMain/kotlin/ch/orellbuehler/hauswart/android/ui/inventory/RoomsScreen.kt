@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.MeetingRoom
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.DropdownMenu
@@ -45,6 +47,7 @@ import ch.orellbuehler.hauswart.android.ui.components.PullToRefresh
 import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
+import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.components.pendingItems
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
@@ -87,6 +90,20 @@ fun RoomsScreen(nav: NavController) {
                     LazyColumn(contentPadding = PaddingValues(bottom = 88.dp)) {
                         state.offlineText?.let { text ->
                             item(key = "offline") { OfflineNote(text, Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) }
+                        }
+                        if (state.showFloorPlan) {
+                            item(key = "floor-plan") {
+                                SectionCard(Modifier.padding(horizontal = ScreenPadding, vertical = 4.dp)) {
+                                    ListRow(
+                                        title = tr("floorplan_title"),
+                                        subtitle = tr("floorplan_description"),
+                                        subtitleLines = 2,
+                                        leading = { RowIcon(Icons.Outlined.Map) },
+                                        trailing = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null) },
+                                        onClick = { nav.navigate(Routes.floorPlan()) },
+                                    )
+                                }
+                            }
                         }
                         pendingItems(
                             state.pending.rows,

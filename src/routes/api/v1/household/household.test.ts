@@ -36,6 +36,7 @@ describe("household API", () => {
       "fuelReceipts",
       "assetBarcode",
       "defectNotifications",
+      "floorPlans",
     ];
     expect((await call("GET", "/api/v1/household")).body).toMatchObject({
       features: expected,

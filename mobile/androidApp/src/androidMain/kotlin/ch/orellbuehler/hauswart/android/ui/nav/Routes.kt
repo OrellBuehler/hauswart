@@ -43,6 +43,7 @@ object Routes {
     const val CAR_PAPERS_ROUTE = "garage/{id}/papers"
     const val CAR_ACCESSORIES_ROUTE = "garage/{id}/accessories"
     const val ROOM_ROUTE = "rooms/{id}"
+    const val FLOOR_PLAN_ROUTE = "floor-plan?shape={shape}&room={room}&asset={asset}"
     const val DOC_ROUTE = "docs/{slug}"
     const val DEFECT_ROUTE = "defects/{id}"
     const val PART_ROUTE = "parts/{id}"
@@ -141,6 +142,13 @@ object Routes {
     fun carEnergy(id: String) = "vehicles/${arg(id)}/fuel"
 
     fun room(id: String) = "rooms/${arg(id)}"
+
+    /** The floor plan, opened on a shape, on a room or where a device stands. */
+    fun floorPlan(
+        shapeId: String? = null,
+        roomId: String? = null,
+        assetId: String? = null,
+    ) = withQuery("floor-plan", "shape" to shapeId, "room" to roomId, "asset" to assetId)
 
     fun doc(slug: String) = "docs/${arg(slug)}"
 

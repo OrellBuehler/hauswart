@@ -143,6 +143,102 @@ data class RoomAreaImport(
 )
 
 @Serializable
+data class FloorPlan(
+    val id: String,
+    val name: String,
+    val sortOrder: Long,
+    val rooms: List<FloorPlanRoom>,
+    /** date-time */
+    val createdAt: String,
+    /** date-time */
+    val updatedAt: String,
+)
+
+@Serializable
+data class FloorPlanPoint(
+    val x: Long,
+    val y: Long,
+)
+
+@Serializable
+data class FloorPlanWall(
+    val x1: Long,
+    val y1: Long,
+    val x2: Long,
+    val y2: Long,
+)
+
+@Serializable
+data class FloorPlanOpening(
+    /** door | window | opening */
+    val kind: String,
+    val x1: Long,
+    val y1: Long,
+    val x2: Long,
+    val y2: Long,
+) {
+    companion object {
+        val KIND_VALUES: List<String> = listOf("door", "window", "opening")
+    }
+}
+
+@Serializable
+data class FloorPlanObject(
+    /** refrigerator | stove | oven | dishwasher | washer_dryer | television | fireplace | toilet | bathtub | sink | storage | bed | table | sofa | chair | stairs | other */
+    val kind: String,
+    val x: Long,
+    val y: Long,
+    val width: Long,
+    val depth: Long,
+    val rotation: Long,
+) {
+    companion object {
+        val KIND_VALUES: List<String> = listOf("refrigerator", "stove", "oven", "dishwasher", "washer_dryer", "television", "fireplace", "toilet", "bathtub", "sink", "storage", "bed", "table", "sofa", "chair", "stairs", "other")
+    }
+}
+
+@Serializable
+data class FloorPlanGeometry(
+    val floor: List<FloorPlanPoint>,
+    val walls: List<FloorPlanWall>,
+    val openings: List<FloorPlanOpening>,
+    val objects: List<FloorPlanObject>,
+    val height: Long?,
+)
+
+@Serializable
+data class FloorPlanAsset(
+    val assetId: String,
+    val name: String,
+    /** device | plant | fixture | vehicle | other */
+    val kind: String,
+    val category: String?,
+    val x: Long,
+    val y: Long,
+) {
+    companion object {
+        val KIND_VALUES: List<String> = listOf("device", "plant", "fixture", "vehicle", "other")
+    }
+}
+
+@Serializable
+data class FloorPlanRoom(
+    val id: String,
+    val roomId: String?,
+    val roomName: String?,
+    val x: Long,
+    val y: Long,
+    val rotation: Long,
+    val geometry: FloorPlanGeometry,
+    val areaSqm: Double,
+    val assets: List<FloorPlanAsset>,
+    /** date-time */
+    val createdAt: String,
+    /** date-time */
+    val updatedAt: String,
+)
+
+@Serializable
 data class Asset(
     val id: String,
     /** device | plant | fixture | vehicle | other */

@@ -40,6 +40,15 @@ describe("the back arrow in the header", () => {
     expect(backTarget("/garage", "?part=tires")).toBeNull();
   });
 
+  it("leads from a room on the floor plan to the whole plan, then to the rooms", () => {
+    expect(backTarget("/rooms/plan", "?plan=p1&room=s1")).toBe(
+      "/rooms/plan?plan=p1",
+    );
+    expect(backTarget("/rooms/plan", "?asset=a1")).toBe("/rooms/plan");
+    expect(backTarget("/rooms/plan", "?plan=p1")).toBe("/rooms");
+    expect(backTarget("/rooms/plan")).toBe("/rooms");
+  });
+
   it("sends the form of a new accessory to its car's accessories", () => {
     expect(backTarget("/assets/new", "?vehicle=car%201")).toBe(
       "/garage/car%201?part=accessories",

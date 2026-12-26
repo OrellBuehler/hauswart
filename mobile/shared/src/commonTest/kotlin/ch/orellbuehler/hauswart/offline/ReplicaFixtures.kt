@@ -51,6 +51,7 @@ internal val TOPICS =
         "insurance",
         "docs",
         "documents",
+        "floorPlans",
     )
 
 /**

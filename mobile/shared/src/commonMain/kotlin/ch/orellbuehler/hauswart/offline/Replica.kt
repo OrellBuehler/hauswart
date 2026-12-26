@@ -948,6 +948,7 @@ class Replica internal constructor(
                 "insurance",
                 "vehicles",
                 "notifications",
+                "floorPlans",
             )
     }
 }

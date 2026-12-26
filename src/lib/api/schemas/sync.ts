@@ -9,7 +9,7 @@ export const syncStateSchema = z
     topics: z
       .record(z.string(), z.string())
       .describe(
-        "One opaque token per topic (`SYNC_TOPICS`: household, tasks, appointments, assets, rooms, contacts, defects, parts, costs, docs, documents, insurance, vehicles, notifications). A token is equal to an earlier one exactly when nothing a screen of that topic shows changed in between (a client compares, never parses). A newer server may add topics; read the record, not a fixed list.",
+        "One opaque token per topic (`SYNC_TOPICS`: household, tasks, appointments, assets, rooms, contacts, defects, parts, costs, docs, documents, insurance, vehicles, notifications, floorPlans). A token is equal to an earlier one exactly when nothing a screen of that topic shows changed in between (a client compares, never parses). A newer server may add topics; read the record, not a fixed list.",
       ),
   })
   .meta({ id: "SyncState" });

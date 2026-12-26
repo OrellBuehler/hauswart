@@ -6,6 +6,7 @@
   import DoorOpenIcon from "@lucide/svelte/icons/door-open";
   import DownloadIcon from "@lucide/svelte/icons/download";
   import EllipsisVerticalIcon from "@lucide/svelte/icons/ellipsis-vertical";
+  import LandPlotIcon from "@lucide/svelte/icons/land-plot";
   import PencilIcon from "@lucide/svelte/icons/pencil";
   import PlusIcon from "@lucide/svelte/icons/plus";
   import Trash2Icon from "@lucide/svelte/icons/trash-2";
@@ -113,6 +114,9 @@
           <DownloadIcon />{m.rooms_import_ha()}
         </Button>
       {/if}
+      <Button variant="outline" href={resolve("rooms/plan")}>
+        <LandPlotIcon />{m.floorplan_title()}
+      </Button>
       <Button onclick={openCreate} class="max-md:hidden">
         <PlusIcon />{m.rooms_create()}
       </Button>

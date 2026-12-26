@@ -59,6 +59,9 @@ const val FEATURE_ASSET_BARCODE = "assetBarcode"
 /** There are notifications about reported defects; an older server refuses to save the stage. */
 const val FEATURE_DEFECT_NOTIFICATIONS = "defectNotifications"
 
+/** The server keeps floor plans (`/floor-plans`). */
+const val FEATURE_FLOOR_PLANS = "floorPlans"
+
 /** Reserved topic: the server answered again after a request that got no answer. Every store that uses `onChange` also runs its block on it. */
 const val TOPIC_RECONNECTED = "reconnected"
 

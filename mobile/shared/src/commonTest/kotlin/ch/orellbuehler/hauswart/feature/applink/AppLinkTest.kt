@@ -57,6 +57,9 @@ class AppLinkTest {
                 "/assets/a1?part=wheels" to AppLink(LINK_ASSET, "a1"),
                 "/assets/a1?part=" to AppLink(LINK_ASSET, "a1"),
                 "/assets/a1?part=overview" to AppLink(LINK_ASSET, "a1"),
+                "/rooms/plan" to AppLink(LINK_FLOOR_PLAN, null),
+                "/rooms/plan?room=s%201&asset=a1" to AppLink(LINK_FLOOR_PLAN, "s 1"),
+                "/rooms/plan?plan=p1&room=" to AppLink(LINK_FLOOR_PLAN, null),
                 "/settings/integrations" to AppLink(LINK_SETTINGS, null),
             )
         cases.forEach { (url, link) ->

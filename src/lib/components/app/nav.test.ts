@@ -54,6 +54,12 @@ describe("insurance", () => {
   });
 });
 
+describe("floor plan", () => {
+  it("belongs to the rooms entry", () => {
+    expect(findNavItem("/rooms/plan")?.href).toBe("/rooms");
+  });
+});
+
 describe("garage", () => {
   it("sits in the home group right after the inventory, behind More on phones", () => {
     const home = navGroups.find((group) =>
@@ -149,6 +155,7 @@ describe("bottom bar on phones", () => {
       "/garage",
       "/garage/4",
       "/rooms/5",
+      "/rooms/plan",
       "/documents",
       "/defects/3",
       "/settings/account",

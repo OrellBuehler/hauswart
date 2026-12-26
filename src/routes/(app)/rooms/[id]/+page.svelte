@@ -19,6 +19,7 @@
   import TaskRows from "#lib/components/assets/task-rows.svelte";
   import LinkedDocsCard from "#lib/components/docs/linked-docs-card.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
+  import RoomPlanCard from "#lib/components/floor-plans/room-plan-card.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import EmptySection from "#lib/components/app/empty-section.svelte";
   import NoteText from "#lib/components/markdown/note-text.svelte";
@@ -134,6 +135,8 @@
       />
     {/if}
   </div>
+
+  <RoomPlanCard {...data.floorPlans} roomId={data.room.id} />
 
   {#if assets.length === 0}
     <EmptySection

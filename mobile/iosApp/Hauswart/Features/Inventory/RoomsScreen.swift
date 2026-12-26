@@ -72,6 +72,13 @@ struct RoomsScreen: View {
                         ErrorBanner(error: state.actionError)
                     }
                 }
+                if state.showFloorPlan {
+                    Section {
+                        NavigationLink(value: Route.floorPlan(nil, nil, nil)) {
+                            Label(tr("floorplan_title"), systemImage: "map")
+                        }
+                    }
+                }
                 Section {
                     ForEach(state.rooms, id: \.id) { room in
                         NavigationLink(value: Route.room(room.id)) {

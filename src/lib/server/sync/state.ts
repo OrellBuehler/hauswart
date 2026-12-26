@@ -45,6 +45,9 @@ import {
   documentUploads,
   externalDocuments,
   financeSuggestions,
+  floorPlanAssets,
+  floorPlanRooms,
+  floorPlans,
   fuelLogs,
   household,
   insurancePolicies,
@@ -359,6 +362,12 @@ export const TOPIC_TABLES: Record<SyncTopic, TopicDefinition> = {
       ownRows(notificationPrefs, notificationPrefs.userId),
       ownRows(notificationTargets, notificationTargets.userId),
     ],
+    today: false,
+  },
+  floorPlans: {
+    sources: [floorPlans, floorPlanRooms, floorPlanAssets, rooms, assets].map(
+      whole,
+    ),
     today: false,
   },
 };

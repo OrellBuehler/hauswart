@@ -40,6 +40,9 @@ src/lib/server/idempotency/      the `Idempotency-Key` header of POSTs: keys.ts 
                                  `idempotency_keys`), digest.ts (`requestDigest`: what makes two requests the same, the caller's privileges included; `privilegesOf`); pruned by `auth/purge.ts` (see `sync.md`)
 src/lib/server/sync/             `GET /sync/state`: state.ts (`TOPIC_TABLES`: which tables stand behind which topic, `NOT_SYNCED`, `syncState`: one token per topic
                                  from row counts and newest change times); state.test.ts holds the guard that every table is placed (see `sync.md`)
+src/lib/server/floor-plans/      floor plans: shapes of rooms, places of assets, storing a scan (see floor-plans.md)
+src/lib/floor-plans/             client-safe plan geometry (toPlan / toShape, onFloor, area, label point); the web's drawing.ts (wall cuts, door swing, label
+                                 and marker placing), view.ts (what the page's address shows), arrange.svelte.ts (saving moved shapes), links.ts, labels.ts, load.ts
 src/lib/server/rooms/            rooms CRUD, slugs; areas.ts takes the areas of a connected system over as rooms (see "Signals,
                                  integrations and delivery")
 src/lib/server/assets/           assets (devices, plants, fixtures), slugs, QR slugs, archive, the vehicle an accessory belongs to
@@ -134,6 +137,8 @@ mobile/viewer/                   the 3D view of the mobile apps' web view: page.
                                  build.ts (`buildViewerHtml`: one self-contained HTML file); `bun run mobile:viewer` (mobile/scripts/build-viewer.ts) writes it to the Android assets and the iOS bundle;
                                  viewer-bundle.test.ts fails when either copy is stale (see "The 3D view" in mobile/CLAUDE.md)
 src/lib/components/markdown/     note-text (`NoteText`: the server's sanitised HTML of a note, comment or description, else its plain text)
+src/lib/components/floor-plans/  floor-plan-drawing (the SVG), plan-view (whole plan, arranging), room-view (devices, placing), the two dialogs, the room
+                                 page's card and the device page's link; the page is src/routes/(app)/rooms/plan
 src/lib/components/garage/       car-card, car-stage (the viewer or the photo), car-viewer (loads the core with a dynamic import), model-dialog (upload, assign, delete), model-parts-editor,
                                  part-menu, latest-bills-card, accessories-panel (the car's accessories), link-accessory-dialog
 src/lib/server/pdf/render.ts     shared pdfmake wrapper (A4, Roboto from node_modules, no network or file access)

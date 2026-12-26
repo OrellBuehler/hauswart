@@ -21,6 +21,8 @@ import ch.orellbuehler.hauswart.feature.documents.DOCUMENTS_SOURCE
 import ch.orellbuehler.hauswart.feature.documents.DocumentKeys
 import ch.orellbuehler.hauswart.feature.emergency.EMERGENCY_SOURCE
 import ch.orellbuehler.hauswart.feature.emergency.EmergencyKeys
+import ch.orellbuehler.hauswart.feature.floorplan.FLOOR_PLANS_SOURCE
+import ch.orellbuehler.hauswart.feature.floorplan.FloorPlanKeys
 import ch.orellbuehler.hauswart.feature.inbox.FINANCE_SOURCE
 import ch.orellbuehler.hauswart.feature.inbox.FinanceKeys
 import ch.orellbuehler.hauswart.feature.insurance.INSURANCE_SOURCE
@@ -48,6 +50,7 @@ internal val KEY_GROUPS: List<KeyGroup> =
         HouseholdKeys,
         TaskKeys,
         InventoryKeys,
+        FloorPlanKeys,
         ContactKeys,
         EmergencyKeys,
         InsuranceKeys,
@@ -78,6 +81,7 @@ internal val REPLICA_SOURCES: List<ReplicaSource> =
         EMERGENCY_SOURCE,
         ROOMS_SOURCE,
         ASSETS_SOURCE,
+        FLOOR_PLANS_SOURCE,
         WARRANTIES_SOURCE,
         ASSET_DETAILS_SOURCE,
         CONTACTS_SOURCE,

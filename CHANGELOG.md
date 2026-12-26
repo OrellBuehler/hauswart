@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-**Back up `/data` before you upgrade**; two new database migrations run at start: the devices that receive push, with the new kind of
-notification switched on in saved notification settings, and the cost entries and recurring costs in the search index. Older apps keep
-working: they show the text of the new notification, and saving the notification settings in one leaves it as it is. Switching it on or
-off needs the web app or the next version of the apps.
+**Back up `/data` before you upgrade**; three new database migrations run at start: the devices that receive push, with the new kind of
+notification switched on in saved notification settings, the cost entries and recurring costs in the search index, and the floor plans.
+Older apps keep working: they show the text of the new notification, and saving the notification settings in one leaves it as it is.
+Switching it on or off needs the web app or the next version of the apps.
 
 ### Added
 
@@ -23,6 +23,15 @@ off needs the web app or the next version of the apps.
   apps stays as it is.
 - **The search in the mobile apps works without a connection** and says what the copy on the device leaves out. It also
   offers the last searches made on the device. Both come with the next version of the Android and iOS apps.
+- **A floor plan with your devices on it.** Rooms, "Grundriss" shows the home from above: tap a room to see which devices stand in it, and
+  place or move them with a tap. A room's page shows the room on the plan and a device's page leads to the spot where it
+  stands. Rooms can be moved, turned and assigned; a home with several levels has a plan for each.
+- **Scan the rooms with an iPhone Pro.** The next version of the iOS app measures the rooms with the LiDAR scanner (iPhone 12 Pro
+  and later Pro models), one after the other, and lays them beside each other as they are in the home. It recognises the
+  fridge, stove, oven, dishwasher, washing machine, toilet and more, suggests which of your devices they are, and creates the
+  missing ones when you say so. It measures on the phone and stores walls, doors, windows and outlines, no pictures. Without a
+  connection the scan waits on the phone. The next version of the Android app and every other iPhone show the plan and place devices.
+- **`/floor-plans` in the API**, and `floorPlans` in the `features` of `GET /household`.
 - **Sign an iPhone in with a QR code.** "iPhone anmelden" under Einstellungen, Geräte shows a code that works once and for five
   minutes. Scanning it in the app replaces typing the server address, the user name and the password. It comes with the next
   version of the iOS app; new in the API are `POST /auth/sign-in-code` and `POST /auth/token/code`.

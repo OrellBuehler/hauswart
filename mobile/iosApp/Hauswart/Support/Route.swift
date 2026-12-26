@@ -34,6 +34,8 @@ enum Route: Hashable {
     /// An asset with the part of its car that `/assets/<id>?part=` names; any other asset ignores the part.
     case assetPart(String, String)
     case room(String)
+    /// The floor plan, opened on a shape of it, on a room or where an asset stands; all nil for the whole plan.
+    case floorPlan(String?, String?, String?)
     case doc(String)
     case defect(String)
     case part(String)
@@ -128,6 +130,8 @@ func destination(for route: Route) -> AnyView {
     case let .carAccessories(id): return AnyView(AccessoriesScreen(carId: id))
     case .rooms: return AnyView(RoomsScreen())
     case let .room(id): return AnyView(RoomDetailScreen(id: id))
+    case let .floorPlan(shapeId, roomId, assetId):
+        return AnyView(FloorPlanScreen(shapeId: shapeId, roomId: roomId, assetId: assetId))
     case .plants: return AnyView(PlantsScreen())
     case .warranties: return AnyView(WarrantiesScreen())
 

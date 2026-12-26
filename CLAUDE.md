@@ -2,7 +2,7 @@
 
 hauswart is a self-hosted apartment-management app for a single household with a few users:
 recurring maintenance tasks with completion tracking, documentation, device inventory, vehicles,
-defects, spare parts, contacts, costs (books, splits, balances, budgets, recurring costs, a receipt
+defects, spare parts, contacts, floor plans, costs (books, splits, balances, budgets, recurring costs, a receipt
 queue), insurance policies, appointments, notifications, iCal feeds, guest links, an installable web
 app (PWA) and an MCP server served at `/api/v1/mcp`. Home Assistant, Paperless-ngx and Kept (finance)
 are optional adapters, never requirements. Status: early development, all of the above exists.
@@ -125,6 +125,7 @@ it means the file about that subject.
 - `parts-defects-comments.md`: domain events, stock movements, the defect status machine, the comments registry
 - `vehicles.md`: vehicle details, the vehicle-only rule, odometer readings and their signal, tire sets, fuel log, statistics, task templates, and the vehicle UI
 - `garage.md`: the Garage pages (`/garage`, `/garage/<id>`): parts in the address, the part menu and its status lines, the stage, the forward from `/assets/<id>`, vehicles leaving the inventory
+- `floor-plans.md`: plans of the home from a room scan: shapes, places of devices, `POST /floor-plans/scan`, units, and their UI
 - `insurance-asset-notes.md`: insurance policies and the cancellation reminder, asset notes (to a defect, resolved through the service log), and their UI
 - `appointments.md`: appointments (timed and all-day), completing with a task's occurrence, `nextAppointment`, the iCal part, and their UI
 - `sharing.md`: share tokens, iCal feeds, the emergency page and PDF, guest links and the public `/g` pages

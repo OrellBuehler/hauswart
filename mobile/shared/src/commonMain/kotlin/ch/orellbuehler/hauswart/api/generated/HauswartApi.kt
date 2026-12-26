@@ -27,6 +27,7 @@ class HauswartApi internal constructor(
     val documents: DocumentsApi = DocumentsApi(http)
     val emergency: EmergencyApi = EmergencyApi(http)
     val finance: FinanceApi = FinanceApi(http)
+    val floorPlans: FloorPlansApi = FloorPlansApi(http)
     val hints: HintsApi = HintsApi(http)
     val household: HouseholdApi = HouseholdApi(http)
     val insurance: InsuranceApi = InsuranceApi(http)

@@ -48,6 +48,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.SectionEmpty
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
+import ch.orellbuehler.hauswart.android.ui.floorplan.FloorPlanRow
 import ch.orellbuehler.hauswart.android.ui.garage.partRoute
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
@@ -173,6 +174,7 @@ fun AssetDetailScreen(
                                 asset.notes?.let { LabeledValue(tr("asset_notes"), it, markdown = true) }
                             }
                         }
+                        FloorPlanRow(id)
                         AddSection(tr("asset_tasks_title"), tr("asset_add_task"), onAdd = { nav.navigate(Routes.taskNew(id)) }) {
                             if (state.tasks.isEmpty()) SectionEmpty(tr("asset_tasks_empty_title"))
                             state.tasks.forEach { line -> TaskLineRow(line, onClick = { nav.navigate(Routes.task(line.id)) }) }

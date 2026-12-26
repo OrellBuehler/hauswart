@@ -289,6 +289,7 @@ describe("syncState", () => {
       "costs",
       "defects",
       "documents",
+      "floorPlans",
       "rooms",
       "tasks",
     ]);
