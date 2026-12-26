@@ -1,4 +1,5 @@
 import type { RequestEvent } from "@sveltejs/kit";
+import type { AnyEndpoint } from "#lib/api/registry.ts";
 import { SESSION_COOKIE } from "#lib/api/constants.ts";
 import { handle } from "../../hooks.server";
 import {
@@ -6,6 +7,7 @@ import {
   type FakeCookies,
   type TestEventOptions,
 } from "./event";
+import { callGoServer, usesGoServer } from "./go-server.ts";
 
 export interface CallOptions extends Omit<TestEventOptions, "body" | "locals"> {
   /** Session token (from `loginTestUser`), sent as the session cookie. */
@@ -75,10 +77,12 @@ export async function callRoute(
       ...rest.cookies,
     },
   });
-  const res = await handle({
-    event: event as never,
-    resolve: ((e: RequestEvent) => handler(e)) as never,
-  });
+  const res = usesGoServer
+    ? await callGo(handler, event)
+    : await handle({
+        event: event as never,
+        resolve: ((e: RequestEvent) => handler(e)) as never,
+      });
   const bytes = new Uint8Array(await res.arrayBuffer());
   const type = res.headers.get("content-type") ?? "";
   let body: unknown = null;
@@ -98,4 +102,47 @@ export async function callRoute(
     }
   }
   return { res, body, cookies: event.cookies, event };
+}
+
+/** Sends the request of a test event to the Go server; the cookies it sets end up on the event. */
+export async function callGo(
+  handler: unknown,
+  event: ReturnType<typeof createTestEvent>,
+): Promise<Response> {
+  const { response, cookies } = await callGoServer(
+    (handler as { endpoint?: AnyEndpoint }).endpoint,
+    {
+      url: event.url,
+      request: event.request,
+      params: event.params,
+      cookies: event.cookies.getAll(),
+      address: event.getClientAddress(),
+    },
+  );
+  for (const header of cookies) {
+    const [pair, ...attributes] = header.split("; ");
+    const name = pair!.slice(0, pair!.indexOf("="));
+    const value = pair!.slice(pair!.indexOf("=") + 1);
+    const given = new Map(
+      attributes.map((a) => {
+        const [k, v] = a.split("=");
+        return [k!.toLowerCase(), v];
+      }),
+    );
+    if (given.get("max-age") === "0") {
+      event.cookies.delete(name);
+      continue;
+    }
+    event.cookies.set(name, value, {
+      path: given.get("path"),
+      httpOnly: given.has("httponly"),
+      sameSite: given.get("samesite")?.toLowerCase(),
+      ...(given.has("secure") ? {} : { secure: false }),
+      ...(given.has("expires")
+        ? { expires: new Date(given.get("expires")!) }
+        : {}),
+      ...(given.has("max-age") ? { maxAge: Number(given.get("max-age")) } : {}),
+    });
+  }
+  return response;
 }

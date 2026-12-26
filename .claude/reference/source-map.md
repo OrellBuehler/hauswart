@@ -92,7 +92,7 @@ src/lib/server/costs/            cost entries: split.ts (frozen shares, exact am
                                  currency in SQL and JS, group books' member parts), parties.ts (`parties` and `suggestedTransfers` rows), participants.ts
                                  (`PUT /cost-books/{id}/participants`: apply, 409 with counts), exchange-rates.ts (`GET /costs/exchange-rates`); see "Several payers,
                                  other currencies and people outside the household"
-vendor/                          vendored dependencies with their provenance (SheetJS; see vendor/README.md)
+third_party/                          vendored dependencies with their provenance (SheetJS; see third_party/README.md)
 src/lib/server/ai-tasks/         the receipt queue: ai-tasks.ts (upload, list, count, complete, dismiss, claim, delete), booking.ts (booking for a task and the lease: a leaf
                                  module the cost service imports), notify.ts (telling the uploader when a task leaves the queue), preview.ts (the
                                  task's file sized for an assistant);

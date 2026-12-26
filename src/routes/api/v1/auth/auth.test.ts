@@ -14,6 +14,7 @@ import {
   loginTestUser,
 } from "#lib/testing/auth.ts";
 import { useTestDB } from "#lib/testing/db.ts";
+import { usesGoServer } from "#lib/testing/go-server.ts";
 import { callRoute } from "#lib/testing/route.ts";
 import { POST as login } from "./login/+server";
 import { POST as logout } from "./logout/+server";
@@ -81,18 +82,22 @@ describe("POST /api/v1/auth/login", () => {
     expect(ctx.db.select().from(sessions).all()).toHaveLength(0);
   });
 
-  it("does the same password work for unknown and known users (uniform timing)", async () => {
-    const user = await createTestUser({ username: "alice" });
-    const verify = vi.spyOn(Bun.password, "verify");
-    try {
-      await attempt("alice", "wrong-password");
-      await attempt("nobody", "wrong-password");
-      expect(verify).toHaveBeenCalledTimes(2);
-    } finally {
-      verify.mockRestore();
-    }
-    expect(user.id).toBeTruthy();
-  });
+  // Spies on the runtime's password check; for the Go server see internal/auth/password_test.go.
+  it.skipIf(usesGoServer)(
+    "does the same password work for unknown and known users (uniform timing)",
+    async () => {
+      const user = await createTestUser({ username: "alice" });
+      const verify = vi.spyOn(Bun.password, "verify");
+      try {
+        await attempt("alice", "wrong-password");
+        await attempt("nobody", "wrong-password");
+        expect(verify).toHaveBeenCalledTimes(2);
+      } finally {
+        verify.mockRestore();
+      }
+      expect(user.id).toBeTruthy();
+    },
+  );
 
   it("rate limits repeated failures with 429 and Retry-After, per user and address", async () => {
     const user = await createTestUser({ username: "alice" });

@@ -31,3 +31,5 @@ coverage/
 
 # Browser automation snapshots (may capture tokens shown on screen)
 .playwright-mcp/
+internal/web/dist/*
+!internal/web/dist/.gitkeep
