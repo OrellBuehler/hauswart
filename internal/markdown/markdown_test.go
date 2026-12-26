@@ -25,7 +25,7 @@ var testOptions = Options{
 		if slug == "missing" {
 			return ""
 		}
-		return "/docs/" + encodeURIComponent(slug)
+		return "/docs/" + EncodeURIComponent(slug)
 	},
 }
 

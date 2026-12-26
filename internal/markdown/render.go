@@ -271,7 +271,7 @@ func (w *writer) openLink(destination, title string) {
 }
 
 func (w *writer) wiki(n *wikiLink) {
-	w.WriteString(`<a href="wiki:` + encodeURIComponent(n.slug) + `">` + Escape(n.label) + "</a>")
+	w.WriteString(`<a href="wiki:` + EncodeURIComponent(n.slug) + `">` + Escape(n.label) + "</a>")
 }
 
 func (w *writer) image(n *ast.Image) {
@@ -471,4 +471,5 @@ func encode(s, keep string) string {
 // encodeURI as marked applies it to an address: what is percent encoded already stays.
 func encodeURI(s string) string { return encode(s, ";,/?:@&=+$-_.!~*'()#%") }
 
-func encodeURIComponent(s string) string { return encode(s, "-_.!~*'()") }
+// EncodeURIComponent is JavaScript's, for what goes into a link later.
+func EncodeURIComponent(s string) string { return encode(s, "-_.!~*'()") }
