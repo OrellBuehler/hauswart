@@ -53,8 +53,8 @@ func apply(c control) error {
 	if err != nil {
 		return err
 	}
-	handler = web.New(settings)
-	return nil
+	handler, err = web.New(settings)
+	return err
 }
 
 func main() {

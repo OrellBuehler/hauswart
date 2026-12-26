@@ -2,12 +2,15 @@
 package web
 
 import (
+	"fmt"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"path"
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"sync"
 
 	"github.com/orellbuehler/hauswart/internal/api"
 	"github.com/orellbuehler/hauswart/internal/app"
@@ -22,15 +25,29 @@ type Server struct {
 	settings *api.Settings
 	api      *api.Router
 	mux      *http.ServeMux
+	app      *webApp
 }
 
-func New(settings *api.Settings) *Server {
-	s := &Server{settings: settings, api: api.NewRouter(), mux: http.NewServeMux()}
+// builtApp is read once: the files are part of the program.
+var builtApp = sync.OnceValues(func() (*webApp, error) {
+	files, err := fs.Sub(dist, "dist")
+	if err != nil {
+		return nil, err
+	}
+	return loadApp(files)
+})
+
+func New(settings *api.Settings) (*Server, error) {
+	app, err := builtApp()
+	if err != nil {
+		return nil, fmt.Errorf("reading the web app: %w", err)
+	}
+	s := &Server{settings: settings, api: api.NewRouter(), mux: http.NewServeMux(), app: app}
 	s.mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json;charset=utf-8")
 		w.Write([]byte(`{"status":"ok"}`))
 	})
-	return s
+	return s, nil
 }
 
 var publicPaths = map[string]bool{
@@ -113,6 +130,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("Cross-origin request rejected"))
 		return
 	}
+	if s.app.file(w, r) {
+		return
+	}
 	call, err := api.Identify(w, r, s.settings)
 	if err != nil {
 		logs.Error("server.identify", err, "code", db.Code(err))
@@ -127,16 +147,38 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		s.api.Serve(call)
 		return
 	}
-	if p != "/" && strings.HasSuffix(p, "/") && !isAPI(p) {
+	if isAPI(p) || strings.HasPrefix(p, "/g/") {
+		if _, pattern := s.mux.Handler(r); pattern == "" {
+			api.WriteError(w, app.NewError(contract.ErrorCodeNotFound, "Not found"))
+			return
+		}
+		s.mux.ServeHTTP(w, r)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if p != "/" && strings.HasSuffix(p, "/") {
 		u := url.URL{Path: strings.TrimRight(path.Clean(p), "/"), RawQuery: r.URL.RawQuery}
 		http.Redirect(w, r, u.String(), http.StatusPermanentRedirect)
 		return
 	}
-	if _, pattern := s.mux.Handler(r); pattern == "" && isAPI(p) {
-		api.WriteError(w, app.NewError(contract.ErrorCodeNotFound, "Not found"))
-		return
+	if p == "/login" {
+		to, err := signIn(call)
+		if err != nil {
+			logs.Error("server.count_users", err, "code", db.Code(err))
+			internalError(w, r)
+			return
+		}
+		if to != "" {
+			w.Header().Set("Location", to)
+			w.WriteHeader(http.StatusSeeOther)
+			return
+		}
 	}
-	s.mux.ServeHTTP(w, r)
+	s.app.page(w, r)
 }
 
 func (s *Server) refuse(w http.ResponseWriter, r *http.Request) {

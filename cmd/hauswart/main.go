@@ -90,7 +90,11 @@ func serve() error {
 	}
 	db.SetCurrent(database)
 
-	server := &http.Server{Handler: web.New(settings), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	handler, err := web.New(settings)
+	if err != nil {
+		return err
+	}
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	listener, err := net.Listen("tcp", address())
 	if err != nil {
 		return err
