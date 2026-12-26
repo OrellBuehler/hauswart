@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/auth"
 	"github.com/orellbuehler/hauswart/internal/clock"
 	"github.com/orellbuehler/hauswart/internal/core"
@@ -128,20 +127,6 @@ func guestCookie(w *httptest.ResponseRecorder) *http.Cookie {
 
 func withCookie(s *Server, path string, c *http.Cookie) *httptest.ResponseRecorder {
 	return visit{path: path, headers: map[string]string{"Cookie": c.Name + "=" + c.Value}}.do(s)
-}
-
-// needs skips a test whose pages wait for a domain that is not ported yet.
-func needs(t *testing.T, probe func()) {
-	t.Helper()
-	defer func() {
-		if p := recover(); p != nil {
-			if text, ok := p.(string); ok && strings.HasPrefix(text, "not ported:") {
-				t.Skip(text)
-			}
-			panic(p)
-		}
-	}()
-	probe()
 }
 
 const (
@@ -394,16 +379,10 @@ func TestGuestMarkup(t *testing.T) {
 
 func TestGuestDocumentation(t *testing.T) {
 	s := guestServer(t)
-	token, link := guestLink(t, nil)
+	token, _ := guestLink(t, nil)
 	insert[row.DocPage](t, db.Set{"slug": "hausregeln", "title": "Hausregeln", "section": "rules", "body_md": "Ruhe.",
 		"guest_visible": true, "rendered_html_guest": `<p>Ruhe. <a href="/g/{token}/docs/x">x</a></p>`})
 	insert[row.DocPage](t, db.Set{"slug": "privat", "title": "Privat", "section": "rules", "body_md": "x"})
-	needs(t, func() {
-		if _, err := core.GetGuestPage(app.Background(), link, token, "hausregeln"); err != nil {
-			t.Fatal(err)
-		}
-	})
-
 	expect(t, get(s, "/g/"+token+"/docs/hausregeln"), http.StatusOK, "Hausregeln", `<p>Ruhe. <a href="/g/`+token+`/docs/x">x</a></p>`)
 	for _, slug := range []string{"privat", "nope"} {
 		expect(t, get(s, "/g/"+token+"/docs/"+slug), http.StatusNotFound, "Seite nicht freigegeben")
@@ -414,7 +393,7 @@ func TestGuestFiles(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("HAUSWART_FILES_DIR", root)
 	s := guestServer(t)
-	token, link := guestLink(t, nil)
+	token, _ := guestLink(t, nil)
 	page := insert[row.DocPage](t, db.Set{"slug": "kaffee", "title": "Kaffee", "section": "howto", "body_md": "x",
 		"guest_visible": true})
 	data := []byte("%PDF-1.4 0123456789")
@@ -431,12 +410,6 @@ func TestGuestFiles(t *testing.T) {
 			"mime": "application/pdf", "size": len(data), "sha256": sha, "path": sha[:2] + "/" + sha, "guest_visible": visible}).ID
 	}
 	shared, private := attach(true), attach(false)
-	needs(t, func() {
-		if _, err := core.OpenGuestFile(app.Background(), link, shared); err != nil {
-			t.Fatal(err)
-		}
-	})
-
 	w := get(s, "/g/"+token+"/files/"+shared)
 	expect(t, w, http.StatusOK, string(data))
 	for name, want := range map[string]string{

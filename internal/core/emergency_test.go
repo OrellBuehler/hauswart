@@ -120,15 +120,6 @@ func TestEmergencySheet(t *testing.T) {
 }
 
 func TestDefectSheet(t *testing.T) {
-	// The defects of this branch still wait for the costs that hang on them.
-	defer func() {
-		if r := recover(); r != nil {
-			if text, ok := r.(string); ok && strings.HasPrefix(text, "not ported:") {
-				t.Skip(text)
-			}
-			panic(r)
-		}
-	}()
 	c := sheetRows(t)
 	doc, err := defectDocument(c, contract.ExportDefectsQuery{Status: ptr("open"), RoomID: ptr("r")}, "en")
 	if err != nil {
