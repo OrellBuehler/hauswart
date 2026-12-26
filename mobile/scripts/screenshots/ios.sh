@@ -27,17 +27,17 @@ launch() {
 }
 
 capture() {
-  local locale="$1" name="$2" appearance="$3" link="$4"
+  local locale="$1" name="$2" appearance="$3" link="$4" attempt problem
   local file="$OUT_DIR/$locale/$name.png"
-  xcrun simctl ui "$DEVICE_ID" appearance "$appearance"
-  launch "$locale" "$link"
-  sleep "$SETTLE_SECONDS"
-  xcrun simctl io "$DEVICE_ID" screenshot "$file" >/dev/null
-  if ! big_enough "$file"; then
-    echo "$locale/$name looks blank, waiting and capturing again" >&2
-    sleep "$SETTLE_SECONDS"
+  for attempt in 1 2 3; do
+    xcrun simctl ui "$DEVICE_ID" appearance "$appearance"
+    launch "$locale" "$link"
+    sleep $((SETTLE_SECONDS * attempt))
     xcrun simctl io "$DEVICE_ID" screenshot "$file" >/dev/null
-  fi
+    problem="$(problem_of "$file")"
+    if [ -z "$problem" ]; then return; fi
+    echo "$locale/$name $problem (attempt $attempt of 3)" >&2
+  done
 }
 
 xcrun simctl status_bar "$DEVICE_ID" override \

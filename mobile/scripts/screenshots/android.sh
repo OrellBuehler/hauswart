@@ -35,18 +35,18 @@ launch() {
 }
 
 capture() {
-  local locale="$1" name="$2" appearance="$3" link="$4" night=no
+  local locale="$1" name="$2" appearance="$3" link="$4" night=no attempt problem
   local file="$OUT_DIR/$locale/$name.png"
   if [ "$appearance" = dark ]; then night=yes; fi
-  device cmd uimode night "$night"
-  launch "$locale" "$link"
-  sleep "$SETTLE_SECONDS"
-  adb exec-out screencap -p >"$file" </dev/null
-  if ! big_enough "$file"; then
-    echo "$locale/$name looks blank, waiting and capturing again" >&2
-    sleep "$SETTLE_SECONDS"
+  for attempt in 1 2 3; do
+    device cmd uimode night "$night"
+    launch "$locale" "$link"
+    sleep $((SETTLE_SECONDS * attempt))
     adb exec-out screencap -p >"$file" </dev/null
-  fi
+    problem="$(problem_of "$file")"
+    if [ -z "$problem" ]; then return; fi
+    echo "$locale/$name $problem (attempt $attempt of 3)" >&2
+  done
 }
 
 # No permission dialog over a screen, and a status bar without the emulator's own clutter.
