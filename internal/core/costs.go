@@ -519,8 +519,22 @@ func CreateCost(c *app.Ctx, in NewCost) (contract.CostEntry, error) {
 	return GetCost(c, id)
 }
 
+// findCostsByKeys is the entries the person booked with these keys, by key.
+func findCostsByKeys(c *app.Ctx, createdBy string, keys []string) (map[string]costRecord, error) {
+	entries, err := queryCosts(c, "WHERE e.created_by = ? AND e.idempotency_key IN (SELECT value FROM json_each(?))", createdBy, db.JSON{V: keys})
+	if err != nil {
+		return nil, err
+	}
+	records, err := costRecords(c, entries)
+	return byID(records, func(r costRecord) string { return or(r.IdempotencyKey, "") }), err
+}
+
 func findCostByKey(c *app.Ctx, createdBy, key string) (*costRecord, error) {
-	return findCostWhere(c, "WHERE e.created_by = ? AND e.idempotency_key = ?", createdBy, key)
+	found, err := findCostsByKeys(c, createdBy, []string{key})
+	if r, ok := found[key]; ok {
+		return &r, err
+	}
+	return nil, err
 }
 
 // RecordCost is CreateCost for a request that may be sent twice: with an idempotency key the caller's earlier entry is
