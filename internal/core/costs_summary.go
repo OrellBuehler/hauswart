@@ -3,7 +3,6 @@ package core
 import (
 	"cmp"
 	"slices"
-	"strconv"
 
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/collate"
@@ -202,15 +201,13 @@ func CostsSummary(c *app.Ctx, year int64, assetID, bookID, tagID *string) (out c
 // CostsYearToDate is the dashboard's slice: what this year has cost so far, all books together and per book, with the
 // largest categories. It counts the same entries as CostsSummary but only groups them.
 func CostsYearToDate(c *app.Ctx) (out contract.DashboardCosts, err error) {
-	year, err := strconv.ParseInt(c.Today[:4], 10, 64)
-	if err != nil {
-		return out, err
-	}
 	household, err := GetHousehold(c)
 	if err != nil {
 		return out, err
 	}
 	currency := household.Currency
+	thisYear, _, _ := dates.Parse(c.Today)
+	year := int64(thisYear)
 	from, to := costYear(year)
 	const inYear = "e.date >= ? AND e.date <= ? AND e.counts_as_expense = 1"
 	// Entries of ordinary books are summed in SQL; the books of a group add what the household's members bear of them.

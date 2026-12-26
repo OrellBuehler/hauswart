@@ -152,7 +152,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if p != "/" && strings.HasSuffix(p, "/") {
 		u := url.URL{Path: "/" + strings.Trim(p, "/"), RawQuery: r.URL.RawQuery}
-		http.Redirect(w, r, u.String(), http.StatusPermanentRedirect)
+		http.Redirect(w, r, safeRedirect(u.String()), http.StatusPermanentRedirect)
 		return
 	}
 	if p == "/login" {

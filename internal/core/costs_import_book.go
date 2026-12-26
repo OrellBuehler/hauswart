@@ -4,11 +4,11 @@ import (
 	"cmp"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/contract"
+	"github.com/orellbuehler/hauswart/internal/dates"
 	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/row"
 )
@@ -31,8 +31,8 @@ func bookImport(c *app.Ctx, decisions []*importDecision, tags importTags, tagIDs
 	var payments []contract.CreateSettlementRequest
 	years := map[int64]bool{}
 	dated := func(date string) {
-		year, _ := strconv.ParseInt(date[:4], 10, 64)
-		years[year] = true
+		year, _, _ := dates.Parse(date)
+		years[int64(year)] = true
 	}
 	for _, d := range decisions {
 		switch {

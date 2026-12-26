@@ -2,12 +2,12 @@ package api
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/auth"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/core"
+	"github.com/orellbuehler/hauswart/internal/dates"
 )
 
 // yearOr is the year a query names, else the current one.
@@ -15,8 +15,8 @@ func yearOr(c *app.Ctx, year *int64) int64 {
 	if year != nil {
 		return *year
 	}
-	current, _ := strconv.ParseInt(c.Today[:4], 10, 64)
-	return current
+	current, _, _ := dates.Parse(c.Today)
+	return int64(current)
 }
 
 func init() {

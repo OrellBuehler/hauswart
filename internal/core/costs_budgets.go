@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"strconv"
 
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/contract"
+	"github.com/orellbuehler/hauswart/internal/dates"
 	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/i18n"
 	"github.com/orellbuehler/hauswart/internal/money"
@@ -109,9 +109,8 @@ func DeleteCostBudget(c *app.Ctx, id string) error {
 // CostBudgetStatus is where every active budget stands in the month or year asked about, today's by default: what the
 // expense entries of its book and category in its currency add up to, refunds netted off.
 func CostBudgetStatus(c *app.Ctx, q contract.CostBudgetStatusQuery) (out contract.CostBudgetStatus, err error) {
-	todayYear, _ := strconv.ParseInt(c.Today[:4], 10, 64)
-	todayMonth, _ := strconv.ParseInt(c.Today[5:7], 10, 64)
-	out = contract.CostBudgetStatus{Year: or(q.Year, todayYear), Month: or(q.Month, todayMonth),
+	year, month, _ := dates.Parse(c.Today)
+	out = contract.CostBudgetStatus{Year: or(q.Year, int64(year)), Month: or(q.Month, int64(month)),
 		WarningPercent: contract.BudgetWarningPercent, Items: []contract.CostBudgetStatusItem{}}
 	budgets, err := costBudgets(c, "WHERE g.active = 1")
 	if err != nil {

@@ -217,9 +217,12 @@ func entities(ctx context.Context, c *app.Ctx, h client, connection core.Resolve
 		return nil, err
 	}
 	q, domain := strings.ToLower(query["q"]), query["domain"]
-	limit := 50.0
+	limit := 50
 	if n, ok := js.Number(query["limit"]); ok && n != 0 {
-		limit = n
+		limit = 200
+		if n < 200 {
+			limit = int(max(1, n))
+		}
 	}
 	matches := []contract.ExternalEntity{}
 	for _, e := range all {
@@ -228,7 +231,7 @@ func entities(ctx context.Context, c *app.Ctx, h client, connection core.Resolve
 			matches = append(matches, e)
 		}
 	}
-	return contract.ListEntitiesResponse{Items: matches[:min(len(matches), int(min(200, max(1, limit))))],
+	return contract.ListEntitiesResponse{Items: matches[:min(len(matches), limit)],
 		Total: int64(len(matches))}, nil
 }
 
