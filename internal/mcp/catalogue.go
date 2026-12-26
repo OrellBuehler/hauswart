@@ -15,4 +15,5 @@ var catalogue = []*tool{
 	listParts, adjustStock, savePart, linkPart,
 	listContacts, getContact, saveContact, linkContact,
 	listComments, addComment,
+	listCosts, costSummary, createCost, updateCost,
 }

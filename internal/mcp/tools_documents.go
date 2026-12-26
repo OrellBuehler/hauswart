@@ -56,7 +56,7 @@ func (s *session) resolveOwner(ownerType, ref string) (string, error) {
 
 var digits = regexp.MustCompile(`^\d+$`)
 
-type named struct {
+type namedItem struct {
 	id   int64
 	name string
 }
@@ -64,14 +64,14 @@ type named struct {
 // resolveNamed is the id of a tag or correspondent of the document system, given as its name (or its number).
 func (s *session) resolveNamed(what, ref string) (int64, error) {
 	q := query{"q": ref}
-	var items []named
+	var items []namedItem
 	if what == "tag" {
 		found, err := get(s, contract.OpIntegrationsTags, q, documentProvider)
 		if err != nil {
 			return 0, err
 		}
 		for _, t := range found.Items {
-			items = append(items, named{t.ID, t.Name})
+			items = append(items, namedItem{t.ID, t.Name})
 		}
 	} else {
 		found, err := get(s, contract.OpIntegrationsCorrespondents, q, documentProvider)
@@ -79,10 +79,10 @@ func (s *session) resolveNamed(what, ref string) (int64, error) {
 			return 0, err
 		}
 		for _, c := range found.Items {
-			items = append(items, named{c.ID, c.Name})
+			items = append(items, namedItem{c.ID, c.Name})
 		}
 	}
-	var hits []named
+	var hits []namedItem
 	for _, item := range items {
 		if sameLower(item.name, ref) {
 			hits = append(hits, item)
@@ -95,7 +95,7 @@ func (s *session) resolveNamed(what, ref string) (int64, error) {
 	case len(hits) == 1:
 		return hits[0].id, nil
 	case len(hits) > 1:
-		candidates := rows(hits, func(n named) string { return fmt.Sprintf("%s (%d)", n.name, n.id) })
+		candidates := rows(hits, func(n namedItem) string { return fmt.Sprintf("%s (%d)", n.name, n.id) })
 		return 0, invalid("%s \"%s\" is ambiguous; use the id. Candidates: %s", what, ref, strings.Join(candidates, ", "))
 	}
 	if digits.MatchString(ref) {
