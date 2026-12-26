@@ -1,6 +1,14 @@
 import type { Handle } from "@sveltejs/kit/hooks";
 
-const SCRIPTS = /<script\b[^>]*>[\s\S]*?<\/script>/g;
+const END = "</script>";
+
+function withoutScript(html: string): string {
+  const start = html.indexOf("<script>");
+  if (start < 0) return html;
+  return (
+    html.slice(0, start) + html.slice(html.indexOf(END, start) + END.length)
+  );
+}
 
 /**
  * Runs in `bun dev` and in the build only: the app has no server of its own. The pages the build makes (/offline) have
@@ -11,7 +19,7 @@ export const handle: Handle = ({ event, resolve }) => {
   return resolve(event, {
     transformPageChunk: ({ html }) =>
       locale
-        ? html.replace('lang="de"', `lang="${locale}"`).replace(SCRIPTS, "")
+        ? withoutScript(html.replace('lang="de"', `lang="${locale}"`))
         : html,
   });
 };

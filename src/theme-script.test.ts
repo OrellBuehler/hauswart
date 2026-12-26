@@ -5,10 +5,10 @@ const html = readFileSync("src/app.html", "utf8");
 const layout = readFileSync("src/routes/+layout.svelte", "utf8");
 
 describe("theme script in app.html", () => {
-  const match = /<script>([\s\S]*?)<\/script>/.exec(html);
+  const [script] = html.split("<script>")[1]?.split("</script>") ?? [];
 
   it("is the only inline script of our own: the server lets the scripts of the page in by their hashes", () => {
-    expect(match).not.toBeNull();
+    expect(script).toBeTruthy();
     expect(html.match(/<script/g)).toHaveLength(1);
     expect(layout).toContain("disableHeadScriptInjection");
   });
@@ -22,7 +22,7 @@ describe("theme script in app.html", () => {
       },
       style: { colorScheme: "" },
     };
-    new Function("document", "localStorage", "window", match![1]!)(
+    new Function("document", "localStorage", "window", script!)(
       { documentElement: root },
       {
         getItem: (key: string) => (key === "mode-watcher-mode" ? stored : null),
