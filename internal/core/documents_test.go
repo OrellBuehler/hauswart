@@ -10,8 +10,8 @@ import (
 	"github.com/orellbuehler/hauswart/internal/row"
 )
 
-// recordedMeta is a document as TypeScript spells it.
-type recordedMeta struct {
+// recordedDocumentMeta is a document as TypeScript spells it.
+type recordedDocumentMeta struct {
 	ExternalID            int64    `json:"externalId"`
 	Title                 string   `json:"title"`
 	CreatedDate           *string  `json:"createdDate"`
@@ -27,7 +27,7 @@ type recordedMeta struct {
 	WarrantyExtendedUntil *string  `json:"warrantyExtendedUntil"`
 }
 
-type recordedLink struct {
+type recordedDocumentLink struct {
 	ID           string  `json:"id"`
 	Provider     string  `json:"provider"`
 	ExternalID   int64   `json:"externalId"`
@@ -85,8 +85,8 @@ func TestDocumentsAgainstTypeScript(t *testing.T) {
 			return documentNote(DocumentConfig(config), path), nil
 		},
 		"linkSummaries": documentLinkSummaries,
-		"linkViews": func(c *app.Ctx, userID string, links []recordedLink) ([]map[string]any, error) {
-			views, err := documentLinkViews(c, userID, mapSlice(links, func(l recordedLink) row.DocumentLink {
+		"linkViews": func(c *app.Ctx, userID string, links []recordedDocumentLink) ([]map[string]any, error) {
+			views, err := documentLinkViews(c, userID, mapSlice(links, func(l recordedDocumentLink) row.DocumentLink {
 				return wire[row.DocumentLink](l, "CreatedAt", "UpdatedAt")
 			}))
 			return linkViewShape(views), err
@@ -109,7 +109,7 @@ func TestDocumentsAgainstTypeScript(t *testing.T) {
 				return DocumentMeta{}, err
 			}
 			delete(r, "customFieldsJson")
-			var meta recordedMeta
+			var meta recordedDocumentMeta
 			text, err := json.Marshal(r)
 			if err == nil {
 				err = json.Unmarshal(text, &meta)
@@ -122,8 +122,8 @@ func TestDocumentsAgainstTypeScript(t *testing.T) {
 				TagIDs: meta.TagIDs, TagNames: meta.TagNames, MimeType: meta.MimeType, PageCount: meta.PageCount,
 				NoteCount: meta.NoteCount, CustomFields: custom})
 		},
-		"upsertDocuments": func(c *app.Ctx, connectionID, provider string, metas []recordedMeta) error {
-			return UpsertDocuments(c, connectionID, provider, mapSlice(metas, func(m recordedMeta) DocumentMeta { return DocumentMeta(m) }))
+		"upsertDocuments": func(c *app.Ctx, connectionID, provider string, metas []recordedDocumentMeta) error {
+			return UpsertDocuments(c, connectionID, provider, mapSlice(metas, func(m recordedDocumentMeta) DocumentMeta { return DocumentMeta(m) }))
 		},
 	},
 		// createLink asks the provider first; correspondentRef, findLinkByKey and linksOfDocument are a line of the

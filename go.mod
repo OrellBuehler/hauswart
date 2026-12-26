@@ -11,6 +11,7 @@ ignore (
 
 require (
 	codeberg.org/go-pdf/fpdf v0.12.0
+	github.com/coder/websocket v1.8.17
 	github.com/deepteams/webp v1.2.9
 	github.com/yuin/goldmark v1.8.8
 	golang.org/x/crypto v0.62.0

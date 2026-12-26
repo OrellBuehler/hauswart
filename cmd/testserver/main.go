@@ -16,6 +16,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/api"
 	"github.com/orellbuehler/hauswart/internal/auth"
 	"github.com/orellbuehler/hauswart/internal/clock"
+	"github.com/orellbuehler/hauswart/internal/config"
 	"github.com/orellbuehler/hauswart/internal/core"
 	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/logs"
@@ -76,6 +77,7 @@ func main() {
 	process.Main()
 	logs.Verbose = true
 	forwardLogs()
+	config.Version = os.Getenv("APP_VERSION")
 	// A test waits for a slow push, but not for long.
 	paperless.UploadPoll, paperless.UploadTimeout = 40*time.Millisecond, 2*time.Second
 	os.Setenv("ADDRESS_HEADER", "x-test-address")
@@ -115,6 +117,7 @@ func main() {
 		if !push {
 			core.SettleBackground()
 		}
+		defer lockTargets(r.Header.Get("X-Test-Locked-Targets"))()
 		handler.ServeHTTP(w, r)
 		if !push {
 			core.SettleBackground()
