@@ -12,6 +12,7 @@ import (
 )
 
 func TestVehiclesAgainstTypeScript(t *testing.T) {
+	t.Setenv("HAUSWART_FILES_DIR", t.TempDir())
 	golden.ReplayDB(t, "testdata/vehicles.json.gz", map[string]any{
 		"getVehicle":             getVehicle,
 		"putVehicle":             putVehicle,
