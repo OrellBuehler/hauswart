@@ -337,13 +337,61 @@ func CheckModel(data []byte) ModelCheck {
 	return checkGLTF(data[first.start:first.end], bin)
 }
 
+// asParsed reads JSON as leniently as JSON.parse does.
+var asParsed = []jsontext.Options{jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)}
+
+// maxDepth is below the nesting jsontext reads; JSON.parse has no such limit.
+const maxDepth = 5000
+
+// flatten cuts out every value nested deeper than that, checks it on its own and leaves null in its place. Nothing the
+// model check reads lies that deep.
+func flatten(text []byte) ([]byte, bool) {
+	var closers []byte
+	parts := [][]byte{make([]byte, 0, len(text))}
+	inString, escaped := false, false
+	for _, b := range text {
+		closing := false
+		switch {
+		case inString:
+			inString = escaped || b != '"'
+			escaped = !escaped && b == '\\'
+		case b == '"':
+			inString = true
+		case b == '[' || b == '{':
+			closers = append(closers, b+2) // ']' follows '[' by two, as '}' does '{'
+			if len(closers)%maxDepth == 0 {
+				parts = append(parts, nil)
+			}
+		case b == ']' || b == '}':
+			if len(closers) == 0 || closers[len(closers)-1] != b {
+				return nil, false
+			}
+			closing = true
+		}
+		last := len(parts) - 1
+		parts[last] = append(parts[last], b)
+		if !closing {
+			continue
+		}
+		if len(closers)%maxDepth == 0 {
+			if !jsontext.Value(parts[last]).IsValid(asParsed...) {
+				return nil, false
+			}
+			parts = parts[:last]
+			parts[last-1] = append(parts[last-1], "null"...)
+		}
+		closers = closers[:len(closers)-1]
+	}
+	return parts[0], len(parts) == 1
+}
+
 func checkGLTF(text, bin []byte) ModelCheck {
 	invalid := refused(contract.VehicleModelRefusalCodeInvalidJSON)
 	// The top level only: what the check does not read is not turned into values.
 	text = bytes.TrimPrefix(text, []byte("\ufeff"))
 	var top map[string]jsontext.Value
-	if !utf8.Valid(text) || json.Unmarshal(text, &top, jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)) != nil ||
-		top == nil {
+	flat, ok := flatten(text)
+	if !ok || !utf8.Valid(text) || json.Unmarshal(flat, &top, asParsed...) != nil || top == nil {
 		return invalid
 	}
 	var version string
