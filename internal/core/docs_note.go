@@ -121,6 +121,19 @@ func fillGuestToken(html, token string) string {
 
 var attachmentRef = regexp.MustCompile(`(?i:attachment):([A-Za-z0-9_-]{1,64})`)
 
+var wikiLink = regexp.MustCompile(`\[\[([^\[\]\n|]{1,200}?)(?:\|[^\[\]\n]{1,200}?)?\]\]`)
+
+// wikiLinkSlugs are the pages the markdown links to with `[[slug]]` or `[[slug|label]]`, as the renderer reads them.
+func wikiLinkSlugs(md string) []string {
+	var slugs []string
+	for _, m := range wikiLink.FindAllStringSubmatch(md, -1) {
+		if target := js.Trim(m[1]); target != "" {
+			slugs = append(slugs, Slugify(target))
+		}
+	}
+	return distinct(slugs)
+}
+
 // referencedAttachmentIDs are the attachments a page shows or links to.
 func referencedAttachmentIDs(md string) []string {
 	var ids []string

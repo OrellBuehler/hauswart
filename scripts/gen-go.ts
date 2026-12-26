@@ -824,7 +824,8 @@ const JSON_COLUMNS: Record<string, string> = {
   "cost_recurrences.shares_json": "jsontext.Value",
   "cost_recurrences.participant_ids_json": "[]string",
   "cost_recurrences.tag_ids_json": "[]string",
-  "doc_pages.headings_json": "[]contract.Heading",
+  "doc_pages.headings_json":
+    'struct {\nMember []contract.Heading `json:"member"`\nGuest []contract.Heading `json:"guest"`\n}',
   "external_documents.tag_ids": "[]int64",
   "external_documents.tag_names": "[]string",
   "external_documents.custom_fields_json": "jsontext.Value",

@@ -77,6 +77,8 @@ var (
 	OnFinanceLinksPending Event[string]
 	// OnCostEntryDeleted: the cost entry with this id was deleted (inside the deleting transaction): what pointed at it can let go.
 	OnCostEntryDeleted Event[string]
+	// OnAttachmentsChanged: the attachments with these ids were deleted or their guest visibility changed.
+	OnAttachmentsChanged Event[[]string]
 	// OnCalendarTargetChanged: the calendar target with this id was created, changed or switched on: it is synced soon.
 	OnCalendarTargetChanged Event[string]
 )
