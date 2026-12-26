@@ -298,10 +298,7 @@ func UpdateCostBook(c *app.Ctx, id string, patch contract.UpdateCostBookRequest)
 		}
 		set := db.From(patch, "archived", "isDefault")
 		if patch.Archived != nil {
-			set["archived_at"] = nil
-			if *patch.Archived {
-				set["archived_at"] = or(current.ArchivedAt, c.Instant())
-			}
+			set["archived_at"] = archivedAt(c, *patch.Archived, current.ArchivedAt)
 		}
 		if len(set) > 0 {
 			if _, err := db.Update[row.CostBook](c.DB, set, "WHERE id = ?", id); err != nil {
