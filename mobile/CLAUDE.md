@@ -147,7 +147,8 @@ planned on the device from the server's data, see "Reminders and their buttons";
   dispatcher), one at a time as on a phone: stores and their helpers hold plain fields without locks, so two threads in one store
   break it. What a call launches starts when the test waits (`await`) or calls `runCurrent()`, not before the call returns.
 - `SwiftNamesTest` and `MessageKeysUsedTest` (in `shared:testDebugUnitTest`) check the Swift sources
-  for what can be checked without a compiler: duplicate type names, names that shadow shared classes,
+  for what can be checked without a compiler: duplicate type names, names that shadow shared classes, a bare `Task`
+  (with `import shared` that is the household's task; Swift's own is `_Concurrency.Task`),
   `FooKt.bar` references that do not exist, reserved Objective-C method families, unknown message keys.
 - Known limit of the generated client: in a POST body an optional nullable field cannot be sent as an
   explicit `null` (it is left out, so the server's default applies). Where that matters a store builds

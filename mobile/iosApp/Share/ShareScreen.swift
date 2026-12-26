@@ -41,7 +41,7 @@ struct ShareScreen: View {
         .task(id: state.doneText) {
             // Everything is on the server: nothing to read here. What was kept stays until the person closes it.
             guard state.doneText != nil, !state.kept else { return }
-            try? await Task.sleep(for: .seconds(1.2))
+            try? await _Concurrency.Task.sleep(for: .seconds(1.2))
             onClose()
         }
     }

@@ -22,7 +22,7 @@ final class ShareViewController: UIViewController {
         )
         show(ShareScreen(store: store) { [weak self] in self?.finish() })
         let items = extensionContext?.inputItems ?? []
-        Task { await incoming.read(items, into: store) }
+        _Concurrency.Task { await incoming.read(items, into: store) }
     }
 
     /// Also when the person swipes the sheet away.
