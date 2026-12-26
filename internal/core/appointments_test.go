@@ -52,6 +52,7 @@ func (s recordedSpan) row() row.Appointment {
 
 var errNoInstant = errors.New("the stored date has no instant")
 
+// Two recorded completions are left out: one ran beside another of the same appointment, one read the signals of a stand-in.
 func TestAppointmentsAgainstTypeScript(t *testing.T) {
 	golden.ReplayDB(t, "testdata/appointments.json.gz", map[string]any{
 		"pinnableOccurrenceKey": func(_ *app.Ctx, key *string) *string { return pinnableOccurrence(key) },
@@ -108,7 +109,7 @@ func TestAppointmentsAgainstTypeScript(t *testing.T) {
 			CompletedAt *int64             `json:"completedAt"`
 		}) (contract.CompleteAppointmentResponse, error) {
 			if in.UserID != nil {
-				c = asUser(c, *in.UserID)
+				c = withUser(c, *in.UserID)
 			}
 			return completeAppointment(c, id, contract.CompleteAppointmentRequest{Note: in.Note, CompletedAt: instantOf(in.CompletedAt)},
 				func() string { return in.Source })

@@ -14,8 +14,11 @@ import (
 	"github.com/orellbuehler/hauswart/internal/api"
 	"github.com/orellbuehler/hauswart/internal/auth"
 	"github.com/orellbuehler/hauswart/internal/clock"
+	"github.com/orellbuehler/hauswart/internal/config"
+	"github.com/orellbuehler/hauswart/internal/core"
 	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/logs"
+	"github.com/orellbuehler/hauswart/internal/process"
 	"github.com/orellbuehler/hauswart/internal/web"
 )
 
@@ -24,6 +27,8 @@ type control struct {
 	Env      map[string]*string `json:"env"`
 	Now      int64              `json:"now"`
 	Reset    bool               `json:"reset"`
+	// Hooks is the address of the test process (hooks.go).
+	Hooks string `json:"hooks"`
 }
 
 var handler http.Handler
@@ -37,6 +42,9 @@ func apply(c control) error {
 		}
 	}
 	clock.Set(c.Now)
+	if c.Hooks != "" {
+		hooks = c.Hooks
+	}
 	if c.Reset {
 		auth.ResetLimiters()
 	}
@@ -58,7 +66,10 @@ func apply(c control) error {
 }
 
 func main() {
+	process.Main()
 	logs.Verbose = true
+	forwardLogs()
+	config.Version = os.Getenv("APP_VERSION")
 	os.Setenv("ADDRESS_HEADER", "x-test-address")
 	os.Setenv("PROTOCOL_HEADER", "x-test-protocol")
 	os.Setenv("HOST_HEADER", "x-test-host")
@@ -86,6 +97,13 @@ func main() {
 		if now, err := strconv.ParseInt(r.Header.Get("X-Test-Now"), 10, 64); err == nil {
 			clock.Set(now)
 		}
+		if err := follow(r); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		defer lockTargets(r.Header.Get("X-Test-Locked-Targets"))()
 		handler.ServeHTTP(w, r)
+		// The answer leaves when this returns: a test sees what its request set off as done.
+		core.SettleBackground()
 	})))
 }

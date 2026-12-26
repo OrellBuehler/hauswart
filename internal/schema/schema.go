@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"cmp"
 	"math"
 	"net/url"
 	"regexp"
@@ -255,6 +256,18 @@ func (s *S) parse(p *payload) {
 		if !ok {
 			s.wrongType(p, "array")
 			return
+		}
+		// An array that is too long is refused before its items are read, as Zod does.
+		for i := range s.Checks {
+			c := &s.Checks[i]
+			if (c.Op == OpMaxLen || c.Op == OpLen) && float64(len(in)) > c.N {
+				exactly := ""
+				if c.Op == OpLen {
+					exactly = "exactly "
+				}
+				p.add(issAbortExplicit, s.msg(c, "Too big: expected array to have "+cmp.Or(exactly, "<=")+Number(c.N)+" items"))
+				return
+			}
 		}
 		out := make([]any, len(in))
 		for i, item := range in {

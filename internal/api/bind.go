@@ -23,6 +23,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/clock"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/files"
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/schema"
 )
@@ -381,7 +382,9 @@ func (c *Call) send(a *answer) {
 			h.Set("Cache-Control", "no-store")
 		}
 		if b.File != "" {
-			http.ServeFile(c.W, c.R, b.File)
+			if err := files.Send(c.W, c.R, b.Status, b.File); err != nil {
+				c.fail("files.send", err)
+			}
 			return
 		}
 		c.W.WriteHeader(b.Status)

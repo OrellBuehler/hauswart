@@ -54,6 +54,17 @@ const TABLES = `select name from sqlite_schema where type = 'table' and name not
   and name not like '%_fts%' order by name`;
 let tables: string[] | null = null;
 
+let triggers: number | null = null;
+
+/** Whether a test made its own trigger to have a statement fail, which the replay does not know about. */
+function sabotaged(client: Client): boolean {
+  const { n } = client
+    .query("select count(*) as n from sqlite_schema where type = 'trigger'")
+    .all()[0] as { n: number };
+  triggers ??= n;
+  return n > triggers;
+}
+
 type Rows = Record<string, string>;
 
 /** Every table that has rows, as JSON, without the columns that are null. */
@@ -103,6 +114,7 @@ export function golden<T extends (...args: never[]) => unknown>(
     if ((process.env.HAUSWART_TZ ?? TIME_ZONE) !== TIME_ZONE)
       return fn(...args);
     const client = clientOf(args[0]);
+    if (client && sabotaged(client)) return fn(...args);
     const before = client && dump(client);
     try {
       const data: unknown[] = client ? args.slice(1) : args;

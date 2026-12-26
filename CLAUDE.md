@@ -37,6 +37,7 @@ bun run build && bun run start
 bun run db:generate      # after editing src/lib/server/schema.ts
 bun run openapi          # regenerate docs/openapi.json from the registry (a test fails if stale)
 bun run mobile:api       # regenerate the mobile apps' Kotlin client from docs/openapi.json (a test fails if stale)
+bun run mobile:release-api # keep the API of an app release in mobile/released-apis (before the release workflow; every later change is checked against it)
 bun run mobile:viewer    # rebuild the 3D view page of the mobile apps (mobile/viewer + src/lib/garage/viewer -> one HTML file in both apps; a test fails if stale)
 bun run i18n             # recompile Paraglide messages (also runs on install and in check)
 bun run leak-guard --all # scan the whole tree for private terms
@@ -63,7 +64,8 @@ en) · Vitest.
 
 ## Architecture
 
-REST-first: all domain logic sits behind a versioned JSON API under `/api/v1`. The Svelte frontend
+REST-first: all domain logic sits behind a versioned JSON API under `/api/v1` (a changed endpoint gets a
+`/api/v2` path next to it, see `api-versions.md`). The Svelte frontend
 consumes that API through a typed client — the same API the native mobile app, Home Assistant and
 the MCP server use.
 
@@ -134,6 +136,7 @@ it means the file about that subject.
 - `pwa.md`: the service worker and its caching rule, serving `/sw.js`, the update flow, the manifest
 - `auth-api.md`: principals, endpoint auth modes, CSRF and the origin check, errors, rate limits, hardening, the markdown worker, public paths, password change
 - `sync.md`: the `Idempotency-Key` header of POSTs (replay, 409 codes, pending takeover, pruning, which endpoints opt out), `GET /sync/state` (tokens per topic, the table-to-topic mapping and its guard test, the `updated_at` audit), the `features` flag of `GET /household`, what is not built (tombstones, `updatedSince`)
+- `api-versions.md`: what may change in `/api/v1`, a new version of an endpoint, the check against the API of every released app
 - `migrations.md`: how the migrator runs migrations: foreign keys off, integrity check, groups, safety copy
 - `ui.md`: phones and the installed app: shell and bottom bar, touch sizes, overflow, dialogs and the back gesture, refreshing after a dialog
 
@@ -143,9 +146,10 @@ file over 40,000 characters is cut off when it loads, so split one that grows pa
 
 ## Invariants
 
-- **REST-first.** Domain logic lives in services and is reachable only through `/api/v1`. Pages
+- **REST-first.** Domain logic lives in services and is reachable only through the versioned API. Pages
   call the typed client; no SvelteKit form actions for domain logic. A route file is a one-liner
   and the registry guard test (`src/routes/api/registry.test.ts`) enforces it.
+- **A server update never breaks a released app** (`.claude/rules/api-versions.md`).
 - **Zod at every boundary**: request bodies, query strings, env, integration payloads, imported
   files. Inside a boundary trust the types. One schema serves validation, types and OpenAPI.
 - **Dates are `YYYY-MM-DD` strings in the household time zone** (`HAUSWART_TZ`); instants are
@@ -225,8 +229,10 @@ of the repository has to know:
 - Their typed client is generated from `docs/openapi.json`: after a contract change run
   `bun run openapi`, then `bun run mobile:api`, and commit both (`src/lib/api/mobile-client.test.ts`
   fails otherwise).
-- Released apps keep talking to newer servers, so the API changes additively: new endpoints and new
-  optional fields, never a removed or renamed field, a narrowed type or a new required request field.
+- Released apps keep talking to newer servers, so `/api/v1` changes additively: new endpoints and new
+  optional fields, never a removed or renamed field, a narrowed type or a new required request field. What
+  cannot be added becomes a `/api/v2` endpoint next to it. `src/lib/api/released-apps.test.ts` checks every
+  change against each released app (`.claude/rules/api-versions.md`).
 - They render `messages/{de,en}.json` (notifications arrive as a message key plus params). Removing
   or renaming a key the apps use fails their `MessageKeysUsedTest`.
 - CI: `mobile-android.yml` and `mobile-ios.yml` (the only place Swift is compiled). `mobile-screenshots.yml`

@@ -9,13 +9,11 @@ import (
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/files"
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/row"
 	"github.com/orellbuehler/hauswart/internal/vehicles"
 )
-
-// modelMime is the type of a binary glTF: stored as it is, never an attachment.
-const modelMime = "model/gltf-binary"
 
 // English texts of the refusals, for people reading a response; clients go by `details.code`.
 var modelRefusals = map[string]string{
@@ -105,7 +103,11 @@ func releaseModelFileNow(c *app.Ctx, sha256 string) {
 // discardModelFile takes back a file written for a request that then failed, unless something uses it. The grace of the
 // sweep is for files a concurrent request may be about to use; this one is known to belong to nobody.
 func discardModelFile(c *app.Ctx, sha256 string) {
-	if _, err := deleteIfUnreferenced(c, sha256, math.MinInt64); err != nil {
+	// At the end of time every file is old enough.
+	_, err := files.DeleteIfUnreferenced(files.Root(), sha256, math.MaxInt64, func(sha string) (bool, error) {
+		return isShaReferenced(c, sha)
+	})
+	if err != nil {
 		logs.Error("vehicle_models.discard_failed", err)
 	}
 }
@@ -121,11 +123,11 @@ func PutVehicleModel(c *app.Ctx, assetID string, in contract.PutVehicleModelRequ
 	if checked.Code != "" {
 		return out, modelRefusal(checked)
 	}
-	stored, err := putCheckedFile(c, in.File.Bytes)
+	stored, err := files.PutChecked(files.Root(), in.File.Bytes, files.MaxBytes)
 	if err != nil {
-		return out, err
+		return out, fileError(err)
 	}
-	filename := withExtension(sanitizeFilename(in.File.Name, "model"), "glb")
+	filename := files.WithExtension(files.SanitizeFilename(in.File.Name, "model"), "glb")
 
 	var replaced *string
 	err = c.Tx(func() error {
@@ -230,24 +232,16 @@ func DeleteVehicleModel(c *app.Ctx, assetID string) error {
 	return nil
 }
 
-// VehicleModelFile serves the stored model as an attachment: the viewer reads it with fetch(), and an address opened in
-// a tab saves it instead of showing a file no browser can show. no-cache and not immutable: the address stays the same
-// when the vehicle gets another model, so the browser asks (the ETag, the hash of the file, makes that a 304).
-func VehicleModelFile(c *app.Ctx, assetID, ifNoneMatch string) (contract.Binary, error) {
+// VehicleModelFile is the file of a vehicle's model.
+func VehicleModelFile(c *app.Ctx, assetID string) (StoredAttachment, error) {
 	m, err := storedVehicleModel(c, assetID)
 	if err != nil {
-		return contract.Binary{}, err
+		return StoredAttachment{}, err
 	}
-	path, err := openFile(m.Path)
-	if err != nil {
-		return contract.Binary{}, err
+	path, err := files.Open(files.Root(), m.Path)
+	if err == nil && path == "" {
+		logs.Failed("vehicle_models.file_missing", "id", m.AssetID)
+		err = app.NotFound("File")
 	}
-	if path == "" {
-		logs.Warn("vehicle_models.file_missing", "id", m.AssetID)
-		return contract.Binary{}, app.NotFound("File")
-	}
-	return fileResponse(path, fileOptions{
-		Mime: modelMime, Filename: m.Filename, Disposition: "attachment", ETag: `"` + m.Sha256 + `"`,
-		IfNoneMatch: ifNoneMatch, Cache: "no-cache",
-	})
+	return StoredAttachment{path, m.Filename, files.ModelMime, m.Sha256}, err
 }

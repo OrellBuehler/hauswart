@@ -32,7 +32,7 @@ func TestServiceLogAgainstTypeScript(t *testing.T) {
 		"updateEntry": updateServiceLogEntry,
 		"deleteEntry": deleteServiceLogEntry,
 		"checkCompletionLog": func(c *app.Ctx, t task, in contract.CompletionServiceLog) (string, error) {
-			return checkCompletionLog(c, t.AssetID, in)
+			return or(t.AssetID, ""), checkCompletionLog(c, t.AssetID, in)
 		},
 		"logCompletion": func(c *app.Ctx, completionID string, t task, in contract.CompletionServiceLog, date string, createdBy *string) (contract.ServiceLogEntry, error) {
 			return logCompletion(c, completionID, *t.AssetID, t.Title, in, date, createdBy)

@@ -93,11 +93,6 @@ func entryAsRecorded(e CalendarEntry) map[string]any {
 }
 
 // asUser is the context with a caller, for the services that are one person's own.
-func asUser(c *app.Ctx, id string) *app.Ctx {
-	c.User = &app.User{ID: id}
-	return c
-}
-
 func TestCalendarAgainstTypeScript(t *testing.T) {
 	// The recorded tokens were encrypted with the development key.
 	t.Setenv("NODE_ENV", "test")
@@ -115,7 +110,7 @@ func TestCalendarAgainstTypeScript(t *testing.T) {
 			return map[string]any{"ics": ics, "etag": etag}, err
 		},
 		"listFeeds": func(c *app.Ctx, userID string) ([]contract.CalendarFeed, error) {
-			page, err := ListCalendarFeeds(asUser(c, userID), "")
+			page, err := ListCalendarFeeds(withUser(c, userID), "")
 			return page.Items, err
 		},
 		"getFeed": func(c *app.Ctx, userID, id string) (contract.CalendarFeed, error) {
@@ -123,20 +118,20 @@ func TestCalendarAgainstTypeScript(t *testing.T) {
 			return wireFeed(f, ""), err
 		},
 		"createFeed": func(c *app.Ctx, userID string, in contract.CreateCalendarFeedRequest) (contract.CalendarFeed, error) {
-			out, err := CreateCalendarFeed(asUser(c, userID), in, "")
+			out, err := CreateCalendarFeed(withUser(c, userID), in, "")
 			out.URL = nil
 			return out, err
 		},
 		"updateFeed": func(c *app.Ctx, userID, id string, patch contract.UpdateCalendarFeedRequest) (contract.CalendarFeed, error) {
-			return UpdateCalendarFeed(asUser(c, userID), id, patch, "")
+			return UpdateCalendarFeed(withUser(c, userID), id, patch, "")
 		},
 		"rotateFeed": func(c *app.Ctx, userID, id string) (contract.CalendarFeed, error) {
-			out, err := RotateCalendarFeed(asUser(c, userID), id, "")
+			out, err := RotateCalendarFeed(withUser(c, userID), id, "")
 			out.URL = nil
 			return out, err
 		},
 		"revokeFeed": func(c *app.Ctx, userID, id string) error {
-			return DeleteCalendarFeed(asUser(c, userID), id)
+			return DeleteCalendarFeed(withUser(c, userID), id)
 		},
 		"findFeedByToken": FeedByToken,
 		"touchFeedFetched": func(c *app.Ctx, f recordedFeed) error {

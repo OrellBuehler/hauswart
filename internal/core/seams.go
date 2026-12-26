@@ -45,6 +45,13 @@ func (r *Registry[T]) Get(name string) (T, bool) {
 	return item, ok
 }
 
+// Names are those of the entries, in the order they were added.
+func (r *Registry[T]) Names() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return slices.Clone(r.names)
+}
+
 func (r *Registry[T]) All() []T {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -67,6 +74,9 @@ type IntegrationError struct {
 
 func (e *IntegrationError) Error() string { return e.Code + ": " + e.Message }
 func (e *IntegrationError) Unwrap() error { return e.Cause }
+
+// Kind is what logs and delivery records call it.
+func (e *IntegrationError) Kind() string { return "IntegrationError" }
 
 // ResolvedConnection is a connection with its token decrypted; only adapters ever see this.
 type ResolvedConnection struct {
@@ -114,24 +124,26 @@ var Integrations Registry[Integration]
 // ItemWhen is when something takes place, the same for every provider: a span of dates with an exclusive end (a single
 // day ends the day after) or two instants.
 type ItemWhen struct {
-	AllDay             bool
-	StartDate, EndDate string
-	StartsAt, EndsAt   int64
+	AllDay    bool   `json:"allDay"`
+	StartDate string `json:"startDate,omitzero"`
+	EndDate   string `json:"endDate,omitzero"`
+	StartsAt  int64  `json:"startsAt,omitzero"`
+	EndsAt    int64  `json:"endsAt,omitzero"`
 }
 
 // CalendarItem is what the core wants to be in a calendar for one item. It never carries notes, comments or secrets.
 type CalendarItem struct {
 	// Ref is the item's stable name (`task-<id>-<occurrence>`): the event carries it so it can be found again.
-	Ref     string
-	Summary string
+	Ref     string `json:"ref"`
+	Summary string `json:"summary"`
 	// Description is plain text, without the marker the provider adds. May be empty.
-	Description string
-	Location    *string
-	When        ItemWhen
+	Description string   `json:"description"`
+	Location    *string  `json:"location"`
+	When        ItemWhen `json:"when"`
 	// Path is where the item lives in the app (`/tasks/<id>`); the provider may add the app's address to make a link.
-	Path string
+	Path string `json:"path"`
 	// AlarmMinutes before the start a reminder rings, nil for none. Only calendars that keep reminders use it.
-	AlarmMinutes *int64
+	AlarmMinutes *int64 `json:"alarmMinutes"`
 }
 
 // NoUID is what a link remembers as the id of an event that exists but has none to remember (a calendar that does not
@@ -142,9 +154,9 @@ const NoUID = ""
 // RemoteEvent is an event the calendar holds, as far as the core needs to know.
 type RemoteEvent struct {
 	// UID is the calendar's own id of the event; nil when it does not say (it cannot then be changed or removed).
-	UID *string
+	UID *string `json:"uid"`
 	// Ref is the name found on the event; nil for every event hauswart did not write.
-	Ref *string
+	Ref *string `json:"ref"`
 }
 
 // CalendarSession is a calendar opened for one run. Its methods fail with an *IntegrationError.
