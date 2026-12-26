@@ -44,9 +44,15 @@ notification settings in one leaves it as it is. Switching it on or off needs th
   version of the iOS app; new in the API are `POST /auth/sign-in-code` and `POST /auth/token/code`.
 - **An app lock on iOS.** Switched on in the app's settings, it asks for Face ID, Touch ID or the passcode when the app is opened and
   after more than a minute in the background, and covers the content in the app switcher. It comes with the next version of the iOS app.
+- **One button on the dashboard** adds a cost, a receipt, a defect, a task or an odometer reading. Its counts open the tasks they count,
+  and the next version of the iPhone app has a check on every task row.
 
 ### Changed
 
+- **Shorter pages, the same words everywhere.** An empty section is one row with its add button, fields without a value are left out, the
+  filters sit behind one button with the number in use, and the web app and both apps have the same five tabs and one word per task state.
+- **The full cost form takes over everything typed in the quick entry**, and the costs page shows its entries sooner: filters behind one
+  button, rare actions in one menu.
 - **Settings, Notifications** starts with your devices; Home Assistant's services come after the choice of what to receive.
 - **A postponed task reminds you again on the day it was postponed to**, also when the same reminder had come before.
 - A comment on a task no longer replaces the task's reminder on the phone (Home Assistant).
