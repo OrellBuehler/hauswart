@@ -45,6 +45,13 @@ func (r *Registry[T]) Get(name string) (T, bool) {
 	return item, ok
 }
 
+// Names are those of the entries, in the order they were added.
+func (r *Registry[T]) Names() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return slices.Clone(r.names)
+}
+
 func (r *Registry[T]) All() []T {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
