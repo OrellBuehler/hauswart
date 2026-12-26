@@ -9,4 +9,6 @@ var catalogue = []*tool{
 	getAttachment, attachFromURL,
 	listRooms, saveRoom, listAssets, getAsset, createAsset, updateAsset,
 	getStats, listNotifications, markNotificationsRead,
+	search, listPages, getPage, createPage, updatePage, restorePageRevision,
+	searchDocuments, getDocument, listDocumentLinks, linkDocument, unlinkDocument,
 }

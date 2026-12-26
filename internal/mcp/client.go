@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -65,14 +66,20 @@ var statusCodes = map[int]string{
 var pathParam = regexp.MustCompile(`\{\w+\}`)
 
 func (c *client) request(ctx context.Context, meta *contract.Meta, q query, body any, params []string) (*http.Response, []byte, error) {
-	dots := false
+	dots, missing := false, ""
 	n := 0
-	path := pathParam.ReplaceAllStringFunc(meta.Path, func(string) string {
+	path := pathParam.ReplaceAllStringFunc(meta.Path, func(name string) string {
 		p := params[n]
 		n++
-		dots = dots || p == "" || p == "." || p == ".."
+		if p == "" {
+			missing = strings.Trim(name, "{}")
+		}
+		dots = dots || p == "." || p == ".."
 		return url.PathEscape(p)
 	})
+	if missing != "" {
+		return nil, nil, fmt.Errorf("%s: missing path parameter \"%s\"", meta.ID, missing)
+	}
 	// An address with such a segment is another address: nothing is found there.
 	if dots {
 		return nil, nil, &apiError{status: 404, code: contract.ErrorCodeNotFound, message: "Not found"}
