@@ -168,6 +168,9 @@ func value(v any) (any, error) {
 }
 
 func encodeJSON(v any) (any, error) {
+	if j, ok := v.(JSON); ok {
+		return encodeJSON(j.V)
+	}
 	rv := reflect.ValueOf(v)
 	if !rv.IsValid() {
 		return nil, nil

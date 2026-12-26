@@ -16,8 +16,12 @@ import (
 	hauswart "github.com/orellbuehler/hauswart"
 	"github.com/orellbuehler/hauswart/internal/api"
 	"github.com/orellbuehler/hauswart/internal/config"
+	"github.com/orellbuehler/hauswart/internal/core"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/jobs"
 	"github.com/orellbuehler/hauswart/internal/logs"
+	"github.com/orellbuehler/hauswart/internal/mcp"
+	"github.com/orellbuehler/hauswart/internal/process"
 	"github.com/orellbuehler/hauswart/internal/secrets"
 	"github.com/orellbuehler/hauswart/internal/web"
 )
@@ -28,11 +32,14 @@ var version = "dev"
 const usage = `Usage: hauswart [command]
 
   serve     run the server (the default)
+  mcp       serve the MCP tools over stdio for the server HAUSWART_URL names (HAUSWART_TOKEN)
   health    ask the running server whether it is well, for a container's health check
   version   print the version
 `
 
 func main() {
+	// A job on hostile input (see internal/process) is this program started again.
+	process.Main()
 	config.Version = version
 	if v := os.Getenv("APP_VERSION"); v != "" {
 		config.Version = v
@@ -45,6 +52,8 @@ func main() {
 	switch command {
 	case "serve":
 		err = serve()
+	case "mcp":
+		err = mcp.Run(context.Background(), config.Version)
 	case "health":
 		err = health()
 	case "version":
@@ -89,7 +98,10 @@ func serve() error {
 		return err
 	}
 	db.SetCurrent(database)
-
+	work, err := background()
+	if err != nil {
+		return err
+	}
 	handler, err := web.New(settings)
 	if err != nil {
 		return err
@@ -103,6 +115,7 @@ func serve() error {
 
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	jobsEnded := jobs.Start(stop, work...)
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()
 	select {
@@ -113,7 +126,18 @@ func serve() error {
 	logs.Info("server.stopping")
 	ending, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
-	return server.Shutdown(ending)
+	err = server.Shutdown(ending)
+	ended := make(chan struct{})
+	go func() {
+		jobsEnded()
+		core.SettleBackground()
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-ending.Done():
+	}
+	return err
 }
 
 func health() error {

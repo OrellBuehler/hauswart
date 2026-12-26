@@ -4,16 +4,16 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 
 /**
- * Runs the API tests against the Go server: `bun run test:go` runs those of the areas that are ported,
+ * Runs the API tests against the Go server: `bun run test:go` runs all of them but the ones below,
  * `bun run test:go <path> …` the ones named. What the server complained about follows the results, each once.
  */
-const PORTED = [
-  "src/routes/api/health",
-  "src/routes/api/v1/auth",
-  "src/routes/api/v1/me/password",
-  "src/routes/api/v1/setup",
-  "src/routes/api/v1/tokens",
-  "src/routes/api/v1/users",
+const API = ["src/routes/api"];
+
+/** They reach into the process of the TypeScript server. */
+const LEFT_OUT = [
+  "src/routes/api/v1/dashboard/dashboard.test.ts",
+  "src/routes/api/v1/idempotency-header.test.ts",
+  "src/routes/api/v1/notes-html.test.ts",
 ];
 
 const dir = mkdtempSync(join(tmpdir(), "hauswart-testserver-"));
@@ -52,11 +52,12 @@ function complaints() {
 
 try {
   const asked = process.argv.slice(2);
+  const all = [...API, ...LEFT_OUT.flatMap((path) => ["--exclude", path])];
   process.exitCode =
     run("go", ["build", "-o", server, "./cmd/testserver"]) ||
     run(
       "bun",
-      ["--bun", "vitest", "run", ...(asked.length > 0 ? asked : PORTED)],
+      ["--bun", "vitest", "run", ...(asked.length > 0 ? asked : all)],
       { HAUSWART_TEST_SERVER: server, HAUSWART_TEST_SERVER_LOG: log },
     );
   if (process.exitCode && existsSync(log)) complaints();

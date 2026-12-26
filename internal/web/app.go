@@ -266,16 +266,21 @@ func signIn(call *api.Call) (target string, err error) {
 	return "/setup", nil
 }
 
-// safeRedirect only allows relative addresses of this server ("/foo?bar=1"). Anything else (absolute and
-// protocol-relative addresses, backslash tricks, control characters) is "/".
+// safeRedirect is an address of this server, "/" in place of any other.
 func safeRedirect(to string) string {
-	if !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || strings.ContainsFunc(to, func(r rune) bool {
-		return r < 0x20 || r == 0x7f || r == '\\'
-	}) {
-		return "/"
+	if isLocalURL(to) {
+		return to
 	}
-	if u, err := url.Parse(to); err != nil || u.Host != "" || u.Scheme != "" {
-		return "/"
+	return "/"
+}
+
+// isLocalURL only allows relative addresses of this server ("/foo?bar=1"): no absolute or protocol-relative ones, no
+// backslash tricks and no control characters.
+func isLocalURL(to string) bool {
+	if !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || strings.HasPrefix(to, `/\`) ||
+		strings.ContainsFunc(to, func(r rune) bool { return r < 0x20 || r == 0x7f || r == '\\' }) {
+		return false
 	}
-	return to
+	u, err := url.Parse(to)
+	return err == nil && u.Host == "" && u.Scheme == ""
 }

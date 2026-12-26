@@ -104,10 +104,13 @@ func (s *Settings) OriginOf(r *http.Request) string {
 
 var warnAddress sync.Once
 
-// Address is the client's address as a key for rate limits: IPv4, or the /64 of an IPv6 address (one subscriber can use
+// Address is the client's address as a key for rate limits.
+func (c *Call) Address() string { return c.settings.AddressOf(c.R) }
+
+// AddressOf is the client's address as a key for rate limits: IPv4, or the /64 of an IPv6 address (one subscriber can use
 // billions of addresses in it).
-func (c *Call) Address() string {
-	raw, ok := c.clientAddress()
+func (s *Settings) AddressOf(r *http.Request) string {
+	raw, ok := s.clientAddress(r)
 	if !ok {
 		warnAddress.Do(func() { logs.Warn("server.client_address_unknown", "check", "ADDRESS_HEADER, XFF_DEPTH") })
 		return "unknown"
@@ -115,23 +118,23 @@ func (c *Call) Address() string {
 	return normalizeAddress(raw)
 }
 
-func (c *Call) clientAddress() (string, bool) {
-	header := c.settings.addressHeader
+func (s *Settings) clientAddress(r *http.Request) (string, bool) {
+	header := s.addressHeader
 	if header == "" {
-		host, _, err := net.SplitHostPort(c.R.RemoteAddr)
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
 		return host, err == nil
 	}
-	value := c.R.Header.Get(header)
+	value := r.Header.Get(header)
 	if value == "" {
 		return "", false
 	}
 	if strings.EqualFold(header, "x-forwarded-for") {
-		value = strings.Join(c.R.Header.Values(header), ",")
+		value = strings.Join(r.Header.Values(header), ",")
 		list := strings.Split(value, ",")
-		if c.settings.xffDepth > len(list) {
+		if s.xffDepth > len(list) {
 			return "", false
 		}
-		value = strings.TrimSpace(list[len(list)-c.settings.xffDepth])
+		value = strings.TrimSpace(list[len(list)-s.xffDepth])
 	}
 	return value, true
 }
@@ -183,12 +186,12 @@ func (c *Call) setLocaleCookie(locale string) {
 var bearerRE = regexp.MustCompile(`(?i)^Bearer(?:\s+(\S+)\s*)?$`)
 var bearerSchemeRE = regexp.MustCompile(`(?i)^Bearer(\s|$)`)
 
-// Identify works out who is calling: a bearer token on /api/v1/ (never falling back to the cookie when one is presented),
+// Identify works out who is calling: a bearer token on the versioned API (never falling back to the cookie when one is presented),
 // else the session cookie.
 func Identify(w http.ResponseWriter, r *http.Request, settings *Settings) (*Call, error) {
 	c := &Call{W: w, R: r, settings: settings}
 	s, now := db.Current().Session(), clock.Now()
-	if header := r.Header.Get("Authorization"); strings.HasPrefix(r.URL.Path, "/api/v1/") && bearerSchemeRE.MatchString(header) {
+	if header := r.Header.Get("Authorization"); Versioned(r.URL.Path) && bearerSchemeRE.MatchString(header) {
 		var err error
 		if m := bearerRE.FindStringSubmatch(header); m != nil && m[1] != "" {
 			c.Principal, err = auth.VerifyToken(s, m[1], now)
