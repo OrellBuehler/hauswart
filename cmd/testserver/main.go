@@ -99,6 +99,7 @@ func main() {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		defer lockTargets(r.Header.Get("X-Test-Locked-Targets"))()
 		handler.ServeHTTP(w, r)
 		// The answer leaves when this returns: a test sees what its request set off as done.
 		core.SettleBackground()

@@ -85,6 +85,9 @@ func follow(r *http.Request) error {
 	if header == "" {
 		return nil
 	}
+	if err := followCalendars(r.Header.Get("X-Test-Calendars")); err != nil {
+		return err
+	}
 	var listed []remoteAdapter
 	if err := json.Unmarshal([]byte(header), &listed); err != nil {
 		return err
@@ -124,18 +127,23 @@ func (e *remoteError) err() error {
 	return &core.IntegrationError{Code: *e.Code, Message: e.Message, Field: e.Field}
 }
 
-// call runs one method of the adapter in the test process.
-func call[T any](ctx context.Context, kind, method string, args map[string]any) (T, error) {
+// outcome asks the test process for what something it runs answered or failed with.
+func outcome[T any](ctx context.Context, path string, args map[string]any) (T, error) {
 	var out struct {
 		Result T            `json:"result"`
 		Error  *remoteError `json:"error"`
 	}
-	args["kind"], args["method"] = kind, method
-	err := ask(ctx, "/integration", args, &out)
+	err := ask(ctx, path, args, &out)
 	if err == nil {
 		err = out.Error.err()
 	}
 	return out.Result, err
+}
+
+// call runs one method of the adapter in the test process.
+func call[T any](ctx context.Context, kind, method string, args map[string]any) (T, error) {
+	args["kind"], args["method"] = kind, method
+	return outcome[T](ctx, "/integration", args)
 }
 
 func resolved(c core.ResolvedConnection) map[string]any {
