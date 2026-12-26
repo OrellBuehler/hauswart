@@ -12,3 +12,6 @@ func fillGuestToken(html, token string) string { panic("not ported: docs/render.
 
 // referencedAttachmentIDs are the attachments a page shows or links to.
 func referencedAttachmentIDs(md string) []string { panic("not ported: docs/render.ts") }
+
+// markdownError is a rendering that was refused, as the API answers it.
+func markdownError(err error) error { panic("not ported: api/errors.ts markdownApiError") }
