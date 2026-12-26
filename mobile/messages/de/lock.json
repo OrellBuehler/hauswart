@@ -1,0 +1,11 @@
+{
+  "m_lock_title": "App-Sperre",
+  "m_lock_toggle": "Mit {method} entsperren",
+  "m_lock_passcode": "Code",
+  "m_lock_hint": "Fragt beim Öffnen der App und nach mehr als einer Minute im Hintergrund. Im App-Umschalter ist der Inhalt verdeckt.",
+  "m_lock_unlock": "Entsperren",
+  "m_lock_reason_unlock": "hauswart entsperren",
+  "m_lock_reason_on": "App-Sperre einschalten",
+  "m_lock_reason_off": "App-Sperre ausschalten",
+  "m_lock_no_passcode": "Auf diesem iPhone ist kein Code eingerichtet. Richte ihn in den Einstellungen des iPhones ein."
+}
