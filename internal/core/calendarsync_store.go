@@ -49,7 +49,7 @@ func runnableCalendarTargets(c *app.Ctx) ([]row.CalendarTarget, error) {
 		WHERE t.enabled = 1 AND c.enabled = 1 ORDER BY t.created_at, t.id`)
 }
 
-func updateTarget(c *app.Ctx, id string, set db.Set) error {
+func setCalendarTarget(c *app.Ctx, id string, set db.Set) error {
 	_, err := db.Update[row.CalendarTarget](c.DB, set, "WHERE id = ?", id)
 	return err
 }
@@ -59,7 +59,7 @@ func saveCapabilities(c *app.Ctx, t row.CalendarTarget, capabilities contract.Ca
 	if err != nil || known != nil && *known == capabilities {
 		return err
 	}
-	return updateTarget(c, t.ID, db.Set{"capabilities_json": capabilities})
+	return setCalendarTarget(c, t.ID, db.Set{"capabilities_json": capabilities})
 }
 
 // saveRemoteName keeps the calendar's name as its system reports it now, apart from the target's own name.
@@ -68,31 +68,31 @@ func saveRemoteName(c *app.Ctx, t row.CalendarTarget, name string) error {
 	if t.RemoteName != nil && *t.RemoteName == value {
 		return nil
 	}
-	return updateTarget(c, t.ID, db.Set{"remote_name": value})
+	return setCalendarTarget(c, t.ID, db.Set{"remote_name": value})
 }
 
 func recordTargetOk(c *app.Ctx, id string, counts contract.CalendarSyncCounts) error {
-	return updateTarget(c, id, db.Set{"status": contract.IntegrationStatusOk, "last_error": nil,
+	return setCalendarTarget(c, id, db.Set{"status": contract.IntegrationStatusOk, "last_error": nil,
 		"last_ok_at": c.Instant(), "last_checked_at": c.Instant(), "consecutive_failures": 0, "last_stats_json": counts})
 }
 
 // recordTargetFailure: a run that failed before it counted anything stores no counts, so that the target does not show
 // those of the run before next to the error.
 func recordTargetFailure(c *app.Ctx, t row.CalendarTarget, code string, counts *contract.CalendarSyncCounts) error {
-	return updateTarget(c, t.ID, db.Set{"status": contract.IntegrationStatusError, "last_error": code,
+	return setCalendarTarget(c, t.ID, db.Set{"status": contract.IntegrationStatusError, "last_error": code,
 		"last_checked_at": c.Instant(), "consecutive_failures": t.ConsecutiveFailures + 1, "last_stats_json": counts})
 }
 
-func listLinks(c *app.Ctx, targetID string) ([]row.CalendarLink, error) {
+func calendarLinks(c *app.Ctx, targetID string) ([]row.CalendarLink, error) {
 	return db.List[row.CalendarLink](c.DB, "WHERE target_id = ?", targetID)
 }
 
-// countLinks is how many events are kept in the target's calendar: notes about deleted ones are not events.
-func countLinks(c *app.Ctx, targetID string) (int64, error) {
+// countCalendarLinks is how many events are kept in the target's calendar: notes about deleted ones are not events.
+func countCalendarLinks(c *app.Ctx, targetID string) (int64, error) {
 	return db.Count[row.CalendarLink](c.DB, "WHERE target_id = ? AND status = 'synced'", targetID)
 }
 
-type linkValues struct {
+type calendarLinkValues struct {
 	RemoteUID *string
 	Status    string
 	Hash      string
@@ -100,8 +100,8 @@ type linkValues struct {
 	PushedAt *dates.Instant
 }
 
-// saveLink creates the link of an item or replaces what it remembers: one row per target, kind, item and occurrence.
-func saveLink(c *app.Ctx, targetID string, item desiredItem, v linkValues) error {
+// saveCalendarLink creates the link of an item or replaces what it remembers: one row per target, kind, item and occurrence.
+func saveCalendarLink(c *app.Ctx, targetID string, item desiredItem, v calendarLinkValues) error {
 	_, err := db.InsertOr[row.CalendarLink](c.DB, db.Set{"target_id": targetID, "kind": item.Kind, "item_id": item.ItemID,
 		"instance_key": item.InstanceKey, "ref": item.Ref, "remote_uid": v.RemoteUID, "status": v.Status,
 		"content_hash": v.Hash, "last_pushed_at": v.PushedAt, "created_at": c.Instant(), "updated_at": c.Instant()},
@@ -111,14 +111,14 @@ func saveLink(c *app.Ctx, targetID string, item desiredItem, v linkValues) error
 	return err
 }
 
-// setLinkUID writes only the id the calendar gave the event.
-func setLinkUID(c *app.Ctx, targetID, ref, uid string) error {
+// setCalendarLinkUID writes only the id the calendar gave the event.
+func setCalendarLinkUID(c *app.Ctx, targetID, ref, uid string) error {
 	_, err := db.Update[row.CalendarLink](c.DB, db.Set{"remote_uid": uid, "updated_at": c.Instant()},
 		"WHERE target_id = ? AND ref = ?", targetID, ref)
 	return err
 }
 
-func deleteLink(c *app.Ctx, id string) error {
+func deleteCalendarLink(c *app.Ctx, id string) error {
 	_, err := db.Delete[row.CalendarLink](c.DB, "WHERE id = ?", id)
 	return err
 }

@@ -39,26 +39,26 @@ var syncMessages = map[string]string{
 	"internal":             "An unexpected error occurred.",
 }
 
-type syncResult struct {
+type calendarSyncResult struct {
 	OK     bool
 	Error  *contract.CalendarSyncError
 	Counts contract.CalendarSyncCounts
 }
 
-func syncFailure(code string) *contract.CalendarSyncError {
+func calendarSyncFailure(code string) *contract.CalendarSyncError {
 	return &contract.CalendarSyncError{Code: code, Message: syncMessages[code]}
 }
 
-// failureOf is what an error means for a run: the adapter's code and message, or `internal`.
-func failureOf(err error) *contract.CalendarSyncError {
+// calendarFailureOf is what an error means for a run: the adapter's code and message, or `internal`.
+func calendarFailureOf(err error) *contract.CalendarSyncError {
 	if failure, ok := errors.AsType[*IntegrationError](err); ok {
 		return &contract.CalendarSyncError{Code: failure.Code, Message: failure.Message}
 	}
 	logs.Error("calendar_sync.unexpected", err)
-	return syncFailure("internal")
+	return calendarSyncFailure("internal")
 }
 
-func isCode(err error, code string) bool {
+func isIntegrationCode(err error, code string) bool {
 	failure, ok := errors.AsType[*IntegrationError](err)
 	return ok && failure.Code == code
 }
@@ -91,48 +91,48 @@ func LockCalendarTarget(id string) (release func(), ok bool) {
 // result, recorded on the target as its health with the back-off; a target that is switched off, whose connection is
 // missing or whose adapter does not run is reported without touching its health. A target deleted during its run stops
 // it at the next step (a 404, as for any that does not exist).
-func syncCalendarTarget(ctx context.Context, c *app.Ctx, id string) (syncResult, error) {
+func syncCalendarTarget(ctx context.Context, c *app.Ctx, id string) (calendarSyncResult, error) {
 	t, err := db.Get[row.CalendarTarget](c.DB, id)
 	if err != nil || t == nil {
-		return syncResult{}, orNotFound(err, "Calendar target")
+		return calendarSyncResult{}, orNotFound(err, "Calendar target")
 	}
 	release, ok := LockCalendarTarget(t.ID)
 	if !ok {
-		return syncResult{Error: syncFailure("busy")}, nil
+		return calendarSyncResult{Error: calendarSyncFailure("busy")}, nil
 	}
 	defer release()
 	return runCalendarSync(ctx, c, *t)
 }
 
-func runCalendarSync(ctx context.Context, c *app.Ctx, t row.CalendarTarget) (syncResult, error) {
-	var none syncResult
+func runCalendarSync(ctx context.Context, c *app.Ctx, t row.CalendarTarget) (calendarSyncResult, error) {
+	var none calendarSyncResult
 	if !t.Enabled {
-		return syncResult{Error: syncFailure("disabled")}, nil
+		return calendarSyncResult{Error: calendarSyncFailure("disabled")}, nil
 	}
 	connection, err := db.Get[row.Connection](c.DB, t.ConnectionID)
 	if err != nil {
 		return none, err
 	}
 	if connection == nil || !connection.Enabled {
-		return syncResult{Error: syncFailure("no_connection")}, nil
+		return calendarSyncResult{Error: calendarSyncFailure("no_connection")}, nil
 	}
 	provider, ok := CalendarProviders.Get(t.Provider)
 	if !ok {
-		return syncResult{Error: syncFailure("provider_unavailable")}, nil
+		return calendarSyncResult{Error: calendarSyncFailure("provider_unavailable")}, nil
 	}
 
-	fail := func(failure *contract.CalendarSyncError, counts *contract.CalendarSyncCounts) (syncResult, error) {
+	fail := func(failure *contract.CalendarSyncError, counts *contract.CalendarSyncCounts) (calendarSyncResult, error) {
 		if err := recordTargetFailure(c, t, failure.Code, counts); err != nil {
 			return none, err
 		}
 		logs.Failed("calendar_sync.failed", "code", failure.Code, "provider", t.Provider)
-		return syncResult{Error: failure, Counts: or(counts, contract.CalendarSyncCounts{})}, nil
+		return calendarSyncResult{Error: failure, Counts: or(counts, contract.CalendarSyncCounts{})}, nil
 	}
 
 	cfg, err := targetConfig(t)
 	if err != nil {
 		logs.Error("calendar_sync.config_invalid", err)
-		return fail(syncFailure("config_invalid"), nil)
+		return fail(calendarSyncFailure("config_invalid"), nil)
 	}
 
 	resolved, err := ResolveConnection(c, *connection)
@@ -141,10 +141,10 @@ func runCalendarSync(ctx context.Context, c *app.Ctx, t row.CalendarTarget) (syn
 		session, err = provider.Open(ctx, resolved, t.RemoteCalendarID)
 	}
 	if err != nil {
-		if isCode(err, "not_found") {
-			return fail(syncFailure("calendar_missing"), nil)
+		if isIntegrationCode(err, "not_found") {
+			return fail(calendarSyncFailure("calendar_missing"), nil)
 		}
-		return fail(failureOf(err), nil)
+		return fail(calendarFailureOf(err), nil)
 	}
 	capabilities := session.Capabilities()
 	if err := saveCapabilities(c, t, capabilities); err != nil {
@@ -154,17 +154,17 @@ func runCalendarSync(ctx context.Context, c *app.Ctx, t row.CalendarTarget) (syn
 		return none, err
 	}
 	if !capabilities.Create {
-		return fail(syncFailure("unsupported"), nil)
+		return fail(calendarSyncFailure("unsupported"), nil)
 	}
 
 	from, to := syncReadRange(c.Now, config.TimeZone())
-	operations, unconfirmed, err := planSync(ctx, c, t, cfg, session, from, to,
+	operations, unconfirmed, err := planCalendarSync(ctx, c, t, cfg, session, from, to,
 		provider.Fingerprint(resolved.Config))
 	if err != nil {
-		return fail(failureOf(err), nil)
+		return fail(calendarFailureOf(err), nil)
 	}
 
-	done, err := applyOperations(ctx, c, t.ID, session, operations, applyOptions{
+	done, err := applyCalendarOps(ctx, c, t.ID, session, operations, calendarApplyOptions{
 		limit: maxSyncOperations, from: from, to: to, onRemoteDelete: cfg.OnRemoteDelete})
 	if err != nil {
 		return none, err
@@ -176,14 +176,14 @@ func runCalendarSync(ctx context.Context, c *app.Ctx, t row.CalendarTarget) (syn
 	counts.Unconfirmed += int64(len(unconfirmed))
 
 	if len(done.awaiting) > 0 && !done.aborted {
-		unfound, err := confirmUIDs(ctx, c, t.ID, session, from, to, done.awaiting)
+		unfound, err := confirmCalendarUIDs(ctx, c, t.ID, session, from, to, done.awaiting)
 		if err != nil && failure == nil {
-			failure = failureOf(err)
+			failure = calendarFailureOf(err)
 		}
 		counts.Unconfirmed += unfound
 	}
 	if failure == nil && counts.Unconfirmed > 0 {
-		failure = syncFailure("unconfirmed")
+		failure = calendarSyncFailure("unconfirmed")
 	}
 	if failure != nil {
 		return fail(failure, &counts)
@@ -191,10 +191,10 @@ func runCalendarSync(ctx context.Context, c *app.Ctx, t row.CalendarTarget) (syn
 	if err := recordTargetOk(c, t.ID, counts); err != nil {
 		return none, err
 	}
-	return syncResult{OK: true, Counts: counts}, nil
+	return calendarSyncResult{OK: true, Counts: counts}, nil
 }
 
-func planSync(ctx context.Context, c *app.Ctx, t row.CalendarTarget, cfg contract.CalendarTargetConfig,
+func planCalendarSync(ctx context.Context, c *app.Ctx, t row.CalendarTarget, cfg contract.CalendarTargetConfig,
 	session CalendarSession, from, to int64, fingerprint string,
 ) ([]calendarOp, []string, error) {
 	capabilities := session.Capabilities()
@@ -207,7 +207,7 @@ func planSync(ctx context.Context, c *app.Ctx, t row.CalendarTarget, cfg contrac
 	if err != nil {
 		return nil, nil, err
 	}
-	links, err := listLinks(c, t.ID)
+	links, err := calendarLinks(c, t.ID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -216,13 +216,13 @@ func planSync(ctx context.Context, c *app.Ctx, t row.CalendarTarget, cfg contrac
 	return operations, unconfirmed, nil
 }
 
-type applyOptions struct {
+type calendarApplyOptions struct {
 	limit          int
 	from, to       int64
 	onRemoteDelete string
 }
 
-type applied struct {
+type calendarApplied struct {
 	counts  contract.CalendarSyncCounts
 	failure *contract.CalendarSyncError
 	// aborted: the run stopped calling the calendar because it is out of reach.
@@ -233,30 +233,30 @@ type applied struct {
 	awaiting []string
 }
 
-type applier struct {
-	applied
+type calendarApplier struct {
+	calendarApplied
 	ctx        context.Context
 	c          *app.Ctx
 	targetID   string
 	session    CalendarSession
-	options    applyOptions
+	options    calendarApplyOptions
 	markerSeen bool
 }
 
-// applyOperations applies the steps of a plan. Steps that call the calendar are limited to options.limit calls (a
+// applyCalendarOps applies the steps of a plan. Steps that call the calendar are limited to options.limit calls (a
 // replace makes two; counts.remaining says how many steps are left) and stop altogether once the calendar system is out
 // of reach; the steps that only change what is remembered always run. A failed step is counted and the first failure
 // kept; the others go on. The error is one of the database.
-func applyOperations(ctx context.Context, c *app.Ctx, targetID string, session CalendarSession, operations []calendarOp,
-	options applyOptions,
-) (applied, error) {
-	a := applier{ctx: ctx, c: c, targetID: targetID, session: session, options: options}
+func applyCalendarOps(ctx context.Context, c *app.Ctx, targetID string, session CalendarSession, operations []calendarOp,
+	options calendarApplyOptions,
+) (calendarApplied, error) {
+	a := calendarApplier{ctx: ctx, c: c, targetID: targetID, session: session, options: options}
 	calls := 0
 	for _, op := range operations {
 		if !a.vanished {
 			there, err := exists[row.CalendarTarget](c, targetID)
 			if err != nil {
-				return a.applied, err
+				return a.calendarApplied, err
 			}
 			a.vanished = !there
 		}
@@ -280,7 +280,7 @@ func applyOperations(ctx context.Context, c *app.Ctx, targetID string, session C
 			calls += cost
 		}
 		if err := a.step(op); err != nil {
-			problem := failureOf(err)
+			problem := calendarFailureOf(err)
 			a.counts.Failed++
 			if a.failure == nil {
 				a.failure = problem
@@ -291,10 +291,10 @@ func applyOperations(ctx context.Context, c *app.Ctx, targetID string, session C
 			}
 		}
 	}
-	return a.applied, nil
+	return a.calendarApplied, nil
 }
 
-func (a *applier) step(op calendarOp) error {
+func (a *calendarApplier) step(op calendarOp) error {
 	switch op.Type {
 	case opCreate:
 		uid, err := a.create(*op.Item)
@@ -306,7 +306,7 @@ func (a *applier) step(op calendarOp) error {
 	case opUpdate:
 		// An event found gone when it was to be changed is a deleted event like any other.
 		err := a.session.Update(a.ctx, *op.UID, op.Item.CalendarItem)
-		if isCode(err, "not_found") {
+		if isIntegrationCode(err, "not_found") {
 			return a.deletedMeanwhile(*op.Item, op.Link)
 		}
 		if err != nil {
@@ -332,7 +332,7 @@ func (a *applier) step(op calendarOp) error {
 		}
 		a.counts.Deleted++
 	case opAdopt:
-		if err := setLinkUID(a.c, a.targetID, op.Item.Ref, *op.UID); err != nil {
+		if err := setCalendarLinkUID(a.c, a.targetID, op.Item.Ref, *op.UID); err != nil {
 			return err
 		}
 		a.counts.Adopted++
@@ -341,13 +341,13 @@ func (a *applier) step(op calendarOp) error {
 		if uid == nil && op.Link != nil {
 			uid = op.Link.RemoteUid
 		}
-		if err := a.save(*op.Item, linkValues{RemoteUID: new(or(uid, NoUID)), Status: contract.CalendarLinkStatusSynced,
+		if err := a.save(*op.Item, calendarLinkValues{RemoteUID: new(or(uid, NoUID)), Status: contract.CalendarLinkStatusSynced,
 			Hash: op.Item.Hash, PushedAt: new(a.c.Instant())}); err != nil {
 			return err
 		}
 		a.counts.Skipped++
 	case opForget:
-		if err := deleteLink(a.c, op.Link.ID); err != nil {
+		if err := deleteCalendarLink(a.c, op.Link.ID); err != nil {
 			return err
 		}
 		a.counts.Forgotten++
@@ -359,8 +359,8 @@ func (a *applier) step(op calendarOp) error {
 	return nil
 }
 
-func (a *applier) tombstone(item desiredItem) error {
-	err := a.save(item, linkValues{Status: contract.CalendarLinkStatusForgotten, Hash: item.Hash})
+func (a *calendarApplier) tombstone(item desiredItem) error {
+	err := a.save(item, calendarLinkValues{Status: contract.CalendarLinkStatusForgotten, Hash: item.Hash})
 	if err == nil {
 		a.counts.Forgotten++
 	}
@@ -368,19 +368,19 @@ func (a *applier) tombstone(item desiredItem) error {
 }
 
 // save writes the link of an item, only for a target that still exists.
-func (a *applier) save(item desiredItem, values linkValues) error {
+func (a *calendarApplier) save(item desiredItem, values calendarLinkValues) error {
 	return a.c.Tx(func() error {
 		there, err := exists[row.CalendarTarget](a.c, a.targetID)
 		if err != nil || !there {
 			a.vanished = err == nil
 			return err
 		}
-		return saveLink(a.c, a.targetID, item, values)
+		return saveCalendarLink(a.c, a.targetID, item, values)
 	})
 }
 
-func (a *applier) written(item desiredItem, uid *string) error {
-	err := a.save(item, linkValues{RemoteUID: uid, Status: contract.CalendarLinkStatusSynced, Hash: item.Hash,
+func (a *calendarApplier) written(item desiredItem, uid *string) error {
+	err := a.save(item, calendarLinkValues{RemoteUID: uid, Status: contract.CalendarLinkStatusSynced, Hash: item.Hash,
 		PushedAt: new(a.c.Instant())})
 	if err == nil && !a.vanished && uid == nil {
 		a.awaiting = append(a.awaiting, item.Ref)
@@ -388,7 +388,7 @@ func (a *applier) written(item desiredItem, uid *string) error {
 	return err
 }
 
-func (a *applier) create(item desiredItem) (*string, error) {
+func (a *calendarApplier) create(item desiredItem) (*string, error) {
 	uid, err := a.session.Create(a.ctx, item.CalendarItem)
 	if err != nil {
 		return nil, err
@@ -397,17 +397,17 @@ func (a *applier) create(item desiredItem) (*string, error) {
 }
 
 // remove deletes an event and its link; an event that is gone already is what a delete wants.
-func (a *applier) remove(uid string, link *row.CalendarLink) error {
-	if err := a.session.Delete(a.ctx, uid); err != nil && !isCode(err, "not_found") {
+func (a *calendarApplier) remove(uid string, link *row.CalendarLink) error {
+	if err := a.session.Delete(a.ctx, uid); err != nil && !isIntegrationCode(err, "not_found") {
 		return err
 	}
 	if link == nil {
 		return nil
 	}
-	return deleteLink(a.c, link.ID)
+	return deleteCalendarLink(a.c, link.ID)
 }
 
-func (a *applier) deletedMeanwhile(item desiredItem, link *row.CalendarLink) error {
+func (a *calendarApplier) deletedMeanwhile(item desiredItem, link *row.CalendarLink) error {
 	if link != nil && a.options.onRemoteDelete == contract.CalendarRemoteDeletePolicyForget {
 		return a.tombstone(item)
 	}
@@ -423,7 +423,7 @@ func (a *applier) deletedMeanwhile(item desiredItem, link *row.CalendarLink) err
 // run. If the marker did not survive (some calendars drop the description) the run stops there, so such a calendar gets
 // one stray event per run and not one per item; once the marker has been seen, the ids of the others are looked up
 // together at the end.
-func (a *applier) confirmFirst(item desiredItem, uid *string) error {
+func (a *calendarApplier) confirmFirst(item desiredItem, uid *string) error {
 	if uid != nil || a.markerSeen || a.vanished {
 		return nil
 	}
@@ -431,47 +431,49 @@ func (a *applier) confirmFirst(item desiredItem, uid *string) error {
 	if err != nil {
 		return err
 	}
-	found, ok := uidOf(events, item.Ref)
+	found, ok := calendarUIDOf(events, item.Ref)
 	if !ok {
 		a.counts.Unconfirmed++
 		if a.failure == nil {
-			a.failure = syncFailure("unconfirmed")
+			a.failure = calendarSyncFailure("unconfirmed")
 		}
 		a.aborted = true
 		return nil
 	}
 	a.markerSeen = true
-	if err := setLinkUID(a.c, a.targetID, item.Ref, found); err != nil {
+	if err := setCalendarLinkUID(a.c, a.targetID, item.Ref, found); err != nil {
 		return err
 	}
 	a.awaiting = slices.DeleteFunc(a.awaiting, func(ref string) bool { return ref == item.Ref })
 	return nil
 }
 
-// confirmUIDs looks up the events written without a known id by their ref and stores the ids. It answers how many were
+// confirmCalendarUIDs looks up the events written without a known id by their ref and stores the ids. It answers how many were
 // not found; those stay without an id and are looked for again by the next run.
-func confirmUIDs(ctx context.Context, c *app.Ctx, targetID string, session CalendarSession, from, to int64, refs []string) (int64, error) {
+func confirmCalendarUIDs(ctx context.Context, c *app.Ctx, targetID string, session CalendarSession, from, to int64,
+	refs []string,
+) (int64, error) {
 	events, err := session.ListEvents(ctx, from, to)
 	if err != nil {
 		return 0, err
 	}
 	var missing int64
 	for _, ref := range refs {
-		uid, ok := uidOf(events, ref)
+		uid, ok := calendarUIDOf(events, ref)
 		if !ok {
 			missing++
 			continue
 		}
-		if err := setLinkUID(c, targetID, ref, uid); err != nil {
+		if err := setCalendarLinkUID(c, targetID, ref, uid); err != nil {
 			return missing, err
 		}
 	}
 	return missing, nil
 }
 
-// uidOf is the id of the first of the events found for a ref, NoUID when the calendar gives none; ok is false without
+// calendarUIDOf is the id of the first of the events found for a ref, NoUID when the calendar gives none; ok is false without
 // any event.
-func uidOf(events []RemoteEvent, ref string) (uid string, ok bool) {
+func calendarUIDOf(events []RemoteEvent, ref string) (uid string, ok bool) {
 	var ids []string
 	for _, e := range events {
 		if e.Ref == nil || *e.Ref != ref {

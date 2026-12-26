@@ -39,7 +39,10 @@ func normalizeBaseURL(input string) (string, error) {
 	return u.Scheme + "://" + u.Host + strings.TrimRight(u.EscapedPath(), "/"), nil
 }
 
-var tokenRe = regexp.MustCompile(`^[\x21-\x7e]{1,4096}$`)
+// A token is printable ASCII; a regexp of Go cannot repeat as often as its longest length asks for.
+var tokenRe = regexp.MustCompile(`^[\x21-\x7e]+$`)
+
+const maxTokenLength = 4096
 
 // client makes the calls to one Home Assistant. Every failure is an *core.IntegrationError.
 type client struct {
@@ -54,7 +57,7 @@ func newClient(base, token string, insecureTLS, allowLoopback bool) (client, err
 		return client{}, err
 	}
 	// Before it can reach a header, where an error of the runtime would quote it.
-	if !tokenRe.MatchString(token) {
+	if len(token) > maxTokenLength || !tokenRe.MatchString(token) {
 		return client{}, failWith("unauthorized", "the access token is not valid", nil)
 	}
 	return client{base, token, insecureTLS, allowLoopback}, nil

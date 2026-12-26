@@ -96,7 +96,7 @@ func calendarDue(c *app.Ctx, t row.CalendarTarget) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	links, err := listLinks(c, t.ID)
+	links, err := calendarLinks(c, t.ID)
 	if err != nil {
 		return false, err
 	}

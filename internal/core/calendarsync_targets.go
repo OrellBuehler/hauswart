@@ -27,18 +27,17 @@ func mayManageTarget(c *app.Ctx, t row.CalendarTarget) bool {
 }
 
 func wireTarget(c *app.Ctx, t row.CalendarTarget) (out contract.CalendarTarget, err error) {
-	out = contract.CalendarTarget{ID: t.ID, Provider: t.Provider, Level: t.Level, OwnerID: t.UserID,
-		RemoteCalendarID: t.RemoteCalendarID, RemoteName: t.RemoteName, Name: t.Name, Enabled: t.Enabled, Status: t.Status,
-		LastError: t.LastError, LastOkAt: t.LastOkAt, LastCheckedAt: t.LastCheckedAt,
-		NextAttemptAt: nextAttemptAt(t), ConsecutiveFailures: t.ConsecutiveFailures, LastStats: targetStats(t),
-		CanManage: mayManageTarget(c, t), CreatedAt: t.CreatedAt, UpdatedAt: t.UpdatedAt}
+	out = wire[contract.CalendarTarget](t, "OwnerID", "Config", "Capabilities", "NextAttemptAt", "LastStats", "CanManage",
+		"EventCount")
+	out.OwnerID, out.NextAttemptAt, out.LastStats = t.UserID, nextAttemptAt(t), targetStats(t)
+	out.CanManage = mayManageTarget(c, t)
 	if out.Config, err = targetConfig(t); err != nil {
 		return out, err
 	}
 	if out.Capabilities, err = targetCapabilities(t); err != nil {
 		return out, err
 	}
-	out.EventCount, err = countLinks(c, t.ID)
+	out.EventCount, err = countCalendarLinks(c, t.ID)
 	return out, err
 }
 
@@ -275,7 +274,7 @@ func removeRemoteEvents(ctx context.Context, c *app.Ctx, t row.CalendarTarget) e
 	session, err := openCalendar(ctx, c, provider, *connection, t.RemoteCalendarID)
 	if err != nil {
 		// A calendar that is gone has no events left to remove.
-		if isCode(err, "not_found") {
+		if isIntegrationCode(err, "not_found") {
 			return nil
 		}
 		return calendarUpstream(err)
@@ -291,7 +290,7 @@ func removeRemoteEvents(ctx context.Context, c *app.Ctx, t row.CalendarTarget) e
 	if err != nil {
 		return calendarUpstream(err)
 	}
-	links, err := listLinks(c, t.ID)
+	links, err := calendarLinks(c, t.ID)
 	if err != nil {
 		return err
 	}
@@ -299,11 +298,11 @@ func removeRemoteEvents(ctx context.Context, c *app.Ctx, t row.CalendarTarget) e
 		OnRemoteDelete: contract.CalendarRemoteDeletePolicyRecreate, Kinds: contract.CalendarItemKinds, Now: c.Now})
 	// From here events are removed: if that stops, the target stays off so that a sync does not write them again.
 	if t.Enabled {
-		if err := updateTarget(c, t.ID, db.Set{"enabled": false}); err != nil {
+		if err := setCalendarTarget(c, t.ID, db.Set{"enabled": false}); err != nil {
 			return err
 		}
 	}
-	done, err := applyOperations(ctx, c, t.ID, session, operations, applyOptions{
+	done, err := applyCalendarOps(ctx, c, t.ID, session, operations, calendarApplyOptions{
 		limit: removeLimit, from: from, to: to, onRemoteDelete: contract.CalendarRemoteDeletePolicyRecreate})
 	if err != nil {
 		return err
