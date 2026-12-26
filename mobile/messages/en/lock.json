@@ -1,0 +1,11 @@
+{
+  "m_lock_title": "App lock",
+  "m_lock_toggle": "Unlock with {method}",
+  "m_lock_passcode": "passcode",
+  "m_lock_hint": "Asks when the app is opened and after more than a minute in the background. The app switcher does not show the content.",
+  "m_lock_unlock": "Unlock",
+  "m_lock_reason_unlock": "Unlock hauswart",
+  "m_lock_reason_on": "Switch the app lock on",
+  "m_lock_reason_off": "Switch the app lock off",
+  "m_lock_no_passcode": "This iPhone has no passcode. Set one in the iPhone's settings."
+}
