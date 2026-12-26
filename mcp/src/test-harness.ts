@@ -1,16 +1,66 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach } from "vitest";
-import type { FetchLike } from "../../src/lib/api/client";
+import { createApiClient, type FetchLike } from "../../src/lib/api/client";
+import { endpoints } from "../../src/lib/api/registry";
 import type { Scope } from "../../src/lib/api/scopes";
 import { putVehicleRequestSchema } from "../../src/lib/api/schemas/vehicles";
-import { addDays } from "../../src/lib/dates";
+import { addDays, todayIn } from "../../src/lib/dates";
 import { createInProcessFetch } from "../../src/lib/testing/api";
 import { createTestToken, createTestUser } from "../../src/lib/testing/auth";
 import { useTestDB } from "../../src/lib/testing/db";
 import type { ServiceContext } from "../../src/lib/server/service";
 import { putVehicle } from "../../src/lib/server/vehicles/vehicles";
 import { createHauswartServer, type ConnectOptions } from "./server";
+
+/**
+ * With `HAUSWART_TEST_MCP` (the path of `hauswart` built with `go build -tags mcptest`) the tools run in the Go MCP
+ * server: `hauswart mcp` over stdio, which reaches the in-process hauswart through a local port. `opts.tools` adds
+ * tools written in TypeScript, so such a server is the TypeScript one either way.
+ */
+const BINARY = process.env.HAUSWART_TEST_MCP;
+
+/** Serves `fetch` on a local port, as the address `http://localhost`. */
+async function serve(fetch: FetchLike) {
+  const server = createServer((req, res) => {
+    void (async () => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      try {
+        const headers: Record<string, string> = {};
+        for (const name of ["authorization", "accept", "content-type"]) {
+          const value = req.headers[name];
+          if (typeof value === "string") headers[name] = value;
+        }
+        const response = await fetch(`http://localhost${req.url}`, {
+          method: req.method,
+          headers,
+          body: chunks.length ? Buffer.concat(chunks).toString() : undefined,
+        });
+        res.writeHead(response.status, Object.fromEntries(response.headers));
+        res.end(Buffer.from(await response.arrayBuffer()));
+      } catch (error) {
+        // The test build of the binary turns this into a request that got no answer.
+        res.writeHead(502, {
+          "x-test-network-error": (error as Error).message,
+        });
+        res.end();
+      }
+    })();
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}`,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
 
 /** A block of a result that is not text: an image or an embedded resource. */
 export type MediaBlock = { type: string } & Record<string, unknown>;
@@ -62,9 +112,43 @@ export function parseReply(result: {
 export function useMcp() {
   const db = useTestDB();
   const clients: Client[] = [];
+  const servers: (() => void)[] = [];
   afterEach(async () => {
     await Promise.all(clients.splice(0).map((c) => c.close()));
+    for (const close of servers.splice(0)) close();
   });
+
+  /** The Go server for `token`, with what the tests read of the TypeScript server object. */
+  async function spawn(
+    client: Client,
+    token: string,
+    fetch: FetchLike,
+    newKey?: () => string,
+  ) {
+    const api = createApiClient(fetch, "http://localhost", { token });
+    const listening = await serve(fetch);
+    servers.push(listening.close);
+    await client.connect(
+      new StdioClientTransport({
+        command: BINARY!,
+        args: ["mcp"],
+        env: {
+          HAUSWART_URL: listening.url,
+          HAUSWART_TOKEN: token,
+          // A test that chooses the idempotency keys hands them over in advance.
+          ...(newKey && {
+            HAUSWART_TEST_KEYS: Array.from({ length: 50 }, newKey).join(),
+          }),
+        },
+        stderr: "ignore",
+      }),
+    );
+    const household = await api.call(endpoints.householdGet);
+    return {
+      tools: (await client.listTools()).tools.map((t) => t.name),
+      context: { api, household, today: () => todayIn(household.timezone, Date.now()) },
+    };
+  }
 
   /** A client connected to the in-process server as `user`, with a token of its own. */
   async function attach(
@@ -81,18 +165,25 @@ export function useMcp() {
       scopes: opts.scopes ?? ["read", "write"],
     });
     const inner = createInProcessFetch();
-    const server = await createHauswartServer({
-      url: "http://localhost",
-      token,
-      fetch: opts.fetch ? opts.fetch(inner) : inner,
-      newKey: opts.newKey,
-      tools: opts.tools,
-    });
-    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-    await server.server.connect(serverSide);
+    const fetch = opts.fetch ? opts.fetch(inner) : inner;
     const client = new Client({ name: "test", version: "0.0.0" });
-    await client.connect(clientSide);
     clients.push(client);
+    let server;
+    if (BINARY && !opts.tools) {
+      server = await spawn(client, token, fetch, opts.newKey);
+    } else {
+      const local = await createHauswartServer({
+        url: "http://localhost",
+        token,
+        fetch,
+        newKey: opts.newKey,
+        tools: opts.tools,
+      });
+      const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+      await local.server.connect(serverSide);
+      await client.connect(clientSide);
+      server = local;
+    }
 
     async function call(name: string, args: Record<string, unknown> = {}) {
       return parseReply(
