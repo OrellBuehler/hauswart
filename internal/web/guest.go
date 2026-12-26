@@ -17,7 +17,6 @@ import (
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/core"
 	"github.com/orellbuehler/hauswart/internal/dates"
-	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/files"
 	"github.com/orellbuehler/hauswart/internal/i18n"
 	"github.com/orellbuehler/hauswart/internal/js"
@@ -126,7 +125,7 @@ func (s *Server) renderGuest(w http.ResponseWriter, r *http.Request, status int,
 }
 
 func guestFailed(w http.ResponseWriter, r *http.Request, err error) {
-	logs.Error("guest.failed", err, "code", db.Code(err))
+	logs.Error("guest.failed", err)
 	internalError(w, r)
 }
 
