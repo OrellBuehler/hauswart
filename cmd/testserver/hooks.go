@@ -17,6 +17,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/core"
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/netguard"
+	"github.com/orellbuehler/hauswart/internal/row"
 )
 
 // What only the test process can answer is asked there (src/lib/testing/go-server.ts): the names of `setHostResolver`,
@@ -72,6 +73,33 @@ func resolve(ctx context.Context, host string) ([]string, error) {
 	return out.Addresses, nil
 }
 
+// followFinance registers the finance providers of the test process: each sync runs there.
+func followFinance(header string) error {
+	var kinds []string
+	if err := json.Unmarshal([]byte(header), &kinds); err != nil {
+		return err
+	}
+	for _, kind := range contract.IntegrationKinds {
+		remove := core.FinanceProviders.Register(kind, core.FinanceProvider{Kind: kind,
+			Sync: func(ctx context.Context, c *app.Ctx, connection row.Connection) (core.FinanceSyncResult, error) {
+				result, err := call[struct {
+					OK    bool             `json:"ok"`
+					Error *remoteError     `json:"error"`
+					Stats map[string]int64 `json:"stats"`
+				}](ctx, kind, "financeSync", map[string]any{"connectionId": connection.ID, "now": c.Now})
+				out := core.FinanceSyncResult{OK: result.OK, Stats: result.Stats}
+				if e := result.Error; e != nil && e.Code != nil {
+					out.Error = &core.IntegrationError{Code: *e.Code, Message: e.Message}
+				}
+				return out, err
+			}})
+		if !slices.Contains(kinds, kind) {
+			remove()
+		}
+	}
+	return nil
+}
+
 // follow takes over, from the headers of a request, the host policy and the adapters the test has at that moment.
 func follow(r *http.Request) error {
 	if lenient := r.Header.Get("X-Test-Lenient-Hosts"); lenient != "" {
@@ -80,6 +108,11 @@ func follow(r *http.Request) error {
 			resolver = resolve
 		}
 		netguard.SetTestPolicy(lenient == "true", resolver)
+	}
+	if header := r.Header.Get("X-Test-Finance-Providers"); header != "" {
+		if err := followFinance(header); err != nil {
+			return err
+		}
 	}
 	header := r.Header.Get("X-Test-Integrations")
 	if header == "" {
