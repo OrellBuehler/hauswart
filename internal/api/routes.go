@@ -79,7 +79,13 @@ func NewRouter() *Router {
 	return router
 }
 
-// Serve answers a request below /api/v1/.
+// Versioned says whether a path belongs to the versioned API (/api/v1/, /api/v2/).
+func Versioned(path string) bool {
+	version, _, below := strings.Cut(strings.TrimPrefix(path, "/api/"), "/")
+	return below && strings.HasPrefix(path, "/api/") && slices.Contains(contract.APIVersions, version)
+}
+
+// Serve answers a request of the versioned API.
 func (router *Router) Serve(c *Call) {
 	segments := strings.Split(c.R.URL.EscapedPath(), "/")
 	found := router.root.find(segments)
