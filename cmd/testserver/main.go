@@ -65,6 +65,9 @@ func apply(c control) error {
 	if err != nil {
 		return err
 	}
+	// As for the TypeScript server under test, a request's own address is the app's origin; ORIGIN still says what
+	// links back to the app are built from.
+	settings.Origin = ""
 	handler, err = web.New(settings)
 	return err
 }

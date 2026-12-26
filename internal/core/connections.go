@@ -215,7 +215,7 @@ func SaveIntegration(ctx context.Context, c *app.Ctx, kind string, in contract.S
 			}
 			return app.InvalidField("token", "Enter the access token.")
 		}
-		set := db.Set{"base_url": baseURL, "allow_insecure_tls": in.AllowInsecureTls, "config_json": db.JSON{V: config},
+		set := db.Set{"base_url": baseURL, "allow_insecure_tls": in.AllowInsecureTls, "config_json": config,
 			"enabled": or(in.Enabled, existing == nil || existing.Enabled)}
 		if token != "" {
 			if set["token_enc"], err = secrets.Encrypt(token); err != nil {
