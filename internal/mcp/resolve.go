@@ -127,3 +127,24 @@ func (s *session) resolveTask(ref string) (contract.Task, error) {
 		func(t contract.Task, text string) bool { return sameLower(t.Title, text) },
 		func(t contract.Task) (string, string) { return t.Title, t.ID })
 }
+
+// The ids behind the references a record takes.
+func (s *session) roomID(ref string) (string, error) {
+	room, err := s.resolveRoom(ref)
+	return room.ID, err
+}
+
+func (s *session) assetID(ref string) (string, error) {
+	asset, err := s.resolveAsset(ref)
+	return asset.ID, err
+}
+
+func (s *session) contactID(ref string) (string, error) {
+	contact, err := s.resolveContact(ref)
+	return contact.ID, err
+}
+
+func (s *session) vehicleID(ref string) (string, error) {
+	vehicle, err := s.resolveVehicle(ref)
+	return vehicle.ID, err
+}

@@ -11,4 +11,6 @@ var catalogue = []*tool{
 	getStats, listNotifications, markNotificationsRead,
 	search, listPages, getPage, createPage, updatePage, restorePageRevision,
 	searchDocuments, getDocument, listDocumentLinks, linkDocument, unlinkDocument,
+	updateDefect, listDefects, getDefect, createDefect, setDefectStatus,
+	listParts, adjustStock, savePart, linkPart,
 }

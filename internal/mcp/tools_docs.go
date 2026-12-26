@@ -214,17 +214,11 @@ func (in pageInput) body(s *session) (body, error) {
 	if err != nil {
 		return nil, err
 	}
-	asset, err := idOfNamed(in.Asset, func(ref string) (string, error) {
-		a, err := s.resolveAsset(ref)
-		return a.ID, err
-	})
+	asset, err := idOfNamed(in.Asset, s.assetID)
 	if err != nil {
 		return nil, err
 	}
-	room, err := idOfNamed(in.Room, func(ref string) (string, error) {
-		r, err := s.resolveRoom(ref)
-		return r.ID, err
-	})
+	room, err := idOfNamed(in.Room, s.roomID)
 	if err != nil {
 		return nil, err
 	}

@@ -79,17 +79,11 @@ func (in assetInput) body(s *session) (body, error) {
 	if err != nil {
 		return nil, err
 	}
-	room, err := idOfNamed(in.Room, func(ref string) (string, error) {
-		r, err := s.resolveRoom(ref)
-		return r.ID, err
-	})
+	room, err := idOfNamed(in.Room, s.roomID)
 	if err != nil {
 		return nil, err
 	}
-	vehicle, err := idOfNamed(in.Vehicle, func(ref string) (string, error) {
-		v, err := s.resolveVehicle(ref)
-		return v.ID, err
-	})
+	vehicle, err := idOfNamed(in.Vehicle, s.vehicleID)
 	if err != nil {
 		return nil, err
 	}
