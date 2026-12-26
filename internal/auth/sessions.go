@@ -15,6 +15,10 @@ const (
 	SessionMaxLifetimeMS = 180 * dayMS
 )
 
+// receivesNoPush is for deleting sessions that ran out: one whose device receives web push stays as a row (it signs
+// nobody in any more), because the subscription goes with it. Ending a session on purpose deletes both.
+const receivesNoPush = "NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE session_id = sessions.id)"
+
 func CreateSession(s *db.Session, userID string, now int64) (token string, session app.SessionInfo, err error) {
 	token = secrets.Token()
 	session = app.SessionInfo{ID: secrets.Hash(token), ExpiresAt: dates.Instant(now + sessionLifetimeMS)}
@@ -37,7 +41,8 @@ func ValidateSession(s *db.Session, token string, now int64) (p *app.Principal, 
 	lastValid := int64(found.Session.CreatedAt) + SessionMaxLifetimeMS
 	expires := int64(found.Session.ExpiresAt)
 	if expires <= now || lastValid <= now {
-		return nil, false, InvalidateSession(s, id)
+		_, err := db.Delete[row.Session](s, "WHERE id = ? AND "+receivesNoPush, id)
+		return nil, false, err
 	}
 	if expires-now < sessionRefreshMS {
 		expires, refreshed = min(now+sessionLifetimeMS, lastValid), true
@@ -73,7 +78,7 @@ func IssueLogin(c *app.Ctx, userID string) (login Login, err error) {
 	if user == nil {
 		return login, errUserNotFound()
 	}
-	if _, err := db.Delete[row.Session](c.DB, "WHERE expires_at < ?", c.Now); err != nil {
+	if _, err := db.Delete[row.Session](c.DB, "WHERE expires_at < ? AND "+receivesNoPush, c.Now); err != nil {
 		return login, err
 	}
 	login.User = Caller(*user)
@@ -81,9 +86,20 @@ func IssueLogin(c *app.Ctx, userID string) (login Login, err error) {
 	return login, err
 }
 
-// VerifyCredentials is the user of a name and password, nil when either is wrong (which one cannot be told, not from the
-// time it takes either). The error is a 429 once too many failed. A future second factor slots in after this step.
-func VerifyCredentials(c *app.Ctx, username, password, address string) (*app.User, error) {
+// codeBehind splits a password that ends in six digits. That is how a released app that has no field for the code signs
+// in to an account with two-step sign-in.
+func codeBehind(password string) (before, code string, ok bool) {
+	at := len(password) - 6
+	if at < 1 || !totpCodeRE.MatchString(password[at:]) {
+		return "", "", false
+	}
+	return password[:at], password[at:], true
+}
+
+// VerifyCredentials is the user of a name, a password and, for an account with two-step sign-in, the code; nil when name
+// or password is wrong (which one cannot be told, not from the time it takes either). The error is a 429 once too many
+// failed, or the 400 that says the code is missing or wrong.
+func VerifyCredentials(c *app.Ctx, username, password string, code *string, address string) (*app.User, error) {
 	release, err := LoginLimiter.Acquire(username, address)
 	if err != nil {
 		return nil, err
@@ -92,16 +108,38 @@ func VerifyCredentials(c *app.Ctx, username, password, address string) (*app.Use
 	if err != nil {
 		return nil, err
 	}
+	matches := func(candidate string) bool {
+		if user == nil {
+			VerifyPassword(candidate, dummyHash)
+			return false
+		}
+		return VerifyPassword(candidate, user.PasswordHash)
+	}
+	ok := matches(password)
+	if !ok && code == nil {
+		// The second check runs for every such password, so its time says nothing about the account.
+		if before, digits, split := codeBehind(password); split && matches(before) {
+			on, err := confirmedTwoFactor(c.DB, user.ID)
+			if err != nil {
+				return nil, err
+			}
+			if on != nil {
+				ok, code = true, &digits
+			}
+		}
+	}
 	if user == nil {
-		VerifyPassword(password, dummyHash)
 		logAttempt("login_failed", nil)
 		return nil, nil
 	}
-	if !VerifyPassword(password, user.PasswordHash) {
+	if !ok {
 		logAttempt("login_failed", &user.ID)
 		return nil, nil
 	}
 	release()
+	if err := requireSecondFactor(c, user, code, address); err != nil {
+		return nil, err
+	}
 	logAttempt("login_succeeded", &user.ID)
 	caller := Caller(*user)
 	return &caller, nil
@@ -110,23 +148,14 @@ func VerifyCredentials(c *app.Ctx, username, password, address string) (*app.Use
 // ChangePassword is a person changing their own password; .claude/rules/auth-api.md says what it ends. keepSession is the
 // session making the change.
 func ChangePassword(c *app.Ctx, current, next, keepSession, address string) error {
-	wrong := app.InvalidField("currentPassword", "The current password is wrong.")
-	user, err := db.Get[row.User](c.DB, c.User.ID)
+	user, err := checkOwnPassword(c, c.User.ID, current, address)
 	if err != nil {
 		return err
 	}
 	if user == nil {
-		return errUserNotFound()
+		logAttempt("password_change_failed", &c.User.ID)
+		return errWrongCurrentPassword()
 	}
-	release, err := LoginLimiter.Acquire(user.Username, address)
-	if err != nil {
-		return err
-	}
-	if !VerifyPassword(current, user.PasswordHash) {
-		logAttempt("password_change_failed", &user.ID)
-		return wrong
-	}
-	release()
 	hash := HashPassword(next)
 	return c.Tx(func() error {
 		// Only if it is still the hash that was checked: a reset that landed in between is not overwritten.
@@ -135,7 +164,7 @@ func ChangePassword(c *app.Ctx, current, next, keepSession, address string) erro
 			return err
 		}
 		if len(changed) == 0 {
-			return wrong
+			return errWrongCurrentPassword()
 		}
 		if _, err := db.Delete[row.Session](c.DB, "WHERE user_id = ? AND id != ?", user.ID, keepSession); err != nil {
 			return err

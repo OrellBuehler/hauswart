@@ -51,7 +51,7 @@ function clientOf(first: unknown): Client | null {
 }
 
 const TABLES = `select name from sqlite_schema where type = 'table' and name not glob 'sqlite_*' and name not glob '__*'
-  and name not like '%_fts%' order by name`;
+  and name not like '%_fts%' and name <> 'search_vocab' order by name`;
 let tables: string[] | null = null;
 
 let triggers: number | null = null;

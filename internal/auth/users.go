@@ -96,8 +96,9 @@ type UserUpdate struct {
 }
 
 // UpdateUser is an administrator's edit of an account. The last administrator cannot be demoted. A password reset ends the
-// account's sessions (except keepSession, the caller's own) and revokes its API tokens; demoting an administrator
-// revokes the tokens that hold the admin scope.
+// account's sessions (except keepSession, the caller's own) and revokes its API tokens; resetting somebody else's also
+// turns two-step sign-in off and removes the passkeys. Demoting an administrator revokes the tokens that hold the admin
+// scope.
 func UpdateUser(c *app.Ctx, id string, patch contract.UpdateUserRequest, keepSession string) (out UserUpdate, err error) {
 	set := db.Set{}
 	if patch.Role != nil {
@@ -144,8 +145,10 @@ func UpdateUser(c *app.Ctx, id string, patch contract.UpdateUserRequest, keepSes
 			if _, err := db.Delete[row.Session](c.DB, "WHERE user_id = ? AND id != ?", id, keepSession); err != nil {
 				return err
 			}
-			_, err := RevokeUserTokens(c.DB, id, "", clock.Now())
-			return err
+			if _, err := RevokeUserTokens(c.DB, id, "", clock.Now()); err != nil || keepSession != "" {
+				return err
+			}
+			return clearSignInMethods(c.DB, id)
 		}
 		if !demoted {
 			return nil

@@ -23,6 +23,13 @@ import {
   testHostResolver,
 } from "#lib/server/net/host-policy.ts";
 import {
+  getChannel,
+  registeredChannels,
+  type ChannelAction,
+  type DeliverableNotification,
+  type NotificationRecipient,
+} from "#lib/server/notifications/channels.ts";
+import {
   getCalendarProvider,
   type CalendarItem,
   type CalendarSession,
@@ -58,8 +65,8 @@ let count = 0;
 
 /*
  * What only this process can answer the Go server it asks here: the names of `setHostResolver`, the adapters a test
- * registered with `registerIntegration` and `registerFinanceProvider` (they run here, on the same database), and its log
- * lines, which are replayed on the console for tests that watch it.
+ * registered with `registerIntegration` and `registerFinanceProvider` and the channels of `registerNotificationChannel`
+ * (they run here, on the same database), and its log lines, which are replayed on the console for tests that watch it.
  */
 interface AdapterCall {
   kind: IntegrationKind;
@@ -182,6 +189,29 @@ function runCalendar(call: CalendarCall): Promise<unknown> {
   });
 }
 
+interface ChannelCall {
+  name: string;
+  notification: Omit<DeliverableNotification, "createdAt"> & {
+    createdAt: number;
+  };
+  recipient: NotificationRecipient;
+  actions: ChannelAction[];
+  targets?: string[];
+}
+
+function runChannel(call: ChannelCall): Promise<unknown> {
+  return outcome(() =>
+    getChannel(call.name)!.deliver(
+      {
+        ...call.notification,
+        createdAt: new Date(call.notification.createdAt),
+      },
+      call.recipient,
+      { actions: call.actions, targets: call.targets },
+    ),
+  );
+}
+
 async function answerHook(path: string, input: unknown): Promise<unknown> {
   if (path === "/log") {
     const { level, line } = input as {
@@ -200,6 +230,7 @@ async function answerHook(path: string, input: unknown): Promise<unknown> {
     }
   }
   if (path === "/calendar") return runCalendar(input as CalendarCall);
+  if (path === "/channel") return runChannel(input as ChannelCall);
   const call = input as AdapterCall;
   return call.method === "financeSync"
     ? runFinanceSync(call)
@@ -255,16 +286,6 @@ function calendars(): Record<string, string> {
   };
 }
 
-afterAll(async () => {
-  (await running)?.child.kill("SIGKILL");
-  running = null;
-  void hooks?.stop(true);
-  hooks = null;
-  if (directory) rmSync(directory, { recursive: true, force: true });
-  directory = null;
-  count = 0;
-});
-
 function start() {
   return new Promise<{ child: ChildProcess; port: number }>(
     (resolve, reject) => {
@@ -286,6 +307,19 @@ function start() {
         (stream as unknown as { unref?: () => void }).unref?.();
     },
   );
+}
+
+// Registered while the test file is collected: a hook added from inside a test never runs.
+if (BINARY) {
+  afterAll(async () => {
+    (await running)?.child.kill("SIGKILL");
+    running = null;
+    void hooks?.stop(true);
+    hooks = null;
+    if (directory) rmSync(directory, { recursive: true, force: true });
+    directory = null;
+    count = 0;
+  });
 }
 
 interface Answer {
@@ -398,6 +432,7 @@ export async function callGoServer(
     "x-test-now": String(clockNow()),
     "x-test-lenient-hosts": String(isLenientHostPolicy()),
     "x-test-integrations": JSON.stringify(adapters()),
+    "x-test-channels": JSON.stringify(registeredChannels()),
     "x-test-finance-providers": JSON.stringify(
       financeProviders().map((p) => p.kind),
     ),

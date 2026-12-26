@@ -1354,6 +1354,82 @@ func (r *FinanceSyncState) Fields() []any {
 	return []any{&r.ConnectionID, &r.TransactionsSince, &r.BillsSince, &r.TransactionsScope, &r.BillsScope, &r.LastRunAt, &r.CreatedAt, &r.UpdatedAt}
 }
 
+// FloorPlanAsset is a row of floor_plan_assets.
+type FloorPlanAsset struct {
+	AssetID    string
+	PlanRoomID string
+	X          int64
+	Y          int64
+	CreatedAt  dates.Instant
+	UpdatedAt  dates.Instant
+}
+
+var FloorPlanAssetTable = &db.Table{Name: "floor_plan_assets", Columns: []db.Column{
+	{Name: "asset_id", NotNull: true},
+	{Name: "plan_room_id", NotNull: true},
+	{Name: "x", NotNull: true},
+	{Name: "y", NotNull: true},
+	{Name: "created_at", NotNull: true},
+	{Name: "updated_at", NotNull: true},
+}}
+
+func (*FloorPlanAsset) Table() *db.Table { return FloorPlanAssetTable }
+func (r *FloorPlanAsset) Fields() []any {
+	return []any{&r.AssetID, &r.PlanRoomID, &r.X, &r.Y, &r.CreatedAt, &r.UpdatedAt}
+}
+
+// FloorPlanRoom is a row of floor_plan_rooms.
+type FloorPlanRoom struct {
+	ID        string
+	PlanID    string
+	RoomID    *string
+	X         int64
+	Y         int64
+	Rotation  int64
+	Geometry  contract.FloorPlanGeometry
+	CreatedAt dates.Instant
+	UpdatedAt dates.Instant
+}
+
+var FloorPlanRoomTable = &db.Table{Name: "floor_plan_rooms", Columns: []db.Column{
+	{Name: "id", NotNull: true, ID: true},
+	{Name: "plan_id", NotNull: true},
+	{Name: "room_id"},
+	{Name: "x", NotNull: true},
+	{Name: "y", NotNull: true},
+	{Name: "rotation", NotNull: true},
+	{Name: "geometry", JSON: true, NotNull: true},
+	{Name: "created_at", NotNull: true},
+	{Name: "updated_at", NotNull: true},
+}}
+
+func (*FloorPlanRoom) Table() *db.Table { return FloorPlanRoomTable }
+func (r *FloorPlanRoom) Fields() []any {
+	return []any{&r.ID, &r.PlanID, &r.RoomID, &r.X, &r.Y, &r.Rotation, &r.Geometry, &r.CreatedAt, &r.UpdatedAt}
+}
+
+// FloorPlan is a row of floor_plans.
+type FloorPlan struct {
+	ID        string
+	Name      string
+	SortOrder int64
+	CreatedAt dates.Instant
+	UpdatedAt dates.Instant
+}
+
+var FloorPlanTable = &db.Table{Name: "floor_plans", Columns: []db.Column{
+	{Name: "id", NotNull: true, ID: true},
+	{Name: "name", NotNull: true},
+	{Name: "sort_order", NotNull: true},
+	{Name: "created_at", NotNull: true},
+	{Name: "updated_at", NotNull: true},
+}}
+
+func (*FloorPlan) Table() *db.Table { return FloorPlanTable }
+func (r *FloorPlan) Fields() []any {
+	return []any{&r.ID, &r.Name, &r.SortOrder, &r.CreatedAt, &r.UpdatedAt}
+}
+
 // FuelLog is a row of fuel_logs.
 type FuelLog struct {
 	ID             string
@@ -1852,6 +1928,40 @@ func (r *Part) Fields() []any {
 	return []any{&r.ID, &r.Name, &r.PartNumber, &r.Supplier, &r.ShopURL, &r.UnitPriceMinor, &r.Currency, &r.StockCount, &r.MinStock, &r.ReorderQty, &r.LeadTimeDays, &r.OrderedAt, &r.OrderedQty, &r.Notes, &r.ArchivedAt, &r.CreatedAt, &r.UpdatedAt}
 }
 
+// Passkey is a row of passkeys.
+type Passkey struct {
+	ID           string
+	UserID       string
+	Name         string
+	CredentialID string
+	PublicKey    string
+	Counter      int64
+	Transports   []string
+	BackedUp     bool
+	LastUsedAt   *dates.Instant
+	CreatedAt    dates.Instant
+	UpdatedAt    dates.Instant
+}
+
+var PasskeyTable = &db.Table{Name: "passkeys", Columns: []db.Column{
+	{Name: "id", NotNull: true, ID: true},
+	{Name: "user_id", NotNull: true},
+	{Name: "name", NotNull: true},
+	{Name: "credential_id", NotNull: true},
+	{Name: "public_key", NotNull: true},
+	{Name: "counter", NotNull: true},
+	{Name: "transports", JSON: true, NotNull: true},
+	{Name: "backed_up", NotNull: true},
+	{Name: "last_used_at"},
+	{Name: "created_at", NotNull: true},
+	{Name: "updated_at", NotNull: true},
+}}
+
+func (*Passkey) Table() *db.Table { return PasskeyTable }
+func (r *Passkey) Fields() []any {
+	return []any{&r.ID, &r.UserID, &r.Name, &r.CredentialID, &r.PublicKey, &r.Counter, &r.Transports, &r.BackedUp, &r.LastUsedAt, &r.CreatedAt, &r.UpdatedAt}
+}
+
 // PendingReaction is a row of pending_reactions.
 type PendingReaction struct {
 	ID            string
@@ -1878,6 +1988,64 @@ var PendingReactionTable = &db.Table{Name: "pending_reactions", Columns: []db.Co
 func (*PendingReaction) Table() *db.Table { return PendingReactionTable }
 func (r *PendingReaction) Fields() []any {
 	return []any{&r.ID, &r.HintID, &r.EntityID, &r.TransitionKey, &r.FireAt, &r.Status, &r.CreatedAt, &r.UpdatedAt}
+}
+
+// PushSubscription is a row of push_subscriptions.
+type PushSubscription struct {
+	ID         string
+	UserID     string
+	SessionID  string
+	Endpoint   string
+	P256dh     string
+	Auth       string
+	Origin     string
+	Label      string
+	LastSentAt *dates.Instant
+	CreatedAt  dates.Instant
+	UpdatedAt  dates.Instant
+}
+
+var PushSubscriptionTable = &db.Table{Name: "push_subscriptions", Columns: []db.Column{
+	{Name: "id", NotNull: true, ID: true},
+	{Name: "user_id", NotNull: true},
+	{Name: "session_id", NotNull: true},
+	{Name: "endpoint", NotNull: true},
+	{Name: "p256dh", NotNull: true},
+	{Name: "auth", NotNull: true},
+	{Name: "origin", NotNull: true},
+	{Name: "label", NotNull: true},
+	{Name: "last_sent_at"},
+	{Name: "created_at", NotNull: true},
+	{Name: "updated_at", NotNull: true},
+}}
+
+func (*PushSubscription) Table() *db.Table { return PushSubscriptionTable }
+func (r *PushSubscription) Fields() []any {
+	return []any{&r.ID, &r.UserID, &r.SessionID, &r.Endpoint, &r.P256dh, &r.Auth, &r.Origin, &r.Label, &r.LastSentAt, &r.CreatedAt, &r.UpdatedAt}
+}
+
+// RecoveryCode is a row of recovery_codes.
+type RecoveryCode struct {
+	ID        string
+	UserID    string
+	CodeHash  string
+	UsedAt    *dates.Instant
+	CreatedAt dates.Instant
+	UpdatedAt dates.Instant
+}
+
+var RecoveryCodeTable = &db.Table{Name: "recovery_codes", Columns: []db.Column{
+	{Name: "id", NotNull: true, ID: true},
+	{Name: "user_id", NotNull: true},
+	{Name: "code_hash", NotNull: true},
+	{Name: "used_at"},
+	{Name: "created_at", NotNull: true},
+	{Name: "updated_at", NotNull: true},
+}}
+
+func (*RecoveryCode) Table() *db.Table { return RecoveryCodeTable }
+func (r *RecoveryCode) Fields() []any {
+	return []any{&r.ID, &r.UserID, &r.CodeHash, &r.UsedAt, &r.CreatedAt, &r.UpdatedAt}
 }
 
 // Room is a row of rooms.
@@ -2408,6 +2576,30 @@ func (r *TireSet) Fields() []any {
 	return []any{&r.ID, &r.AssetID, &r.Season, &r.Brand, &r.Model, &r.Size, &r.Dot, &r.TreadDepthMm, &r.TreadMeasuredOn, &r.StorageLocation, &r.StorageContactID, &r.Mounted, &r.PurchasedOn, &r.RetiredAt, &r.Notes, &r.CreatedAt, &r.UpdatedAt}
 }
 
+// TwoFactor is a row of two_factor.
+type TwoFactor struct {
+	UserID       string
+	Secret       string
+	ConfirmedAt  *dates.Instant
+	LastUsedStep *int64
+	CreatedAt    dates.Instant
+	UpdatedAt    dates.Instant
+}
+
+var TwoFactorTable = &db.Table{Name: "two_factor", Columns: []db.Column{
+	{Name: "user_id", NotNull: true},
+	{Name: "secret", NotNull: true},
+	{Name: "confirmed_at"},
+	{Name: "last_used_step"},
+	{Name: "created_at", NotNull: true},
+	{Name: "updated_at", NotNull: true},
+}}
+
+func (*TwoFactor) Table() *db.Table { return TwoFactorTable }
+func (r *TwoFactor) Fields() []any {
+	return []any{&r.UserID, &r.Secret, &r.ConfirmedAt, &r.LastUsedStep, &r.CreatedAt, &r.UpdatedAt}
+}
+
 // User is a row of users.
 type User struct {
 	ID           string
@@ -2546,6 +2738,9 @@ var Tables = []*db.Table{
 	ExternalDocumentTable,
 	FinanceSuggestionTable,
 	FinanceSyncStateTable,
+	FloorPlanAssetTable,
+	FloorPlanRoomTable,
+	FloorPlanTable,
 	FuelLogTable,
 	GuestLinkTable,
 	HouseholdTable,
@@ -2560,7 +2755,10 @@ var Tables = []*db.Table{
 	OdometerReadingTable,
 	PartMovementTable,
 	PartTable,
+	PasskeyTable,
 	PendingReactionTable,
+	PushSubscriptionTable,
+	RecoveryCodeTable,
 	RoomTable,
 	ServiceLogTable,
 	SessionTable,
@@ -2576,6 +2774,7 @@ var Tables = []*db.Table{
 	TaskTable,
 	TireSetEventTable,
 	TireSetTable,
+	TwoFactorTable,
 	UserTable,
 	VehicleDetailTable,
 	VehicleModelTable,

@@ -15,7 +15,8 @@ import (
 var notSynced = []string{
 	"sessions", "auth_events", "api_tokens", "idempotency_keys", "connections", "calendar_targets", "calendar_links",
 	"external_document_sync", "signals", "signal_samples", "external_dates", "pending_reactions", "notification_deliveries",
-	"ical_feeds", "guest_links", "finance_sync_state", "cost_link_removals",
+	"ical_feeds", "guest_links", "finance_sync_state", "cost_link_removals", "two_factor", "recovery_codes", "passkeys",
+	"push_subscriptions",
 }
 
 func TestSyncCoversEveryTable(t *testing.T) {

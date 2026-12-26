@@ -102,6 +102,62 @@ func followFinance(header string) error {
 	return nil
 }
 
+var remoteChannels = struct {
+	sync.Mutex
+	remove map[string]func()
+}{remove: map[string]func(){}}
+
+// followChannels registers the notification channels the test process has at the moment: each delivery runs there.
+func followChannels(header string) error {
+	var names []string
+	if header != "" {
+		if err := json.Unmarshal([]byte(header), &names); err != nil {
+			return err
+		}
+	}
+	remoteChannels.Lock()
+	defer remoteChannels.Unlock()
+	for name, remove := range remoteChannels.remove {
+		if !slices.Contains(names, name) {
+			remove()
+			delete(remoteChannels.remove, name)
+		}
+	}
+	for _, name := range names {
+		remoteChannels.remove[name] = core.NotificationChannels.Register(name, remoteChannel(name))
+	}
+	return nil
+}
+
+// remoteChannel is the notification channel of a name in the test process.
+type remoteChannel string
+
+func (k remoteChannel) Deliver(ctx context.Context, _ *app.Ctx, n core.DeliverableNotification, to core.Recipient,
+	actions []core.ChannelAction, targets []string,
+) ([]core.DeliveryOutcome, error) {
+	buttons := []map[string]string{}
+	for _, a := range actions {
+		buttons = append(buttons, map[string]string{"id": a.ID, "kind": a.Kind})
+	}
+	args := map[string]any{"name": string(k), "actions": buttons, "recipient": map[string]string{"id": to.ID, "locale": to.Locale},
+		"notification": map[string]any{"id": n.ID, "userId": n.UserID, "kind": n.Kind, "taskId": n.TaskID, "titleKey": n.TitleKey,
+			"params": n.Params, "url": n.URL, "createdAt": int64(n.CreatedAt), "occurrenceKey": n.OccurrenceKey}}
+	// Without targets the channel serves all; an empty list would mean none.
+	if targets != nil {
+		args["targets"] = targets
+	}
+	sent, err := outcome[[]struct {
+		Status string `json:"status"`
+		Target string `json:"target"`
+		Error  string `json:"error"`
+	}](ctx, "/channel", args)
+	out := make([]core.DeliveryOutcome, len(sent))
+	for i, o := range sent {
+		out[i] = core.DeliveryOutcome{Status: o.Status, Target: o.Target, Error: o.Error}
+	}
+	return out, err
+}
+
 // follow takes over, from the headers of a request, the host policy and the adapters the test has at that moment.
 func follow(r *http.Request) error {
 	if lenient := r.Header.Get("X-Test-Lenient-Hosts"); lenient != "" {
@@ -115,6 +171,9 @@ func follow(r *http.Request) error {
 		if err := followFinance(header); err != nil {
 			return err
 		}
+	}
+	if err := followChannels(r.Header.Get("X-Test-Channels")); err != nil {
+		return err
 	}
 	header := r.Header.Get("X-Test-Integrations")
 	if header == "" {

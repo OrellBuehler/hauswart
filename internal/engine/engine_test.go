@@ -115,7 +115,13 @@ func TestAgainstTypeScript(t *testing.T) {
 		}) string {
 			return PrepState(in.Due, in.Prep, in.Completions, in.Signals, in.Today)
 		},
-		"orderNowItems":       OrderNow,
+		"orderNowItems": OrderNow,
+		"duePeriodOf": func(d Due, today string) *string {
+			if period := DuePeriod(d, today); period != "" {
+				return &period
+			}
+			return nil
+		},
 		"shownDate":           ShownDate,
 		"shownDateIsEstimate": ShownIsEstimate,
 		"computeStats":        ComputeStats,

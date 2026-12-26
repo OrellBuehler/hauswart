@@ -13,6 +13,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/kept"
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/paperless"
+	"github.com/orellbuehler/hauswart/internal/push"
 )
 
 // background makes the adapters available and lists everything the server does on its own.
@@ -38,6 +39,8 @@ func background() ([]*jobs.Job, error) {
 	if settings != nil {
 		all = append(all, &jobs.Job{Name: "backup", First: time.Minute, Every: time.Hour, Run: whole(core.RunBackup)})
 	}
+	// Channels are served in the order they were registered in: web push first.
+	push.Register()
 	homeassistant.Register()
 	kept.Register()
 	paperless.Register()

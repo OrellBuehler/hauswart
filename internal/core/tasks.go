@@ -139,6 +139,15 @@ func ListTasks(c *app.Ctx, q contract.ListTasksQuery) (out contract.Page[contrac
 	if err != nil {
 		return out, err
 	}
+	if q.Due != nil {
+		found = slices.DeleteFunc(found, func(r taskRecord) bool {
+			if r.State == nil {
+				return true
+			}
+			due, _ := stateToDue(*r.State)
+			return engine.DuePeriod(due, c.Today) != *q.Due
+		})
+	}
 	slices.SortFunc(found, compareTasks)
 	page, err := app.Paginate(found, q.Cursor, q.Limit)
 	if err != nil {

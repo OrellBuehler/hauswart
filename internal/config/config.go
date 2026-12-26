@@ -69,6 +69,9 @@ func Today(ms int64) string { return dates.LocalDate(TimeZone(), ms) }
 // SetupToken is the optional first-run setup token (HAUSWART_SETUP_TOKEN), "" when there is none.
 func SetupToken() string { return env("HAUSWART_SETUP_TOKEN") }
 
+// TwoFactorResetUsername is whose two-step sign-in is turned off at start (HAUSWART_TWO_FACTOR_RESET), "" for nobody's.
+func TwoFactorResetUsername() string { return env("HAUSWART_TWO_FACTOR_RESET") }
+
 // InsecureCookies: HAUSWART_COOKIE_SECURE=false, for plain HTTP.
 func InsecureCookies() bool { return os.Getenv("HAUSWART_COOKIE_SECURE") == "false" }
 

@@ -54,16 +54,18 @@ var publicPaths = map[string]bool{
 	"/setup": true,
 	// Browsers fetch the manifest without credentials and the service worker before anybody is signed in; the offline page
 	// is cached by the worker. None holds user data.
-	"/manifest.webmanifest":   true,
-	"/sw.js":                  true,
-	"/offline":                true,
-	"/api/health":             true,
-	"/api/v1/health":          true,
-	"/api/v1/openapi.json":    true,
-	"/api/v1/setup":           true,
-	"/api/v1/auth/login":      true,
-	"/api/v1/auth/token":      true,
-	"/api/v1/auth/token/code": true,
+	"/manifest.webmanifest":        true,
+	"/sw.js":                       true,
+	"/offline":                     true,
+	"/api/health":                  true,
+	"/api/v1/health":               true,
+	"/api/v1/openapi.json":         true,
+	"/api/v1/setup":                true,
+	"/api/v1/auth/login":           true,
+	"/api/v1/auth/token":           true,
+	"/api/v1/auth/token/code":      true,
+	"/api/v1/auth/passkey":         true,
+	"/api/v1/auth/passkey/options": true,
 }
 
 // isPublic: paths that anybody gets through to. The endpoints there still enforce their own auth mode.

@@ -22,6 +22,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/paperless"
 	"github.com/orellbuehler/hauswart/internal/process"
+	"github.com/orellbuehler/hauswart/internal/push"
 	"github.com/orellbuehler/hauswart/internal/web"
 )
 
@@ -77,6 +78,7 @@ func main() {
 	process.Main()
 	logs.Verbose = true
 	forwardLogs()
+	push.Register()
 	config.Version = os.Getenv("APP_VERSION")
 	// A test waits for a slow push, but not for long.
 	paperless.UploadPoll, paperless.UploadTimeout = 40*time.Millisecond, 2*time.Second

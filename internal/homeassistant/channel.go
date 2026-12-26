@@ -2,77 +2,26 @@ package homeassistant
 
 import (
 	"context"
-	"fmt"
-	"maps"
 	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/core"
-	"github.com/orellbuehler/hauswart/internal/dates"
 	"github.com/orellbuehler/hauswart/internal/i18n"
 )
 
-var (
-	calendarDateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
-	actionTokenRe  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-	// The medium date of en-GB.
-	months = [...]string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"}
-)
-
-var titles = []string{"prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "info", "receipt", "budget"}
+var actionTokenRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
 var interruption = map[string]string{
 	"overdue": "time-sensitive", "due": "active", "due_soon": "active", "prep": "active", "hint": "active",
-	"comment": "passive", "digest": "passive", "info": "passive", "receipt": "passive", "budget": "active",
-}
-
-// localizedDate writes a date parameter the way the recipient reads dates.
-func localizedDate(date, locale string) string {
-	if !calendarDateRe.MatchString(date) || !dates.IsValid(date) {
-		return "–"
-	}
-	year, month, day := dates.Parse(date)
-	if locale == "en" {
-		return fmt.Sprintf("%d %s %d", day, months[month-1], year)
-	}
-	return fmt.Sprintf("%02d.%02d.%d", day, month, year)
-}
-
-// linkTo is an absolute link into the app when its public address is known, else the bare path.
-func linkTo(appURL string, path *string) string {
-	target := "/"
-	if path != nil && strings.HasPrefix(*path, "/") && !strings.HasPrefix(*path, "//") {
-		target = *path
-	}
-	return appURL + target
-}
-
-// tagOf is the tag that makes a newer notification about the same thing replace the old one.
-func tagOf(n core.DeliverableNotification) string {
-	if n.TaskID != nil && *n.TaskID != "" {
-		return "hw-task-" + *n.TaskID
-	}
-	return "hw-n-" + n.ID
+	"comment": "passive", "digest": "passive", "info": "passive", "receipt": "passive", "budget": "active", "defect": "active",
 }
 
 // renderPush is the service data for notify.<target>: title and text in the recipient's language, a link into the app,
 // one tag per task and a "done" button per action the core made (posted back to the app by Home Assistant).
 func renderPush(n core.DeliverableNotification, locale, appURL string, actions []core.ChannelAction) (pushPayload, error) {
-	params := maps.Clone(n.Params)
-	if date, ok := params["date"].(string); ok {
-		params["date"] = localizedDate(date, locale)
-	}
-	message := ""
-	if i18n.Has(n.TitleKey) {
-		message = i18n.T(locale, n.TitleKey, params)
-	}
-	kind := n.Kind
-	if !slices.Contains(titles, kind) {
-		kind = "info"
-	}
+	title, message := core.PushText(n, locale)
 	level, ok := interruption[n.Kind]
 	if !ok {
 		level = "active"
@@ -87,8 +36,9 @@ func renderPush(n core.DeliverableNotification, locale, appURL string, actions [
 		}
 		buttons = append(buttons, pushAction{core.ActionDonePrefix + a.ID, i18n.T(locale, "push_action_done")})
 	}
-	return actionableNotification(notificationInput{Title: i18n.T(locale, "push_title_"+kind), Message: message,
-		URL: linkTo(appURL, n.URL), Tag: tagOf(n), Actions: buttons, InterruptionLevel: &level})
+	// An absolute link into the app when its public address is known, else the bare path.
+	return actionableNotification(notificationInput{Title: title, Message: message, URL: appURL + core.PushPath(n.URL),
+		Tag: core.PushTag(n), Actions: buttons, InterruptionLevel: &level})
 }
 
 // channel pushes notifications to the notify services the recipient chose. Without a connection, or without targets, it
