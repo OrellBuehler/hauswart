@@ -9,21 +9,24 @@ a mobile release is tagged with the number of the server release it belongs to.
 ## Release steps
 
 1. Merge everything to `main` and wait for the `mobile-android-gate` and `mobile-ios-gate` checks.
-2. Push the tag. The version is `x.y` or `x.y.z`:
+2. Keep the API the apps are built with: `bun run mobile:release-api`, and commit the file to `main` (with the
+   version bump, for instance). Every later server is checked against it, and the workflow stops when it is missing or
+   not the API of the commit it builds (`.claude/rules/api-versions.md`).
+3. Push the tag. The version is `x.y` or `x.y.z`:
 
    ```bash
    git tag mobile-v1.2.0
    git push origin mobile-v1.2.0
    ```
 
-3. The workflow `Mobile Release` starts. Its `prepare` job creates the GitHub release
+4. The workflow `Mobile Release` starts. Its `prepare` job creates the GitHub release
    `mobile-v1.2.0` (marked not-latest, so the server release stays the repository's latest one) if
    it does not exist yet, then:
    - **Android** builds a signed AAB and a signed universal APK, keeps both as workflow artifacts,
      attaches the APK as `hauswart-1.2.0.apk` to the GitHub release (for self-hosters who sideload)
      and uploads the AAB to the Google Play internal testing track.
    - **iOS** builds, signs and uploads the app to TestFlight; the IPA is kept as workflow artifact.
-4. Promote the build in Google Play Console (internal testing to production) and in App Store
+5. Promote the build in Google Play Console (internal testing to production) and in App Store
    Connect (TestFlight to App Store review) by hand.
 
 **Versions.** The version without the prefix is the Android `versionName` and the iOS

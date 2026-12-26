@@ -7,6 +7,7 @@ import {
   endpoints,
   pathParamNames,
 } from "./registry";
+import { VERSIONED_API_PATH } from "./constants";
 import { emptySchema, idParamsSchema, inputDateSchema } from "./schemas/common";
 import type { CallInput } from "./client";
 
@@ -27,9 +28,8 @@ describe("registry", () => {
 
   it("uses versioned paths and known methods", () => {
     for (const e of endpointList) {
-      expect(e.path, e.id).toMatch(
-        /^\/api\/v1(\/([a-z0-9.-]+|\{[A-Za-z0-9]+\}))+$/,
-      );
+      expect(e.path, e.id).toMatch(VERSIONED_API_PATH);
+      expect(e.path, e.id).toMatch(/^(\/([a-z0-9.-]+|\{[A-Za-z0-9]+\}))+$/);
       expect(HTTP_METHODS).toContain(e.method);
       expect(e.summary, e.id).not.toBe("");
       expect(e.tags.length, e.id).toBeGreaterThan(0);
@@ -434,6 +434,12 @@ describe("defineEndpoint", () => {
   it("rejects paths outside /api/v1", () => {
     expect(() => defineEndpoint({ ...base, path: "/api/things" })).toThrow(
       /must start with/,
+    );
+    expect(() => defineEndpoint({ ...base, path: "/api/v99/things" })).toThrow(
+      /must start with/,
+    );
+    expect(defineEndpoint({ ...base, path: "/api/v2/things" }).path).toBe(
+      "/api/v2/things",
     );
   });
 
