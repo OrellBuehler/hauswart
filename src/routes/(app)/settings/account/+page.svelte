@@ -18,7 +18,9 @@
   import { m } from "#lib/paraglide/messages.js";
   import { applyLocale } from "#lib/locale.ts";
   import type { PageProps } from "./$types";
+  import PasskeysCard from "./passkeys-card.svelte";
   import PasswordCard from "./password-card.svelte";
+  import TwoFactorCard from "./two-factor-card.svelte";
 
   let { data }: PageProps = $props();
 
@@ -135,4 +137,12 @@
     </Card.Content>
   </Card.Root>
   <PasswordCard username={data.user.username} />
+  <TwoFactorCard
+    username={data.user.username}
+    twoFactor={data.security.twoFactor}
+  />
+  <PasskeysCard
+    username={data.user.username}
+    passkeys={data.security.passkeys}
+  />
 </div>

@@ -191,6 +191,20 @@ export class RequestRateLimiter {
 /** Password guesses at `POST /auth/login` and `POST /auth/token` share one budget. */
 export const loginRateLimiter = new LoginRateLimiter();
 
+/**
+ * Wrong codes of the second sign-in step. Only somebody with the right password gets this far, so the
+ * budget is small: 10 an hour per account from anywhere, for 3 valid codes out of a million.
+ */
+export const SECOND_FACTOR_WINDOW_MS = 60 * 60 * 1000;
+export const MAX_SECOND_FACTOR_FAILURES = 10;
+export const secondFactorRateLimiter = new LoginRateLimiter(
+  () => Date.now(),
+  SECOND_FACTOR_WINDOW_MS,
+  MAX_SECOND_FACTOR_FAILURES,
+  MAX_FAILURES_PER_IP,
+  MAX_SECOND_FACTOR_FAILURES,
+);
+
 /** Requests per bearer token (keyed by token id). */
 export const TOKEN_REQUESTS_PER_MINUTE = 300;
 export const tokenRequestLimiter = new RequestRateLimiter(
@@ -256,6 +270,7 @@ export function resetRateLimiters(): void {
   shareMissLimiter.reset();
   guestPinRateLimiter.reset();
   loginRateLimiter.reset();
+  secondFactorRateLimiter.reset();
   tokenRequestLimiter.reset();
   publicRequestLimiter.reset();
   previewRequestLimiter.reset();

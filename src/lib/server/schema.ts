@@ -139,6 +139,12 @@ export const AUTH_EVENT_TYPES = [
   "password_changed",
   "token_created",
   "token_revoked",
+  "two_factor_enabled",
+  "two_factor_disabled",
+  "recovery_codes_renewed",
+  "recovery_code_used",
+  "passkey_added",
+  "passkey_removed",
 ] as const;
 export type AuthEventType = (typeof AUTH_EVENT_TYPES)[number];
 
@@ -153,6 +159,62 @@ export const authEvents = sqliteTable(
     ...timestamps,
   },
   (t) => [index("auth_events_user_id_idx").on(t.userId)],
+);
+
+/** Two-step sign-in of a user. It is on once `confirmedAt` is set; before that the row holds a secret being set up. */
+export const twoFactor = sqliteTable("two_factor", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  /** The authenticator app's secret, encrypted (`encryptSecret`). */
+  secret: text("secret").notNull(),
+  confirmedAt: integer("confirmed_at", { mode: "timestamp_ms" }),
+  /** The 30-second step of the last accepted code: a code works once. */
+  lastUsedStep: integer("last_used_step"),
+  ...timestamps,
+});
+
+/** One-time codes for a lost authenticator app. Only their sha256 is stored. */
+export const recoveryCodes = sqliteTable(
+  "recovery_codes",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    usedAt: integer("used_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("recovery_codes_user_hash_idx").on(t.userId, t.codeHash)],
+);
+
+/** Passkeys (WebAuthn credentials) a user signs in with. Only the public key is known here. */
+export const passkeys = sqliteTable(
+  "passkeys",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    credentialId: text("credential_id").notNull().unique(),
+    /** COSE key as base64url. */
+    publicKey: text("public_key").notNull(),
+    /** The authenticator's signature counter; stays 0 for synced passkeys. */
+    counter: integer("counter").notNull().default(0),
+    transports: text("transports", { mode: "json" })
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
+    /** Synced by its provider (iCloud, Google, a password manager), so it survives the loss of the device. */
+    backedUp: integer("backed_up", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    lastUsedAt: integer("last_used_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [index("passkeys_user_id_idx").on(t.userId)],
 );
 
 /**

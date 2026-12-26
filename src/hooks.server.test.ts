@@ -144,6 +144,8 @@ describe("authentication gate", () => {
       "/api/v1/setup",
       "/api/v1/auth/login",
       "/api/v1/auth/token",
+      "/api/v1/auth/passkey",
+      "/api/v1/auth/passkey/options",
       "/api/public/anything",
       "/g/abc",
       "/manifest.webmanifest",

@@ -16,6 +16,7 @@ src/lib/api/openapi.ts           registry -> OpenAPI 3.1; `bun run openapi` writ
 src/lib/server/api/bind.ts       bind(endpoint, handler): authn/authz, scopes, CSRF, Zod, the `Idempotency-Key` header, errors
 src/lib/server/api/handlers/     handlers: ({ ctx, params, query, body, event }) -> response body
 src/lib/server/auth/             sessions, passwords (+ change-password.ts), login + rate limits, API tokens, guards, routing,
+                                 two-factor.ts + totp.ts (codes of an authenticator app, recovery codes), passkeys.ts + passkey-challenges.ts,
                                  origin.ts (cross-site write check for everything outside /api/v1)
 src/lib/server/users/            user service (create, first admin, update, profile)
 src/lib/server/<domain>/         services: plain functions, no HTTP types
@@ -184,7 +185,7 @@ src/lib/components/costs/import/ the import page's parts: file, overview (sheet,
                                  issues, rows (one `ImportRow` each), done; the page is src/routes/(app)/costs/import
 src/lib/attachments/             client-safe upload logic: files.ts, list.svelte.ts, upload.ts (XHR with progress), receipt-file.ts (checks and the HEIC
                                  decision), receipt-convert.ts (the canvas conversion, browser only)
-src/lib/testing/                 useTestDB, createTestUser/Token, createTestEvent, callRoute, fake-web.ts (a web server on 127.0.0.1 for tests that fetch an address), fixtures/ (spreadsheets.ts: xlsx, xls and CSV
+src/lib/testing/                 useTestDB, createTestUser/Token, createTestEvent, callRoute, authenticator.ts (a passkey device in software), fake-web.ts (a web server on 127.0.0.1 for tests that fetch an address), fixtures/ (spreadsheets.ts: xlsx, xls and CSV
                                  built in code for the import tests; glb.ts: binary glTF files built in code, `sampleGlb`, `glbBytes`, `glbFromChunks`)
 src/hooks.server.ts              init (secret key, time zone, migrations) + auth gate + Paraglide locale
 src/routes/api/v1/**             one-liner route files: export const GET = bind(endpoints.x, handler)

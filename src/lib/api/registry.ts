@@ -27,6 +27,18 @@ import {
   userEnvelopeSchema,
 } from "./schemas/auth";
 import {
+  confirmPasswordRequestSchema,
+  createPasskeyRequestSchema,
+  enableTwoFactorRequestSchema,
+  passkeyCreationOptionsSchema,
+  passkeyRequestOptionsSchema,
+  passkeySchema,
+  passkeySignInRequestSchema,
+  recoveryCodesSchema,
+  securitySchema,
+  twoFactorSetupSchema,
+} from "./schemas/security";
+import {
   createTokenRequestSchema,
   createdTokenSchema,
   listTokensResponseSchema,
@@ -628,6 +640,14 @@ function odometerRefusal(field: string): string {
   return `A reading below the one before its date or above the one after it is a 400 on the value field (\`${field}\` here) whose \`details\` carry \`code\` (\`lower_than_previous\` or \`higher_than_next\`), \`field\` and \`reading\` (\`{value, date}\` of the neighbouring reading in the way) besides the English field error; no such code for any other problem.`;
 }
 
+/** Said by every endpoint that changes how a person signs in. */
+const CONFIRM_PASSWORD =
+  "Needs the current password; a wrong one is a field error on `currentPassword` and counts against the failed-password budget of sign-in.";
+
+/** Said by both endpoints that take a username and a password. */
+const SECOND_FACTOR =
+  "When the account has two-step sign-in and the password is right, a missing `code` is a 400 `invalid_request` with `details.code` `second_factor_required`, and a wrong, expired or used one `second_factor_invalid` (10 wrong codes an hour per account, then 429). A client without a field for the code sends its six digits right behind the password.";
+
 export const endpoints = {
   health: defineEndpoint({
     id: "health",
@@ -704,13 +724,41 @@ export const endpoints = {
     method: "POST",
     path: "/api/v1/auth/login",
     summary: "Sign in with a username and password",
-    description:
-      "Starts a browser session (sets the session cookie). Failed attempts are rate limited per user and client address.",
+    description: `Starts a browser session (sets the session cookie). Failed attempts are rate limited per user and client address. ${SECOND_FACTOR}`,
     tags: ["auth"],
     auth: "public",
     scopes: [],
     setsSession: true,
     body: loginRequestSchema,
+    response: userEnvelopeSchema,
+    errors: ["invalid_credentials"],
+  }),
+
+  authPasskeyOptions: defineEndpoint({
+    id: "authPasskeyOptions",
+    method: "POST",
+    path: "/api/v1/auth/passkey/options",
+    summary: "Start a sign-in with a passkey",
+    description:
+      "What the browser needs to ask for a passkey of this server's address. Good for one sign-in within 5 minutes.",
+    tags: ["auth"],
+    auth: "public",
+    scopes: [],
+    response: passkeyRequestOptionsSchema,
+  }),
+
+  authPasskey: defineEndpoint({
+    id: "authPasskey",
+    method: "POST",
+    path: "/api/v1/auth/passkey",
+    summary: "Sign in with a passkey",
+    description:
+      "Starts a browser session (sets the session cookie) with the browser's answer to `POST /auth/passkey/options`. No username, password or code is needed, also for an account with two-step sign-in: unlocking the device is the second factor. An unknown passkey, a wrong signature or an expired start is a 401 `invalid_credentials`.",
+    tags: ["auth"],
+    auth: "public",
+    scopes: [],
+    setsSession: true,
+    body: passkeySignInRequestSchema,
     response: userEnvelopeSchema,
     errors: ["invalid_credentials"],
   }),
@@ -769,13 +817,131 @@ export const endpoints = {
     idempotencyKey: false,
   }),
 
+  meSecurity: defineEndpoint({
+    id: "meSecurity",
+    method: "GET",
+    path: "/api/v1/me/security",
+    summary: "Two-step sign-in and passkeys of the calling user",
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    response: securitySchema,
+  }),
+
+  twoFactorSetup: defineEndpoint({
+    id: "twoFactorSetup",
+    method: "POST",
+    path: "/api/v1/me/two-factor/setup",
+    summary: "Create a secret for an authenticator app",
+    description: `Nothing changes at sign-in until \`POST /me/two-factor/enable\` gets a code made with it. Asking again replaces the secret; 409 when two-step sign-in is already on. ${CONFIRM_PASSWORD}`,
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: confirmPasswordRequestSchema,
+    response: twoFactorSetupSchema,
+    errors: ["conflict", "rate_limited"],
+    idempotencyKey: false,
+  }),
+
+  twoFactorEnable: defineEndpoint({
+    id: "twoFactorEnable",
+    method: "POST",
+    path: "/api/v1/me/two-factor/enable",
+    summary: "Turn two-step sign-in on",
+    description:
+      "Takes a code of the app that got the secret (a wrong one is a field error on `code`) and answers with ten recovery codes, shown once. From then on a sign-in with the password needs a code. Sessions and API tokens stay valid.",
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: enableTwoFactorRequestSchema,
+    response: recoveryCodesSchema,
+    errors: ["conflict"],
+    idempotencyKey: false,
+  }),
+
+  twoFactorDisable: defineEndpoint({
+    id: "twoFactorDisable",
+    method: "POST",
+    path: "/api/v1/me/two-factor/disable",
+    summary: "Turn two-step sign-in off",
+    description: `Deletes the secret and the recovery codes. ${CONFIRM_PASSWORD}`,
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: confirmPasswordRequestSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["rate_limited"],
+    idempotencyKey: false,
+  }),
+
+  twoFactorRecoveryCodes: defineEndpoint({
+    id: "twoFactorRecoveryCodes",
+    method: "POST",
+    path: "/api/v1/me/two-factor/recovery-codes",
+    summary: "Replace the recovery codes",
+    description: `The old ones stop working. 409 when two-step sign-in is off. ${CONFIRM_PASSWORD}`,
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: confirmPasswordRequestSchema,
+    response: recoveryCodesSchema,
+    errors: ["conflict", "rate_limited"],
+    idempotencyKey: false,
+  }),
+
+  passkeysOptions: defineEndpoint({
+    id: "passkeysOptions",
+    method: "POST",
+    path: "/api/v1/me/passkeys/options",
+    summary: "Start adding a passkey",
+    description: `What the browser needs to create one for this server's address. Good for one passkey within 5 minutes. ${CONFIRM_PASSWORD}`,
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: confirmPasswordRequestSchema,
+    response: passkeyCreationOptionsSchema,
+    errors: ["rate_limited"],
+    idempotencyKey: false,
+  }),
+
+  passkeysCreate: defineEndpoint({
+    id: "passkeysCreate",
+    method: "POST",
+    path: "/api/v1/me/passkeys",
+    summary: "Add a passkey",
+    description:
+      "Takes the browser's answer to `POST /me/passkeys/options`. One that cannot be verified, or that comes too late, is a field error on `credential`. At most 20 per person (409).",
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    body: createPasskeyRequestSchema,
+    response: passkeySchema,
+    status: 201,
+    errors: ["conflict"],
+  }),
+
+  passkeysDelete: defineEndpoint({
+    id: "passkeysDelete",
+    method: "DELETE",
+    path: "/api/v1/me/passkeys/{id}",
+    summary: "Remove one of the calling user's passkeys",
+    description: "Other users' passkeys are not visible: 404.",
+    tags: ["auth"],
+    auth: "session",
+    scopes: [],
+    params: idParamsSchema,
+    response: emptySchema,
+    status: 204,
+    errors: ["not_found"],
+  }),
+
   authToken: defineEndpoint({
     id: "authToken",
     method: "POST",
     path: "/api/v1/auth/token",
     summary: "Exchange a username and password for a device token",
-    description:
-      "Issues a `mobile` bearer token (scopes read, write, docs:write, costs:write; valid for 90 days, and for 90 days again whenever it is used; `GET /auth/me` says when it ends). The token is shown once. Failed attempts share the login rate limit.",
+    description: `Issues a \`mobile\` bearer token (scopes read, write, docs:write, costs:write; valid for 90 days, and for 90 days again whenever it is used; \`GET /auth/me\` says when it ends). The token is shown once. Failed attempts share the login rate limit. ${SECOND_FACTOR}`,
     tags: ["auth"],
     auth: "public",
     scopes: [],

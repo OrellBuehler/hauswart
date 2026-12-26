@@ -373,6 +373,9 @@ export const NOT_SYNCED: Record<string, string> = {
   auth_events:
     "an audit log for administrators, never shown in a screen of the apps",
   api_tokens: "credentials, listed by their own session-only endpoints",
+  two_factor: "credentials, session-only in the web app",
+  recovery_codes: "credentials, session-only in the web app",
+  passkeys: "credentials, session-only in the web app",
   idempotency_keys: "bookkeeping of retried requests",
   connections:
     "settings and health of the caller's integrations; the health changes with every sync, so the topics that show what a connection delivers read the delivered rows instead",

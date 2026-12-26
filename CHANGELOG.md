@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+**Back up `/data` before you upgrade**; one new database migration runs at start (tables for two-step sign-in and passkeys).
+
+### Added
+
+- **Two-step sign-in.** Under Einstellungen, Konto each person can have hauswart ask for a code from an authenticator app after
+  the password, with ten recovery codes for the day the phone is gone. The next version of the apps has a field for the code;
+  in older ones type the six digits right behind the password. Devices that are signed in stay signed in.
+- **Passkeys in the web app.** Sign in with a fingerprint, a face or the device's PIN, without a user name, password or code. They need an
+  https address with a name (not an IP address).
+- An administrator's password reset also switches the person's two-step sign-in off and removes their passkeys.
+  `HAUSWART_TWO_FACTOR_RESET=<username>` does the first for the only administrator.
+
 ## 1.3.0
 
 **Back up `/data` before you upgrade**; one new database migration runs at start (the barcode of a device, and its search

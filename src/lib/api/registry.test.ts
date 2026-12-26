@@ -68,6 +68,16 @@ describe("registry", () => {
         "GET /api/v1/auth/me both",
         "PATCH /api/v1/auth/me session",
         "POST /api/v1/auth/token public",
+        "POST /api/v1/auth/passkey public",
+        "POST /api/v1/auth/passkey/options public",
+        "GET /api/v1/me/security session",
+        "POST /api/v1/me/two-factor/setup session",
+        "POST /api/v1/me/two-factor/enable session",
+        "POST /api/v1/me/two-factor/disable session",
+        "POST /api/v1/me/two-factor/recovery-codes session",
+        "POST /api/v1/me/passkeys/options session",
+        "POST /api/v1/me/passkeys session",
+        "DELETE /api/v1/me/passkeys/{id} session",
         "DELETE /api/v1/auth/token bearer",
         "GET /api/v1/tokens session",
         "POST /api/v1/tokens session",
@@ -560,6 +570,8 @@ describe("the Idempotency-Key header", () => {
         "authChangePassword",
         "authLogin",
         "authLogout",
+        "authPasskey",
+        "authPasskeyOptions",
         "authToken",
         "calendarFeedsCreate",
         "calendarFeedsRotate",
@@ -572,9 +584,14 @@ describe("the Idempotency-Key header", () => {
         "integrationsTest",
         "mcp",
         "pagesPreview",
+        "passkeysOptions",
         "setup",
         "tasksPreview",
         "tokensCreate",
+        "twoFactorDisable",
+        "twoFactorEnable",
+        "twoFactorRecoveryCodes",
+        "twoFactorSetup",
         "usersCreate",
         "usersRevokeTokens",
       ].sort(),
@@ -595,7 +612,11 @@ describe("typed call input", () => {
       params: { id: string };
     }>();
     expectTypeOf<CallInput<typeof endpoints.authLogin>>().toEqualTypeOf<{
-      body: { username: string; password: string };
+      body: {
+        username: string;
+        password: string;
+        code?: string | undefined;
+      };
     }>();
   });
 });

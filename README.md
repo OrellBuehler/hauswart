@@ -95,6 +95,7 @@ can be entered without a connection.
 | **Sharing**             | iCal feeds, an emergency sheet as PDF, guest links with PIN, expiry and a choice of sections                                                                                                               |
 | **Integrations**        | Home Assistant (readings, auto-complete, push with a "Done" button, calendar), Paperless-ngx (documents per person), Kept (finance inbox and bank matching)                                                |
 | **Interfaces**          | REST API with OpenAPI, MCP server, installable PWA, native Android and iOS apps                                                                                                                            |
+| **Signing in**          | Password, two-step sign-in with an authenticator app and recovery codes, passkeys in the web app                                                                                                           |
 | **Languages**           | German (default) and English                                                                                                                                                                               |
 
 ## How it fits together
@@ -225,6 +226,20 @@ The same apartment in English is `seed/example.en.json`. On a server that has no
 `bun scripts/demo.ts --url http://localhost:3000 --locale en` creates a whole invented household
 instead (two people, the example apartment, costs, defects, parts) and prints its sign-in.
 
+### Signing in with a second step or a passkey
+
+Everybody can switch on two-step sign-in under Settings, Account: after the password, hauswart asks for a code from
+an authenticator app. Keep the ten recovery codes it shows; each one replaces a code once. In a version of
+the mobile app that has no field for the code, type the six digits right behind your password.
+
+Passkeys (fingerprint, face or the PIN of the device) sign you in to the web app without a password or a code. They need
+an https address with a name, not an IP address, and belong to that address: after moving hauswart to another one, add
+them again.
+
+Somebody who lost both the authenticator app and the recovery codes gets a new password from an administrator (Users,
+"Reset password"), which also switches the second step off and removes the passkeys. If you are the only administrator, start
+the server once with `HAUSWART_TWO_FACTOR_RESET=<your username>`, sign in with your password, and remove the variable again.
+
 ### Updating and restoring
 
 Back up first (stop the container and copy the volume, or take the newest file from `backups/`), then
@@ -258,6 +273,7 @@ docker build -t hauswart --build-arg APP_VERSION=dev .
 | `HAUSWART_TZ`               | `Europe/Zurich`         | Household time zone for calendar dates.                                                                     |
 | `HAUSWART_COOKIE_SECURE`    | `true`                  | Set to `false` only when serving over plain HTTP.                                                           |
 | `HAUSWART_SETUP_TOKEN`      | none                    | If set, first-run setup asks for this value (guards a new install).                                         |
+| `HAUSWART_TWO_FACTOR_RESET` | none                    | A username: switches that person's two-step sign-in off at start. Remove it afterwards.                     |
 | `BODY_SIZE_LIMIT`           | `512K` (image: `30M`)   | Largest request body the server accepts; uploads are up to 25 MiB.                                          |
 | `ORIGIN`                    | none                    | Public URL; required behind a proxy and on plain HTTP (CSRF check).                                         |
 | `ADDRESS_HEADER`            | none                    | Header carrying the client address (for example `X-Forwarded-For`).                                         |
@@ -399,13 +415,13 @@ Native apps for Android and iOS live in [`mobile/`](mobile/) (Kotlin Multiplatfo
 Jetpack Compose and SwiftUI on top). They are in testing and not yet in the public stores: the iPhone app
 is a public beta on TestFlight ([join the beta](https://testflight.apple.com/join/exR3BAu7)), the
 Android app is in a closed test on Google Play that is not open yet. At first start the app asks for the address of your hauswart
-server, then signs in with your user name and password and keeps a device token (listed under
+server, then signs in with your user name and password (and the code, with two-step sign-in) and keeps a device token (listed under
 Settings, Devices in the web app, where it can be revoked). The apps cover the same areas as the web
 app and remind you of due tasks and appointments with local notifications; nothing passes through a
 third-party push service.
 
 What stays in the browser, because the server allows it with a browser session only: changing the
-password, API tokens, user management, calendar feeds and guest links.
+password, two-step sign-in and passkeys, API tokens, user management, calendar feeds and guest links.
 
 Building and releasing them is described in [`mobile/RELEASING.md`](mobile/RELEASING.md).
 

@@ -3,6 +3,7 @@ import type { UserLocale, UserRole } from "#lib/api/enums.ts";
 import { usernameSchema } from "#lib/api/schemas/auth.ts";
 import { getDB, apiTokens, sessions, users, type DB } from "#lib/server/db.ts";
 import { hashPassword } from "#lib/server/auth/password.ts";
+import { clearSignInMethods } from "#lib/server/auth/two-factor.ts";
 import { AuthError, type SessionUser } from "#lib/server/auth/types.ts";
 
 export interface NewUser {
@@ -137,7 +138,8 @@ export interface UpdateResult {
  * Administrator edit of another (or their own) account. The last administrator
  * cannot be demoted. A password reset ends the account's sessions (except the
  * caller's own, `keepSessionId`) and revokes all of its live API tokens, since
- * they were issued against the old password. Demoting an administrator revokes
+ * they were issued against the old password. Resetting somebody else's also turns
+ * two-step sign-in off and removes the passkeys. Demoting an administrator revokes
  * the tokens that hold the `admin` scope.
  */
 export async function updateUser(
@@ -211,6 +213,7 @@ export async function updateUser(
             and(eq(apiTokens.userId, targetId), isNull(apiTokens.revokedAt)),
           )
           .run();
+        if (!keepSessionId) clearSignInMethods(tx, targetId);
       } else if (
         roleChanged &&
         target.role === "admin" &&

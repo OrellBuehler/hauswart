@@ -11,6 +11,7 @@ paths:
   - "src/routes/{login,setup}/**"
   - "src/routes/api/v1/{auth,me,setup,tokens,users}/**"
   - "src/routes/*/settings/{account,tokens}/**"
+  - "src/lib/{passkeys,second-factor}.ts"
   - "kit.config.ts"
 ---
 
@@ -89,7 +90,7 @@ application/json` (`multipart/form-data` for multipart endpoints), else 403 `csr
 - **Response validation** against the endpoint's schema runs outside production only.
 - **Public paths** (`src/lib/server/auth/routing.ts`): `/login`, `/setup`, `/api/health`,
   `/api/v1/health`, `/api/v1/openapi.json`, `/api/v1/setup`, `/api/v1/auth/login`,
-  `/api/v1/auth/token`, `/api/public/*`, `/g/*`. A new `public` endpoint must be added there (a
+  `/api/v1/auth/token`, `/api/v1/auth/passkey`, `/api/v1/auth/passkey/options`, `/api/public/*`, `/g/*`. A new `public` endpoint must be added there (a
   test fails otherwise). Route files outside `/api/v1` (the calendar feed, the `/g` pages) are
   listed as `public` in the inventory of `src/routes/authz.test.ts`.
 - **Self-service password change** (`POST /api/v1/me/password`, session only, body `{currentPassword,
@@ -99,7 +100,8 @@ newPassword}`, 204; `auth/change-password.ts`, form in `settings/account`): the 
   (never 401: that reads as an expired session) and counts against the sign-in budget
   (`loginRateLimiter`, keyed by username + client address, so login, device-token login and this share it;
   a success refunds it; 429 once spent). The hash is replaced only if it is still the one the current
-  password was checked against (a concurrent reset or change loses with the same field error). Every
+  password was checked against (a concurrent reset or change loses with the same field error). The second step and
+  the passkeys stay. Every
   other session of the user ends, the calling one stays. **API tokens are kept**, unlike an
   administrator's reset: they are credentials the person made on purpose (MCP, Home Assistant, the
   mobile app) and can revoke under `/settings/tokens`; the reset revokes them because the account may be
@@ -108,5 +110,33 @@ newPassword}`, 204; `auth/change-password.ts`, form in `settings/account`): the 
 - **Retrying a POST**: an authenticated POST takes an optional `Idempotency-Key` header (8 to 128 characters), handled once in `bind` after
   authorisation, CSRF and validation; a repeat answers the first answer (200, `Idempotency-Replayed: true`), another request under the same key (other content, or a caller with other privileges) is a 409. The flag is `idempotencyKey` on the registry entry; the rules, the exclusions and the pruning are in `sync.md`. `GET /sync/state` and the
   `features` of `GET /household` are there too.
-- Not built yet, structure kept: TOTP, passkeys and recovery codes (extend `AUTH_EVENT_TYPES`, add
-  a step after `verifyCredentials` in `auth/login.ts`).
+- **Two-step sign-in** (`auth/two-factor.ts`, `auth/totp.ts`; tables `two_factor`, `recovery_codes`): on for a user
+  exactly when `two_factor.confirmed_at` is set. `POST /me/two-factor/setup` makes a secret (stored with `encryptSecret`),
+  `/enable` takes a code of it, switches on and answers the ten recovery codes, `/recovery-codes` replaces them, `/disable`
+  deletes everything. The codes (80 bits, stored as sha256) are shown once and work once. Codes of the app are RFC 6238 (SHA-1, 6 digits,
+  30 s, one step of tolerance either way) and work once: `last_used_step` only grows, in one conditional update.
+  Sessions and tokens that exist when it is switched on stay valid.
+- **The second step of a sign-in** is in `verifyCredentials`, so `POST /auth/login` and `POST /auth/token` have it alike. It keeps
+  no state: the client sends name and password again, with `code` (of the app, or a recovery code). The right password without
+  a code, or with a wrong one, is a **400 `invalid_request`** with `details.code` `second_factor_required` or
+  `second_factor_invalid` (`SECOND_FACTOR_PROBLEMS`; `lib/second-factor.ts` on the web, `ConnectStore` in the apps). A wrong password is
+  the same 401 with or without a code, so nobody learns that the account has a second step before knowing the password.
+- **Released apps have no field for the code.** They show `formErrors[0]` of an `invalid_request` as it is, so that text (in the
+  user's language) says to type the six digits right behind the password, and `PASSWORD_WITH_CODE` in `login.ts` takes them there. Both
+  must stay for as long as such an app is in use. The second password check this needs runs for every wrong password that ends in six
+  digits, whoever it is for, so its time says nothing about the account.
+- **Wrong codes have a budget of their own** (`secondFactorRateLimiter`: 10 an hour per account from all addresses together),
+  because the right password empties the sign-in budget. A right code refunds it.
+- **Passkeys** (`auth/passkeys.ts` over `@simplewebauthn/server`; table `passkeys`; `lib/passkeys.ts` in the browser): discoverable and
+  with user verification, so one passkey is a complete sign-in (`POST /auth/passkey/options`, then `/auth/passkey`: a new
+  session) and never asks for a code. They belong to the host name the app is opened at (`relyingParty(event.url)`: set `ORIGIN` behind a proxy):
+  no IP addresses, https or `localhost`, and a new address needs new passkeys. Challenges are in memory (`passkey-challenges.ts`),
+  for five minutes, once, and one for adding a passkey belongs to the person who asked for it. At most 20 a person.
+  Every refusal at sign-in is the same 401 `invalid_credentials`. The algorithms are fixed (EdDSA, ES256, RS256).
+  **Web only:** an iOS or Android app may only use passkeys of domains that are built into it, and the domain here is whatever
+  server a person runs. The apps have the second step.
+- **Changing any of it** needs the current password (`confirm-password.ts`, the rules of the password change below; removing a passkey does
+  not) and a browser session: `GET /me/security` and everything under `/me/two-factor` and `/me/passkeys` is session only.
+- **Locked out:** an administrator's reset of somebody else's password also deletes that person's second step, recovery codes and
+  passkeys (`clearSignInMethods`); resetting one's own does not. For the only administrator, `HAUSWART_TWO_FACTOR_RESET=<username>`
+  switches the second step of that user off at every start until it is removed again.
