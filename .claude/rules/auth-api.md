@@ -18,7 +18,7 @@ paths:
 
 - **Principals.** The hook resolves the caller into `event.locals` (`user`, `session`, `token`): the
   `hauswart_session` cookie (sha256-hashed 32-byte token, 30 days, sliding refresh), or
-  `Authorization: Bearer hw_…` — bearer tokens are honoured on `/api/v1/` paths only and never fall
+  `Authorization: Bearer hw_…` — bearer tokens are honoured on versioned API paths (`API_VERSIONS`) only and never fall
   back to the cookie. `resolvePrincipal` turns locals into `{auth: 'session'|'token', user, scopes}`.
   Sessions hold every scope their role allows; a token holds its scopes capped by its owner's
   current role (`admin` only for administrators).
@@ -45,7 +45,7 @@ paths:
 application/json` (`multipart/form-data` for multipart endpoints), else 403 `csrf_failed`. Bearer
   requests skip it (so a bearer upload needs no `Origin`). Set `ORIGIN` behind a reverse proxy.
   **SvelteKit's own form check is off** (`csrf.trustedOrigins: ["*"]` in kit.config.ts, pinned
-  by `src/csrf.test.ts`): it refused bearer multipart uploads before `bind` ran. Outside `/api/v1` the
+  by `src/csrf.test.ts`): it refused bearer multipart uploads before `bind` ran. Outside the versioned API the
   hook (`auth/origin.ts`, first thing in `handle`, before any session lookup) takes its place and
   refuses every write (any method but GET/HEAD/OPTIONS, any content type) whose `Origin` is not the app
   origin with 403: the error envelope under `/api`, plain text elsewhere. That covers the guest PIN form,

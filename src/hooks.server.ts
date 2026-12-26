@@ -91,7 +91,7 @@ function unauthenticatedResponse(
 }
 
 /**
- * Resolves the caller into `locals`: a bearer token on `/api/v1/` paths
+ * Resolves the caller into `locals`: a bearer token on versioned API paths
  * (never falling back to the cookie when one is presented), otherwise the
  * session cookie. Endpoints decide what they accept (`bind`); this only gates
  * pages and the API for anonymous callers.

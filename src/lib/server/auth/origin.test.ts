@@ -138,8 +138,12 @@ describe("isCrossSiteWrite", () => {
     ).toBe(true);
   });
 
-  it("leaves /api/v1 to bind, which checks cookie requests and lets bearer requests through", () => {
-    for (const path of ["/api/v1/attachments", "/api/v1/auth/login"]) {
+  it("leaves the versioned API to bind, which checks cookie requests and lets bearer requests through", () => {
+    for (const path of [
+      "/api/v1/attachments",
+      "/api/v1/auth/login",
+      "/api/v2/things",
+    ]) {
       expect(
         isCrossSiteWrite(
           request("POST", "https://evil.example", "multipart/form-data"),

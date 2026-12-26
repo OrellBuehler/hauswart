@@ -21,16 +21,25 @@ export interface Schema {
   anyOf?: Schema[];
   oneOf?: Schema[];
   additionalProperties?: Schema | boolean;
+  pattern?: string;
+  minimum?: number;
+  maximum?: number;
+  exclusiveMinimum?: number;
+  exclusiveMaximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
 }
 
 interface Parameter {
   name: string;
-  in: "path" | "query";
+  in: "path" | "query" | "header";
   required?: boolean;
   schema: Schema;
 }
 
-interface Operation {
+export interface Operation {
   operationId: string;
   summary?: string;
   description?: string;
@@ -159,35 +168,55 @@ function serializer(t: Typed): string {
   return t.nullable ? `${base}.nullable` : base;
 }
 
+export function refName(s: Schema): string | undefined {
+  return s.$ref?.replace("#/components/schemas/", "");
+}
+
+export function unwrapNull(s: Schema): { schema: Schema; nullable: boolean } {
+  if (Array.isArray(s.type) && s.type.includes("null")) {
+    const rest = s.type.filter((t) => t !== "null");
+    return {
+      schema: { ...s, type: rest.length === 1 ? rest[0] : rest },
+      nullable: true,
+    };
+  }
+  const key = s.anyOf ? "anyOf" : s.oneOf ? "oneOf" : undefined;
+  if (key) {
+    const alts = s[key] ?? [];
+    const rest = alts.filter((a) => a.type !== "null");
+    if (rest.length < alts.length) {
+      const inner = rest.length === 1 ? rest[0] : { [key]: rest };
+      const unwrapped = unwrapNull(inner);
+      return { schema: unwrapped.schema, nullable: true };
+    }
+  }
+  return { schema: s, nullable: false };
+}
+
+export function discriminatorOf(alts: Schema[]): string | undefined {
+  if (alts.length < 2 || alts.some((a) => refName(a))) return undefined;
+  const constProps = alts.map((a) =>
+    Object.entries(a.properties ?? {})
+      .filter(([, v]) => typeof v.const === "string")
+      .map(([k]) => k),
+  );
+  const shared = constProps[0].filter((k) =>
+    constProps.every((list) => list.includes(k)),
+  );
+  const key = shared.includes("type")
+    ? "type"
+    : shared.includes("kind")
+      ? "kind"
+      : shared[0];
+  if (!key) return undefined;
+  const values = alts.map((a) => String(a.properties?.[key].const));
+  return new Set(values.map(pascal)).size === values.length ? key : undefined;
+}
+
 export function generateMobileApi(doc: OpenApiDoc): Map<string, string> {
   const components = doc.components.schemas;
   const usedNames = new Set(Object.keys(components));
   const sealedNames: string[] = [];
-
-  function refName(s: Schema): string | undefined {
-    return s.$ref?.replace("#/components/schemas/", "");
-  }
-
-  function unwrapNull(s: Schema): { schema: Schema; nullable: boolean } {
-    if (Array.isArray(s.type) && s.type.includes("null")) {
-      const rest = s.type.filter((t) => t !== "null");
-      return {
-        schema: { ...s, type: rest.length === 1 ? rest[0] : rest },
-        nullable: true,
-      };
-    }
-    const key = s.anyOf ? "anyOf" : s.oneOf ? "oneOf" : undefined;
-    if (key) {
-      const alts = s[key] ?? [];
-      const rest = alts.filter((a) => a.type !== "null");
-      if (rest.length < alts.length) {
-        const inner = rest.length === 1 ? rest[0] : { [key]: rest };
-        const unwrapped = unwrapNull(inner);
-        return { schema: unwrapped.schema, nullable: true };
-      }
-    }
-    return { schema: s, nullable: false };
-  }
 
   function signature(s: Schema, seen: readonly string[] = []): string {
     const { schema, nullable } = unwrapNull(s);
@@ -239,26 +268,6 @@ export function generateMobileApi(doc: OpenApiDoc): Map<string, string> {
   function resolved(s: Schema): Schema {
     const name = refName(s);
     return name ? components[name] : s;
-  }
-
-  function discriminatorOf(alts: Schema[]): string | undefined {
-    if (alts.length < 2 || alts.some((a) => refName(a))) return undefined;
-    const constProps = alts.map((a) =>
-      Object.entries(a.properties ?? {})
-        .filter(([, v]) => typeof v.const === "string")
-        .map(([k]) => k),
-    );
-    const shared = constProps[0].filter((k) =>
-      constProps.every((list) => list.includes(k)),
-    );
-    const key = shared.includes("type")
-      ? "type"
-      : shared.includes("kind")
-        ? "kind"
-        : shared[0];
-    if (!key) return undefined;
-    const values = alts.map((a) => String(a.properties?.[key].const));
-    return new Set(values.map(pascal)).size === values.length ? key : undefined;
   }
 
   interface Sink {
