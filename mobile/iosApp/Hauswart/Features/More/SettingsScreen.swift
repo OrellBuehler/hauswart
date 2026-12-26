@@ -22,6 +22,7 @@ struct SettingsScreen: View {
                     }
                 }
             }
+            AppLockSection()
             Section(tr("m_settings_section_system")) {
                 ForEach(state.entries, id: \.id) { entry in
                     if let route = SettingsRoutes.route(for: entry.id) {

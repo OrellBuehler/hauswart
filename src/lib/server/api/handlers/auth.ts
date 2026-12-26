@@ -5,9 +5,13 @@ import { MOBILE_TOKEN_SCOPES } from "#lib/api/scopes.ts";
 import { toIso } from "#lib/api/schemas/common.ts";
 import { setupToken } from "#lib/server/config.ts";
 import { changePassword } from "#lib/server/auth/change-password.ts";
-import { logAuthEvent } from "#lib/server/auth/events.ts";
+import { logAuthEvent, logLoginAttempt } from "#lib/server/auth/events.ts";
 import { setLocaleCookie } from "#lib/server/auth/locale.ts";
-import { AuthError } from "#lib/server/auth/types.ts";
+import {
+  createSignInCode,
+  redeemSignInCode,
+} from "#lib/server/auth/sign-in-codes.ts";
+import { AuthError, type SessionUser } from "#lib/server/auth/types.ts";
 import {
   authenticate,
   clientKey,
@@ -27,6 +31,8 @@ import {
 import {
   countUsers,
   createFirstAdmin,
+  findUserById,
+  toSessionUser,
   updateProfile,
 } from "#lib/server/users/users.ts";
 import type { Handler } from "../bind";
@@ -137,6 +143,25 @@ export const changeMyPassword: Handler<
   return null;
 };
 
+function issueMobileToken(
+  user: SessionUser,
+  device: { deviceName: string; platform?: string },
+  now: number,
+) {
+  const expiresAt = new Date(now + MOBILE_TOKEN_LIFETIME_MS);
+  const name = device.platform
+    ? `${device.deviceName} (${device.platform})`
+    : device.deviceName;
+  const { token } = createToken(user.id, {
+    kind: "mobile",
+    name,
+    scopes: MOBILE_TOKEN_SCOPES,
+    expiresAt,
+  });
+  logAuthEvent("token_created", user.id);
+  return { token, expiresAt: toIso(expiresAt), user: wireUser(user) };
+}
+
 export const issueDeviceToken: Handler<typeof endpoints.authToken> = async ({
   ctx,
   body,
@@ -150,18 +175,37 @@ export const issueDeviceToken: Handler<typeof endpoints.authToken> = async ({
   if (!user) {
     throw new ApiError("invalid_credentials", "Invalid username or password");
   }
-  const expiresAt = new Date(ctx.now + MOBILE_TOKEN_LIFETIME_MS);
-  const name = body.platform
-    ? `${body.deviceName} (${body.platform})`
-    : body.deviceName;
-  const { token } = createToken(user.id, {
-    kind: "mobile",
-    name,
-    scopes: MOBILE_TOKEN_SCOPES,
-    expiresAt,
-  });
-  logAuthEvent("token_created", user.id);
-  return { token, expiresAt: toIso(expiresAt), user: wireUser(user) };
+  return issueMobileToken(user, body, ctx.now);
+};
+
+export const signInCode: Handler<typeof endpoints.authSignInCode> = ({
+  ctx,
+}) => {
+  if (ctx.principal.auth !== "session") {
+    throw new ApiError("forbidden", "This endpoint requires a browser session");
+  }
+  const { code, expiresAt } = createSignInCode(
+    ctx.user.id,
+    ctx.principal.session.id,
+    ctx.now,
+  );
+  return { code, expiresAt: toIso(expiresAt) };
+};
+
+export const issueDeviceTokenFromCode: Handler<
+  typeof endpoints.authTokenFromCode
+> = ({ ctx, body }) => {
+  const userId = redeemSignInCode(body.code, ctx.now);
+  const row = userId ? findUserById(userId) : undefined;
+  if (!row) {
+    logLoginAttempt("login_failed");
+    throw new ApiError(
+      "invalid_credentials",
+      "This code is not valid. Show a new one.",
+    );
+  }
+  logLoginAttempt("login_succeeded", row.id);
+  return issueMobileToken(toSessionUser(row), body, ctx.now);
 };
 
 export const revokeCallingToken: Handler<typeof endpoints.authRevokeToken> = ({

@@ -1,6 +1,7 @@
 import type { endpoints } from "#lib/api/registry.ts";
 import { ApiError } from "#lib/api/errors.ts";
 import { logAuthEvent } from "#lib/server/auth/events.ts";
+import { dropSignInCodes } from "#lib/server/auth/sign-in-codes.ts";
 import { revokeUserTokens } from "#lib/server/auth/tokens.ts";
 import {
   createUser,
@@ -52,6 +53,7 @@ export const revokeTokens: Handler<typeof endpoints.usersRevokeTokens> = ({
 }) => {
   if (!findUserById(params.id))
     throw new ApiError("not_found", "User not found");
+  dropSignInCodes(params.id);
   const revoked = revokeUserTokens(params.id, undefined, ctx.now);
   if (revoked > 0) logAuthEvent("token_revoked", params.id, ctx.user.id);
   return { revoked };

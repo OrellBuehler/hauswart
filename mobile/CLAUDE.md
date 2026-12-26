@@ -208,6 +208,36 @@ scanner), `Features/DeviceSearch/` (the system's camera search and Shortcuts). S
   name, room, brand and model, and a tap opens the device, with the app closed and with a form open. The same with a screenshot. Signed out: no results.
 - Shortcuts lists "Gerät öffnen" with the devices to choose from.
 
+## Signing in by QR code, and the app lock
+
+Both are **iOS only** so far; the shared code is ready for Android, which has no scanner and no lock screen yet. Strings:
+`messages/{de,en}/app.json` (`m_connect_scan…`, `m_connect_code_…`) and `lock.json`.
+
+- **QR code** (`ConnectStore.signInWithCode`, `signInLinkOf`; `.claude/rules/auth-api.md`, "Sign-in by code"): both steps of `ConnectScreen` have "QR-Code
+  scannen", which opens `ScanScreen` with its own `hint`. The code brings the server's address (as the browser sees it) and signs in at once.
+  A failed one leaves the chosen server as it was. The app has no URL scheme on purpose: another app could claim it and take the code, so
+  the code is only read by the app's own scanner.
+- **App lock** (`feature/lock/AppLockStore`, iOS `Features/Lock/AppLock.swift`): a switch in the settings, kept on the device (`app_lock` in the plain
+  preferences) and across sign-outs. The store decides: locked at the start and after more than 60 s in the background
+  (`LOCK_AFTER_MILLIS`, wall clock, because a monotonic one may stand still while the phone sleeps), never while nobody is signed in. `AppLock` asks
+  with `deviceOwnerAuthentication`, so the passcode always works too; without a passcode on the phone it stays locked and says why.
+  While the lock is on, the app is covered whenever it is not in front.
+- The cover is a `UIWindow` above everything: a SwiftUI overlay would lie below the sheets. It goes up on `willResignActive`, before the
+  system takes its picture for the app switcher. The prompt itself makes the app inactive for a moment, so `asksByItself` asks only once per start or return.
+- What the lock does not cover: local reminders, and the devices in the system's camera search and in Shortcuts.
+
+### To verify on a device (sign-in and lock)
+
+The lock was tried in a simulator (December 2026): locked at the start, a face that is not recognised, unlocked, back after 10 and after
+70 seconds, and the pictures the system keeps for the app switcher show only the cover. Not seen there: the passcode, and the scanner,
+which a simulator has not.
+
+- Scan the code of the web settings, once with the light and once with the dark theme, and an expired one; the web page closes the code by itself.
+  A code shown at an address the phone cannot reach names that address.
+- Switch the lock on: Face ID asks. Close and open the app; leave it for less and for more than a minute; cancel the prompt and tap "Entsperren";
+  cover the camera so that the passcode is asked for. The app switcher shows only the name, also with a sheet, a photo picker or the keyboard open.
+- Tap a reminder while the app is locked: the task shows after unlocking.
+
 ## Markdown text
 
 The free-text fields of the household are Markdown. The apps render the **source** the API returns (`bodyMd`, `descriptionMd`,
