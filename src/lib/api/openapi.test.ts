@@ -178,6 +178,7 @@ describe("openapi document", () => {
       "PartDetail",
       "PartMovement",
       "PartyBalance",
+      "Passkey",
       "Preparation",
       "PushDevice",
       "RecentCategories",

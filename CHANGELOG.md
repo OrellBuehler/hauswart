@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-**Back up `/data` before you upgrade**; three new database migrations run at start: the devices that receive push, with the new kind of
-notification switched on in saved notification settings, the cost entries and recurring costs in the search index, and the floor plans.
-Older apps keep working: they show the text of the new notification, and saving the notification settings in one leaves it as it is.
-Switching it on or off needs the web app or the next version of the apps.
+**Back up `/data` before you upgrade**; four new database migrations run at start: the devices that receive push, with the new kind of
+notification switched on in saved notification settings, the cost entries and recurring costs in the search index, the floor plans, and
+the tables for two-step sign-in and passkeys. Older apps keep working: they show the text of the new notification, and saving the
+notification settings in one leaves it as it is. Switching it on or off needs the web app or the next version of the apps.
 
 ### Added
 
@@ -32,6 +32,13 @@ Switching it on or off needs the web app or the next version of the apps.
   missing ones when you say so. It measures on the phone and stores walls, doors, windows and outlines, no pictures. Without a
   connection the scan waits on the phone. The next version of the Android app and every other iPhone show the plan and place devices.
 - **`/floor-plans` in the API**, and `floorPlans` in the `features` of `GET /household`.
+- **Two-step sign-in.** Under Einstellungen, Konto each person can have hauswart ask for a code from an authenticator app after
+  the password, with ten recovery codes for the day the phone is gone. The next version of the apps has a field for the code;
+  in older ones type the six digits right behind the password. Devices that are signed in stay signed in.
+- **Passkeys in the web app.** Sign in with a fingerprint, a face or the device's PIN, without a user name, password or code. They need an
+  https address with a name (not an IP address).
+- An administrator's password reset also switches the person's two-step sign-in off and removes their passkeys.
+  `HAUSWART_TWO_FACTOR_RESET=<username>` does the first for the only administrator.
 - **Sign an iPhone in with a QR code.** "iPhone anmelden" under Einstellungen, Geräte shows a code that works once and for five
   minutes. Scanning it in the app replaces typing the server address, the user name and the password. It comes with the next
   version of the iOS app; new in the API are `POST /auth/sign-in-code` and `POST /auth/token/code`.

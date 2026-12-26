@@ -46,6 +46,17 @@ data class User(
 }
 
 @Serializable
+data class Passkey(
+    val id: String,
+    val name: String,
+    val backedUp: Boolean,
+    /** date-time */
+    val lastUsedAt: String?,
+    /** date-time */
+    val createdAt: String,
+)
+
+@Serializable
 data class ApiToken(
     val id: String,
     /** mobile | integration | ha | mcp */

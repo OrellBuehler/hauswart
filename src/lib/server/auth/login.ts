@@ -1,8 +1,10 @@
 import { isIP } from "node:net";
+import { getDB } from "#lib/server/db.ts";
 import { logLoginAttempt } from "./events";
 import { loginRateLimiter, type LoginRateLimiter } from "./rate-limit";
 import { verifyAgainstDummy, verifyPassword } from "./password";
 import { createSession, purgeExpiredSessions } from "./sessions";
+import { requireSecondFactor, twoFactorEnabled } from "./two-factor";
 import {
   findUserById,
   findUserByUsername,
@@ -97,24 +99,43 @@ export function issueLogin(
 }
 
 /**
- * Checks a username and password. Returns null for any credential failure
- * (unknown user and wrong password are indistinguishable and cost the same).
- * Throws RateLimitedError when blocked. `username` must already be trimmed
- * and lowercased. A future second factor slots in after this step.
+ * A code typed right behind the password. That is how a released app that has no field for it signs in
+ * to an account with two-step sign-in.
+ */
+const PASSWORD_WITH_CODE = /^(.+)(\d{6})$/s;
+
+/**
+ * Checks a username, a password and, for an account with two-step sign-in, the code. Returns null for a
+ * wrong username or password (unknown user and wrong password are indistinguishable and cost the same).
+ * Throws RateLimitedError when blocked, and a 400 with a `SecondFactorProblem` when only the code is
+ * missing or wrong. `username` must already be trimmed and lowercased.
  */
 export async function verifyCredentials(
   username: string,
   password: string,
   ip: string,
   limiter: LoginRateLimiter = loginRateLimiter,
+  options: { code?: string; now?: number } = {},
 ): Promise<SessionUser | null> {
   // Reserved before any await so parallel guesses are counted immediately.
   const release = limiter.acquireOrThrow(username, ip);
+  const ctx = { db: getDB(), now: options.now ?? Date.now() };
 
   const row = findUserByUsername(username);
-  let ok = false;
-  if (row) ok = await verifyPassword(password, row.passwordHash);
-  else await verifyAgainstDummy(password);
+  const matches = async (candidate: string) => {
+    if (row) return verifyPassword(candidate, row.passwordHash);
+    await verifyAgainstDummy(candidate);
+    return false;
+  };
+  let ok = await matches(password);
+  let { code } = options;
+  const split =
+    ok || code !== undefined ? null : PASSWORD_WITH_CODE.exec(password);
+  // The second check runs for every such password, so its time says nothing about the account.
+  if (split && (await matches(split[1])) && twoFactorEnabled(ctx.db, row!.id)) {
+    ok = true;
+    code = split[2];
+  }
 
   if (!row || !ok) {
     logLoginAttempt("login_failed", row?.id);
@@ -122,6 +143,7 @@ export async function verifyCredentials(
   }
 
   release();
+  requireSecondFactor(ctx, row, code, ip);
   logLoginAttempt("login_succeeded", row.id);
   return toSessionUser(row);
 }
@@ -133,7 +155,11 @@ export async function authenticate(
   ip: string,
   limiter: LoginRateLimiter = loginRateLimiter,
   now: number = Date.now(),
+  code?: string,
 ): Promise<LoginResult | null> {
-  const user = await verifyCredentials(username, password, ip, limiter);
+  const user = await verifyCredentials(username, password, ip, limiter, {
+    code,
+    now,
+  });
   return user ? issueLogin(user.id, now) : null;
 }

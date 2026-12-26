@@ -39,3 +39,9 @@ export function setupToken(): string | null {
   const value = process.env.HAUSWART_SETUP_TOKEN?.trim();
   return value ? value : null;
 }
+
+/** Whose two-step sign-in is turned off at start (`HAUSWART_TWO_FACTOR_RESET`, a username); null when unset or blank. */
+export function twoFactorResetUsername(): string | null {
+  const value = process.env.HAUSWART_TWO_FACTOR_RESET?.trim();
+  return value ? value : null;
+}

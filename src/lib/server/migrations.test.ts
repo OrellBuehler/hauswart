@@ -2241,8 +2241,8 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
       },
     ]);
     // Every table is still there, and the only tables later migrations added are the idempotency keys (0039), the push
-    // subscriptions (0042), the words of the search index (0043) and the floor plans (0044): a stray table, or one left over
-    // from the rebuild, still fails here.
+    // subscriptions (0042), the words of the search index (0043), the floor plans (0044) and those of two-step sign-in and
+    // passkeys (0045): a stray table, or one left over from the rebuild, still fails here.
     const tablesAfter = rows(
       db,
       "select name from sqlite_master where type = 'table' order by name",
@@ -2254,8 +2254,11 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
       { name: "floor_plan_rooms" },
       { name: "floor_plans" },
       { name: "idempotency_keys" },
+      { name: "passkeys" },
       { name: "push_subscriptions" },
+      { name: "recovery_codes" },
       { name: "search_vocab" },
+      { name: "two_factor" },
     ]);
     expect(
       rows(db, "select name from sqlite_master where name like '__new_%'"),

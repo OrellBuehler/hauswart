@@ -52,10 +52,38 @@ export const setupRequestSchema = z.strictObject({
   setupToken: z.string().max(256).optional(),
 });
 
-/** Login accepts any non-empty input so malformed usernames are just "invalid credentials". */
+/**
+ * `details.code` of the 400 for a sign-in whose password was right, when the account has two-step
+ * sign-in: the code is missing, or it is wrong, expired or used.
+ */
+export const SECOND_FACTOR_PROBLEMS = [
+  "second_factor_required",
+  "second_factor_invalid",
+] as const;
+export type SecondFactorProblem = (typeof SECOND_FACTOR_PROBLEMS)[number];
+
+/** A code of the authenticator app or a recovery code, as typed. */
+const secondFactorSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .optional()
+  .describe(
+    "Two-step sign-in: the 6-digit code of the authenticator app, or a recovery code.",
+  );
+
+/**
+ * Login accepts any non-empty input so malformed usernames are just "invalid credentials". The password
+ * may carry the six digits of a code behind it (`verifyCredentials`).
+ */
 export const loginRequestSchema = z.strictObject({
   username: z.string().trim().toLowerCase().min(1).max(64),
-  password: z.string().min(1).max(PASSWORD_MAX),
+  password: z
+    .string()
+    .min(1)
+    .max(PASSWORD_MAX + 6),
+  code: secondFactorSchema,
 });
 
 export const AUTH_KINDS = ["session", "token"] as const;
@@ -103,6 +131,7 @@ export const tokenRequestSchema = z.strictObject({
   password: loginRequestSchema.shape.password,
   deviceName: z.string().trim().min(1).max(64),
   platform: z.string().trim().min(1).max(PLATFORM_MAX).optional(),
+  code: secondFactorSchema,
 });
 
 export const SIGN_IN_CODE_LIFETIME_MS = 5 * 60 * 1000;

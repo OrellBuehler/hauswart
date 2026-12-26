@@ -246,4 +246,64 @@ class ConnectStoreTest {
             assertFalse(app.session.state.value.signedIn)
             store.close()
         }
+
+    private fun refuse(problem: String) =
+        server.onError(
+            "POST",
+            "/api/v1/auth/token",
+            HttpStatusCode.BadRequest,
+            "invalid_request",
+            details = """{"code":"$problem","body":{"formErrors":["for released apps"],"fieldErrors":{}}}""",
+        )
+
+    @Test
+    fun anAccountWithTwoStepSignInIsAskedForItsCode() =
+        runTest {
+            app.session.setServer("https://home.example.org")
+            refuse("second_factor_required")
+            val store = ConnectStore(app)
+            store.signIn("anna", "pw")
+            val asked = store.await { it.step == "code" }
+            assertFalse(asked.busy)
+            assertNull(asked.error)
+            assertFalse(app.session.state.value.signedIn)
+            // An older server refuses the whole request for a field it does not know.
+            assertFalse("code" in server.requestsTo("POST", "/api/v1/auth/token").single().json)
+
+            store.submitSecondFactor("anna", "pw", " ")
+            assertEquals(tr("field_required"), store.state.value.error)
+
+            refuse("second_factor_invalid")
+            store.submitSecondFactor("anna", "pw", "000000")
+            val wrong = store.await { !it.busy && it.error != null && it.error != tr("field_required") }
+            assertEquals(tr("auth_code_wrong"), wrong.error)
+            assertEquals("code", wrong.step)
+
+            server.on(
+                "POST",
+                "/api/v1/auth/token",
+                """{"token":"hw_secret","expiresAt":"2027-01-01T00:00:00.000Z",
+                    "user":{"id":"u1","username":"anna","displayName":"Anna","role":"member","locale":"en"}}""",
+            )
+            store.submitSecondFactor("anna", "pw", " 123456 ")
+            store.await { !it.busy && app.session.user != null }
+            val request = server.requestsTo("POST", "/api/v1/auth/token").last().json
+            assertEquals("123456", request.getValue("code").jsonPrimitive.content)
+            assertEquals("pw", request.getValue("password").jsonPrimitive.content)
+            assertEquals("hw_secret", app.session.token)
+            store.close()
+        }
+
+    @Test
+    fun theCodeStepLeadsBackToThePassword() =
+        runTest {
+            app.session.setServer("https://home.example.org")
+            refuse("second_factor_required")
+            val store = ConnectStore(app)
+            store.signIn("anna", "pw")
+            store.await { it.step == "code" }
+            store.backToPassword()
+            assertEquals("login", store.state.value.step)
+            store.close()
+        }
 }

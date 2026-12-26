@@ -26,12 +26,13 @@ The server half of offline use in the apps: a client that kept a copy of the dat
   registry loads. **The rule for opting out, in one sentence: no key where the answer holds a secret, where a repeat must run
   again, or where nothing is written.** **Opted out**: nothing is written, `tasksPreview` and `pagesPreview` (a repeat is as good
   as the first); the answer holds a secret that is shown once and must not be stored again for 90 days (or the request holds a
-  password), `authLogout` (ends the credential the key would be checked against), `authChangePassword`, `tokensCreate`,
+  password), `authLogout` (ends the credential the key would be checked against), `authChangePassword`, `twoFactorSetup`, `twoFactorEnable`,
+  `twoFactorDisable`, `twoFactorRecoveryCodes`, `passkeysOptions`, `tokensCreate`,
   `usersCreate`, `calendarFeedsCreate`, `calendarFeedsRotate`, `guestLinksCreate`, `guestLinksRotate`; a repeat must run again,
   because the point is what happens now: `integrationsTest` (a connection test), `pushDevicesTest` (a test message), `financeSync` and `calendarTargetsSync` (a sync),
   `costRecurrencesRun` (books the next occurrence that is due), `usersRevokeTokens` (revokes the tokens that exist now); and
   `costsImport` (a stateless preview whose answer is large, and whose commit has a key per row of its own). Public endpoints
-  (`setup`, `authLogin`, `authToken`) and binary ones (`mcp`) never take it. `registry.test.ts` pins the list, so a new POST takes
+  (`setup`, `authLogin`, `authToken`, `authPasskeyOptions`, `authPasskey`) and binary ones (`mcp`) never take it. `registry.test.ts` pins the list, so a new POST takes
   the header unless somebody opts it out on purpose. The OpenAPI document gets the optional header parameter, a `409` and, next to
   the success response, a `200` (or `204`) with the `Idempotency-Replayed` header, all generated from the flag; the semantics are
   written once, in the API description (`IDEMPOTENCY_API_DOC` in `openapi.ts`). The generated Kotlin client ignores header

@@ -1,9 +1,12 @@
 import type { Handle, HandleServerError } from "@sveltejs/kit/hooks";
 import { ApiError } from "#lib/api/errors.ts";
 import { paraglideMiddleware } from "#lib/paraglide/server.js";
-import { householdTimeZone } from "#lib/server/config.ts";
+import {
+  householdTimeZone,
+  twoFactorResetUsername,
+} from "#lib/server/config.ts";
 import { assertSecretKeyConfigured } from "#lib/server/crypto.ts";
-import { runMigrations } from "#lib/server/db.ts";
+import { getDB, runMigrations } from "#lib/server/db.ts";
 import { registerDomainEventHandlers } from "#lib/server/domain-events.ts";
 import { warmDummyHash } from "#lib/server/auth/password.ts";
 import { startCredentialPurge } from "#lib/server/auth/purge.ts";
@@ -16,6 +19,7 @@ import {
 } from "#lib/server/auth/sessions.ts";
 import { crossSiteWriteResponse } from "#lib/server/auth/origin.ts";
 import { verifyToken } from "#lib/server/auth/tokens.ts";
+import { resetTwoFactorOf } from "#lib/server/auth/two-factor.ts";
 import {
   isApiPath,
   isBearerPath,
@@ -40,6 +44,8 @@ export async function init() {
   assertSecretKeyConfigured();
   householdTimeZone();
   runMigrations();
+  const resetUsername = twoFactorResetUsername();
+  if (resetUsername) resetTwoFactorOf(getDB(), resetUsername);
   await warmDummyHash();
   registerDomainEventHandlers();
   registerEvaluator();

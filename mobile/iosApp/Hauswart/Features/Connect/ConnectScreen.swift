@@ -8,12 +8,15 @@ struct ConnectScreen: View {
     @State private var server = ""
     @State private var username = ""
     @State private var password = ""
+    @State private var code = ""
+    @State private var recovery = false
     @State private var scanning = false
     @FocusState private var focus: Field?
 
     private enum Field {
         case username
         case password
+        case code
     }
 
     var body: some View {
@@ -31,6 +34,8 @@ struct ConnectScreen: View {
                 }
                 if state.step == "server" {
                     serverStep(state)
+                } else if state.step == "code" {
+                    codeStep(state)
                 } else {
                     loginStep(state)
                 }
@@ -131,5 +136,48 @@ struct ConnectScreen: View {
             }
             .disabled(state.busy)
         }
+    }
+
+    /// Two-step sign-in: the password was right, now the code of the authenticator app or a recovery code.
+    @ViewBuilder
+    private func codeStep(_ state: ConnectState) -> some View {
+        Section {
+            TextField(tr(recovery ? "auth_recovery_label" : "auth_code_label"), text: $code)
+                .textContentType(recovery ? nil : .oneTimeCode)
+                .keyboardType(recovery ? .asciiCapable : .numberPad)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .focused($focus, equals: .code)
+                .submitLabel(.go)
+                .onSubmit { submitCode() }
+                .onAppear { focus = .code }
+            FieldError(text: state.error)
+        } header: {
+            Text(tr("auth_code_title"))
+        } footer: {
+            Text(tr(recovery ? "auth_recovery_description" : "auth_code_description"))
+        }
+        Section {
+            Button(state.busy ? tr("auth_login_pending") : tr("auth_login_submit")) {
+                submitCode()
+            }
+            .disabled(state.busy || code.isEmpty)
+        }
+        Section {
+            Button(tr(recovery ? "auth_code_use_app" : "auth_code_use_recovery")) {
+                recovery.toggle()
+                code = ""
+            }
+            Button(tr("nav_back")) {
+                code = ""
+                recovery = false
+                model.store.backToPassword()
+            }
+        }
+        .disabled(state.busy)
+    }
+
+    private func submitCode() {
+        model.store.submitSecondFactor(username: username, password: password, code: code)
     }
 }

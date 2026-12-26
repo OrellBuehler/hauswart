@@ -1,19 +1,19 @@
 import { and, eq, ne } from "drizzle-orm";
 import { sessions, users } from "#lib/server/db.ts";
-import { invalidField, type ServiceContext } from "#lib/server/service.ts";
+import type { ServiceContext } from "#lib/server/service.ts";
+import {
+  checkOwnPassword,
+  wrongCurrentPassword,
+  type PasswordConfirmation,
+} from "./confirm-password";
 import { logAuthEvent, logPasswordChangeFailed } from "./events";
-import { hashPassword, verifyPassword } from "./password";
+import { hashPassword } from "./password";
 import { loginRateLimiter, type LoginRateLimiter } from "./rate-limit";
-import { AuthError } from "./types";
 
-export interface PasswordChange {
-  userId: string;
-  currentPassword: string;
+export interface PasswordChange extends PasswordConfirmation {
   newPassword: string;
   /** The session making the change; it is the only one of the user that survives. */
   keepSessionId: string;
-  /** Client address, for the failed-attempt budget (see `clientKey`). */
-  clientKey: string;
 }
 
 /**
@@ -33,25 +33,11 @@ export async function changePassword(
   input: PasswordChange,
   limiter: LoginRateLimiter = loginRateLimiter,
 ): Promise<void> {
-  const row = ctx.db
-    .select({
-      id: users.id,
-      username: users.username,
-      passwordHash: users.passwordHash,
-    })
-    .from(users)
-    .where(eq(users.id, input.userId))
-    .get();
-  if (!row) throw new AuthError("user_not_found", "User not found.");
-
-  // Reserved before any await so parallel guesses are counted immediately.
-  const release = limiter.acquireOrThrow(row.username, input.clientKey);
-
-  if (!(await verifyPassword(input.currentPassword, row.passwordHash))) {
-    logPasswordChangeFailed(row.id);
+  const row = await checkOwnPassword(ctx, input, limiter);
+  if (!row) {
+    logPasswordChangeFailed(input.userId);
     throw wrongCurrentPassword();
   }
-  release();
 
   const passwordHash = await hashPassword(input.newPassword);
   const changed = ctx.db.transaction(
@@ -80,8 +66,4 @@ export async function changePassword(
   if (!changed) throw wrongCurrentPassword();
 
   logAuthEvent("password_changed", row.id);
-}
-
-function wrongCurrentPassword() {
-  return invalidField("currentPassword", "The current password is wrong.");
 }
