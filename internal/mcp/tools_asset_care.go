@@ -276,10 +276,7 @@ var saveHint = &tool{
 		Pinned *bool              `json:"pinned"`
 		Task   schema.Opt[string] `json:"task"`
 	}) (result, error) {
-		task, err := idOf(in.Task, func(ref string) (string, error) {
-			t, err := s.resolveTask(ref)
-			return t.ID, err
-		})
+		task, err := idOf(in.Task, s.taskID)
 		if err != nil {
 			return result{}, err
 		}

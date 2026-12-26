@@ -28,4 +28,7 @@ var catalogue = []*tool{
 	getVehicleStats,
 	addFuelLog, listFuelLogs, updateFuelLog,
 	updateTireSet, listTireSets, addTireSet, mountTireSet, recordTireTread,
+	listAppointments, createAppointment, updateAppointment, completeAppointment,
+	listCalendarTargets,
+	listAITasks, getAITask, completeAITask, dismissAITask,
 }
