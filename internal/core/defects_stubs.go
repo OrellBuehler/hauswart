@@ -15,3 +15,8 @@ func insertDefect(c *app.Ctx, in contract.CreateDefectRequest, createdBy *string
 }
 
 func recomputeHandoverDeadlines(c *app.Ctx) error { panic("not ported: defects/defects.ts") }
+
+// selectAllDefects is every defect that fits the filter, sorted; the cursor and limit of the filter are not looked at.
+func selectAllDefects(c *app.Ctx, q contract.ListDefectsQuery) ([]contract.Defect, error) {
+	panic("not ported: defects/defects.ts")
+}

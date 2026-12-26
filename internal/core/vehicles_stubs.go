@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/row"
@@ -68,4 +69,14 @@ func odometerUnitOf(c *app.Ctx, assetID string) (string, error) {
 // fuelCostTitle is the title of the cost entry a fuel stop books.
 func fuelCostTitle(unit string, station *string) string {
 	panic("not ported: vehicles/fuel-logs.ts costTitle")
+}
+
+// refreshOdometerReaders evaluates the tasks that read this vehicle's odometer and announces what became due.
+func refreshOdometerReaders(ctx context.Context, c *app.Ctx, assetID string) error {
+	panic("not ported: vehicles/odometer.ts")
+}
+
+// odometerAssetOfCompletion is the vehicle a completion recorded a reading for, nil if it did not.
+func odometerAssetOfCompletion(c *app.Ctx, completionID string) (*string, error) {
+	panic("not ported: vehicles/odometer.ts")
 }

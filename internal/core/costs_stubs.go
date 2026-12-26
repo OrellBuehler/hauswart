@@ -71,3 +71,14 @@ func costsOfSQL(by, idColumn string) string { panic("not ported: costs/totals.ts
 func groupBookCostsOf(c *app.Ctx, by string, ids []string) (map[string]int64, error) {
 	panic("not ported: costs/totals.ts")
 }
+
+func costsYearToDate(c *app.Ctx) (contract.DashboardCosts, error) {
+	panic("not ported: costs/summary.ts")
+}
+func dashboardBalances(c *app.Ctx, userID, role string) (*contract.DashboardBalances, error) {
+	panic("not ported: costs/balances.ts")
+}
+func dashboardBudgetAlerts(c *app.Ctx) (*contract.DashboardBudgetAlerts, error) {
+	panic("not ported: costs/budgets.ts")
+}
+func countReviewNeeded(c *app.Ctx) (int64, error) { panic("not ported: costs/costs.ts") }
