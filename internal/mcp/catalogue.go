@@ -1,4 +1,10 @@
 package mcp
 
 // catalogue is every tool, in the order tools/list shows them.
-var catalogue = []*tool{}
+var catalogue = []*tool{
+	whoami,
+	listUpcoming,
+	listCompletions, savePreparation, listTasks, getTask, previewTrigger, createTask, updateTask, completeTask, skipTask, snoozeTask, undoCompletion,
+	setTaskSteps,
+	getAttachment, attachFromURL,
+}

@@ -14,6 +14,8 @@ type kind struct {
 	s  *schema.S
 	js map[string]any
 	in schema.In
+	// wrapped: null is written beside the schema, not into its type.
+	wrapped bool
 }
 
 // field is a named argument; fields are checked, and their problems listed, in this order.
@@ -36,6 +38,7 @@ func num() kind     { return typed(schema.Num, "number") }
 func integer() kind {
 	k := typed(schema.Num, "integer")
 	k.s.Checks = []schema.Check{{Op: schema.OpInt}}
+	k.wrapped = true
 	return k
 }
 
@@ -161,6 +164,7 @@ func (k kind) max(n float64) kind {
 }
 
 func (k kind) positive() kind {
+	delete(k.js, "minimum")
 	return k.check(schema.Check{Op: schema.OpGT}, "exclusiveMinimum", 0)
 }
 
@@ -200,7 +204,7 @@ func (k kind) def(value any) kind {
 // orNull also takes null, which clears.
 func (k kind) orNull() kind {
 	k.s = &schema.S{K: schema.Nullable, Elem: k.s}
-	if name, ok := k.js["type"].(string); ok && len(k.js) == 1 {
+	if name, ok := k.js["type"].(string); ok && len(k.js) == 1 && !k.wrapped {
 		k.js = map[string]any{"type": []string{name, "null"}}
 	} else {
 		k.js = map[string]any{"anyOf": []any{k.js, map[string]any{"type": "null"}}}
