@@ -45,10 +45,13 @@ type document struct {
 	open   bool // the text did not end with a line break
 }
 
+// marked takes no control character in a link's destination (angle brackets aside), so such a link stays text.
+var controlDestination = regexp.MustCompile("\\](\\([ \t\n]*(?:[^ \t\n()<][^ \t\n()]*)?[\x00-\x08\x0b\x0c\x0e-\x1f])")
+
 func parse(texts []string) ([]document, error) {
 	out := make([]document, len(texts))
 	for i, t := range texts {
-		source := []byte(limitNesting(t))
+		source := controlDestination.ReplaceAll([]byte(limitNesting(t)), []byte(`]\${1}`))
 		open := !bytes.HasSuffix(source, []byte("\n"))
 		if open {
 			// goldmark misses the info of a code fence on a last line without a break.
