@@ -79,7 +79,10 @@ func notificationText(n contract.Notification) string {
 		}
 	}
 	counted := func(name, one string, many ...string) string {
-		number := schema.ToNumber(n.Params[name])
+		number := math.NaN()
+		if v, there := n.Params[name]; there {
+			number = schema.ToNumber(v)
+		}
 		if number == 1 {
 			return "1 " + one
 		}
