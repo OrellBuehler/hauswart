@@ -150,33 +150,32 @@ func normalizeAddress(address string) string {
 	return group(0) + ":" + group(2) + ":" + group(4) + ":" + group(6) + "::/64"
 }
 
+// cookie is hidden from scripts and sent over HTTPS only, except where the server itself is reached without it.
 func (c *Call) cookie(name, value string) *http.Cookie {
-	secure := !config.InsecureCookies()
-	if secure {
-		if u, err := url.Parse(c.Origin()); err == nil && u.Scheme == "http" && u.Hostname() == "localhost" {
-			secure = false
-		}
+	cookie := &http.Cookie{Name: name, Value: value, Path: "/", SameSite: http.SameSiteLaxMode, HttpOnly: true, Secure: true}
+	u, err := url.Parse(c.Origin())
+	if config.InsecureCookies() || err == nil && u.Scheme == "http" && u.Hostname() == "localhost" {
+		cookie.Secure = false
 	}
-	return &http.Cookie{Name: name, Value: value, Path: "/", SameSite: http.SameSiteLaxMode, Secure: secure}
+	return cookie
 }
 
 func (c *Call) setSessionCookie(token string, expires dates.Instant) {
 	cookie := c.cookie(contract.SessionCookie, token)
-	cookie.HttpOnly = true
 	cookie.Expires = expires.Time()
 	http.SetCookie(c.W, cookie)
 }
 
 func (c *Call) clearSessionCookie() {
 	cookie := c.cookie(contract.SessionCookie, "")
-	cookie.HttpOnly = true
 	cookie.MaxAge = -1
 	http.SetCookie(c.W, cookie)
 }
 
-// setLocaleCookie keeps the language the web app starts in, in step with the account's.
+// setLocaleCookie keeps the language the web app starts in, in step with the account's. The app reads and writes it.
 func (c *Call) setLocaleCookie(locale string) {
 	cookie := c.cookie(localeCookie, locale)
+	cookie.HttpOnly = false
 	cookie.MaxAge = localeCookieMaxAge
 	http.SetCookie(c.W, cookie)
 }

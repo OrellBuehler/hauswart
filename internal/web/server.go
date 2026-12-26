@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
-	"path"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -162,7 +161,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if p != "/" && strings.HasSuffix(p, "/") {
-		u := url.URL{Path: strings.TrimRight(path.Clean(p), "/"), RawQuery: r.URL.RawQuery}
+		u := url.URL{Path: "/" + strings.Trim(p, "/"), RawQuery: r.URL.RawQuery}
 		http.Redirect(w, r, u.String(), http.StatusPermanentRedirect)
 		return
 	}
