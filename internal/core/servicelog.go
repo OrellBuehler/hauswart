@@ -241,16 +241,16 @@ func deleteServiceLogEntry(c *app.Ctx, assetID, entryID string) error {
 }
 
 // checkCompletionLog is for the service log entry that goes with a completion: checked before the task is completed, so
-// that a bad request changes nothing. It answers the asset the work is logged on.
-func checkCompletionLog(c *app.Ctx, assetID *string, in contract.CompletionServiceLog) (string, error) {
+// that a bad request changes nothing.
+func checkCompletionLog(c *app.Ctx, assetID *string, in contract.CompletionServiceLog) error {
 	if assetID == nil {
-		return "", app.InvalidField("serviceLog", "The task has no asset to log the work on")
+		return app.InvalidField("serviceLog", "The task has no asset to log the work on")
 	}
 	if err := assertServiceContact(c, in.ContactID.V); err != nil {
-		return "", err
+		return err
 	}
 	_, err := assertNotesOfAsset(c, *assetID, in.ResolvedNoteIDs, "serviceLog")
-	return *assetID, err
+	return err
 }
 
 // entryOfCompletion is the entry written with a completion, nil without one.
