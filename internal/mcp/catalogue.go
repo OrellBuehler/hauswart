@@ -7,4 +7,6 @@ var catalogue = []*tool{
 	listCompletions, savePreparation, listTasks, getTask, previewTrigger, createTask, updateTask, completeTask, skipTask, snoozeTask, undoCompletion,
 	setTaskSteps,
 	getAttachment, attachFromURL,
+	listRooms, saveRoom, listAssets, getAsset, createAsset, updateAsset,
+	getStats, listNotifications, markNotificationsRead,
 }
