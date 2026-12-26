@@ -36,6 +36,7 @@ import {
   openDatabase,
   type DB,
 } from "#lib/server/db.ts";
+import { APP_VERSION } from "#lib/server/version.ts";
 
 /**
  * With `HAUSWART_TEST_SERVER` (the path of `cmd/testserver`, see `bun run test:go`) the route tests run against the Go
@@ -259,7 +260,7 @@ function start() {
     (resolve, reject) => {
       const child = spawn(BINARY!, [], {
         stdio: ["pipe", "pipe", LOG ? openSync(LOG, "a") : "inherit"],
-        env: { ...process.env },
+        env: { ...process.env, APP_VERSION },
       });
       let text = "";
       child.once("error", reject);

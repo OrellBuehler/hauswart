@@ -14,6 +14,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/api"
 	"github.com/orellbuehler/hauswart/internal/auth"
 	"github.com/orellbuehler/hauswart/internal/clock"
+	"github.com/orellbuehler/hauswart/internal/config"
 	"github.com/orellbuehler/hauswart/internal/core"
 	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/logs"
@@ -68,6 +69,7 @@ func main() {
 	process.Main()
 	logs.Verbose = true
 	forwardLogs()
+	config.Version = os.Getenv("APP_VERSION")
 	os.Setenv("ADDRESS_HEADER", "x-test-address")
 	os.Setenv("PROTOCOL_HEADER", "x-test-protocol")
 	os.Setenv("HOST_HEADER", "x-test-host")
