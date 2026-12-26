@@ -365,7 +365,8 @@ Both are **iOS only** so far; the shared code is ready for Android, which has no
   While the lock is on, the app is covered whenever it is not in front.
 - The cover is a `UIWindow` above everything: a SwiftUI overlay would lie below the sheets. It goes up on `willResignActive`, before the
   system takes its picture for the app switcher. The prompt itself makes the app inactive for a moment, so `asksByItself` asks only once per start or return.
-- What the lock does not cover: local reminders, and the devices in the system's camera search and in Shortcuts.
+- What the lock does not cover: local reminders and their buttons, the widgets and their check button, the share sheet (it lists the devices and
+  open defects), and the devices in the system's camera search and in Shortcuts. A control waits for the unlocking before it opens its screen.
 
 ### To verify on a device (sign-in and lock)
 

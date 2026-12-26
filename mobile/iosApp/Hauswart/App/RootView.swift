@@ -86,6 +86,8 @@ struct MainTabs: View {
     @ObservedObject var navigation: NavigationModel
     @ObservedObject private var reminders = ReminderInbox.shared
     @ObservedObject private var quick = QuickInbox.shared
+    @ObservedObject private var lock = AppLock.shared
+    @State private var quickScreen: QuickScreen?
 
     var body: some View {
         TabView(selection: $navigation.tab) {
@@ -108,10 +110,19 @@ struct MainTabs: View {
         .sheet(item: $reminders.pending) { link in
             ReminderLinkSheet(link: link)
         }
-        .sheet(item: $quick.pending) { screen in
+        .sheet(item: $quickScreen) { screen in
             QuickSheet(screen: screen)
         }
+        .onChange(of: quick.pending, initial: true) { _, _ in openQuickScreen() }
+        .onChange(of: lock.locked) { _, _ in openQuickScreen() }
         .onOpenURL { url in follow(url) }
+    }
+
+    /// Waits until the app is unlocked: the keyboard of the quick cost and the camera would come up while the cover is still there.
+    private func openQuickScreen() {
+        guard !lock.locked, let screen = quick.pending else { return }
+        quick.pending = nil
+        quickScreen = screen
     }
 
     /// A tap on a widget: its links are addresses of the web app. The lists of tasks and costs are tabs.
