@@ -16,6 +16,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/clock"
 	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/logs"
+	"github.com/orellbuehler/hauswart/internal/process"
 	"github.com/orellbuehler/hauswart/internal/web"
 )
 
@@ -58,6 +59,7 @@ func apply(c control) error {
 }
 
 func main() {
+	process.Main()
 	logs.Verbose = true
 	os.Setenv("ADDRESS_HEADER", "x-test-address")
 	os.Setenv("PROTOCOL_HEADER", "x-test-protocol")
