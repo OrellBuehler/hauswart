@@ -10,7 +10,7 @@ type Handler = (event: RequestEvent) => Response | Promise<Response>;
 type RouteModule = Record<string, Handler | undefined>;
 
 const modules = import.meta.glob<RouteModule>(
-  "/src/routes/api/v1/**/+server.ts",
+  "/src/routes/api/v*/**/+server.ts",
   { eager: true },
 );
 
@@ -64,7 +64,7 @@ export interface InProcessAuth {
 }
 
 /**
- * A `fetch` that serves `/api/v1` from the route handlers in this process
+ * A `fetch` that serves the versioned API from the route handlers in this process
  * (through the real hook), so the typed client, a script or the seed importer
  * can be tested without a server.
  */

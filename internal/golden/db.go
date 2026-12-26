@@ -219,7 +219,8 @@ func decode(b []byte) (v any) {
 	return v
 }
 
-var madeUp = regexp.MustCompile(`^[A-Za-z0-9_+/=-]{8,}$`)
+// Encrypted secrets have their own shape.
+var madeUp = regexp.MustCompile(`^([A-Za-z0-9_+/=-]{8,}|v1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$`)
 
 // compareState pairs the rows that are new on both sides to learn which made-up value stands for which.
 func (c call) compareState(before, after tables, out any) string {

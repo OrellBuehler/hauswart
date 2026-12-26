@@ -60,10 +60,17 @@ jobs:
       ios: ${{ steps.store.outputs.ios }}
 
     steps:
-      - name: Checkout package.json
+      - name: Checkout the version and the API
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          sparse-checkout: package.json
+          sparse-checkout: |
+            /package.json
+            /.bun-version
+            /docs/openapi.json
+            /mobile/api-generator
+            /mobile/released-apis
+            /scripts/release-mobile-api.ts
+            /src/lib/api/scopes.ts
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -91,6 +98,16 @@ jobs:
           fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=mobile-v$VERSION" >> "$GITHUB_OUTPUT"
+
+      # Later servers are checked against the API this build knows (.claude/rules/api-versions.md).
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Check that the API of this release is kept
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bun scripts/release-mobile-api.ts --check "$VERSION"
 
       # The release holds the APK, so a run for iOS alone needs neither it nor the tag.
       - name: Ensure the GitHub release exists

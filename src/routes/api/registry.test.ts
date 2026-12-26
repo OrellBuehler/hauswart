@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { VERSIONED_API_PATH } from "#lib/api/constants.ts";
 import {
   endpointList,
   HTTP_METHODS,
@@ -9,12 +10,12 @@ type RouteModule = Record<string, unknown>;
 type Bound = { endpoint?: AnyEndpoint };
 
 const modules = import.meta.glob<RouteModule>(
-  "/src/routes/api/v1/**/+server.ts",
+  "/src/routes/api/v*/**/+server.ts",
   {
     eager: true,
   },
 );
-const sources = import.meta.glob<string>("/src/routes/api/v1/**/+server.ts", {
+const sources = import.meta.glob<string>("/src/routes/api/v*/**/+server.ts", {
   eager: true,
   query: "?raw",
   import: "default",
@@ -41,8 +42,9 @@ describe("api route guard", () => {
       const exported = Object.keys(mod);
       expect(exported.length, "route file exports nothing").toBeGreaterThan(0);
       const path = expectedPath(file);
+      expect(path, "not in API_VERSIONS").toMatch(VERSIONED_API_PATH);
       expect(path, "unsupported route syntax").toMatch(
-        /^\/api\/v1(\/[A-Za-z0-9.{}_-]+)*$/,
+        /^(\/[A-Za-z0-9.{}_-]+)*$/,
       );
       for (const name of exported) {
         expect(
@@ -103,13 +105,13 @@ describe("api route guard", () => {
   it("keeps unversioned API routes to the liveness probe and public hooks", () => {
     const stray = allApiRoutes.filter(
       (f) =>
-        !f.startsWith("/src/routes/api/v1/") &&
+        !VERSIONED_API_PATH.test(f.replace("/src/routes", "")) &&
         f !== "/src/routes/api/health/+server.ts" &&
         !f.startsWith("/src/routes/api/public/"),
     );
     expect(
       stray,
-      "domain endpoints belong under /api/v1 and the registry",
+      "domain endpoints belong under a version of the API and the registry",
     ).toEqual([]);
   });
 });

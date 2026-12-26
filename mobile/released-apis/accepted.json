@@ -1,0 +1,21 @@
+{
+  "Notification.kind: has the new value \"receipt\"": "apps up to 1.0.2 show it with the general icon",
+  "Notification.kind: has the new value \"budget\"": "apps up to 1.0.2 show it with the general icon",
+  "Notification.titleKey: has the new value \"notification_receipt_booked\"": "apps up to 1.0.2 show the key instead of a text, and a row about the receipts page or the budgets leads nowhere",
+  "Notification.titleKey: has the new value \"notification_receipt_booked_more\"": "apps up to 1.0.2 show the key instead of a text, and a row about the receipts page or the budgets leads nowhere",
+  "Notification.titleKey: has the new value \"notification_receipt_dismissed\"": "apps up to 1.0.2 show the key instead of a text, and a row about the receipts page or the budgets leads nowhere",
+  "Notification.titleKey: has the new value \"notification_receipt_dismissed_reason\"": "apps up to 1.0.2 show the key instead of a text, and a row about the receipts page or the budgets leads nowhere",
+  "Notification.titleKey: has the new value \"notification_budget_warning\"": "apps up to 1.0.2 show the key instead of a text, and a row about the receipts page or the budgets leads nowhere",
+  "Notification.titleKey: has the new value \"notification_budget_exceeded\"": "apps up to 1.0.2 show the key instead of a text, and a row about the receipts page or the budgets leads nowhere",
+  "NotificationSettings.pushStages[]: has the new value \"receipt\"": "apps up to 1.0.2 do not list it, and saving the settings there switches it off",
+  "NotificationSettings.pushStages[]: has the new value \"budget\"": "apps up to 1.0.2 do not list it, and saving the settings there switches it off",
+  "Attachment.ownerType: has the new value \"task_step\"": "app 0.1.0 asks for the files of one owner and never for those of a step",
+  "POST /api/v1/costs/import answer.rows[].errors[].field: has the new value \"createdOn\"": "the apps have no spreadsheet import",
+  "POST /api/v1/costs/import answer.rows[].errors[].code: has the new value \"date_from_created\"": "the apps have no spreadsheet import",
+  "POST /api/v1/costs/import answer.rows[].warnings[].field: has the new value \"createdOn\"": "the apps have no spreadsheet import",
+  "POST /api/v1/costs/import answer.rows[].warnings[].code: has the new value \"date_from_created\"": "the apps have no spreadsheet import",
+  "POST /api/v1/costs/import answer.issues[].errors[].field: has the new value \"createdOn\"": "the apps have no spreadsheet import",
+  "POST /api/v1/costs/import answer.issues[].errors[].code: has the new value \"date_from_created\"": "the apps have no spreadsheet import",
+  "POST /api/v1/costs/import answer.issues[].warnings[].field: has the new value \"createdOn\"": "the apps have no spreadsheet import",
+  "POST /api/v1/costs/import answer.issues[].warnings[].code: has the new value \"date_from_created\"": "the apps have no spreadsheet import"
+}
