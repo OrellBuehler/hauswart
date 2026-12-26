@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.android.ui.connect
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,12 +18,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +38,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.TextField
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.feature.connect.ConnectState
 import ch.orellbuehler.hauswart.feature.connect.ConnectStore
 import ch.orellbuehler.hauswart.i18n.tr
 
@@ -78,6 +83,8 @@ fun ConnectScreen() {
                     pending = state.busy,
                     onClick = { store.checkServer(server) },
                 )
+            } else if (state.step == "code") {
+                SecondFactorStep(state, store, username, password)
             } else {
                 Text(tr("auth_login_title"), style = MaterialTheme.typography.titleLarge)
                 SectionCard {
@@ -134,5 +141,52 @@ fun ConnectScreen() {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SecondFactorStep(
+    state: ConnectState,
+    store: ConnectStore,
+    username: String,
+    password: String,
+) {
+    var recovery by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    val submit = { store.submitSecondFactor(username, password, code) }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    BackHandler(enabled = !state.busy) { store.backToPassword() }
+
+    Text(tr("auth_code_title"), style = MaterialTheme.typography.titleLarge)
+    Text(tr(if (recovery) "auth_recovery_description" else "auth_code_description"), style = MaterialTheme.typography.bodyMedium)
+    TextField(
+        label = tr(if (recovery) "auth_recovery_label" else "auth_code_label"),
+        value = code,
+        onChange = { code = it },
+        modifier = Modifier.focusRequester(focus),
+        keyboardType = if (recovery) KeyboardType.Ascii else KeyboardType.Number,
+        imeAction = ImeAction.Go,
+        onImeAction = submit,
+        enabled = !state.busy,
+    )
+    state.error?.let { InlineError(it) }
+    PrimaryButton(
+        text = tr("auth_login_submit"),
+        pendingText = tr("auth_login_pending"),
+        pending = state.busy,
+        onClick = submit,
+    )
+    TextButton(
+        onClick = {
+            recovery = !recovery
+            code = ""
+        },
+        enabled = !state.busy,
+    ) {
+        Text(tr(if (recovery) "auth_code_use_app" else "auth_code_use_recovery"))
+    }
+    TextButton(onClick = { store.backToPassword() }, enabled = !state.busy) {
+        Text(tr("nav_back"))
     }
 }

@@ -78,7 +78,7 @@ iosApp/Hauswart/
   constant `type`/`kind` are sealed classes with an `Unknown` member; other unions are `JsonElement`.
   In PATCH/PUT bodies a nullable field is a `Patch<T>`: `Patch.Keep` (default, not sent),
   `Patch.of(value)`, `Patch.of(null)` to clear. Other optional fields are `null` = not sent.
-  Endpoints a device token cannot call (session only: password, API tokens, users, calendar feeds,
+  Endpoints a device token cannot call (session only: password, two-step sign-in and passkeys, API tokens, users, calendar feeds,
   guest links) are not generated; those stay in the web app.
 - **Dates and money as on the server:** dates are `YYYY-MM-DD` strings in the household's time zone
   (`app.household.today()`, never the device's zone), instants are UTC ISO strings, money is integer
@@ -104,6 +104,10 @@ quick entry, balances, budgets, recurring costs, inbox, receipts, books, tags), 
 emergency, insurance, notifications, search, settings and local reminders (`feature/reminders`,
 planned on the device from the server's data; there is no push service).
 
+- Two-step sign-in (`ConnectStore`): when the server refuses a right password with the detail code `second_factor_required`, the step is
+  "code" and `submitSecondFactor` sends name, password and code. The code is never sent unasked, because a server from before it
+  refuses the unknown field. The screen keeps name and password, the store does not. There is no passkey sign-in in the apps: an app may
+  only use passkeys of domains built into it, and every household has its own (`.claude/rules/auth-api.md`).
 - Phone contacts (`feature/contactsync`, iOS only so far): the contacts a person switches on are written
   into the phone's address book and kept in a list "hauswart". One-way, hauswart is the source. The
   choice and the links to the phone's entries are stored on the device only (`PhoneContactPrefs`), never

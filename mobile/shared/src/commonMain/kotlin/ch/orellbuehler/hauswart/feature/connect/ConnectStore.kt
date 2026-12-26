@@ -9,7 +9,7 @@ import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.i18n.tr
 
 data class ConnectState(
-    /** "server" while no server is chosen, then "login". */
+    /** "server" while no server is chosen, then "login", then "code" when the account has two-step sign-in. */
     val step: String,
     val serverUrl: String,
     val serverVersion: String? = null,
@@ -80,8 +80,44 @@ class ConnectStore(
             update { it.copy(error = tr("m_connect_credentials_required")) }
             return
         }
+        requestToken(username, password, null)
+    }
+
+    /** The second step of the "code" screen: the code of the authenticator app or a recovery code. */
+    fun submitSecondFactor(
+        username: String,
+        password: String,
+        code: String,
+    ) {
+        if (code.isBlank()) {
+            update { it.copy(error = tr("field_required")) }
+            return
+        }
+        requestToken(username, password, code.trim())
+    }
+
+    fun backToPassword() {
+        update { it.copy(step = "login", error = null) }
+    }
+
+    /** [code] is only sent once the server asked for it: a server without two-step sign-in refuses a field it does not know. */
+    private fun requestToken(
+        username: String,
+        password: String,
+        code: String?,
+    ) {
         update { it.copy(busy = true, error = null) }
-        launch({ e -> update { it.copy(busy = false, error = e.message) } }) {
+        launch(
+            { e ->
+                update {
+                    when (e.detailCode) {
+                        "second_factor_required" -> it.copy(busy = false, step = "code")
+                        "second_factor_invalid" -> it.copy(busy = false, error = tr("auth_code_wrong"))
+                        else -> it.copy(busy = false, error = e.message)
+                    }
+                }
+            },
+        ) {
             val response =
                 try {
                     app.api.auth.authToken(
@@ -93,6 +129,7 @@ class ConnectStore(
                                     .take(64)
                                     .ifBlank { app.device.platform },
                             platform = app.device.platform,
+                            code = code,
                         ),
                     )
                 } catch (e: ApiException) {
