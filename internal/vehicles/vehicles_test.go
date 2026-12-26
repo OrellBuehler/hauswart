@@ -29,7 +29,7 @@ func TestAgainstTypeScript(t *testing.T) {
 		"treadWarning":    TreadWarning,
 		"tireAgeYears":    TireAge,
 		"tireSetDistance": TireDistance,
-		// Only the web app uses these.
+		// Only the web app uses these, and the dashboard of the tasks the last one.
 	}, "averageCostPerDistance", "isValidDot", "parseDot", "knownOdometerAsset", "odometerAssetOfTrigger")
 }
 
