@@ -19,6 +19,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/jobs"
 	"github.com/orellbuehler/hauswart/internal/logs"
+	"github.com/orellbuehler/hauswart/internal/process"
 	"github.com/orellbuehler/hauswart/internal/secrets"
 	"github.com/orellbuehler/hauswart/internal/web"
 )
@@ -34,6 +35,8 @@ const usage = `Usage: hauswart [command]
 `
 
 func main() {
+	// A job on hostile input (see internal/process) is this program started again.
+	process.Main()
 	config.Version = version
 	if v := os.Getenv("APP_VERSION"); v != "" {
 		config.Version = v

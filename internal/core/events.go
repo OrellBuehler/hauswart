@@ -62,6 +62,8 @@ type CompletionRevoked struct {
 }
 
 var (
+	// OnAttachmentsChanged: these attachments were deleted or their guest visibility changed (renderings that embed them are stale).
+	OnAttachmentsChanged Event[[]string]
 	// OnSignalNeedsChanged: what the household watches in outside systems changed (a task, preparation or hint reaction was saved).
 	OnSignalNeedsChanged Event[struct{}]
 	// OnConnectionChanged: a connection of this kind was saved, enabled or removed.

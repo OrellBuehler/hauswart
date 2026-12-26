@@ -3,6 +3,7 @@ package api
 import (
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/core"
+	"github.com/orellbuehler/hauswart/internal/files"
 )
 
 func init() {
@@ -23,7 +24,14 @@ func init() {
 	update(contract.OpVehicleModelPatch, core.SetVehicleModelParts)
 	remove(contract.OpVehicleModelDelete, core.DeleteVehicleModel)
 	bind(contract.OpVehicleModelFile, func(r *Req[contract.IDParams, none, none]) (contract.Binary, error) {
-		return core.VehicleModelFile(r.Ctx, r.Params.ID, r.Call.R.Header.Get("If-None-Match"))
+		file, err := core.VehicleModelFile(r.Ctx, r.Params.ID)
+		if err != nil {
+			return contract.Binary{}, err
+		}
+		// As an attachment: the viewer reads it with fetch(), and an address opened in a tab saves it instead of showing
+		// a file no browser can show. no-cache and not immutable: the address stays when the vehicle gets another model.
+		return files.Answer(r.Call.R, files.Served{Mime: file.Mime, Filename: file.Filename, Disposition: "attachment",
+			ETag: `"` + file.Sha256 + `"`, Cache: "no-cache", Path: file.Path})
 	})
 
 	listOf(contract.OpFuelLogsList, core.ListFuelLogs)

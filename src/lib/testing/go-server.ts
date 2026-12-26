@@ -4,9 +4,23 @@ import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, vi } from "vitest";
+import { INTEGRATION_KINDS, type IntegrationKind } from "#lib/api/enums.ts";
 import type { AnyEndpoint } from "#lib/api/registry.ts";
-import { isLenientHostPolicy } from "#lib/server/net/host-policy.ts";
-import { migrateDatabase, openDatabase, type DB } from "#lib/server/db.ts";
+import { IntegrationError } from "#lib/server/connections/errors.ts";
+import {
+  getIntegration,
+  type ResolvedConnection,
+} from "#lib/server/connections/registry.ts";
+import {
+  isLenientHostPolicy,
+  testHostResolver,
+} from "#lib/server/net/host-policy.ts";
+import {
+  getDB,
+  migrateDatabase,
+  openDatabase,
+  type DB,
+} from "#lib/server/db.ts";
 
 /**
  * With `HAUSWART_TEST_SERVER` (the path of `cmd/testserver`, see `bun run test:go`) the route tests run against the Go
@@ -25,6 +39,106 @@ let running: Promise<{ child: ChildProcess; port: number }> | null = null;
 let lastEnv = "";
 let directory: string | null = null;
 let count = 0;
+
+/*
+ * What only this process can answer the Go server it asks here: the names of `setHostResolver`, the adapters a test
+ * registered with `registerIntegration` (they run here, on the same database), and its log lines, which are replayed on
+ * the console for tests that watch it.
+ */
+interface AdapterCall {
+  kind: IntegrationKind;
+  method: "validate" | "checkReferences" | "test" | "operation";
+  name: string;
+  now?: number;
+  baseUrl: string;
+  config: Record<string, unknown>;
+  connection: ResolvedConnection;
+  query: Record<string, string>;
+}
+
+async function runAdapter(call: AdapterCall): Promise<unknown> {
+  const adapter = getIntegration(call.kind)!;
+  const ctx = () => ({ db: getDB(), now: call.now || Date.now() });
+  try {
+    switch (call.method) {
+      case "validate":
+        return { result: adapter.validate!(call) };
+      case "checkReferences":
+        adapter.checkReferences!(ctx(), call.config);
+        return { result: null };
+      case "test":
+        return { result: await adapter.test(call.connection) };
+      case "operation": {
+        const run = adapter.operations![call.name]!;
+        return { result: await run(call.connection, call.query, ctx()) };
+      }
+    }
+  } catch (err) {
+    if (!(err instanceof Error)) throw err;
+    const known = err instanceof IntegrationError ? err : null;
+    return {
+      error: {
+        code: known?.code ?? null,
+        message: err.message,
+        field: known?.field,
+      },
+    };
+  }
+}
+
+async function answerHook(path: string, input: unknown): Promise<unknown> {
+  if (path === "/log") {
+    const { level, line } = input as {
+      level: "info" | "warn" | "error";
+      line: string;
+    };
+    console[level](line);
+    return {};
+  }
+  if (path === "/resolve") {
+    const { host } = input as { host: string };
+    try {
+      return { addresses: await testHostResolver()!(host) };
+    } catch (err) {
+      return { error: String(err) };
+    }
+  }
+  return runAdapter(input as AdapterCall);
+}
+
+let hooks: ReturnType<typeof Bun.serve> | null = null;
+
+function hookUrl(): string {
+  if (!hooks) {
+    hooks = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: async (request) =>
+        Response.json(
+          await answerHook(new URL(request.url).pathname, await request.json()),
+        ),
+    });
+    hooks.unref();
+  }
+  return `http://127.0.0.1:${hooks.port}`;
+}
+
+/** The adapters registered at the moment, as the Go server has to know them. */
+const adapters = () =>
+  INTEGRATION_KINDS.flatMap((kind) => {
+    const adapter = getIntegration(kind);
+    return adapter
+      ? [
+          {
+            kind,
+            capabilities: adapter.describe().capabilities,
+            validate: Boolean(adapter.validate),
+            checkReferences: Boolean(adapter.checkReferences),
+            operations: Object.keys(adapter.operations ?? {}),
+          },
+        ]
+      : [];
+  });
 
 function start() {
   return new Promise<{ child: ChildProcess; port: number }>(
@@ -48,6 +162,8 @@ function start() {
       afterAll(() => {
         child.kill("SIGKILL");
         running = null;
+        void hooks?.stop(true);
+        hooks = null;
         if (directory) rmSync(directory, { recursive: true, force: true });
         directory = null;
         count = 0;
@@ -112,7 +228,9 @@ async function control(input: Record<string, unknown>) {
     "/__control",
     "POST",
     {},
-    Buffer.from(JSON.stringify({ env, now: clockNow(), ...input })),
+    Buffer.from(
+      JSON.stringify({ env, now: clockNow(), hooks: hookUrl(), ...input }),
+    ),
   );
   if (res.status !== 200)
     throw new Error(`The Go test server refused: ${res.body.toString()}`);
@@ -163,7 +281,9 @@ export async function callGoServer(
     "x-test-address": input.address,
     "x-test-now": String(clockNow()),
     "x-test-lenient-hosts": String(isLenientHostPolicy()),
+    "x-test-integrations": JSON.stringify(adapters()),
   };
+  if (testHostResolver()) headers["x-test-resolver"] = "1";
   if (input.cookies.length > 0)
     headers.cookie = input.cookies
       .map((c) => `${c.name}=${c.value}`)

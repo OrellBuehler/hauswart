@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/orellbuehler/hauswart/internal/app"
@@ -126,7 +125,7 @@ func fetchAreas(ctx context.Context, c *app.Ctx, kind string) ([]contract.Provid
 	}
 	areas, ok := out.([]contract.ProviderArea)
 	if !ok {
-		return nil, fmt.Errorf("areas of %s are a %T", kind, out)
+		return nil, app.NewError(contract.ErrorCodeUpstreamError, "The areas could not be read.").With(map[string]any{"code": "invalid_response"})
 	}
 	return areas, nil
 }
