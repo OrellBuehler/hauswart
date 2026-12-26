@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
+	"runtime/debug"
 	"sync"
 )
 
@@ -48,6 +50,19 @@ func Error(event string, err error, fields ...any) {
 		fields = append(fields, "text", err.Error())
 	}
 	write(bad, event, fields)
+}
+
+// Panic logs a recovered panic: where it happened, and what when the program itself or the runtime said it. Neither holds
+// what a person wrote.
+func Panic(event string, p any) {
+	message := ""
+	switch p := p.(type) {
+	case string:
+		message = p
+	case runtime.Error:
+		message = p.Error()
+	}
+	Warn(event, "message", message, "stack", string(debug.Stack()))
 }
 
 // Kind names an error by its type (or by its own Kind method).

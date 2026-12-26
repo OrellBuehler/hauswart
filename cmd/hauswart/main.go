@@ -17,6 +17,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/api"
 	"github.com/orellbuehler/hauswart/internal/config"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/jobs"
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/secrets"
 	"github.com/orellbuehler/hauswart/internal/web"
@@ -103,6 +104,7 @@ func serve() error {
 
 	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	jobsEnded := jobs.Start(stop, jobs.All...)
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()
 	select {
@@ -113,7 +115,9 @@ func serve() error {
 	logs.Info("server.stopping")
 	ending, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
-	return server.Shutdown(ending)
+	err = server.Shutdown(ending)
+	jobsEnded()
+	return err
 }
 
 func health() error {
