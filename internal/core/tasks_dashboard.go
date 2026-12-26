@@ -196,7 +196,7 @@ func Dashboard(c *app.Ctx) (out contract.Dashboard, err error) {
 	if out.ReviewNeededCount, err = CountReviewNeeded(c); err != nil {
 		return out, err
 	}
-	out.PendingReceiptCount, err = countAITasks(c, contract.AITaskStatusPending)
+	out.PendingReceiptCount, err = CountAITasks(c, new(contract.AITaskStatusPending), nil)
 	return out, err
 }
 
