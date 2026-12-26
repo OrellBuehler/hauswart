@@ -12,7 +12,6 @@ import (
 	"math"
 	"os"
 	"reflect"
-	"strings"
 	"sync"
 	"testing"
 )
@@ -54,8 +53,6 @@ func replay(t *testing.T, file string, funcs map[string]any, skip []string, work
 		skipped[name] = true
 	}
 	calls, failures := map[string]int{}, map[string]int{}
-	// Calls that end in a stub of a domain that is still to come. They do not fail the test.
-	unported := map[string]int{}
 	var mu sync.Mutex
 	var running sync.WaitGroup
 	slots := make(chan struct{}, workers)
@@ -82,10 +79,6 @@ func replay(t *testing.T, file string, funcs map[string]any, skip []string, work
 			if problem := check(c, fn); problem != "" {
 				mu.Lock()
 				defer mu.Unlock()
-				if _, missing, ok := strings.Cut(problem, "panic: not ported: "); ok {
-					unported[c.Fn+" needs "+missing]++
-					return
-				}
 				failures[c.Fn]++
 				if failures[c.Fn] <= 3 {
 					t.Errorf("%s%s\n%s", c.Fn, short(bytes.Join(raw(c.Args), []byte(", "))), problem)
@@ -101,9 +94,6 @@ func replay(t *testing.T, file string, funcs map[string]any, skip []string, work
 		if calls[name] == 0 {
 			t.Errorf("no calls of %s in %s", name, file)
 		}
-	}
-	for what, n := range unported {
-		t.Logf("%s: %d calls", what, n)
 	}
 	for name, n := range failures {
 		t.Errorf("%s: %d of %d calls differ", name, n, calls[name])

@@ -1,0 +1,121 @@
+{{/* The guest pages: no script, light only, their markup as the app's components put it out. */}}
+
+{{define "head"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#fafbfc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e0f13" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="hauswart">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+{{.Styles}}
+<title>{{.Title}}</title>
+<meta name="robots" content="noindex, nofollow, noarchive">
+{{end}}
+
+{{define "shell"}}<meta name="color-scheme" content="light">
+<meta name="referrer" content="same-origin">
+</head>
+<body data-sveltekit-preload-data="hover">
+<div style="display: contents">
+<main lang="{{.Locale}}" class="mx-auto flex min-h-svh max-w-3xl flex-col gap-6 px-4 py-8 print:max-w-none print:px-0 print:py-0">
+{{if .Secrets}}<p class="rounded-md border-2 border-red-600 px-3 py-2 text-sm font-semibold text-red-700 dark:text-red-400">{{t .Locale "guest_confidential"}}</p>{{end}}
+{{end}}
+
+{{define "foot"}}</main>
+</div>
+</body>
+</html>
+{{end}}
+
+{{define "home"}}{{template "head" .}}{{template "shell" .}}
+<header><h1 class="text-3xl font-semibold">{{.Home.HouseholdName}}</h1></header>
+{{template "contacts" .Emergency}}
+{{range .Groups}}<section class="flex flex-col gap-3">
+<h2 class="text-xl font-semibold">{{.Title}}</h2>
+<ul class="flex flex-col gap-2">
+{{range .Pages}}<li><a class="bg-card hover:bg-accent focus-visible:ring-ring/50 flex min-h-12 items-center justify-between gap-3 rounded-lg border px-4 py-2 font-medium break-words outline-none focus-visible:ring-[3px]" href="/g/{{$.Token}}/docs/{{.Slug}}">{{.Title}}
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right lucide-icon text-muted-foreground size-5 shrink-0 print:hidden" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg></a></li>
+{{end}}</ul>
+</section>
+{{end}}
+{{if .Home.Devices}}<section class="flex flex-col gap-3">
+<h2 class="text-xl font-semibold">{{t .Locale "guest_section_devices"}}</h2>
+{{range .Home.Devices}}<article class="bg-card break-inside-avoid rounded-xl border p-4 print:rounded-lg print:p-3">
+<h3 class="font-semibold">{{.Name}}</h3>
+{{with .RoomName}}<p class="text-muted-foreground text-sm">{{t $.Locale "guest_room" "room" .}}</p>{{end}}
+{{range .Hints}}<div class="mt-2 border-t pt-2">
+<p class="text-sm font-medium">{{t $.Locale (print "guest_hint_" .Kind)}}: {{.Title}}</p>
+<div class="prose-hw [&_summary]:py-2.5 text-sm" style="{{labels $.Locale}}">{{rendered .HTML}}</div>
+{{if .Files}}<ul class="mt-2 flex flex-wrap gap-x-4 text-sm">
+{{range .Files}}<li><a class="text-brand inline-flex min-h-11 items-center font-medium underline underline-offset-4" href="/g/{{$.Token}}/files/{{.ID}}">{{if .Caption}}{{.Caption}}{{else}}{{.Filename}}{{end}}</a></li>
+{{end}}</ul>{{end}}
+</div>
+{{end}}</article>
+{{end}}</section>{{end}}
+{{template "contacts" .Others}}
+{{if .Empty}}<p class="text-muted-foreground">{{t .Locale "guest_empty"}}</p>{{end}}
+{{template "foot"}}{{end}}
+
+{{define "contacts"}}{{if .List}}<section class="flex flex-col gap-3">
+<h2 class="text-xl font-semibold">{{.Title}}</h2>
+<ul class="grid gap-3 sm:grid-cols-2">
+{{range .List}}<li class="bg-card flex break-inside-avoid flex-col gap-3 rounded-xl border p-4 print:rounded-lg print:p-3">
+<div class="min-w-0">
+<p class="font-semibold break-words">{{.Name}}</p>
+{{if .Company}}<p class="text-muted-foreground text-sm break-words">{{.Company}}</p>{{end}}
+</div>
+{{if .Phone}}<a class="{{if $.Urgent}}bg-destructive flex min-h-14 items-center justify-center gap-3 rounded-lg px-4 text-xl font-semibold text-white tabular-nums print:min-h-0 print:justify-start print:bg-transparent print:px-0 print:text-lg print:text-black{{else}}flex min-h-12 items-center justify-center gap-2.5 rounded-lg border px-4 text-lg font-medium tabular-nums print:min-h-0 print:justify-start print:border-0 print:px-0{{end}}" href="{{.Call}}">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-phone lucide-icon size-5 shrink-0 print:hidden" aria-hidden="true"><path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384"></path></svg>
+{{.Phone}}</a>{{end}}
+{{if .Email}}<a class="text-brand flex min-h-11 items-center gap-2 text-sm font-medium break-all underline underline-offset-4" href="{{.Mail}}">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-mail lucide-icon size-4 shrink-0 print:hidden" aria-hidden="true"><path d="m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7"></path><rect x="2" y="4" width="20" height="16" rx="2"></rect></svg>
+{{.Email}}</a>{{end}}
+</li>
+{{end}}</ul>
+</section>{{end}}{{end}}
+
+{{define "doc"}}{{template "head" .}}{{template "shell" .}}
+<nav class="print:hidden">
+<a class="text-brand inline-flex min-h-11 items-center gap-1 text-sm font-medium underline-offset-4 hover:underline" href="/g/{{.Token}}">
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-left lucide-icon size-4" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>{{t .Locale "guest_back"}}</a>
+</nav>
+<h1 class="text-2xl font-semibold tracking-tight text-balance sm:text-3xl">{{.Page.Title}}</h1>
+<div class="prose-hw [&_summary]:py-2.5" style="{{labels .Locale}}">{{rendered .Page.HTML}}</div>
+{{template "foot"}}{{end}}
+
+{{define "pin"}}{{template "head" .}}{{template "shell" .}}
+<div data-slot="card" class="bg-card text-card-foreground flex min-w-0 flex-col gap-(--card-gap) rounded-xl border py-(--card-py) shadow-card transition-shadow [--card-gap:--spacing(4)] [--card-px:--spacing(4)] [--card-py:--spacing(4)] sm:[--card-gap:--spacing(6)] sm:[--card-px:--spacing(6)] sm:[--card-py:--spacing(6)] mx-auto mt-16 w-full max-w-sm">
+<div data-slot="card-header" class="@container/card-header grid auto-rows-min grid-rows-[auto_auto] items-start gap-1.5 px-(--card-px,--spacing(6)) has-data-[slot=card-action]:grid-cols-[minmax(0,1fr)_auto] [.border-b]:pb-(--card-py,--spacing(6))">
+<div data-slot="card-title" class="font-semibold [overflow-wrap:anywhere] text-xl">{{t .Locale "guest_pin_title"}}</div>
+<p data-slot="card-description" class="text-muted-foreground text-sm">{{t .Locale "guest_pin_body"}}</p>
+</div>
+<div data-slot="card-content" class="px-(--card-px,--spacing(6))">
+<form method="POST" class="flex flex-col gap-4">
+{{with .Failure}}<p role="alert" class="text-destructive text-sm">{{t $.Locale (print "guest_pin_" .)}}</p>{{end}}
+<div class="flex flex-col gap-2">
+<label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50" for="pin">{{t .Locale "guest_pin_label"}}</label>
+<input data-slot="input" class="border-input bg-background selection:bg-primary dark:bg-input/30 selection:text-primary-foreground ring-offset-background placeholder:text-muted-foreground flex h-9 w-full pointer-coarse:min-h-10 min-w-0 rounded-md border px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive" type="password" id="pin" name="pin" inputmode="numeric" enterkeyhint="go" pattern="[0-9]*" minlength="4" maxlength="8" autocomplete="off" required>
+</div>
+<button data-slot="button" class="focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive inline-flex shrink-0 items-center justify-center gap-2 text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] duration-150 outline-none focus-visible:ring-[3px] motion-safe:active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 bg-primary text-primary-foreground hover:bg-primary/90 shadow-card h-10 rounded-md px-6 has-[>svg]:px-4 pointer-coarse:min-h-11" type="submit">{{t .Locale "guest_pin_submit"}}</button>
+</form>
+</div>
+</div>
+{{template "foot"}}{{end}}
+
+{{define "error"}}{{template "head" .}}</head>
+<body data-sveltekit-preload-data="hover">
+<div style="display: contents">
+<main class="mx-auto flex min-h-svh max-w-md flex-col justify-center gap-8 px-4">
+{{range .Errors}}<section lang="{{.Locale}}">
+<h1 class="text-2xl font-semibold">{{.Title}}</h1>
+<p class="text-muted-foreground mt-1">{{.Body}}</p>
+</section>
+{{end}}{{template "foot"}}{{end}}

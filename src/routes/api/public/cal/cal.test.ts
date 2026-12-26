@@ -37,7 +37,7 @@ describe("public calendar feed", () => {
     opts: { headers?: Record<string, string>; ip?: string } = {},
   ) =>
     callRoute(GET as never, {
-      url: `http://localhost/api/public/cal/${token}.ics`,
+      url: `http://localhost/api/public/cal/${encodeURIComponent(token)}.ics`,
       params: { token },
       ...opts,
     });

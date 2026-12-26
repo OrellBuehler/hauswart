@@ -39,6 +39,16 @@ func (j *Job) Soon(pause time.Duration) {
 	}
 }
 
+// Asked takes back what Soon asked for, for a test of a job that does not run.
+func (j *Job) Asked() (pause time.Duration, ok bool) {
+	select {
+	case pause = <-j.requests():
+		return pause, true
+	default:
+		return 0, false
+	}
+}
+
 func (j *Job) loop(ctx context.Context) {
 	regular, asked := time.NewTimer(j.First), time.NewTimer(0)
 	asked.Stop()

@@ -4,7 +4,8 @@ description: Add a REST endpoint to hauswart's versioned API (/api/v1) end to en
 ---
 
 hauswart is REST-first: every domain operation is an `/api/v1` endpoint that the Svelte frontend,
-the mobile app, Home Assistant and the MCP server consume identically. Do the steps in this order.
+the mobile app, Home Assistant and the MCP server consume identically. Changing an existing one: released apps
+must keep working, so read `.claude/rules/api-versions.md` first. Do the steps in this order.
 
 1. **Schema** in `src/lib/api/schemas/<domain>.ts`: Zod schemas for the request (`params`, `query`,
    `body`) and the response. Client-safe: relative imports only, no `#lib/server`. Request bodies

@@ -1075,15 +1075,18 @@ type DocPage struct {
 	RenderedHTMLMember string
 	RenderedHTMLGuest  string
 	PlainText          string
-	Headings           []contract.Heading
-	SortOrder          int64
-	GuestVisible       bool
-	Pinned             bool
-	Rev                int64
-	UpdatedBy          *string
-	ArchivedAt         *dates.Instant
-	CreatedAt          dates.Instant
-	UpdatedAt          dates.Instant
+	Headings           struct {
+		Member []contract.Heading `json:"member"`
+		Guest  []contract.Heading `json:"guest"`
+	}
+	SortOrder    int64
+	GuestVisible bool
+	Pinned       bool
+	Rev          int64
+	UpdatedBy    *string
+	ArchivedAt   *dates.Instant
+	CreatedAt    dates.Instant
+	UpdatedAt    dates.Instant
 }
 
 var DocPageTable = &db.Table{Name: "doc_pages", Columns: []db.Column{
@@ -1407,7 +1410,7 @@ type GuestLink struct {
 	PINHash        *string
 	PINFailures    int64
 	IncludeSecrets bool
-	Sections       []string
+	Sections       jsontext.Value
 	Locale         string
 	LastViewedAt   *dates.Instant
 	ViewCount      int64
