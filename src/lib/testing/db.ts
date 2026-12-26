@@ -6,6 +6,7 @@ import {
   setDB,
   type DB,
 } from "#lib/server/db.ts";
+import { openSharedDatabase, usesGoServer } from "./go-server.ts";
 
 /**
  * Call once at the top level of a test file (or inside a describe).
@@ -17,9 +18,13 @@ import {
  */
 export function useTestDB(): { readonly db: DB } {
   let current: DB | null = null;
-  beforeEach(() => {
-    current = openDatabase(":memory:");
-    migrateDatabase(current);
+  beforeEach(async () => {
+    if (usesGoServer) {
+      current = (await openSharedDatabase()).db;
+    } else {
+      current = openDatabase(":memory:");
+      migrateDatabase(current);
+    }
     setDB(current);
     registerDomainEventHandlers();
   });

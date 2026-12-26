@@ -3,10 +3,6 @@ import { eq } from "drizzle-orm";
 import { SESSION_COOKIE } from "#lib/api/constants.ts";
 import { authEvents, users } from "#lib/server/db.ts";
 import { validateSessionToken } from "#lib/server/auth/sessions.ts";
-import {
-  createSignInCode,
-  redeemSignInCode,
-} from "#lib/server/auth/sign-in-codes.ts";
 import { verifyToken } from "#lib/server/auth/tokens.ts";
 import {
   createTestToken,
@@ -16,6 +12,8 @@ import {
 import { useTestDB } from "#lib/testing/db.ts";
 import { callRoute } from "#lib/testing/route.ts";
 import { POST as login } from "../auth/login/+server";
+import { POST as createCode } from "../auth/sign-in-code/+server";
+import { POST as exchangeCode } from "../auth/token/code/+server";
 import { PATCH } from "./[id]/+server";
 import { POST as revokeTokens } from "./[id]/revoke-tokens/+server";
 import { GET, POST } from "./+server";
@@ -214,7 +212,11 @@ describe("users API", () => {
     const mobile = createTestToken(member, { kind: "mobile" });
     const mcp = createTestToken(member, { kind: "mcp" });
     const otherToken = createTestToken(other, { kind: "mcp" });
-    const pending = createSignInCode(member.id, memberSession.session.id);
+    const pending = await callRoute(createCode, {
+      url: "http://localhost/api/v1/auth/sign-in-code",
+      method: "POST",
+      session: memberSession.token,
+    });
     const r = await revoke(member.id, loginTestUser(admin).token);
     expect(r.res.status).toBe(200);
     expect(r.body).toEqual({ revoked: 2 });
@@ -222,7 +224,15 @@ describe("users API", () => {
     expect(verifyToken(mcp.token)).toBeNull();
     expect(verifyToken(otherToken.token)).not.toBeNull();
     expect(validateSessionToken(memberSession.token)).not.toBeNull();
-    expect(redeemSignInCode(pending.code)).toBeNull();
+    const exchanged = await callRoute(exchangeCode, {
+      url: "http://localhost/api/v1/auth/token/code",
+      json: {
+        code: (pending.body as { code: string }).code,
+        deviceName: "Phone",
+      },
+      origin: null,
+    });
+    expect(exchanged.res.status).toBe(401);
     const events = ctx.db.select().from(authEvents).all();
     expect(events.map((e) => [e.type, e.userId, e.actorId])).toEqual([
       ["token_revoked", member.id, admin.id],

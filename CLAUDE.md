@@ -30,6 +30,8 @@ bun run format           # prettier --write
 bun run lint:fix         # eslint --fix
 bun run check            # paraglide compile + svelte-kit sync + svelte-check
 bun run test             # vitest (unit)
+bun run test:go          # the API tests of the ported areas against the Go server (cmd/, internal/)
+bun run go:gen           # regenerate the Go types and schemas from src/lib/api and schema.ts
 bun run test:coverage
 bun run build && bun run start
 bun run db:generate      # after editing src/lib/server/schema.ts
@@ -129,6 +131,7 @@ it means the file about that subject.
 - `appointments.md`: appointments (timed and all-day), completing with a task's occurrence, `nextAppointment`, the iCal part, and their UI
 - `sharing.md`: share tokens, iCal feeds, the emergency page and PDF, guest links and the public `/g` pages
 - `calendar-sync.md`: pushing items into a connected calendar: provider seam, reconcile engine, runs, scheduler, the Home Assistant calendar provider, and the settings UI
+- `go-server.md`: the Go server that takes over from the TypeScript one (`internal/`, `cmd/`, `bun run go:gen`, `bun run test:go`): layout, how a domain is ported, recorded calls
 - `mcp.md`: the MCP server: the stateless HTTP endpoint, tool conventions, name resolution, tool groups, tests
 - `pwa.md`: the service worker and its caching rule, serving `/sw.js`, the update flow, the manifest
 - `auth-api.md`: principals, endpoint auth modes, CSRF and the origin check, errors, rate limits, hardening, the markdown worker, public paths, password change
