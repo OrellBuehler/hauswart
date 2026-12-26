@@ -12,6 +12,7 @@ import ch.orellbuehler.hauswart.feature.applink.LINK_TASK
 import ch.orellbuehler.hauswart.feature.applink.routeForUrl
 import ch.orellbuehler.hauswart.feature.files.nowMillis
 import ch.orellbuehler.hauswart.feature.notifications.notificationText
+import ch.orellbuehler.hauswart.feature.tasks.odometerAssetOf
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +50,9 @@ class ReminderSync(
     var sessionEnded: Boolean = false
         private set
 
+    /** The occurrence each task of the dashboard was at when the last plan was made from the server's data; null before one. */
+    private var occurrences: Map<String, String?>? = null
+
     private val lock = Mutex()
     private var inFlight: Deferred<List<PlannedReminder>>? = null
 
@@ -72,6 +76,20 @@ class ReminderSync(
             link = AppLink(LINK_HOME, null),
         )
 
+    /**
+     * Whether a reminder that is still on screen is out of date: the last plan found its task done, postponed or at another
+     * occurrence. The platform takes such a notification away, or its button would complete what was completed already.
+     */
+    fun isSettled(
+        taskId: String,
+        occurrenceKey: String?,
+    ): Boolean {
+        val known = occurrences ?: return false
+        if (taskId !in known) return true
+        val current = known[taskId]
+        return current != null && occurrenceKey != null && current != occurrenceKey
+    }
+
     private suspend fun planNow(): List<PlannedReminder> {
         sessionEnded = false
         val settings = prefs.settings()
@@ -88,8 +106,16 @@ class ReminderSync(
             val tasks =
                 (upcoming.overdue + upcoming.today + upcoming.thisWeek + upcoming.later)
                     .filter { it.date != null && !it.estimated && it.dueKind != "estimated" && it.status != "snoozed" }
-                    .map { ReminderTask(it.taskId, it.title, requireNotNull(it.date)) }
-                    .distinctBy { it.id }
+                    .map {
+                        ReminderTask(
+                            id = it.taskId,
+                            title = it.title,
+                            date = requireNotNull(it.date),
+                            occurrenceKey = it.occurrenceKey,
+                            needsReading = it.odometerAssetId != null,
+                        )
+                    }.distinctBy { it.id }
+            val snoozed = snoozedTasks()
             val appointments =
                 fetchAll { cursor ->
                     val page =
@@ -128,9 +154,12 @@ class ReminderSync(
                         link = routeForUrl(it.url) ?: it.taskId?.let { id -> AppLink(LINK_TASK, id) },
                     )
                 }
-            val plan = ReminderPlanner.plan(ReminderPlanInput(tasks, appointments, notifications, settings, today, now, zone))
+            val plan = ReminderPlanner.plan(ReminderPlanInput(tasks + snoozed, appointments, notifications, settings, today, now, zone))
             prefs.savePlan(plan.filter { it.fireAt > now + IMMEDIATE_MS })
             lastError = null
+            occurrences =
+                (upcoming.overdue + upcoming.today + upcoming.thisWeek + upcoming.later + upcoming.signalBased)
+                    .associate { it.taskId to it.occurrenceKey }
             return plan
         } catch (e: CancellationException) {
             throw e
@@ -144,6 +173,24 @@ class ReminderSync(
             return stored()
         }
     }
+
+    /** The postponed tasks with a due date, which the dashboard leaves out: they remind on the day they were postponed to. */
+    private suspend fun snoozedTasks(): List<ReminderTask> =
+        fetchAll { cursor ->
+            val page = app.api.tasks.tasksList(cursor = cursor, limit = 200, status = "snoozed")
+            page.items to page.nextCursor
+        }.mapNotNull { task ->
+            val state = task.state ?: return@mapNotNull null
+            val date = state.dueDate?.takeIf { state.dueKind != "estimated" } ?: return@mapNotNull null
+            ReminderTask(
+                id = task.id,
+                title = task.title,
+                date = date,
+                occurrenceKey = state.occurrenceKey,
+                needsReading = odometerAssetOf(task.trigger) != null,
+                snoozedUntil = task.snoozedUntil,
+            )
+        }
 
     /** What was planned last and has not passed yet; empty when reminders are off. */
     fun stored(): List<PlannedReminder> {

@@ -49,10 +49,13 @@ targets:
     platform: iOS
     sources:
       - path: Hauswart
+      # What the app and its extensions both compile: the shared folder, the widgets' data and intents.
+      - path: Shared
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"
         PRODUCT_BUNDLE_IDENTIFIER: ch.orellbuehler.hauswart
+        CODE_SIGN_ENTITLEMENTS: Hauswart/Hauswart.entitlements
         # Link the KMP shared framework. Gradle builds it and the workflow stages it under
         # shared/build/xcode-frameworks/<configuration>/<sdk>/ (see mobile-ios.yml).
         FRAMEWORK_SEARCH_PATHS:
@@ -93,3 +96,90 @@ targets:
       - framework: "../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)/shared.framework"
         embed: false
       - package: MarkdownUI
+      - target: HauswartWidgets
+      - target: HauswartShare
+
+  # The widgets of the Home and Lock Screen and the controls. It does not link the shared framework: a widget may use about
+  # 30 MB of memory, and everything it shows is in the file the app writes (`Shared/WidgetSnapshot.swift`).
+  HauswartWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared
+        excludes:
+          - ShareFiles.swift
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: ch.orellbuehler.hauswart.widgets
+        CODE_SIGN_ENTITLEMENTS: Widgets/HauswartWidgets.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    info:
+      path: Widgets/Info.plist
+      properties:
+        # App Store Connect refuses an extension whose version differs from the app's.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations:
+          - en
+          - de
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+
+  # The share sheet: a PDF or photo from another app to the receipts, a device or a defect. It links the shared framework, which
+  # sends the files and keeps them when the server cannot be reached (`feature/sharing`), and a few files of the app.
+  HauswartShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Share
+      - path: Shared/AppGroup.swift
+      - path: Shared/ShareFiles.swift
+      - path: Hauswart/Support/AppLocale.swift
+      - path: Hauswart/Support/Observed.swift
+      - path: Hauswart/Support/PickedImages.swift
+      - path: Hauswart/Support/Tone.swift
+      - path: Hauswart/Support/Tr.swift
+      # Only the accent color.
+      - path: Widgets/Assets.xcassets
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: "1"
+        PRODUCT_BUNDLE_IDENTIFIER: ch.orellbuehler.hauswart.share
+        CODE_SIGN_ENTITLEMENTS: Share/HauswartShare.entitlements
+        APPLICATION_EXTENSION_API_ONLY: "YES"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS:
+          - "-framework"
+          - "shared"
+    info:
+      path: Share/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations:
+          - en
+          - de
+        # As in the app: the server is often http://<address> on the home network. The permission for the local network and its
+        # text are the app's.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: ShareViewController
+          NSExtensionAttributes:
+            # Up to ten files (`SHARE_FILES_MAX`), each a PDF or a picture; nothing else brings hauswart into the share sheet.
+            NSExtensionActivationRule: >-
+              SUBQUERY (extensionItems, $extensionItem,
+              $extensionItem.attachments.@count >= 1 AND $extensionItem.attachments.@count <= 10 AND
+              SUBQUERY ($extensionItem.attachments, $attachment,
+              ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf" ||
+              ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image"
+              ).@count == $extensionItem.attachments.@count
+              ).@count == 1
+    dependencies:
+      - framework: "../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)/shared.framework"
+        embed: false

@@ -23,11 +23,16 @@ struct RootView: View {
             ReminderRunner.start()
             PhoneContactRunner.start()
             OutboxRunner.start()
+            WidgetRunner.start()
+            ShareRunner.start()
             if model.state.signedIn { syncNow() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, model.state.signedIn { syncNow() }
-            if phase == .background, model.state.signedIn { OutboxRunner.appWentToBackground() }
+            if phase == .background, model.state.signedIn {
+                OutboxRunner.appWentToBackground()
+                ShareRunner.refreshPlaces()
+            }
         }
         .onChange(of: model.state.signedIn) { _, signedIn in
             if signedIn {
@@ -43,6 +48,7 @@ struct RootView: View {
         ReminderRunner.syncNow()
         PhoneContactRunner.syncNow()
         OutboxRunner.syncNow()
+        WidgetRunner.refresh()
     }
 }
 
@@ -79,6 +85,7 @@ final class NavigationModel: ObservableObject {
 struct MainTabs: View {
     @ObservedObject var navigation: NavigationModel
     @ObservedObject private var reminders = ReminderInbox.shared
+    @ObservedObject private var quick = QuickInbox.shared
 
     var body: some View {
         TabView(selection: $navigation.tab) {
@@ -97,6 +104,20 @@ struct MainTabs: View {
         }
         .sheet(item: $reminders.pending) { link in
             ReminderLinkSheet(link: link)
+        }
+        .sheet(item: $quick.pending) { screen in
+            QuickSheet(screen: screen)
+        }
+        .onOpenURL { url in follow(url) }
+    }
+
+    /// A tap on a widget: its links are addresses of the web app. The lists of tasks and costs are tabs.
+    private func follow(_ url: URL) {
+        guard let link = AppLinkKt.routeForUrl(url: url.path) else { return }
+        switch link.kind {
+        case "tasks": navigation.tab = 1
+        case "costs": navigation.tab = 2
+        default: reminders.offer(kind: link.kind, linkId: link.id)
         }
     }
 }

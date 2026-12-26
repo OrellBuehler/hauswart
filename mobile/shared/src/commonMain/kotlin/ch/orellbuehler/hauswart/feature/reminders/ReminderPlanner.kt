@@ -13,7 +13,9 @@ import ch.orellbuehler.hauswart.i18n.tr
  * everything it reads come in through [ReminderPlanInput].
  *
  * - A task reminds at the chosen time of day on the day it is due; an overdue one at the next such
- *   time. With "due soon" on it also reminds the day before.
+ *   time. With "due soon" on it also reminds the day before. A postponed one waits for the day it was postponed to.
+ * - The reminder of one task has buttons: "done" (not when completing it asks for a reading) and "tomorrow" (not the day
+ *   before it is due, when tomorrow is the due day anyway).
  * - More than [MAX_INDIVIDUAL_TASKS] tasks that remind at the same time become one notification.
  * - A timed appointment reminds the chosen number of minutes before it starts, an all-day one at the
  *   time of day of its first day.
@@ -34,6 +36,30 @@ object ReminderPlanner {
         return all.sortedWith(compareBy({ it.fireAt }, { it.id })).take(MAX_PLANNED_REMINDERS)
     }
 
+    /**
+     * The reminder of a task that was postponed until [day] with the button of its reminder [of]: what the next plan from the
+     * server's data has for it, so that it comes back even when no plan is made before that day.
+     */
+    internal fun postponed(
+        of: PlannedReminder,
+        day: String,
+        settings: ReminderSettings,
+        timeZone: String,
+    ): PlannedReminder? {
+        val taskId = of.link.id ?: return null
+        val at = zonedMillis(day, settings.timeOfDay, timeZone) ?: return null
+        return of.copy(id = taskReminderId(taskId, day, KIND_DUE), fireAt = at, title = tr("m_reminder_task_overdue"))
+    }
+
+    private const val KIND_DUE = "due"
+    private const val KIND_SOON = "soon"
+
+    private fun taskReminderId(
+        taskId: String,
+        day: String,
+        kind: String,
+    ) = "task:$taskId:$day:$kind"
+
     private data class TaskHit(
         val fireDay: String,
         val soon: Boolean,
@@ -48,11 +74,13 @@ object ReminderPlanner {
         val todayAt = zonedMillis(input.today, time, zone) ?: return emptyList()
         val hits = mutableListOf<TaskHit>()
         for (task in input.tasks) {
-            val diff = Dates.diffDays(input.today, task.date)
-            if (Dates.parse(task.date) == null || diff > HORIZON_DAYS) continue
+            if (Dates.parse(task.date) == null) continue
+            val from = maxOf(task.date, task.snoozedUntil ?: task.date)
+            val diff = Dates.diffDays(input.today, from)
+            if (diff > HORIZON_DAYS) continue
             val dueDay =
                 if (diff > 0) {
-                    task.date
+                    from
                 } else if (todayAt > input.nowMillis) {
                     input.today
                 } else {
@@ -63,14 +91,15 @@ object ReminderPlanner {
             }
             if (input.settings.dueSoon && diff >= 1) {
                 val soonDay = Dates.addDays(task.date, -1)
-                zonedMillis(soonDay, time, zone)?.takeIf { it > input.nowMillis }?.let {
+                val awake = task.snoozedUntil == null || task.snoozedUntil <= soonDay
+                zonedMillis(soonDay, time, zone)?.takeIf { awake && it > input.nowMillis }?.let {
                     hits += TaskHit(soonDay, soon = true, overdue = false, task = task, fireAt = it)
                 }
             }
         }
         return hits.groupBy { it.fireDay to it.soon }.flatMap { (key, group) ->
             val (day, soon) = key
-            val kind = if (soon) "soon" else "due"
+            val kind = if (soon) KIND_SOON else KIND_DUE
             if (group.size > MAX_INDIVIDUAL_TASKS) {
                 val titles = group.take(MAX_INDIVIDUAL_TASKS).joinToString(", ") { it.task.title } + " …"
                 listOf(
@@ -90,7 +119,16 @@ object ReminderPlanner {
                             it.overdue -> "m_reminder_task_overdue"
                             else -> "m_reminder_task_due"
                         }
-                    PlannedReminder("task:${it.task.id}:$day:$kind", it.fireAt, tr(titleKey), it.task.title, AppLink(LINK_TASK, it.task.id))
+                    PlannedReminder(
+                        id = taskReminderId(it.task.id, day, kind),
+                        fireAt = it.fireAt,
+                        title = tr(titleKey),
+                        body = it.task.title,
+                        link = AppLink(LINK_TASK, it.task.id),
+                        actions =
+                            listOfNotNull(REMINDER_DONE.takeIf { _ -> !it.task.needsReading }, REMINDER_TOMORROW.takeIf { !soon }),
+                        occurrenceKey = it.task.occurrenceKey,
+                    )
                 }
             }
         }

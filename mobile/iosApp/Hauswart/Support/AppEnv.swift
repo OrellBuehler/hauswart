@@ -41,6 +41,7 @@ enum AppEnv {
             modelDirectory: modelDirectory(),
             offlineDirectory: offlineDirectory()
         )
+        app.outbox.handover = ShareFiles.outboxFolder
         ScreenshotRun.start(app: app)
         return app
     }()

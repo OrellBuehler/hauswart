@@ -365,6 +365,14 @@ class Outbox internal constructor(
     private val mutableState = MutableStateFlow(OutboxState())
     internal val state: StateFlow<OutboxState> = mutableState.asStateFlow()
 
+    /**
+     * The folder in which another process of the app (the share sheet of the iPhone, `feature/sharing`) keeps its outboxes, a folder of
+     * its own for each time it was opened; null when there is none. A run takes over what they could not send, and a sign-out that
+     * discards clears them too.
+     */
+    @Volatile
+    var handover: String? = null
+
     @Volatile
     private var loadedFor: String? = null
 
@@ -911,8 +919,10 @@ class Outbox internal constructor(
             loadedFor = null
             hold = null
             mutableState.value = OutboxState()
-            val folder = folder ?: return@withLock
-            withContext(Dispatchers.IO) { OfflineFiles.empty(folder) }
+            withContext(Dispatchers.IO) {
+                folder?.let { OfflineFiles.empty(it) }
+                handedOver().forEach { remove(it) }
+            }
         }
     }
 
@@ -938,6 +948,7 @@ class Outbox internal constructor(
             if (folder != null && app.offlineOwner() != null) armTimer(advance = true)
             return
         }
+        takeOver(owner)
         val started = generation
         val tried = mutableSetOf<String>()
         var stopped = false
@@ -952,6 +963,69 @@ class Outbox internal constructor(
         }
         runEnding?.invoke()
         if (generation == started && mutableState.value.items.any { it.status == STATUS_PENDING }) armTimer(advance = true)
+    }
+
+    /** The outbox folders in [handover]. */
+    private fun handedOver(): List<Path> = handover?.let { OfflineFiles.list(Path(it)) }.orEmpty().map { Path(it, FOLDER) }
+
+    /** Deletes an outbox folder of [handover] with everything in it. */
+    private fun remove(from: Path) {
+        OfflineFiles.empty(from)
+        OfflineFiles.delete(from)
+        from.parent?.let { OfflineFiles.delete(it) }
+    }
+
+    /**
+     * Takes over what waits in the outboxes of [handover], each item under its key: one that the server has already is not booked again.
+     * The files are copied and the originals deleted once the item is stored here, so an app that ends in between does it again. An
+     * item without its files was taken over before (the other process wrote its list again meanwhile). What does not fit here stays
+     * for a later run, and what belongs to another person is deleted unread.
+     */
+    private suspend fun takeOver(owner: String) {
+        for (from in withContext(Dispatchers.IO) { handedOver() }) {
+            val index = Path(from, INDEX)
+            // Without a list the other process is only about to write its first item.
+            val left = withContext(Dispatchers.IO) { outboxAt(index) } ?: continue
+            if (left.owner != owner) {
+                withContext(Dispatchers.IO) { remove(from) }
+                continue
+            }
+            val taken = left.items.filter { takeOverItem(it, from) }
+            val ids = taken.map { it.id }.toSet()
+            withContext(Dispatchers.IO) {
+                val rest = outboxAt(index)?.items.orEmpty().filter { it.id !in ids }
+                if (rest.isEmpty()) {
+                    OfflineFiles.delete(index)
+                } else if (taken.isNotEmpty()) {
+                    OfflineFiles.write(index, textOf(owner, rest).encodeToByteArray())
+                }
+                taken.flatMap { blobsOf(it) }.forEach { OfflineFiles.delete(Path(from, it)) }
+                if (OfflineFiles.list(from).isEmpty()) remove(from)
+            }
+        }
+    }
+
+    /** True when [item] is done with in the folder [from]: it is stored here now, or was before. */
+    private suspend fun takeOverItem(
+        item: OutboxItem,
+        from: Path,
+    ): Boolean {
+        val folder = folder ?: return false
+        if (itemOf(item.id) != null) return true
+        val blobs = blobsOf(item)
+        val copied =
+            withContext(Dispatchers.IO) {
+                blobs.map { name ->
+                    when (val read = OfflineFiles.read(Path(from, name))) {
+                        is FileRead.Bytes -> OfflineFiles.write(Path(folder, name), read.bytes)
+                        FileRead.Absent -> return@withContext null
+                        FileRead.Failed -> false
+                    }
+                }
+            } ?: return true
+        if (copied.all { it } && insert(item, sending = false) is Inserted.Added) return true
+        deleteBlob(item)
+        return false
     }
 
     /** The first waiting item that nobody has in hand, those that got no answer [MISS_CAP] times in a row last. */
@@ -1412,15 +1486,8 @@ class Outbox internal constructor(
                 }
                 is FileRead.Bytes -> read.bytes
             }
-        val parsed =
-            try {
-                json.decodeFromString(OutboxFile.serializer(), bytes.decodeToString())
-            } catch (e: SerializationException) {
-                null
-            } catch (e: IllegalArgumentException) {
-                null
-            }
-        if (parsed == null || parsed.version != OUTBOX_VERSION) {
+        val parsed = parsed(bytes)
+        if (parsed == null) {
             // Written by another version of the app, or damaged: keep it where nobody reads it (never over an earlier one), and start empty.
             var aside = Path(folder, "$UNREADABLE_PREFIX-${nowMillis()}$SUFFIX")
             var n = 1
@@ -1433,9 +1500,25 @@ class Outbox internal constructor(
             OfflineFiles.empty(folder)
             return Loaded.Items(emptyList(), null)
         }
-        removeStrays(folder, parsed.items.flatMap { listOfNotNull(it.receipt?.file) + it.files.map { f -> f.file } }.toSet() + INDEX)
+        removeStrays(folder, parsed.items.flatMap { blobsOf(it) }.toSet() + INDEX)
         return Loaded.Items(parsed.items, null)
     }
+
+    /** What the index [bytes] says; null when it is damaged or of another version. */
+    private fun parsed(bytes: ByteArray): OutboxFile? =
+        try {
+            json.decodeFromString(OutboxFile.serializer(), bytes.decodeToString()).takeIf { it.version == OUTBOX_VERSION }
+        } catch (e: SerializationException) {
+            null
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+
+    /** The outbox another process keeps at [file]; null when there is none or it cannot be read now. */
+    private fun outboxAt(file: Path): OutboxFile? = OfflineFiles.bytes(file)?.let { parsed(it) }
+
+    /** The names of the files that hold the pictures of [item]. */
+    private fun blobsOf(item: OutboxItem): List<String> = listOfNotNull(item.receipt?.file) + item.files.map { it.file }
 
     /** Deletes the files that no item names, unless an index was set aside: its pictures are named by nobody and may be wanted. */
     private fun removeStrays(
@@ -1452,13 +1535,18 @@ class Outbox internal constructor(
         items: List<OutboxItem>,
     ): Boolean {
         val file = index ?: return false
-        val text = json.encodeToString(OutboxFile.serializer(), OutboxFile(OUTBOX_VERSION, owner, items))
+        val text = textOf(owner, items)
         return withContext(Dispatchers.IO) { OfflineFiles.write(file, text.encodeToByteArray()) }
     }
 
+    private fun textOf(
+        owner: String,
+        items: List<OutboxItem>,
+    ): String = json.encodeToString(OutboxFile.serializer(), OutboxFile(OUTBOX_VERSION, owner, items))
+
     private suspend fun deleteBlob(item: OutboxItem) {
         val folder = folder ?: return
-        val names = listOfNotNull(item.receipt?.file) + item.files.map { it.file }
+        val names = blobsOf(item)
         if (names.isEmpty()) return
         withContext(Dispatchers.IO) { names.forEach { OfflineFiles.delete(Path(folder, it)) } }
     }

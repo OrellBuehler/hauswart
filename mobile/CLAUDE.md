@@ -44,6 +44,9 @@ iosApp/Hauswart/
   Features/<Feature>/         screens of a feature
   Support/                    Observed (store glue), tr(), the UI kit, Route
   project.yml                 XcodeGen; the .xcodeproj and Info.plist are generated and gitignored
+iosApp/Shared/                Swift that the app and its extensions both compile (the app group's folder, the widgets' data and intents, what the share sheet needs)
+iosApp/Widgets/               the widget extension: widgets and controls, plain SwiftUI without the shared framework
+iosApp/Share/                 the share extension: the sheet for a PDF or photo from another app, with the shared framework
 ```
 
 ## Rules
@@ -102,7 +105,7 @@ Every area of the web app has its screens: home, tasks (with the trigger editor)
 inventory (devices, plants, rooms, warranties), the garage (cars with their parts and accessories) and vehicles, defects, parts, contacts, costs (entries,
 quick entry, balances, budgets, recurring costs, inbox, receipts, books, tags), docs, documents,
 emergency, insurance, notifications, search, settings and local reminders (`feature/reminders`,
-planned on the device from the server's data; there is no push service).
+planned on the device from the server's data, see "Reminders and their buttons"; there is no push service).
 
 - Phone contacts (`feature/contactsync`, iOS only so far): the contacts a person switches on are written
   into the phone's address book and kept in a list "hauswart". One-way, hauswart is the source. The
@@ -144,7 +147,8 @@ planned on the device from the server's data; there is no push service).
   dispatcher), one at a time as on a phone: stores and their helpers hold plain fields without locks, so two threads in one store
   break it. What a call launches starts when the test waits (`await`) or calls `runCurrent()`, not before the call returns.
 - `SwiftNamesTest` and `MessageKeysUsedTest` (in `shared:testDebugUnitTest`) check the Swift sources
-  for what can be checked without a compiler: duplicate type names, names that shadow shared classes,
+  for what can be checked without a compiler: duplicate type names, names that shadow shared classes, a bare `Task`
+  (with `import shared` that is the household's task; Swift's own is `_Concurrency.Task`),
   `FooKt.bar` references that do not exist, reserved Objective-C method families, unknown message keys.
 - Known limit of the generated client: in a POST body an optional nullable field cannot be sent as an
   explicit `null` (it is left out, so the server's default applies). Where that matters a store builds
@@ -175,6 +179,89 @@ planned on the device from the server's data; there is no push service).
   (`startScreenshotSession`) and opens the address of the web app it is given, through `routeForUrl`.
   A screen the stores should show is a line in `scripts/screenshots/screens.txt` and, when it needs an
   entry, a link in the repository's `scripts/demo.ts`. Release builds ignore all of it.
+
+## Reminders and their buttons
+
+Code: `feature/reminders` (`ReminderPlanner` pure, `ReminderSync` reads the server and keeps the last plan, `ReminderActions` the buttons), iOS
+`Features/Reminders/`, Android `reminders/`.
+
+- **Buttons.** The reminder of one task has "Erledigt" (`REMINDER_DONE`; not when completing the task asks for an odometer reading) and "Morgen"
+  (`REMINDER_TOMORROW`; not on the reminder of the day before). `PlannedReminder.actions` decides, both apps only draw them. A notification for several
+  tasks, an appointment or a message of the server has none. They work without opening the app and on a locked phone.
+- **What they do.** "Erledigt" completes the occurrence the reminder was planned for (`occurrenceKey` travels with the notification). "Morgen" is
+  "Verschieben, Morgen" of the task: it postpones it for everybody. Both go through the outbox, so without the server they are kept and sent later.
+  `HouseholdContext.recall()` takes the device's copy of the household first, because the time the system gives is short. A refusal of the server comes back
+  as a notification that opens the task.
+- **The kept plan follows at once** (`ReminderActionResult.plan`): the task's reminders go, and a postponed task gets its reminder for the next day although no
+  plan may be made before then. The next plan from the server says the same: `ReminderSync` also asks for the postponed tasks
+  (`GET /tasks?status=snoozed`), which the dashboard leaves out, and they remind on the day they were postponed to.
+- **Settled reminders leave the screen.** After each plan from the server the notifications whose task is done, postponed or at another occurrence are taken
+  away (`ReminderSync.isSettled`), because their button would record a second completion.
+- iOS starts the app in the background for a button (`ReminderRunner.act`, a background task ends it); the titles are registered at launch and with every
+  plan (`ReminderCenter.registerButtons`), so they follow the language. Android: `ReminderActionReceiver`, at most 8 seconds, then the outbox's worker goes on.
+
+### To verify on a device (reminders)
+
+- Both, app closed: "Erledigt" and "Morgen" on the lock screen, with and without a connection; the task on the web; the reminder of the next morning.
+- Both: complete a task in the app while its reminder is on screen: the reminder goes away. A task with an odometer reading offers only "Morgen".
+
+## Widgets and controls (iOS)
+
+Code: `feature/widgets` (`WidgetFeed`, `widgetSnapshot` pure), iOS `Features/Widgets/WidgetRunner.swift`, `iosApp/Shared/`, `iosApp/Widgets/`.
+Android has none yet; `WidgetFeed` is ready for them.
+
+- **The app words everything, the widget only draws.** `WidgetFeed` makes one JSON text (`WidgetSnapshot`): labels in the app's language, the balance, and a list
+  of moments (every midnight of the coming 6 days, and when an appointment starts or ends) with the tasks due then and the next appointment. `WidgetRunner`
+  writes it to the app group's folder (`WidgetFile`) and has the widgets drawn again when it differs. The extension decodes it (`Shared/WidgetSnapshot.swift`;
+  same names as `WidgetModels.kt`, a test holds the names; a change that an old widget cannot read raises `WIDGET_VERSION`) and turns the moments into its timeline.
+  After the last moment the widget says to open the app. It never asks the server and does not link `shared` (about 30 MB of memory).
+- **When it is written:** app start and coming forward, the background refresh, and through `WidgetFeed.watch` after a change of tasks, appointments or costs,
+  when an action starts to wait in the outbox (its task leaves at once), after signing in or out (signed out holds nothing of the household) and a change of language.
+- **What is due:** overdue and today's tasks, those due by a condition, a later one from its day on (not an estimated date), a postponed one from the day it
+  was postponed to. An appointment that began on an earlier day only shows when no other follows.
+- **The check button** is `CompleteTaskIntent`, a `LiveActivityIntent`: the system runs such an intent in the app's process, in the background, so it goes through
+  `ReminderRunner.act` and the outbox like the button of a reminder. The extension only needs the type; `Widgets/AppOnly.swift` stands in for what the app has.
+  A task that asks for an odometer reading has no button. iOS ignores the buttons of a widget while the phone is locked.
+- **Controls** (iOS 18, Control Center, Lock Screen, Action button): quick cost, receipt photo, scan. `OpenQuickScreenIntent` opens the app and leaves the screen in
+  `QuickInbox`, which `MainTabs` shows as a sheet. Shortcuts offers the same intent, which puts it on the Action button of iOS 17.
+- **Links** are addresses of the web app behind `hauswart:` (`WidgetLink`), opened by `MainTabs.follow`. The scheme is not registered.
+- **The app group** `group.ch.orellbuehler.hauswart` is an entitlement, so only a signed build has the folder. In the simulator build of CI the widgets say to open
+  the app. Every extension needs its own App ID, profile and secret, see `RELEASING.md`.
+
+### To verify on a device (widgets)
+
+- All sizes on the Home and the Lock Screen, light, dark and tinted, with long titles; the balance hidden on a locked phone when the system is set to hide it.
+- The check button with the app closed, with and without a connection; the task on the web; the circle fills at once.
+- A new day and an appointment that starts, without opening the app. Signing out empties every widget.
+- Each control from the Control Center and the Action button, app closed and open: the sheet, and that camera and scanner open by themselves.
+
+## Sharing into the app (iOS)
+
+Code: `feature/sharing` (`ShareSheetStore` the sheet, `ShareFeed` what the app leaves for it), `Outbox.handover`, iOS `Features/Sharing/ShareRunner.swift`,
+`iosApp/Share/`, `iosApp/Shared/ShareFiles.swift`. Android has no share target yet; `ShareSheetStore` takes any `HauswartApp`.
+
+- **A process of its own.** The share extension links `shared` and makes a small `HauswartApp` (`shareApp`): the session comes from the app, nothing is kept for
+  offline use but an outbox. It sends at once, with the same code and the same idempotency keys as the app (`Outbox.submitReceipt`, `sendOrQueue`).
+- **What the app leaves:** `ShareAccess` (server, device token, user, language, features) in the keychain, in the access group of the app group
+  (`ShareKeychain`; the app's own token item stays private to the app), kept current by `ShareFeed.watchAccess` and deleted when the session ends; and `SharePlaces`
+  (devices and vehicles without the archived, open defects) as a file, written when the app starts, goes to the background or was refreshed there. The sheet also
+  asks the server for the lists when a device or defect is wanted, so a new one is there too. No access means "open hauswart and sign in".
+- **What cannot be sent** stays in the app group's folder `sharing/outbox/<one folder per sheet>/` in the format of the outbox. `Outbox.runLocked` takes it over at every
+  run (app start, coming forward, a connection, the background tasks): copied, stored under the same key, then deleted there. A sheet gets a folder of its own because
+  the system may open the next one in the same process while the first still sends. Another person's is deleted unread, a sign-out that discards deletes all. The
+  sheet itself never tries again; after a file without an answer the rest is kept without another try.
+- **Against a server without `Idempotency-Key`** a file for a device or defect is sent or refused, never kept. Receipts have their own key and are.
+- **Files:** up to ten, PDF or picture (`NSExtensionActivationRule` in `project.yml` and `SHARE_FILES_MAX`). `IncomingFiles` copies them one by one (an extension gets
+  about 120 MB of memory) and turns HEIC into JPEG; the store reads each from its path when it is sent. Each file becomes a receipt of its own.
+- The sheet shows names of devices and defects without asking for anything but the unlocked phone.
+
+### To verify on a device (sharing)
+
+- A PDF from Mail and Files, one and several photos (HEIC), a new screenshot from its editor: to the receipts, a device and a defect; the result in the app and on the web.
+- Without a connection: the sheet says that it was saved, and opening the app later sends it once. The same with the app still running in the background.
+- Signed out and never signed in: the sheet asks to sign in. After signing in as another person nothing of the first one is offered or sent.
+- A PDF of nearly 25 MB: the extension is not ended by the system, or the app sends it.
+- A text or a link from Safari does not offer hauswart.
 
 ## Finding a device with the camera
 

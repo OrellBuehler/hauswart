@@ -99,6 +99,27 @@ class ReminderPlannerTest {
     }
 
     @Test
+    fun theDayBeforeItIsDueATaskCanOnlyBeCompleted() {
+        val settings = ReminderSettings(enabled = true, dueSoon = true)
+        val tasks = listOf(task("a", "2026-11-25"), task("b", "2026-11-26").copy(needsReading = true))
+        val plan = ReminderPlanner.plan(input(at("2026-11-21", "06:00"), "2026-11-21", tasks, settings = settings)).associateBy { it.id }
+        assertEquals(listOf(REMINDER_DONE), plan.getValue("task:a:2026-11-24:soon").actions)
+        assertEquals(listOf(REMINDER_DONE, REMINDER_TOMORROW), plan.getValue("task:a:2026-11-25:due").actions)
+        assertEquals(emptyList(), plan.getValue("task:b:2026-11-25:soon").actions)
+        assertEquals(listOf(REMINDER_TOMORROW), plan.getValue("task:b:2026-11-26:due").actions)
+    }
+
+    @Test
+    fun aPostponedTaskIsQuietUntilThatDay() {
+        val settings = ReminderSettings(enabled = true, dueSoon = true)
+        val overdue = task("a", "2026-11-20").copy(snoozedUntil = "2026-11-24")
+        val ahead = task("b", "2026-11-25").copy(snoozedUntil = "2026-11-25")
+        val plan = ReminderPlanner.plan(input(at("2026-11-21", "06:00"), "2026-11-21", listOf(overdue, ahead), settings = settings))
+        assertEquals(listOf("task:a:2026-11-24:due", "task:b:2026-11-25:due"), plan.map { it.id })
+        assertEquals(listOf(tr("m_reminder_task_overdue"), tr("m_reminder_task_due")), plan.map { it.title })
+    }
+
+    @Test
     fun tasksFurtherAheadThanTheHorizonAreLeftOut() {
         val plan =
             ReminderPlanner.plan(
@@ -116,6 +137,7 @@ class ReminderPlannerTest {
         assertEquals(tr("m_reminder_tasks_due", "count" to 5), reminder.title)
         assertEquals("Task t1, Task t2, Task t3 …", reminder.body)
         assertEquals(AppLink(LINK_TASKS, null), reminder.link)
+        assertTrue(reminder.actions.isEmpty())
     }
 
     @Test

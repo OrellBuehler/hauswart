@@ -1,13 +1,11 @@
 package ch.orellbuehler.hauswart.feature.tasks
 
 import ch.orellbuehler.hauswart.HauswartApp
-import ch.orellbuehler.hauswart.api.generated.Task
 import ch.orellbuehler.hauswart.api.generated.TaskDetail
 import ch.orellbuehler.hauswart.api.generated.TasksCompleteRequest
 import ch.orellbuehler.hauswart.api.generated.TasksCompleteRequestServiceLog
 import ch.orellbuehler.hauswart.api.generated.TasksCompleteResponse
 import ch.orellbuehler.hauswart.api.generated.TasksSkipRequest
-import ch.orellbuehler.hauswart.api.generated.TasksSnoozeRequest
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
@@ -422,19 +420,7 @@ class TaskActionStore(
                     update { it.copy(saving = false, notice = notice) }
                 }
                 else -> {
-                    val body = TasksSnoozeRequest(until = form.date)
-                    val request =
-                        taskRequest(
-                            taskId,
-                            "snooze",
-                            t.title,
-                            TasksSnoozeRequest.serializer(),
-                            body,
-                            listOf("tasks"),
-                            newIdempotencyKey(),
-                            false,
-                        )
-                    val delivery = sendOrQueue(app, request, Task.serializer()) { app.api.tasks.tasksSnooze(taskId, body) }
+                    val delivery = snoozeTask(app, taskId, t.title, form.date)
                     val notice =
                         when (delivery) {
                             is Delivery.Sent ->

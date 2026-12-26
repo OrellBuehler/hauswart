@@ -29,9 +29,10 @@ struct ReceiptFields {
 }
 
 /// Takes a photo of a receipt (or picks a picture or PDF) and puts it in the queue. Presented as a sheet. From the fuel log
-/// of a vehicle it starts as that vehicle's fuel receipt.
+/// of a vehicle it starts as that vehicle's fuel receipt; with `startsWithCamera` the camera is open at once.
 struct ReceiptSubmitScreen: View {
     private let vehicleId: String?
+    @State private var startsWithCamera: Bool
     @StateObject private var model: Observed<ReceiptSubmitStore, ReceiptSubmitState>
     @Environment(\.dismiss) private var dismiss
 
@@ -41,8 +42,9 @@ struct ReceiptSubmitScreen: View {
     @State private var takingPhoto = false
     @State private var photoItem: PhotosPickerItem? = nil
 
-    init(vehicleId: String? = nil) {
+    init(vehicleId: String? = nil, startsWithCamera: Bool = false) {
         self.vehicleId = vehicleId
+        _startsWithCamera = State(initialValue: startsWithCamera && UIImagePickerController.isSourceTypeAvailable(.camera))
         _model = StateObject(
             wrappedValue: Observed(ReceiptSubmitStore(app: AppEnv.app, fromVehicleId: vehicleId))
         )
@@ -105,6 +107,11 @@ struct ReceiptSubmitScreen: View {
                         onCancel: { takingPhoto = false }
                     )
                     .ignoresSafeArea()
+                }
+                .onAppear {
+                    guard startsWithCamera else { return }
+                    startsWithCamera = false
+                    takingPhoto = true
                 }
         }
     }
