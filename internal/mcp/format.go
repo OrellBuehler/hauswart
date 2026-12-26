@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"io"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -85,4 +86,10 @@ func moreHint(cursor *string) string {
 		return ""
 	}
 	return ` More available: pass cursor "` + *cursor + `".`
+}
+
+// round is Math.round at a number of decimals: halves toward the larger number.
+func round(value float64, digits int) float64 {
+	factor := math.Pow10(digits)
+	return math.Floor(value*factor+0.5) / factor
 }

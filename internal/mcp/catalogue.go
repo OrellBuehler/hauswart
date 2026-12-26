@@ -23,4 +23,9 @@ var catalogue = []*tool{
 	listHints, saveHint, addServiceLog, listServiceLog, updateServiceLog, listWarranties,
 	listInsurancePolicies, getInsurancePolicy, saveInsurancePolicy,
 	addAssetNote, listAssetNotes, resolveAssetNote,
+	listFinanceSuggestions, acceptFinanceSuggestion, dismissFinanceSuggestion, syncFinance,
+	getVehicle, recordOdometer, setVehicleDetails, listOdometerReadings, removeOdometerReading,
+	getVehicleStats,
+	addFuelLog, listFuelLogs, updateFuelLog,
+	updateTireSet, listTireSets, addTireSet, mountTireSet, recordTireTread,
 }
