@@ -3,6 +3,7 @@ import { copyFileSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { eq } from "drizzle-orm";
 import { afterAll, vi } from "vitest";
 import { INTEGRATION_KINDS, type IntegrationKind } from "#lib/api/enums.ts";
 import type { AnyEndpoint } from "#lib/api/registry.ts";
@@ -11,11 +12,13 @@ import {
   getIntegration,
   type ResolvedConnection,
 } from "#lib/server/connections/registry.ts";
+import { financeProviders } from "#lib/server/finance/providers.ts";
 import {
   isLenientHostPolicy,
   testHostResolver,
 } from "#lib/server/net/host-policy.ts";
 import {
+  connections,
   getDB,
   migrateDatabase,
   openDatabase,
@@ -42,18 +45,39 @@ let count = 0;
 
 /*
  * What only this process can answer the Go server it asks here: the names of `setHostResolver`, the adapters a test
- * registered with `registerIntegration` (they run here, on the same database), and its log lines, which are replayed on
- * the console for tests that watch it.
+ * registered with `registerIntegration` and `registerFinanceProvider` (they run here, on the same database), and its log
+ * lines, which are replayed on the console for tests that watch it.
  */
 interface AdapterCall {
   kind: IntegrationKind;
-  method: "validate" | "checkReferences" | "test" | "operation";
+  method: "validate" | "checkReferences" | "test" | "operation" | "financeSync";
   name: string;
+  connectionId: string;
   now?: number;
   baseUrl: string;
   config: Record<string, unknown>;
   connection: ResolvedConnection;
   query: Record<string, string>;
+}
+
+async function runFinanceSync(call: AdapterCall): Promise<unknown> {
+  const provider = financeProviders().find((p) => p.kind === call.kind)!;
+  const db = getDB();
+  const row = db
+    .select()
+    .from(connections)
+    .where(eq(connections.id, call.connectionId))
+    .get()!;
+  const result = await provider.sync({ db, now: call.now || Date.now() }, row);
+  return {
+    result: {
+      ...result,
+      error: result.error && {
+        code: result.error.code,
+        message: result.error.message,
+      },
+    },
+  };
 }
 
 async function runAdapter(call: AdapterCall): Promise<unknown> {
@@ -103,7 +127,10 @@ async function answerHook(path: string, input: unknown): Promise<unknown> {
       return { error: String(err) };
     }
   }
-  return runAdapter(input as AdapterCall);
+  const call = input as AdapterCall;
+  return call.method === "financeSync"
+    ? runFinanceSync(call)
+    : runAdapter(call);
 }
 
 let hooks: ReturnType<typeof Bun.serve> | null = null;
@@ -282,6 +309,9 @@ export async function callGoServer(
     "x-test-now": String(clockNow()),
     "x-test-lenient-hosts": String(isLenientHostPolicy()),
     "x-test-integrations": JSON.stringify(adapters()),
+    "x-test-finance-providers": JSON.stringify(
+      financeProviders().map((p) => p.kind),
+    ),
   };
   if (testHostResolver()) headers["x-test-resolver"] = "1";
   if (input.cookies.length > 0)
