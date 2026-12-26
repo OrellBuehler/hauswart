@@ -2,9 +2,11 @@ package mcp
 
 import (
 	"encoding/json/jsontext"
+	"strings"
 	"testing"
 
 	"github.com/orellbuehler/hauswart/internal/contract"
+	"github.com/orellbuehler/hauswart/internal/dates"
 	"github.com/orellbuehler/hauswart/internal/golden"
 )
 
@@ -18,7 +20,12 @@ func TestPure(t *testing.T) {
 			s, err := compact(v)
 			return jsontext.Value(s), err
 		},
-		"completionRow":   completionRow,
+		"completionRow": completionRow,
+		"searchText": func(give, ref string) (map[string]any, error) {
+			s, err := searchText(give, ref)
+			return map[string]any{"text": s.text, "q": s.q, "cut": s.cut}, err
+		},
+		"tireRow":         tireRow,
 		"describeTrigger": describeTrigger,
 		"describeWhen": func(s struct {
 			Status   string             `json:"status"`
@@ -63,5 +70,38 @@ func TestPure(t *testing.T) {
 			return taskRow(task, names)
 		},
 		"toMinor": toMinor,
-	})
+		// Its recorded sets have a date where the contract has an instant: TestFindTireSets has the cases.
+	}, "findTireSets")
+}
+
+func TestFindTireSets(t *testing.T) {
+	of := func(id, season string, brand, model, size, dot string) contract.TireSet {
+		given := func(s string) *string {
+			if s == "" {
+				return nil
+			}
+			return &s
+		}
+		return contract.TireSet{ID: id, Season: season, Brand: given(brand), Model: given(model), Size: given(size), Dot: given(dot)}
+	}
+	sets := []contract.TireSet{
+		of("a1", "winter", "Musterreifen", "Frost", "205/55 R16", "2423"),
+		of("a2", "summer", "Musterreifen", "Sommer", "205/55 R16", ""),
+		of("a3", "all_season", "Beispielgummi", "", "", ""),
+		of("a4", "winter", "Alt", "", "", ""),
+	}
+	sets[3].RetiredAt = new(dates.Instant(0))
+	for ref, want := range map[string]string{
+		"a2": "a2", "a4": "a4", "winter": "a1", "SUMMER": "a2", "all-season": "a3", "all_season": "a3", "all season": "a3",
+		"winter musterreifen": "a1", "205/55 r16": "a1 a2", "2423": "a1", "winter tires": "a1", "tires": "", "   ": "",
+		"winter pirelli": "", "alt": "",
+	} {
+		var got []string
+		for _, s := range findTireSets(sets, ref) {
+			got = append(got, s.ID)
+		}
+		if strings.Join(got, " ") != want {
+			t.Errorf("%q finds %v, not %q", ref, got, want)
+		}
+	}
 }
