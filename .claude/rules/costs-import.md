@@ -6,7 +6,7 @@ paths:
   - "src/routes/api/v1/costs/import.test.ts"
   - "src/lib/testing/fixtures/spreadsheets.ts"
   - "scripts/build-import-parser.ts"
-  - "vendor/**"
+  - "third_party/**"
 ---
 
 # Importing cost entries from a spreadsheet

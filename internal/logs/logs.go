@@ -1,0 +1,59 @@
+// Package logs writes one JSON object per line. Never pass names, addresses, document contents or tokens.
+package logs
+
+import (
+	"encoding/json/jsontext"
+	"encoding/json/v2"
+	"fmt"
+	"io"
+	"os"
+	"sync"
+)
+
+var (
+	mu  sync.Mutex
+	out io.Writer = os.Stdout
+	bad io.Writer = os.Stderr
+)
+
+func write(w io.Writer, event string, fields []any) {
+	mu.Lock()
+	defer mu.Unlock()
+	enc := jsontext.NewEncoder(w)
+	enc.WriteToken(jsontext.BeginObject)
+	enc.WriteToken(jsontext.String("event"))
+	enc.WriteToken(jsontext.String(event))
+	for i := 0; i+1 < len(fields); i += 2 {
+		enc.WriteToken(jsontext.String(fmt.Sprint(fields[i])))
+		if err := json.MarshalEncode(enc, fields[i+1]); err != nil {
+			json.MarshalEncode(enc, "unprintable")
+		}
+	}
+	enc.WriteToken(jsontext.EndObject)
+}
+
+// Info writes an event with its fields, given as name and value in turn.
+func Info(event string, fields ...any) { write(out, event, fields) }
+
+// Warn is Info for something that needs attention.
+func Warn(event string, fields ...any) { write(bad, event, fields) }
+
+// Error logs that something failed: what kind of error, never its text, which can hold what a person wrote.
+func Error(event string, err error, fields ...any) {
+	write(bad, event, append(fields, "name", Kind(err)))
+}
+
+// Kind names an error by its type (or by its own Kind method).
+func Kind(err error) string {
+	for e := err; e != nil; {
+		if k, ok := e.(interface{ Kind() string }); ok {
+			return k.Kind()
+		}
+		u, ok := e.(interface{ Unwrap() error })
+		if !ok {
+			return fmt.Sprintf("%T", e)
+		}
+		e = u.Unwrap()
+	}
+	return "nil"
+}

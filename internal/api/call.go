@@ -1,0 +1,214 @@
+package api
+
+import (
+	"fmt"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/orellbuehler/hauswart/internal/app"
+	"github.com/orellbuehler/hauswart/internal/auth"
+	"github.com/orellbuehler/hauswart/internal/clock"
+	"github.com/orellbuehler/hauswart/internal/config"
+	"github.com/orellbuehler/hauswart/internal/contract"
+	"github.com/orellbuehler/hauswart/internal/dates"
+	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/logs"
+)
+
+const (
+	localeCookie       = "PARAGLIDE_LOCALE"
+	localeCookieMaxAge = 34_560_000
+)
+
+// Call is a request with what the server worked out about it before any route sees it.
+type Call struct {
+	W http.ResponseWriter
+	R *http.Request
+	// Principal is nil for an anonymous caller.
+	Principal *app.Principal
+	settings  *Settings
+}
+
+// Settings say how the server is reached: from the environment, as the reverse proxy needs it.
+type Settings struct {
+	// Origin is the public origin (ORIGIN), "" when it is taken from the request.
+	Origin                                    string
+	addressHeader, protocolHeader, hostHeader string
+	xffDepth                                  int
+}
+
+// ReadSettings reads ORIGIN, ADDRESS_HEADER, XFF_DEPTH, PROTOCOL_HEADER and HOST_HEADER.
+func ReadSettings() (*Settings, error) {
+	s := &Settings{
+		addressHeader:  os.Getenv("ADDRESS_HEADER"),
+		protocolHeader: os.Getenv("PROTOCOL_HEADER"),
+		hostHeader:     os.Getenv("HOST_HEADER"),
+		xffDepth:       1,
+	}
+	if raw := os.Getenv("XFF_DEPTH"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return nil, fmt.Errorf("XFF_DEPTH must be a number from 1, not %q", raw)
+		}
+		s.xffDepth = n
+	}
+	if raw := strings.TrimSpace(os.Getenv("ORIGIN")); raw != "" {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.Path != "" && u.Path != "/" ||
+			u.RawQuery != "" || u.Fragment != "" || u.User != nil {
+			return nil, fmt.Errorf("ORIGIN must be an origin such as https://hauswart.example.org, not %s", raw)
+		}
+		s.Origin = origin(u.Scheme, u.Host)
+	}
+	return s, nil
+}
+
+func origin(scheme, host string) string {
+	host = strings.ToLower(host)
+	if scheme == "http" {
+		host = strings.TrimSuffix(host, ":80")
+	} else if scheme == "https" {
+		host = strings.TrimSuffix(host, ":443")
+	}
+	return scheme + "://" + host
+}
+
+// Origin is the origin of the app as this request reached it.
+func (c *Call) Origin() string { return c.settings.OriginOf(c.R) }
+
+// OriginOf is ORIGIN, or `https://<Host>` of the request.
+func (s *Settings) OriginOf(r *http.Request) string {
+	if s.Origin != "" {
+		return s.Origin
+	}
+	scheme, host := "https", r.Host
+	if s.protocolHeader != "" {
+		if v := r.Header.Get(s.protocolHeader); v != "" {
+			scheme = v
+		}
+	}
+	if s.hostHeader != "" {
+		if v := r.Header.Get(s.hostHeader); v != "" {
+			host = v
+		}
+	}
+	return origin(scheme, host)
+}
+
+var warnAddress sync.Once
+
+// Address is the client's address as a key for rate limits: IPv4, or the /64 of an IPv6 address (one subscriber can use
+// billions of addresses in it).
+func (c *Call) Address() string {
+	raw, ok := c.clientAddress()
+	if !ok {
+		warnAddress.Do(func() { logs.Warn("server.client_address_unknown", "check", "ADDRESS_HEADER, XFF_DEPTH") })
+		return "unknown"
+	}
+	return normalizeAddress(raw)
+}
+
+func (c *Call) clientAddress() (string, bool) {
+	header := c.settings.addressHeader
+	if header == "" {
+		host, _, err := net.SplitHostPort(c.R.RemoteAddr)
+		return host, err == nil
+	}
+	value := c.R.Header.Get(header)
+	if value == "" {
+		return "", false
+	}
+	if strings.EqualFold(header, "x-forwarded-for") {
+		value = strings.Join(c.R.Header.Values(header), ",")
+		list := strings.Split(value, ",")
+		if c.settings.xffDepth > len(list) {
+			return "", false
+		}
+		value = strings.TrimSpace(list[len(list)-c.settings.xffDepth])
+	}
+	return value, true
+}
+
+func normalizeAddress(address string) string {
+	addr, err := netip.ParseAddr(strings.Trim(strings.TrimSpace(address), "[]"))
+	if err != nil {
+		return address
+	}
+	addr = addr.WithZone("").Unmap()
+	if addr.Is4() {
+		return addr.String()
+	}
+	b := addr.As16()
+	group := func(i int) string { return strconv.FormatUint(uint64(b[i])<<8|uint64(b[i+1]), 16) }
+	return group(0) + ":" + group(2) + ":" + group(4) + ":" + group(6) + "::/64"
+}
+
+func (c *Call) cookie(name, value string) *http.Cookie {
+	secure := !config.InsecureCookies()
+	if secure {
+		if u, err := url.Parse(c.Origin()); err == nil && u.Scheme == "http" && u.Hostname() == "localhost" {
+			secure = false
+		}
+	}
+	return &http.Cookie{Name: name, Value: value, Path: "/", SameSite: http.SameSiteLaxMode, Secure: secure}
+}
+
+func (c *Call) setSessionCookie(token string, expires dates.Instant) {
+	cookie := c.cookie(contract.SessionCookie, token)
+	cookie.HttpOnly = true
+	cookie.Expires = expires.Time()
+	http.SetCookie(c.W, cookie)
+}
+
+func (c *Call) clearSessionCookie() {
+	cookie := c.cookie(contract.SessionCookie, "")
+	cookie.HttpOnly = true
+	cookie.MaxAge = -1
+	http.SetCookie(c.W, cookie)
+}
+
+// setLocaleCookie keeps the language the web app starts in, in step with the account's.
+func (c *Call) setLocaleCookie(locale string) {
+	cookie := c.cookie(localeCookie, locale)
+	cookie.MaxAge = localeCookieMaxAge
+	http.SetCookie(c.W, cookie)
+}
+
+var bearerRE = regexp.MustCompile(`(?i)^Bearer(?:\s+(\S+)\s*)?$`)
+var bearerSchemeRE = regexp.MustCompile(`(?i)^Bearer(\s|$)`)
+
+// Identify works out who is calling: a bearer token on /api/v1/ (never falling back to the cookie when one is presented),
+// else the session cookie.
+func Identify(w http.ResponseWriter, r *http.Request, settings *Settings) (*Call, error) {
+	c := &Call{W: w, R: r, settings: settings}
+	s, now := db.Current().Session(), clock.Now()
+	if header := r.Header.Get("Authorization"); strings.HasPrefix(r.URL.Path, "/api/v1/") && bearerSchemeRE.MatchString(header) {
+		var err error
+		if m := bearerRE.FindStringSubmatch(header); m != nil && m[1] != "" {
+			c.Principal, err = auth.VerifyToken(s, m[1], now)
+		}
+		return c, err
+	}
+	cookie, err := r.Cookie(contract.SessionCookie)
+	if err != nil || cookie.Value == "" {
+		return c, nil
+	}
+	principal, refreshed, err := auth.ValidateSession(s, cookie.Value, now)
+	if err != nil {
+		return c, err
+	}
+	c.Principal = principal
+	if principal == nil {
+		c.clearSessionCookie()
+	} else if refreshed {
+		c.setSessionCookie(cookie.Value, principal.Session.ExpiresAt)
+	}
+	return c, nil
+}

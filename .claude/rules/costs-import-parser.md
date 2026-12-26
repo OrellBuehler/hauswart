@@ -4,7 +4,7 @@ paths:
   - "src/lib/testing/fixtures/spreadsheets.ts"
   - "scripts/build-import-parser.ts"
   - "scripts/docker-smoke.sh"
-  - "vendor/**"
+  - "third_party/**"
 ---
 
 # Reading an uploaded spreadsheet
@@ -12,9 +12,9 @@ paths:
 The parser half of the spreadsheet import (see "Importing cost entries from a spreadsheet", `costs-import.md`, for what the rows become):
 how an upload is read, in a process of its own, without SheetJS ever seeing the upload's own markup or container.
 
-- **Dependency**: SheetJS CE 0.20.3, **vendored** as `vendor/xlsx-0.20.3.tgz` (from `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`;
-  the npm `xlsx` is frozen at 0.18.5 with High advisories: never install it), `"xlsx": "file:vendor/xlsx-0.20.3.tgz"`. Provenance, hashes
-  and the update procedure are in `vendor/README.md`. Whether Bun's own check of the lockfile's integrity protects a local tarball depends
+- **Dependency**: SheetJS CE 0.20.3, **vendored** as `third_party/xlsx-0.20.3.tgz` (from `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`;
+  the npm `xlsx` is frozen at 0.18.5 with High advisories: never install it), `"xlsx": "file:third_party/xlsx-0.20.3.tgz"`. Provenance, hashes
+  and the update procedure are in `third_party/README.md`. Whether Bun's own check of the lockfile's integrity protects a local tarball depends
   on its cache (Bun 1.4.2 refuses a changed tarball with an empty cache and installs the cached original without reading the file with a
   warm one), so the sha256 is checked by both install stages of the Dockerfile (`sha256sum -c`) and the sha512 (the lockfile's integrity)
   and sha256 by `vendor.test.ts`. `bun audit`, `trivy fs` and Dependabot do not see it (Dependabot ignores `xlsx`): check

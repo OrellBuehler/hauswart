@@ -2,8 +2,9 @@ import type { RequestEvent } from "@sveltejs/kit";
 import { SESSION_COOKIE } from "#lib/api/constants.ts";
 import type { FetchLike } from "#lib/api/client.ts";
 import { handle } from "../../hooks.server";
-import { callRoute, type CallOptions, type RouteResult } from "./route";
+import { callGo, callRoute, type CallOptions, type RouteResult } from "./route";
 import { createTestEvent } from "./event";
+import { usesGoServer } from "./go-server.ts";
 
 type Handler = (event: RequestEvent) => Response | Promise<Response>;
 type RouteModule = Record<string, Handler | undefined>;
@@ -98,6 +99,7 @@ export function createInProcessFetch(auth: InProcessAuth = {}): FetchLike {
       // `event.fetch` calls the app in process here too, as it does in SvelteKit.
       fetch: inProcess as typeof fetch,
     });
+    if (usesGoServer) return callGo(handler, event);
     return handle({
       event: event as never,
       resolve: ((e: RequestEvent) => handler(e)) as never,

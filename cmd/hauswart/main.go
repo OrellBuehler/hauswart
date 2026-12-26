@@ -1,0 +1,130 @@
+// Command hauswart is the server: the API, the web app and the MCP server in one program.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"runtime/debug"
+	"syscall"
+	"time"
+
+	hauswart "github.com/orellbuehler/hauswart"
+	"github.com/orellbuehler/hauswart/internal/api"
+	"github.com/orellbuehler/hauswart/internal/config"
+	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/logs"
+	"github.com/orellbuehler/hauswart/internal/secrets"
+	"github.com/orellbuehler/hauswart/internal/web"
+)
+
+// version is set by the build (-ldflags "-X main.version=1.2.3").
+var version = "dev"
+
+const usage = `Usage: hauswart [command]
+
+  serve     run the server (the default)
+  health    ask the running server whether it is well, for a container's health check
+  version   print the version
+`
+
+func main() {
+	config.Version = version
+	if v := os.Getenv("APP_VERSION"); v != "" {
+		config.Version = v
+	}
+	command := "serve"
+	if len(os.Args) > 1 {
+		command = os.Args[1]
+	}
+	var err error
+	switch command {
+	case "serve":
+		err = serve()
+	case "health":
+		err = health()
+	case "version":
+		fmt.Println(config.Version)
+	case "help", "-h", "--help":
+		fmt.Print(usage)
+	default:
+		err = fmt.Errorf("unknown command %q\n\n%s", command, usage)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func address() string {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "3000"
+	}
+	return net.JoinHostPort(os.Getenv("HOST"), port)
+}
+
+func serve() error {
+	// A household's server is idle nearly always: give memory back rather than keep it for the next request.
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(50)
+	}
+	if err := errors.Join(secrets.Check(), config.CheckTimeZone()); err != nil {
+		return err
+	}
+	settings, err := api.ReadSettings()
+	if err != nil {
+		return err
+	}
+	database, err := db.Open(config.DatabasePath())
+	if err != nil {
+		return fmt.Errorf("opening the database: %w", err)
+	}
+	defer database.Close()
+	if err := database.Migrate(hauswart.Migrations); err != nil {
+		return err
+	}
+	db.SetCurrent(database)
+
+	server := &http.Server{Handler: web.New(settings), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	listener, err := net.Listen("tcp", address())
+	if err != nil {
+		return err
+	}
+	logs.Info("server.listening", "address", listener.Addr().String(), "version", config.Version)
+
+	stop, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	failed := make(chan error, 1)
+	go func() { failed <- server.Serve(listener) }()
+	select {
+	case err := <-failed:
+		return err
+	case <-stop.Done():
+	}
+	logs.Info("server.stopping")
+	ending, done := context.WithTimeout(context.Background(), 10*time.Second)
+	defer done()
+	return server.Shutdown(ending)
+}
+
+func health() error {
+	_, port, err := net.SplitHostPort(address())
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	res, err := client.Get("http://127.0.0.1:" + port + "/api/health")
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("the server answers with %s", res.Status)
+	}
+	return nil
+}
