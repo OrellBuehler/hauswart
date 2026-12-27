@@ -1,5 +1,5 @@
 // Writes the Go side of the contract: `internal/contract/*.gen.go` (types, constants, validation and the endpoint
-// registry of src/lib/api) and `internal/row/row.gen.go` (one row type per table of src/lib/server/schema.ts).
+// registry of src/lib/api) and `internal/row/row.gen.go` (one row type per table of drizzle/schema.ts).
 // `bun run go:gen`; `--check` fails when a committed file is stale.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import { endpointList, type AnyEndpoint } from "../src/lib/api/registry.ts";
 import { errorCodesFor } from "../src/lib/api/openapi.ts";
 import { MOBILE_TOKEN_SCOPES, SCOPES } from "../src/lib/api/scopes.ts";
 import * as engineTypes from "../src/lib/tasks/engine/types.ts";
-import * as schema from "../src/lib/server/schema.ts";
+import * as schema from "../drizzle/schema.ts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- walks Zod's and Drizzle's internals */
 
@@ -160,6 +160,18 @@ const FUNCTIONS: Record<string, { go: string; type?: string }> = {
   "(v) => (v.createdCostIds?.length ?? 0) + (v.createdFuelLogIds?.length ?? 0) > 0":
     { go: "namesAnEntry" },
   "(v) => v.user === void 0 !== (v.users === void 0)": { go: "userOrUsers" },
+  "(floor) => polygonArea(floor) >= MIN_AREA_MM2": { go: "floorHasArea" },
+  "(a) => a.assetId === void 0 !== (a.newAsset === void 0)": {
+    go: "assetIDOrNew",
+  },
+  "(r) => r.roomId === void 0 || r.newRoom === void 0": {
+    go: "roomIDOrNew",
+  },
+  "(b) => b.planId === void 0 !== (b.name === void 0)": { go: "planIDOrName" },
+  "(b) => unique(b.rooms.map((r) => r.roomId))": { go: "roomsOnce" },
+  "(b) => unique(b.rooms.flatMap((r) => r.assets.map((a) => a.assetId)))": {
+    go: "assetsOnce",
+  },
 };
 
 /** Named functions used as refinements; matched by name. */
@@ -480,7 +492,10 @@ function checkOf(c: any, s: any, where: string): string | null {
     }
     case "string_format": {
       if (d.format === "url") {
-        push("OpURL");
+        // Zod's own http pattern is what OpURL does without one.
+        const protocol: string | undefined = d.protocol?.source;
+        const own = protocol && protocol !== "^https?$";
+        push("OpURL", ...(own ? [`Re: ${q(protocol)}`] : []));
         break;
       }
       if (d.fn) {
@@ -832,12 +847,14 @@ const JSON_COLUMNS: Record<string, string> = {
   "external_documents.tag_ids": "[]int64",
   "external_documents.tag_names": "[]string",
   "external_documents.custom_fields_json": "jsontext.Value",
+  "floor_plan_rooms.geometry": "contract.FloorPlanGeometry",
   "finance_suggestions.payload_json": "jsontext.Value",
   "finance_suggestions.bill_refs_json": "[]string",
   "guest_links.sections_json": "jsontext.Value",
   "household.settings": "jsontext.Value",
   "notification_prefs.push_stages": "[]string",
   "notifications.params_json": "jsontext.Value",
+  "passkeys.transports": "[]string",
   "task_preparations.lead_value": "jsontext.Value",
   "task_state.progress_json": "*contract.Progress",
   "task_state.estimate_json": "*contract.Estimate",

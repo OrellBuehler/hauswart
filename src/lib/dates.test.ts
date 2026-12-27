@@ -12,8 +12,6 @@ import {
   formatDate,
   fromDayNumber,
   isLeapYear,
-  isoWeek,
-  isoWeekEnd,
   isoWeekStart,
   isSupportedDate,
   isSupportedInstant,
@@ -21,18 +19,11 @@ import {
   localDateOf,
   localTimeOf,
   maxDate,
-  minDate,
   monthEnd,
-  monthStart,
-  nthWeekdayOfMonth,
   parseDate,
-  quarterEnd,
-  quarterStart,
   todayIn,
   utcOffsetMs,
   weekday,
-  yearEnd,
-  yearStart,
   zonedTimeToInstant,
 } from "./dates";
 
@@ -241,56 +232,29 @@ describe("weekday (ISO 1 = Monday)", () => {
   });
 });
 
-describe("iso week boundaries", () => {
+describe("iso week and month boundaries", () => {
   it.each([
-    ["2026-10-05", "2026-10-05", "2026-10-11"],
-    ["2026-10-07", "2026-10-05", "2026-10-11"],
-    ["2026-10-11", "2026-10-05", "2026-10-11"],
-    ["2026-12-31", "2026-12-28", "2027-01-03"],
-    ["2027-01-01", "2026-12-28", "2027-01-03"],
-    ["2024-12-30", "2024-12-30", "2025-01-05"],
-    ["2026-03-01", "2026-02-23", "2026-03-01"],
-    ["2028-02-29", "2028-02-28", "2028-03-05"],
-  ])("week of %s is %s .. %s", (date, start, end) => {
+    ["2026-10-05", "2026-10-05"],
+    ["2026-10-11", "2026-10-05"],
+    ["2027-01-01", "2026-12-28"],
+    ["2024-12-30", "2024-12-30"],
+    ["2026-03-01", "2026-02-23"],
+    ["2028-02-29", "2028-02-28"],
+  ])("the week of %s starts on %s", (date, start) => {
     expect(isoWeekStart(date)).toBe(start);
-    expect(isoWeekEnd(date)).toBe(end);
   });
 
   it.each([
-    ["2026-01-01", 2026, 1],
-    ["2026-12-31", 2026, 53],
-    ["2027-01-01", 2026, 53],
-    ["2027-01-04", 2027, 1],
-    ["2024-12-30", 2025, 1],
-    ["2021-01-03", 2020, 53],
-    ["2026-10-06", 2026, 41],
-  ])("isoWeek(%s) = %d-W%d", (date, year, week) => {
-    expect(isoWeek(date)).toEqual({ year, week });
+    ["2026-02-14", "2026-02-28"],
+    ["2028-02-14", "2028-02-29"],
+    ["2026-04-30", "2026-04-30"],
+    ["2026-12-31", "2026-12-31"],
+  ])("the month of %s ends on %s", (date, end) => {
+    expect(monthEnd(date)).toBe(end);
   });
 });
 
-describe("month, quarter and year boundaries", () => {
-  it.each([
-    ["2026-02-14", "2026-02-01", "2026-02-28", "2026-01-01", "2026-03-31"],
-    ["2028-02-14", "2028-02-01", "2028-02-29", "2028-01-01", "2028-03-31"],
-    ["2026-04-30", "2026-04-01", "2026-04-30", "2026-04-01", "2026-06-30"],
-    ["2026-06-30", "2026-06-01", "2026-06-30", "2026-04-01", "2026-06-30"],
-    ["2026-07-01", "2026-07-01", "2026-07-31", "2026-07-01", "2026-09-30"],
-    ["2026-12-31", "2026-12-01", "2026-12-31", "2026-10-01", "2026-12-31"],
-  ])("%s", (date, ms, me, qs, qe) => {
-    expect(monthStart(date)).toBe(ms);
-    expect(monthEnd(date)).toBe(me);
-    expect(quarterStart(date)).toBe(qs);
-    expect(quarterEnd(date)).toBe(qe);
-  });
-
-  it("year start and end", () => {
-    expect(yearStart("2026-10-06")).toBe("2026-01-01");
-    expect(yearEnd("2026-10-06")).toBe("2026-12-31");
-  });
-});
-
-describe("diffDays / compareDates / min / max", () => {
+describe("diffDays / compareDates / max", () => {
   it.each([
     ["2026-10-06", "2026-10-06", 0],
     ["2026-10-07", "2026-10-06", 1],
@@ -306,38 +270,7 @@ describe("diffDays / compareDates / min / max", () => {
     expect(compareDates("2026-01-01", "2026-01-02")).toBe(-1);
     expect(compareDates("2026-01-02", "2026-01-01")).toBe(1);
     expect(compareDates("2026-01-01", "2026-01-01")).toBe(0);
-    expect(minDate("2026-01-01", "2026-01-02")).toBe("2026-01-01");
     expect(maxDate("2026-01-01", "2026-01-02")).toBe("2026-01-02");
-  });
-});
-
-describe("nthWeekdayOfMonth", () => {
-  it.each([
-    [2026, 10, 2, 2, "2026-10-13"],
-    [2026, 10, 2, 1, "2026-10-06"],
-    [2026, 10, 2, 5, null],
-    [2026, 10, 2, 4, "2026-10-27"],
-    [2026, 10, 1, 5, null],
-    [2026, 10, 1, 4, "2026-10-26"],
-    [2026, 11, 1, 5, "2026-11-30"],
-    [2026, 10, 5, -1, "2026-10-30"],
-    [2026, 10, 7, -1, "2026-10-25"],
-    [2026, 10, 7, -2, "2026-10-18"],
-    [2026, 2, 6, -1, "2026-02-28"],
-    [2028, 2, 2, -1, "2028-02-29"],
-    [2026, 2, 3, 5, null],
-    [2026, 2, 3, -5, null],
-    [2026, 10, 4, 1, "2026-10-01"],
-    [2026, 3, 7, 5, "2026-03-29"],
-  ])(
-    "nthWeekdayOfMonth(%d, %d, wd %d, nth %d) = %s",
-    (y, m, wd, nth, expected) => {
-      expect(nthWeekdayOfMonth(y, m, wd, nth)).toBe(expected);
-    },
-  );
-
-  it("rejects nth 0", () => {
-    expect(() => nthWeekdayOfMonth(2026, 1, 1, 0)).toThrow(RangeError);
   });
 });
 
@@ -567,24 +500,6 @@ describe("date properties", () => {
           Math.min(day, daysInMonth(result.year, result.month)),
         );
       }
-    }
-  });
-
-  it("monthEnd + 1 is the next month start", () => {
-    for (
-      let n = dayNumber("2024-01-01");
-      n <= dayNumber("2030-12-31");
-      n += 5
-    ) {
-      const date = fromDayNumber(n);
-      expect(addDays(monthEnd(date), 1)).toBe(addMonths(monthStart(date), 1));
-      expect(addDays(quarterEnd(date), 1)).toBe(
-        addMonths(quarterStart(date), 3),
-      );
-      expect(addDays(yearEnd(date), 1)).toBe(addYears(yearStart(date), 1));
-      expect(addDays(isoWeekEnd(date), 1)).toBe(addDays(isoWeekStart(date), 7));
-      expect(weekday(isoWeekStart(date))).toBe(1);
-      expect(weekday(isoWeekEnd(date))).toBe(7);
     }
   });
 });

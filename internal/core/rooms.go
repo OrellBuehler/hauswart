@@ -89,6 +89,9 @@ func UpdateRoom(c *app.Ctx, id string, patch contract.UpdateRoomRequest) (contra
 // DeleteRoom: assets and tasks in the room stay, they just lose their room. Its attachments go with it.
 func DeleteRoom(c *app.Ctx, id string) error {
 	return c.Tx(func() error {
+		if err := forgetPlacesOfOthers(c, id); err != nil {
+			return err
+		}
 		if err := deleteByID[row.Room](c, id, "Room"); err != nil {
 			return err
 		}

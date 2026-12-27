@@ -78,6 +78,26 @@ func TestContextBudget(t *testing.T) {
 	}
 }
 
+// No tool needs two scopes yet; one that does is offered to a token that has both, and to no other.
+func TestAToolNeedsEveryScopeItNames(t *testing.T) {
+	both := &tool{name: "add_cost", mode: creating, scopes: []string{"write", "costs:write"}}
+	all := catalogue
+	catalogue = append(slices.Clip(all), both)
+	defer func() { catalogue = all }()
+	for _, c := range []struct {
+		scopes  []string
+		offered bool
+	}{
+		{[]string{"read", "write"}, false},
+		{[]string{"read", "costs:write"}, false},
+		{[]string{"read", "write", "costs:write"}, true},
+	} {
+		if slices.Contains(server(t, c.scopes).tools, both) != c.offered {
+			t.Errorf("%v: offered should be %v", c.scopes, c.offered)
+		}
+	}
+}
+
 func theTool(t *testing.T, name string) *tool {
 	t.Helper()
 	i := slices.IndexFunc(catalogue, func(tool *tool) bool { return tool.name == name })

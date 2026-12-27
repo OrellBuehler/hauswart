@@ -511,7 +511,7 @@ const (
 
 var CostTagColors = []string{CostTagColorGray, CostTagColorRed, CostTagColorOrange, CostTagColorAmber, CostTagColorGreen, CostTagColorTeal, CostTagColorBlue, CostTagColorViolet, CostTagColorPink}
 
-var DefaultPushStages = []string{"prep", "due_soon", "due", "overdue", "hint", "comment", "receipt", "budget"}
+var DefaultPushStages = []string{"prep", "due_soon", "due", "overdue", "hint", "comment", "defect", "receipt", "budget"}
 
 const (
 	DefectDeadlineSourceManual   = "manual"
@@ -623,6 +623,14 @@ const (
 var DueKinds = []string{DueKindExact, DueKindDeadline, DueKindEstimated, DueKindCondition, DueKindNone}
 
 const (
+	DuePeriodOverdue  = "overdue"
+	DuePeriodToday    = "today"
+	DuePeriodThisWeek = "thisWeek"
+)
+
+var DuePeriods = []string{DuePeriodOverdue, DuePeriodToday, DuePeriodThisWeek}
+
+const (
 	DueReasonNeverCompleted       = "never_completed"
 	DueReasonCompleted            = "completed"
 	DueReasonSkipped              = "skipped"
@@ -686,6 +694,50 @@ const (
 )
 
 var FinanceSuggestionStatuses = []string{FinanceSuggestionStatusPending, FinanceSuggestionStatusAccepted, FinanceSuggestionStatusDismissed}
+
+const (
+	FirstPushStagePrep    = "prep"
+	FirstPushStageDueSoon = "due_soon"
+	FirstPushStageDue     = "due"
+	FirstPushStageOverdue = "overdue"
+	FirstPushStageDigest  = "digest"
+	FirstPushStageHint    = "hint"
+	FirstPushStageComment = "comment"
+	FirstPushStageReceipt = "receipt"
+	FirstPushStageBudget  = "budget"
+)
+
+var FirstPushStages = []string{FirstPushStagePrep, FirstPushStageDueSoon, FirstPushStageDue, FirstPushStageOverdue, FirstPushStageDigest, FirstPushStageHint, FirstPushStageComment, FirstPushStageReceipt, FirstPushStageBudget}
+
+const (
+	FloorPlanObjectKindRefrigerator = "refrigerator"
+	FloorPlanObjectKindStove        = "stove"
+	FloorPlanObjectKindOven         = "oven"
+	FloorPlanObjectKindDishwasher   = "dishwasher"
+	FloorPlanObjectKindWasherDryer  = "washer_dryer"
+	FloorPlanObjectKindTelevision   = "television"
+	FloorPlanObjectKindFireplace    = "fireplace"
+	FloorPlanObjectKindToilet       = "toilet"
+	FloorPlanObjectKindBathtub      = "bathtub"
+	FloorPlanObjectKindSink         = "sink"
+	FloorPlanObjectKindStorage      = "storage"
+	FloorPlanObjectKindBed          = "bed"
+	FloorPlanObjectKindTable        = "table"
+	FloorPlanObjectKindSofa         = "sofa"
+	FloorPlanObjectKindChair        = "chair"
+	FloorPlanObjectKindStairs       = "stairs"
+	FloorPlanObjectKindOther        = "other"
+)
+
+var FloorPlanObjectKinds = []string{FloorPlanObjectKindRefrigerator, FloorPlanObjectKindStove, FloorPlanObjectKindOven, FloorPlanObjectKindDishwasher, FloorPlanObjectKindWasherDryer, FloorPlanObjectKindTelevision, FloorPlanObjectKindFireplace, FloorPlanObjectKindToilet, FloorPlanObjectKindBathtub, FloorPlanObjectKindSink, FloorPlanObjectKindStorage, FloorPlanObjectKindBed, FloorPlanObjectKindTable, FloorPlanObjectKindSofa, FloorPlanObjectKindChair, FloorPlanObjectKindStairs, FloorPlanObjectKindOther}
+
+const (
+	FloorPlanOpeningKindDoor    = "door"
+	FloorPlanOpeningKindWindow  = "window"
+	FloorPlanOpeningKindOpening = "opening"
+)
+
+var FloorPlanOpeningKinds = []string{FloorPlanOpeningKindDoor, FloorPlanOpeningKindWindow, FloorPlanOpeningKindOpening}
 
 const (
 	FuelUnitL   = "l"
@@ -789,9 +841,10 @@ const (
 	NotificationKindHint    = "hint"
 	NotificationKindReceipt = "receipt"
 	NotificationKindBudget  = "budget"
+	NotificationKindDefect  = "defect"
 )
 
-var NotificationKinds = []string{NotificationKindPrep, NotificationKindDueSoon, NotificationKindDue, NotificationKindOverdue, NotificationKindDigest, NotificationKindInfo, NotificationKindComment, NotificationKindHint, NotificationKindReceipt, NotificationKindBudget}
+var NotificationKinds = []string{NotificationKindPrep, NotificationKindDueSoon, NotificationKindDue, NotificationKindOverdue, NotificationKindDigest, NotificationKindInfo, NotificationKindComment, NotificationKindHint, NotificationKindReceipt, NotificationKindBudget, NotificationKindDefect}
 
 const (
 	NotificationTargetChannelHANotify = "ha_notify"
@@ -816,9 +869,10 @@ const (
 	NotificationTitleKeyNotificationReceiptDismissedReason = "notification_receipt_dismissed_reason"
 	NotificationTitleKeyNotificationBudgetWarning          = "notification_budget_warning"
 	NotificationTitleKeyNotificationBudgetExceeded         = "notification_budget_exceeded"
+	NotificationTitleKeyNotificationDefect                 = "notification_defect"
 )
 
-var NotificationTitleKeys = []string{NotificationTitleKeyNotificationPrep, NotificationTitleKeyNotificationDueSoon, NotificationTitleKeyNotificationDue, NotificationTitleKeyNotificationDueSoonNotes, NotificationTitleKeyNotificationDueNotes, NotificationTitleKeyNotificationOverdue, NotificationTitleKeyNotificationDigest, NotificationTitleKeyNotificationInfo, NotificationTitleKeyNotificationComment, NotificationTitleKeyNotificationHint, NotificationTitleKeyNotificationReceiptBooked, NotificationTitleKeyNotificationReceiptBookedMore, NotificationTitleKeyNotificationReceiptDismissed, NotificationTitleKeyNotificationReceiptDismissedReason, NotificationTitleKeyNotificationBudgetWarning, NotificationTitleKeyNotificationBudgetExceeded}
+var NotificationTitleKeys = []string{NotificationTitleKeyNotificationPrep, NotificationTitleKeyNotificationDueSoon, NotificationTitleKeyNotificationDue, NotificationTitleKeyNotificationDueSoonNotes, NotificationTitleKeyNotificationDueNotes, NotificationTitleKeyNotificationOverdue, NotificationTitleKeyNotificationDigest, NotificationTitleKeyNotificationInfo, NotificationTitleKeyNotificationComment, NotificationTitleKeyNotificationHint, NotificationTitleKeyNotificationReceiptBooked, NotificationTitleKeyNotificationReceiptBookedMore, NotificationTitleKeyNotificationReceiptDismissed, NotificationTitleKeyNotificationReceiptDismissedReason, NotificationTitleKeyNotificationBudgetWarning, NotificationTitleKeyNotificationBudgetExceeded, NotificationTitleKeyNotificationDefect}
 
 const (
 	NotifyModeAssignee = "assignee"
@@ -883,11 +937,12 @@ const (
 	PushStageDigest  = "digest"
 	PushStageHint    = "hint"
 	PushStageComment = "comment"
+	PushStageDefect  = "defect"
 	PushStageReceipt = "receipt"
 	PushStageBudget  = "budget"
 )
 
-var PushStages = []string{PushStagePrep, PushStageDueSoon, PushStageDue, PushStageOverdue, PushStageDigest, PushStageHint, PushStageComment, PushStageReceipt, PushStageBudget}
+var PushStages = []string{PushStagePrep, PushStageDueSoon, PushStageDue, PushStageOverdue, PushStageDigest, PushStageHint, PushStageComment, PushStageDefect, PushStageReceipt, PushStageBudget}
 
 const (
 	RotationStrategyAlternate = "alternate"
@@ -928,9 +983,10 @@ const (
 	SyncTopicInsurance     = "insurance"
 	SyncTopicVehicles      = "vehicles"
 	SyncTopicNotifications = "notifications"
+	SyncTopicFloorPlans    = "floorPlans"
 )
 
-var SyncTopics = []string{SyncTopicHousehold, SyncTopicTasks, SyncTopicAppointments, SyncTopicAssets, SyncTopicRooms, SyncTopicContacts, SyncTopicDefects, SyncTopicParts, SyncTopicCosts, SyncTopicDocs, SyncTopicDocuments, SyncTopicInsurance, SyncTopicVehicles, SyncTopicNotifications}
+var SyncTopics = []string{SyncTopicHousehold, SyncTopicTasks, SyncTopicAppointments, SyncTopicAssets, SyncTopicRooms, SyncTopicContacts, SyncTopicDefects, SyncTopicParts, SyncTopicCosts, SyncTopicDocs, SyncTopicDocuments, SyncTopicInsurance, SyncTopicVehicles, SyncTopicNotifications, SyncTopicFloorPlans}
 
 const (
 	TaskCategoryCleaning    = "cleaning"
@@ -1106,13 +1162,15 @@ var Scopes = []string{ScopeRead, ScopeWrite, ScopeDocsWrite, ScopeCostsWrite, Sc
 var MobileTokenScopes = []string{"read", "write", "docs:write", "costs:write"}
 
 const (
-	APIFeatureIdempotency  = "idempotency"
-	APIFeatureSync         = "sync"
-	APIFeatureFuelReceipts = "fuelReceipts"
-	APIFeatureAssetBarcode = "assetBarcode"
+	APIFeatureIdempotency         = "idempotency"
+	APIFeatureSync                = "sync"
+	APIFeatureFuelReceipts        = "fuelReceipts"
+	APIFeatureAssetBarcode        = "assetBarcode"
+	APIFeatureDefectNotifications = "defectNotifications"
+	APIFeatureFloorPlans          = "floorPlans"
 )
 
-var APIFeatures = []string{APIFeatureIdempotency, APIFeatureSync, APIFeatureFuelReceipts, APIFeatureAssetBarcode}
+var APIFeatures = []string{APIFeatureIdempotency, APIFeatureSync, APIFeatureFuelReceipts, APIFeatureAssetBarcode, APIFeatureDefectNotifications, APIFeatureFloorPlans}
 
 const APIPrefix = "/api/v1"
 
@@ -1285,6 +1343,13 @@ const PasswordMin = 10
 
 const PlatformMax = 32
 
+const (
+	SecondFactorProblemSecondFactorRequired = "second_factor_required"
+	SecondFactorProblemSecondFactorInvalid  = "second_factor_invalid"
+)
+
+var SecondFactorProblems = []string{SecondFactorProblemSecondFactorRequired, SecondFactorProblemSecondFactorInvalid}
+
 const SignInCodeLifetimeMs = 300000
 
 const MaxAlarmMinutes = 40320
@@ -1402,6 +1467,14 @@ const (
 
 var SuggestionKinds = []string{SuggestionKindAsset, SuggestionKindContact}
 
+const FloorPlanMaxCorners = 200
+
+const FloorPlanMaxRequestBytes = 2097152
+
+const FloorPlanMaxRooms = 60
+
+const FloorPlanNameMax = 100
+
 const MaxFuelQuantity = 10000
 
 const MaxReactionDelayMinutes = 1440
@@ -1421,6 +1494,8 @@ const MaxNotificationTargets = 10
 const MaxStock = 100000
 
 const PartMovementsInDetail = 20
+
+const PushLabelMax = 64
 
 const ImportAreasMax = 200
 
@@ -1446,10 +1521,15 @@ const (
 	SearchHitTypeAssetHint       = "asset_hint"
 	SearchHitTypeInsurancePolicy = "insurance_policy"
 	SearchHitTypeAppointment     = "appointment"
+	SearchHitTypeCost            = "cost"
+	SearchHitTypeRecurringCost   = "recurring_cost"
+	SearchHitTypeBudget          = "budget"
 	SearchHitTypeDocument        = "document"
 )
 
-var SearchHitTypes = []string{SearchHitTypePage, SearchHitTypeAsset, SearchHitTypeRoom, SearchHitTypeTask, SearchHitTypeDefect, SearchHitTypeContact, SearchHitTypePart, SearchHitTypeAssetHint, SearchHitTypeInsurancePolicy, SearchHitTypeAppointment, SearchHitTypeDocument}
+var SearchHitTypes = []string{SearchHitTypePage, SearchHitTypeAsset, SearchHitTypeRoom, SearchHitTypeTask, SearchHitTypeDefect, SearchHitTypeContact, SearchHitTypePart, SearchHitTypeAssetHint, SearchHitTypeInsurancePolicy, SearchHitTypeAppointment, SearchHitTypeCost, SearchHitTypeRecurringCost, SearchHitTypeBudget, SearchHitTypeDocument}
+
+const PasskeyNameMax = 64
 
 const MaxResolvedNotes = 50
 

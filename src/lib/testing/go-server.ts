@@ -3,50 +3,32 @@ import { copyFileSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { eq } from "drizzle-orm";
-import { afterAll, vi } from "vitest";
+import { afterAll, inject, vi } from "vitest";
+import type { CalendarProviderKind, IntegrationKind } from "#lib/api/enums.ts";
+import { version } from "../../../package.json";
 import {
-  CALENDAR_PROVIDERS,
-  INTEGRATION_KINDS,
-  type CalendarProviderKind,
-  type IntegrationKind,
-} from "#lib/api/enums.ts";
-import type { AnyEndpoint } from "#lib/api/registry.ts";
-import { IntegrationError } from "#lib/server/connections/errors.ts";
-import {
-  getIntegration,
-  type ResolvedConnection,
-} from "#lib/server/connections/registry.ts";
-import { financeProviders } from "#lib/server/finance/providers.ts";
-import {
-  isLenientHostPolicy,
-  testHostResolver,
-} from "#lib/server/net/host-policy.ts";
-import {
-  getCalendarProvider,
+  calendarProviders,
+  financeProviders,
+  hostPolicy,
+  IntegrationError,
+  integrations,
+  notificationChannels,
+  ownAdapters,
   type CalendarItem,
   type CalendarSession,
-} from "#lib/server/calendar-sync/provider.ts";
-import { isSyncing } from "#lib/server/calendar-sync/sync.ts";
-import {
-  calendarTargets,
-  connections,
-  getDB,
-  migrateDatabase,
-  openDatabase,
-  type DB,
-} from "#lib/server/db.ts";
-import { APP_VERSION } from "#lib/server/version.ts";
+  type NotificationChannel,
+  type ResolvedConnection,
+} from "./adapters.ts";
 
 /**
- * With `HAUSWART_TEST_SERVER` (the path of `cmd/testserver`, see `bun run test:go`) the route tests run against the Go
- * server: `useTestDB()` puts the database in a file both sides open, and `callRoute` sends the request over HTTP instead of
- * calling the handler.
+ * The API tests run against the Go server: `scripts/vitest-global-setup.ts` builds `cmd/testserver`, every test file starts
+ * one, `useTestDB()` puts the database in a file both sides open, and `callRoute` sends requests over HTTP.
  */
-const BINARY = process.env.HAUSWART_TEST_SERVER;
-export const usesGoServer = Boolean(BINARY);
-/** The file its log goes to instead of the terminal. */
-const LOG = process.env.HAUSWART_TEST_SERVER_LOG;
+declare module "vitest" {
+  interface ProvidedContext {
+    testServer: { binary: string; log: string };
+  }
+}
 
 /** The settings a test can change between two requests. */
 const ENV = /^(HAUSWART_(?!TEST_)|NODE_ENV$|ORIGIN$|DATABASE_PATH$)/;
@@ -57,15 +39,14 @@ let directory: string | null = null;
 let count = 0;
 
 /*
- * What only this process can answer the Go server it asks here: the names of `setHostResolver`, the adapters a test
- * registered with `registerIntegration` and `registerFinanceProvider` (they run here, on the same database), and its log
- * lines, which are replayed on the console for tests that watch it.
+ * What only this process can answer the Go server it asks here: the names of `hostPolicy.resolver`, the adapters a test
+ * registered (`adapters.ts`; they run here, on the same database), and its log lines, which are replayed on
+ * the console for tests that watch it.
  */
 interface AdapterCall {
   kind: IntegrationKind;
   method: "validate" | "checkReferences" | "test" | "operation" | "financeSync";
   name: string;
-  connectionId: string;
   now?: number;
   baseUrl: string;
   config: Record<string, unknown>;
@@ -74,21 +55,14 @@ interface AdapterCall {
 }
 
 async function runFinanceSync(call: AdapterCall): Promise<unknown> {
-  const provider = financeProviders().find((p) => p.kind === call.kind)!;
-  const db = getDB();
-  const row = db
-    .select()
-    .from(connections)
-    .where(eq(connections.id, call.connectionId))
-    .get()!;
-  const result = await provider.sync({ db, now: call.now || Date.now() }, row);
+  const { ok, stats, error } = await financeProviders
+    .get(call.kind)!
+    .sync({ now: call.now || Date.now() }, call.connection);
   return {
     result: {
-      ...result,
-      error: result.error && {
-        code: result.error.code,
-        message: result.error.message,
-      },
+      ok,
+      stats,
+      error: error && { code: error.code, message: error.message },
     },
   };
 }
@@ -111,8 +85,8 @@ async function outcome(run: () => unknown): Promise<unknown> {
 }
 
 function runAdapter(call: AdapterCall): Promise<unknown> {
-  const adapter = getIntegration(call.kind)!;
-  const ctx = () => ({ db: getDB(), now: call.now || Date.now() });
+  const adapter = integrations.get(call.kind)!;
+  const ctx = () => ({ now: call.now || Date.now() });
   return outcome(() => {
     switch (call.method) {
       case "validate":
@@ -154,7 +128,7 @@ interface CalendarCall {
 const sessions: CalendarSession[] = [];
 
 function runCalendar(call: CalendarCall): Promise<unknown> {
-  const provider = getCalendarProvider(call.kind)!;
+  const provider = calendarProviders.get(call.kind)!;
   const session = sessions[call.session]!;
   return outcome(async () => {
     switch (call.method) {
@@ -194,12 +168,19 @@ async function answerHook(path: string, input: unknown): Promise<unknown> {
   if (path === "/resolve") {
     const { host } = input as { host: string };
     try {
-      return { addresses: await testHostResolver()!(host) };
+      return { addresses: await hostPolicy.resolver!(host) };
     } catch (err) {
       return { error: String(err) };
     }
   }
   if (path === "/calendar") return runCalendar(input as CalendarCall);
+  if (path === "/deliver") {
+    const { channel, args } = input as {
+      channel: string;
+      args: Parameters<NotificationChannel["deliver"]>;
+    };
+    return outcome(() => notificationChannels.get(channel)!.deliver(...args));
+  }
   const call = input as AdapterCall;
   return call.method === "financeSync"
     ? runFinanceSync(call)
@@ -223,37 +204,23 @@ function hookUrl(): string {
   return `http://127.0.0.1:${hooks.port}`;
 }
 
-/** The adapters registered at the moment, as the Go server has to know them. */
-const adapters = () =>
-  INTEGRATION_KINDS.flatMap((kind) => {
-    const adapter = getIntegration(kind);
-    return adapter
-      ? [
-          {
-            kind,
-            capabilities: adapter.describe().capabilities,
-            validate: Boolean(adapter.validate),
-            checkReferences: Boolean(adapter.checkReferences),
-            operations: Object.keys(adapter.operations ?? {}),
-          },
-        ]
-      : [];
+/** What the server has to know about the test at the moment of a call: the host policy and what is registered here. */
+const seams = () =>
+  JSON.stringify({
+    lenient: hostPolicy.lenient,
+    resolver: hostPolicy.resolver !== null,
+    adapters: integrations.all().map((adapter) => ({
+      kind: adapter.kind,
+      capabilities: adapter.describe().capabilities,
+      validate: Boolean(adapter.validate),
+      checkReferences: Boolean(adapter.checkReferences),
+      operations: Object.keys(adapter.operations ?? {}),
+    })),
+    ownAdapters: [...ownAdapters],
+    finance: financeProviders.all().map((p) => p.kind),
+    calendars: calendarProviders.all().map((p) => p.kind),
+    channels: notificationChannels.all().map((c) => c.name),
   });
-
-/** The calendar providers registered at the moment, and the targets a run here holds the lock of. */
-function calendars(): Record<string, string> {
-  const kinds = CALENDAR_PROVIDERS.filter((kind) => getCalendarProvider(kind));
-  if (kinds.length === 0) return {};
-  const locked = getDB()
-    .select({ id: calendarTargets.id })
-    .from(calendarTargets)
-    .all()
-    .flatMap(({ id }) => (isSyncing(id) ? [id] : []));
-  return {
-    "x-test-calendars": JSON.stringify(kinds),
-    "x-test-locked-targets": locked.join(","),
-  };
-}
 
 afterAll(async () => {
   (await running)?.child.kill("SIGKILL");
@@ -268,9 +235,10 @@ afterAll(async () => {
 function start() {
   return new Promise<{ child: ChildProcess; port: number }>(
     (resolve, reject) => {
-      const child = spawn(BINARY!, [], {
-        stdio: ["pipe", "pipe", LOG ? openSync(LOG, "a") : "inherit"],
-        env: { ...process.env, APP_VERSION },
+      const { binary, log } = inject("testServer");
+      const child = spawn(binary, [], {
+        stdio: ["pipe", "pipe", openSync(log, "a")],
+        env: { ...process.env, APP_VERSION: version },
       });
       let text = "";
       child.once("error", reject);
@@ -354,93 +322,78 @@ async function control(input: Record<string, unknown>) {
 
 const clockNow = () => (vi.isFakeTimers() ? Date.now() : 0);
 
-/** A fresh, migrated database in a file, open here and in the Go server. */
-export async function openSharedDatabase(): Promise<{ db: DB; path: string }> {
+/** The file of a fresh, migrated database, opened by the server. */
+export async function openSharedDatabase(): Promise<string> {
   directory ??= mkdtempSync(join(tmpdir(), "hauswart-go-"));
   const template = join(directory, "template.db");
-  if (count === 0) {
-    const db = openDatabase(template);
-    migrateDatabase(db);
-    db.$client.exec("PRAGMA wal_checkpoint(TRUNCATE)");
-    db.$client.close();
-  }
+  if (count === 0) await control({ migrate: template });
   count += 1;
   const path = join(directory, `${count}.db`);
   copyFileSync(template, path);
   await control({ database: path, reset: true });
-  return { db: openDatabase(path), path };
+  for (const end of ["", "-wal", "-shm"])
+    rmSync(join(directory, `${count - 1}.db${end}`), { force: true });
+  return path;
 }
 
-/** Sends a request to the Go server as the app's origin sees it; answers what a fetch would. */
-export async function callGoServer(
-  endpoint: AnyEndpoint | undefined,
-  input: {
-    url: URL;
-    request: Request;
-    params: Record<string, string>;
-    cookies: { name: string; value: string }[];
-    address: string;
-  },
-): Promise<{ response: Response; cookies: string[] }> {
+/** Runs one of the functions of cmd/testserver/core.go. */
+export async function callCore(
+  fn: string,
+  { now, as }: { now?: number; as?: string },
+  args: unknown[],
+): Promise<unknown> {
   if (currentEnv() !== lastEnv) await control({});
-  const { url, request, params } = input;
-  const path = endpoint
-    ? endpoint.path.replace(/\{(\w+)\}/g, (_, name: string) =>
-        encodeURIComponent(params[name] ?? ""),
-      )
-    : url.pathname;
+  const res = await send(
+    "/__core",
+    "POST",
+    { "x-test-seams": seams() },
+    Buffer.from(JSON.stringify({ fn, now: now ?? clockNow(), as, args })),
+  );
+  if (res.status !== 200) throw new Error(res.body.toString().trim());
+  return JSON.parse(res.body.toString());
+}
+
+/** Sends a request to the server as the app's origin sees it; answers what a fetch would. */
+export async function sendToServer(
+  request: Request,
+  address: string,
+): Promise<{ response: Response; setCookies: string[] }> {
+  if (currentEnv() !== lastEnv) await control({});
+  const url = new URL(request.url);
   const headers: Record<string, string> = {
     ...Object.fromEntries(request.headers),
     host: url.host,
     "x-test-protocol": url.protocol.slice(0, -1),
     "x-test-host": url.host,
-    "x-test-address": input.address,
+    "x-test-address": address,
     "x-test-now": String(clockNow()),
-    "x-test-lenient-hosts": String(isLenientHostPolicy()),
-    "x-test-integrations": JSON.stringify(adapters()),
-    "x-test-finance-providers": JSON.stringify(
-      financeProviders().map((p) => p.kind),
-    ),
-    ...calendars(),
+    "x-test-seams": seams(),
   };
-  if (testHostResolver()) headers["x-test-resolver"] = "1";
-  if (input.cookies.length > 0)
-    headers.cookie = input.cookies
-      .map((c) => `${c.name}=${c.value}`)
-      .join("; ");
   const body = request.body
     ? new Uint8Array(await request.arrayBuffer())
     : undefined;
   if (body && !headers["content-length"])
     headers["content-length"] = String(body.length);
-  const answer = await send(path + url.search, request.method, headers, body);
-  const cookies = answer.headers
-    .filter(([k]) => k.toLowerCase() === "set-cookie")
-    .map(([, v]) => v);
-  const response = new Response(
-    [204, 304].includes(answer.status) || answer.body.length === 0
-      ? null
-      : new Uint8Array(answer.body),
-    {
-      status: answer.status,
-      headers: answer.headers.filter(
-        ([k]) => !/^(connection|transfer-encoding|date)$/i.test(k),
-      ),
-    },
+  const answer = await send(
+    url.pathname + url.search,
+    request.method,
+    headers,
+    body,
   );
-  if (
-    endpoint &&
-    response.ok &&
-    endpoint.responseType !== "binary" &&
-    answer.status !== 204
-  ) {
-    const check = endpoint.response.safeParse(
-      JSON.parse(answer.body.toString()),
-    );
-    if (!check.success)
-      throw new Error(
-        `The answer of ${endpoint.id} does not match its schema: ${check.error.message}`,
-      );
-  }
-  return { response, cookies };
+  return {
+    setCookies: answer.headers
+      .filter(([k]) => k.toLowerCase() === "set-cookie")
+      .map(([, v]) => v),
+    response: new Response(
+      [204, 304].includes(answer.status) || answer.body.length === 0
+        ? null
+        : new Uint8Array(answer.body),
+      {
+        status: answer.status,
+        headers: answer.headers.filter(
+          ([k]) => !/^(connection|transfer-encoding|date)$/i.test(k),
+        ),
+      },
+    ),
+  };
 }

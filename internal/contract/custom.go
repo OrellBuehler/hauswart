@@ -474,3 +474,49 @@ func checkTaskSteps(v any, c *schema.Ctx) {
 		seen[id] = true
 	}
 }
+
+// The smallest floor a scan may bring: a tenth of a square metre.
+const minFloorArea = 100_000
+
+func floorHasArea(v any) bool {
+	corners, _ := v.([]any)
+	twice := 0.0
+	coordinate := func(i int, key string) float64 {
+		n, _ := obj(corners[i%len(corners)]).Get(key).(float64)
+		return n
+	}
+	for i := range corners {
+		twice += coordinate(i, "x")*coordinate(i+1, "y") - coordinate(i+1, "x")*coordinate(i, "y")
+	}
+	return math.Abs(twice)/2 >= minFloorArea
+}
+
+func assetIDOrNew(v any) bool { return obj(v).Has("assetId") != obj(v).Has("newAsset") }
+func roomIDOrNew(v any) bool  { return !obj(v).Has("roomId") || !obj(v).Has("newRoom") }
+func planIDOrName(v any) bool { return obj(v).Has("planId") != obj(v).Has("name") }
+
+func onceEach(list any, key string, seen map[any]bool) bool {
+	items, _ := list.([]any)
+	for _, item := range items {
+		if id := obj(item).Get(key); given(id) {
+			if seen[id] {
+				return false
+			}
+			seen[id] = true
+		}
+	}
+	return true
+}
+
+func roomsOnce(v any) bool { return onceEach(obj(v).Get("rooms"), "roomId", map[any]bool{}) }
+
+func assetsOnce(v any) bool {
+	rooms, _ := obj(v).Get("rooms").([]any)
+	seen := map[any]bool{}
+	for _, room := range rooms {
+		if !onceEach(obj(room).Get("assets"), "assetId", seen) {
+			return false
+		}
+	}
+	return true
+}

@@ -1,8 +1,8 @@
 ---
 paths:
   - "src/lib/api/**"
-  - "src/lib/server/api/**"
-  - "src/routes/api/v*/**"
+  - "internal/api/**"
+  - "internal/contract/custom.go"
   - "mobile/api-generator/**"
   - "mobile/released-apis/**"
   - "scripts/release-mobile-api.ts"
@@ -29,9 +29,9 @@ endpoint next to it.
 
 Versions are per endpoint: only the one that changes gets `/api/v2/...`, all others stay on v1. Nothing is copied over.
 
-1. `defineEndpoint({ id: "tasksListV2", path: "/api/v2/tasks", ... })` and its route under `src/routes/api/v2/`. Authentication, CSRF,
-   the authz matrix, OpenAPI and the Kotlin generator treat it like any other. A changed named schema gets a new name
-   (`.meta({ id: "TaskV2" })`), v1 keeps the old one.
+1. `defineEndpoint({ id: "tasksListV2", path: "/api/v2/tasks", ... })`, `bun run go:gen`, and its `bind` in `internal/api`.
+   Authentication, CSRF, the authz matrix, OpenAPI and the Kotlin generator treat it like any other. A changed named schema
+   gets a new name (`.meta({ id: "TaskV2" })`), v1 keeps the old one.
 2. One service for both. The v1 handler turns its result into the old shape; no domain logic is forked.
 3. The web app, the MCP server and the next app call the new one. That app also meets older servers: add a name to `API_FEATURES`
    and fall back to v1 without it (`household.supports(...)`).

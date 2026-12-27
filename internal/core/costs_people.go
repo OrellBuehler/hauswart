@@ -5,8 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"golang.org/x/text/unicode/norm"
-
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/db"
@@ -14,10 +12,6 @@ import (
 	"github.com/orellbuehler/hauswart/internal/money"
 	"github.com/orellbuehler/hauswart/internal/row"
 )
-
-// costNameKey is what two names of tags, books or people are compared by: composed and lower case, so "Übernachtung",
-// "übernachtung" and a name typed with a combining diaeresis are one. SQLite's lower() only folds ASCII.
-func costNameKey(name string) string { return strings.ToLower(norm.NFC.String(js.Trim(name))) }
 
 // personRef names a person money is booked for: a household member, or a person outside the household of a group book.
 type personRef struct {
@@ -319,7 +313,7 @@ func applyParticipants(c *app.Ctx, bookID string, input []contract.CostBookParti
 		return err
 	}
 	for _, name := range append(outsideNames, newNames...) {
-		key := costNameKey(name)
+		key := js.NameKey(name)
 		if claimed[key] {
 			return peopleProblem(`The name "` + name + `" is used twice in this book`)
 		}

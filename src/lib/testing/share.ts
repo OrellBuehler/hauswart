@@ -2,16 +2,19 @@ import { createAssetRequestSchema } from "#lib/api/schemas/assets.ts";
 import { createContactRequestSchema } from "#lib/api/schemas/contacts.ts";
 import { createHintRequestSchema } from "#lib/api/schemas/hints.ts";
 import { createPageRequestSchema } from "#lib/api/schemas/docs.ts";
-import { createAsset } from "#lib/server/assets/assets.ts";
-import { createAttachment } from "#lib/server/attachments/attachments.ts";
-import { createContact } from "#lib/server/contacts/contacts.ts";
-import { createPage, updatePage } from "#lib/server/docs/pages.ts";
-import { plainPng } from "#lib/server/files/test-images.ts";
-import { updateHousehold } from "#lib/server/household/household.ts";
-import { createHint } from "#lib/server/hints/hints.ts";
-import { createRoom } from "#lib/server/rooms/rooms.ts";
-import type { ServiceContext } from "#lib/server/service.ts";
+import { updateHouseholdRequestSchema } from "#lib/api/schemas/household.ts";
+import {
+  createAsset,
+  createAttachment,
+  createContact,
+  createHint,
+  createPage,
+  createRoom,
+  updateHousehold,
+  updatePage,
+} from "./core.ts";
 import { samplePdf } from "./files";
+import { plainPng } from "./images.ts";
 
 export const SECRET_TEXT = "geheimcode-4711";
 
@@ -20,9 +23,13 @@ export const SECRET_TEXT = "geheimcode-4711";
  * guest link: what must show up carries `visible`/`shared` in its name, what must never leave
  * the house carries `hidden`/`private`.
  */
-export async function shareFixture(ctx: ServiceContext, userId: string) {
-  updateHousehold(ctx, { name: "Haus Muster" });
-  const room = createRoom(ctx, { name: "Keller" });
+export async function shareFixture(userId: string) {
+  const ctx = { as: userId };
+  await updateHousehold(
+    ctx,
+    updateHouseholdRequestSchema.parse({ name: "Haus Muster" }),
+  );
+  const room = await createRoom(ctx, { name: "Keller" });
 
   const contact = (input: Record<string, unknown>) =>
     createContact(
@@ -30,7 +37,7 @@ export async function shareFixture(ctx: ServiceContext, userId: string) {
       createContactRequestSchema.parse({ kind: "other", ...input }),
     );
   const contacts = {
-    sharedEmergency: contact({
+    sharedEmergency: await contact({
       name: "Notfall Sanitär",
       company: "Muster AG",
       phone: "044 000 00 01",
@@ -40,18 +47,18 @@ export async function shareFixture(ctx: ServiceContext, userId: string) {
       emergency: true,
       guestVisible: true,
     }),
-    privateEmergency: contact({
+    privateEmergency: await contact({
       name: "Privat Notfall",
       phone: "044 000 00 02",
       emergency: true,
       guestVisible: false,
     }),
-    sharedNeighbour: contact({
+    sharedNeighbour: await contact({
       name: "Nachbarin",
       phone: "044 000 00 03",
       guestVisible: true,
     }),
-    hidden: contact({ name: "Versteckt", phone: "044 000 00 04" }),
+    hidden: await contact({ name: "Versteckt", phone: "044 000 00 04" }),
   };
 
   const page = async (
@@ -60,7 +67,6 @@ export async function shareFixture(ctx: ServiceContext, userId: string) {
     const created = await createPage(
       ctx,
       createPageRequestSchema.parse({ bodyMd: "Text", ...input }),
-      userId,
     );
     return { id: created.id, slug: created.slug };
   };
@@ -109,7 +115,7 @@ export async function shareFixture(ctx: ServiceContext, userId: string) {
     pdf = false,
   ) =>
     createAttachment(ctx, {
-      bytes: pdf ? new Uint8Array(samplePdf()) : new Uint8Array(plainPng()),
+      bytes: pdf ? samplePdf() : plainPng(),
       filename: pdf ? "anleitung.pdf" : "bild.png",
       guestVisible,
       uploadedBy: userId,
@@ -137,15 +143,10 @@ export async function shareFixture(ctx: ServiceContext, userId: string) {
       true,
     ),
   };
-  await updatePage(
-    ctx,
-    pages.howto.slug,
-    {
-      rev: 1,
-      bodyMd: `Knopf drücken. Siehe [[hausregeln]] und [[geheim-seite]].\n\n![zeigt](attachment:${files.pageShared.id}) ![privat](attachment:${files.pagePrivate.id})`,
-    },
-    userId,
-  );
+  await updatePage(ctx, pages.howto.slug, {
+    rev: 1,
+    bodyMd: `Knopf drücken. Siehe [[hausregeln]] und [[geheim-seite]].\n\n![zeigt](attachment:${files.pageShared.id}) ![privat](attachment:${files.pagePrivate.id})`,
+  });
 
   const asset = (input: Record<string, unknown>) =>
     createAsset(
@@ -153,7 +154,7 @@ export async function shareFixture(ctx: ServiceContext, userId: string) {
       createAssetRequestSchema.parse({ kind: "device", ...input }),
     );
   const assets = {
-    boiler: asset({
+    boiler: await asset({
       name: "Boiler",
       roomId: room.id,
       showOnEmergency: true,
@@ -161,9 +162,9 @@ export async function shareFixture(ctx: ServiceContext, userId: string) {
       serialNumber: "SERIAL-GERAET",
       barcode: "BARCODE-GERAET",
     }),
-    shutoff: asset({ name: "Absperrhahn", showOnEmergency: true }),
-    coffee: asset({ name: "Kaffeemaschine", showOnEmergency: false }),
-    plain: asset({ name: "Unscheinbar", showOnEmergency: false }),
+    shutoff: await asset({ name: "Absperrhahn", showOnEmergency: true }),
+    coffee: await asset({ name: "Kaffeemaschine", showOnEmergency: false }),
+    plain: await asset({ name: "Unscheinbar", showOnEmergency: false }),
   };
   const hint = (assetId: string, input: Record<string, unknown>) =>
     createHint(
@@ -172,30 +173,30 @@ export async function shareFixture(ctx: ServiceContext, userId: string) {
       createHintRequestSchema.parse({ kind: "tip", ...input }),
     );
   const hints = {
-    boilerShared: hint(assets.boiler.id, {
+    boilerShared: await hint(assets.boiler.id, {
       title: "Sicherung",
       bodyMd: `Im Keller.\n\n:::secret\nCode ${SECRET_TEXT}\n:::`,
       pinned: true,
       guestVisible: true,
     }),
-    boilerPrivate: hint(assets.boiler.id, {
+    boilerPrivate: await hint(assets.boiler.id, {
       title: "Interner Hinweis",
       bodyMd: "HINT-INTERN",
       pinned: true,
       guestVisible: false,
     }),
-    boilerUnpinned: hint(assets.boiler.id, {
+    boilerUnpinned: await hint(assets.boiler.id, {
       title: "Wartung",
       bodyMd: "Jährlich.",
       pinned: false,
       guestVisible: true,
     }),
-    coffeeShared: hint(assets.coffee.id, {
+    coffeeShared: await hint(assets.coffee.id, {
       title: "Entkalken",
       bodyMd: "Monatlich.",
       guestVisible: true,
     }),
-    plainPrivate: hint(assets.plain.id, {
+    plainPrivate: await hint(assets.plain.id, {
       title: "Nur intern",
       bodyMd: "Intern.",
       guestVisible: false,

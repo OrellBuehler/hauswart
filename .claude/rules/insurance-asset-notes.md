@@ -1,21 +1,22 @@
 ---
 paths:
-  - "src/lib/server/insurance/**"
+  - "internal/core/insurance*.go"
   - "src/lib/insurance/**"
-  - "src/lib/server/asset-notes/**"
+  - "internal/core/assetnotes*.go"
   - "src/lib/asset-notes/**"
   - "src/lib/api/schemas/{insurance,asset-notes}.ts"
-  - "src/lib/server/api/handlers/{insurance,assetNotes}.ts"
-  - "src/routes/api/v1/{insurance-policies,asset-notes}/**"
+  - "internal/api/{insurance,defects}.go"
+  - "tests/api/v1/{insurance-policies,asset-notes}/**"
   - "src/lib/components/{insurance,asset-notes}/**"
   - "src/routes/*/insurance/**"
-  - "mcp/src/tools/{insurance,notes}.ts"
+  - "internal/mcp/tools_{insurance,notes}.go"
+  - "tests/mcp/{insurance,notes}-tools.test.ts"
 ---
 
 # Insurance policies and asset notes
 
 - **Insurance policies** (`insurance_policies`, `insurance_policy_assets`, migrations `0017` and, for the
-  triggers, `0018`; `insurance/policies.ts`): generic and shared by the household (`type`: car liability / partial /
+  triggers, `0018`; `internal/core/insurance.go`): generic and shared by the household (`type`: car liability / partial /
   full casco, contents, personal liability, building, legal, travel, health, life, other). `title`, the insurer as
   a contact (`insurerContactId`, set null when the contact is deleted; the DTO has `insurerName`), `policyNumber`,
   `premiumMinor` per `premiumPeriod` (`monthly|quarterly|semiannual|annual`) + `currency` (the household's when
@@ -24,7 +25,7 @@ paths:
   `cancellationNoticeMonths`, `assistancePhone`, `showOnEmergency`, `notes`, `archivedAt`. What a policy covers is
   a many-to-many list (`assetIds`, replaced as a whole by PATCH); deleting an asset or the insurer's contact never
   deletes the policy.
-- **Derived, never stored** (`lib/insurance/policy.ts`, pure, client-safe, table-tested): `annualPremiumMinor` =
+- **Derived, never stored** (`core/insurance.go`, and for the web form `lib/insurance/policy.ts`): `annualPremiumMinor` =
   premium times the periods in a year (exact integer) and `cancellationDeadline` = `endDate` minus the notice months,
   clamped to the end of a shorter month (31 May and 3 months = 28 February); an end date that is the last day of its
   month gives the last day of the target month (30 June and 3 months = 31 March), only for `renewal: auto` with an
@@ -36,7 +37,7 @@ paths:
   title), `GET|PATCH|DELETE /insurance-policies/{id}` (`archived` archives and restores), `GET
 /assets/{id}/insurance-policies` (for the asset page; 404 for an unknown asset). The DTO carries the covered
   assets (id, name, kind), `reminderTaskId` and `commentCount`.
-- **Reminder task** (`insurance/reminder.ts`, `syncReminder` after every create and update; the defect pattern): a
+- **Reminder task** (`syncInsuranceReminder`, after every create and update; the defect pattern): a
   `one_off` task with `externalSource: "insurance"`, `externalRef` = the policy id, category `payment`, text in the base
   language, `externalUrl` `/insurance/<id>`, **due on the deadline itself** (so every date shown anywhere is the real
   one), `dueSoonDays` 14 and a preparation 30 days ahead. It exists while the policy is active and the deadline is
@@ -53,7 +54,7 @@ paths:
 - **Emergency**: not archived policies with `showOnEmergency` are in `GET /emergency` (`insurance`: insurer name and
   phone, policy number, assistance phone) and in a section of the sheet (left out when there are none). Guest links
   never show policies: no guest section fits, the guest view reads none.
-- **Asset notes** (`asset_notes`, migration `0019`; `asset-notes/`): small issues to mention at the next
+- **Asset notes** (`asset_notes`, migration `0019`; `core/assetnotes.go`): small issues to mention at the next
   appointment ("brakes squeak"). `body` (at most 2000 characters), `status` `open|resolved`, `resolvedAt`,
   `resolvedBy`, `serviceLogId` (the entry that addressed it, set null with the entry), `defectId` (set null with the
   defect), `createdBy`. `GET|POST /assets/{id}/notes` (`status` `open` (default), `resolved` or `all`, newest first),
@@ -65,12 +66,12 @@ paths:
   medium, **no deadline and so no reminder task**: a note is not a claim against the builder, so the household's
   handover deadline is not assumed) and the note resolved with `defectId`. 409 for a note that already is a defect;
   once that defect is deleted the note can be converted again.
-- **Resolving through the service log** (`asset-notes/resolve.ts`): `resolvedNoteIds` on service log create and
+- **Resolving through the service log** (`resolveNotes`, `reopenNotesOf`): `resolvedNoteIds` on service log create and
   update and inside `serviceLog` of `POST /tasks/{id}/complete`. The notes must exist and belong to the entry's asset
   (400 on `resolvedNoteIds`, in a completion on `serviceLog`, before anything is written); open ones become resolved
   with the entry (`resolvedBy` = whoever wrote it), resolved ones stay as they are, so a retry changes nothing; an
   update only adds. The notes and the entry are written in one transaction. **Undoing** the completion that wrote the
-  entry reopens its notes (listener on `completionRevoked`, `asset-notes/events.ts`; the entry stays in the log) and
+  entry reopens its notes (listener on `OnCompletionRevoked`; the entry stays in the log) and
   **deleting** an entry reopens them too. Neither reopens a note that was turned into a defect in the meantime
   (`defectId` set; `reopenNotesOf` skips it): the defect carries the issue on, so the note would be listed twice.
   Once that defect is deleted the note counts as an ordinary resolved one again.

@@ -1,7 +1,8 @@
 ---
 paths:
   - "src/routes/?app?/**"
-  - "src/routes/{g,login,setup,offline}/**"
+  - "src/routes/{login,setup,offline}/**"
+  - "internal/web/templates/**"
   - "src/routes/+layout.svelte"
   - "src/lib/components/**"
   - "src/lib/overlays/**"

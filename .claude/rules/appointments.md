@@ -1,25 +1,28 @@
 ---
 paths:
-  - "src/lib/server/appointments/**"
+  - "internal/core/appointments*.go"
+  - "internal/api/appointments.go"
   - "src/lib/appointments/**"
   - "src/lib/api/schemas/appointments*.ts"
-  - "src/lib/server/api/handlers/appointments.ts"
-  - "src/routes/api/v1/appointments/**"
+  - "tests/api/v1/appointments/**"
   - "src/lib/components/appointments/**"
   - "src/routes/*/appointments/**"
-  - "mcp/src/tools/appointments.ts"
+  - "internal/mcp/tools_appointments.go"
+  - "tests/mcp/appointments-tools.test.ts"
 ---
 
 # Appointments
 
-- **Appointments** (`appointments`, migrations `0022` and, for the triggers, `0023`; `appointments/`, `lib/appointments/when.ts`):
+- **Appointments** (`appointments`, migrations `0022` and, for the triggers, `0023`; `internal/core/appointments.go`,
+  `src/lib/appointments/when.ts`):
   the household's "Termine" (a service visit, an inspection, a delivery), shared by everybody. `title` (200), Markdown
   `notes` (5000; the single record's `notesHtml`, see "Notes and descriptions as Markdown" in `parts-defects-comments.md`; never in the iCal feed or a synced calendar), `location` (300), `status` `planned|done|cancelled` (any status can be set from any other).
   **Two kinds, one CHECK**: timed (`allDay` false, `startsAt` < `endsAt`, UTC instants) or all-day (`allDay` true,
   `startDate` <= `endDate`, calendar dates in the household zone, the last day included, so it never moves with the zone); the
-  fields of the other kind are null. At most 14 days (`whenProblem`, one function for the request schema, the form and the service, which
-  re-checks the merged result; it has no time zone, so a timed one may be up to 14 days and an hour in real time,
-  `MAX_TIMED_SPAN_MS`: 14 calendar days across the night the clocks go back are an hour longer, forward an hour shorter). On create `endsAt` defaults to an hour after the start and `endDate` to `startDate`. Optional
+  fields of the other kind are null. At most 14 days (`whenProblem` for the request schema and the form, its twin
+  `contract.AppointmentSpanProblem` for the server, whose service re-checks the merged result; neither has a time zone, so
+  a timed one may be up to 14 days and an hour in real time, `MAX_TIMED_SPAN_MS`: 14 calendar days across the night the
+  clocks go back are an hour longer, forward an hour shorter). On create `endsAt` defaults to an hour after the start and `endDate` to `startDate`. Optional
   `taskId` + `occurrenceKey` (the occurrence it is for: **pinned** when the appointment gets a task - on create, or in a PATCH that
   changes the task - as the key the task shows then, unless the request names one; the engine's placeholders `none` and `s:none`
   mean "no occurrence" and are never stored, so those stay null), `assetId` (defaults to the task's asset on create) and `contactId`, all
@@ -36,10 +39,10 @@ paths:
   task shows now (the old key means nothing for it), `occurrenceKey: null` for the same task removes the pin; `status: done`
   records the status only. Create/PATCH 400s are field errors (`taskId`, `assetId`, `contactId`, `startsAt`, `endsAt`,
   `startDate`, `endDate`, `occurrenceKey`), 404 for a missing appointment.
-- **Complete** (`complete.ts`): sets `done` and, with a task, completes the occurrence the appointment is for through
-  `completeTask` with the idempotency key `appointment:<id>` as the caller (a session is `manual`, a token by its kind, like any
+- **Complete** (`CompleteAppointment`): sets `done` and, with a task, completes the occurrence the appointment is for through
+  `CompleteTask` with the idempotency key `appointment:<id>` as the caller (a session is `manual`, a token by its kind, like any
   completion; `note`, `completedAt` as for tasks). Always 200 with `{appointment, completion, task, replayed}`; a repeat answers with
-  the first completion (`replayed`). **Which occurrence** (`mayComplete`, built so that it can neither count the work twice nor skip a
+  the first completion (`replayed`). **Which occurrence** (`mayCompleteTask`, built so that it can neither count the work twice nor skip a
   cycle): a _pinned_ appointment completes only while the task still shows its pinned key (else somebody settled it, or it was missed,
   and what is shown is a later cycle); an _unpinned_ one (the task showed none, an explicit `occurrenceKey: null`, an older row) names
   nothing, so it completes the shown occurrence only if that is dated and fell due on or before the appointment's last day (`lastDay`
@@ -53,14 +56,14 @@ paths:
   reopen the appointment**, and reopening the appointment does not undo the completion: it took place either way.
 - **On tasks and the dashboard**: every task DTO (list, `GET /tasks/{id}`, the answers of complete/skip/snooze) and every
   dashboard task carries `nextAppointment: {id, allDay, startsAt, startDate} | null`, the earliest _planned_ appointment of the
-  task (a correlated subquery, `appointments/next.ts`; timed and all-day ones are ordered with a date as midnight UTC). One whose time has
+  task (a correlated subquery, `nextAppointmentSQL`; timed and all-day ones are ordered with a date as midnight UTC). One whose time has
   passed but that is still planned counts: the task stays what it is waiting for until somebody completes or cancels it. The
   due-date engine is not involved.
 - **Owner type `appointment`**: comments (`/appointments/<id>`, trigger in `0023`; `commentCount` on the DTO), attachments
   (`removeOwnedAttachments` on delete), search (`search_fts` kind `appointment`: title, place and notes cut at a secret block, all
   statuses; `/appointments/<id>`). Document links are not offered.
-- **iCal feed** (`calendar/feed.ts`, no switch of its own): every appointment that is not cancelled and ended less than 30 days
-  ago (`APPOINTMENT_LOOKBACK_DAYS`, also the SQL lower bound on `ends_at` / `end_date`, so history is never loaded; planned ones that were never closed and done ones) as `appointment-<id>@hauswart`; scope `mine` =
+- **iCal feed** (`core/calendar.go` and `FeedCalendar`, no switch of its own): every appointment that is not cancelled and ended less than 30 days
+  ago (`appointmentLookbackDays`, also the SQL lower bound on `ends_at` / `end_date`, so history is never loaded; planned ones that were never closed and done ones) as `appointment-<id>@hauswart`; scope `mine` =
   appointments without a task, of an unassigned task or of a task whose current assignees include the owner, `all` = every one.
   A timed one is `DTSTART:20260615T070000Z` / `DTEND` in UTC (no VTIMEZONE needed, no guessing on the nights the clocks change), TRANSP
   OPAQUE; an all-day one is `VALUE=DATE` with an exclusive `DTEND`, TRANSPARENT. `SUMMARY` the title, `LOCATION`, `DESCRIPTION` the

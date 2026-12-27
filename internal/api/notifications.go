@@ -7,7 +7,13 @@ import (
 )
 
 func init() {
-	list(contract.OpNotificationsList, core.ListNotifications)
+	bind(contract.OpNotificationsList, func(r *Req[none, contract.ListNotificationsQuery, none]) (contract.Page[contract.Notification], error) {
+		page, err := core.ListNotifications(r.Ctx, r.Query)
+		for i := range page.Items {
+			page.Items[i] = forCaller(r.Ctx, page.Items[i])
+		}
+		return page, err
+	})
 	read(contract.OpNotificationsUnreadCount, func(c *app.Ctx) (contract.UnreadCountResponse, error) {
 		n, err := core.UnreadCount(c)
 		return contract.UnreadCountResponse{Count: n}, err
@@ -17,7 +23,8 @@ func init() {
 		return contract.ReadAllResponse{Updated: n}, err
 	})
 	bind(contract.OpNotificationsRead, func(r *Req[contract.NotificationIDParams, none, none]) (contract.Notification, error) {
-		return core.MarkRead(r.Ctx, r.Params.ID)
+		n, err := core.MarkRead(r.Ctx, r.Params.ID)
+		return forCaller(r.Ctx, n), err
 	})
 
 	read(contract.OpNotificationSettingsGet, core.NotificationSettings)
@@ -30,4 +37,12 @@ func init() {
 		}
 		return core.PerformDoneAction(c, in.Action)
 	})
+}
+
+// forCaller gives the released mobile apps the text of the message keys they would show as they are.
+func forCaller(c *app.Ctx, n contract.Notification) contract.Notification {
+	if t := c.Principal.Token; t != nil && t.Kind == "mobile" {
+		return core.WithTextForApps(n, c.User.Locale)
+	}
+	return n
 }

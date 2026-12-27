@@ -22,9 +22,6 @@ const (
 	deliveryRetentionMS = 90 * 24 * 60 * 60 * 1000
 )
 
-// actionableKinds offer a "done" button: they are about one occurrence of a task.
-var actionableKinds = []string{"prep", "due_soon", "due", "overdue"}
-
 // inQuietHours: whether now falls into start..end (HH:MM, local time). The window may wrap midnight; the start is inside,
 // the end outside. A missing bound or two equal ones are never quiet.
 func inQuietHours(now int64, zone string, start, end *string) bool {
@@ -67,7 +64,7 @@ func attemptDelivery(ctx context.Context, c *app.Ctx, name string, channel Notif
 	to Recipient, attempts int64, targets []string) error {
 	var token, hash string
 	actions := []ChannelAction{}
-	if slices.Contains(actionableKinds, n.Kind) && filled(n.TaskID) != nil {
+	if slices.Contains(taskStages, n.Kind) && filled(n.TaskID) != nil {
 		token, hash = mintActionToken()
 		actions = append(actions, ChannelAction{ID: token, Kind: "complete"})
 	}
@@ -209,7 +206,7 @@ func retryable(c *app.Ctx, r row.NotificationDelivery, age int64) (drop string, 
 	if err != nil || stored == nil || stored.ReadAt != nil {
 		return "read", n, to, err
 	}
-	if slices.Contains(actionableKinds, stored.Kind) && filled(stored.TaskID) != nil {
+	if slices.Contains(taskStages, stored.Kind) && filled(stored.TaskID) != nil {
 		state, err := db.Find[row.TaskState](c.DB, "WHERE task_id = ?", *stored.TaskID)
 		if err != nil || state == nil || filled(r.OccurrenceKey) != nil && state.OccurrenceKey != *r.OccurrenceKey {
 			return "stale", n, to, err

@@ -189,32 +189,51 @@ func text(p *string, missing string) string {
 	return *p
 }
 
+// DuePeriod is which day a task belongs to, by the date it is shown with: the bucket of the dashboard and the `due` filter
+// of the list, or "later". Empty for a snoozed task and one without a date.
+func DuePeriod(d Due, today string) string {
+	date := text(ShownDate(d), "")
+	switch {
+	case d.Status == "snoozed" || date == "":
+		return ""
+	// A guess that has passed is not late: it is a reason to look today.
+	case date < today && !ShownIsEstimate(d):
+		return "overdue"
+	case date <= today:
+		return "today"
+	case date <= dates.ISOWeekEnd(today):
+		return "thisWeek"
+	}
+	return "later"
+}
+
 // SortUpcoming puts the tasks where the dashboard shows them; what is after the horizon or snoozed is left out.
 func SortUpcoming[T any](items []UpcomingItem[T], today string, horizonDays int) Upcoming[T] {
 	out := Upcoming[T]{[]UpcomingItem[T]{}, []UpcomingItem[T]{}, []UpcomingItem[T]{}, []UpcomingItem[T]{}, []UpcomingItem[T]{}}
-	horizon, weekEnd := dates.AddDays(today, horizonDays), dates.ISOWeekEnd(today)
+	horizon := dates.AddDays(today, horizonDays)
 	for _, item := range items {
 		if item.Due.Status == "snoozed" {
 			continue
 		}
 		item.Date, item.Estimated = ShownDate(item.Due), ShownIsEstimate(item.Due)
 		var list *[]UpcomingItem[T]
-		switch date := text(item.Date, ""); {
-		case item.Date == nil:
+		switch DuePeriod(item.Due, today) {
+		case "overdue":
+			list = &out.Overdue
+		case "today":
+			list = &out.Today
+		case "thisWeek":
+			list = &out.ThisWeek
+		case "later":
+			list = &out.Later
+		default:
 			if item.Due.Progress == nil && item.Due.Status != "unknown" {
 				continue
 			}
 			list = &out.SignalBased
-		case date < today && !item.Estimated:
-			list = &out.Overdue
-		case date <= today:
-			list = &out.Today
-		case date > horizon:
+		}
+		if text(item.Date, "") > horizon {
 			continue
-		case date <= weekEnd:
-			list = &out.ThisWeek
-		default:
-			list = &out.Later
 		}
 		*list = append(*list, item)
 	}

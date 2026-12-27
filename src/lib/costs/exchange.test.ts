@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   convertBetween,
   convertMinor,
-  householdAmount,
   impliedRate,
   impliedRateBetween,
   isExchangeRate,
@@ -153,54 +152,5 @@ describe("with currency codes", () => {
     expect(convertBetween(10000, "168.5", "CHF", "JPY", LIMIT)).toBe(16850);
     expect(convertBetween(1000, "2.9", "KWD", "CHF", LIMIT)).toBe(290);
     expect(impliedRateBetween(10000, 5900, "JPY", "CHF")).toBe("0.0059");
-  });
-});
-
-describe("householdAmount", () => {
-  const base = {
-    amountMinor: 10000,
-    currency: "EUR",
-    baseAmountMinor: null,
-    baseCurrency: null,
-  };
-  it("is the amount itself in the household currency, whatever a conversion says", () => {
-    expect(householdAmount({ ...base, currency: "CHF" }, "CHF")).toBe(10000);
-    expect(
-      householdAmount(
-        {
-          ...base,
-          currency: "CHF",
-          baseAmountMinor: 1,
-          baseCurrency: "CHF",
-        },
-        "CHF",
-      ),
-    ).toBe(10000);
-  });
-
-  it("is the frozen conversion when it is into the household currency", () => {
-    expect(
-      householdAmount(
-        { ...base, baseAmountMinor: 9432, baseCurrency: "CHF" },
-        "CHF",
-      ),
-    ).toBe(9432);
-  });
-
-  it("leaves out an amount without a conversion and one into a currency the household no longer uses", () => {
-    expect(householdAmount(base, "CHF")).toBeNull();
-    // The household moved to the euro: the entry is in it now, whatever its old conversion into francs said.
-    expect(
-      householdAmount(
-        { ...base, baseAmountMinor: 9432, baseCurrency: "CHF" },
-        "EUR",
-      ),
-    ).toBe(10000);
-    expect(
-      householdAmount(
-        { ...base, baseAmountMinor: 9432, baseCurrency: "CHF" },
-        "USD",
-      ),
-    ).toBeNull();
   });
 });

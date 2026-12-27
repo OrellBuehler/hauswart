@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import { ApiError } from "../src/lib/api/errors.ts";
 import { createApiClient } from "../src/lib/api/client.ts";
 import { seedSchema } from "../src/lib/api/schemas/seed.ts";
-import { importSeed, SeedError } from "../src/lib/server/seed/import.ts";
+import { importSeed, SeedError } from "./seed/import.ts";
 
 const USAGE = `Usage: bun scripts/seed.ts --file <seed.json> [--url <http://host:3000>] [--token <hw_...>] [--update]
 

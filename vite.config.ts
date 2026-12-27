@@ -1,4 +1,4 @@
-import adapter from "@sveltejs/adapter-bun";
+import adapter from "@sveltejs/adapter-static";
 import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
@@ -11,7 +11,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     tailwindcss(),
     precacheSkip(),
-    sveltekit({ adapter: adapter({ precompress: true }), ...kitOptions }),
+    sveltekit({ adapter: adapter({ fallback: "index.html" }), ...kitOptions }),
     ...(command === "serve" && !process.env.VITEST
       ? [
           paraglideVitePlugin({
@@ -21,22 +21,18 @@ export default defineConfig(({ command }) => ({
         ]
       : []),
   ],
-  // Native addons and font-bearing packages: loaded from node_modules at runtime, never bundled.
-  ssr: {
-    external: ["@napi-rs/canvas", "pdfmake"],
-  },
-  optimizeDeps: {
-    exclude: ["@napi-rs/canvas", "pdfmake"],
-  },
-  build: {
-    rollupOptions: {
-      external: [/^bun:/],
-    },
+  // `bun dev`: the Go server next to it answers what is not the app's own.
+  server: {
+    proxy: Object.fromEntries(
+      ["/api", "/g/", "/manifest.webmanifest"].map((path) => [
+        path,
+        "http://127.0.0.1:3000",
+      ]),
+    ),
   },
   test: {
     include: [
-      "src/**/*.test.ts",
-      "mcp/**/*.test.ts",
+      "{src,tests,scripts}/**/*.test.ts",
       "mobile/{api-generator,viewer}/**/*.test.ts",
     ],
     environment: "node",

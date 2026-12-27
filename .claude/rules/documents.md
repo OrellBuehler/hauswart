@@ -1,14 +1,15 @@
 ---
 paths:
-  - "src/lib/server/documents/**"
-  - "src/lib/server/integrations/paperless/**"
+  - "internal/core/documents*.go"
+  - "internal/paperless/**"
   - "src/lib/documents/**"
   - "src/lib/api/schemas/documents.ts"
-  - "src/lib/server/api/handlers/documents.ts"
-  - "src/routes/api/v1/{documents,document-links}/**"
+  - "internal/api/documents.go"
+  - "tests/api/v1/documents/**"
   - "src/lib/components/documents/**"
   - "src/routes/*/documents/**"
-  - "mcp/src/tools/documents.ts"
+  - "internal/mcp/tools_documents.go"
+  - "tests/mcp/documents-tools.test.ts"
 ---
 
 # Documents and the document provider
@@ -19,9 +20,9 @@ paths:
   connection: no connection or a disabled one is 404, and another person's token is never used. A document the account
   cannot see is 404 whatever other accounts see; an upstream refusal is 502 `upstream_error` with `details.code`
   (`unauthorized`, `forbidden`, `too_large`, `timeout`, ...). Nothing about a document is logged.
-- **The seam** (`documents/provider.ts`): the core knows a `DocumentProvider` (`search`, `get` -> null when not visible,
-  `openFile`, `webUrl`, `startUpload`, `awaitUpload`, `shareUploaded`, `addNote`), registered by the adapter
-  (`registerDocumentProvider`) and named only by `DOCUMENT_PROVIDERS` in `enums.ts`. The core also reads the connection
+- **The seam** (`internal/core/seams.go`): the core knows a `DocumentProvider` (`Search`, `Get` -> nil when not visible,
+  `OpenFile`, `WebURL`, `StartUpload`, `AwaitUpload`, `ShareUploaded`, `AddNote`), registered by the adapter
+  (`core.DocumentProviders`) and named only by `DOCUMENT_PROVIDERS` in `enums.ts`. The core also reads the connection
   settings (`documentProviderConfigSchema` in `api/schemas/documents.ts`: `sharedTagIds`, `warrantyFieldId`,
   `warrantyExtendedFieldId`, `uploadTagIds`, `uploadStoragePathId`, `uploadCorrespondentId`, `shareGroupIds`,
   `receiptTagIds`, `manualTagIds`, `writeBackNotes`, `appUrl`); every id is the person's choice, picked from
@@ -33,8 +34,9 @@ paths:
   generic owner `asset|room|page|task|defect|service_log|part|contact|cost|insurance_policy` + id, `role`, `label`, the maker's
   connection; unique per document, owner and role), `document_uploads` (push jobs). `AFTER DELETE` triggers on the
   ten owner tables (`0011`, `0014` for costs and `0018` for insurance policies) remove the links of a deleted owner (cascades included); a new link
-  owner type needs its trigger and an entry in `documents/owners.ts` (it reuses the comments registry for title and url).
-- **Sync** (`registerPaperless()` in `init()`, `integrations/paperless/sync.ts`, scheduler every 30 minutes, soon after
+  owner type needs its trigger, an entry in `DOCUMENT_LINK_OWNER_TYPES` and one in the comments registry, which gives title and url
+  (`commentables` in `core/comments.go`; a page is `doc_page` there).
+- **Sync** (`internal/paperless/sync.go`, job `paperless.scheduler` every 30 minutes, soon after
   a connection is saved - backoff ignored - and after a link was made so other people's caches catch up): per
   connection, the documents with a tag of `sharedTagIds` + `receiptTagIds` + `manualTagIds`, incremental by `modified`
   (a second of overlap), and every run every document a link points at (links made at another address are skipped; a
@@ -59,7 +61,7 @@ paths:
   (25 MB cap, redirects refused, `too_large` before any byte when declared, a stream error beyond it). Only PDF, raster
   images and plain text are inline; everything else is `application/octet-stream` + `attachment`. `nosniff`, a CSP,
   `Cache-Control: private, max-age=300`.
-- **Warranty from documents** (`documents/warranty.ts`, `assets.warrantySource` `manual|document`): after a link (role
+- **Warranty from documents** (`core/documents_warranty.go`, `assets.warrantySource` `manual|document`): after a link (role
   `receipt` or `warranty` on an asset) and after every sync, an asset whose dates are empty or `document` takes the
   latest date of each field of its documents; a manual edit that changes a date switches to `manual` and is never
   overwritten; a document without a date changes nothing.
@@ -81,7 +83,7 @@ of the owner>` is added to the document unless an identical note exists (writes 
   failure is logged by name and never fails the link. The app address is `appUrl`, else `ORIGIN`, else the bare path.
 - **Search**: linked documents appear as hits of type `document` (id `<provider>:<externalId>`, url = the first thing
   they are linked to), matched by title only, only from the caller's own cache (so never somebody's private document).
-- **Tests** live in `integrations/paperless/` (a core test must not import an adapter): `useFakePaperless()` gives a
-  fake with several accounts (`addAccount`) and `strictPermissions` (visibility by owner, view users and groups), the
-  harness registers the adapter and speeds up polling; `documents.api.test.ts`, `uploads.api.test.ts`, `sync.test.ts`,
-  `scheduler.test.ts` cover isolation, sync, links, files, suggestions, search, pushes and notes.
+- **Tests** (a core test must not import an adapter): in `tests/api/v1/documents`, `useFakePaperless()` gives a fake with
+  several accounts (`addAccount`) and `strictPermissions` (visibility by owner, view users and groups) and runs the server's
+  adapter; `documents.test.ts` and `uploads.test.ts` cover isolation, links, files, suggestions, search, pushes and notes. The
+  sync and the adapter are tested in `internal/paperless`.

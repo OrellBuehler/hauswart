@@ -7,10 +7,9 @@ import (
 	"strings"
 	"unicode"
 
-	"golang.org/x/text/unicode/norm"
-
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/dates"
+	"github.com/orellbuehler/hauswart/internal/js"
 	"github.com/orellbuehler/hauswart/internal/schema"
 )
 
@@ -42,14 +41,7 @@ func userNames(users []contract.DirectoryUser) map[string]string {
 	return names
 }
 
-// nameKey is the key two names are compared by: composed and lower case, as the app compares the names of cost books,
-// tags and people.
-func nameKey(name string) string {
-	// JavaScript keeps the dot of a capital İ; Go would drop it.
-	return strings.ToLower(strings.ReplaceAll(norm.NFC.String(schema.Trim(name)), "İ", "i̇"))
-}
-
-func sameName(a, b string) bool { return nameKey(a) == nameKey(b) }
+func sameName(a, b string) bool { return js.NameKey(a) == js.NameKey(b) }
 
 func samePtr(a *string, b string) bool { return a != nil && sameName(*a, b) }
 

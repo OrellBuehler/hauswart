@@ -53,3 +53,24 @@ not json
 		t.Errorf("answers:\n%s", out.String())
 	}
 }
+
+func TestConfigProblemsAreNamed(t *testing.T) {
+	for _, c := range []struct {
+		env  map[string]string
+		want []string
+	}{
+		{map[string]string{}, []string{"HAUSWART_URL: is not set; HAUSWART_TOKEN: is not set", "Settings > API tokens"}},
+		{map[string]string{"HAUSWART_URL": "ftp://example.org", "HAUSWART_TOKEN": "hw_secret"}, []string{"HAUSWART_URL"}},
+		{map[string]string{"HAUSWART_URL": "http://localhost", "HAUSWART_TOKEN": "  "}, []string{"HAUSWART_TOKEN: must not be empty"}},
+	} {
+		_, _, err := loadConfig(func(name string) (string, bool) {
+			v, set := c.env[name]
+			return v, set
+		})
+		for _, part := range c.want {
+			if err == nil || !strings.Contains(err.Error(), part) || strings.Contains(err.Error(), "hw_secret") {
+				t.Errorf("%v: %v has to say %q and no token", c.env, err, part)
+			}
+		}
+	}
+}

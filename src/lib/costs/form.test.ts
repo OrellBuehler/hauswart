@@ -21,7 +21,7 @@ import {
   withCustomSplit,
   type CostDraft,
 } from "./form";
-import { amountsFor, sharesFor } from "#lib/server/costs/split.ts";
+import { allocate, minor } from "#lib/money.ts";
 import { formatMoney } from "#lib/format-money.ts";
 import { m } from "#lib/paraglide/messages.js";
 import {
@@ -245,11 +245,15 @@ describe("shares", () => {
         { length: count },
         (_, i) => `u${String(i + 1).padStart(2, "0")}`,
       );
-      const people = ids.map((id) => ({ id, ownershipBps: 0 }));
+      // As the server does it: frozen shares in basis points first, then the amount by them.
+      const shares = allocate(
+        minor(10_000),
+        ids.map(() => 1),
+      );
       for (const amount of [1, 7, 100, 1001, 12345, 30000, -1001, -30000]) {
-        const booked = amountsFor(amount, sharesFor("equal", people));
+        const booked = allocate(minor(amount), shares);
         expect([...equalPreview(amount, ids)], `${count} x ${amount}`).toEqual(
-          booked.map((part) => [part.userId, part.amountMinor]),
+          ids.map((id, i) => [id, booked[i]]),
         );
       }
     }

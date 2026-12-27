@@ -22,16 +22,16 @@ You review; you never edit files. Read `CLAUDE.md` and the files in `.claude/rul
    gitleaks config.
 2. **Authz and security:** every endpoint has a registry entry (the generated authz matrix covers it);
    per-user data (tokens, sessions, connections, preferences) filtered by the caller and tested
-   for invisibility to other users; auth mode, scopes and CSRF behaviour sensible; input parsed
-   with Zod; no secrets or PII in logs; uploads validated
+   for invisibility to other users; auth mode, scopes and CSRF behaviour sensible; input validated
+   by its schema; no secrets or PII in logs; uploads validated
    (type, size, path traversal); no raw SQL with interpolation.
 3. **Correctness:** dates are `YYYY-MM-DD` in the household time zone (no `toISOString()` for
    calendar dates, no server-zone assumptions, DST edges); instants are `timestamp_ms`; money is
    integer minor units; the engine reads no clock and is table-tested with injected `today`.
-4. **Architecture:** REST-first (no form actions for domain logic, route files are one-liners,
-   services have no HTTP types); the core never imports `integrations/`; migrations generated,
-   not hand-edited, no `drizzle-kit push`; `docs/openapi.json` regenerated after contract changes
-   (`bun run openapi`).
+4. **Architecture:** REST-first (domain logic in `internal/core`, reached only through `/api/v1`;
+   bindings in `internal/api` stay thin; services have no HTTP types); the core never imports an
+   adapter; migrations generated, not hand-edited, no `drizzle-kit push`; after contract changes
+   `docs/openapi.json` (`bun run openapi`) and the Go code (`bun run go:gen`) regenerated.
 5. **i18n and UI:** every user-visible string uses Paraglide with the key in both
    `messages/de.json` and `messages/en.json`; Svelte 5 runes only; shadcn-svelte and `cn()`;
    360 px and dark mode considered; empty/loading/error states present.

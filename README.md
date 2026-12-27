@@ -34,7 +34,7 @@ server on top. One container, one SQLite file, no cloud.
 
 ## Status
 
-**Early development (1.3.0).** The core works (tasks, devices, defects, documentation, spare parts,
+**Early development (1.4.0).** The core works (tasks, devices, defects, documentation, spare parts,
 costs, insurance, appointments, iCal feeds, guest links, Home Assistant, Paperless-ngx, Kept, REST API,
 MCP server, mobile apps), but this is not a stable release: expect breaking changes between versions,
 keep backups of `/data`, and read the [changelog](CHANGELOG.md) before every update. The interface is
@@ -102,7 +102,7 @@ can be entered without a connection.
 
 ```mermaid
 flowchart LR
-    API["hauswart server (Bun + SvelteKit)<br/>REST /api/v1 · Zod-validated · OpenAPI"]
+    API["hauswart server (one Go program)<br/>REST /api/v1 · OpenAPI · web app"]
     DB[("SQLite + files<br/>/data")]
 
     subgraph Clients
@@ -133,12 +133,12 @@ flowchart LR
     API <--> KP
 ```
 
-The Zod schemas are the single source of truth: they produce the API validation, the TypeScript types
-and `docs/openapi.json`, and from that file the Kotlin client of the mobile apps.
+The Zod schemas of the API are the single source of truth: they produce the server's types and validation, the types of the
+web app and `docs/openapi.json`, and from that file the Kotlin client of the mobile apps.
 
 ## Run with Docker
 
-The image is `ghcr.io/orellbuehler/hauswart` (`1.3.0`, `1.3` and `latest`; linux/amd64). Pin a
+The image is `ghcr.io/orellbuehler/hauswart` (`1.4.0`, `1.4` and `latest`; linux/amd64). Pin a
 version tag rather than `latest` while the project is in early development.
 
 ```bash
@@ -147,7 +147,7 @@ docker run -d --name hauswart --restart unless-stopped -p 3000:3000 \
   -e HAUSWART_SECRET_KEY="$(openssl rand -base64 32)" \
   -e ORIGIN=http://localhost:3000 \
   -e HAUSWART_COOKIE_SECURE=false \
-  ghcr.io/orellbuehler/hauswart:1.3.0
+  ghcr.io/orellbuehler/hauswart:1.4.0
 curl http://localhost:3000/api/health   # {"status":"ok"}
 ```
 
@@ -160,7 +160,7 @@ key in a file (below), put a reverse proxy with HTTPS in front, and drop `HAUSWA
 ```yaml
 services:
   hauswart:
-    image: ghcr.io/orellbuehler/hauswart:1.3.0
+    image: ghcr.io/orellbuehler/hauswart:1.4.0
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
@@ -260,6 +260,22 @@ git clone https://github.com/OrellBuehler/hauswart.git && cd hauswart
 docker build -t hauswart --build-arg APP_VERSION=dev .
 ```
 
+## Run without Docker
+
+The server is a single program with the web app inside. Every [release](https://github.com/OrellBuehler/hauswart/releases) has it
+for Linux (amd64, arm64) and macOS (Apple silicon):
+
+```bash
+tar xzf hauswart-<version>-linux-amd64.tar.gz
+export HAUSWART_SECRET_KEY="$(openssl rand -base64 32)"   # keep it: the next start needs the same one
+ORIGIN=http://localhost:3000 HAUSWART_COOKIE_SECURE=false ./hauswart
+```
+
+It keeps its database, files and backups in `./data` and listens on port 3000 (`HOST`, `PORT` and the variables below change
+that). It reads nothing else on the machine, so updating means replacing the file; `/data` of the Docker image works as `./data` and
+the other way round. `./hauswart help` lists the other commands. On macOS allow the downloaded program once with
+`xattr -d com.apple.quarantine hauswart`.
+
 ## Configuration
 
 | Variable                    | Default                 | Purpose                                                                                                     |
@@ -274,7 +290,7 @@ docker build -t hauswart --build-arg APP_VERSION=dev .
 | `HAUSWART_COOKIE_SECURE`    | `true`                  | Set to `false` only when serving over plain HTTP.                                                           |
 | `HAUSWART_SETUP_TOKEN`      | none                    | If set, first-run setup asks for this value (guards a new install).                                         |
 | `HAUSWART_TWO_FACTOR_RESET` | none                    | A username: switches that person's two-step sign-in off at start. Remove it afterwards.                     |
-| `BODY_SIZE_LIMIT`           | `512K` (image: `30M`)   | Largest request body the server accepts; uploads are up to 25 MiB.                                          |
+| `HOST`, `PORT`              | every address, `3000`   | Where the server listens.                                                                                   |
 | `ORIGIN`                    | none                    | Public URL; required behind a proxy and on plain HTTP (CSRF check).                                         |
 | `ADDRESS_HEADER`            | none                    | Header carrying the client address (for example `X-Forwarded-For`).                                         |
 | `XFF_DEPTH`                 | none                    | Number of trusted proxies for `ADDRESS_HEADER`.                                                             |
@@ -443,14 +459,14 @@ Building and releasing them is described in [`mobile/RELEASING.md`](mobile/RELEA
 
 ## Development
 
-Requires [Bun](https://bun.sh) 1.4 or newer.
+Requires [Bun](https://bun.sh) 1.4 or newer and [Go](https://go.dev) 1.27 or newer.
 
 ```bash
 bun install
-bun dev                  # dev server
-bun run verify           # format:check + lint + check + test
-bun run build && bun run start  # start runs with NODE_ENV=production: HAUSWART_SECRET_KEY is required
-bun run db:generate      # after editing src/lib/server/schema.ts
+bun dev                  # http://localhost:5173
+bun run verify           # format:check + lint + check + test + the checks of the Go side
+bun run build && bun run start  # build/hauswart; HAUSWART_SECRET_KEY is required
+bun run db:generate && bun run go:gen  # after editing drizzle/schema.ts
 bun run openapi          # regenerate docs/openapi.json (the versioned /api/v1 contract)
 bun run leak-guard --all # scan the tree for configured private terms
 bun scripts/generate-pwa-icons.ts  # re-render static/icons from static/logo.svg

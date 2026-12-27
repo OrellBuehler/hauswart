@@ -71,9 +71,9 @@ type GuessLimiter struct {
 	perNameAddress, perAddress, perName int
 }
 
-func newGuessLimiter(perNameAddress, perAddress, perName int) *GuessLimiter {
+func newGuessLimiter(window int64, perNameAddress, perAddress, perName int) *GuessLimiter {
 	l := &GuessLimiter{perNameAddress: perNameAddress, perAddress: perAddress, perName: perName}
-	l.window, l.at = windowMS, map[string][]int64{}
+	l.window, l.at = window, map[string][]int64{}
 	return l
 }
 
@@ -147,9 +147,12 @@ func (l *RequestLimiter) Peek(key string) error {
 
 var (
 	// LoginLimiter: login, device-token login and the password change share one budget.
-	LoginLimiter = newGuessLimiter(5, 20, 20)
+	LoginLimiter = newGuessLimiter(windowMS, 5, 20, 20)
+	// SecondFactorLimiter counts wrong codes of the second step. Only the right password gets that far, so the budget is
+	// small: 10 an hour per account from all addresses together.
+	SecondFactorLimiter = newGuessLimiter(60*minuteMS, 10, 20, 10)
 	// GuestPINLimiter counts wrong guest PINs per link and address, per address and per link.
-	GuestPINLimiter = newGuessLimiter(5, 20, 10)
+	GuestPINLimiter = newGuessLimiter(windowMS, 5, 20, 10)
 
 	// TokenRequests are requests per bearer token (by its id).
 	TokenRequests = newRequestLimiter(300, minuteMS)
@@ -168,7 +171,7 @@ var (
 
 // ResetLimiters forgets all counters. Tests only.
 func ResetLimiters() {
-	for _, l := range []interface{ Reset() }{LoginLimiter, GuestPINLimiter, TokenRequests, PublicRequests,
+	for _, l := range []interface{ Reset() }{LoginLimiter, SecondFactorLimiter, GuestPINLimiter, TokenRequests, PublicRequests,
 		PreviewRequests, CostImports, ShareRequests, ShareTokenRequests, ShareMisses} {
 		l.Reset()
 	}

@@ -625,7 +625,9 @@ func (s *S) check(p *payload) {
 			t := Trim(str)
 			u, ok := ParseURL(t)
 			lower := strings.ToLower(t)
-			if !ok || !(strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")) || (u.Scheme != "http" && u.Scheme != "https") {
+			// Without a protocol pattern of its own it is a web address, written with `://`.
+			web := c.Re == "" && (strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://"))
+			if !ok || !(web && (u.Scheme == "http" || u.Scheme == "https") || c.Re != "" && matches(c.Re, u.Scheme)) {
 				p.add(kind, s.msg(c, "Invalid URL"))
 			} else {
 				p.v = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(t)

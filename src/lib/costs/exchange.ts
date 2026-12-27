@@ -119,28 +119,3 @@ export function impliedRateBetween(
     currencyExponent(to),
   );
 }
-
-/** An amount that may carry a frozen conversion into the household currency. */
-export interface Convertible {
-  amountMinor: number;
-  currency: string;
-  /** What the amount came to in `baseCurrency` when it was booked, signed like the amount; null without a conversion. */
-  baseAmountMinor: number | null;
-  baseCurrency: string | null;
-}
-
-/**
- * What an amount comes to in the household currency: itself when it is in it, its frozen conversion when that is into
- * it, else null (the amount is left out of every household-currency total). A conversion into a currency the household
- * no longer uses (it changed its currency since) does not count either.
- */
-export function householdAmount(
-  row: Convertible,
-  household: string,
-): number | null {
-  if (row.currency === household) return row.amountMinor;
-  if (row.baseAmountMinor !== null && row.baseCurrency === household) {
-    return row.baseAmountMinor;
-  }
-  return null;
-}

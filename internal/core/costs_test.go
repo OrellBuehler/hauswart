@@ -6,6 +6,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/app"
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/golden"
+	"github.com/orellbuehler/hauswart/internal/js"
 	"github.com/orellbuehler/hauswart/internal/money"
 	"github.com/orellbuehler/hauswart/internal/row"
 )
@@ -377,5 +378,5 @@ func TestCostReadsAgainstTypeScript(t *testing.T) {
 }
 
 func TestCostNamesAgainstTypeScript(t *testing.T) {
-	golden.Replay(t, "testdata/costs_names.json.gz", map[string]any{"nameKey": costNameKey})
+	golden.Replay(t, "testdata/costs_names.json.gz", map[string]any{"nameKey": js.NameKey})
 }

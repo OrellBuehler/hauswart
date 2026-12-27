@@ -65,7 +65,14 @@ func ReadSettings() (*Settings, error) {
 			u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 			return nil, fmt.Errorf("ORIGIN must be an origin such as https://hauswart.example.org, not %s", raw)
 		}
-		s.Origin = origin(u.Scheme, u.Host)
+		host, ok := contract.CanonicalHost(strings.TrimSuffix(u.Host, ":"+u.Port()))
+		if !ok {
+			return nil, fmt.Errorf("ORIGIN must be an origin such as https://hauswart.example.org, not %s", raw)
+		}
+		if u.Port() != "" {
+			host += ":" + u.Port()
+		}
+		s.Origin = origin(u.Scheme, host)
 	}
 	return s, nil
 }

@@ -110,7 +110,7 @@ const (
 // PurgeCredentials deletes sessions that ended over 7 days ago or outlived the longest lifetime, and tokens that were
 // revoked or ended over 30 days ago.
 func PurgeCredentials(s *db.Session, now int64) (sessions, tokens int64, err error) {
-	sessions, err = db.Delete[row.Session](s, "WHERE expires_at < ? OR created_at < ?",
+	sessions, err = db.Delete[row.Session](s, "WHERE (expires_at < ? OR created_at < ?) AND "+receivesNoPush,
 		now-expiredSessionRetentionMS, now-SessionMaxLifetimeMS)
 	if err != nil {
 		return

@@ -1,7 +1,4 @@
-/*
- * The limits of `POST /costs/import`, without any import of their own: the parse worker reads them too, and it is
- * bundled on its own.
- */
+/* The limits of `POST /costs/import`. */
 
 /** Largest file `POST /costs/import` reads. */
 export const COST_IMPORT_MAX_FILE_BYTES = 5 * 1024 * 1024;

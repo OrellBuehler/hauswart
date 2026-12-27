@@ -64,3 +64,33 @@ func TestQuietHoursAgainstTypeScript(t *testing.T) {
 	golden.Replay(t, "testdata/quiet_hours.json.gz", map[string]any{"inQuietHours": inQuietHours},
 		"localMinutes") // Go compares the local HH:MM text instead
 }
+
+// recordedNotification is a DeliverableNotification as TypeScript names its fields.
+type recordedNotification struct {
+	ID       string         `json:"id"`
+	Kind     string         `json:"kind"`
+	TaskID   *string        `json:"taskId"`
+	TitleKey string         `json:"titleKey"`
+	Params   map[string]any `json:"params"`
+}
+
+func (n recordedNotification) deliverable() DeliverableNotification {
+	return DeliverableNotification{ID: n.ID, Kind: n.Kind, TaskID: n.TaskID, TitleKey: n.TitleKey, Params: n.Params}
+}
+
+func TestNotificationTextAgainstTypeScript(t *testing.T) {
+	golden.Replay(t, "testdata/notification_text.json.gz", map[string]any{
+		"pushText": func(n recordedNotification, locale string) map[string]string {
+			title, message := PushText(n.deliverable(), locale)
+			return map[string]string{"title": title, "message": message}
+		},
+		"pushTag":  func(n recordedNotification) string { return PushTag(n.deliverable()) },
+		"pushPath": PushPath,
+		"withTextForApps": func(row map[string]any, locale string) map[string]any {
+			n := WithTextForApps(contract.Notification{TitleKey: row["titleKey"].(string),
+				Params: row["paramsJson"].(map[string]any)}, locale)
+			row["titleKey"], row["paramsJson"] = n.TitleKey, n.Params
+			return row
+		},
+	})
+}

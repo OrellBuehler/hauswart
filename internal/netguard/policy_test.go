@@ -3,11 +3,19 @@ package netguard
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
+	"io"
+	"log"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/orellbuehler/hauswart/internal/contract"
 )
@@ -164,6 +172,51 @@ func TestFetchAndClient(t *testing.T) {
 		t.Errorf("a connection reached loopback: %v", err)
 	}
 	res, err = Client(true, false).Get(server.URL + "/file")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+}
+
+// The certificate is checked against the name, not against the address that was connected to.
+func TestCertificates(t *testing.T) {
+	asked := 0
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked++
+		w.Write([]byte("ok"))
+	}))
+	defer server.Close()
+	server.Config.ErrorLog = log.New(io.Discard, "", 0)
+	// The certificate is for example.com. This process reads the trusted ones when it checks the first.
+	trusted := filepath.Join(t.TempDir(), "ca.pem")
+	pemOf := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	if err := os.WriteFile(trusted, pemOf, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SSL_CERT_FILE", trusted)
+	policy(t, true, map[string][]string{"example.com": {"127.0.0.1"}, "example.org": {"127.0.0.1"}})
+	_, port, _ := net.SplitHostPort(server.Listener.Addr().String())
+	good, bad := "https://example.com:"+port, "https://example.org:"+port
+
+	if data, _, err := (Fetch{MaxBytes: 100}).Get(t.Context(), good); err != nil || string(data) != "ok" {
+		t.Errorf("%q, %v", data, err)
+	}
+	asked = 0
+	var failed *FetchError
+	if _, _, err := (Fetch{MaxBytes: 100}).Get(t.Context(), bad); !errors.As(err, &failed) || failed.Code != contract.FromURLErrorCodeUnreachable {
+		t.Errorf("fetched with the certificate of another name: %v", err)
+	}
+	if _, err := Post(t.Context(), bad, http.Header{}, []byte("secret"), 5*time.Second); err == nil {
+		t.Error("posted with the certificate of another name")
+	}
+	var wrongName x509.HostnameError
+	if _, err := Client(true, false).Get(bad); !errors.As(err, &wrongName) {
+		t.Errorf("a connection took the certificate of another name: %v", err)
+	}
+	if asked != 0 {
+		t.Errorf("%d requests were sent", asked)
+	}
+	res, err := Client(true, true).Get(bad)
 	if err != nil {
 		t.Fatal(err)
 	}

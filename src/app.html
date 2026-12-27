@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="%lang%">
+<html lang="de">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -21,9 +21,9 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="hauswart" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <script nonce="%sveltekit.nonce%">
-      // Applies the stored colour mode before first paint (same logic as mode-watcher's head
-      // script, which cannot carry the CSP nonce). Storage key and class match ModeWatcher.
+    <script>
+      // Applies the stored colour mode before first paint (same logic as mode-watcher's head script, which
+      // the content security policy would block). Storage key and class match ModeWatcher.
       (function () {
         var root = document.documentElement;
         var mode = localStorage.getItem("mode-watcher-mode") || "system";
@@ -35,6 +35,15 @@
         root.style.colorScheme = light ? "light" : "dark";
       })();
     </script>
+    <style>
+      /* The page is empty until the app has started: without its stylesheet it would flash white in dark mode. */
+      html {
+        background: #fafbfc;
+      }
+      html.dark {
+        background: #0e0f13;
+      }
+    </style>
     %sveltekit.head%
   </head>
   <body data-sveltekit-preload-data="hover">

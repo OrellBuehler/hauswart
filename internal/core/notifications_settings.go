@@ -42,12 +42,25 @@ func EnabledTargets(c *app.Ctx, userID, channel string) ([]string, error) {
 		" ORDER BY target", userID, channel)
 }
 
-// SaveNotificationSettings replaces the caller's preferences and targets in one go.
+// SaveNotificationSettings replaces the caller's preferences and targets in one go. A stage the client does not know
+// stays as it is saved, or saving in an older app would switch it off.
 func SaveNotificationSettings(c *app.Ctx, in contract.NotificationSettingsPutRequest) (contract.NotificationSettings, error) {
 	userID := c.User.ID
 	err := c.Tx(func() error {
-		set := db.From(in, "targets")
+		saved, err := notificationPrefs(c, userID)
+		if err != nil {
+			return err
+		}
+		known := in.KnownStages
+		if known == nil {
+			known = contract.FirstPushStages
+		}
+		kept := slices.DeleteFunc(saved.PushStages, func(s string) bool {
+			return slices.Contains(known, s) || slices.Contains(in.PushStages, s)
+		})
+		set := db.From(in, "targets", "knownStages")
 		set["user_id"], set["quiet_start"], set["quiet_end"] = userID, in.QuietStart, in.QuietEnd
+		set["push_stages"] = append(slices.Clone(in.PushStages), kept...)
 		if _, err := db.InsertOr[row.NotificationPref](c.DB, set, "ON CONFLICT(user_id) DO UPDATE SET"+
 			" push_enabled = excluded.push_enabled, quiet_start = excluded.quiet_start, quiet_end = excluded.quiet_end,"+
 			" push_stages = excluded.push_stages, updated_at = excluded.updated_at"); err != nil {

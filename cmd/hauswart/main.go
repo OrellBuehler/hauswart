@@ -15,6 +15,8 @@ import (
 
 	hauswart "github.com/orellbuehler/hauswart"
 	"github.com/orellbuehler/hauswart/internal/api"
+	"github.com/orellbuehler/hauswart/internal/app"
+	"github.com/orellbuehler/hauswart/internal/auth"
 	"github.com/orellbuehler/hauswart/internal/config"
 	"github.com/orellbuehler/hauswart/internal/core"
 	"github.com/orellbuehler/hauswart/internal/db"
@@ -98,6 +100,11 @@ func serve() error {
 		return err
 	}
 	db.SetCurrent(database)
+	if name := config.TwoFactorResetUsername(); name != "" {
+		if err := auth.ResetTwoFactorOf(app.Background(), name); err != nil {
+			return err
+		}
+	}
 	work, err := background()
 	if err != nil {
 		return err

@@ -46,7 +46,7 @@ func revisionRow(r contract.PageRevisionSummary) row {
 var search = &tool{
 	name:        "search",
 	title:       "Search everything",
-	description: "Full-text search across documentation pages, assets, rooms, tasks, defects, contacts, spare parts, care hints, insurance policies (by title and policy number) and appointments (by title, place and notes), best match first. Every word matches as a prefix; case and accents are ignored. type restricts the kind of result. Each hit has its kind, id, a snippet and the app path; read a page with get_page (its slug is in the hit), defects, contacts and assets with their get_* tool. Archived documents that are already linked to something are found by title (type document, from the token user's own document system; its documentId is in the hit, the url is the first thing it is linked to): read one with get_document, and look for unlinked ones with search_documents. Phone numbers, e-mail and addresses of contacts and secret blocks of pages are never searched.",
+	description: "Search documentation pages, assets, rooms, tasks, defects, contacts, spare parts, care hints, insurance policies, appointments, cost entries (newest first), recurring costs and budgets, best match first. Words are also found inside longer ones and, when they are nowhere, with a typo; case and accents are ignored. type restricts the kind of result. Read a page with get_page (its slug is in the hit), defects, contacts and assets with their get_* tool. Archived documents that are already linked to something are found by title (type document, from the token user's own document system; its documentId is in the hit, the url is the first thing it is linked to): read one with get_document, and look for unlinked ones with search_documents. Phone numbers, e-mail and addresses of contacts and secret blocks of pages are never searched.",
 	mode:        reading,
 	input: fields{
 		{"q", str().trim().desc("Words to look for")},
@@ -58,14 +58,17 @@ var search = &tool{
 		Type  *string `json:"type"`
 		Limit int64   `json:"limit"`
 	}) (result, error) {
-		found, err := get(s, contract.OpSearch, query{"q": in.Q, "type": in.Type, "limit": in.Limit})
+		found, err := get(s, contract.OpSearch, query{"q": in.Q, "type": in.Type, "limit": in.Limit, "costs": "true"})
 		if err != nil {
 			return result{}, err
 		}
 		return result{
 			summary: plural(len(found.Items), "hit") + " for \"" + in.Q + "\".",
 			data: row{{"hits", rows(found.Items, func(hit contract.SearchHit) row {
-				var slug, document any
+				var slug, document, amount, date any
+				if hit.Cost != nil {
+					amount, date = money(hit.Cost.AmountMinor, hit.Cost.Currency), hit.Cost.Date
+				}
 				if hit.Type == "page" {
 					slug = strings.TrimPrefix(hit.URL, "/docs/")
 				}
@@ -76,7 +79,8 @@ var search = &tool{
 						}
 					}
 				}
-				return row{{"type", hit.Type}, {"id", hit.ID}, {"title", hit.Title}, {"snippet", hit.Snippet}, {"slug", slug},
+				return row{{"type", hit.Type}, {"id", hit.ID}, {"title", hit.Title}, {"snippet", hit.Snippet},
+					{"amount", amount}, {"date", date}, {"slug", slug},
 					{"documentId", document}, {"url", hit.URL}}
 			})}},
 		}, nil

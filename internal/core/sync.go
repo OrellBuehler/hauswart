@@ -71,6 +71,7 @@ var syncTopics = map[string]syncTopic{
 		"task_state"}, costFigures, []string{attachmentsSource("tire_set")})},
 	contract.SyncTopicNotifications: {sources: []string{"notifications WHERE user_id = ? OR user_id IS NULL",
 		"notification_prefs WHERE user_id = ?", "notification_targets WHERE user_id = ?"}},
+	contract.SyncTopicFloorPlans: {sources: []string{"floor_plans", "floor_plan_rooms", "floor_plan_assets", "rooms", "assets"}},
 }
 
 // syncStat is the number of rows of a source and the newest change among them; a table without a timestamp of its own is

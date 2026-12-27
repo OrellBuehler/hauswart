@@ -222,20 +222,33 @@ var dismissFinanceSuggestion = &tool{
 	}),
 }
 
-// syncStats is what a sync counts, by the names the API reports.
-var syncStats = map[string]func(int) string{
-	"suggestions":      func(n int) string { return plural(n, "new suggestion") },
-	"linkSuggestions":  func(n int) string { return plural(n, "transaction matching an entry made by hand") },
-	"assetSuggestions": func(n int) string { return plural(n, "new device suggestion") },
-	"autoAccepted":     func(n int) string { return strconv.Itoa(n) + " booked automatically" },
-	"tasksCreated":     func(n int) string { return plural(n, "payment task") + " created" },
-	"tasksUpdated":     func(n int) string { return plural(n, "payment task") + " updated" },
-	"tasksCompleted":   func(n int) string { return plural(n, "payment task") + " completed" },
-	"tasksReopened":    func(n int) string { return plural(n, "payment task") + " reopened" },
-	"tasksArchived":    func(n int) string { return plural(n, "payment task") + " archived" },
-	"linksWritten":     func(n int) string { return plural(n, "link") + " written back" },
-	"linksRemoved":     func(n int) string { return plural(n, "link") + " removed" },
-	"linksFailed":      func(n int) string { return plural(n, "link") + " failed" },
+// syncStats is what a sync counts, by the names the API reports, in the order the summary lists them: the API
+// sends the counts in no order.
+var syncStats = []struct {
+	name string
+	text func(int) string
+}{
+	{"suggestions", func(n int) string { return plural(n, "new suggestion") }},
+	{"linkSuggestions", func(n int) string { return plural(n, "transaction matching an entry made by hand") }},
+	{"autoAccepted", func(n int) string { return strconv.Itoa(n) + " booked automatically" }},
+	{"assetSuggestions", func(n int) string { return plural(n, "new device suggestion") }},
+	{"tasksCreated", func(n int) string { return plural(n, "payment task") + " created" }},
+	{"tasksUpdated", func(n int) string { return plural(n, "payment task") + " updated" }},
+	{"tasksCompleted", func(n int) string { return plural(n, "payment task") + " completed" }},
+	{"tasksReopened", func(n int) string { return plural(n, "payment task") + " reopened" }},
+	{"tasksArchived", func(n int) string { return plural(n, "payment task") + " archived" }},
+	{"linksWritten", func(n int) string { return plural(n, "link") + " written back" }},
+	{"linksRemoved", func(n int) string { return plural(n, "link") + " removed" }},
+	{"linksFailed", func(n int) string { return plural(n, "link") + " failed" }},
+}
+
+func syncChanges(stats *schema.Obj) (changed []string) {
+	for _, stat := range syncStats {
+		if n, _ := stats.M[stat.name].(float64); n > 0 {
+			changed = append(changed, stat.text(int(n)))
+		}
+	}
+	return changed
 }
 
 var syncFinance = &tool{
@@ -246,7 +259,6 @@ var syncFinance = &tool{
 	scopes:      []string{"costs:write"},
 	input:       fields{},
 	run: handle(func(s *session, _ struct{}) (result, error) {
-		// Read as it came: the summary lists what changed in the order the API counts it.
 		answered, err := get(s, contract.Endpoint[contract.None, contract.None, contract.None, jsontext.Value]{Meta: contract.OpFinanceSync.Meta}, nil)
 		if err != nil {
 			return result{}, err
@@ -257,12 +269,7 @@ var syncFinance = &tool{
 		}
 		var changed []string
 		if stats, ok := sync.Get("stats").(*schema.Obj); ok {
-			for _, name := range stats.Keys {
-				n, _ := stats.M[name].(float64)
-				if text := syncStats[name]; text != nil && n > 0 {
-					changed = append(changed, text(int(n)))
-				}
-			}
+			changed = syncChanges(stats)
 		}
 		list := strings.Join(changed, ", ")
 		var summary string

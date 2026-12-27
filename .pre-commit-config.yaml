@@ -42,3 +42,16 @@ repos:
         language: system
         require_serial: true
         types_or: [ts, svelte]
+
+      - id: gofmt
+        name: gofmt
+        entry: gofmt -l -w
+        language: system
+        types: [go]
+
+      - id: go-vet
+        name: go vet
+        entry: go vet ./...
+        language: system
+        pass_filenames: false
+        types: [go]

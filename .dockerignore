@@ -10,6 +10,9 @@ data
 .github
 .claude
 .private-terms
-docs
+docs/*
+!docs/openapi.json
 seed/local
 mobile
+internal/web/dist/*
+!internal/web/dist/.gitkeep

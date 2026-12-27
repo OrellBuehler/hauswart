@@ -1,23 +1,23 @@
 ---
 paths:
-  - "src/lib/server/vehicles/**"
+  - "internal/core/vehicles*.go"
+  - "internal/core/assets.go"
+  - "internal/vehicles/**"
+  - "internal/api/{vehicles,inventory}.go"
   - "src/lib/vehicles/**"
   - "src/lib/api/schemas/{vehicles,vehicle-stats,vehicle-models,fuel-logs,tire-sets}.ts"
-  - "src/lib/server/api/handlers/{vehicles,vehicleModels,fuelLogs,tireSets}.ts"
-  - "src/lib/testing/fixtures/glb.ts"
-  - "src/routes/api/v1/{fuel-logs,tire-sets,odometer-readings}/**"
-  - "src/routes/api/v1/assets/**"
-  - "src/lib/server/assets/**"
   - "src/lib/api/schemas/assets.ts"
+  - "src/lib/testing/fixtures/glb.ts"
+  - "tests/api/v1/{fuel-logs,tire-sets,odometer-readings,assets}/**"
   - "src/lib/components/vehicles/**"
-  - "mcp/src/tools/{vehicles,vehicle-stats,fuel,tires,assets}.ts"
+  - "internal/mcp/tools_{vehicles,vehicle_stats,fuel,tires,assets}.go"
 ---
 
 # Vehicles
 
 - **A vehicle is an asset of kind `vehicle`** (no room; `GET /assets?kind=vehicle`, and `q` also matches
-  the plate, both sides compared through `plateKey`: case, spaces, dots and dashes do not matter, so `zh 000.000` finds
-  `ZH 000000`; `vehiclesWithPlateLike` in `vehicles/summary.ts`, in code and not in SQL, which could only strip the
+  the plate, both sides compared through `codeKey`: case, spaces, dots and dashes do not matter, so `zh 000.000` finds
+  `ZH 000000`; `vehiclesWithPlateLike` in `internal/core/vehicles.go`, in code and not in SQL, which could only strip the
   characters it was told about). `vehicle_details` (1:1, created by the first save) holds plate, VIN, Stammnummer
   (`registrationNumber`), `firstRegistration`, `fuelType`, tire sizes, `location`, `odometerUnit`
   (`km|mi`), notes and `costBookId` (the cost book its fuel fills go to, see "Fuel log"; `ON DELETE SET NULL`, migration
@@ -28,11 +28,11 @@ paths:
   indexed for search (see "Search"); deleting the asset removes the odometer signal as well. A vehicle cannot
   change its kind away (`PATCH /assets/{id}`) while it holds saved details (a row that says something; one saved
   with nothing in it does not count and goes with the change), odometer readings, tire sets, a 3D model or accessories: 400 field error on
-  `kind` naming what is left (`vehicles/kind.ts`, `storedVehicleData`: saved details, odometer readings, tire sets, 3D model and
+  `kind` naming what is left (`storedVehicleData` in `vehicles.go`: saved details, odometer readings, tire sets, 3D model and
   accessories, e.g. "Remove the vehicle's saved details, tire sets and accessories before changing its kind"; the word for the model is
   `3D model`, which the web app's `vehicleKindError` has to know to word it). Fuel log
   entries need no check of their own, each is also an odometer reading.
-- **Accessories** (`assets.parent_asset_id`, migration `0032`, indexed; `assets/assets.ts`): a roof box, a roof carrier kit
+- **Accessories** (`assets.parent_asset_id`, migration `0032`, indexed; `internal/core/assets.go`): a roof box, a roof carrier kit
   or a child seat is an **ordinary asset linked to the vehicle it belongs to**; it keeps its own page, receipts, warranty,
   document links and costs, the link only says which car. The column references `assets` with `ON DELETE SET NULL`
   (drizzle-kit writes the foreign key of an added column without its action, so the migration spells it out; adding a
@@ -40,7 +40,7 @@ paths:
   `parentAssetName` (the vehicle's current name; both null for every vehicle and every unlinked asset; optional in the schema, since a server from before them leaves them out and the apps read that as null);
   `POST /assets` and `PATCH /assets/{id}` take `parentAssetId` (a vehicle's id; `null` unlinks; left out = unchanged),
   `GET /assets?parentAssetId=<id>` lists one vehicle's accessories (archived ones with `includeArchived`). Rules, each a
-  400 `invalid_request` field error on `parentAssetId` (`assertParent`, checked in this order): "An asset cannot be its own
+  400 `invalid_request` field error on `parentAssetId` (`assertAssetParent`, checked in this order): "An asset cannot be its own
   parent", "A vehicle cannot have a parent" (the kind the asset has after the request), "Parent asset does not exist",
   "The parent must be a vehicle". A PATCH that makes a linked asset a vehicle without naming `parentAssetId` fails on
   `kind` ("Unlink the asset from its vehicle before making it a vehicle"); sending `kind: "vehicle"` with
@@ -54,8 +54,8 @@ paths:
   `/vehicle/stats`, `/vehicle/model`, `/vehicle/model/file`, `/odometer`, `/fuel-logs`, `/tire-sets`, `/tire-sets/{setId}/mount`) treats an asset of another kind
   alike: a **read** is a 404 `not_found` (there is nothing of the sort to show, as for a missing asset), a **write** is a
   400 `invalid_request` (well formed, but that asset cannot have it); a missing asset is a 404 for both. It lives in
-  `vehicles/kind.ts` (`assertVehicleForRead` / `assertVehicleForWrite`) and every registry description repeats it, so it
-  reaches OpenAPI; `src/routes/api/v1/assets/vehicle-only.test.ts` runs the table. Endpoints addressed by the id of a
+  `vehicles.go` (`assertVehicleForRead` / `assertVehicleForWrite`) and every registry description repeats it, so it
+  reaches OpenAPI; `tests/api/v1/assets/vehicle-only.test.ts` runs the table. Endpoints addressed by the id of a
   tire set, fuel log entry or odometer reading (`/tire-sets/{id}`, `/tread`, `/fuel-logs/{id}`, `/odometer-readings/{id}`)
   look at no asset kind: those records can only exist for vehicles (see the kind rule above).
 - **Odometer readings** (`odometer_readings`, never pruned): `POST /assets/{id}/odometer` (`date`
@@ -68,19 +68,17 @@ paths:
   `force: true` (replaced instrument cluster). That 400 carries a structured reason in `details` besides the English field
   error (whose text is no contract): `code` `lower_than_previous` / `higher_than_next` (`ODOMETER_REFUSAL_CODES`), `field`
   (the request field it is reported on: `value`, `odometer` or `counterValue`) and `reading` `{value, date}`, the
-  neighbouring reading in the way (`odometerRefusalDetailsSchema`, built by `outOfOrder` in `vehicles/odometer.ts`); every
+  neighbouring reading in the way (`odometerRefusalDetailsSchema`, built by `outOfOrder` in `vehicles_odometer.go`); every
   other 400 of a reading (future date, negative value, no vehicle) has no `code`, since `force` would not help.
   `assertReadingInOrder` is that rule on its own, with nothing written: `POST /ai-tasks` asks it about the reading of a fuel
   receipt (`receipt-queue.md`; there is no `force` there).
-  `recordOdometer(ctx, {assetId, date, value, source, sourceId?, note?,
-createdBy?, force?})` is what other features call when they learn the odometer on the side (fuel log,
+  `writeOdometer` (an `OdometerInput`) is what other features use when they learn the odometer on the side (fuel log,
   tire change); `source` is `manual|completion|service_log|fuel_log|tire_change` and one
-  `(source, sourceId)` has one reading, so saving the record again updates it. `writeOdometer` is its
-  synchronous half (runs in the caller's transaction, `fields` names the request field a problem is
-  reported on); `settleOdometer` re-evaluates the tasks that read the odometer and announces what became
-  due (`recordOdometer` runs both).
+  `(source, sourceId)` has one reading, so saving the record again updates it. It joins the caller's transaction
+  (`DateField`, `ValueField` and `AssetField` name the request field a problem is reported on); `settleOdometer`
+  re-evaluates the tasks that read the odometer and announces what became due (`recordOdometer` runs both).
 - **The engine reads a signal, the readings stay the truth.** `syncOdometerSignal` rebuilds, after every
-  insert, update and delete, the signal `odometer:<asset id>` (`odometerSignalKey`; source `manual`, so
+  insert, update and delete, the signal `odometer:<asset id>` (`vehicles.OdometerKey`; source `manual`, so
   it never goes stale and is never pruned; unit of the vehicle) from the newest reading and one sample
   per reading (at noon of its date in the household zone, or the moment it was entered when earlier).
   A task counts on it with `counter_delta` and `entityId: "odometer:<asset id>"` (optionally `orEvery`);
@@ -92,21 +90,22 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   completion snapshots one; the same sync forgets that value when no reading has it any more (the typo that was deleted
   or corrected), so the task starts again from what the vehicle shows instead of counting from a number it never had.
 - **Other writers.** A completion with a `counterValue` of a task that reads the odometer records a
-  reading dated the day of the completion (`vehicles/events.ts`, a listener on `completionRecorded`, so
+  reading dated the day of the completion (`recordCompletionReading`, a listener on `OnCompletionRecorded`, so
   inside the completion's transaction): a value equal to the reading on or before the completion's date
   (including the counter snapshot a completion takes by itself) adds nothing, a lower one fails the completion
   with a 400 on `counterValue`, undo removes the reading. Without a `counterValue` such a task snapshots the
   reading on or before the completion's date (`readingOnOrBefore`, the last one entered among a day's), not the
   current one, so a completion dated back counts from what the odometer showed that day (dated before the first
   reading it takes no snapshot and the task goes on from its remembered starting value; any other counter, say a
-  Home Assistant one, still snapshots its current value); the complete and undo handlers then re-evaluate the other tasks that read
+  Home Assistant one, still snapshots its current value); completing and undoing then re-evaluate the other tasks that read
   the same odometer (`refreshOdometerReaders`), so they do not wait for the scheduler. A service log entry's `odometer` (vehicles only, 400 on `odometer` for anything else)
   keeps one reading in step with the entry through create, update (value or date) and delete, in the
-  entry's transaction; the handlers re-evaluate the readers at once (`refreshOdometerReaders`). A task that counts on a
+  entry's transaction; the service re-evaluates the readers at once (`refreshOdometerReaders`). A task that counts on a
   vehicle's odometer says so in the lists: every dashboard task (also `nextTasks` of the statistics) carries
   `odometerAssetId`, the vehicle of its `counter_delta` on `odometer:<asset id>` (`odometerAssetOfTrigger`, read from the
   stored trigger), else null, so a one-tap completion opens the reading dialog without fetching the task first.
-- **Tire sets** (`tire_sets`, `tire_set_events`, migration `0020`; `vehicles/tires.ts`, rules in `lib/vehicles/tires.ts`):
+- **Tire sets** (`tire_sets`, `tire_set_events`, migration `0020`; `vehicles_tires.go`, rules in `internal/vehicles/tires.go`,
+  mirrored for the web in `lib/vehicles/tires.ts`):
   `GET|POST /assets/{id}/tire-sets`, `GET|PATCH|DELETE /tire-sets/{id}`, `POST /assets/{id}/tire-sets/{setId}/mount`,
   `POST /tire-sets/{id}/tread`. A set has season (`summer|winter|all_season`), brand, model, size, `dot` (week and
   year, `"2423"`, validated as week 01-53 plus two digits), tread depth and the day it was measured, storage location
@@ -118,12 +117,12 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   (the same day is fine), so an `unmounted` event never precedes its `mounted` one. Whether a set is mounted and its tread change only through mount and tread (each
   measurement is a `tread_measured` event, the newest is the set's depth, and an `odometer` with it is a reading of the
   same kind and rule as for mounting); `retired: true` takes a mounted set off.
-  The DTO carries `treadWarning` (below 3 mm summer, 4 mm winter and all-season, `TREAD_WARNING_MM`), `ageYears` (from
-  the DOT, one decimal), `mountedOn` and `distance` (`tireSetDistance`: odometer at the unmount, or the newest reading
+  The DTO carries `treadWarning` (below 3 mm summer, 4 mm winter and all-season, `treadWarningMm`), `ageYears` (from
+  the DOT, one decimal), `mountedOn` and `distance` (`vehicles.TireDistance`: odometer at the unmount, or the newest reading
   while mounted, minus at the mount; events without an odometer use the newest reading on or before their date).
   Completing a tire-change task does not mount anything: the frontend completes the task, then calls mount. Photos are
   attachments of the owner type `tire_set` (comments and document links are not offered).
-- **Fuel log** (`fuel_logs`, migration `0021`; `vehicles/fuel-logs.ts`, consumption in `lib/vehicles/fuel.ts`):
+- **Fuel log** (`fuel_logs`, migration `0021`; `vehicles_fuel.go`, consumption in `internal/vehicles/fuel.go`):
   `GET|POST /assets/{id}/fuel-logs` (list takes `year`) and `GET|PATCH|DELETE /fuel-logs/{id}`; writing needs
   `costs:write` (it books money, like accepting a finance suggestion), reading `read`. A fill has `date`, `odometer`,
   `quantity` and `unit` (`l|kWh`, default by the vehicle's fuel type), `amountMinor` + `currency`, `fullTank`,
@@ -143,17 +142,17 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   statistics) and a delete are a 409 `conflict` (message names the fuel log, `details.fuelLogId`;
   repeating the current values is fine, so is every other field: category, title, notes, payee, payer, split, deductible,
   room, defect, service log entry, receipts) and `CostEntry.fuelLogId` points back (null for any other entry, and once
-  the fill is gone the entry is free). The fill passes `{fuelLogId}` to `updateCost` to move amount, currency and date (its
+  the fill is gone the entry is free). The fill passes its id to `UpdateCost` to move amount, currency and date (its
   device is the vehicle's and is never sent), and lets go of the entry (`cost_entry_id` null)
   before it deletes it. Title and payee of the entry are rewritten by a change of station or unit only while each still
   equals what the fill wrote last time (`writtenNames`), so a title edited on the cost entry stays; the two are judged apart. **DELETE** removes the reading and the cost entry with its receipts. A fill itself
-  takes no attachments, comments or document links: receipts go on its cost entry. Consumption is the full-to-full method (`fuelStretches`): a full fill
+  takes no attachments, comments or document links: receipts go on its cost entry. Consumption is the full-to-full method (`vehicles.Stretches`): a full fill
   closes a stretch from the previous full fill, partial fills in between are added up, a fill flagged `missedPrevious`
   starts the chain again, litres and kWh are separate chains; the DTO carries `pricePerUnitMinor` (a rate in minor
   units, not an amount), and on a closing fill `distance`, `consumptionPer100` and `costPerDistanceMinor` (unknown when an
   amount in the stretch is in another currency), worked out from the whole log whatever page is asked for.
-- **Statistics** (`GET /assets/{id}/vehicle/stats?year=`, all time without a year; `vehicles/stats.ts`, distance maths in
-  `lib/vehicles/stats.ts`): `distance` and `distanceByMonth` from the odometer readings (a stretch between two readings
+- **Statistics** (`GET /assets/{id}/vehicle/stats?year=`, all time without a year; `vehicles_stats.go`, distance maths in
+  `internal/vehicles/stats.go`): `distance` and `distanceByMonth` from the odometer readings (a stretch between two readings
   counts evenly for the days after the first up to the second, so a mid-month reading splits the stretch; nothing before
   the first or after the last reading; a reading lower than the one before adds nothing), `costs` (the vehicle's cost
   entries that count as an expense, in the household currency: an entry in another currency counts by the conversion frozen with it, a group book's entry by
@@ -161,57 +160,56 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   book's included, which are in no total),
   `costPerDistanceMinor`, `consumption` per unit (average weighted by distance and the last ten, over the stretches closed
   in the period), `priceTrend` (last 24 fills), the mounted `tireSet` and `nextTasks` (at most five, from
-  `getUpcomingTasks(ctx, {assetId})`, the dashboard's selector). `GET /costs/summary` takes `assetId` too: everything in
+  `upcomingTasks`, the dashboard's selector). `GET /costs/summary` takes `assetId` too: everything in
   it is then that asset's alone.
 - **3D model** (`vehicle_models`, 1:1 on the asset with `asset_id` as the key, `ON DELETE CASCADE`, migration `0033_vehicle_models`;
-  `vehicles/model.ts`, the pure check `vehicles/model-file.ts`, contract `api/schemas/vehicle-models.ts`, handlers
-  `handlers/vehicleModels.ts`): the household uploads a **binary glTF 2 (`.glb`)** per vehicle, **no model ships with the app**, and says
+  `vehicles_model.go`, the pure check `internal/vehicles/model.go`, contract `api/schemas/vehicle-models.ts`, bound in
+  `internal/api/vehicles.go`): the household uploads a **binary glTF 2 (`.glb`)** per vehicle, **no model ships with the app**, and says
   which nodes of it belong to which part; the Garage's viewer (three.js) shows the car and moves the parts apart. The row holds `sha256`,
   `path` (`ab/<sha256>`), `size`, the cleaned `filename` (ends in `.glb`), `nodes` (JSON: the node names read from the file at upload,
   so no request opens it) and `part_map` (JSON: part -> node names), plus the usual timestamps. The file is stored once by sha256 in the
-  files directory through `putCheckedFile` (`files/store.ts`, no sniffing, no re-encoding; `sniffMime` and `putFile` are unchanged,
-  so a `.glb` is **never** an attachment: `POST /attachments` answers 415 `unsupported_type`). `attachments.isShaReferenced` also asks
-  `vehicle_models`, so the orphan sweep (`startFileSweeper`) and `deleteIfUnreferenced` keep a file a model uses and release it when
-  none does; replacing or deleting a model, and deleting the vehicle (`deleteAsset`, cascade plus a background release), release the
+  files directory through `files.PutChecked` (no sniffing, no re-encoding; attachments go through `files.Put`, which sniffs,
+  so a `.glb` is **never** an attachment: `POST /attachments` answers 415 `unsupported_type`). `isShaReferenced` also asks
+  `vehicle_models`, so the orphan sweep (job `attachments.sweep`) and `files.DeleteIfUnreferenced` keep a file a model uses and release
+  it when none does; replacing or deleting a model, and deleting the vehicle (`DeleteAsset`, cascade plus a background release), release the
   old file the way attachments do (a file younger than a minute stays for the daily sweep); two vehicles with the same file share one
   stored file. **Endpoints** (all under the vehicle-only rule: a read of another kind is a 404, a write a 400, a missing asset a 404;
   a vehicle without a model is a 404 for GET, file, PATCH and DELETE): `PUT /assets/{id}/vehicle/model` (`vehicleModelPut`, `write`,
   multipart with one `file`, `maxBodyBytes` 26 MiB like an upload; stores or replaces, answers 200 with the model, `nodes` included),
   `GET` (`vehicleModelGet`, `read`: `{filename, size, sha256, nodes, parts, fileUrl, createdAt, updatedAt}`, `parts` always with all five
-  keys), `GET .../model/file` (`vehicleModelFile`, `read`, binary `model/gltf-binary`: `fileResponse` with `MODEL_MIME`, nosniff, the
+  keys), `GET .../model/file` (`vehicleModelFile`, `read`, binary `model/gltf-binary`: `files.Answer` with `files.ModelMime`, nosniff, the
   restrictive CSP with `sandbox`, `Cross-Origin-Resource-Policy: same-origin`, `Content-Disposition: attachment` (`fetch()` ignores it;
   an address opened in a tab saves the file), ETag = `"<sha256>"` with 304, and **`Cache-Control: private, no-cache`, not `immutable`**:
   the address stays the same when the vehicle gets another model, so the browser asks every time and the ETag makes it a 304),
   `PATCH` (`vehicleModelPatch`, `write`, `{parts}`: replaces the map; request limit 4 MiB, the 5000 names of 200 characters of 4 bytes there can be) and `DELETE` (`vehicleModelDelete`, `write`, 204).
   `GET /assets/{id}/vehicle` carries `model: {filename, size, updatedAt} | null` (optional in the schema: a server from before leaves it
-  out; the asset DTO is unchanged). **The file check** (`checkModelFile`, bytes -> `{ok, nodes}` or `{ok: false, code, extension?}`; the
+  out; the asset DTO is unchanged). **The file check** (`vehicles.CheckModel`, bytes -> the `Nodes`, or a `Code` and `Extension`; the
   upload answers a refusal as 400 `invalid_request` on `file` in the shape of the odometer refusal: `details.code` one of
   `VEHICLE_MODEL_REFUSAL_CODES`, `details.field` `file`, `details.extension` for `unsupported_extension`, besides the English field
   error `details.body.fieldErrors.file`, which is no contract; `too_large` is a 413 like an attachment's, a body over the request limit
   a 413 without `details`; `vehicleModelRefusalDetailsSchema`). It never trusts the file, reads nothing proportional to a number before
   comparing it with the real length, walks nothing but the lists it names (no mesh, no material; of the BIN chunk only the headers of
-  embedded images) and runs the rules in this order: `too_large` (over 25 MiB, `DEFAULT_MAX_BYTES`), `not_glb` (under 12 bytes or magic is
+  embedded images) and runs the rules in this order: `too_large` (over 25 MiB, `MaxModelBytes`), `not_glb` (under 12 bytes or magic is
   not `glTF`), `unsupported_container_version` (not 2), `length_mismatch` (the declared length is not the file's: cut off or bytes after the
   end), `chunk_out_of_bounds`, `first_chunk_not_json`, `unexpected_chunk` (anything after the JSON chunk but one BIN chunk: a loader reads
   the **last** JSON or BIN chunk, so a second one would show something other than what was checked), `json_too_large` (JSON chunk over
   4 MiB; a JSON text grows about forty times when parsed, so the cap bounds what a hostile file can cost), `invalid_json` (not UTF-8, not
   JSON, or not an object), `unsupported_gltf_version` (`asset.version` not `2.x`; **so a file with no usable `asset` is this, not
-  `invalid_json`, and the version is read before the lists below**), then `invalid_json` again for the shape of the lists (Zod,
-  `structureSchema`: `buffers`, `bufferViews`, `images`, `accessors` and `nodes` must be arrays of objects or absent; `textures`,
+  `invalid_json`, and the version is read before the lists below**), then `invalid_json` again for the shape of the lists
+  (`buffers`, `bufferViews`, `images`, `accessors` and `nodes` must be arrays of objects or absent; `textures`,
   `meshes`, `materials`, `extensionsUsed` and `extensionsRequired` arrays or absent. three's loader indexes `json.buffers[i]`, which an
   object with numeric keys answers like a list, so anything else would hide a `uri` or a second buffer from the checks below), then
   `external_data` (any `uri` on a buffer or an image, **`data:` ones included**, or a second buffer: `connect-src 'self'` stops the fetch
   of a data URI that a loader makes, and everything must live in the BIN chunk), `unsupported_extension` (`KHR_draco_mesh_compression` or
   `KHR_texture_basisu` listed as used or required, `EXT_meshopt_compression` required or on a buffer view that really carries it; only
-  listed as used with nothing compressed it is fine; `details.extension` names the first of the three in that order), and then the rules
+  listed as used with nothing compressed it is fine; `details.extension` names the first of Draco, meshopt, Basis that applies), and then the rules
   that bound what a loader allocates (a 4 MiB JSON can ask for gigabytes with `count: 700000000` and no buffer view, which the loader
   allocates without any bound): **`sparse_accessor`** (any accessor with `sparse`: refused outright), **`invalid_accessor`** (every
   buffer view must be `buffer: 0` with `byteOffset + byteLength` inside the BIN chunk's real length, so buffer views without a BIN chunk
   are refused; every accessor must have an integer `bufferView` that exists, a known `componentType` (5120-5123, 5125, 5126) and `type`
   (SCALAR, VEC2-4, MAT2-4), an integer `count`, and `byteOffset + (count - 1) * stride + element` (`count * element` without a
   `byteStride`; a stride below the element size is refused) inside its view's `byteLength`; `min` and `max`, when present, are lists of
-  at most 16 finite numbers; every number is a safe non-negative integer and the arithmetic is BigInt, so nothing overflows or goes
-  through NaN; the matrix padding of glTF is not counted: the check is a lower bound, not an interpreter), **`invalid_image`** (every
+  at most 16 finite numbers; every number is a safe non-negative integer and the sums are written so that nothing overflows; the matrix padding of glTF is not counted: the check is a lower bound, not an interpreter), **`invalid_image`** (every
   image must be on a buffer view and be a **PNG or a JPEG** whose size can be read from the header: the PNG `IHDR`, or the JPEG
   SOF marker within 512 segments, nothing is decoded; any other format, WebP included, a cut header or a size of 0 is refused) and
   **`image_too_large`** (over `MAX_MODEL_IMAGE_SIDE` = 8192 pixels on a side, or `MAX_MODEL_IMAGE_PIXELS` = 64 Mi (67,108,864) pixels
@@ -290,7 +288,7 @@ createdBy?, force?})` is what other features call when they learn the odometer o
   (completion, fuel log, tire mount and tread, service log) show the explanation.
 - **Serial number and barcode** (`assets.serialNumber`, `assets.barcode`, free text of up to 120 and 200 characters, neither unique: two smoke detectors of one
   model share the barcode of their packaging) are asked for devices in "Weitere Angaben", shown among the facts and found by the search (see "Search"),
-  `GET /assets?q=` and the filter of the inventory, all three however they are written (`codeKey` in `lib/code-key.ts`, letters and digits only; `plateKey` is the same). They never reach guests, the emergency page or the calendar. Assets take `barcode` since the feature name
+  `GET /assets?q=` and the filter of the inventory, all three however they are written (`codeKey`, letters and digits only: `lib/code-key.ts` and `core.go`; plates too). They never reach guests, the emergency page or the calendar. Assets take `barcode` since the feature name
   `assetBarcode` (`GET /household`): the request schemas are strict, so an app sends it only to a server that lists the name.
 - **Forms hold essentials and one closed "Weitere Angaben"** (`ui.md`, "Forms"; the same fields in the same order on the web and both apps, `filled` /
   `summary` / "invalid opens it" from one tested function per form): the new-vehicle asset form (name, make, model; the rest incl. papers, tires, units and

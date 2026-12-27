@@ -33,6 +33,17 @@ jobs:
           restore-keys: |
             bun-${{ runner.os }}-
 
+      # The runner's Go downloads the version go.mod asks for.
+      - name: Cache Go modules and builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ github.job }}-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            go-${{ github.job }}-${{ runner.os }}-
+
       - run: bun install --frozen-lockfile
 
       # Private terms come from a repository secret and are never printed.
@@ -50,7 +61,11 @@ jobs:
       - name: Typecheck (svelte-check)
         run: bun run check
 
-      - name: Unit tests with coverage
+      - name: Generated Go code is current
+        run: bun run go:gen --check
+
+      # The API tests among them build the server and send it requests.
+      - name: Tests with coverage
         run: bun run test:coverage
 
       - name: Coverage summary
@@ -68,3 +83,30 @@ jobs:
 
       - name: Build
         run: bun run build
+
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The runner's Go downloads the version go.mod asks for.
+      - name: Cache Go modules and builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-${{ github.job }}-${{ runner.os }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            go-${{ github.job }}-${{ runner.os }}-
+
+      - name: Format check (gofmt)
+        run: test -z "$(gofmt -l internal cmd embed.go | tee /dev/stderr)"
+
+      - name: Vet
+        run: go vet ./... && GOOS=darwin GOARCH=arm64 go vet ./cmd/hauswart
+
+      - name: Unit tests
+        run: go test ./...

@@ -1,9 +1,8 @@
 package ch.orellbuehler.hauswart.feature.search
 
 /*
- * What counts as a match in the copy on the device: the rules of the server's search (`src/lib/server/search/match.ts`), so that a
- * search without a connection finds what it finds with one. A change there is made here too; the rows of `SearchMatchTest` are
- * those of `match.test.ts`.
+ * What counts as a match in the copy on the device: the rules of the server's search (`internal/core/search_match.go`), so that a
+ * search without a connection finds what it finds with one. A change there is made here too.
  */
 
 internal const val MAX_WORDS = 8

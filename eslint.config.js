@@ -15,7 +15,7 @@ export default ts.config(
       "build/",
       "dist/",
       "coverage/",
-      "drizzle/",
+      "drizzle/meta/",
       "src/lib/components/ui/",
       "src/lib/paraglide/",
       "mobile/**/build/",

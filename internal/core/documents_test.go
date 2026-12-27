@@ -99,8 +99,8 @@ func TestDocumentsAgainstTypeScript(t *testing.T) {
 		"markInvisible":        MarkDocumentsInvisible,
 		"pruneFinishedUploads": PruneFinishedUploads,
 		"resumeUploads":        ResumeUploads,
-		"searchLinkedDocuments": func(c *app.Ctx, userID, text string, limit int64) ([]contract.SearchHit, error) {
-			return searchLinkedDocuments(c, userID, text, limit)
+		"searchLinkedDocuments": func(c *app.Ctx, userID, text string, limit int64, similar bool) ([]contract.SearchHit, error) {
+			return searchLinkedDocuments(c, userID, text, limit, similar)
 		},
 		"startPush": PushAttachment,
 		"toMeta": func(_ *app.Ctx, r map[string]any) (DocumentMeta, error) {

@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 )
 
-// What the TypeScript tests need to drive the stdio server (mcp/src/test-harness.ts): idempotency keys they chose, and
+// What the TypeScript tests need to drive the stdio server (tests/mcp/harness.ts): idempotency keys they chose, and
 // requests that get no answer. Only a build with the tag mcptest has this.
 func init() {
 	if keys := os.Getenv("HAUSWART_TEST_KEYS"); keys != "" {

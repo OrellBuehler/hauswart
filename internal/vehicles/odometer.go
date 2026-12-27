@@ -1,5 +1,5 @@
 // Package vehicles is what is worked out about a vehicle without a database: fuel consumption, distances, tires and the
-// check of an uploaded 3D model (src/lib/vehicles and src/lib/server/vehicles/model-file.ts).
+// check of an uploaded 3D model.
 package vehicles
 
 import "strings"

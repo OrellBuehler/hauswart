@@ -19,6 +19,8 @@ func init() {
 	bind(contract.OpSetupStatus, setupStatus)
 	bind(contract.OpSetup, setup)
 	bind(contract.OpAuthLogin, login)
+	bind(contract.OpAuthPasskeyOptions, passkeyLoginOptions)
+	bind(contract.OpAuthPasskey, passkeyLogin)
 	bind(contract.OpAuthLogout, logout)
 	bind(contract.OpAuthMe, me)
 	bind(contract.OpAuthUpdateMe, updateMe)
@@ -90,26 +92,47 @@ func invalidCredentials() error {
 }
 
 func login(r *Req[none, none, contract.LoginRequest]) (out contract.UserEnvelope, err error) {
-	user, err := auth.VerifyCredentials(r.Ctx, r.Body.Username, r.Body.Password, r.Call.Address())
+	user, err := auth.VerifyCredentials(r.Ctx, r.Body.Username, r.Body.Password, r.Body.Code, r.Call.Address())
 	if err != nil {
 		return out, err
 	}
 	if user == nil {
 		return out, invalidCredentials()
 	}
-	result, err := auth.IssueLogin(r.Ctx, user.ID)
+	return startSession(r.Ctx, r.Call, user.ID)
+}
+
+// startSession signs the browser in. A new sign-in replaces whatever session this browser had.
+func startSession(c *app.Ctx, call *Call, userID string) (out contract.UserEnvelope, err error) {
+	result, err := auth.IssueLogin(c, userID)
 	if err != nil {
 		return out, err
 	}
-	// A new login replaces whatever session this browser had.
-	if r.Principal != nil && r.Principal.Session != nil {
-		if err := auth.InvalidateSession(r.DB, r.Principal.Session.ID); err != nil {
+	if c.Principal != nil && c.Principal.Session != nil {
+		if err := auth.InvalidateSession(c.DB, c.Principal.Session.ID); err != nil {
 			return out, err
 		}
 	}
-	r.Call.setSessionCookie(result.Token, result.Session.ExpiresAt)
-	r.Call.setLocaleCookie(result.User.Locale)
+	call.setSessionCookie(result.Token, result.Session.ExpiresAt)
+	call.setLocaleCookie(result.User.Locale)
 	return contract.UserEnvelope{User: wireUser(result.User)}, nil
+}
+
+func relyingParty(call *Call) auth.RelyingParty { return auth.RelyingPartyAt(call.Origin()) }
+
+func passkeyLoginOptions(r *Req[none, none, none]) (contract.PasskeyRequestOptions, error) {
+	return contract.PasskeyRequestOptions{Options: auth.PasskeyRequestOptions(r.Ctx, relyingParty(r.Call))}, nil
+}
+
+func passkeyLogin(r *Req[none, none, contract.PasskeySignInRequest]) (out contract.UserEnvelope, err error) {
+	user, err := auth.VerifyPasskey(r.Ctx, relyingParty(r.Call), r.Body.Credential)
+	if err != nil {
+		return out, err
+	}
+	if user == nil {
+		return out, app.NewError(contract.ErrorCodeInvalidCredentials, "This passkey is not accepted")
+	}
+	return startSession(r.Ctx, r.Call, user.ID)
 }
 
 func logout(r *Req[none, none, none]) (none, error) {
@@ -144,7 +167,7 @@ func changePassword(r *Req[none, none, contract.ChangePasswordRequest]) (none, e
 }
 
 func issueDeviceToken(r *Req[none, none, contract.TokenRequest]) (out contract.TokenResponse, err error) {
-	user, err := auth.VerifyCredentials(r.Ctx, r.Body.Username, r.Body.Password, r.Call.Address())
+	user, err := auth.VerifyCredentials(r.Ctx, r.Body.Username, r.Body.Password, r.Body.Code, r.Call.Address())
 	if err != nil {
 		return out, err
 	}

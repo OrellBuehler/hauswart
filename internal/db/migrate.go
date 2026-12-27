@@ -224,7 +224,7 @@ func (m *migrator) takeSafetyCopy(now time.Time) (string, error) {
 		name = fmt.Sprintf("%s.pre-migrate-%s-%d.db", base, at, attempt)
 	}
 	partial := filepath.Join(dir, name+".partial")
-	if err := os.RemoveAll(partial); err != nil {
+	if err := remove(partial); err != nil {
 		return "", err
 	}
 	err := m.exec("VACUUM INTO ?", partial)
@@ -232,9 +232,16 @@ func (m *migrator) takeSafetyCopy(now time.Time) (string, error) {
 		err = os.Rename(partial, filepath.Join(dir, name))
 	}
 	if err != nil {
-		return "", errors.Join(err, os.RemoveAll(partial))
+		return "", errors.Join(err, remove(partial))
 	}
 	return name, dropOldCopies(dir, base)
+}
+
+func remove(file string) error {
+	if err := os.Remove(file); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 func dropOldCopies(dir, base string) error {

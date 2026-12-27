@@ -142,7 +142,7 @@ func (k *claim) complete(operation string, a *answer) {
 	if err != nil {
 		logs.Error("idempotency.store_failed", err, "endpoint", operation)
 	} else if len(kept) == 0 {
-		logs.Warn("idempotency.claim_lost", "endpoint", operation)
+		logs.Failed("idempotency.claim_lost", "endpoint", operation)
 	}
 }
 

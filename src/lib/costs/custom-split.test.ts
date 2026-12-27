@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { MAX_COST_MINOR } from "#lib/api/schemas/costs.ts";
 import { formatMoney } from "#lib/format-money.ts";
 import { m } from "#lib/paraglide/messages.js";
-import { sharesFromAmounts as serverSharesFromAmounts } from "#lib/server/costs/split.ts";
 import {
   checkShareAmounts,
   customSplitError,
@@ -307,12 +306,6 @@ describe("sharesFromAmounts", () => {
     const shares = sharesFromAmounts(items);
     expect(shares.map((s) => s.shareBps)).toEqual(bps);
     expect(shares.reduce((sum, s) => sum + s.shareBps, 0)).toBe(10000);
-    expect(
-      serverSharesFromAmounts(items).map(({ userId, shareBps }) => ({
-        userId,
-        shareBps,
-      })),
-    ).toEqual(shares);
   });
 
   it("orders the people by id and answers nothing for nobody", () => {
