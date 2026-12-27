@@ -58,7 +58,7 @@ func appleClient(config *tls.Config) *http.Client {
 // SetTestApple is for tests only: messages go to a server of theirs.
 func SetTestApple(server string, certificates *x509.CertPool) {
 	apple.hosts = map[string]string{contract.ApnsEnvironmentProduction: server, contract.ApnsEnvironmentSandbox: server + "/sandbox"}
-	apple.client = appleClient(&tls.Config{RootCAs: certificates})
+	apple.client = appleClient(&tls.Config{RootCAs: certificates, MinVersion: tls.VersionTLS13})
 }
 
 type appleKey struct {
