@@ -23,17 +23,23 @@ struct RootView: View {
             ReminderRunner.start()
             PhoneContactRunner.start()
             OutboxRunner.start()
-            if model.state.signedIn { syncNow() }
+            WidgetRunner.start()
+            ShareRunner.start()
+            if model.state.signedIn { syncNow() } else { PushRunner.signedOut() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, model.state.signedIn { syncNow() }
-            if phase == .background, model.state.signedIn { OutboxRunner.appWentToBackground() }
+            if phase == .background, model.state.signedIn {
+                OutboxRunner.appWentToBackground()
+                ShareRunner.refreshPlaces()
+            }
         }
         .onChange(of: model.state.signedIn) { _, signedIn in
             if signedIn {
                 syncNow()
             } else {
                 ReminderRunner.signedOut()
+                PushRunner.signedOut()
                 navigation.reset()
             }
         }
@@ -41,8 +47,10 @@ struct RootView: View {
 
     private func syncNow() {
         ReminderRunner.syncNow()
+        PushRunner.renew()
         PhoneContactRunner.syncNow()
         OutboxRunner.syncNow()
+        WidgetRunner.refresh()
     }
 }
 
@@ -79,6 +87,9 @@ final class NavigationModel: ObservableObject {
 struct MainTabs: View {
     @ObservedObject var navigation: NavigationModel
     @ObservedObject private var reminders = ReminderInbox.shared
+    @ObservedObject private var quick = QuickInbox.shared
+    @ObservedObject private var lock = AppLock.shared
+    @State private var quickScreen: QuickScreen?
 
     var body: some View {
         TabView(selection: $navigation.tab) {
@@ -100,6 +111,29 @@ struct MainTabs: View {
         }
         .sheet(item: $reminders.pending) { link in
             ReminderLinkSheet(link: link)
+        }
+        .sheet(item: $quickScreen) { screen in
+            QuickSheet(screen: screen)
+        }
+        .onChange(of: quick.pending, initial: true) { _, _ in openQuickScreen() }
+        .onChange(of: lock.locked) { _, _ in openQuickScreen() }
+        .onOpenURL { url in follow(url) }
+    }
+
+    /// Waits until the app is unlocked: the keyboard of the quick cost and the camera would come up while the cover is still there.
+    private func openQuickScreen() {
+        guard !lock.locked, let screen = quick.pending else { return }
+        quick.pending = nil
+        quickScreen = screen
+    }
+
+    /// A tap on a widget: its links are addresses of the web app. The lists of tasks and costs are tabs.
+    private func follow(_ url: URL) {
+        guard let link = AppLinkKt.routeForUrl(url: url.path) else { return }
+        switch link.kind {
+        case "tasks": navigation.tab = 1
+        case "costs": navigation.tab = 2
+        default: reminders.offer(kind: link.kind, linkId: link.id)
         }
     }
 }

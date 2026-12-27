@@ -132,6 +132,7 @@ it means the file about that subject.
 - `go-server.md`: the Go server (`internal/`, `cmd/`, `bun run go:gen`): layout, how a domain is written, its tests
 - `mcp.md`: the MCP server: the stateless HTTP endpoint, tool conventions, name resolution, tool groups, tests
 - `web-push.md`: web push to browsers and the installed web app: VAPID keys, `push_subscriptions` and the session they end with, sending, the message and its buttons, the settings card
+- `app-push.md`: push to the iPhone app through Apple with the household's own key: the three variables, `push_app_devices`, `/me/app-push`, what the phone reminds of itself
 - `pwa.md`: the service worker and its caching rule, serving `/sw.js`, the update flow, the manifest
 - `auth-api.md`: principals, endpoint auth modes, CSRF and the origin check, errors, rate limits, hardening, the limits of Markdown, public paths, password change
 - `sync.md`: the `Idempotency-Key` header of POSTs (replay, 409 codes, pending takeover, pruning, which endpoints opt out), `GET /sync/state` (tokens per topic, the table-to-topic mapping and its guard test, the `updated_at` audit), the `features` flag of `GET /household`, what is not built (tombstones, `updatedSince`)

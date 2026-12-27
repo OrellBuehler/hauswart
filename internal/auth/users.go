@@ -164,7 +164,7 @@ func UpdateUser(c *app.Ctx, id string, patch contract.UpdateUserRequest, keepSes
 				}
 			}
 		}
-		return nil
+		return forgetSignedOutApps(c.DB)
 	})
 	return out, err
 }

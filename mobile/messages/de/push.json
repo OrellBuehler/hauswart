@@ -1,0 +1,7 @@
+{
+  "m_push_title": "Push auf diesem iPhone",
+  "m_push_description": "Was du unten auswählst, kommt sofort an, auch wenn die App geschlossen ist. Apple stellt die Meldungen zu und kann ihren Text lesen.",
+  "m_push_no_key": "Dein hauswart-Server hat keinen Schlüssel für Apple und kann der App nichts schicken. In der Web-App geht Push ohne Schlüssel: Lege hauswart in Safari auf den Home-Bildschirm und schalte es dort ein.",
+  "m_push_no_address": "Dieses iPhone hat von Apple keine Adresse für Push erhalten. Prüfe die Internetverbindung und versuche es noch einmal.",
+  "m_push_blocked": "Benachrichtigungen sind für hauswart ausgeschaltet. Erlaube sie in den Systemeinstellungen, sonst kommt kein Push an."
+}

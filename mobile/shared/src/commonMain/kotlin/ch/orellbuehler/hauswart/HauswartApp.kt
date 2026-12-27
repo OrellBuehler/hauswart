@@ -7,6 +7,7 @@ import ch.orellbuehler.hauswart.api.generated.Household
 import ch.orellbuehler.hauswart.api.generated.UsersDirectoryResponse
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.feature.garage.ModelCache
+import ch.orellbuehler.hauswart.feature.push.PhonePush
 import ch.orellbuehler.hauswart.feature.search.RecentSearches
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.offline.DraftFiles
@@ -62,6 +63,9 @@ const val FEATURE_DEFECT_NOTIFICATIONS = "defectNotifications"
 /** The server keeps floor plans (`/floor-plans`). */
 const val FEATURE_FLOOR_PLANS = "floorPlans"
 
+/** The server has `/me/app-push`: it can send to the iPhone app through Apple when it has a key for that. */
+const val FEATURE_APP_PUSH = "appPush"
+
 /** Reserved topic: the server answered again after a request that got no answer. Every store that uses `onChange` also runs its block on it. */
 const val TOPIC_RECONNECTED = "reconnected"
 
@@ -82,6 +86,8 @@ class HauswartApp(
      * nothing: entries cannot be queued and screens do not fall back to old answers.
      */
     offlineDirectory: String? = null,
+    /** Where the [Outbox] keeps what waits, when that is another folder: the share sheet has one, and nothing else for offline use. */
+    outboxDirectory: String? = offlineDirectory,
 ) {
     constructor(
         secure: KeyValueStore,
@@ -125,7 +131,7 @@ class HauswartApp(
     internal val drafts: DraftFiles = DraftFiles(offlineDirectory)
 
     /** New entries and receipts made without the server, sent when it can be reached again. */
-    val outbox: Outbox = Outbox(this, offlineDirectory)
+    val outbox: Outbox = Outbox(this, outboxDirectory)
 
     /**
      * Whose data the files for offline use hold: the server and the user, or null while nobody is signed in. Everything kept
@@ -156,6 +162,9 @@ class HauswartApp(
      * stores through [reads] when it cannot. Follows [changes] and the session by itself.
      */
     val replica: Replica = Replica(this).also { it.watch() }
+
+    /** Push on this phone (iPhone only, see [PhonePush]). */
+    val push: PhonePush = PhonePush(this)
 
     /**
      * Tells every open screen that data of [topics] changed, e.g. `changed("contacts")` after a
@@ -248,6 +257,7 @@ class HauswartApp(
     internal fun signedOut(discardUnsent: Boolean = false) {
         session.signOut()
         household.clear()
+        push.forget()
         replica.release()
         RecentSearches(settings).clear()
         background.launch {
@@ -392,6 +402,21 @@ class HouseholdContext internal constructor(
 
     suspend fun refresh(): HouseholdInfo = mutex.withLock { load() }
 
+    /**
+     * Takes the device's copy as the household when none was read yet, so that a short run in the background (the button of a
+     * reminder) does not wait for a server that may not answer. [get] and [supports] ask the server again as usual.
+     */
+    internal suspend fun recall() {
+        mutex.withLock {
+            if (_info.value != null) return
+            val household = app.offline.load(HouseholdKeys.HOUSEHOLD.name, HouseholdKeys.HOUSEHOLD.serializer)?.value ?: return
+            val directory = app.offline.load(HouseholdKeys.USERS.name, HouseholdKeys.USERS.serializer)?.value ?: return
+            fromDevice = true
+            askedAt = null
+            _info.value = infoOf(household, directory)
+        }
+    }
+
     internal fun clear() {
         _info.value = null
         fromDevice = false
@@ -436,6 +461,14 @@ class HouseholdContext internal constructor(
         fromDevice = false
         askedAt = TimeSource.Monotonic.markNow()
         _info.value = loaded
+    }
+
+    /**
+     * Takes [features] as what the server can do without asking it, for the share sheet, which has nothing of the household but this list.
+     */
+    internal fun assume(features: List<String>) {
+        fromDevice = false
+        _info.value = HouseholdInfo(name = "", timezone = "UTC", currency = "CHF", members = emptyList(), features = features)
     }
 
     private companion object {

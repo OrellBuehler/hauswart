@@ -61,6 +61,7 @@ describe("household API", () => {
       "assetBarcode",
       "defectNotifications",
       "floorPlans",
+      "appPush",
     ];
     expect((await call("GET", "/api/v1/household")).body).toMatchObject({
       features: expected,

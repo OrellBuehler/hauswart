@@ -37,6 +37,13 @@ const (
 var AITaskStatuses = []string{AITaskStatusPending, AITaskStatusDone, AITaskStatusDismissed}
 
 const (
+	ApnsEnvironmentProduction = "production"
+	ApnsEnvironmentSandbox    = "sandbox"
+)
+
+var ApnsEnvironments = []string{ApnsEnvironmentProduction, ApnsEnvironmentSandbox}
+
+const (
 	AppointmentStatusPlanned   = "planned"
 	AppointmentStatusDone      = "done"
 	AppointmentStatusCancelled = "cancelled"
@@ -1168,9 +1175,10 @@ const (
 	APIFeatureAssetBarcode        = "assetBarcode"
 	APIFeatureDefectNotifications = "defectNotifications"
 	APIFeatureFloorPlans          = "floorPlans"
+	APIFeatureAppPush             = "appPush"
 )
 
-var APIFeatures = []string{APIFeatureIdempotency, APIFeatureSync, APIFeatureFuelReceipts, APIFeatureAssetBarcode, APIFeatureDefectNotifications, APIFeatureFloorPlans}
+var APIFeatures = []string{APIFeatureIdempotency, APIFeatureSync, APIFeatureFuelReceipts, APIFeatureAssetBarcode, APIFeatureDefectNotifications, APIFeatureFloorPlans, APIFeatureAppPush}
 
 const APIPrefix = "/api/v1"
 

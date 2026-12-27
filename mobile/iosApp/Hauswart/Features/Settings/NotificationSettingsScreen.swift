@@ -4,10 +4,12 @@ import SwiftUI
 /// The caller's push preferences: whether, which kinds, quiet hours and the services that receive them.
 struct NotificationSettingsScreen: View {
     @StateObject private var model = Observed(NotificationSettingsStore(app: AppEnv.app))
+    @StateObject private var push = Observed(PhonePushStore(app: AppEnv.app))
     @State private var manual = ""
     @State private var notice: String?
     @State private var confirmingDiscard = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         let state = model.state
@@ -46,6 +48,17 @@ struct NotificationSettingsScreen: View {
                     model.store.consumeSaved()
                 }
             }
+            // The person may come back from the system settings, where they allowed or blocked notifications.
+            .onAppear { PushRunner.checkPermission() }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { PushRunner.checkPermission() }
+            }
+            .onChange(of: push.state.notice) { _, text in
+                if let text {
+                    notice = text
+                    push.store.consumeNotice()
+                }
+            }
             .noticeBar($notice)
     }
 
@@ -56,18 +69,30 @@ struct NotificationSettingsScreen: View {
         } else if let error = state.error {
             ErrorView(error: error) { model.store.refresh() }
         } else {
+            // Push from the household's own server needs no Home Assistant, so its part shows only when there is something in it.
+            let ownPush = push.state.supported && push.state.available
             List {
+                if push.state.supported {
+                    PhonePushSection(state: push.state)
+                }
                 Section {
-                    Text(tr("notify_description"))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    if !ownPush {
+                        Text(tr("notify_description"))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
                     ToggleEntry(
                         label: tr("notify_push_enabled"),
                         isOn: binding(state.pushEnabled) { model.store.setPushEnabled(value: $0) },
                         hint: tr("notify_push_enabled_hint")
                     )
+                    if !state.pushEnabled, push.state.enabled {
+                        FieldError(text: tr("notify_off"))
+                    }
                 }
-                targetsSection(state)
+                if !ownPush || state.connected || !state.targets.isEmpty {
+                    targetsSection(state)
+                }
                 Section(tr("notify_stages_title")) {
                     Text(tr("notify_stages_hint"))
                         .font(.footnote)

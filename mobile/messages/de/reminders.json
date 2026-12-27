@@ -20,5 +20,7 @@
   "m_reminder_appointment": "Termin: {title}",
   "m_reminder_all_day": "Ganztägig",
   "m_reminder_notification": "hauswart",
-  "m_reminder_channel": "Erinnerungen"
+  "m_reminder_channel": "Erinnerungen",
+  "m_reminder_done_failed": "Nicht als erledigt gespeichert: {title}",
+  "m_reminder_tomorrow_failed": "Nicht auf morgen verschoben: {title}"
 }

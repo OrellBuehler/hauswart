@@ -74,6 +74,50 @@ class NotificationsApi internal constructor(
         http.json("PUT", "/api/v1/me/notification-settings", emptyList(), NotificationSettingsPutRequest.serializer(), body, NotificationSettings.serializer())
 
     /**
+     * Whether the calling app receives push
+     *
+     * For the iPhone app, which calls with its device token. `available` is false on a server without a key for Apple's push service.
+     */
+    suspend fun appPushGet(): AppPush =
+        http.json("GET", "/api/v1/me/app-push", emptyList(), AppPush.serializer())
+
+    /**
+     * Switch push on for the calling app
+     *
+     * Takes the address Apple gave the app. The same address registered before, by anybody, is replaced. Push ends with the device token of the app: signing out, revoking it or its end. What is pushed and when follows the notification settings. Apple can read the text of the notifications.
+     */
+    suspend fun appPushCreate(
+        body: AppPushCreateRequest,
+    ): AppPush =
+        http.json("POST", "/api/v1/me/app-push", emptyList(), AppPushCreateRequest.serializer(), body, AppPush.serializer())
+
+    /**
+     * Update what the calling app said about its phone
+     *
+     * For every start of an app that has push on: Apple changes the address now and then. 404 when the phone was removed from the person's devices meanwhile (it is not switched on again).
+     */
+    suspend fun appPushRenew(
+        body: AppPushRenewRequest,
+    ): AppPush =
+        http.json("PUT", "/api/v1/me/app-push", emptyList(), AppPushRenewRequest.serializer(), body, AppPush.serializer())
+
+    /**
+     * Switch push off for the calling app
+     *
+     * Also answers 204 when it was off already.
+     */
+    suspend fun appPushDelete() =
+        http.empty("DELETE", "/api/v1/me/app-push", emptyList())
+
+    /**
+     * Send a test message to the calling app
+     *
+     * Sent at once, whatever the notification settings say. `sent` means Apple took it, `gone` that the phone's address has ended (the app sends its new one at the next start). `error` is Apple's reason, or `no_key` on a server without a key.
+     */
+    suspend fun appPushTest(): AppPushTestResponse =
+        http.json("POST", "/api/v1/me/app-push/test", emptyList(), AppPushTestResponse.serializer())
+
+    /**
      * A button on a pushed notification was tapped
      *
      * Called by the smart-home system when someone taps "done" on a notification: `{"action": "HW_DONE_<token>"}` with an API token of kind `ha` and the `ha:action` scope. The token resolves to the task occurrence the notification was about and to the person it was sent to; the completion is attributed to that person (source `notification`), not to the calling token. 404 for an unknown action, 410 `gone` when the token expired, its task is gone, the occurrence was settled otherwise, or the first completion was undone. Tapping again (or a retried request) answers 200 with the first completion and `replayed: true`.
@@ -122,6 +166,41 @@ data class NotificationSettingsPutRequest(
     companion object {
         val PUSH_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "defect", "receipt", "budget")
         val KNOWN_STAGES_VALUES: List<String> = listOf("prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "defect", "receipt", "budget")
+    }
+}
+
+@Serializable
+data class AppPushCreateRequest(
+    val deviceToken: String,
+    /** production | sandbox */
+    val environment: String,
+    val remindsItself: Boolean,
+) {
+    companion object {
+        val ENVIRONMENT_VALUES: List<String> = listOf("production", "sandbox")
+    }
+}
+
+@Serializable
+data class AppPushRenewRequest(
+    val deviceToken: String,
+    /** production | sandbox */
+    val environment: String,
+    val remindsItself: Boolean,
+) {
+    companion object {
+        val ENVIRONMENT_VALUES: List<String> = listOf("production", "sandbox")
+    }
+}
+
+@Serializable
+data class AppPushTestResponse(
+    /** sent | failed | gone */
+    val status: String,
+    val error: String?,
+) {
+    companion object {
+        val STATUS_VALUES: List<String> = listOf("sent", "failed", "gone")
     }
 }
 

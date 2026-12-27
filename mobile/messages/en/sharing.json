@@ -1,0 +1,13 @@
+{
+  "m_share_title": "Send to hauswart",
+  "m_share_send": "Send",
+  "m_share_target": "Send to",
+  "m_share_receipts_each": "Each file becomes a receipt of its own.",
+  "m_share_search_device": "Search devices …",
+  "m_share_no_device": "No matching device",
+  "m_share_no_defect": "No matching open defect",
+  "m_share_sent": "{count, plural, one {Sent} other {{count} files sent}}",
+  "m_share_kept": "The server cannot be reached. Saved on this device; hauswart sends it the next time you open the app.",
+  "m_share_kept_sign_in": "Your session has ended. Saved on this device; hauswart sends it as soon as you have signed in again in the app.",
+  "m_share_sign_in": "Open hauswart and sign in. After that you can send from here."
+}

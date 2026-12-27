@@ -290,6 +290,9 @@ the other way round. `./hauswart help` lists the other commands. On macOS allow 
 | `HAUSWART_COOKIE_SECURE`    | `true`                  | Set to `false` only when serving over plain HTTP.                                                           |
 | `HAUSWART_SETUP_TOKEN`      | none                    | If set, first-run setup asks for this value (guards a new install).                                         |
 | `HAUSWART_TWO_FACTOR_RESET` | none                    | A username: switches that person's two-step sign-in off at start. Remove it afterwards.                     |
+| `HAUSWART_APNS_KEY`         | none                    | Content of the `.p8` file for push to the iPhone app ("Push in the iPhone app" below).                      |
+| `HAUSWART_APNS_KEY_ID`      | none                    | Its Key ID (10 characters).                                                                                 |
+| `HAUSWART_APNS_TEAM_ID`     | none                    | The Team ID of the developer account (10 characters).                                                       |
 | `HOST`, `PORT`              | every address, `3000`   | Where the server listens.                                                                                   |
 | `ORIGIN`                    | none                    | Public URL; required behind a proxy and on plain HTTP (CSRF check).                                         |
 | `ADDRESS_HEADER`            | none                    | Header carrying the client address (for example `X-Forwarded-For`).                                         |
@@ -311,7 +314,34 @@ on the server.
 - Signing out or changing your password ends push on that device. Push also ends everywhere when `HAUSWART_SECRET_KEY` changes, and
   starts again on a device within a day of opening the app there.
 
-Home Assistant can send notifications as well, see below. The native apps remind you by themselves.
+Home Assistant can send notifications as well, see below. The native apps remind you of due tasks and appointments by themselves.
+
+### Push in the iPhone app
+
+The native iPhone app can receive comments, defects, receipts and everything else at once, but only from a server that has the
+Apple key of the developer account the app is published from. The app from TestFlight therefore gets no push from your own server; use
+the web app on the Home Screen for that. If you publish the app yourself:
+
+1. In the [Apple Developer portal](https://developer.apple.com/account/resources/identifiers/list) open the app's identifier and tick
+   "Push Notifications". Then create its App Store profile again and store it in the secret
+   `IOS_PROFILE_APP_BASE64` ([`mobile/RELEASING.md`](mobile/RELEASING.md)): a profile made before does not contain it, and the release stops.
+2. Under [Keys](https://developer.apple.com/account/resources/authkeys/list) add one with "Apple Push Notifications service (APNs)".
+   Choose the environment "Production" and the type "Topic Specific" with the app's bundle id. Download the `.p8` file (Apple offers it
+   once) and note the Key ID and your Team ID.
+3. Set the three variables and restart the server. It refuses to start with an incomplete or unreadable key:
+
+   ```bash
+   echo "HAUSWART_APNS_KEY=$(grep -v -- ----- AuthKey_XXXXXXXXXX.p8 | tr -d '\n')" >> .env
+   echo "HAUSWART_APNS_KEY_ID=XXXXXXXXXX" >> .env
+   echo "HAUSWART_APNS_TEAM_ID=XXXXXXXXXX" >> .env
+   ```
+
+   With Compose, also pass them on under `environment`, like `HAUSWART_SECRET_KEY`.
+
+4. In the app, open Settings, Notifications, switch push on and send a test.
+
+The server needs outgoing HTTPS access to `api.push.apple.com` (HTTP/2, not through a proxy). Apple can read the title and text of these
+notifications, unlike those of the web app. Signing out of the app ends push on that phone.
 
 ## Integrations
 
@@ -449,8 +479,8 @@ is a public beta on TestFlight ([join the beta](https://testflight.apple.com/joi
 Android app is in a closed test on Google Play that is not open yet. At first start the app asks for the address of your hauswart
 server, then signs in with your user name and password (and the code, with two-step sign-in) and keeps a device token (listed under
 Settings, Devices in the web app, where it can be revoked). The apps cover the same areas as the web
-app and remind you of due tasks and appointments with local notifications; nothing passes through a
-third-party push service.
+app and remind you of due tasks and appointments with local notifications, which pass through no
+third-party service. Push in the iPhone app is optional and needs an Apple key ("Push in the iPhone app").
 
 What stays in the browser, because the server allows it with a browser session only: changing the
 password, two-step sign-in and passkeys, API tokens, user management, calendar feeds and guest links.

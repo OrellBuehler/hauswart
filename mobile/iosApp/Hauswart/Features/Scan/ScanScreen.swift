@@ -17,8 +17,10 @@ struct ScannedItem {
 /// barcode in the picture by itself.
 struct ScanButton: View {
     let texts: Bool
+    var startsOpen = false
     let onScan: (ScannedItem) -> Void
     @State private var scanning = false
+    @State private var started = false
 
     var body: some View {
         if DataScannerViewController.isSupported {
@@ -33,6 +35,11 @@ struct ScanButton: View {
             .accessibilityLabel(tr("m_scan_action"))
             .fullScreenCover(isPresented: $scanning) {
                 ScanScreen(texts: texts, onScan: onScan)
+            }
+            .onAppear {
+                guard startsOpen, !started else { return }
+                started = true
+                scanning = true
             }
         }
     }

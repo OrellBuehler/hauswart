@@ -24,6 +24,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/logs"
 	"github.com/orellbuehler/hauswart/internal/mcp"
 	"github.com/orellbuehler/hauswart/internal/process"
+	"github.com/orellbuehler/hauswart/internal/push"
 	"github.com/orellbuehler/hauswart/internal/secrets"
 	"github.com/orellbuehler/hauswart/internal/web"
 )
@@ -84,7 +85,7 @@ func serve() error {
 	if os.Getenv("GOGC") == "" {
 		debug.SetGCPercent(50)
 	}
-	if err := errors.Join(secrets.Check(), config.CheckTimeZone()); err != nil {
+	if err := errors.Join(secrets.Check(), config.CheckTimeZone(), push.CheckAppleKey()); err != nil {
 		return err
 	}
 	settings, err := api.ReadSettings()
