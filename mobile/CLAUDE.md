@@ -108,7 +108,8 @@ Every area of the web app has its screens: home, tasks (with the trigger editor)
 inventory (devices, plants, rooms, warranties), the garage (cars with their parts and accessories) and vehicles, defects, parts, contacts, costs (entries,
 quick entry, balances, budgets, recurring costs, inbox, receipts, books, tags), docs, documents,
 emergency, insurance, notifications, search, settings and local reminders (`feature/reminders`,
-planned on the device from the server's data, see "Reminders and their buttons"; there is no push service).
+planned on the device from the server's data, see "Reminders and their buttons") and, on the iPhone, push from the household's server
+(see "Push on the iPhone").
 
 - Two-step sign-in (`ConnectStore`): when the server refuses a right password with the detail code `second_factor_required`, the step is
   "code" and `submitSecondFactor` sends name, password and code. The code is never sent unasked, because a server from before it
@@ -216,6 +217,29 @@ Code: `feature/reminders` (`ReminderPlanner` pure, `ReminderSync` reads the serv
 
 - Both, app closed: "Erledigt" and "Morgen" on the lock screen, with and without a connection; the task on the web; the reminder of the next morning.
 - Both: complete a task in the app while its reminder is on screen: the reminder goes away. A task with an odometer reading offers only "Morgen".
+
+## Push on the iPhone
+
+Code: `feature/push` (`PhonePush`), iOS `Features/Push/`. The server's half is `.claude/rules/app-push.md`. Android has none.
+
+- **One per process.** `HauswartApp.push` holds the state, because Apple gives the phone's address to the app (`AppDelegate`) and not to a screen;
+  `PhonePushStore` mirrors it for the settings. Swift (`PushRunner`) asks the system for permission and Apple for the address, everything else is shared and tested.
+- **On and off.** Push starts off, is switched on per phone under Settings, Notifications, and ends with the sign-out. An app with push on sends its address again
+  at every start and whenever it comes forward (`PUT /me/app-push`); a 404 means that the phone was removed in the web app, and push is off. The settings show the section
+  only when the server has `appPush` in `features` and has answered once; without a key (`available` false) it says so and points to the web app. Signing out also
+  tells iOS to take no more pushes (`PushRunner.signedOut`), because the server may not hear of it without a connection. A phone that is on for the server but off here is
+  switched off there (`PhonePush.ask`).
+- **Nothing comes twice.** While push is on and the server has a key (`PhonePush.active`), `ReminderSync` does not show the server's notifications by itself; they still
+  count as seen. The other way round the app tells the server whether the phone's own reminders are on (`remindsItself`), and the server leaves out what they say.
+- **A tap** opens the screen of `url` (`PushRunner.open`, `ReminderInbox`). A push has no buttons; the phone's own reminders have them.
+- `aps-environment` in `Hauswart.entitlements`: Xcode replaces the value with the one of the profile. A debug build gets its address from Apple's test service
+  (`sandbox`), every other build from the real one (`PushRunner.environment`).
+
+### To verify on a device (push)
+
+- Switch push on, "Test senden"; a comment from the other person with the app closed, in the background and open, and a tap on each; sign out: nothing comes any more; remove the
+  phone in the web app, then open the app: the switch is off.
+- The simulator takes a push file: `xcrun simctl push booted ch.orellbuehler.hauswart push.apns` with `{"aps":{"alert":{"title":"T","body":"B"}},"url":"/tasks"}`.
 
 ## Widgets and controls (iOS)
 

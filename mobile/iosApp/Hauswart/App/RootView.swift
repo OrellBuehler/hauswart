@@ -25,7 +25,7 @@ struct RootView: View {
             OutboxRunner.start()
             WidgetRunner.start()
             ShareRunner.start()
-            if model.state.signedIn { syncNow() }
+            if model.state.signedIn { syncNow() } else { PushRunner.signedOut() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active, model.state.signedIn { syncNow() }
@@ -39,6 +39,7 @@ struct RootView: View {
                 syncNow()
             } else {
                 ReminderRunner.signedOut()
+                PushRunner.signedOut()
                 navigation.reset()
             }
         }
@@ -46,6 +47,7 @@ struct RootView: View {
 
     private func syncNow() {
         ReminderRunner.syncNow()
+        PushRunner.renew()
         PhoneContactRunner.syncNow()
         OutboxRunner.syncNow()
         WidgetRunner.refresh()

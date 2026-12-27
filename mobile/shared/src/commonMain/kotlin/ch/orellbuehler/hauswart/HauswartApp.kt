@@ -7,6 +7,7 @@ import ch.orellbuehler.hauswart.api.generated.Household
 import ch.orellbuehler.hauswart.api.generated.UsersDirectoryResponse
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.feature.garage.ModelCache
+import ch.orellbuehler.hauswart.feature.push.PhonePush
 import ch.orellbuehler.hauswart.feature.search.RecentSearches
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.offline.DraftFiles
@@ -61,6 +62,9 @@ const val FEATURE_DEFECT_NOTIFICATIONS = "defectNotifications"
 
 /** The server keeps floor plans (`/floor-plans`). */
 const val FEATURE_FLOOR_PLANS = "floorPlans"
+
+/** The server has `/me/app-push`: it can send to the iPhone app through Apple when it has a key for that. */
+const val FEATURE_APP_PUSH = "appPush"
 
 /** Reserved topic: the server answered again after a request that got no answer. Every store that uses `onChange` also runs its block on it. */
 const val TOPIC_RECONNECTED = "reconnected"
@@ -159,6 +163,9 @@ class HauswartApp(
      */
     val replica: Replica = Replica(this).also { it.watch() }
 
+    /** Push on this phone (iPhone only, see [PhonePush]). */
+    val push: PhonePush = PhonePush(this)
+
     /**
      * Tells every open screen that data of [topics] changed, e.g. `changed("contacts")` after a
      * contact was saved. Topics are the plural domain names: tasks, appointments, assets, rooms,
@@ -250,6 +257,7 @@ class HauswartApp(
     internal fun signedOut(discardUnsent: Boolean = false) {
         session.signOut()
         household.clear()
+        push.forget()
         replica.release()
         RecentSearches(settings).clear()
         background.launch {

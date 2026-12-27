@@ -66,6 +66,8 @@ class TestApp(
     keepOffline: Boolean = true,
     /** Installs the client's request timeout, for tests about a request that gets no answer in time (with [latencyMillis]). */
     clientTimeoutMillis: Long? = null,
+    /** `android` or `ios`, for what only one of the apps has. */
+    platform: String = "android",
 ) {
     // The mock engine answers on another thread (one at a time), so both collections are replaced
     // as a whole instead of mutated: a test may read them at any moment.
@@ -165,7 +167,7 @@ class TestApp(
         HauswartApp(
             secure = secure,
             settings = settings,
-            device = DeviceInfo(name = "Test phone", platform = "android", language = "de"),
+            device = DeviceInfo(name = "Test phone", platform = platform, language = "de"),
             client = client,
             modelDirectory = modelDirectory.toString(),
             offlineDirectory = if (keepOffline) offlineDirectory.toString() else null,

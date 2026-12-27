@@ -8,6 +8,7 @@ import ch.orellbuehler.hauswart.feature.tasks.page
 import ch.orellbuehler.hauswart.feature.tasks.taskJson
 import ch.orellbuehler.hauswart.i18n.I18n
 import ch.orellbuehler.hauswart.i18n.tr
+import ch.orellbuehler.hauswart.platform.MemoryStore
 import ch.orellbuehler.hauswart.testing.TestApp
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CompletableDeferred
@@ -147,6 +148,30 @@ class ReminderSyncTest {
             ReminderPrefs(server.settings).save(ReminderSettings(enabled = false))
             assertTrue(sync().plan().isEmpty())
             assertTrue(server.requests.isEmpty())
+        }
+
+    @Test
+    fun aNotificationThatCameByPushIsNotShownAgain() =
+        runTest {
+            val settings = MemoryStore()
+            settings.save("push_enabled", "1")
+            settings.save("push_available", "1")
+            val phone = TestApp(settings = settings)
+            try {
+                phone.signIn()
+                phone.household()
+                ReminderPrefs(phone.settings).save(ReminderSettings(enabled = true))
+                ReminderPrefs(phone.settings).saveSeen(emptyList())
+                phone.on("GET", "/api/v1/dashboard", dashboard(task("a", "2026-11-21")))
+                phone.on("GET", "/api/v1/appointments", """{"items":[],"nextCursor":null}""")
+                phone.on("GET", "/api/v1/tasks", """{"items":[],"nextCursor":null}""")
+                phone.on("GET", "/api/v1/notifications", """{"items":[${notification("n1")}],"nextCursor":null}""")
+                val reminders = ReminderSync(phone.app) { now }
+                assertEquals(listOf("task:a:2026-11-21:due"), reminders.plan().map { it.id })
+                assertEquals(setOf("n1"), ReminderPrefs(phone.settings).seen())
+            } finally {
+                phone.close()
+            }
         }
 
     @Test

@@ -16,4 +16,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         ReminderRunner.registerButtons()
         return true
     }
+
+    func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        PushRunner.registered(deviceToken)
+    }
+
+    func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        PushRunner.failed(error)
+    }
 }

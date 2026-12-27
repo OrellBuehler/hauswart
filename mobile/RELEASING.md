@@ -137,7 +137,9 @@ lists) if an archive ever fails with "maximum number of certificates".
 1. In the developer portal, under Identifiers, register the app group
    `group.ch.orellbuehler.hauswart`, then the App IDs `ch.orellbuehler.hauswart`,
    `ch.orellbuehler.hauswart.widgets` and `ch.orellbuehler.hauswart.share` (explicit). Switch on
-   "App Groups" for all three and choose that group with "Configure".
+   "App Groups" for all three and choose that group with "Configure", and "Push Notifications" for `ch.orellbuehler.hauswart`
+   (without "Configure": the certificates offered there are not needed). The key that sends the pushes belongs to the server, see
+   "Push in the iPhone app" in the README.
 2. In App Store Connect create the app record (New App, platform iOS) with that bundle ID and a
    name and SKU of your choice.
 3. Create the Apple Distribution certificate and the App Store profiles `Hauswart App Store`,

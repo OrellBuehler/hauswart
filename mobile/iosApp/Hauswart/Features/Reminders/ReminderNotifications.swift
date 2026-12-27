@@ -46,6 +46,8 @@ enum ReminderUserInfo {
     static let linkId = "linkId"
     static let actions = "actions"
     static let occurrenceKey = "occurrenceKey"
+    /// Only a push of the server has it: the page of the web app it is about.
+    static let pushUrl = "url"
 }
 
 /// The local notifications: the plan replaces what is pending, and the permission is asked here.
@@ -189,9 +191,14 @@ final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDele
 
     nonisolated func userNotificationCenter(
         _: UNUserNotificationCenter,
-        willPresent _: UNNotification,
+        willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
+        if notification.request.trigger is UNPushNotificationTrigger {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { PushRunner.arrived() }
+            }
+        }
         completionHandler([.banner, .list, .sound])
     }
 
@@ -201,6 +208,13 @@ final class ReminderNotificationDelegate: NSObject, UNUserNotificationCenterDele
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
         let info = response.notification.request.content.userInfo
+        if let url = info[ReminderUserInfo.pushUrl] as? String {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { PushRunner.open(url) }
+                completionHandler()
+            }
+            return
+        }
         let kind = info[ReminderUserInfo.kind] as? String
         let linkId = info[ReminderUserInfo.linkId] as? String
         if response.actionIdentifier != UNNotificationDefaultActionIdentifier {

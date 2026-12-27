@@ -31,6 +31,7 @@ import kotlinx.coroutines.sync.withLock
  * code replaces what is pending with it: Android through alarms, iOS through local notifications.
  * The last plan is kept, so that a sync that cannot reach the server still hands back what was
  * planned, and so that the phone can restore its alarms after a restart without a network.
+ * While push is on ([HauswartApp.push]) the server's notifications arrive by themselves and are left out here.
  */
 class ReminderSync(
     private val app: HauswartApp,
@@ -136,7 +137,7 @@ class ReminderSync(
                     .items
             val seen = prefs.seen()
             val fresh =
-                if (seen == null) {
+                if (seen == null || app.push.active) {
                     emptyList()
                 } else {
                     unread
