@@ -5,9 +5,10 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /**
- * Swift is compiled only by CI. Two mistakes are cheap to catch here: the same top-level type
- * declared in two Swift files, and a Swift type named like a class of the shared module (both are
- * visible in every Swift file, so the name becomes ambiguous).
+ * Swift is compiled only by CI. Some mistakes are cheap to catch here: the same top-level type
+ * declared in two Swift files, a Swift type named like a class of the shared module (both are
+ * visible in every Swift file, so the name becomes ambiguous), and names that mean something else
+ * or nothing once the shared module is imported.
  */
 class SwiftNamesTest {
     private fun repoRoot(): File {
@@ -19,29 +20,41 @@ class SwiftNamesTest {
         error("repository root not found")
     }
 
+    /** The Swift files that see the shared module: the app's and the share sheet's (the widgets do without it). */
+    private fun swiftFiles(): List<File> =
+        listOf("Hauswart", "Shared", "Share").flatMap { folder ->
+            File(repoRoot(), "mobile/iosApp/$folder").walkTopDown().filter { it.isFile && it.extension == "swift" }.toList()
+        }
+
     private val swiftType = Regex("""^(?:final )?(?:struct|class|enum|protocol|actor) ([A-Za-z0-9_]+)""")
     private val kotlinType = Regex("""^(?:data |sealed |abstract |open |enum )*(?:class|object|interface) ([A-Za-z0-9_]+)""")
 
     private fun declarations(
-        dir: File,
-        extension: String,
+        files: List<File>,
         pattern: Regex,
     ): List<Pair<String, String>> =
-        dir
-            .walkTopDown()
-            .filter { it.isFile && it.extension == extension && !it.path.contains("/build/") }
-            .flatMap { file -> file.readLines().mapNotNull { line -> pattern.find(line)?.let { it.groupValues[1] to file.name } } }
-            .toList()
+        files.flatMap { file -> file.readLines().mapNotNull { line -> pattern.find(line)?.let { it.groupValues[1] to file.name } } }
 
     @Test
     fun swiftTypeNamesAreUniqueAndDoNotShadowSharedClasses() {
-        val root = repoRoot()
-        val swift = declarations(File(root, "mobile/iosApp/Hauswart"), "swift", swiftType)
-        val kotlin = declarations(File(root, "mobile/shared/src/commonMain"), "kt", kotlinType).map { it.first }.toSet()
+        val swift = declarations(swiftFiles(), swiftType)
+        val shared = File(repoRoot(), "mobile/shared/src/commonMain").walkTopDown().filter { it.isFile && it.extension == "kt" }
+        val kotlin = declarations(shared.toList(), kotlinType).map { it.first }.toSet()
         val problems =
             swift.groupBy({ it.first }, { it.second }).filter { it.value.size > 1 }.map { "${it.key} is declared in ${it.value}" } +
                 swift.filter { it.first in kotlin }.map { "${it.first} (${it.second}) is also a class of the shared module" }
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
+    /** The shared module has a class `Task` (of the household), which hides the one of Swift in every file that imports it. */
+    @Test
+    fun swiftNamesItsOwnTaskInFull() {
+        val bare = Regex("""(?<![\w.])Task(?:\s*\{|\.|<)""")
+        val problems =
+            swiftFiles().map { it.name to it.readLines() }.filter { (_, lines) -> "import shared" in lines }.flatMap { (name, lines) ->
+                lines.filter { !it.trimStart().startsWith("//") && bare.containsMatchIn(it) }.map { "$name: ${it.trim()}" }
+            }
+        assertTrue(problems.isEmpty(), "Write _Concurrency.Task here:\n" + problems.joinToString("\n"))
     }
 
     private val facadeCall = Regex("""\b([A-Z][A-Za-z0-9]*)Kt\.([A-Za-z_][A-Za-z0-9_]*)""")
@@ -56,7 +69,7 @@ class SwiftNamesTest {
                 .filter { it.isFile && it.extension == "kt" && (it.path.contains("/commonMain/") || it.path.contains("/iosMain/")) }
                 .groupBy { it.nameWithoutExtension }
         val problems = mutableListOf<String>()
-        File(root, "mobile/iosApp/Hauswart").walkTopDown().filter { it.isFile && it.extension == "swift" }.forEach { swift ->
+        swiftFiles().forEach { swift ->
             facadeCall.findAll(swift.readText()).forEach { match ->
                 val (file, name) = match.destructured
                 val sources = kotlinFiles[file]
@@ -85,11 +98,8 @@ class SwiftNamesTest {
     fun swiftCallsNoKotlinFunctionOfASpecialObjectiveCFamily() {
         val call = Regex("""\b(?:store|model\.store|sync)\.((?:new|init|alloc|copy|mutableCopy)[A-Z][A-Za-z0-9]*)\(""")
         val problems =
-            File(repoRoot(), "mobile/iosApp/Hauswart")
-                .walkTopDown()
-                .filter { it.isFile && it.extension == "swift" }
+            swiftFiles()
                 .flatMap { file -> call.findAll(file.readText()).map { "${file.name}: ${it.groupValues[1]}" } }
-                .toList()
         assertTrue(
             problems.isEmpty(),
             "Rename these store functions (for example blankForm instead of newForm):\n" + problems.joinToString("\n"),

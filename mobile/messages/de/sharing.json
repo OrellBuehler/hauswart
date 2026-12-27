@@ -1,0 +1,13 @@
+{
+  "m_share_title": "An hauswart senden",
+  "m_share_send": "Senden",
+  "m_share_target": "Ziel",
+  "m_share_receipts_each": "Jede Datei wird ein eigener Beleg.",
+  "m_share_search_device": "Gerät suchen …",
+  "m_share_no_device": "Kein passendes Gerät",
+  "m_share_no_defect": "Kein passender offener Mangel",
+  "m_share_sent": "{count, plural, one {Gesendet} other {{count} Dateien gesendet}}",
+  "m_share_kept": "Der Server ist nicht erreichbar. Auf diesem Gerät gespeichert; hauswart sendet es, wenn du die App das nächste Mal öffnest.",
+  "m_share_kept_sign_in": "Deine Anmeldung ist abgelaufen. Auf diesem Gerät gespeichert; hauswart sendet es, sobald du dich in der App wieder angemeldet hast.",
+  "m_share_sign_in": "Öffne hauswart und melde dich an. Danach kannst du von hier aus senden."
+}

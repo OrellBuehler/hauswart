@@ -19,10 +19,18 @@ data class ReminderSettings(
     val appointmentLeadMinutes: Int = DEFAULT_APPOINTMENT_LEAD_MINUTES,
 )
 
+/** The button "Erledigt" of a task's reminder. */
+const val REMINDER_DONE = "done"
+
+/** The button "Morgen" of a task's reminder: the task is postponed until tomorrow. */
+const val REMINDER_TOMORROW = "tomorrow"
+
 /**
  * A notification to show at [fireAt] (milliseconds since the epoch). The [id] is stable: planning
  * again replaces what is pending instead of adding to it. A [fireAt] that is not in the future means
- * "now". Tapping it opens [link].
+ * "now". Tapping it opens [link]. [actions] are the buttons it has ([REMINDER_DONE], [REMINDER_TOMORROW]; see
+ * [ReminderActions]), only for the reminder of one task: then the link names the task, the [body] is its title and
+ * [occurrenceKey] the occurrence it reminds of.
  */
 data class PlannedReminder(
     val id: String,
@@ -30,6 +38,8 @@ data class PlannedReminder(
     val title: String,
     val body: String,
     val link: AppLink,
+    val actions: List<String> = emptyList(),
+    val occurrenceKey: String? = null,
 )
 
 /** A task with a known due [date] (`YYYY-MM-DD`). */
@@ -37,6 +47,11 @@ data class ReminderTask(
     val id: String,
     val title: String,
     val date: String,
+    val occurrenceKey: String? = null,
+    /** Completing it asks for an odometer reading, which a button cannot. */
+    val needsReading: Boolean = false,
+    /** The day it was postponed to: it does not remind before. */
+    val snoozedUntil: String? = null,
 )
 
 /** A planned appointment: all-day ones carry [startDate], timed ones [startsAt]. */

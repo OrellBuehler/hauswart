@@ -53,7 +53,8 @@ when its secrets are not set:
 - without the four `ANDROID_*` signing secrets the Android build is unsigned and only kept as an
   artifact (no release attachment, no Play upload),
 - without `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` only the Play upload is skipped,
-- without all seven iOS secrets the iOS job is skipped.
+- without all seven iOS secrets the iOS job is skipped. When only the profile of an extension
+  (`IOS_PROFILE_WIDGETS_BASE64`, `IOS_PROFILE_SHARE_BASE64`) is missing, the job stops within a minute and says so.
 
 ## Store screenshots
 
@@ -105,12 +106,14 @@ no repository variables; `GITHUB_TOKEN` is the built-in one.
 | `IOS_DIST_CERT_P12_BASE64`         | iOS export signing     | An Apple Distribution certificate with its private key as `.p12`, base64 on one line. Create a certificate signing request in Keychain Access, create an "Apple Distribution" certificate in the developer portal with it, install it, export it from Keychain Access as `.p12`, then `openssl base64 -A -in dist.p12 \| gh secret set IOS_DIST_CERT_P12_BASE64`.                             |
 | `IOS_DIST_CERT_PASSWORD`           | iOS export signing     | The password chosen when exporting the `.p12`.                                                                                                                                                                                                                                                                                                                                                |
 | `IOS_PROFILE_APP_BASE64`           | iOS export signing     | The App Store provisioning profile for `ch.orellbuehler.hauswart`, with the exact name `Hauswart App Store` (the name `iosApp/ExportOptions.plist` refers to), created with the Apple Distribution certificate above. Download it, then `openssl base64 -A -in Hauswart_App_Store.mobileprovision \| gh secret set IOS_PROFILE_APP_BASE64`.                                                   |
+| `IOS_PROFILE_WIDGETS_BASE64`       | iOS export signing     | The same for the widgets: the App Store profile for `ch.orellbuehler.hauswart.widgets`, named `Hauswart Widgets App Store`. `openssl base64 -A -in Hauswart_Widgets_App_Store.mobileprovision \| gh secret set IOS_PROFILE_WIDGETS_BASE64`.                                                                                                                                                   |
+| `IOS_PROFILE_SHARE_BASE64`         | iOS export signing     | The same for the share sheet: the App Store profile for `ch.orellbuehler.hauswart.share`, named `Hauswart Share App Store`. `openssl base64 -A -in Hauswart_Share_App_Store.mobileprovision \| gh secret set IOS_PROFILE_SHARE_BASE64`.                                                                                                                                                       |
 
-The iOS job compares the stored profile with the export options and the app's entitlements file
-(`iosApp/Hauswart/Hauswart.entitlements`, if the app has one) before it builds, and stops within a
-minute with a clear message when the profile is expired, misnamed, for another app or lacks an
-entitlement. When the app gains a capability, enable it on the App ID, regenerate the profile and
-update `IOS_PROFILE_APP_BASE64`. Cloud signing during the archive step creates throwaway
+The iOS job compares every stored profile with the export options and the entitlements file of its
+target (`mobile/scripts/ios/check-profile.sh`) before it builds, and stops within a minute with a
+clear message when a profile is missing, expired, misnamed, for another app or lacks an entitlement
+or the app group. When the app gains a capability, enable it on the App ID, regenerate the profile
+and update its secret. Cloud signing during the archive step creates throwaway
 development certificates; the job revokes them afterwards with
 `mobile/scripts/ios/revoke-ci-certs.mjs`. Run that script by hand (without `--apply` it only
 lists) if an archive ever fails with "maximum number of certificates".
@@ -131,12 +134,16 @@ lists) if an archive ever fails with "maximum number of certificates".
 
 ### Apple Developer and App Store Connect
 
-1. In the developer portal register the App ID `ch.orellbuehler.hauswart` (explicit) with the
-   capabilities the app needs.
+1. In the developer portal, under Identifiers, register the app group
+   `group.ch.orellbuehler.hauswart`, then the App IDs `ch.orellbuehler.hauswart`,
+   `ch.orellbuehler.hauswart.widgets` and `ch.orellbuehler.hauswart.share` (explicit). Switch on
+   "App Groups" for all three and choose that group with "Configure".
 2. In App Store Connect create the app record (New App, platform iOS) with that bundle ID and a
    name and SKU of your choice.
-3. Create the Apple Distribution certificate and the App Store profile `Hauswart App Store` as
-   described in the secrets table, and the App Store Connect API key.
+3. Create the Apple Distribution certificate and the App Store profiles `Hauswart App Store`,
+   `Hauswart Widgets App Store` and `Hauswart Share App Store` as described in the secrets table, and the App Store Connect API key.
+   A profile does not learn of a capability that was added later: generate it again after the change
+   and update its secret.
 4. Set the secrets. Push a `mobile-v*` tag: the first TestFlight upload appears under TestFlight in
    App Store Connect after processing (usually within half an hour). Add internal testers there;
    they get the build through the TestFlight app. If App Store Connect asks about export
