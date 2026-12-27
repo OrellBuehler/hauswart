@@ -59,6 +59,7 @@ describe("push devices API", () => {
     const device = await add(anna.call);
     expect(device).toEqual({
       id: expect.any(String),
+      kind: "browser",
       label: "Chrome, Android",
       createdAt: expect.any(String),
       lastSentAt: null,

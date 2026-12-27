@@ -2208,7 +2208,7 @@
   "push_test_body": "Push funktioniert. So kommen deine Meldungen an.",
   "push_test_sent": "Testmeldung gesendet.",
   "push_test_failed": "Die Testmeldung kam nicht durch ({code}). Versuche es später noch einmal.",
-  "push_test_gone": "Der Browser auf diesem Gerät nimmt keine Meldungen mehr an. Schalte Push dort neu ein.",
+  "push_test_gone": "Dieses Gerät nimmt keine Meldungen mehr an. Schalte Push dort neu ein.",
   "push_lost": "Push ist auf diesem Gerät ausgeschaltet.",
   "push_lost_action": "Einschalten",
   "notify_rules_title": "Was du bekommst",

@@ -653,6 +653,10 @@ export const DEFAULT_PUSH_STAGES: readonly PushStage[] = [
   "budget",
 ];
 
+/** Which of Apple's push services knows an iPhone: `production` for TestFlight and the App Store, `sandbox` for a build from Xcode. */
+export const APNS_ENVIRONMENTS = ["production", "sandbox"] as const;
+export type ApnsEnvironment = (typeof APNS_ENVIRONMENTS)[number];
+
 export const DELIVERY_STATUSES = [
   "sent",
   "failed",

@@ -2882,9 +2882,24 @@ data class NotificationTarget(
 @Serializable
 data class PushDevice(
     val id: String,
+    /** browser | app */
+    val kind: String,
     val label: String,
     /** date-time */
     val createdAt: String,
+    /** date-time */
+    val lastSentAt: String?,
+) {
+    companion object {
+        val KIND_VALUES: List<String> = listOf("browser", "app")
+    }
+}
+
+@Serializable
+data class AppPush(
+    val available: Boolean,
+    val enabled: Boolean,
+    val remindsItself: Boolean,
     /** date-time */
     val lastSentAt: String?,
 )

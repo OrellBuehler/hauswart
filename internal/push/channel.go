@@ -1,7 +1,7 @@
-// Package push is web push: notifications for the browsers and installed web apps a person switched it on for. It is a
-// notification channel of the core like an adapter's, but nothing has to be configured; the core decided before whether
-// and when to push. The message is encrypted for the browser and goes to its push service (Apple, Google, Mozilla,
-// Microsoft), which cannot read it.
+// Package push is push: notifications for the browsers and installed web apps a person switched it on for, and for their
+// iPhones (apple.go). Both are notification channels of the core like an adapter's; the core decided before whether and
+// when to push. For browsers nothing has to be configured: the message is encrypted for the browser and goes to its push
+// service (Apple, Google, Mozilla, Microsoft), which cannot read it.
 package push
 
 import (
@@ -37,13 +37,24 @@ const (
 	maxText = 600
 	// Who sends, for a push service that has a question; a browser on localhost gives no usable address.
 	projectURL = "https://github.com/OrellBuehler/hauswart"
+	// A test message, and where a tap on it leads.
+	testTag, testPath = "hw-test", "/settings/notifications"
 )
 
-// What can wait until the device wakes up by itself.
-var unhurriedKinds = []string{"digest", "info"}
+// unhurried is what can wait until the device wakes up by itself.
+func unhurried(n core.DeliverableNotification) bool { return n.Kind == "digest" || n.Kind == "info" }
 
-// Register adds the channel to the core and returns what undoes it.
-func Register() (remove func()) { return core.NotificationChannels.Register(channelName, channel{}) }
+// completable says whether the notification is about a task its receiver can complete.
+func completable(n core.DeliverableNotification, actions []core.ChannelAction) bool {
+	return n.TaskID != nil && slices.ContainsFunc(actions, func(a core.ChannelAction) bool { return a.Kind == "complete" })
+}
+
+// Register adds the channels to the core and returns what undoes it.
+func Register() (remove func()) {
+	browsers := core.NotificationChannels.Register(channelName, channel{})
+	phones := core.NotificationChannels.Register(appChannelName, appChannel{})
+	return func() { browsers(); phones() }
+}
 
 // pushMessage is a declarative one (`web_push: 8030`, lib/pwa/push.ts): Safari shows it and opens navigate by itself,
 // every other browser hands it to the service worker.
@@ -165,13 +176,13 @@ func (channel) Deliver(ctx context.Context, c *app.Ctx, n core.DeliverableNotifi
 	title, body := core.PushText(n, to.Locale)
 	body = clip(body)
 	data := pushData{URL: core.PushPath(n.URL)}
-	if n.TaskID != nil && slices.ContainsFunc(actions, func(a core.ChannelAction) bool { return a.Kind == "complete" }) {
+	if completable(n, actions) {
 		data.Task = &pushTask{ID: *n.TaskID, OccurrenceKey: n.OccurrenceKey, NotificationID: n.ID,
 			TimeZone: config.TimeZone(), DoneLabel: i18n.T(to.Locale, "push_action_done"),
 			TomorrowLabel: i18n.T(to.Locale, "snooze_tomorrow")}
 	}
 	urgency := "high"
-	if slices.Contains(unhurriedKinds, n.Kind) {
+	if unhurried(n) {
 		urgency = "normal"
 	}
 	now := clock.Now()
@@ -198,18 +209,27 @@ func (channel) Deliver(ctx context.Context, c *app.Ctx, n core.DeliverableNotifi
 // SendTest sends a message to one of the caller's devices, at once and whatever their preferences say, so they see
 // whether it arrives.
 func SendTest(ctx context.Context, c *app.Ctx, id string) (out contract.PushTestResponse, err error) {
+	if d, err := phoneOf(c, id); err != nil {
+		return out, err
+	} else if d != nil {
+		return sendTestToPhone(ctx, c, *d)
+	}
 	device, err := deviceOf(c, c.User.ID, id)
 	if err != nil {
 		return out, err
 	}
 	locale := c.User.Locale
-	message := messageFor(device.Origin, locale, i18n.T(locale, "app_name"), i18n.T(locale, "push_test_body"), "hw-test",
-		pushData{URL: "/settings/notifications"})
+	message := messageFor(device.Origin, locale, i18n.T(locale, "app_name"), i18n.T(locale, "push_test_body"), testTag,
+		pushData{URL: testPath})
 	status, failed := post(ctx, device, message, "high", c.Now)
 	outcome, err := settle(c, device, status, failed, c.Now)
 	if err != nil {
 		return out, err
 	}
+	return testResult(outcome), nil
+}
+
+func testResult(outcome core.DeliveryOutcome) (out contract.PushTestResponse) {
 	out.Status = outcome.Status
 	switch {
 	case outcome.Status == "skipped":
@@ -217,5 +237,5 @@ func SendTest(ctx context.Context, c *app.Ctx, id string) (out contract.PushTest
 	case outcome.Error != "":
 		out.Error = &outcome.Error
 	}
-	return out, nil
+	return out
 }

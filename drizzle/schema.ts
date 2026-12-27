@@ -11,6 +11,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import {
+  APNS_ENVIRONMENTS,
   AI_TASK_CLOSED_VIA,
   AI_TASK_KINDS,
   AI_TASK_STATUSES,
@@ -1885,6 +1886,32 @@ export const pushSubscriptions = sqliteTable(
     index("push_subscriptions_user_id_idx").on(t.userId),
     index("push_subscriptions_session_id_idx").on(t.sessionId),
   ],
+);
+
+/**
+ * iPhones that receive push in the native app, one row per signed-in app. The row belongs to the device token the app signed
+ * in with: a token that was revoked or has ended gets nothing (`internal/push/phones.go`), and the row goes with it.
+ */
+export const pushAppDevices = sqliteTable(
+  "push_app_devices",
+  {
+    id: id(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenId: text("token_id")
+      .notNull()
+      .unique()
+      .references(() => apiTokens.id, { onDelete: "cascade" }),
+    /** The phone's address at Apple (hex). Null once Apple said it is no longer valid, until the app sends its new one. */
+    deviceToken: text("device_token").unique(),
+    environment: text("environment", { enum: APNS_ENVIRONMENTS }).notNull(),
+    /** The app plans reminders for due tasks on the phone, so those stages are not sent. */
+    remindsItself: integer("reminds_itself", { mode: "boolean" }).notNull(),
+    lastSentAt: integer("last_sent_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (t) => [index("push_app_devices_user_id_idx").on(t.userId)],
 );
 
 /**

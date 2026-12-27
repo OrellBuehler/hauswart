@@ -2208,7 +2208,7 @@
   "push_test_body": "Push works. This is how your notifications arrive.",
   "push_test_sent": "Test notification sent.",
   "push_test_failed": "The test notification did not get through ({code}). Try again later.",
-  "push_test_gone": "The browser on this device no longer takes notifications. Switch push on there again.",
+  "push_test_gone": "This device no longer takes notifications. Switch push on there again.",
   "push_lost": "Push is off on this device.",
   "push_lost_action": "Switch on",
   "notify_rules_title": "What you receive",

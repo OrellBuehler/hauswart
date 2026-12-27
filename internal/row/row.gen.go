@@ -1990,6 +1990,36 @@ func (r *PendingReaction) Fields() []any {
 	return []any{&r.ID, &r.HintID, &r.EntityID, &r.TransitionKey, &r.FireAt, &r.Status, &r.CreatedAt, &r.UpdatedAt}
 }
 
+// PushAppDevice is a row of push_app_devices.
+type PushAppDevice struct {
+	ID            string
+	UserID        string
+	TokenID       string
+	DeviceToken   *string
+	Environment   string
+	RemindsItself bool
+	LastSentAt    *dates.Instant
+	CreatedAt     dates.Instant
+	UpdatedAt     dates.Instant
+}
+
+var PushAppDeviceTable = &db.Table{Name: "push_app_devices", Columns: []db.Column{
+	{Name: "id", NotNull: true, ID: true},
+	{Name: "user_id", NotNull: true},
+	{Name: "token_id", NotNull: true},
+	{Name: "device_token"},
+	{Name: "environment", NotNull: true},
+	{Name: "reminds_itself", NotNull: true},
+	{Name: "last_sent_at"},
+	{Name: "created_at", NotNull: true},
+	{Name: "updated_at", NotNull: true},
+}}
+
+func (*PushAppDevice) Table() *db.Table { return PushAppDeviceTable }
+func (r *PushAppDevice) Fields() []any {
+	return []any{&r.ID, &r.UserID, &r.TokenID, &r.DeviceToken, &r.Environment, &r.RemindsItself, &r.LastSentAt, &r.CreatedAt, &r.UpdatedAt}
+}
+
 // PushSubscription is a row of push_subscriptions.
 type PushSubscription struct {
 	ID         string
@@ -2757,6 +2787,7 @@ var Tables = []*db.Table{
 	PartTable,
 	PasskeyTable,
 	PendingReactionTable,
+	PushAppDeviceTable,
 	PushSubscriptionTable,
 	RecoveryCodeTable,
 	RoomTable,

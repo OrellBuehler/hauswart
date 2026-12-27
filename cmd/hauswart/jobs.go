@@ -39,7 +39,7 @@ func background() ([]*jobs.Job, error) {
 	if settings != nil {
 		all = append(all, &jobs.Job{Name: "backup", First: time.Minute, Every: time.Hour, Run: whole(core.RunBackup)})
 	}
-	// Channels are served in the order they were registered in: web push first.
+	// Channels are served in the order they were registered in: push first.
 	push.Register()
 	homeassistant.Register()
 	kept.Register()

@@ -3596,6 +3596,7 @@ type NotificationSettingsPutRequest struct {
 
 type PushDevice struct {
 	ID         string         `json:"id"`
+	Kind       string         `json:"kind"`
 	Label      string         `json:"label"`
 	CreatedAt  dates.Instant  `json:"createdAt"`
 	LastSentAt *dates.Instant `json:"lastSentAt"`
@@ -3620,6 +3621,19 @@ type PushDeviceRequest struct {
 type PushTestResponse struct {
 	Status string  `json:"status"`
 	Error  *string `json:"error"`
+}
+
+type AppPush struct {
+	Available     bool           `json:"available"`
+	Enabled       bool           `json:"enabled"`
+	RemindsItself bool           `json:"remindsItself"`
+	LastSentAt    *dates.Instant `json:"lastSentAt"`
+}
+
+type AppPushRequest struct {
+	DeviceToken   string `json:"deviceToken"`
+	Environment   string `json:"environment"`
+	RemindsItself bool   `json:"remindsItself"`
 }
 
 type Integration struct {
