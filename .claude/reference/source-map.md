@@ -14,7 +14,7 @@ internal/db/                     SQLite (WAL, foreign keys): sessions, `Tx`, que
 internal/app/                    `Ctx` (database session, `Now`, `Today`, caller), API errors
 internal/api/                    HTTP side of /api/v1: bind.go (who may call, body and query, CSRF, errors), shapes.go, idempotency.go (the
                                  `Idempotency-Key` header), security.go, system.go, context.go, and one file of bindings per area
-internal/web/                    everything outside /api/v1: server.go (headers, origin check, gate), app.go (the embedded web app), manifest.go, feed.go
+internal/web/                    everything outside /api/v1: http.go (the limits for silent clients), server.go (headers, origin check, gate), app.go (the embedded web app), manifest.go, feed.go
                                  (iCal), guest.go + templates/ (the /g pages)
 internal/auth/                   users, passwords, sessions, API tokens, sign-in limits (limiter.go), two-factor (totp.go, codes.go), passkeys
 internal/config/, clock/, logs/, secrets/   settings from the environment; the time the server works as of; one JSON object per log line;
@@ -36,7 +36,7 @@ internal/core/                   the domain services, one package; a file's name
   costs_import*.go               the spreadsheet import: service, rows, cells, headers, persons, booking (see "Importing cost entries from a spreadsheet")
 internal/engine/, dates/, money/, vehicles/   what needs no database: the due-date engine, dates, amounts and splits, fuel and tire figures
 internal/js/, i18n/, collate/, ical/   what JavaScript does differently; the messages; German sorting; the iCalendar writer
-internal/files/, pdf/, markdown/  file store, sniffing, images, previews, PDF pages; the printed A4 sheets; Markdown -> sanitized HTML
+internal/files/, pdf/, markdown/  file store, sniffing, images (colours.go: colour profiles, cutoff.go: files that end early), previews, PDF pages; the printed A4 sheets; Markdown -> sanitized HTML
 internal/sheet/                  reads an uploaded xlsx, xls or CSV (see `costs-import-parser.md`)
 internal/process/                runs a job on hostile input in the program started again, under kernel limits, a memory watch and a time limit
 internal/netguard/               which addresses the server may connect to, and the strict download of a public file
