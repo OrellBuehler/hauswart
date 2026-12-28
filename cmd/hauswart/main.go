@@ -113,7 +113,7 @@ func serve() error {
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	server := web.NewHTTPServer(handler)
 	listener, err := net.Listen("tcp", address())
 	if err != nil {
 		return err
@@ -133,7 +133,13 @@ func serve() error {
 	logs.Info("server.stopping")
 	ending, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
-	err = server.Shutdown(ending)
+	// What is left of the ten seconds is for the jobs.
+	requests, answered := context.WithTimeout(ending, 7*time.Second)
+	defer answered()
+	if err = server.Shutdown(requests); errors.Is(err, context.DeadlineExceeded) {
+		logs.Warn("server.requests_cut_off")
+		err = server.Close()
+	}
 	ended := make(chan struct{})
 	go func() {
 		jobsEnded()
