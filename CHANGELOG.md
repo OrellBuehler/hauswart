@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.4.1
+
+Fixes for 1.4.0, without a new database migration.
 
 ### Fixed
 
