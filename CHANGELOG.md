@@ -12,6 +12,18 @@
   notifications. Every other server keeps push in the web app. `GET /household` lists `appPush` in `features`; needs the next version of
   the app.
 
+### Fixed
+
+- **Photos keep their colours.** Since 1.4.0 pictures with a wide colour range (Display P3, as iPhones take them) were stored paler
+  than they are. Pictures that were uploaded with 1.4.0 stay as they are: upload them again if it matters.
+- **Animated WebP pictures can be uploaded again**; the first picture is kept, as before 1.4.0.
+- **Pictures whose file ends early can be uploaded again**, with what is there, and JPEGs with a damaged part up to that part. Some
+  cameras and interrupted transfers leave such files; 1.4.0 refused them.
+- **An upload that stands still for 30 seconds is ended.** With 1.4.0 such connections stayed open for ever, also without signing in.
+  Stopping the server while one is open is no longer reported as an error.
+- **A crafted picture can no longer stop the server.** One that stated two different sizes made 1.4.0 run out of memory. It took
+  somebody who may upload files.
+
 ## 1.4.0
 
 **Back up `/data` before you upgrade**; four new database migrations run at start: the devices that receive push, with the new kind of

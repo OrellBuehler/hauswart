@@ -4,17 +4,18 @@ import (
 	"bytes"
 	"encoding/binary"
 	"image"
+	"image/color"
 	"image/draw"
 	"image/jpeg"
 	"image/png"
 	"math"
+	"slices"
 
 	"github.com/deepteams/webp"
-	"github.com/deepteams/webp/animation"
 )
 
-// Images are decoded, turned upright, capped in size and encoded again, which drops all metadata (EXIF with GPS, XMP,
-// text chunks, colour profiles). The pixel count is checked from the header before anything is decoded.
+// Images are decoded, turned upright, capped in size, converted to sRGB and encoded again, which drops all metadata (EXIF
+// with GPS, XMP, text chunks, colour profiles). The pixel count is checked from the header before anything is decoded.
 const (
 	maxPixels     = 50_000_000
 	maxDimension  = 4000
@@ -36,7 +37,8 @@ func ImageSize(data []byte, mime string) (width, height int, err error) {
 	}
 	switch mime {
 	case "image/png":
-		if len(data) < 24 {
+		// The header comes first. One elsewhere could state another size than the decoder goes by.
+		if len(data) < 24 || string(data[12:16]) != "IHDR" {
 			return 0, 0, errCorrupt
 		}
 		width, height = int(binary.BigEndian.Uint32(data[16:])), int(binary.BigEndian.Uint32(data[20:]))
@@ -106,6 +108,23 @@ func webpFrameSize(chunk string, data []byte) (int, int, bool) {
 	return 0, 0, false
 }
 
+// jpegSegments calls f with the segments of a JPEG before its first scan.
+func jpegSegments(data []byte, f func(marker byte, body []byte)) {
+	for i := 2; i+4 <= len(data) && data[i] == 0xff && data[i+1] != 0xda; {
+		if data[i+1] == 0xff {
+			i++
+			continue
+		}
+		if data[i+1] == 0x01 || data[i+1] >= 0xd0 && data[i+1] <= 0xd8 {
+			i += 2
+			continue
+		}
+		end := max(i+4, min(i+2+int(binary.BigEndian.Uint16(data[i+2:])), len(data)))
+		f(data[i+1], data[i+4:end])
+		i = end
+	}
+}
+
 // webpChunks calls f with every chunk of a RIFF body.
 func webpChunks(body []byte, f func(id string, data []byte)) {
 	for len(body) >= 8 {
@@ -135,22 +154,11 @@ func orientation(data []byte, mime string) int {
 	var tiff []byte
 	switch mime {
 	case "image/jpeg":
-		for i := 2; i+4 <= len(data) && data[i] == 0xff && data[i+1] != 0xda; {
-			if data[i+1] == 0xff {
-				i++
-				continue
+		jpegSegments(data, func(marker byte, body []byte) {
+			if exif, is := bytes.CutPrefix(body, []byte("Exif\x00\x00")); is && marker == 0xe1 && tiff == nil {
+				tiff = exif
 			}
-			if data[i+1] == 0x01 || data[i+1] >= 0xd0 && data[i+1] <= 0xd8 {
-				i += 2
-				continue
-			}
-			end := min(i+2+int(binary.BigEndian.Uint16(data[i+2:])), len(data))
-			if data[i+1] == 0xe1 && end >= i+10 && string(data[i+4:i+10]) == "Exif\x00\x00" {
-				tiff = data[i+10 : end]
-				break
-			}
-			i = max(end, i+4)
-		}
+		})
 	case "image/webp":
 		webpChunks(data[12:], func(id string, chunk []byte) {
 			if id == "EXIF" {
@@ -184,10 +192,11 @@ func orientation(data []byte, mime string) int {
 	return 1
 }
 
-// picture is a decoded image with the orientation it is to be shown in.
+// picture is a decoded image with the orientation it is to be shown in and, when its colours are not sRGB, their conversion.
 type picture struct {
 	img         image.Image
 	orientation int
+	colours     *colours
 }
 
 // size is the size as shown.
@@ -199,12 +208,16 @@ func (p picture) size() (int, int) {
 	return b.Dx(), b.Dy()
 }
 
-// scaled is the picture turned upright at width×height, which are at most its own.
+// scaled is the picture in sRGB and turned upright at width×height, which are at most its own.
 func (p picture) scaled(width, height int) *image.NRGBA {
 	if p.orientation >= 5 {
 		width, height = height, width
 	}
-	return turn(shrink(p.img, width, height), p.orientation)
+	img := shrink(p.img, width, height)
+	if p.colours != nil {
+		p.colours.convert(img)
+	}
+	return turn(img, p.orientation)
 }
 
 func decode(data []byte, mime string) (picture, error) {
@@ -212,9 +225,25 @@ func decode(data []byte, mime string) (picture, error) {
 	var err error
 	switch mime {
 	case "image/jpeg":
-		img, err = jpeg.Decode(bytes.NewReader(data))
+		// The decoder passes over some junk that ImageSize reads as segments: what counts is the size it finds itself.
+		size, err := jpeg.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			return picture{}, errCorrupt
+		}
+		if tooLarge(size.Width, size.Height) {
+			return picture{}, errImageTooLarge
+		}
+		if img, err = jpeg.Decode(bytes.NewReader(data)); err != nil {
+			if img, err = decodeCutJPEG(data, size.Width, size.Height); err != nil {
+				return picture{}, errCorrupt
+			}
+		}
 	case "image/png":
-		img, err = png.Decode(bytes.NewReader(data))
+		if bytes.Contains(data, pngEnd) {
+			img, err = png.Decode(bytes.NewReader(data))
+		} else {
+			img, err = decodeCutPNG(data)
+		}
 	case "image/webp":
 		img, err = decodeWebP(data)
 	default:
@@ -226,24 +255,57 @@ func decode(data []byte, mime string) (picture, error) {
 	if tooLarge(img.Bounds().Dx(), img.Bounds().Dy()) {
 		return picture{}, errImageTooLarge
 	}
-	return picture{img, orientation(data, mime)}, nil
+	return picture{img, orientation(data, mime), newColours(profile(data, mime))}, nil
 }
 
 // decodeWebP decodes a still image, or the first frame of an animation.
 func decodeWebP(data []byte) (image.Image, error) {
-	if len(data) > 20 && string(data[12:16]) == "VP8X" && data[20]&2 != 0 {
-		a, err := animation.DecodeBytes(data)
-		if err != nil {
-			return nil, err
-		}
-		frames, err := animation.NewAnimDecoder(a)
-		if err != nil {
-			return nil, err
-		}
-		img, _, err := frames.NextFrame()
-		return img, err
+	if string(data[12:16]) != "VP8X" || data[20]&2 == 0 {
+		return decodeStillWebP(data)
 	}
-	return webp.Decode(bytes.NewReader(data))
+	var frame []byte
+	webpChunks(data[12:], func(id string, body []byte) {
+		if id == "ANMF" && frame == nil {
+			frame = body
+		}
+	})
+	if len(frame) < 24 {
+		return nil, errCorrupt
+	}
+	// Place, size and time, then the chunks of a still image, whose own header states the size in the same way.
+	still := slices.Concat([]byte("RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x10\x00\x00\x00"), frame[6:12], frame[16:])
+	binary.LittleEndian.PutUint32(still[4:], uint32(len(still)-8))
+	img, err := decodeStillWebP(still)
+	if err != nil {
+		return nil, err
+	}
+	width, height, err := ImageSize(data, "image/webp")
+	if err != nil {
+		return nil, err
+	}
+	return place(img, image.Pt(2*uint24(frame), 2*uint24(frame[3:])), width, height, color.Transparent), nil
+}
+
+func decodeStillWebP(data []byte) (image.Image, error) {
+	img, err := webp.Decode(bytes.NewReader(data))
+	if err != nil {
+		img, err = decodeCutWebP(data)
+	}
+	return img, err
+}
+
+func uint24(b []byte) int { return int(b[0]) | int(b[1])<<8 | int(b[2])<<16 }
+
+// place puts a part of a picture where it belongs in the whole of width×height, the rest of which has one colour.
+func place(part image.Image, at image.Point, width, height int, rest color.Color) image.Image {
+	b := part.Bounds()
+	if b.Size() == image.Pt(width, height) {
+		return part
+	}
+	whole := image.NewRGBA(image.Rect(0, 0, width, height))
+	draw.Draw(whole, whole.Rect, image.NewUniform(rest), image.Point{}, draw.Src)
+	draw.Draw(whole, b.Sub(b.Min).Add(at), part, b.Min, draw.Src)
+	return whole
 }
 
 // shrink averages the pixels of src into width×height, which are at most its size, reading a row of src at a time.
