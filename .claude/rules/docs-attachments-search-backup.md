@@ -39,7 +39,12 @@ paths:
 - **Attachments** (`attachments`): one row per upload, generic owner `ownerType` + `ownerId` without
   foreign keys (`asset|room|page|task|defect|service_log|part|asset_hint|contact|cost|insurance_policy|asset_note|tire_set|appointment|ai_task|task_step`), files stored
   once by sha256 in `HAUSWART_FILES_DIR` (`internal/files/store.go`: images re-encoded, metadata stripped,
-  thumbnail; PDFs as uploaded; HEIC/SVG/HTML/GIF refused, and a binary glTF too: `Sniff` and `Put` take images and PDFs only).
+  thumbnail; PDFs as uploaded; HEIC/SVG/HTML/GIF refused, and a binary glTF too: `Sniff` and `Put` take images and PDFs only). `internal/files/images.go` stores
+  pixels only: upright, at most 4000 px, in sRGB (`colours.go` converts Display P3, Adobe RGB and other profiles of a matrix and
+  tone curves; pixels with a profile of another kind stay as they are), of an animated WebP the first frame. A file that ends early is
+  taken with what is there (`cutoff.go`: the missing pixels are black, transparent or the first colour of the palette, a WebP goes on
+  with more of the same), and so is a JPEG up to a damaged part; a file without anything to show and a damaged PNG are
+  `corrupt_image`. The size that is checked before decoding has to be the one the decoder will use: PNG and JPEG can state several.
   **Stored files have two kinds of owner**: attachment rows and `vehicle_models` (the 3D model of a vehicle, stored through
   `files.PutChecked`, which writes bytes the feature checked itself: no sniffing, no re-encoding; see "3D model" in `vehicles.md`).
   `isShaReferenced` in `core/attachments.go` is the one place that asks whether a file is still used (the orphan sweep,
