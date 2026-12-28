@@ -2,7 +2,7 @@
 paths:
   - "internal/auth/**"
   - "internal/api/{bind,call,routes,auth,security,idempotency}.go"
-  - "internal/web/{server,app}.go"
+  - "internal/web/{server,app,http}.go"
   - "internal/markdown/**"
   - "src/lib/api/{registry,client,errors,scopes,enums,openapi,browser}.ts"
   - "tests/{gate,csrf}.test.ts"
@@ -61,6 +61,10 @@ application/json` (`multipart/form-data` for multipart endpoints), else 403 `csr
   OpenAPI says the same. A body over the endpoint's `maxBodyBytes` (declared or streamed) is a 413
   `invalid_request` without `details`, unless the registry entry names `tooLargeDetails` (only
   `POST /costs/import`: `{code: "too_large", limit: "request"}`, the import's own refusal shape).
+- **Silent clients** (`internal/web/http.go`): the headers have 10 seconds; a request body may stand still for 30, also one that no
+  handler reads, then the connection is closed. A slow upload goes on as long as something arrives. The limit ends with the
+  body, because the server goes on reading to notice that the client is gone. A client that does not read its answer has no limit.
+  Requests still open 7 seconds after a stop are cut off (`server.requests_cut_off`), which is an ordinary end.
 - **Rate limits**: failed password attempts (login, device-token login and the self-service password
   change share one budget, per user + client address, per address, per user); 300 requests/min per
   bearer token; 30 state-changing requests/min per client address on public endpoints (whatever the
