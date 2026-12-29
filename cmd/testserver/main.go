@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"strconv"
 	"strings"
@@ -120,6 +121,10 @@ func main() {
 	logs.Verbose = true
 	forwardLogs()
 	push.Register()
+	apple := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	apple.EnableHTTP2 = true
+	apple.StartTLS()
+	push.SetTestApple(apple.URL, apple.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs)
 	config.Version = os.Getenv("APP_VERSION")
 	// A test waits for a slow push, but not for long.
 	paperless.UploadPoll, paperless.UploadTimeout = 40*time.Millisecond, 2*time.Second

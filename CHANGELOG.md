@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+**Back up `/data` before you upgrade**; one new database migration runs at start: the iPhones that receive push.
+
+### Added
+
+- **Push in the iPhone app, for whoever publishes the app themselves.** The server can send to the native iPhone app through Apple when
+  it has the Apple key of the developer account the app is published from (`HAUSWART_APNS_KEY`, `HAUSWART_APNS_KEY_ID`,
+  `HAUSWART_APNS_TEAM_ID`; the README has the steps). Each person switches it on in the app; Apple can read the text of these
+  notifications. Every other server keeps push in the web app. `GET /household` lists `appPush` in `features`; needs the next version of
+  the app.
+
 ## 1.4.1
 
 Fixes for 1.4.0, without a new database migration.

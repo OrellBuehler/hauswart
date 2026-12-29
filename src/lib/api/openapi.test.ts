@@ -62,6 +62,7 @@ describe("openapi document", () => {
       "AiTaskFuel",
       "AiTaskResult",
       "ApiToken",
+      "AppPush",
       "Appointment",
       "Asset",
       "AssetContact",

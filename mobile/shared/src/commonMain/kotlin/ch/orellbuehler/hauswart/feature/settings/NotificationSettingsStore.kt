@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.settings
 
+import ch.orellbuehler.hauswart.FEATURE_APP_PUSH
 import ch.orellbuehler.hauswart.FEATURE_DEFECT_NOTIFICATIONS
 import ch.orellbuehler.hauswart.FEATURE_FUEL_RECEIPTS
 import ch.orellbuehler.hauswart.HauswartApp
@@ -67,7 +68,7 @@ data class NotificationSettingsState(
     val connected: Boolean = false,
     /** Why the services could not be listed; the person can still add one by hand. */
     val servicesError: String? = null,
-    /** Push is on but nothing receives it. */
+    /** Push is on but nothing receives it; not known on a server that also pushes to browsers and to the iPhone app. */
     val noTarget: Boolean = false,
     /** Message under the field for a service added by hand. */
     val manualError: String? = null,
@@ -315,7 +316,7 @@ class NotificationSettingsStore(
                 timeOptions = timeOptions(quietStart, quietEnd),
                 stages = stageRows,
                 targets = targets,
-                noTarget = pushEnabled && drafts.none { d -> d.enabled },
+                noTarget = pushEnabled && FEATURE_APP_PUSH !in features && drafts.none { d -> d.enabled },
                 manualError = null,
                 dirty = snapshot() != baseline,
                 saveError = null,

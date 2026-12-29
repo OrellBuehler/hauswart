@@ -301,6 +301,8 @@ import {
   notificationSettingsSchema,
 } from "./schemas/notification-settings";
 import {
+  appPushRequestSchema,
+  appPushSchema,
   pushDeviceRequestSchema,
   pushDeviceSchema,
   pushDevicesResponseSchema,
@@ -4196,7 +4198,7 @@ export const endpoints = {
     summary:
       "The caller's browsers that receive web push, and the key to subscribe with",
     description:
-      "Browsers and installed web apps the caller switched push on for; other people's are not visible. `publicKey` is the `applicationServerKey` for `PushManager.subscribe()`. What is pushed and when follows the notification settings.",
+      "Browsers, installed web apps and iPhone apps the caller switched push on for; other people's are not visible. `publicKey` is the `applicationServerKey` for `PushManager.subscribe()`. What is pushed and when follows the notification settings.",
     tags: ["notifications"],
     auth: "session",
     scopes: [],
@@ -4255,11 +4257,82 @@ export const endpoints = {
     path: "/api/v1/me/push-devices/{id}/test",
     summary: "Send a test message to one of the caller's devices",
     description:
-      "Sent at once, whatever the notification settings say. `sent` means the browser's push service took it; `gone` that the browser dropped its subscription, and the device was removed.",
+      "Sent at once, whatever the notification settings say. `sent` means the push service took it; `gone` that the device takes no more messages: a browser was removed, an iPhone (kind `app`) stays in the list until its app sends a new address.",
     tags: ["notifications"],
     auth: "session",
     scopes: [],
     params: idParamsSchema,
+    response: pushTestResponseSchema,
+    errors: ["not_found"],
+    idempotencyKey: false,
+  }),
+
+  appPushGet: defineEndpoint({
+    id: "appPushGet",
+    method: "GET",
+    path: "/api/v1/me/app-push",
+    summary: "Whether the calling app receives push",
+    description:
+      "For the iPhone app, which calls with its device token. `available` is false on a server without a key for Apple's push service.",
+    tags: ["notifications"],
+    auth: "bearer",
+    scopes: ["read"],
+    response: appPushSchema,
+  }),
+
+  appPushCreate: defineEndpoint({
+    id: "appPushCreate",
+    method: "POST",
+    path: "/api/v1/me/app-push",
+    summary: "Switch push on for the calling app",
+    description:
+      "Takes the address Apple gave the app. The same address registered before, by anybody, is replaced. Push ends with the device token of the app: signing out, revoking it or its end. What is pushed and when follows the notification settings. Apple can read the text of the notifications.",
+    tags: ["notifications"],
+    auth: "bearer",
+    scopes: ["write"],
+    body: appPushRequestSchema,
+    response: appPushSchema,
+    status: 201,
+  }),
+
+  appPushRenew: defineEndpoint({
+    id: "appPushRenew",
+    method: "PUT",
+    path: "/api/v1/me/app-push",
+    summary: "Update what the calling app said about its phone",
+    description:
+      "For every start of an app that has push on: Apple changes the address now and then. 404 when the phone was removed from the person's devices meanwhile (it is not switched on again).",
+    tags: ["notifications"],
+    auth: "bearer",
+    scopes: ["write"],
+    body: appPushRequestSchema,
+    response: appPushSchema,
+    errors: ["not_found"],
+  }),
+
+  appPushDelete: defineEndpoint({
+    id: "appPushDelete",
+    method: "DELETE",
+    path: "/api/v1/me/app-push",
+    summary: "Switch push off for the calling app",
+    description: "Also answers 204 when it was off already.",
+    tags: ["notifications"],
+    auth: "bearer",
+    scopes: ["write"],
+    response: emptySchema,
+    status: 204,
+  }),
+
+  appPushTest: defineEndpoint({
+    id: "appPushTest",
+    method: "POST",
+    path: "/api/v1/me/app-push/test",
+    summary: "Send a test message to the calling app",
+    description:
+      "Sent at once, whatever the notification settings say. `sent` means Apple took it, `gone` that the phone's address has ended (the app sends its new one at the next start). `error` is Apple's reason, or `no_key` on a server without a key.",
+    tags: ["notifications"],
+    auth: "bearer",
+    scopes: ["write"],
     response: pushTestResponseSchema,
     errors: ["not_found"],
     idempotencyKey: false,

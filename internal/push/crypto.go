@@ -61,6 +61,25 @@ func vapidKey() (key *ecdsa.PrivateKey, public string, err error) {
 	return key, b64.EncodeToString(point), err
 }
 
+// signToken makes a signed token (JWT, ES256), what push services know a sender by.
+func signToken(header string, claims any, key *ecdsa.PrivateKey) (string, error) {
+	body, err := json.Marshal(claims)
+	if err != nil {
+		return "", err
+	}
+	unsigned := b64.EncodeToString([]byte(header)) + "." + b64.EncodeToString(body)
+	sum := sha256.Sum256([]byte(unsigned))
+	r, s, err := ecdsa.Sign(rand.Reader, key, sum[:])
+	if err != nil {
+		return "", err
+	}
+	// JWT wants the two numbers side by side, not ASN.1.
+	signature := make([]byte, 64)
+	r.FillBytes(signature[:32])
+	s.FillBytes(signature[32:])
+	return unsigned + "." + b64.EncodeToString(signature), nil
+}
+
 type vapidToken struct {
 	header    string
 	expiresAt int64
@@ -92,25 +111,15 @@ func authorization(endpoint, subject string, now int64) (string, error) {
 		return t.header, nil
 	}
 	expiresAt := seconds + jwtLifetimeS
-	claims, err := json.Marshal(struct {
+	token, err := signToken(`{"typ":"JWT","alg":"ES256"}`, struct {
 		Aud string `json:"aud"`
 		Exp int64  `json:"exp"`
 		Sub string `json:"sub"`
-	}{audience, expiresAt, subject})
+	}{audience, expiresAt, subject}, key)
 	if err != nil {
 		return "", err
 	}
-	unsigned := b64.EncodeToString([]byte(`{"typ":"JWT","alg":"ES256"}`)) + "." + b64.EncodeToString(claims)
-	sum := sha256.Sum256([]byte(unsigned))
-	r, s, err := ecdsa.Sign(rand.Reader, key, sum[:])
-	if err != nil {
-		return "", err
-	}
-	// JWT wants the two numbers side by side, not ASN.1.
-	signature := make([]byte, 64)
-	r.FillBytes(signature[:32])
-	s.FillBytes(signature[32:])
-	header := "vapid t=" + unsigned + "." + b64.EncodeToString(signature) + ", k=" + public
+	header := "vapid t=" + token + ", k=" + public
 	tokens.m[cacheKey] = vapidToken{header, expiresAt}
 	return header, nil
 }

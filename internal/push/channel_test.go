@@ -24,7 +24,6 @@ import (
 	"github.com/orellbuehler/hauswart/internal/golden"
 	"github.com/orellbuehler/hauswart/internal/netguard"
 	"github.com/orellbuehler/hauswart/internal/row"
-	"github.com/orellbuehler/hauswart/internal/schema"
 )
 
 func newBrowser(t *testing.T) fakeBrowser {
@@ -233,19 +232,7 @@ func TestButtonsOfATaskReminder(t *testing.T) {
 	service := newPushService(t, answering(http.StatusCreated))
 	anna := h.user("anna", "de")
 	_, phone := h.device(anna, service.url+"/phone")
-	parsed, err := schema.ParseJSON([]byte(`{"title":"Filter","trigger":{"v":1,"type":"interval",` +
-		`"every":30,"unit":"day","anchor":"schedule","startDate":"2026-06-15"}}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	in, issues, err := schema.ParseInto[contract.CreateTaskRequest](contract.OpTasksCreate.Body, parsed)
-	if err != nil || len(issues) > 0 {
-		t.Fatal(issues, err)
-	}
-	task, err := core.CreateTask(h.c, in, &anna.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
+	task := h.task("Filter")
 	if err := core.SweepTasks(h.c); err != nil {
 		t.Fatal(err)
 	}

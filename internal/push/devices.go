@@ -37,7 +37,7 @@ func valuesOf(c *app.Ctx, origin string, in contract.PushDeviceRequest) (db.Set,
 }
 
 func wireDevice(d row.PushSubscription) contract.PushDevice {
-	return contract.PushDevice{ID: d.ID, Label: d.Label, CreatedAt: d.CreatedAt, LastSentAt: d.LastSentAt}
+	return contract.PushDevice{ID: d.ID, Kind: "browser", Label: d.Label, CreatedAt: d.CreatedAt, LastSentAt: d.LastSentAt}
 }
 
 // Devices are the caller's devices and the key a browser subscribes with.
@@ -46,9 +46,16 @@ func Devices(c *app.Ctx) (out contract.PushDevicesResponse, err error) {
 		return out, err
 	}
 	devices, err := devicesOf(c, c.User.ID)
-	out.Items = make([]contract.PushDevice, len(devices))
-	for i, d := range devices {
-		out.Items[i] = wireDevice(d)
+	if err != nil {
+		return out, err
+	}
+	phones, err := phonesOf(c, c.User.ID, c.Now)
+	out.Items = make([]contract.PushDevice, 0, len(devices)+len(phones))
+	for _, d := range devices {
+		out.Items = append(out.Items, wireDevice(d))
+	}
+	for _, d := range phones {
+		out.Items = append(out.Items, contract.PushDevice{ID: d.ID, Kind: "app", Label: d.Label, CreatedAt: d.CreatedAt, LastSentAt: d.LastSentAt})
 	}
 	return out, err
 }
@@ -102,6 +109,11 @@ func Renew(c *app.Ctx, origin, id string, in contract.PushDeviceRequest) (out co
 
 // Remove switches push off for one of the caller's devices.
 func Remove(c *app.Ctx, id string) error {
+	if d, err := phoneOf(c, id); err != nil {
+		return err
+	} else if d != nil {
+		return removePhone(c, id)
+	}
 	if _, err := deviceOf(c, c.User.ID, id); err != nil {
 		return err
 	}

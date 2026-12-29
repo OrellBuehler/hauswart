@@ -1,7 +1,9 @@
 import shared
 import SwiftUI
 
+/// With `startsScanning` the scanner is open at once.
 struct SearchScreen: View {
+    var startsScanning = false
     @StateObject private var model = Observed(SearchStore(app: AppEnv.app))
     @State private var query = ""
     @Environment(\.pushRoute) private var pushRoute
@@ -27,7 +29,7 @@ struct SearchScreen: View {
             }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    ScanButton(texts: true) { item in
+                    ScanButton(texts: true, startsOpen: startsScanning) { item in
                         model.store.scanned(value: item.value, isCode: item.isCode)
                     }
                 }

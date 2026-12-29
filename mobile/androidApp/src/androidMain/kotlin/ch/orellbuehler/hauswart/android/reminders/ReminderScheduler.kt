@@ -25,7 +25,7 @@ object ReminderScheduler {
         val now = System.currentTimeMillis()
         val codes = mutableSetOf<String>()
         plan.forEach { reminder ->
-            val content = ReminderContent(reminder.id, reminder.title, reminder.body, reminder.link.kind, reminder.link.id)
+            val content = reminder.content()
             if (reminder.fireAt <= now + IMMEDIATE_MS) {
                 ReminderNotifier.show(context, content)
             } else {
@@ -79,13 +79,7 @@ object ReminderScheduler {
         context: Context,
         content: ReminderContent,
     ): PendingIntent {
-        val intent =
-            Intent(context, ReminderReceiver::class.java)
-                .putExtra(ReminderReceiver.EXTRA_ID, content.id)
-                .putExtra(ReminderReceiver.EXTRA_TITLE, content.title)
-                .putExtra(ReminderReceiver.EXTRA_BODY, content.body)
-                .putExtra(ReminderReceiver.EXTRA_LINK_KIND, content.linkKind)
-                .putExtra(ReminderReceiver.EXTRA_LINK_ID, content.linkId)
+        val intent = ReminderReceiver.put(Intent(context, ReminderReceiver::class.java), content)
         return PendingIntent.getBroadcast(
             context,
             content.id.hashCode(),

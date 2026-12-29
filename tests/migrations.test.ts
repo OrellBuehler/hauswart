@@ -2104,9 +2104,9 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
         current_assignee_user_ids: '["u2"]',
       },
     ]);
-    // Every table is still there, and the only tables later migrations added are the idempotency keys (0039), the push
-    // subscriptions (0042), the words of the search index (0043), the floor plans (0044) and those of two-step sign-in and
-    // passkeys (0045): a stray table, or one left over from the rebuild, still fails here.
+    // Every table is still there, and the only tables later migrations added are the idempotency keys (0039), the devices that
+    // receive push (0042, 0046), the words of the search index (0043), the floor plans (0044) and those of two-step sign-in
+    // and passkeys (0045): a stray table, or one left over from the rebuild, still fails here.
     const tablesAfter = rows(
       db,
       "select name from sqlite_master where type = 'table' order by name",
@@ -2119,6 +2119,7 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
       { name: "floor_plans" },
       { name: "idempotency_keys" },
       { name: "passkeys" },
+      { name: "push_app_devices" },
       { name: "push_subscriptions" },
       { name: "recovery_codes" },
       { name: "search_vocab" },

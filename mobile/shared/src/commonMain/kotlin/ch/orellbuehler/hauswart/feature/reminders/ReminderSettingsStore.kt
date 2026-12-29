@@ -39,7 +39,7 @@ data class ReminderSettingsState(
 
 /** The reminders of this device: on or off, when, and how far ahead. The app reports the system's permission through [setPermission]. */
 class ReminderSettingsStore(
-    app: HauswartApp,
+    private val app: HauswartApp,
 ) : Store<ReminderSettingsState>(stateOf(ReminderPrefs(app.settings).settings(), REMINDER_PERMISSION_UNKNOWN, 0)) {
     private val prefs = ReminderPrefs(app.settings)
 
@@ -56,8 +56,10 @@ class ReminderSettingsStore(
     fun setLeadMinutes(value: Int) = change { it.copy(appointmentLeadMinutes = value) }
 
     private fun change(transform: (ReminderSettings) -> ReminderSettings) {
-        val next = transform(prefs.settings())
+        val before = prefs.settings()
+        val next = transform(before)
         prefs.save(next)
+        if (next.enabled != before.enabled) app.push.remindersChanged()
         update { stateOf(next, it.permission, it.revision + 1) }
     }
 

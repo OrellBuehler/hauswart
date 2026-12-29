@@ -266,6 +266,19 @@ class NotificationSettingsStoreTest {
         }
 
     @Test
+    fun aServerThatPushesToTheAppNeedsNoTarget() =
+        runTest {
+            server.household(features = listOf("appPush"))
+            server.on("GET", "/api/v1/me/notification-settings", settings(targets = ""))
+            server.on("GET", "/api/v1/integrations", listOfIntegrations())
+            val store = NotificationSettingsStore(server.app)
+            val state = store.await { !it.loading }
+            assertTrue(state.pushEnabled)
+            assertFalse(state.noTarget)
+            store.close()
+        }
+
+    @Test
     fun aFailedServiceListIsShownAndDoesNotBlockTheForm() =
         runTest {
             server.on("GET", "/api/v1/me/notification-settings", settings())

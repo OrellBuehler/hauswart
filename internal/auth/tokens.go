@@ -87,7 +87,10 @@ func ListTokens(s *db.Session, userID string) ([]row.APIToken, error) {
 func RevokeToken(s *db.Session, userID, id string, now int64) (bool, error) {
 	gone, err := db.Update[row.APIToken](s, db.Set{"revoked_at": dates.Instant(now)},
 		"WHERE id = ? AND user_id = ? AND revoked_at IS NULL", id, userID)
-	return len(gone) > 0, err
+	if err != nil {
+		return false, err
+	}
+	return len(gone) > 0, forgetSignedOutApps(s)
 }
 
 // RevokeUserTokens revokes a user's live tokens, of one kind or ("") all, and returns how many.
@@ -99,7 +102,17 @@ func RevokeUserTokens(s *db.Session, userID, kind string, now int64) (int64, err
 		f.Add("kind = ?", kind)
 	}
 	gone, err := db.Update[row.APIToken](s, db.Set{"revoked_at": dates.Instant(now)}, f.Where(), f.Args...)
-	return int64(len(gone)), err
+	if err != nil {
+		return 0, err
+	}
+	return int64(len(gone)), forgetSignedOutApps(s)
+}
+
+// forgetSignedOutApps deletes the phones (internal/push) whose app was signed out, along with Apple's address for them.
+// Call it after revoking tokens.
+func forgetSignedOutApps(s *db.Session) error {
+	_, err := db.Delete[row.PushAppDevice](s, "WHERE token_id IN (SELECT id FROM api_tokens WHERE revoked_at IS NOT NULL)")
+	return err
 }
 
 const (

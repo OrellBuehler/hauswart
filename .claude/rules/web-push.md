@@ -16,8 +16,8 @@ paths:
 
 A second notification channel (`web_push`, `internal/push/channel.go`, registered in `cmd/hauswart/jobs.go`) next to Home
 Assistant's. It is not an adapter: nothing has to be configured and no outside account is needed. Whether and when something is pushed is decided
-before a channel is called (preferences, stages, quiet hours, retries: "Delivery" in `signals-integrations.md`). The native apps
-do not use it.
+before a channel is called (preferences, stages, quiet hours, retries: "Delivery" in `signals-integrations.md`). The iPhone app
+has a channel of its own (`app-push.md`).
 
 - **Keys.** The VAPID pair (RFC 8292) is derived from `HAUSWART_SECRET_KEY` (`vapidKey` in `internal/push/crypto.go`), so nothing is stored or
   set up. Another secret key is another pair: the push services then refuse the old subscriptions, and the app subscribes again at its
@@ -64,7 +64,7 @@ endpoint, at}`. `PushKeeper` in the app layout runs `keepPush` once per load: re
   Assistant's services below the stages; the card about Home Assistant's "Erledigt" button only shows while it is connected. On an iPhone or iPad
   outside the installed app the card says to install it (iOS has push only there), and `denied` / `unsupported` have a note each. There is no
   worker in `bun dev`, so switching on fails there: test with a build (`bun run build`, then `bun run start` on localhost).
-- **Not built**: push to the native apps; per-device preferences (they are per person); an action button in Safari.
+- **Not built**: per-device preferences (they are per person); an action button in Safari.
 
 ## Tests
 

@@ -1,0 +1,7 @@
+{
+  "m_push_title": "Push on this iPhone",
+  "m_push_description": "What you choose below arrives at once, even when the app is closed. Apple delivers the notifications and can read their text.",
+  "m_push_no_key": "Your hauswart server has no key for Apple and cannot send anything to the app. In the web app push works without a key: add hauswart to the Home Screen in Safari and switch it on there.",
+  "m_push_no_address": "Apple gave this iPhone no address for push. Check the internet connection and try again.",
+  "m_push_blocked": "Notifications are switched off for hauswart. Allow them in the system settings, or no push arrives."
+}

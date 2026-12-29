@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { APNS_ENVIRONMENTS } from "../enums";
 import { isoTimestampSchema } from "./common";
 
 const base64urlSchema = z
@@ -21,6 +22,8 @@ export type PushDeviceRequest = z.output<typeof pushDeviceRequestSchema>;
 export const pushDeviceSchema = z
   .object({
     id: z.string(),
+    /** `browser`: a browser or the installed web app; `app`: the iPhone app. */
+    kind: z.enum(["browser", "app"]),
     label: z.string(),
     createdAt: isoTimestampSchema,
     /** When a message last reached its push service; null before the first. */
@@ -40,3 +43,28 @@ export const pushTestResponseSchema = z.object({
   status: z.enum(["sent", "failed", "gone"]),
   error: z.string().nullable(),
 });
+
+/** What the iPhone app knows about its phone. */
+export const appPushRequestSchema = z.strictObject({
+  /** The address Apple gave the app (hex). */
+  deviceToken: z
+    .string()
+    .regex(/^(?:[0-9a-fA-F]{2}){32,100}$/, { error: "Expected hex" })
+    .toLowerCase(),
+  /** Which of Apple's push services it is for: `sandbox` for a build from Xcode, else `production`. */
+  environment: z.enum(APNS_ENVIRONMENTS),
+  /** The app reminds of due tasks itself: `due` and `overdue` are then not sent to it for tasks with a fixed date. */
+  remindsItself: z.boolean(),
+});
+export type AppPushRequest = z.output<typeof appPushRequestSchema>;
+
+export const appPushSchema = z
+  .object({
+    /** The server has a key for Apple's push service. Without one nothing arrives, whatever the app registers. */
+    available: z.boolean(),
+    /** This app receives push. */
+    enabled: z.boolean(),
+    remindsItself: z.boolean(),
+    lastSentAt: isoTimestampSchema.nullable(),
+  })
+  .meta({ id: "AppPush" });

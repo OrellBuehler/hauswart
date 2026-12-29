@@ -40,7 +40,7 @@ internal/files/, pdf/, markdown/  file store, sniffing, images (colours.go: colo
 internal/sheet/                  reads an uploaded xlsx, xls or CSV (see `costs-import-parser.md`)
 internal/process/                runs a job on hostile input in the program started again, under kernel limits, a memory watch and a time limit
 internal/netguard/               which addresses the server may connect to, and the strict download of a public file
-internal/push/                   web push: keys and encryption, the devices of a person, the channel
+internal/push/                   web push: keys and encryption, the devices of a person, the channel; the iPhone app: apple.go (Apple's key, the `app_push` channel), phones.go
 internal/homeassistant/, paperless/, kept/   optional adapters: they register with the seams of core; core never names them
 internal/mcp/                    the MCP server (`POST /api/v1/mcp` and `hauswart mcp`), a REST client: server.go, tool.go, resolve.go, one tools_*.go per domain;
                                  mcp/README.md is the setup guide

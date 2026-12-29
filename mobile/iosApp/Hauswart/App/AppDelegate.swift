@@ -13,6 +13,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
         ReminderRunner.registerBackgroundTask()
         OutboxRunner.registerBackgroundTask()
+        ReminderRunner.registerButtons()
         return true
+    }
+
+    func application(_: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        PushRunner.registered(deviceToken)
+    }
+
+    func application(_: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        PushRunner.failed(error)
     }
 }
