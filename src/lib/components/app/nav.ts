@@ -8,6 +8,7 @@ import ContactIcon from "@lucide/svelte/icons/contact";
 import CoinsIcon from "@lucide/svelte/icons/coins";
 import DoorOpenIcon from "@lucide/svelte/icons/door-open";
 import FileStackIcon from "@lucide/svelte/icons/file-stack";
+import HistoryIcon from "@lucide/svelte/icons/history";
 import LayoutDashboardIcon from "@lucide/svelte/icons/layout-dashboard";
 import ListChecksIcon from "@lucide/svelte/icons/list-checks";
 import PuzzleIcon from "@lucide/svelte/icons/puzzle";
@@ -23,6 +24,7 @@ export type NavHref =
   | "/"
   | "/tasks"
   | "/appointments"
+  | "/activity"
   | "/inventory"
   | "/garage"
   | "/rooms"
@@ -70,6 +72,11 @@ export const navGroups: NavGroup[] = [
         href: "/appointments",
         label: () => m.nav_appointments(),
         icon: CalendarClockIcon,
+      },
+      {
+        href: "/activity",
+        label: () => m.nav_activity(),
+        icon: HistoryIcon,
       },
     ],
   },

@@ -24,9 +24,10 @@ const (
 
 // DB is one database file: any number of readers and a single writer, whose transactions run one after the other.
 type DB struct {
-	Path   string
-	reads  *sql.DB
-	writes *sql.DB
+	Path    string
+	reads   *sql.DB
+	writes  *sql.DB
+	watcher *watcher
 }
 
 // Open opens (and creates) the database file. It does not migrate it.
@@ -60,16 +61,24 @@ func (d *DB) Close() error { return errors.Join(d.reads.Close(), d.writes.Close(
 // Session is the database as one request or job sees it: outside a transaction reads go to a reader and every write is
 // its own transaction, inside Tx everything goes to the transaction. A session belongs to one goroutine.
 type Session struct {
-	db    *DB
-	conn  *sql.Conn
-	depth int
-	after []func()
+	// Origin is who the session writes for; nil for what the server does on its own.
+	Origin *Origin
+
+	db      *DB
+	conn    *sql.Conn
+	depth   int
+	after   []func()
+	changes changes
 }
 
 func (d *DB) Session() *Session { return &Session{db: d} }
 
 // Fork is a session on the same database for another goroutine; it is outside any transaction of this one.
-func (s *Session) Fork() *Session { return s.db.Session() }
+func (s *Session) Fork() *Session {
+	fork := s.db.Session()
+	fork.Origin = s.Origin
+	return fork
+}
 
 // DB is the database behind the session.
 func (s *Session) DB() *DB { return s.db }
@@ -91,11 +100,11 @@ func (s *Session) Tx(fn func() error) (err error) {
 		if _, err := s.conn.ExecContext(ctx, "SAVEPOINT "+name); err != nil {
 			return err
 		}
-		hooks := len(s.after)
+		hooks, changed := len(s.after), len(s.changes.rows)
 		done := false
 		defer func() {
 			if !done || err != nil {
-				s.after = s.after[:hooks]
+				s.after, s.changes.rows = s.after[:hooks], s.changes.rows[:changed]
 				_, undo := s.conn.ExecContext(ctx, "ROLLBACK TO "+name)
 				_, drop := s.conn.ExecContext(ctx, "RELEASE "+name)
 				err = errors.Join(err, undo, drop)
@@ -121,7 +130,9 @@ func (s *Session) Tx(fn func() error) (err error) {
 	}
 	s.conn, s.after = conn, nil
 	done := false
+	unwatch, err := s.watch(conn)
 	defer func() {
+		unwatch()
 		s.conn = nil
 		if !done {
 			if _, undo := conn.ExecContext(ctx, "ROLLBACK"); undo != nil {
@@ -129,7 +140,13 @@ func (s *Session) Tx(fn func() error) (err error) {
 			}
 		}
 	}()
+	if err != nil {
+		return err
+	}
 	if err := fn(); err != nil {
+		return err
+	}
+	if err := s.report(); err != nil {
 		return err
 	}
 	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
@@ -175,11 +192,20 @@ func (s *Session) query(query string, args []any) (*sql.Rows, error) {
 }
 
 // Exec runs a statement and returns how many rows it changed.
-func (s *Session) Exec(query string, args ...any) (int64, error) {
-	query, args, err := bindArgs(query, args)
+func (s *Session) Exec(query string, args ...any) (n int64, err error) {
+	if s.alone(query) {
+		err = s.Tx(func() error {
+			n, err = s.Exec(query, args...)
+			return err
+		})
+		return n, err
+	}
+	query, args, err = bindArgs(query, args)
 	if err != nil {
 		return 0, err
 	}
+	mark := len(s.changes.rows)
+	defer func() { s.undo(mark, err) }()
 	var res sql.Result
 	if s.conn != nil {
 		res, err = s.conn.ExecContext(context.Background(), query, args...)

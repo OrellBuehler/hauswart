@@ -17,6 +17,7 @@ const READ_TOOLS = [
   "list_assets",
   "get_asset",
   "get_stats",
+  "list_activity",
   "list_notifications",
   "search",
   "list_pages",
@@ -126,7 +127,7 @@ const COSTS_WRITE_TOOLS = [
  * client puts into the context of every conversation. Raise it on purpose, not by accident: say a
  * list of values once, leave bounds to the API, refer to the tool that explains a field.
  */
-const CONTEXT_BUDGET = 102_000;
+const CONTEXT_BUDGET = 104_000;
 
 const EVERY_TOOL = [
   ...READ_TOOLS,

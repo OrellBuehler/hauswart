@@ -11,6 +11,7 @@ import kotlinx.serialization.modules.SerializersModule
 class HauswartApi internal constructor(
     val http: ApiHttp,
 ) {
+    val activity: ActivityApi = ActivityApi(http)
     val aiTasks: AiTasksApi = AiTasksApi(http)
     val appointments: AppointmentsApi = AppointmentsApi(http)
     val assetNotes: AssetNotesApi = AssetNotesApi(http)

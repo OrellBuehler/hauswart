@@ -71,6 +71,9 @@ func apply(c control) error {
 		if err != nil {
 			return err
 		}
+		if err := core.RecordActivity(d); err != nil {
+			return err
+		}
 		if before := db.SetCurrent(d); before != nil {
 			before.Close()
 		}
@@ -119,6 +122,7 @@ func main() {
 		return
 	}
 	logs.Verbose = true
+	db.ReportsMustWork = true
 	forwardLogs()
 	push.Register()
 	apple := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))

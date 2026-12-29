@@ -20,6 +20,7 @@
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import Attachments from "#lib/components/attachments/attachments.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import EmptyState from "#lib/components/app/empty-state.svelte";
@@ -372,6 +373,8 @@
         </aside>
       {/if}
     </div>
+
+    <ActivityLink entityType="doc_page" entityId={page.id} />
   </div>
 
   <DocRevisionsSheet

@@ -19,6 +19,7 @@ export const SECTIONS = [
   "warranties",
   "insurance",
   "emergency",
+  "activity",
 ] as const;
 
 /**
