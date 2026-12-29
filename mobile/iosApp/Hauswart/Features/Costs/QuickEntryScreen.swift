@@ -85,6 +85,7 @@ private struct QuickEntryForm: View {
     @State private var loaded = false
     @State private var fields = QuickFields()
     @State private var expanded = false
+    @State private var intake = ReceiptIntake()
 
     init(bookArg: String, onFullForm: @escaping (QuickHandover) -> Void) {
         self.onFullForm = onFullForm
@@ -104,8 +105,11 @@ private struct QuickEntryForm: View {
                     saving: state.saving,
                     canSave: loaded && !state.queued,
                     saveLabel: saveLabel(),
-                    draft: loaded && !state.queued ? AnyHashable(fields.kotlin) : nil,
-                    onCancel: { dismiss() },
+                    draft: loaded && !state.queued ? AnyHashable([AnyHashable(fields.kotlin), AnyHashable(state.receipt.path)]) : nil,
+                    onCancel: {
+                        model.store.receipt.remove()
+                        dismiss()
+                    },
                     onSave: { model.store.save(form: fields.kotlin) }
                 )
         }
@@ -151,13 +155,25 @@ private struct QuickEntryForm: View {
                     ErrorBanner(error: state.error)
                 }
             }
+            if state.receipt.enabled {
+                ReceiptSection(
+                    state: state.receipt,
+                    intake: $intake,
+                    onRemove: {
+                        model.store.receipt.remove()
+                        takeReceipt()
+                    },
+                    onFullForm: { onFullForm(model.store.handover(form: fields.kotlin)) }
+                )
+                .disabled(state.saving)
+            }
             Section {
                 HStack {
                     TextField(tr("cost_amount"), text: $fields.amount)
                         .keyboardType(.decimalPad)
                         .font(.title2)
                         .focused($amountFocused)
-                        .onAppear { amountFocused = true }
+                        .onAppear { amountFocused = state.receipt.path.isEmpty }
                     Text(state.currency)
                         .foregroundStyle(.secondary)
                 }
@@ -270,6 +286,14 @@ private struct QuickEntryForm: View {
                     .disabled(state.saving)
             }
         }
+        .receiptIntake($intake, receipt: model.store.receipt, state: state.receipt, onRead: takeReceipt)
+        .onChange(of: intake.scanning) { _, scanning in
+            if scanning { amountFocused = false }
+        }
+    }
+
+    private func takeReceipt() {
+        fields = QuickFields(model.store.withReceipt(form: fields.kotlin))
     }
 
     private var matchKey: String {

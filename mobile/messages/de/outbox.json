@@ -80,5 +80,9 @@
   "m_search_needs_connection_body": "Auf diesem Gerät ist noch keine Kopie der Daten, in der sich suchen lässt. Sobald die Verbindung zurück ist, geht die Suche weiter.",
   "m_balances_payment_waiting": "{count, plural, one {1 Zahlung wartet auf den Versand; die Salden zeigen sie noch nicht} other {{count} Zahlungen warten auf den Versand; die Salden zeigen sie noch nicht}}",
   "m_docs_offline_search_note": "Ohne Verbindung wird nur im Titel und im Auszug gesucht.",
-  "m_cost_review_waiting": "Die Prüfung wartet auf den Versand."
+  "m_cost_review_waiting": "Die Prüfung wartet auf den Versand.",
+  "m_outbox_receipt_missing": "Der Eintrag ist gebucht, aber der Beleg konnte nicht gesendet werden: {message}",
+  "m_outbox_cost_receipt_title": "Beleg zu «{title}»",
+  "m_outbox_discard_receipt_text": "Wenn du das verwirfst, bleibt der Eintrag gebucht. Nur der Beleg, der noch nicht gesendet wurde, geht verloren.",
+  "m_outbox_with_receipt": "mit Beleg"
 }

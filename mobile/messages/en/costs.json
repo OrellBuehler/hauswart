@@ -1,4 +1,13 @@
 {
   "m_costs_more_menu": "More cost functions",
-  "m_costs_month_total": "Expenses {amount}"
+  "m_costs_month_total": "Expenses {amount}",
+  "m_cost_receipt_scan": "Scan receipt",
+  "m_cost_receipt_add": "Add receipt",
+  "m_cost_receipt_hint": "The iPhone reads shop, date and amount itself. The receipt only goes to your server and is attached to the entry.",
+  "m_cost_receipt_reading": "Reading the receipt …",
+  "m_cost_receipt_found": "Read: {what}.",
+  "m_cost_receipt_check": "Please check.",
+  "m_cost_receipt_check_amount": "The amount is uncertain, please check.",
+  "m_cost_receipt_nothing": "Nothing could be read on the receipt. Fill in the fields by hand.",
+  "m_cost_receipt_other_currency": "The receipt is in another currency. The full form takes the amount."
 }

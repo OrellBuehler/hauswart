@@ -16,6 +16,9 @@
   `HAUSWART_APNS_TEAM_ID`; the README has the steps). Each person switches it on in the app; Apple can read the text of these
   notifications. Every other server keeps push in the web app. `GET /household` lists `appPush` in `features`; needs the next version of
   the app.
+- **Scan a receipt in the iPhone app.** A new cost entry takes the shop, the date and the amount from a scan, a photo or a PDF, and keeps
+  the receipt as its attachment, also without a connection. The iPhone reads the receipt itself, with Apple's text recognition and, where
+  Apple Intelligence is on, its language model; the receipt goes to your server only. Comes with the next version of the iPhone app.
 
 ## 1.4.1
 
