@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.0
 
 **Back up `/data` before you upgrade**; three new database migrations run at start: the iPhones that receive push, the activity log, and the
 fields and decisions of the cost forecast.
@@ -29,6 +29,10 @@ fields and decisions of the cost forecast.
 - **Scan a receipt in the iPhone app.** A new cost entry takes the shop, the date and the amount from a scan, a photo or a PDF, and keeps
   the receipt as its attachment, also without a connection. The iPhone reads the receipt itself, with Apple's text recognition and, where
   Apple Intelligence is on, its language model; the receipt goes to your server only. Comes with the next version of the iPhone app.
+- **Reminder buttons in both apps; widgets, controls and the share sheet on the iPhone.** "Erledigt" and "Morgen" complete or
+  postpone a task from its reminder, also without a connection. Widgets show today's tasks, the next appointment and the balance; controls
+  open a quick cost, a receipt photo or a scan (iOS 18). PDFs and pictures from other apps go to the receipts, a device or a defect. Comes
+  with the next version of the apps.
 - **Documents open beside the list.** On a computer or a wide tablet the Documents page shows the list on the left and the selected
   document on the right, with all its pages, without opening another tab. The details and what the document is linked to are a third column
   or, in a smaller window, a panel. The arrow keys go through the list, and the address leads back to the same document. On a phone the
