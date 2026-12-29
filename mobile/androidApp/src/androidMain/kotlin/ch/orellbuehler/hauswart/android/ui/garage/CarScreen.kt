@@ -76,6 +76,7 @@ import ch.orellbuehler.hauswart.android.ui.inventory.TaskLineRow
 import ch.orellbuehler.hauswart.android.ui.inventory.openAssetEdit
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.android.ui.sections.ActivityLink
 import ch.orellbuehler.hauswart.android.ui.vehicles.OdometerRecordDialog
 import ch.orellbuehler.hauswart.android.ui.vehicles.openVehicleSetup
 import ch.orellbuehler.hauswart.android.ui.vehicles.openVehicleStats
@@ -185,6 +186,7 @@ fun CarScreen(
                                 onClick = { nav.openVehicleStats(id) },
                             )
                         }
+                        ActivityLink("asset", id)
                     }
                 }
             error != null -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)

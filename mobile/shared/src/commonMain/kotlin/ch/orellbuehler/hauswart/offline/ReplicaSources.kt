@@ -1,5 +1,7 @@
 package ch.orellbuehler.hauswart.offline
 
+import ch.orellbuehler.hauswart.feature.activity.ACTIVITY_SOURCE
+import ch.orellbuehler.hauswart.feature.activity.ActivityKeys
 import ch.orellbuehler.hauswart.feature.appointments.APPOINTMENTS_SOURCE
 import ch.orellbuehler.hauswart.feature.appointments.AppointmentKeys
 import ch.orellbuehler.hauswart.feature.attachments.AttachmentKeys
@@ -67,6 +69,7 @@ internal val KEY_GROUPS: List<KeyGroup> =
         DefectKeys,
         CommentKeys,
         AttachmentKeys,
+        ActivityKeys,
     )
 
 /**
@@ -101,6 +104,7 @@ internal val REPLICA_SOURCES: List<ReplicaSource> =
         NOTIFICATIONS_SOURCE,
         DEFECTS_SOURCE,
         DEFECT_DETAILS_SOURCE,
+        ACTIVITY_SOURCE,
     )
 
 /**

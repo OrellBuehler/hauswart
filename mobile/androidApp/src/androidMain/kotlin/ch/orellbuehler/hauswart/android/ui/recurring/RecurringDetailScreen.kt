@@ -43,6 +43,7 @@ import ch.orellbuehler.hauswart.android.ui.costs.AmountText
 import ch.orellbuehler.hauswart.android.ui.costs.BadgeRow
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.android.ui.sections.ActivityLink
 import ch.orellbuehler.hauswart.feature.costs.CostFact
 import ch.orellbuehler.hauswart.feature.recurring.RECURRING_ACTION_PAUSE
 import ch.orellbuehler.hauswart.feature.recurring.RECURRING_ACTION_RESUME
@@ -200,6 +201,7 @@ fun RecurringDetailScreen(
                                 )
                             }
                         }
+                        ActivityLink("cost_recurrence", r.id)
                     }
                 }
             error != null -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)

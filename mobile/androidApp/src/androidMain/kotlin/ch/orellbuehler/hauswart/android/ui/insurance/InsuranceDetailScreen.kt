@@ -50,6 +50,7 @@ import ch.orellbuehler.hauswart.android.ui.components.openUri
 import ch.orellbuehler.hauswart.android.ui.components.toneColor
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.android.ui.sections.ActivityLink
 import ch.orellbuehler.hauswart.android.ui.sections.AttachmentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.CommentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.DocumentLinksSection
@@ -207,6 +208,7 @@ fun InsuranceDetailScreen(
                         AttachmentsSection(ownerType = "insurance_policy", ownerId = id)
                         DocumentLinksSection(ownerType = "insurance_policy", ownerId = id)
                         CommentsSection(ownerType = "insurance_policy", ownerId = id)
+                        ActivityLink("insurance_policy", id)
                     }
                 }
             error != null -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)

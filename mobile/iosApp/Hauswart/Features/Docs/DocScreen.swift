@@ -102,6 +102,7 @@ struct DocScreen: View {
                         AttachmentsSection(ownerType: "page", ownerId: state.pageId)
                         DocumentLinksSection(ownerType: "page", ownerId: state.pageId)
                         CommentsSection(ownerType: "doc_page", ownerId: state.pageId)
+                        ActivityLink(entityType: "doc_page", entityId: state.pageId)
                     }
                 } else {
                     if !state.toc.isEmpty {

@@ -129,6 +129,7 @@ struct PartDetailScreen: View {
                 CommentsSection(ownerType: "part", ownerId: id)
                 AttachmentsSection(ownerType: "part", ownerId: id)
                 DocumentLinksSection(ownerType: "part", ownerId: id)
+                ActivityLink(entityType: "part", entityId: id)
             }
             .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {

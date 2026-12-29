@@ -184,6 +184,7 @@ struct RecurringDetailScreen: View {
             } header: {
                 Text(tr("recurrence_facts"))
             }
+            ActivityLink(entityType: "cost_recurrence", entityId: r.id)
         }
         .pullToRefresh { model.store.refresh() }
     }

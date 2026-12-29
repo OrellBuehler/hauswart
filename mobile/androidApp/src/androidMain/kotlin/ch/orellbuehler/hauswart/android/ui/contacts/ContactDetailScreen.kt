@@ -49,6 +49,7 @@ import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.rememberUriOpener
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.android.ui.sections.ActivityLink
 import ch.orellbuehler.hauswart.android.ui.sections.AttachmentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.DocumentLinksSection
 import ch.orellbuehler.hauswart.feature.contacts.ContactDetailStore
@@ -175,6 +176,7 @@ fun ContactDetailScreen(
                         }
                         AttachmentsSection(ownerType = "contact", ownerId = contact.id)
                         DocumentLinksSection(ownerType = "contact", ownerId = contact.id)
+                        ActivityLink("contact", contact.id)
                     }
                 }
             error != null -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)

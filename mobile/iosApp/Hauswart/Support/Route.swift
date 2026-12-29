@@ -23,6 +23,8 @@ enum Route: Hashable {
     case warranties
     case insurance
     case notifications
+    /// The activity log; with the type and the id of a record its history alone.
+    case activity(String?, String?)
     case search
     case settings
     case outbox
@@ -172,6 +174,8 @@ func destination(for route: Route) -> AnyView {
 
     // Notifications and search
     case .notifications: return AnyView(NotificationsScreen())
+    case let .activity(entityType, entityId):
+        return AnyView(ActivityScreen(entityType: entityType, entityId: entityId))
     case .search: return AnyView(SearchScreen())
 
     // Vehicles

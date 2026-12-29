@@ -47,6 +47,7 @@ import ch.orellbuehler.hauswart.android.ui.components.OfflineNote
 import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.android.ui.sections.ActivityLink
 import ch.orellbuehler.hauswart.android.ui.sections.AttachmentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.CommentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.DocumentLinksSection
@@ -185,6 +186,7 @@ fun DocScreen(
                             AttachmentsSection(ownerType = "page", ownerId = state.pageId)
                             DocumentLinksSection(ownerType = "page", ownerId = state.pageId)
                             CommentsSection(ownerType = "doc_page", ownerId = state.pageId)
+                            ActivityLink("doc_page", state.pageId)
                         }
                     } else {
                         if (state.toc.isNotEmpty()) {

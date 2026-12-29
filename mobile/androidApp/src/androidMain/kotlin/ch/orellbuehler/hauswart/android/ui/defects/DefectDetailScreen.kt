@@ -49,6 +49,7 @@ import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.components.toneColor
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.android.ui.sections.ActivityLink
 import ch.orellbuehler.hauswart.android.ui.sections.AttachmentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.CommentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.DocumentLinksSection
@@ -165,6 +166,7 @@ fun DefectDetailScreen(
                         CommentsSection(ownerType = "defect", ownerId = id)
                         AttachmentsSection(ownerType = "defect", ownerId = id)
                         DocumentLinksSection(ownerType = "defect", ownerId = id)
+                        ActivityLink("defect", id)
                     }
                 }
             error != null -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)

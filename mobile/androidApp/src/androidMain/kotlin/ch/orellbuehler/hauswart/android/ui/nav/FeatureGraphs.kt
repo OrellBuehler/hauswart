@@ -11,6 +11,7 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import ch.orellbuehler.hauswart.android.ui.activity.activityGraph
 import ch.orellbuehler.hauswart.android.ui.appointments.appointmentsGraph
 import ch.orellbuehler.hauswart.android.ui.budgets.budgetsGraph
 import ch.orellbuehler.hauswart.android.ui.components.AppScaffold
@@ -66,6 +67,9 @@ fun NavGraphBuilder.featureGraphs(nav: NavController) {
 
     // Parts
     partsGraph(nav)
+
+    // Activity log
+    activityGraph(nav)
 
     // Emergency
     composable(Routes.EMERGENCY) { EmergencyScreen(nav) }

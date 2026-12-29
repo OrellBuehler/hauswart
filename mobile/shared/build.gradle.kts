@@ -23,6 +23,11 @@ abstract class GenerateMessages : DefaultTask() {
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val mobileEn: DirectoryProperty
 
+    /** Which message says a choice of the activity log, shared with the web app. */
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val activityChoices: RegularFileProperty
+
     @get:OutputDirectory
     abstract val output: DirectoryProperty
 
@@ -48,7 +53,7 @@ abstract class GenerateMessages : DefaultTask() {
         file.writeText(
             buildString {
                 appendLine(
-                    "// Generated from messages/*.json and mobile/messages/*/*.json by the generateMessages Gradle task. Do not edit.",
+                    "// Generated from messages/*.json, mobile/messages/*/*.json and src/lib/activity/choices.json by the generateMessages Gradle task. Do not edit.",
                 )
                 appendLine("package ch.orellbuehler.hauswart.i18n")
                 appendLine()
@@ -105,6 +110,13 @@ abstract class GenerateMessages : DefaultTask() {
                     appendLine("        )")
                 }
                 appendLine("}")
+                appendLine()
+                appendLine("internal val ACTIVITY_CHOICES: Map<String, String> =")
+                appendLine("    mapOf(")
+                load(activityChoices.get().asFile).forEach { (field, prefix) ->
+                    appendLine("        \"${kotlinLiteral(field)}\" to \"${kotlinLiteral(prefix)}\",")
+                }
+                appendLine("    )")
             },
         )
     }
@@ -165,6 +177,7 @@ val generateMessages =
         webEn.set(rootProject.layout.projectDirectory.file("../messages/en.json"))
         mobileDe.set(rootProject.layout.projectDirectory.dir("messages/de"))
         mobileEn.set(rootProject.layout.projectDirectory.dir("messages/en"))
+        activityChoices.set(rootProject.layout.projectDirectory.file("../src/lib/activity/choices.json"))
         output.set(layout.buildDirectory.dir("generated/messages/commonMain/kotlin"))
     }
 

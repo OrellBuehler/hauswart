@@ -75,6 +75,7 @@ import ch.orellbuehler.hauswart.android.ui.inventory.AddSection
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.nav.open
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.android.ui.sections.ActivityLink
 import ch.orellbuehler.hauswart.android.ui.sections.CommentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.DocumentLinksSection
 import ch.orellbuehler.hauswart.feature.applink.AppLink
@@ -432,6 +433,7 @@ private fun DetailBody(
         view.expectedCost?.let { LabeledValue(tr("task_expected_cost_label"), it) }
         LabeledValue(tr("task_created"), view.created)
     }
+    ActivityLink("task", view.id)
 }
 
 @Composable

@@ -142,6 +142,7 @@ struct AppointmentDetailScreen: View {
                 }
                 AttachmentsSection(ownerType: "appointment", ownerId: id)
                 CommentsSection(ownerType: "appointment", ownerId: id)
+                ActivityLink(entityType: "appointment", entityId: id)
             }
             .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {

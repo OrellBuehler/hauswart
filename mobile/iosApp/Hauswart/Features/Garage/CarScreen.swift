@@ -137,6 +137,12 @@ struct CarScreen: View {
                             LinkRow(route: Route.vehicleStats(id)) {
                                 Label(tr("m_vehicle_link_stats"), systemImage: "chart.bar")
                             }
+                            if ActivityLink.available {
+                                Divider()
+                                LinkRow(route: Route.activity("asset", id)) {
+                                    ActivityLink.label
+                                }
+                            }
                         }
                     }
                     .padding()

@@ -11,7 +11,8 @@ fields and decisions of the cost forecast.
   the browser, the apps, by an assistant or by hauswart itself. Filter it by person, area, action, way and date; what was deleted together stays
   together. Every task, device, cost entry, contact and so on links to its own history. Tokens, passwords, secret blocks and the texts of
   comments are not kept, and changes to somebody's own connections and calendars are visible only to them. The log begins with the upgrade;
-  it is not pruned and cannot be cleared. For programs: `GET /activity`, the MCP tool `list_activity`, `activity` in `features`.
+  it is not pruned and cannot be cleared. The next version of the apps has the page as well. For programs: `GET /activity`, the MCP tool
+  `list_activity`, `activity` in `features`.
 - **Push in the iPhone app, for whoever publishes the app themselves.** The server can send to the native iPhone app through Apple when
   it has the Apple key of the developer account the app is published from (`HAUSWART_APNS_KEY`, `HAUSWART_APNS_KEY_ID`,
   `HAUSWART_APNS_TEAM_ID`; the README has the steps). Each person switches it on in the app; Apple can read the text of these

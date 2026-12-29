@@ -32,6 +32,8 @@ object Routes {
     const val SETTINGS = "settings"
     const val OUTBOX = "outbox"
 
+    const val ACTIVITY_ROUTE = "activity?type={type}&id={id}"
+
     const val TASK_ROUTE = "tasks/{id}"
     const val TASKS_DUE_ROUTE = "tasks/due/{due}"
     const val TASK_NEW_ROUTE = "tasks/new?assetId={assetId}"
@@ -199,6 +201,12 @@ object Routes {
         val query = listOfNotNull(bookArg?.let { "book=${arg(it)}" }, year?.takeIf { it > 0 }?.let { "year=$it" }).joinToString("&")
         return "costs/report" + if (query.isEmpty()) "" else "?$query"
     }
+
+    /** Who changed what: of the whole household, or the history of one record. */
+    fun activity(
+        entityType: String? = null,
+        entityId: String? = null,
+    ) = withQuery("activity", "type" to entityType, "id" to entityId)
 
     fun arg(value: String): String = Uri.encode(value)
 

@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.more
 
+import ch.orellbuehler.hauswart.FEATURE_ACTIVITY
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.i18n.tr
@@ -26,6 +27,8 @@ data class MoreState(
     val documentSystem: Boolean = false,
     /** How many items wait in the outbox or were refused; the row "Noch nicht gesendet" shows while it is above 0. */
     val unsent: Int = 0,
+    /** The server keeps who changed what; one from before that has no row for it. */
+    val activity: Boolean = false,
 )
 
 private val DOCUMENT_PROVIDERS = setOf("paperless")
@@ -42,8 +45,14 @@ class MoreStore(
             MoreState(
                 userName = user?.displayName?.ifBlank { null } ?: user?.username ?: "",
                 username = user?.username ?: "",
-                groups = moreGroups(documentSystem = false, unsent = app.outbox.state.value.items.size),
+                groups =
+                    moreGroups(
+                        documentSystem = false,
+                        unsent = app.outbox.state.value.items.size,
+                        activity = FEATURE_ACTIVITY in app.household.features,
+                    ),
                 unsent = app.outbox.state.value.items.size,
+                activity = FEATURE_ACTIVITY in app.household.features,
             )
         },
     ) {
@@ -51,10 +60,14 @@ class MoreStore(
         onChange(app, "documents", "integrations") { load() }
         load()
         scope.launch {
+            val activity = app.household.supports(FEATURE_ACTIVITY)
+            update { it.copy(activity = activity, groups = moreGroups(it.documentSystem, it.unsent, activity)) }
+        }
+        scope.launch {
             app.outbox.ensureLoaded()
             app.outbox.state.collect { outbox ->
                 val unsent = outbox.items.size
-                update { it.copy(unsent = unsent, groups = moreGroups(it.documentSystem, unsent)) }
+                update { it.copy(unsent = unsent, groups = moreGroups(it.documentSystem, unsent, it.activity)) }
             }
         }
     }
@@ -71,7 +84,7 @@ class MoreStore(
     }
 
     private fun show(documentSystem: Boolean) {
-        update { it.copy(documentSystem = documentSystem, groups = moreGroups(documentSystem, it.unsent)) }
+        update { it.copy(documentSystem = documentSystem, groups = moreGroups(documentSystem, it.unsent, it.activity)) }
     }
 }
 
@@ -80,6 +93,7 @@ private fun item(id: String) = MoreItem(id, tr("nav_$id"))
 fun moreGroups(
     documentSystem: Boolean = false,
     unsent: Int = 0,
+    activity: Boolean = false,
 ): List<MoreGroup> =
     listOf(
         MoreGroup(
@@ -87,6 +101,7 @@ fun moreGroups(
             listOfNotNull(
                 if (unsent > 0) MoreItem("outbox", tr("m_outbox_title"), unsent.toString()) else null,
                 item("appointments"),
+                if (activity) item("activity") else null,
             ),
         ),
         MoreGroup(

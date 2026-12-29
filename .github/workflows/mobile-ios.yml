@@ -11,6 +11,7 @@ on:
     paths:
       - "mobile/**"
       - "messages/**"
+      - "src/lib/activity/choices.json"
       - "docs/openapi.json"
       - ".github/workflows/mobile-ios.yml"
       - ".github/actions/ios-setup/**"
@@ -43,6 +44,7 @@ jobs:
             relevant:
               - 'mobile/**'
               - 'messages/**'
+              - 'src/lib/activity/choices.json'
               - 'docs/openapi.json'
               - '.github/workflows/mobile-ios.yml'
               - '.github/actions/ios-setup/**'

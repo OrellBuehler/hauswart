@@ -58,6 +58,7 @@ import ch.orellbuehler.hauswart.android.ui.components.rememberUriOpener
 import ch.orellbuehler.hauswart.android.ui.inventory.AddSection
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.android.ui.sections.ActivityLink
 import ch.orellbuehler.hauswart.android.ui.sections.AttachmentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.CommentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.DocumentLinksSection
@@ -255,6 +256,7 @@ fun PartDetailScreen(
                         CommentsSection(ownerType = "part", ownerId = id)
                         AttachmentsSection(ownerType = "part", ownerId = id)
                         DocumentLinksSection(ownerType = "part", ownerId = id)
+                        ActivityLink("part", id)
                     }
                 }
             error != null -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)
