@@ -11,5 +11,6 @@ export const API_FEATURES = [
   "floorPlans",
   "appPush",
   "activity",
+  "costForecast",
 ] as const;
 export type ApiFeature = (typeof API_FEATURES)[number];

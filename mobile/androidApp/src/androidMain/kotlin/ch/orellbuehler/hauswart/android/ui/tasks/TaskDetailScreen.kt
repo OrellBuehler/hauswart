@@ -429,6 +429,7 @@ private fun DetailBody(
         }
         view.billUrl?.let { url -> LabeledValue(tr("task_bill_label"), tr("finance_open_in_app"), onClick = { onOpenBill(url) }) }
         view.effort?.let { LabeledValue(tr("task_effort"), it) }
+        view.expectedCost?.let { LabeledValue(tr("task_expected_cost_label"), it) }
         LabeledValue(tr("task_created"), view.created)
     }
 }

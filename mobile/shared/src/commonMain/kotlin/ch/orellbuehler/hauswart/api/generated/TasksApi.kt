@@ -230,6 +230,8 @@ data class TasksCreateRequest(
     /** low | normal | high */
     val priority: String? = null,
     val effortMinutes: Long? = null,
+    val expectedCostMinor: Long? = null,
+    val expectedCostCurrency: String? = null,
     val assetId: String? = null,
     val roomId: String? = null,
     val trigger: Trigger,
@@ -278,6 +280,8 @@ data class TasksUpdateRequest(
     /** low | normal | high */
     val priority: String? = null,
     val effortMinutes: Patch<Long> = Patch.Keep,
+    val expectedCostMinor: Patch<Long> = Patch.Keep,
+    val expectedCostCurrency: Patch<String> = Patch.Keep,
     val assetId: Patch<String> = Patch.Keep,
     val roomId: Patch<String> = Patch.Keep,
     val trigger: Trigger? = null,

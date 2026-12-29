@@ -26,6 +26,7 @@ import ch.orellbuehler.hauswart.android.ui.components.DateField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoneyField
 import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.QueuedNotice
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
@@ -299,6 +300,24 @@ fun AssetEditScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (state.forecastSupported) {
+                                TextField(
+                                    tr("asset_expected_life"),
+                                    current.expectedLifeYears,
+                                    { form = current.copy(expectedLifeYears = it) },
+                                    error = errors["expectedLifeYears"],
+                                    hint = state.lifeYearsHint,
+                                    keyboardType = KeyboardType.Number,
+                                )
+                                MoneyField(
+                                    tr("asset_replacement_cost_label"),
+                                    current.replacementCost,
+                                    { form = current.copy(replacementCost = it) },
+                                    currency = state.priceCurrency,
+                                    error = errors["replacementCostMinor"],
+                                    hint = tr("asset_replacement_cost_hint"),
+                                )
+                            }
                         }
                         if (!isVehicle || current.notes.isNotEmpty()) {
                             TextField(

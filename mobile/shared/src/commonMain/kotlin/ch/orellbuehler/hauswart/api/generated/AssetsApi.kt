@@ -110,6 +110,9 @@ data class AssetsCreateRequest(
     val purchaseDate: String? = null,
     /** date */
     val installedDate: String? = null,
+    val expectedLifeYears: Long? = null,
+    val replacementCostMinor: Long? = null,
+    val replacementCostCurrency: String? = null,
     /** date */
     val warrantyUntil: String? = null,
     /** date */
@@ -145,6 +148,9 @@ data class AssetsUpdateRequest(
     val purchaseDate: Patch<String> = Patch.Keep,
     /** date */
     val installedDate: Patch<String> = Patch.Keep,
+    val expectedLifeYears: Patch<Long> = Patch.Keep,
+    val replacementCostMinor: Patch<Long> = Patch.Keep,
+    val replacementCostCurrency: Patch<String> = Patch.Keep,
     /** date */
     val warrantyUntil: Patch<String> = Patch.Keep,
     /** date */

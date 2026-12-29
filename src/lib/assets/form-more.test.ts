@@ -22,6 +22,8 @@ const input = (over: Partial<AssetMoreInput> = {}): AssetMoreInput => ({
   installedDate: "",
   warrantyUntil: "",
   warrantyExtendedUntil: "",
+  expectedLifeYears: undefined,
+  replacementCost: "",
   notes: "",
   showOnEmergency: false,
   species: "",
@@ -72,11 +74,13 @@ describe("assetMore", () => {
         barcode: "2098765432109",
         purchaseDate: "2026-01-02",
         warrantyUntil: "2028-01-02",
+        expectedLifeYears: 12,
+        replacementCost: "900",
         notes: "Filter alle drei Monate",
         showOnEmergency: true,
       }),
     );
-    expect(more.filled).toBe(7);
+    expect(more.filled).toBe(9);
     expect(more.summary).toBe("");
   });
 
@@ -138,6 +142,7 @@ describe("assetMoreInvalid", () => {
     expect(assetMoreInvalid("device", { kind: "nein" })).toBe(true);
     expect(assetMoreInvalid("device", { parentAssetId: "nein" })).toBe(true);
     expect(assetMoreInvalid("vehicle", { costBookId: "zu" })).toBe(true);
+    expect(assetMoreInvalid("device", { expectedLifeYears: "x" })).toBe(true);
     expect(assetMoreInvalid("vehicle", { plate: "zu lang" })).toBe(false);
     expect(assetMoreInvalid("plant", { summerEveryDays: "x" })).toBe(true);
     expect(assetMoreInvalid("device", { kind: undefined })).toBe(false);

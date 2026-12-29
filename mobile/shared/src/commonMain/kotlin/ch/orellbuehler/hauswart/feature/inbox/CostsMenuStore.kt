@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.inbox
 
+import ch.orellbuehler.hauswart.FEATURE_COST_FORECAST
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.i18n.tr
@@ -7,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
 const val MENU_REPORT = "report"
+const val MENU_FORECAST = "forecast"
 const val MENU_BUDGETS = "budgets"
 const val MENU_RECURRING = "recurring"
 const val MENU_INBOX = "inbox"
@@ -26,12 +28,12 @@ data class CostsMenuState(
 )
 
 /**
- * What the menu of the costs tab offers: budgets, recurring costs, receipts, books and tags always, the finance inbox only
- * while a finance app is connected. The receipts entry carries the number of receipts that wait.
+ * What the menu of the costs tab offers: budgets, recurring costs, receipts, books and tags always, the forecast when the server
+ * has one, the finance inbox only while a finance app is connected. The receipts entry carries the number of receipts that wait.
  */
 class CostsMenuStore(
     private val app: HauswartApp,
-) : Store<CostsMenuState>(CostsMenuState(entries = build(false, 0))) {
+) : Store<CostsMenuState>(CostsMenuState(entries = build(forecastKnown(app), false, 0))) {
     init {
         onChange(app, "costs") { load() }
         load()
@@ -39,7 +41,8 @@ class CostsMenuStore(
 
     private fun load() {
         // The menu is a convenience: when the connections or the count cannot be read it keeps the entries that need neither.
-        launch({ _ -> update { it.copy(entries = build(false, 0)) } }) {
+        launch({ _ -> update { it.copy(entries = build(forecastKnown(app), false, 0)) } }) {
+            val forecast = app.household.supports(FEATURE_COST_FORECAST)
             val (connected, pending) =
                 coroutineScope {
                     val integrations =
@@ -58,17 +61,21 @@ class CostsMenuStore(
                         }
                     integrations.await() to count.await()
                 }
-            update { it.copy(entries = build(connected, pending)) }
+            update { it.copy(entries = build(forecast, connected, pending)) }
         }
     }
 
     private companion object {
+        fun forecastKnown(app: HauswartApp): Boolean = FEATURE_COST_FORECAST in app.household.features
+
         fun build(
+            forecast: Boolean,
             financeConnected: Boolean,
             pendingReceipts: Long,
         ): List<CostsMenuEntry> =
             listOfNotNull(
                 CostsMenuEntry(MENU_REPORT, tr("costs_tab_report"), null),
+                if (forecast) CostsMenuEntry(MENU_FORECAST, tr("costs_forecast"), null) else null,
                 CostsMenuEntry(MENU_BUDGETS, tr("budgets_title"), null),
                 CostsMenuEntry(MENU_RECURRING, tr("recurrence_title"), null),
                 if (financeConnected) CostsMenuEntry(MENU_INBOX, tr("finance_inbox_title"), null) else null,

@@ -79,6 +79,7 @@ class ReplicaTest {
                 "GET /api/v1/assets/a1/vehicle",
                 "GET /api/v1/assets/a2/notes",
                 "GET /api/v1/appointments",
+                "GET /api/v1/costs/forecast",
                 "GET /api/v1/dashboard",
                 "GET /api/v1/notifications",
                 "GET /api/v1/notifications/unread-count",
@@ -151,6 +152,7 @@ class ReplicaTest {
                     "GET /api/v1/cost-budgets",
                     "GET /api/v1/costs/budgets/status",
                     "GET /api/v1/cost-recurrences",
+                    "GET /api/v1/costs/forecast",
                     "GET /api/v1/integrations",
                     "GET /api/v1/finance/suggestions",
                     "GET /api/v1/dashboard",
@@ -162,7 +164,13 @@ class ReplicaTest {
             world.move("parts")
             pass()
             assertEquals(
-                listOf("GET /api/v1/sync/state", "GET /api/v1/parts", "GET /api/v1/parts/order-now", "GET /api/v1/dashboard"),
+                listOf(
+                    "GET /api/v1/sync/state",
+                    "GET /api/v1/parts",
+                    "GET /api/v1/parts/order-now",
+                    "GET /api/v1/costs/forecast",
+                    "GET /api/v1/dashboard",
+                ),
                 world.since(before),
             )
         }
@@ -197,7 +205,13 @@ class ReplicaTest {
             world.move("tasks")
             pass()
             assertEquals(
-                listOf("GET /api/v1/sync/state", "GET /api/v1/tasks", "GET /api/v1/hints", "GET /api/v1/dashboard"),
+                listOf(
+                    "GET /api/v1/sync/state",
+                    "GET /api/v1/tasks",
+                    "GET /api/v1/hints",
+                    "GET /api/v1/costs/forecast",
+                    "GET /api/v1/dashboard",
+                ),
                 world.since(before),
             )
         }

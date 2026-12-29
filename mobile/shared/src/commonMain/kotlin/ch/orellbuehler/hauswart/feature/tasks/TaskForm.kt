@@ -22,6 +22,8 @@ data class TaskForm(
     val category: String = "maintenance",
     val priority: String = "normal",
     val effort: String = "",
+    /** What doing it once costs, for the cost forecast. */
+    val expectedCost: String = "",
     val assetId: String = "",
     val roomId: String = "",
     val trigger: TriggerForm = TriggerForm(),
@@ -42,6 +44,7 @@ data class TaskForm(
             "category" -> category
             "priority" -> priority
             "effort" -> effort
+            "expectedCost" -> expectedCost
             "assetId" -> assetId
             "roomId" -> roomId
             "assignMode" -> assignMode
@@ -62,6 +65,7 @@ data class TaskForm(
             "category" -> copy(category = text)
             "priority" -> copy(priority = text)
             "effort" -> copy(effort = text)
+            "expectedCost" -> copy(expectedCost = text)
             "assetId" -> copy(assetId = text)
             "roomId" -> copy(roomId = text)
             "assignMode" -> copy(assignMode = text)
@@ -76,7 +80,7 @@ data class TaskForm(
 
     /**
      * How many of the fields in "Weitere Angaben" hold something other than their default: Beschreibung, Kategorie, Priorität,
-     * Aufwand, Raum, the rest of the rhythm, Erinnerungen an, Karenzfrist, Bald fällig ab and the preparations (one for the list).
+     * Aufwand, erwartete Kosten, Raum, the rest of the rhythm, Erinnerungen an, Karenzfrist, Bald fällig ab and the preparations (one for the list).
      */
     fun moreFilled(today: String): Int =
         countFilled(
@@ -84,6 +88,7 @@ data class TaskForm(
             category != "maintenance",
             priority != "normal",
             effort.isNotBlank(),
+            expectedCost.isNotBlank(),
             roomId.isNotEmpty(),
             notifyMode != "assignee",
             graceDays.isNotBlank() && graceDays.trim() != "0",

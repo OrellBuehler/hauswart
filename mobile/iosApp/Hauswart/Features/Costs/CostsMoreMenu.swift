@@ -1,8 +1,8 @@
 import shared
 import SwiftUI
 
-/// The menu in the toolbar of the costs tab: budgets, recurring costs, the finance inbox (only while a finance app is
-/// connected), the receipts, the cost books, the tags and, with `onSelect`, picking entries to move.
+/// The menu in the toolbar of the costs tab: the forecast, budgets, recurring costs, the finance inbox (only while a finance
+/// app is connected), the receipts, the cost books, the tags and, with `onSelect`, picking entries to move.
 struct CostsMoreMenu: View {
     @StateObject private var model = Observed(CostsMenuStore(app: AppEnv.app))
     private let bookArg: String
@@ -39,6 +39,7 @@ struct CostsMoreMenu: View {
     private func route(for key: String) -> Route {
         switch key {
         case CostsMenuStoreKt.MENU_REPORT: return .costsReport(bookArg, year)
+        case CostsMenuStoreKt.MENU_FORECAST: return .costsForecast
         case CostsMenuStoreKt.MENU_BUDGETS: return .costsBudgets
         case CostsMenuStoreKt.MENU_RECURRING: return .costsRecurring
         case CostsMenuStoreKt.MENU_INBOX: return .costsInbox
@@ -51,6 +52,7 @@ struct CostsMoreMenu: View {
     private func symbol(for key: String) -> String {
         switch key {
         case CostsMenuStoreKt.MENU_REPORT: return "chart.bar"
+        case CostsMenuStoreKt.MENU_FORECAST: return "chart.line.uptrend.xyaxis"
         case CostsMenuStoreKt.MENU_BUDGETS: return "gauge.with.dots.needle.50percent"
         case CostsMenuStoreKt.MENU_RECURRING: return "repeat"
         case CostsMenuStoreKt.MENU_INBOX: return "tray"

@@ -27,6 +27,13 @@
   import FieldSelect from "#lib/components/tasks/option-select.svelte";
   import { Switch } from "#lib/components/ui/switch/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import NumberField from "#lib/components/tasks/number-field.svelte";
+  import {
+    lifeYearsError,
+    lifeYearsHint,
+    priceText,
+    readPrice,
+  } from "#lib/costs/forecast-values.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { vehicleChoices } from "#lib/garage/accessories.ts";
   import { garageHref, garageListHref } from "#lib/garage/links.ts";
@@ -51,6 +58,7 @@
     initialParentId = null,
     cars = [],
     today,
+    currency,
     vehicle,
 
     /** Every cost book: a vehicle picks the one its fuel fills are booked into. */
@@ -68,6 +76,8 @@
     initialParentId?: string | null;
     cars?: Asset[];
     today: string;
+    /** The household's. */
+    currency: string;
     vehicle?: Vehicle | null;
   } = $props();
 
@@ -93,6 +103,13 @@
   let installedDate = $state(seed?.installedDate ?? "");
   let warrantyUntil = $state(seed?.warrantyUntil ?? "");
   let warrantyExtendedUntil = $state(seed?.warrantyExtendedUntil ?? "");
+  let expectedLifeYears = $state(seed?.expectedLifeYears ?? undefined);
+  /* svelte-ignore state_referenced_locally */
+  const priceCurrency = seed?.replacementCostCurrency ?? currency;
+  let replacementCost = $state(
+    priceText(seed?.replacementCostMinor, priceCurrency),
+  );
+  let valueErrors = $state<Record<string, string | undefined>>({});
   let showOnEmergency = $state(seed?.showOnEmergency ?? false);
   let notes = $state(seed?.notes ?? "");
   let species = $state(seed?.species ?? "");
@@ -129,6 +146,8 @@
       installedDate,
       warrantyUntil,
       warrantyExtendedUntil,
+      expectedLifeYears,
+      replacementCost,
       showOnEmergency,
       notes,
       species,
@@ -193,6 +212,8 @@
       installedDate,
       warrantyUntil,
       warrantyExtendedUntil,
+      expectedLifeYears,
+      replacementCost,
       notes,
       showOnEmergency,
       species,
@@ -213,6 +234,7 @@
       kind: kindError,
       parentAssetId: parentError,
       ...vehicleErrors,
+      ...valueErrors,
     }),
   );
   /** The car a new asset was started from (`?vehicle=`): cancelling and saving return to its accessories. */
@@ -263,6 +285,19 @@
       error = m.form_check_fields();
       return;
     }
+    const price = isPlant
+      ? { minor: null }
+      : readPrice(replacementCost, priceCurrency);
+    valueErrors = isPlant
+      ? {}
+      : {
+          expectedLifeYears: lifeYearsError(expectedLifeYears),
+          replacementCostMinor: price.error,
+        };
+    if (price.minor === undefined || valueErrors.expectedLifeYears) {
+      error = m.form_check_fields();
+      return;
+    }
     pending = true;
     error = undefined;
     kindError = undefined;
@@ -288,6 +323,14 @@
         installedDate: optionalDate(installedDate),
         warrantyUntil: optionalDate(warrantyUntil),
         warrantyExtendedUntil: optionalDate(warrantyExtendedUntil),
+        ...(isPlant
+          ? {}
+          : {
+              expectedLifeYears: expectedLifeYears ?? null,
+              replacementCostMinor: price.minor,
+              replacementCostCurrency:
+                price.minor === null ? null : priceCurrency,
+            }),
         showOnEmergency,
         notes,
         species,
@@ -786,6 +829,42 @@
                   {m.asset_warranty_extended_hint()}
                 </p>
               </div>
+              <Field
+                id="asset-life"
+                label={m.asset_expected_life()}
+                hint={lifeYearsHint(seed?.usualLifeYears)}
+                error={valueErrors.expectedLifeYears}
+              >
+                {#snippet children({ describedby, invalid })}
+                  <NumberField
+                    id="asset-life"
+                    bind:value={expectedLifeYears}
+                    placeholder={seed?.usualLifeYears
+                      ? String(seed.usualLifeYears)
+                      : ""}
+                    {invalid}
+                    {describedby}
+                  />
+                {/snippet}
+              </Field>
+              <Field
+                id="asset-price"
+                label={m.asset_replacement_cost({ currency: priceCurrency })}
+                hint={m.asset_replacement_cost_hint()}
+                error={valueErrors.replacementCostMinor}
+              >
+                {#snippet children({ describedby, invalid })}
+                  <Input
+                    id="asset-price"
+                    class="h-10 tabular-nums"
+                    inputmode="decimal"
+                    autocomplete="off"
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={describedby}
+                    bind:value={replacementCost}
+                  />
+                {/snippet}
+              </Field>
               {#if seed?.warrantySource === "document"}
                 <p
                   class="text-muted-foreground flex items-start gap-2 text-xs text-pretty sm:col-span-2"

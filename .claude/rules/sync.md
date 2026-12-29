@@ -121,7 +121,7 @@ The server half of offline use in the apps: a client that kept a copy of the dat
   comments, attachments and notes of a topic are listed with it. Over-listing costs a read that was not needed, under-listing
   leaves a screen stale, so a doubtful table goes in. **Derived endpoints have no topic of their own**: the dashboard is
   `tasks` + `defects` + `assets` (warranties) + `parts` (order list) + `costs`; `GET /warranties` `assets`; `GET /parts/order-now`
-  `parts`; cost summary, balances, budgets and the receipt queue `costs`; vehicle statistics `vehicles`; `search` and
+  `parts`; cost summary, balances, budgets and the receipt queue `costs`; the cost forecast `costs` + `insurance` + `tasks` + `assets` + `parts`; vehicle statistics `vehicles`; `search` and
   `emergency` read from several (the client re-asks them when any of them moves); the calendar feeds and guest pages are not
   synced. The receipt queue and the finance inbox are in `costs` (with `vehicle_details`, whose unit a fuel receipt shows), the hints, notes, service log and warranties in `assets`.
 - **Date-dependent topics** (`today: true`): `tasks` (statuses, preparations), `assets` (warranty status and days left),

@@ -465,6 +465,49 @@ class InventoryStoresTest {
     private val coded = assetJson("a1", "Oven").replace("\"serialNumber\":null", "\"serialNumber\":null,\"barcode\":\"2098765432109\"")
 
     @Test
+    fun theLifeAndThePriceOfADeviceAreAskedOnlyOnAServerThatKnowsThem() =
+        runTest {
+            val oven =
+                assetJson("a1", "Oven").dropLast(1) +
+                    ""","expectedLifeYears":12,"replacementCostMinor":90000,"replacementCostCurrency":"EUR","usualLifeYears":15}"""
+            server.household(features = listOf("costForecast"))
+            server.on("GET", "/api/v1/rooms", page())
+            server.on("GET", "/api/v1/assets/a1", oven)
+            server.on("PATCH", "/api/v1/assets/a1", assetJson("a1", "Oven"))
+            val store = AssetEditStore(app, "a1")
+            val state = store.await { it.initial != null }
+            assertTrue(state.forecastSupported)
+            assertEquals("EUR", state.priceCurrency)
+            val form = assertNotNull(state.initial)
+            assertEquals("12" to "900.00", form.expectedLifeYears to form.replacementCost)
+
+            store.save(form.copy(expectedLifeYears = "0", replacementCost = "viel"))
+            assertEquals(
+                setOf("expectedLifeYears", "replacementCostMinor"),
+                store.await { it.fieldErrors.isNotEmpty() }.fieldErrors.keys,
+            )
+            store.save(form.copy(expectedLifeYears = "14", replacementCost = ""))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("PATCH", "/api/v1/assets/a1").single().json
+            assertEquals(JsonPrimitive(14), body["expectedLifeYears"])
+            assertEquals(JsonNull, body["replacementCostMinor"])
+            assertEquals(JsonNull, body["replacementCostCurrency"])
+            store.close()
+
+            server.household()
+            app.household.refresh()
+            val old = AssetEditStore(app, "a1")
+            val before = old.await { it.initial != null }
+            assertFalse(before.forecastSupported)
+            old.save(assertNotNull(before.initial))
+            old.await { it.savedId != null }
+            val sent = server.requestsTo("PATCH", "/api/v1/assets/a1").last().json
+            assertNull(sent["expectedLifeYears"])
+            assertNull(sent["replacementCostMinor"])
+            old.close()
+        }
+
+    @Test
     fun theBarcodeIsReadChangedAndClearedOnAServerThatKnowsIt() =
         runTest {
             server.household(features = listOf("assetBarcode"))

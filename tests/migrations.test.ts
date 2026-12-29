@@ -2106,7 +2106,8 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
     ]);
     // Every table is still there, and the only tables later migrations added are the idempotency keys (0039), the devices that
     // receive push (0042, 0046), the words of the search index (0043), the floor plans (0044), those of two-step sign-in and
-    // passkeys (0045) and the activity log (0047): a stray table, or one left over from the rebuild, still fails here.
+    // passkeys (0045), the activity log (0047) and the decisions about the cost forecast (0048): a stray table, or one left
+    // over from the rebuild, still fails here.
     const tablesAfter = rows(
       db,
       "select name from sqlite_master where type = 'table' order by name",
@@ -2115,6 +2116,7 @@ CREATE TABLE \`linked\` (\`id\` text PRIMARY KEY NOT NULL, \`parent_id\` text, F
     const before = new Set(tablesBefore.map((t) => t.name));
     expect(tablesAfter.filter((t) => !before.has(t.name))).toEqual([
       { name: "activity_log" },
+      { name: "cost_forecast_choices" },
       { name: "floor_plan_assets" },
       { name: "floor_plan_rooms" },
       { name: "floor_plans" },

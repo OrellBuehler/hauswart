@@ -20,6 +20,8 @@ struct AssetEditScreen: View {
     @State private var installedDate = ""
     @State private var warrantyUntil = ""
     @State private var warrantyExtendedUntil = ""
+    @State private var expectedLifeYears = ""
+    @State private var replacementCost = ""
     @State private var showOnEmergency = false
     @State private var notes = ""
     @State private var species = ""
@@ -198,6 +200,26 @@ struct AssetEditScreen: View {
                 }
                 DateEntry(label: tr("asset_warranty_until"), value: $warrantyUntil, error: errors["warrantyUntil"])
                 DateEntry(label: tr("asset_warranty_extended"), value: $warrantyExtendedUntil, error: errors["warrantyExtendedUntil"])
+                if state.forecastSupported {
+                    TextEntry(
+                        label: tr("asset_expected_life"),
+                        text: $expectedLifeYears,
+                        error: errors["expectedLifeYears"],
+                        keyboard: .numberPad
+                    )
+                    Text(state.lifeYearsHint)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    MoneyEntry(
+                        label: tr("asset_replacement_cost_label"),
+                        text: $replacementCost,
+                        currency: state.priceCurrency,
+                        error: errors["replacementCostMinor"]
+                    )
+                    Text(tr("asset_replacement_cost_hint"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         Section {
@@ -228,6 +250,8 @@ struct AssetEditScreen: View {
             installedDate: installedDate,
             warrantyUntil: warrantyUntil,
             warrantyExtendedUntil: warrantyExtendedUntil,
+            expectedLifeYears: expectedLifeYears,
+            replacementCost: replacementCost,
             showOnEmergency: showOnEmergency,
             notes: notes,
             species: species,
@@ -255,6 +279,8 @@ struct AssetEditScreen: View {
         installedDate = initial.installedDate
         warrantyUntil = initial.warrantyUntil
         warrantyExtendedUntil = initial.warrantyExtendedUntil
+        expectedLifeYears = initial.expectedLifeYears
+        replacementCost = initial.replacementCost
         showOnEmergency = initial.showOnEmergency
         notes = initial.notes
         species = initial.species

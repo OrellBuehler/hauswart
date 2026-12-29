@@ -37,6 +37,7 @@ import ch.orellbuehler.hauswart.android.ui.components.ChoiceField
 import ch.orellbuehler.hauswart.android.ui.components.ErrorBox
 import ch.orellbuehler.hauswart.android.ui.components.InlineError
 import ch.orellbuehler.hauswart.android.ui.components.LoadingBox
+import ch.orellbuehler.hauswart.android.ui.components.MoneyField
 import ch.orellbuehler.hauswart.android.ui.components.MoreFields
 import ch.orellbuehler.hauswart.android.ui.components.SaveBar
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
@@ -193,6 +194,16 @@ private fun DetailsFields(
         hint = tr("task_effort_hint"),
         keyboardType = KeyboardType.Number,
     )
+    if (state.asksCost) {
+        MoneyField(
+            tr("task_expected_cost_label") + " (" + tr("common_optional") + ")",
+            form.expectedCost,
+            { set(form.withField("expectedCost", it)) },
+            currency = state.costCurrency,
+            error = text("expectedCostMinor"),
+            hint = tr("task_expected_cost_hint"),
+        )
+    }
     ChoiceField(tr("task_priority"), form.priority, priorityOptions().pairs(), { set(form.withField("priority", it)) })
     ChoiceField(tr("task_room"), form.roomId, state.rooms.pairs(), { set(form.withField("roomId", it)) }, error = text("roomId"))
 }

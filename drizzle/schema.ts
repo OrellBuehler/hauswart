@@ -35,6 +35,8 @@ import {
   COST_BUDGET_PERIODS,
   COST_CATEGORIES,
   COST_DEDUCTIBLE,
+  COST_FORECAST_CHOICES,
+  COST_FORECAST_SOURCES,
   COST_RECURRENCE_ERRORS,
   COST_RECURRENCE_FREQUENCIES,
   COST_SOURCES,
@@ -307,6 +309,12 @@ export const assets = sqliteTable(
     barcode: text("barcode"),
     purchaseDate: text("purchase_date"),
     installedDate: text("installed_date"),
+    /** How many years it is expected to last; null = what is usual for such a device (`forecast.UsualLife`). */
+    expectedLifeYears: integer("expected_life_years"),
+    /** What a new one is expected to cost; null = what this one cost. */
+    replacementCostMinor: minor("replacement_cost_minor"),
+    /** ISO 4217; set together with the amount. */
+    replacementCostCurrency: text("replacement_cost_currency"),
     warrantyUntil: text("warranty_until"),
     warrantyExtendedUntil: text("warranty_extended_until"),
     /** `document`: the dates came from a linked receipt or warranty document and follow it; a manual edit switches to `manual`. */
@@ -589,6 +597,10 @@ export const tasks = sqliteTable(
       .notNull()
       .default("normal"),
     effortMinutes: integer("effort_minutes"),
+    /** What doing it once is expected to cost, for the forecast; the finance adapter keeps the amount of a bill here. */
+    expectedCostMinor: minor("expected_cost_minor"),
+    /** ISO 4217; set together with the amount. */
+    expectedCostCurrency: text("expected_cost_currency"),
     assetId: text("asset_id").references(() => assets.id, {
       onDelete: "set null",
     }),
@@ -2309,6 +2321,23 @@ export const costRecurrences = sqliteTable(
       sql`${t.interval} >= 1 and ${t.interval} <= 12`,
     ),
   ],
+);
+
+/**
+ * What the household decided about a line of the cost forecast: `exclude` leaves it out of the totals, `include` counts one
+ * the server took for the same payment as another. The forecast itself is never stored. `ref` is the id of the record
+ * behind the line, or for a payment found in the booked entries (`history`) a hash of what those have in common.
+ */
+export const costForecastChoices = sqliteTable(
+  "cost_forecast_choices",
+  {
+    id: id(),
+    source: text("source", { enum: COST_FORECAST_SOURCES }).notNull(),
+    ref: text("ref").notNull(),
+    choice: text("choice", { enum: COST_FORECAST_CHOICES }).notNull(),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("cost_forecast_choices_ref_idx").on(t.source, t.ref)],
 );
 
 /**

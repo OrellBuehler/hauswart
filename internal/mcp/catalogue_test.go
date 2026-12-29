@@ -12,7 +12,7 @@ import (
 
 // A client puts every description and input schema into the model's context in every conversation, so the tool list
 // has a budget. Raise it on purpose only.
-const contextBudget = 104_000
+const contextBudget = 105_500
 
 var toolName = regexp.MustCompile(`^[a-z]+(_[a-z]+)*$`)
 

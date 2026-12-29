@@ -5,6 +5,7 @@ dashboard-dark  dark   home
 tasks           light  tasks
 task            light  task
 costs           light  costs
+forecast        light  forecast
 inventory       light  inventory
 asset           light  asset
 vehicle         light  vehicle

@@ -312,6 +312,8 @@ describe("registry", () => {
         "GET /api/v1/cost-budgets both",
         "POST /api/v1/cost-budgets both",
         "GET /api/v1/costs/budgets/status both",
+        "GET /api/v1/costs/forecast both",
+        "PUT /api/v1/costs/forecast/choices both",
         "GET /api/v1/costs/exchange-rates both",
         "GET /api/v1/cost-budgets/{id} both",
         "PATCH /api/v1/cost-budgets/{id} both",
