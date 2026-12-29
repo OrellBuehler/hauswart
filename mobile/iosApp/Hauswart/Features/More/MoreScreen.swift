@@ -58,6 +58,7 @@ struct MoreScreen: View {
         switch id {
         case "outbox": return Target(route: .outbox, systemImage: "icloud.slash")
         case "appointments": return Target(route: .appointments, systemImage: "calendar.badge.clock")
+        case "activity": return Target(route: .activity(nil, nil), systemImage: "clock.arrow.circlepath")
         case "garage": return Target(route: .garage, systemImage: "car")
         case "rooms": return Target(route: .rooms, systemImage: "door.left.hand.open")
         case "plants": return Target(route: .plants, systemImage: "leaf")

@@ -82,4 +82,17 @@ class MoreStoreTest {
             assertFalse("documents" in ids(store.value))
             store.close()
         }
+
+    @Test
+    fun theChangesAreListedOnlyWhenTheServerKeepsThem() =
+        runTest {
+            server.on("GET", "/api/v1/integrations", """{"items":[],"nextCursor":null}""")
+            server.household()
+            assertFalse("activity" in ids(MoreStore(app).await { it.groups.isNotEmpty() }))
+            server.awaitRequest("GET", "/api/v1/household")
+
+            server.household(features = listOf("activity"))
+            app.household.refresh()
+            assertTrue("activity" in ids(MoreStore(app).await { it.activity }))
+        }
 }

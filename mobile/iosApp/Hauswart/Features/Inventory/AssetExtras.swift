@@ -34,6 +34,7 @@ struct RoomExtras: View {
 
     var body: some View {
         DocumentLinksSection(ownerType: "room", ownerId: roomId)
+        ActivityLink(entityType: "room", entityId: roomId)
     }
 }
 
@@ -46,6 +47,7 @@ private struct AssetExtrasScreen: View {
             AttachmentsSection(ownerType: "asset", ownerId: assetId)
             DocumentLinksSection(ownerType: "asset", ownerId: assetId)
             CommentsSection(ownerType: "asset", ownerId: assetId)
+            ActivityLink(entityType: "asset", entityId: assetId)
         }
         .navigationTitle(tr("m_asset_extras"))
         .navigationBarTitleDisplayMode(.inline)

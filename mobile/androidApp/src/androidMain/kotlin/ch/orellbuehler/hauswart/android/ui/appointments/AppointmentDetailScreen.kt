@@ -48,6 +48,7 @@ import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.StatusChip
 import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
+import ch.orellbuehler.hauswart.android.ui.sections.ActivityLink
 import ch.orellbuehler.hauswart.android.ui.sections.AttachmentsSection
 import ch.orellbuehler.hauswart.android.ui.sections.CommentsSection
 import ch.orellbuehler.hauswart.feature.appointments.AppointmentDetailStore
@@ -160,6 +161,7 @@ fun AppointmentDetailScreen(
                         }
                         AttachmentsSection(ownerType = "appointment", ownerId = id)
                         CommentsSection(ownerType = "appointment", ownerId = id)
+                        ActivityLink("appointment", id)
                     }
                 }
             error != null -> ErrorBox(error, Modifier.padding(padding), onRetry = store::refresh)

@@ -8,6 +8,7 @@ paths:
   - "src/lib/activity/**"
   - "src/lib/components/activity/**"
   - "src/routes/?app?/activity/**"
+  - "mobile/shared/src/commonMain/kotlin/ch/orellbuehler/hauswart/feature/activity/**"
   - "tests/api/v1/activity/**"
   - "drizzle/schema.ts"
 ---
@@ -68,3 +69,6 @@ answered only to the person the token belongs to.
 `/activity` groups by day; filters are in the address (`filters.ts`), `entityType` and `entityId` give the history of one record.
 Detail pages end with `ActivityLink`. An edit shows its first three changes, a new or deleted record its values on request. A field, kind or
 choice this version has no word for gets a general one.
+
+The phone apps have the same page and links (`mobile/CLAUDE.md`, "Activity log"). They read `choices.json` when they are built, so a changed
+prefix or a removed message shows up in their builds as well.

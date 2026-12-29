@@ -66,6 +66,9 @@ const val FEATURE_FLOOR_PLANS = "floorPlans"
 /** The server has `/me/app-push`: it can send to the iPhone app through Apple when it has a key for that. */
 const val FEATURE_APP_PUSH = "appPush"
 
+/** The server keeps who changed what (`/activity`). */
+const val FEATURE_ACTIVITY = "activity"
+
 /** Reserved topic: the server answered again after a request that got no answer. Every store that uses `onChange` also runs its block on it. */
 const val TOPIC_RECONNECTED = "reconnected"
 

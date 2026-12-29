@@ -9,5 +9,6 @@ struct CostExtras: View {
         AttachmentsSection(ownerType: "cost", ownerId: costId)
         CommentsSection(ownerType: "cost", ownerId: costId)
         DocumentLinksSection(ownerType: "cost", ownerId: costId)
+        ActivityLink(entityType: "cost_entry", entityId: costId)
     }
 }

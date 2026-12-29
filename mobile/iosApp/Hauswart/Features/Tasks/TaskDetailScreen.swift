@@ -177,6 +177,7 @@ struct TaskDetailScreen: View {
                     ValueRow(label: tr("task_effort"), value: view.effort)
                     ValueRow(label: tr("task_created"), value: view.created)
                 }
+                ActivityLink(entityType: "task", entityId: id)
             }
             .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {

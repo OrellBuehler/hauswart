@@ -107,7 +107,7 @@ The tabs are Dashboard, tasks, costs, inventory and More on both platforms, as i
 Every area of the web app has its screens: home, tasks (with the trigger editor), appointments,
 inventory (devices, plants, rooms, warranties), the garage (cars with their parts and accessories) and vehicles, defects, parts, contacts, costs (entries,
 quick entry, balances, budgets, recurring costs, inbox, receipts, books, tags), docs, documents,
-emergency, insurance, notifications, search, settings and local reminders (`feature/reminders`,
+emergency, insurance, the activity log, notifications, search, settings and local reminders (`feature/reminders`,
 planned on the device from the server's data, see "Reminders and their buttons") and, on the iPhone, push from the household's server
 (see "Push on the iPhone").
 
@@ -141,6 +141,13 @@ planned on the device from the server's data, see "Reminders and their buttons")
   car, reading, day and fill type (`ReceiptRowView.kindLabel`, `fuelCar`, `fuelFill`).
 - Notifications of the kinds `receipt` and `budget` open the cost entry, the receipt queue (`LINK_RECEIPTS`) or the budgets
   (`LINK_BUDGETS`). Their two push stages are listed in the settings by a server with `fuelReceipts` (an older one refuses to save them).
+- Activity log (`feature/activity`, Android `ui/activity/`, iOS `Features/Activity/`, `.claude/rules/activity.md`): "Änderungen" under
+  More, and `ActivityLink` at the end of a detail screen, which opens the same screen for one record. Both are there only when the
+  server's `features` have `activity` (`FEATURE_ACTIVITY`). `ActivityStore` decides what a row shows (`ActivityRow`): the first changes of an
+  edit, the others and the rest of the action on request; `ActivityText.kt` turns fields and values into words, with a general one for what a
+  newer server sends. Which messages the choices of a field have comes from the web app's `src/lib/activity/choices.json`, which the build
+  turns into `ACTIVITY_CHOICES`: a new choice needs nothing here. On the device is only the newest page; filters, "more" and the history of one
+  record need the server.
 - Sections other screens embed: comments, attachments, document links, appointments (Android
   `ui/sections/`, iOS `Features/Comments|Attachments|DocumentLinks|Sections`; usage notes at the top
   of each file). Links between screens go through `AppLink` (`feature/applink`).
@@ -790,7 +797,7 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
 A copy of the household's data, kept current while online, so a converted screen opens offline even if it was never opened before. **Converted:**
 tasks (list, archived list, each task's detail, history first page, linked parts, the vehicle and open device notes the action dialog needs), rooms, devices
 (assets), contacts, appointments (upcoming, past, planned; a single appointment and the cards on a task, device or contact are derived from these), the
-dashboard, notifications (the first page of all and of unread, and the count), the household and the people, **rooms, devices, plants and vehicles (one request for all with the archived), warranties, hints,
+dashboard, notifications (the first page of all and of unread, and the count), the newest page of the activity log, the household and the people, **rooms, devices, plants and vehicles (one request for all with the archived), warranties, hints,
 and per asset its open notes, first page of the service log, linked contacts and linked parts; per vehicle the details, the first page of odometer readings and of fuel entries, the statistics (all and of this year),
 tire sets with their details, insurance policies; parts (list, order-now, per part the detail and the first page of movements); defects (the whole list, per defect the detail with its history, its discussion and its list of files), and the areas of "Contacts, documentation, insurance, documents, search and the rest of the costs offline" below**. Code: `offline/Replica.kt` (the engine, held as
 `app.replica`), `offline/ReplicaSources.kt` (the one list of sources and of key groups), `feature/<area>/<Area>Offline.kt` (keys, fetchers and the area's `ReplicaSource`).

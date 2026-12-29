@@ -132,6 +132,7 @@ struct ContactDetailScreen: View {
                 }
                 AttachmentsSection(ownerType: "contact", ownerId: id)
                 DocumentLinksSection(ownerType: "contact", ownerId: id)
+                ActivityLink(entityType: "contact", entityId: id)
             }
             .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {

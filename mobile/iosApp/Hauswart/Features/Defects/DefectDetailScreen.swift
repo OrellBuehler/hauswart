@@ -133,6 +133,7 @@ struct DefectDetailScreen: View {
                 CommentsSection(ownerType: "defect", ownerId: id)
                 AttachmentsSection(ownerType: "defect", ownerId: id)
                 DocumentLinksSection(ownerType: "defect", ownerId: id)
+                ActivityLink(entityType: "defect", entityId: id)
             }
             .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {

@@ -144,6 +144,7 @@ struct InsuranceDetailScreen: View {
                 AttachmentsSection(ownerType: "insurance_policy", ownerId: id)
                 DocumentLinksSection(ownerType: "insurance_policy", ownerId: id)
                 CommentsSection(ownerType: "insurance_policy", ownerId: id)
+                ActivityLink(entityType: "insurance_policy", entityId: id)
             }
             .pullToRefresh { model.store.refresh() }
         } else if let error = state.error {
