@@ -121,6 +121,24 @@ internal fun pendingRowOf(
                 null
             }
         }
+    if (item.kind == KIND_COST && item.partial) {
+        // The entry is in the list already: this row is about its receipt only.
+        return PendingRowView(
+            id = item.id,
+            isReceipt = true,
+            isCost = true,
+            title = tr("m_outbox_cost_receipt_title", "title" to request?.title.orEmpty()),
+            meta = item.files.joinToString(" · ") { it.fileName },
+            amount = "",
+            status = status,
+            rejected = rejected,
+            sending = sending,
+            canEdit = false,
+            canRetry = rejected && !sending,
+            canDiscard = !sending,
+            discardText = tr("m_outbox_discard_receipt_text"),
+        )
+    }
     return PendingRowView(
         id = item.id,
         isReceipt = item.kind != KIND_COST,
@@ -133,6 +151,7 @@ internal fun pendingRowOf(
                         Dates.short(it.date ?: app.household.today()),
                         costCategoryLabel(it.category),
                         it.payee,
+                        if (item.files.isEmpty()) null else tr("m_outbox_with_receipt"),
                     ).joinToString(" · ")
                 }.orEmpty(),
         amount = request?.let { Money.format(it.amountMinor, it.currency ?: app.household.currency) }.orEmpty(),

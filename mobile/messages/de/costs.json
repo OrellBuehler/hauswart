@@ -1,4 +1,13 @@
 {
   "m_costs_more_menu": "Weitere Kostenfunktionen",
-  "m_costs_month_total": "Ausgaben {amount}"
+  "m_costs_month_total": "Ausgaben {amount}",
+  "m_cost_receipt_scan": "Beleg scannen",
+  "m_cost_receipt_add": "Beleg hinzufügen",
+  "m_cost_receipt_hint": "Geschäft, Datum und Betrag liest das iPhone selbst. Der Beleg geht nur an deinen Server und hängt danach am Eintrag.",
+  "m_cost_receipt_reading": "Beleg wird gelesen …",
+  "m_cost_receipt_found": "Gelesen: {what}.",
+  "m_cost_receipt_check": "Bitte prüfen.",
+  "m_cost_receipt_check_amount": "Der Betrag ist unsicher, bitte prüfen.",
+  "m_cost_receipt_nothing": "Auf dem Beleg liess sich nichts lesen. Fülle die Felder von Hand aus.",
+  "m_cost_receipt_other_currency": "Der Beleg ist in einer anderen Währung. Den Betrag übernimmt das ausführliche Formular."
 }
