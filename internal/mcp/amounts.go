@@ -88,6 +88,28 @@ func parseAmount(input string, decimals int) (int64, error) {
 var currencyCode = regexp.MustCompile(`^[A-Za-z]{3}$`)
 
 // toMinor is a decimal amount such as '123.45' in minor units of the currency; a typo is an invalid_request.
+// price sets an amount in the household's currency under the names the API has for it (`xMinor`, `xCurrency`); null clears it.
+func (s *session) price(b body, name string, amount schema.Opt[string]) error {
+	switch {
+	case !amount.Set:
+		return nil
+	case amount.V == nil:
+		b[name+"Minor"] = nil
+		return nil
+	}
+	minor, err := toMinor(*amount.V, s.household.Currency)
+	b[name+"Minor"], b[name+"Currency"] = minor, s.household.Currency
+	return err
+}
+
+// priceText is such an amount in an answer, nil when there is none.
+func priceText(minor schema.Opt[int64], currency schema.Opt[string]) any {
+	if minor.V == nil || currency.V == nil {
+		return nil
+	}
+	return money(*minor.V, *currency.V)
+}
+
 func toMinor(amount, currency string) (int64, error) {
 	if !currencyCode.MatchString(currency) {
 		return 0, invalid("currency is not a well-formed currency code")

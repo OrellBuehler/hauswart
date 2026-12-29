@@ -426,10 +426,10 @@ class ReplicaAreasTest {
             val start = first.requests.size
             replica.syncAndAwait()
             val firstPass = world.since(start)
-            // 3 cost books of 600 entries in each of 2 years: the books (1), 18 list pages, 8 summaries, 8 balances and payment lists, 7 extras, 2 for the inbox; the documents' connection is the 575th and counts with them below
-            assertEquals(575, firstPass.size, "first pass")
+            // 3 cost books of 600 entries in each of 2 years: the books (1), 18 list pages, 8 summaries, 8 balances and payment lists, 7 extras, the forecast, 2 for the inbox; the documents' connection is the 576th and counts with them below
+            assertEquals(576, firstPass.size, "first pass")
             assertEquals(
-                45,
+                46,
                 firstPass.count {
                     it.contains("cost") ||
                         it.contains("settlements") ||
@@ -448,16 +448,16 @@ class ReplicaAreasTest {
             before = first.requests.size
             replica.syncAndAwait()
             val newDay = world.since(before)
-            assertEquals(87, newDay.size, "new day")
+            assertEquals(88, newDay.size, "new day")
             assertEquals(
-                18,
+                19,
                 newDay.count {
                     it.contains("cost") ||
                         it.contains("settlements") ||
                         it.contains("finance") ||
                         it.contains("integrations")
                 },
-                "the new day moves the costs token: the books, the extras, the review list and the two ledgers of the rolling quota (their list pages and summaries), no more",
+                "the new day moves the costs token: the books, the extras, the forecast, the review list and the two ledgers of the rolling quota (their list pages and summaries), no more",
             )
 
             // one part's change moves the token of the parts: the lists again, the details of the rows that changed and the day's quota
@@ -465,7 +465,7 @@ class ReplicaAreasTest {
             world.move("parts")
             replica.syncAndAwait()
             val partChange = world.since(before)
-            assertEquals(7, partChange.size, "part change")
+            assertEquals(8, partChange.size, "part change")
 
             before = first.requests.size
             world.move("assets")
@@ -482,7 +482,7 @@ class ReplicaAreasTest {
             replica.sync(setOf("assets"))
             replica.idle()
             val ownWrite = world.since(before)
-            assertEquals(10, ownWrite.size, ownWrite.toString())
+            assertEquals(11, ownWrite.size, ownWrite.toString())
 
             before = first.requests.size
             first.app.changedAt("costs/b1", "costs")
@@ -491,8 +491,8 @@ class ReplicaAreasTest {
             replica.idle()
             val ownEntry = world.since(before)
             // the books' own ledger (two years of 3 pages and a summary, balances, payments), the union's two summaries, balances and payments,
-            // and what every move of the costs token runs: the books, 7 extras, 2 for the inbox, the dashboard
-            assertEquals(26, ownEntry.size, ownEntry.toString())
+            // and what every move of the costs token runs: the books, 7 extras, the forecast, 2 for the inbox, the dashboard
+            assertEquals(27, ownEntry.size, ownEntry.toString())
 
             // a payment of one book whose token has not moved yet: that book's ledger and the union, nothing of the other books
             before = first.requests.size

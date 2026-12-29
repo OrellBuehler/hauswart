@@ -20,6 +20,7 @@ import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.inbox.CostsMenuStore
 import ch.orellbuehler.hauswart.feature.inbox.MENU_BOOKS
 import ch.orellbuehler.hauswart.feature.inbox.MENU_BUDGETS
+import ch.orellbuehler.hauswart.feature.inbox.MENU_FORECAST
 import ch.orellbuehler.hauswart.feature.inbox.MENU_INBOX
 import ch.orellbuehler.hauswart.feature.inbox.MENU_RECEIPTS
 import ch.orellbuehler.hauswart.feature.inbox.MENU_RECURRING
@@ -34,6 +35,7 @@ private fun routeOf(
 ): String? =
     when (key) {
         MENU_REPORT -> Routes.costsReport(bookArg, year)
+        MENU_FORECAST -> Routes.COSTS_FORECAST
         MENU_BUDGETS -> Routes.COSTS_BUDGETS
         MENU_RECURRING -> Routes.COSTS_RECURRING
         MENU_INBOX -> Routes.COSTS_INBOX
@@ -44,8 +46,8 @@ private fun routeOf(
     }
 
 /**
- * The menu in the toolbar of the costs tab: budgets, recurring costs, the finance inbox (only while a finance app is
- * connected), the receipts, the cost books, the tags and, with [onSelect], picking entries to move.
+ * The menu in the toolbar of the costs tab: the forecast, budgets, recurring costs, the finance inbox (only while a finance app
+ * is connected), the receipts, the cost books, the tags and, with [onSelect], picking entries to move.
  */
 @Composable
 fun CostsMoreMenu(

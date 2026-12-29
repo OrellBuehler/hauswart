@@ -33,6 +33,7 @@ export async function loadHousehold(client: ApiClient, redirectTo: string) {
     timeZone: household.timezone,
     today: todayIn(household.timezone, Date.now()),
     dueSoonDays: household.settings.dueSoonDays,
+    currency: household.currency,
   };
 }
 

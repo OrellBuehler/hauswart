@@ -24,6 +24,7 @@ import ch.orellbuehler.hauswart.feature.applink.LINK_DOCS
 import ch.orellbuehler.hauswart.feature.applink.LINK_DOCUMENTS
 import ch.orellbuehler.hauswart.feature.applink.LINK_EMERGENCY
 import ch.orellbuehler.hauswart.feature.applink.LINK_FLOOR_PLAN
+import ch.orellbuehler.hauswart.feature.applink.LINK_FORECAST
 import ch.orellbuehler.hauswart.feature.applink.LINK_GARAGE
 import ch.orellbuehler.hauswart.feature.applink.LINK_HOME
 import ch.orellbuehler.hauswart.feature.applink.LINK_INSURANCE
@@ -82,6 +83,7 @@ fun routeOf(link: AppLink): String? {
         LINK_COSTS -> Routes.COSTS
         LINK_COST -> Routes.cost(id)
         LINK_RECEIPTS -> Routes.costsReceipts()
+        LINK_FORECAST -> Routes.COSTS_FORECAST
         LINK_BUDGETS -> Routes.COSTS_BUDGETS
         LINK_RECURRING -> Routes.recurring(id)
         LINK_NOTIFICATIONS -> Routes.NOTIFICATIONS

@@ -172,7 +172,14 @@ func slopePerDay(samples []Sample) float64 {
 	return num / den
 }
 
-func estimateCrossing(samples []Sample, target float64, up bool, current *float64, today, tz string, windows []int) *Estimate {
+// trend is how much a reading rises a day (negative when it falls), measured over the first window with enough samples.
+type trend struct {
+	perDay float64
+	newest Sample
+	span   float64
+}
+
+func trendOf(samples []Sample, today, tz string, windows []int) (trend, bool) {
 	todayN := dates.DayNumber(today)
 	var dated []Sample
 	var days []int
@@ -188,43 +195,49 @@ func estimateCrossing(samples []Sample, target float64, up bool, current *float6
 			continue
 		}
 		newest := used[len(used)-1]
-		span := float64(newest.At-used[0].At) / dates.DayMS
-		if span < minSpanDays {
-			continue
+		if span := float64(newest.At-used[0].At) / dates.DayMS; span >= minSpanDays {
+			return trend{slopePerDay(used), newest, span}, true
 		}
-		rate := slopePerDay(used)
-		if !up {
-			rate = -rate
-		}
-		if !(rate > 1e-9) {
-			return nil
-		}
-		now := newest.Value
-		if current != nil {
-			now = *current
-		}
-		remaining := now - target
-		if up {
-			remaining = -remaining
-		}
-		if !(remaining > 0) {
-			return nil
-		}
-		n := min(maxHorizonDays, max(1, math.Ceil(js.Fixed(remaining/rate, 9))))
-		// The days are counted from the newest sample, which `remaining` is measured at. Counted from today, readings
-		// someone types in now and then would push the date back by a day every day. A date that has passed without the
-		// target being reached is a wrong guess: the best that can be said is "tomorrow", and not with confidence.
-		date := dates.AddDays(dates.LocalDate(tz, newest.At), int(n))
-		if date <= today {
-			return &Estimate{Date: dates.AddDays(today, 1), Confidence: "low"}
-		}
-		confidence := "medium"
-		if span < mediumConfidenceSpan {
-			confidence = "low"
-		}
-		return &Estimate{Date: date, Confidence: confidence}
 	}
-	return nil
+	return trend{}, false
+}
+
+func estimateCrossing(samples []Sample, target float64, up bool, current *float64, today, tz string, windows []int) *Estimate {
+	t, ok := trendOf(samples, today, tz, windows)
+	if !ok {
+		return nil
+	}
+	rate := t.perDay
+	if !up {
+		rate = -rate
+	}
+	if !(rate > 1e-9) {
+		return nil
+	}
+	now := t.newest.Value
+	if current != nil {
+		now = *current
+	}
+	remaining := now - target
+	if up {
+		remaining = -remaining
+	}
+	if !(remaining > 0) {
+		return nil
+	}
+	n := min(maxHorizonDays, max(1, math.Ceil(js.Fixed(remaining/rate, 9))))
+	// The days are counted from the newest sample, which `remaining` is measured at. Counted from today, readings
+	// someone types in now and then would push the date back by a day every day. A date that has passed without the
+	// target being reached is a wrong guess: the best that can be said is "tomorrow", and not with confidence.
+	date := dates.AddDays(dates.LocalDate(tz, t.newest.At), int(n))
+	if date <= today {
+		return &Estimate{Date: dates.AddDays(today, 1), Confidence: "low"}
+	}
+	confidence := "medium"
+	if t.span < mediumConfidenceSpan {
+		confidence = "low"
+	}
+	return &Estimate{Date: date, Confidence: confidence}
 }
 
 func estimateFromCompletions(completions []Completion) *Estimate {

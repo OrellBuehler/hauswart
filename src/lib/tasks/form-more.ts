@@ -37,6 +37,7 @@ const TASK_MORE_FIELDS = new Set([
   "category",
   "priority",
   "effortMinutes",
+  "expectedCostMinor",
   "roomId",
   "notifyMode",
   "graceDays",
@@ -127,6 +128,7 @@ export type TaskMoreInput = {
   category: string;
   priority: string;
   effort: number | undefined;
+  expectedCost: string;
   roomId: string;
   notifyMode: NotifyMode;
   graceDays: number | undefined;
@@ -138,7 +140,7 @@ export type TaskMoreInput = {
 
 /**
  * How many of the fields in "Weitere Angaben" hold something other than their default: Beschreibung, Kategorie, Priorität,
- * Aufwand, Raum, the rest of the rhythm, Erinnerungen an, Karenzfrist, Bald fällig ab and the preparations (one for the list).
+ * Aufwand, erwartete Kosten, Raum, the rest of the rhythm, Erinnerungen an, Karenzfrist, Bald fällig ab and the preparations (one for the list).
  */
 export function taskMoreFilled(input: TaskMoreInput, today: string): number {
   const own = [
@@ -146,6 +148,7 @@ export function taskMoreFilled(input: TaskMoreInput, today: string): number {
     input.category !== "maintenance",
     input.priority !== "normal",
     input.effort !== undefined,
+    input.expectedCost.trim() !== "",
     input.roomId !== "",
     input.notifyMode !== "assignee",
     input.graceDays !== undefined && input.graceDays !== 0,

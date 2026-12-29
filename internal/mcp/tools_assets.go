@@ -35,6 +35,8 @@ func assetValues() fields {
 		{"barcode", str()},
 		{"purchaseDate", date()},
 		{"installedDate", date()},
+		{"expectedLifeYears", safeInt().min(1).max(contract.MaxLifeYears)},
+		{"replacementCost", str().desc("Of a new one, for get_cost_forecast")},
 		{"warrantyUntil", date()},
 		{"warrantyExtendedUntil", date()},
 		{"notes", assetNotes()},
@@ -63,6 +65,8 @@ type assetInput struct {
 	Barcode               schema.Opt[string] `json:"barcode,omitzero"`
 	PurchaseDate          schema.Opt[string] `json:"purchaseDate,omitzero"`
 	InstalledDate         schema.Opt[string] `json:"installedDate,omitzero"`
+	ExpectedLifeYears     schema.Opt[int64]  `json:"expectedLifeYears,omitzero"`
+	ReplacementCost       schema.Opt[string] `json:"replacementCost,omitzero"`
 	WarrantyUntil         schema.Opt[string] `json:"warrantyUntil,omitzero"`
 	WarrantyExtendedUntil schema.Opt[string] `json:"warrantyExtendedUntil,omitzero"`
 	Notes                 schema.Opt[string] `json:"notes,omitzero"`
@@ -75,8 +79,11 @@ type assetInput struct {
 
 // body is the fields as the API takes them: room and vehicle resolved to their ids, null to clear them.
 func (in assetInput) body(s *session) (body, error) {
-	b, err := bodyOf(in, "asset", "room", "vehicle")
+	b, err := bodyOf(in, "asset", "room", "vehicle", "replacementCost")
 	if err != nil {
+		return nil, err
+	}
+	if err := s.price(b, "replacementCost", in.ReplacementCost); err != nil {
 		return nil, err
 	}
 	room, err := idOfNamed(in.Room, s.roomID)
@@ -105,6 +112,9 @@ func assetDetail(a contract.Asset) row {
 		entry{"barcode", a.Barcode},
 		entry{"purchaseDate", a.PurchaseDate},
 		entry{"installedDate", a.InstalledDate},
+		entry{"expectedLifeYears", a.ExpectedLifeYears.V},
+		entry{"usualLifeYears", a.UsualLifeYears.V},
+		entry{"replacementCost", priceText(a.ReplacementCostMinor, a.ReplacementCostCurrency)},
 		entry{"showOnEmergency", flag(a.ShowOnEmergency)},
 		entry{"notes", a.Notes},
 		entry{"species", a.Species},
@@ -314,7 +324,7 @@ var createAsset = &tool{
 
 // assetChanges are the members of a change, in the order the answer names them.
 var assetChanges = []string{"name", "kind", "category", "manufacturer", "model", "serialNumber", "barcode", "purchaseDate",
-	"installedDate", "warrantyUntil", "warrantyExtendedUntil", "notes", "species", "light", "waterNotes", "showOnEmergency",
+	"installedDate", "expectedLifeYears", "replacementCostMinor", "warrantyUntil", "warrantyExtendedUntil", "notes", "species", "light", "waterNotes", "showOnEmergency",
 	"archived", "roomId", "parentAssetId"}
 
 var updateAsset = &tool{

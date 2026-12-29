@@ -121,6 +121,12 @@ func serviceCost(c *app.Ctx, cost *int64, currency *string) (*int64, *string, er
 	return cost, currency, nil
 }
 
+// priceColumns sets an amount and its currency by the same rule.
+func priceColumns(c *app.Ctx, set db.Set, amountColumn string, minor *int64, currencyColumn string, currency *string) (err error) {
+	set[amountColumn], set[currencyColumn], err = serviceCost(c, minor, currency)
+	return err
+}
+
 // syncEntryReading keeps the vehicle reading of an entry's odometer value in step with it: written (or moved to the
 // entry's date) when the entry has a value, removed when it has none. A value lower than the reading before it is a 400 on
 // `odometer`; an asset that is no vehicle cannot take one.

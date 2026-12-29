@@ -100,6 +100,10 @@ type taskChange struct {
 
 func effortMinutes() kind { return safeInt().min(1).max(10_080) }
 
+func expectedCost() kind {
+	return str().desc("Of doing it once, for get_cost_forecast")
+}
+
 func completionNote() kind { return str().trim().desc("Optional remark stored with the entry.").opt() }
 
 var listTasks = &tool{
@@ -300,6 +304,7 @@ var createTask = &tool{
 		taskFields(),
 		fields{
 			{"effortMinutes", effortMinutes().opt()},
+			{"expectedCost", expectedCost().opt()},
 			{"asset", text()},
 			{"room", text()},
 			{"assignee", assignee().opt()},
@@ -307,12 +312,13 @@ var createTask = &tool{
 	),
 	run: handle(func(s *session, in struct {
 		taskChange
-		Title         string         `json:"title"`
-		Trigger       jsontext.Value `json:"trigger"`
-		EffortMinutes *int64         `json:"effortMinutes"`
-		Asset         string         `json:"asset"`
-		Room          string         `json:"room"`
-		Assignee      any            `json:"assignee"`
+		Title         string             `json:"title"`
+		Trigger       jsontext.Value     `json:"trigger"`
+		EffortMinutes *int64             `json:"effortMinutes"`
+		ExpectedCost  schema.Opt[string] `json:"expectedCost"`
+		Asset         string             `json:"asset"`
+		Room          string             `json:"room"`
+		Assignee      any                `json:"assignee"`
 	}) (result, error) {
 		parsed, trigger, err := parseTrigger(objectOf(in.Trigger))
 		if err != nil {
@@ -321,6 +327,9 @@ var createTask = &tool{
 		b := body{"title": in.Title, "trigger": parsed, "source": "mcp"}.
 			set("descriptionMd", in.Description).set("category", in.Category).set("priority", in.Priority).
 			set("effortMinutes", in.EffortMinutes).set("graceDays", in.GraceDays)
+		if err := s.price(b, "expectedCost", in.ExpectedCost); err != nil {
+			return result{}, err
+		}
 		if in.Asset != "" {
 			asset, err := s.resolveAsset(in.Asset)
 			if err != nil {
@@ -369,13 +378,14 @@ func (s *session) taskResult(summary string, t contract.Task) (result, error) {
 var updateTask = &tool{
 	name:        "update_task",
 	title:       "Update a task",
-	description: "Changes fields of a task; only the fields you pass change. Pass null to clear effortMinutes, asset, room or assignee. assignee replaces the whole assignment: one reference or a list of them (several people share the task). archived: true archives (hides) the task, false restores it. A new trigger replaces the old one and the task is re-evaluated; completion history is kept. The trigger types are described in preview_trigger.",
+	description: "Changes fields of a task; only the fields you pass change. Pass null to clear effortMinutes, expectedCost, asset, room or assignee. assignee replaces the whole assignment: one reference or a list of them (several people share the task). archived: true archives (hides) the task, false restores it. A new trigger replaces the old one and the task is re-evaluated; completion history is kept. The trigger types are described in preview_trigger.",
 	mode:        updating,
 	input: slices.Concat(
 		fields{{"id", taskID()}, {"title", str().trim().opt()}, {"trigger", triggerArg().opt()}},
 		taskFields(),
 		fields{
 			{"effortMinutes", effortMinutes().orNull().opt()},
+			{"expectedCost", expectedCost().orNull().opt()},
 			{"asset", clearable()},
 			{"room", clearable()},
 			{"assignee", assignee().orNull().opt()},
@@ -388,6 +398,7 @@ var updateTask = &tool{
 		Title         *string            `json:"title"`
 		Trigger       jsontext.Value     `json:"trigger"`
 		EffortMinutes schema.Opt[int64]  `json:"effortMinutes"`
+		ExpectedCost  schema.Opt[string] `json:"expectedCost"`
 		Asset         schema.Opt[string] `json:"asset"`
 		Room          schema.Opt[string] `json:"room"`
 		Assignee      schema.Opt[any]    `json:"assignee"`
@@ -396,6 +407,9 @@ var updateTask = &tool{
 		b := body{}.set("title", in.Title).set("descriptionMd", in.Description).set("category", in.Category).
 			set("priority", in.Priority).set("graceDays", in.GraceDays).set("effortMinutes", in.EffortMinutes).
 			set("archived", in.Archived)
+		if err := s.price(b, "expectedCost", in.ExpectedCost); err != nil {
+			return result{}, err
+		}
 		var asset contract.Asset
 		var room contract.Room
 		var err error

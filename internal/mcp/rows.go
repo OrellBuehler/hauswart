@@ -121,6 +121,7 @@ func taskRow(t contract.Task, users map[string]string) row {
 		{"room", t.RoomName},
 		{"assignee", assigneeText(names)},
 		{"effortMinutes", t.EffortMinutes},
+		{"expectedCost", priceText(t.ExpectedCostMinor, t.ExpectedCostCurrency)},
 		{"snoozedUntil", t.SnoozedUntil},
 		{"archived", flag(t.ArchivedAt != nil)},
 	}

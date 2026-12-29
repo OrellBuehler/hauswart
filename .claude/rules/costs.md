@@ -240,7 +240,7 @@ suggestedPaymentCount}`, the caller's own place across all books with recorded p
   settles it without a completion, archived tasks are never touched again, bills without a due date are
   skipped. The task is **visible to the whole household** with creditor, invoice number, amount and due
   date: that is what the person consents to by switching `billTasks` on. The description carries what is still
-  to pay while the bill needs paying, the invoiced total once it is settled. The address of the bill in the
+  to pay while the bill needs paying, the invoiced total once it is settled; the same amount is the task's `expectedCostMinor`, for the forecast. The address of the bill in the
   finance app (`externalUrl`) is **not** part of that consent: the task endpoints return it only to the person
   whose connection the task follows (`HideForeignBillURLs`), `null` for everybody else; the task page shows
   "open in finance app" for that person. Title, description, due date and status are overwritten at every sync

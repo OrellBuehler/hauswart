@@ -5,6 +5,7 @@
   import GaugeIcon from "@lucide/svelte/icons/gauge";
   import ListChecksIcon from "@lucide/svelte/icons/list-checks";
   import RepeatIcon from "@lucide/svelte/icons/repeat";
+  import TrendingUpIcon from "@lucide/svelte/icons/trending-up";
   import UploadIcon from "@lucide/svelte/icons/upload";
   import { resolve } from "$app/paths";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -49,6 +50,14 @@
     {/snippet}
   </DropdownMenu.Trigger>
   <DropdownMenu.Content align="end" class="max-w-80 min-w-56">
+    <DropdownMenu.Item class="min-h-10">
+      {#snippet child({ props })}
+        <a href={resolve("costs/forecast")} {...props}>
+          <TrendingUpIcon />
+          {m.costs_forecast()}
+        </a>
+      {/snippet}
+    </DropdownMenu.Item>
     <DropdownMenu.Item class="min-h-10">
       {#snippet child({ props })}
         <a href={resolve("costs/budgets")} {...props}>

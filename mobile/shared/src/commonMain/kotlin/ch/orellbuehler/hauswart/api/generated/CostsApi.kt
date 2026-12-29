@@ -296,6 +296,24 @@ class CostsApi internal constructor(
         http.json("GET", "/api/v1/costs/budgets/status", listOf("year" to year, "month" to month), CostBudgetStatus.serializer())
 
     /**
+     * What the next 12 months will cost
+     *
+     * Worked out from what the household already has: recurring costs, insurance premiums, open bills of the finance app, payments that repeat in the booked entries, tasks that cost something (`expectedCostMinor`, else what they cost before, else the parts to buy) and devices that reach the end of their expected life. Every line says where it comes from and whether its amount is agreed (`certain`) or a guess. A payment that shows up in several places is counted once: the other lines have the state `duplicate`. Everyday spending and fuel are not part of it. Household data, the same for every member; nothing is stored.
+     */
+    suspend fun costForecastGet(): CostForecast =
+        http.json("GET", "/api/v1/costs/forecast", emptyList(), CostForecast.serializer())
+
+    /**
+     * Leave a line out of the cost forecast or count it
+     *
+     * `exclude` takes a line out of the totals, `include` counts one the server took for a duplicate, null takes the decision back. It holds for the whole household and stays until it is changed. `include` changes nothing for a line that is in no total for another reason (no amount, another currency, past its expected life).
+     */
+    suspend fun costForecastChoose(
+        body: CostForecastDecision,
+    ): CostForecastDecision =
+        http.json("PUT", "/api/v1/costs/forecast/choices", emptyList(), CostForecastDecision.serializer(), body, CostForecastDecision.serializer())
+
+    /**
      * Get a cost budget
      */
     suspend fun costBudgetsGet(

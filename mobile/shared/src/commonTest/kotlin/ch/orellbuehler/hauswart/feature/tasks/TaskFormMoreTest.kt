@@ -74,6 +74,7 @@ class TaskFormMoreTest {
                 category = "filter",
                 priority = "high",
                 effort = "20",
+                expectedCost = "150",
                 roomId = "r1",
                 notifyMode = "all",
                 graceDays = "2",
@@ -82,7 +83,7 @@ class TaskFormMoreTest {
                 assetId = "a1",
             )
         // Gerät is an essential; the two preparations count as one
-        assertEquals(9, form.moreFilled(today))
+        assertEquals(10, form.moreFilled(today))
         assertEquals(0, fresh().copy(description = "   ", graceDays = "0", dueSoonDays = " ").moreFilled(today))
     }
 
@@ -110,6 +111,7 @@ class TaskFormMoreTest {
                 "descriptionMd",
                 "category",
                 "effortMinutes",
+                "expectedCostMinor",
                 "roomId",
                 "notifyMode",
                 "graceDays",

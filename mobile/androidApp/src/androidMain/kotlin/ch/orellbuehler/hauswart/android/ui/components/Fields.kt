@@ -295,6 +295,7 @@ fun MoneyField(
     currency: String,
     modifier: Modifier = Modifier,
     error: String? = null,
+    hint: String? = null,
     enabled: Boolean = true,
 ) {
     OutlinedTextField(
@@ -304,7 +305,7 @@ fun MoneyField(
         enabled = enabled,
         label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         isError = error != null,
-        supportingText = supporting(error, null),
+        supportingText = supporting(error, hint),
         singleLine = true,
         suffix = { Text(currency) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
