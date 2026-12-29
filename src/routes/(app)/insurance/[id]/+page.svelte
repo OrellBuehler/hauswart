@@ -14,6 +14,7 @@
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import Attachments from "#lib/components/attachments/attachments.svelte";
   import Comments from "#lib/components/comments/comments.svelte";
@@ -467,6 +468,8 @@
       </Card.Root>
     </aside>
   </div>
+
+  <ActivityLink entityType="insurance_policy" entityId={policy.id} />
 </div>
 
 <ConfirmDialog

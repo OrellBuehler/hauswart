@@ -3,6 +3,102 @@
 package contract
 
 const (
+	ActivityActionCreated  = "created"
+	ActivityActionUpdated  = "updated"
+	ActivityActionArchived = "archived"
+	ActivityActionRestored = "restored"
+	ActivityActionUndone   = "undone"
+	ActivityActionDeleted  = "deleted"
+)
+
+var ActivityActions = []string{ActivityActionCreated, ActivityActionUpdated, ActivityActionArchived, ActivityActionRestored, ActivityActionUndone, ActivityActionDeleted}
+
+const (
+	ActivityAreaTasks        = "tasks"
+	ActivityAreaAppointments = "appointments"
+	ActivityAreaAssets       = "assets"
+	ActivityAreaVehicles     = "vehicles"
+	ActivityAreaRooms        = "rooms"
+	ActivityAreaDocs         = "docs"
+	ActivityAreaDefects      = "defects"
+	ActivityAreaParts        = "parts"
+	ActivityAreaContacts     = "contacts"
+	ActivityAreaCosts        = "costs"
+	ActivityAreaInsurance    = "insurance"
+	ActivityAreaHousehold    = "household"
+)
+
+var ActivityAreas = []string{ActivityAreaTasks, ActivityAreaAppointments, ActivityAreaAssets, ActivityAreaVehicles, ActivityAreaRooms, ActivityAreaDocs, ActivityAreaDefects, ActivityAreaParts, ActivityAreaContacts, ActivityAreaCosts, ActivityAreaInsurance, ActivityAreaHousehold}
+
+const (
+	ActivityEntityTypeHousehold       = "household"
+	ActivityEntityTypeUser            = "user"
+	ActivityEntityTypeRoom            = "room"
+	ActivityEntityTypeFloorPlan       = "floor_plan"
+	ActivityEntityTypeAsset           = "asset"
+	ActivityEntityTypeAssetNote       = "asset_note"
+	ActivityEntityTypeAssetHint       = "asset_hint"
+	ActivityEntityTypeServiceLog      = "service_log"
+	ActivityEntityTypeOdometerReading = "odometer_reading"
+	ActivityEntityTypeTireSet         = "tire_set"
+	ActivityEntityTypeFuelLog         = "fuel_log"
+	ActivityEntityTypeTask            = "task"
+	ActivityEntityTypeTaskPreparation = "task_preparation"
+	ActivityEntityTypeTaskCompletion  = "task_completion"
+	ActivityEntityTypeAppointment     = "appointment"
+	ActivityEntityTypeContact         = "contact"
+	ActivityEntityTypeDefect          = "defect"
+	ActivityEntityTypePart            = "part"
+	ActivityEntityTypePartMovement    = "part_movement"
+	ActivityEntityTypeDocPage         = "doc_page"
+	ActivityEntityTypeComment         = "comment"
+	ActivityEntityTypeAttachment      = "attachment"
+	ActivityEntityTypeDocumentLink    = "document_link"
+	ActivityEntityTypeInsurancePolicy = "insurance_policy"
+	ActivityEntityTypeCostBook        = "cost_book"
+	ActivityEntityTypeCostEntry       = "cost_entry"
+	ActivityEntityTypeCostTag         = "cost_tag"
+	ActivityEntityTypeCostBudget      = "cost_budget"
+	ActivityEntityTypeCostRecurrence  = "cost_recurrence"
+	ActivityEntityTypeSettlement      = "settlement"
+	ActivityEntityTypeReceipt         = "receipt"
+	ActivityEntityTypeConnection      = "connection"
+	ActivityEntityTypeCalendarTarget  = "calendar_target"
+	ActivityEntityTypeCalendarFeed    = "calendar_feed"
+	ActivityEntityTypeGuestLink       = "guest_link"
+)
+
+var ActivityEntityTypes = []string{ActivityEntityTypeHousehold, ActivityEntityTypeUser, ActivityEntityTypeRoom, ActivityEntityTypeFloorPlan, ActivityEntityTypeAsset, ActivityEntityTypeAssetNote, ActivityEntityTypeAssetHint, ActivityEntityTypeServiceLog, ActivityEntityTypeOdometerReading, ActivityEntityTypeTireSet, ActivityEntityTypeFuelLog, ActivityEntityTypeTask, ActivityEntityTypeTaskPreparation, ActivityEntityTypeTaskCompletion, ActivityEntityTypeAppointment, ActivityEntityTypeContact, ActivityEntityTypeDefect, ActivityEntityTypePart, ActivityEntityTypePartMovement, ActivityEntityTypeDocPage, ActivityEntityTypeComment, ActivityEntityTypeAttachment, ActivityEntityTypeDocumentLink, ActivityEntityTypeInsurancePolicy, ActivityEntityTypeCostBook, ActivityEntityTypeCostEntry, ActivityEntityTypeCostTag, ActivityEntityTypeCostBudget, ActivityEntityTypeCostRecurrence, ActivityEntityTypeSettlement, ActivityEntityTypeReceipt, ActivityEntityTypeConnection, ActivityEntityTypeCalendarTarget, ActivityEntityTypeCalendarFeed, ActivityEntityTypeGuestLink}
+
+const (
+	ActivitySourceWeb          = "web"
+	ActivitySourceApp          = "app"
+	ActivitySourceAssistant    = "assistant"
+	ActivitySourceAPI          = "api"
+	ActivitySourceHA           = "ha"
+	ActivitySourceNotification = "notification"
+	ActivitySourceAutomation   = "automation"
+)
+
+var ActivitySources = []string{ActivitySourceWeb, ActivitySourceApp, ActivitySourceAssistant, ActivitySourceAPI, ActivitySourceHA, ActivitySourceNotification, ActivitySourceAutomation}
+
+const (
+	ActivityValueTypeText      = "text"
+	ActivityValueTypeNumber    = "number"
+	ActivityValueTypeBoolean   = "boolean"
+	ActivityValueTypeDate      = "date"
+	ActivityValueTypeInstant   = "instant"
+	ActivityValueTypeMoney     = "money"
+	ActivityValueTypeShare     = "share"
+	ActivityValueTypeChoice    = "choice"
+	ActivityValueTypeReference = "reference"
+	ActivityValueTypeJSON      = "json"
+	ActivityValueTypeChanged   = "changed"
+)
+
+var ActivityValueTypes = []string{ActivityValueTypeText, ActivityValueTypeNumber, ActivityValueTypeBoolean, ActivityValueTypeDate, ActivityValueTypeInstant, ActivityValueTypeMoney, ActivityValueTypeShare, ActivityValueTypeChoice, ActivityValueTypeReference, ActivityValueTypeJSON, ActivityValueTypeChanged}
+
+const (
 	AITaskClosedViaSession     = "session"
 	AITaskClosedViaMobile      = "mobile"
 	AITaskClosedViaIntegration = "integration"
@@ -1176,9 +1272,10 @@ const (
 	APIFeatureDefectNotifications = "defectNotifications"
 	APIFeatureFloorPlans          = "floorPlans"
 	APIFeatureAppPush             = "appPush"
+	APIFeatureActivity            = "activity"
 )
 
-var APIFeatures = []string{APIFeatureIdempotency, APIFeatureSync, APIFeatureFuelReceipts, APIFeatureAssetBarcode, APIFeatureDefectNotifications, APIFeatureFloorPlans, APIFeatureAppPush}
+var APIFeatures = []string{APIFeatureIdempotency, APIFeatureSync, APIFeatureFuelReceipts, APIFeatureAssetBarcode, APIFeatureDefectNotifications, APIFeatureFloorPlans, APIFeatureAppPush, APIFeatureActivity}
 
 const APIPrefix = "/api/v1"
 

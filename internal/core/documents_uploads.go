@@ -146,6 +146,7 @@ func pushUpload(ctx context.Context, c *app.Ctx, job row.DocumentUpload) error {
 	}
 	// Waiting can take minutes: what follows happens now.
 	c = app.Background()
+	c.DB.Origin = &db.Origin{UserID: &job.UserID, Source: contract.ActivitySourceAutomation}
 	duplicate := &IntegrationError{Code: "duplicate", Message: "The file already exists."}
 	if outcome.ExternalID == nil {
 		return duplicate

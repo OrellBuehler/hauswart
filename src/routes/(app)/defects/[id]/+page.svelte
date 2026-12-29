@@ -17,6 +17,7 @@
   import type { DefectStatus } from "#lib/api/enums.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import { DEFECT_TRANSITIONS } from "#lib/api/schemas/defects.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import Attachments from "#lib/components/attachments/attachments.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
@@ -402,6 +403,8 @@
       ownerId={defect.id}
     />
   </div>
+
+  <ActivityLink entityType="defect" entityId={defect.id} />
 </div>
 
 {#if dialogMounted}

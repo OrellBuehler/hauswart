@@ -1186,6 +1186,64 @@ type SyncState struct {
 	Topics map[string]string `json:"topics"`
 }
 
+type ListActivityQuery struct {
+	Cursor     *string `json:"cursor,omitzero"`
+	Limit      int64   `json:"limit"`
+	BatchID    *string `json:"batchId,omitzero"`
+	Area       *string `json:"area,omitzero"`
+	EntityType *string `json:"entityType,omitzero"`
+	EntityID   *string `json:"entityId,omitzero"`
+	ActorID    *string `json:"actorId,omitzero"`
+	Source     *string `json:"source,omitzero"`
+	Action     *string `json:"action,omitzero"`
+	From       *string `json:"from,omitzero"`
+	To         *string `json:"to,omitzero"`
+	Q          *string `json:"q,omitzero"`
+}
+
+type ActivityEntryActor struct {
+	ID          string `json:"id"`
+	DisplayName string `json:"displayName"`
+}
+
+type ActivityEntryParent struct {
+	EntityType string  `json:"entityType"`
+	EntityID   string  `json:"entityId"`
+	Title      *string `json:"title"`
+}
+
+type ActivityValue struct {
+	Value    string  `json:"value"`
+	Label    *string `json:"label"`
+	Currency *string `json:"currency"`
+}
+
+type ActivityChange struct {
+	Field  string          `json:"field"`
+	Type   string          `json:"type"`
+	Before []ActivityValue `json:"before"`
+	After  []ActivityValue `json:"after"`
+	Cut    bool            `json:"cut"`
+}
+
+type ActivityEntry struct {
+	ID         string               `json:"id"`
+	BatchID    string               `json:"batchId"`
+	At         dates.Instant        `json:"at"`
+	Actor      *ActivityEntryActor  `json:"actor"`
+	Source     string               `json:"source"`
+	TokenName  *string              `json:"tokenName"`
+	Action     string               `json:"action"`
+	EntityType string               `json:"entityType"`
+	EntityID   string               `json:"entityId"`
+	Title      *string              `json:"title"`
+	Parent     *ActivityEntryParent `json:"parent"`
+	Changes    []ActivityChange     `json:"changes"`
+	URL        *string              `json:"url"`
+	Related    int64                `json:"related"`
+	OnlyYou    bool                 `json:"onlyYou"`
+}
+
 type HouseholdSettings struct {
 	DueSoonDays              int64    `json:"dueSoonDays"`
 	DigestTime               string   `json:"digestTime"`
@@ -3303,10 +3361,7 @@ type ListCommentsQuery struct {
 	EntityID   string  `json:"entityId"`
 }
 
-type CommentAuthor struct {
-	ID          string `json:"id"`
-	DisplayName string `json:"displayName"`
-}
+type CommentAuthor = ActivityEntryActor
 
 type Comment struct {
 	ID         string         `json:"id"`

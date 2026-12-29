@@ -100,6 +100,9 @@ func serve() error {
 	if err := database.Migrate(hauswart.Migrations); err != nil {
 		return err
 	}
+	if err := core.RecordActivity(database); err != nil {
+		return err
+	}
 	db.SetCurrent(database)
 	if name := config.TwoFactorResetUsername(); name != "" {
 		if err := auth.ResetTwoFactorOf(app.Background(), name); err != nil {

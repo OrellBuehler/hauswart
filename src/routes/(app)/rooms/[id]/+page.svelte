@@ -14,6 +14,7 @@
   import { newAssetHref, roomTasksHref } from "#lib/assets/links.ts";
   import { roomIconFor } from "#lib/assets/room-icons.ts";
   import { sortTasks } from "#lib/assets/tasks.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import AssetRow from "#lib/components/assets/asset-row.svelte";
   import RoomFormDialog from "#lib/components/assets/room-form-dialog.svelte";
   import TaskRows from "#lib/components/assets/task-rows.svelte";
@@ -219,6 +220,8 @@
   />
 
   <LinkedDocuments ownerType="room" ownerId={data.room.id} />
+
+  <ActivityLink entityType="room" entityId={data.room.id} />
 </div>
 
 <RoomFormDialog bind:open={editOpen} room={data.room} onsaved={refreshAll} />

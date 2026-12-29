@@ -20,6 +20,7 @@
   import type { PartMovementReason } from "#lib/api/enums.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { PartMovement } from "#lib/api/schemas/parts.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import Attachments from "#lib/components/attachments/attachments.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
@@ -642,6 +643,8 @@
       <LinkedDocuments ownerType="part" ownerId={part.id} />
     </div>
   </div>
+
+  <ActivityLink entityType="part" entityId={part.id} />
 </div>
 
 <PartFormDialog

@@ -24,4 +24,6 @@ description: Add or change a database table in hauswart — Drizzle schema, gene
    column. Data that belongs to one user (tokens, sessions, connections, preferences) gets a
    `user_id` foreign key (`onDelete: "cascade"`) and an index; the service filters by it and a
    test shows that user A cannot see or change user B's rows.
-6. Run the `verify` skill.
+6. Decide what the activity log keeps of a new table or column (`internal/core/activity_tables.go`, see
+   `.claude/rules/activity.md`); `TestActivityCoversEveryColumn` fails until it is a field, a state or left out on purpose.
+7. Run the `verify` skill.

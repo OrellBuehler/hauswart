@@ -49,6 +49,8 @@ example. In short:
   `db.From(request, "skipped")` makes the columns of an insert or update from a request.
 - Read-then-write is one `c.Tx`. Inside it a service calls others with the same `c`. Never wait for the network, a child
   process or a file upload in there. What must only happen once the change is committed goes into `c.DB.AfterCommit`.
+- The activity log records what a transaction changed by itself (`activity.md`). A job that works for a person sets `c.DB.Origin`; a new
+  table or column has to be decided about in `activity_tables.go`.
 - Errors: `app.NotFound("Task")`, `app.Conflict`, `app.InvalidField(field, message)`, … with an English text for
   developers. Every other error is returned as it is and becomes a 500, logged by kind. No error is dropped.
 - A JSON column is read with `schema.Stored`. Times are `dates.Instant`, dates strings, money `int64` minor units. No float

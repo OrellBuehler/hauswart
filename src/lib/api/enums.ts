@@ -1065,3 +1065,107 @@ export type AiTaskStatus = (typeof AI_TASK_STATUSES)[number];
 /** How a task was closed: by a person in the browser (`session`) or by an API token of this kind. */
 export const AI_TASK_CLOSED_VIA = ["session", ...TOKEN_KINDS] as const;
 export type AiTaskClosedVia = (typeof AI_TASK_CLOSED_VIA)[number];
+
+/** What the activity log keeps a record of (`GET /activity`): one name per kind of thing. A newer server may add one. */
+export const ACTIVITY_ENTITY_TYPES = [
+  "household",
+  "user",
+  "room",
+  "floor_plan",
+  "asset",
+  "asset_note",
+  "asset_hint",
+  "service_log",
+  "odometer_reading",
+  "tire_set",
+  "fuel_log",
+  "task",
+  "task_preparation",
+  "task_completion",
+  "appointment",
+  "contact",
+  "defect",
+  "part",
+  "part_movement",
+  "doc_page",
+  "comment",
+  "attachment",
+  "document_link",
+  "insurance_policy",
+  "cost_book",
+  "cost_entry",
+  "cost_tag",
+  "cost_budget",
+  "cost_recurrence",
+  "settlement",
+  "receipt",
+  "connection",
+  "calendar_target",
+  "calendar_feed",
+  "guest_link",
+] as const;
+export type ActivityEntityType = (typeof ACTIVITY_ENTITY_TYPES)[number];
+
+/** The parts of the household the log can be narrowed to. Comments, files and linked documents belong to the part of what they are on. */
+export const ACTIVITY_AREAS = [
+  "tasks",
+  "appointments",
+  "assets",
+  "vehicles",
+  "rooms",
+  "docs",
+  "defects",
+  "parts",
+  "contacts",
+  "costs",
+  "insurance",
+  "household",
+] as const;
+export type ActivityArea = (typeof ACTIVITY_AREAS)[number];
+
+/** `archived` and `restored`: put away and taken back. `undone`: a completion that was taken back. */
+export const ACTIVITY_ACTIONS = [
+  "created",
+  "updated",
+  "archived",
+  "restored",
+  "undone",
+  "deleted",
+] as const;
+export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
+
+/**
+ * How a change was made: in the browser (`web`), in the phone app (`app`), by an assistant over MCP (`assistant`), by another
+ * program with an API token (`api`, or `ha` for one made for Home Assistant), with the button of a notification, or by
+ * hauswart itself (`automation`).
+ */
+export const ACTIVITY_SOURCES = [
+  "web",
+  "app",
+  "assistant",
+  "api",
+  "ha",
+  "notification",
+  "automation",
+] as const;
+export type ActivitySource = (typeof ACTIVITY_SOURCES)[number];
+
+/**
+ * How to read the `value` of a change, which is always text. `money`: minor units, with `currency`. `share`: basis points.
+ * `choice`: a value of the field's enum. `reference`: an id, with the name in `label`. `json`: a JSON document (a schedule).
+ * `changed`: the field changed and what it holds is not kept (a token, an address, text in a secret block).
+ */
+export const ACTIVITY_VALUE_TYPES = [
+  "text",
+  "number",
+  "boolean",
+  "date",
+  "instant",
+  "money",
+  "share",
+  "choice",
+  "reference",
+  "json",
+  "changed",
+] as const;
+export type ActivityValueType = (typeof ACTIVITY_VALUE_TYPES)[number];

@@ -135,6 +135,7 @@ it means the file about that subject.
 - `app-push.md`: push to the iPhone app through Apple with the household's own key: the three variables, `push_app_devices`, `/me/app-push`, what the phone reminds of itself
 - `pwa.md`: the service worker and its caching rule, serving `/sw.js`, the update flow, the manifest
 - `auth-api.md`: principals, endpoint auth modes, CSRF and the origin check, errors, rate limits, hardening, the limits of Markdown, public paths, password change
+- `activity.md`: the activity log (who changed what, before and after): how SQLite reports every change, who is named, the tables and columns it keeps or leaves out, privacy, `GET /activity`, its page
 - `sync.md`: the `Idempotency-Key` header of POSTs (replay, 409 codes, pending takeover, pruning, which endpoints opt out), `GET /sync/state` (tokens per topic, the table-to-topic mapping and its guard test, the `updated_at` audit), the `features` flag of `GET /household`, what is not built (tombstones, `updatedSince`)
 - `api-versions.md`: what may change in `/api/v1`, a new version of an endpoint, the check against the API of every released app
 - `migrations.md`: how the migrator runs migrations: foreign keys off, integrity check, groups, safety copy

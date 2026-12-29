@@ -34,6 +34,8 @@ type Call struct {
 	// Principal is nil for an anonymous caller.
 	Principal *app.Principal
 	settings  *Settings
+	// assistant: the request is a tool of the MCP server at work.
+	assistant bool
 }
 
 // Settings say how the server is reached: from the environment, as the reverse proxy needs it.
