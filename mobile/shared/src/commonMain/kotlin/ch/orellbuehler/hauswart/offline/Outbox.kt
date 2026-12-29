@@ -271,7 +271,11 @@ internal fun rejectionTextOf(item: OutboxItem): String {
             null
         }
     val text = rejectionBaseText(item, rejection, receipt, request, receiptText)
-    return if (request && item.partial) tr("m_outbox_photos_missing", "message" to text) else text
+    return when {
+        !item.partial -> text
+        item.kind == KIND_COST -> tr("m_outbox_receipt_missing", "message" to text)
+        else -> tr("m_outbox_photos_missing", "message" to text)
+    }
 }
 
 private fun rejectionBaseText(
@@ -483,14 +487,20 @@ class Outbox internal constructor(
 
     /**
      * Writes a new cost entry to the device and sends it now, from the app's background scope: the first attempt survives the
-     * screen being left and the app being ended, and the entry is booked once however often it is sent (same [key]).
+     * screen being left and the app being ended, and the entry is booked once however often it is sent (same [key]). [uploads] (its
+     * receipt) go to the entry once it exists, as with a request ([OutboxRequest.uploads]).
      */
     internal suspend fun submitCost(
         request: CostsCreateRequest,
         key: String,
+        uploads: List<OutboxUpload> = emptyList(),
     ): Submitted {
         val body = bodyOf(request) ?: return Submitted.NotKept
-        return submitItem(OutboxItem(newId(), KIND_COST, key, nowIso(), request = body, attempted = true))
+        val id = newId()
+        val files = if (uploads.isEmpty()) emptyList() else takeAll(id, uploads) ?: return Submitted.NotKept
+        val result = submitItem(OutboxItem(id, KIND_COST, key, nowIso(), request = body, attempted = true, files = files))
+        if (result is Submitted.NotKept || result is Submitted.Full || result is Submitted.FullBytes) giveBack(uploads, files)
+        return result
     }
 
     /** [submitCost] for a receipt and its picture. */
@@ -516,7 +526,7 @@ class Outbox internal constructor(
         val item = requestItem(request, attempted = false) ?: return null
         val added = insert(item, sending = false)
         if (added !is Inserted.Added) {
-            giveBack(request, item.files)
+            giveBack(request.uploads, item.files)
             return null
         }
         armTimer(advance = false)
@@ -530,7 +540,7 @@ class Outbox internal constructor(
     internal suspend fun submit(request: OutboxRequest): Submitted {
         val item = requestItem(request, attempted = true) ?: return Submitted.NotKept
         val result = submitItem(item)
-        if (result is Submitted.NotKept || result is Submitted.Full || result is Submitted.FullBytes) giveBack(request, item.files)
+        if (result is Submitted.NotKept || result is Submitted.Full || result is Submitted.FullBytes) giveBack(request.uploads, item.files)
         return result
     }
 
@@ -538,19 +548,8 @@ class Outbox internal constructor(
         request: OutboxRequest,
         attempted: Boolean,
     ): OutboxItem? {
-        val folder = folder ?: return null
-        ensureLoaded() ?: return null
         val id = newId()
-        val files = mutableListOf<RequestFile>()
-        request.uploads.forEachIndexed { n, upload ->
-            val name = "$id-$n$BLOB"
-            val size = withContext(Dispatchers.IO) { take(upload, Path(folder, name)) }
-            if (size == null) {
-                giveBack(request, files)
-                return null
-            }
-            files += RequestFile(upload.ownerType, upload.fileName, upload.mime, name, size)
-        }
+        val files = takeAll(id, request.uploads) ?: return null
         return OutboxItem(
             id,
             KIND_REQUEST,
@@ -569,6 +568,27 @@ class Outbox internal constructor(
             standalone = request.existingId != null,
             invalidates = request.invalidates,
         )
+    }
+
+    /** Puts the files of [uploads] into the outbox folder for the item [id]; null, with every file given back, when one did not work. */
+    private suspend fun takeAll(
+        id: String,
+        uploads: List<OutboxUpload>,
+    ): List<RequestFile>? {
+        val folder = folder ?: return null
+        // Read the outbox first: reading it removes files no item names, and these have no item yet.
+        ensureLoaded() ?: return null
+        val files = mutableListOf<RequestFile>()
+        uploads.forEachIndexed { n, upload ->
+            val name = "$id-$n$BLOB"
+            val size = withContext(Dispatchers.IO) { take(upload, Path(folder, name)) }
+            if (size == null) {
+                giveBack(uploads, files)
+                return null
+            }
+            files += RequestFile(upload.ownerType, upload.fileName, upload.mime, name, size)
+        }
+        return files
     }
 
     /** Puts the file of [upload] at [target] (written, or moved from its draft) and says how large it is; null when that did not work. */
@@ -592,18 +612,18 @@ class Outbox internal constructor(
     }
 
     /**
-     * Undoes [requestItem] for an item that was not kept: the blobs of [files] go back to the drafts they were moved from (a form that
+     * Undoes [takeAll] for an item that was not kept: the blobs of [files] go back to the drafts they were moved from (a form that
      * can still send directly needs them), the ones that were written from bytes are deleted.
      */
     private suspend fun giveBack(
-        request: OutboxRequest,
+        uploads: List<OutboxUpload>,
         files: List<RequestFile>,
     ) {
         val folder = folder ?: return
         withContext(Dispatchers.IO) {
             files.forEachIndexed { n, file ->
                 val blob = Path(folder, file.file)
-                val source = request.uploads.getOrNull(n)?.sourcePath
+                val source = uploads.getOrNull(n)?.sourcePath
                 if (source == null) {
                     OfflineFiles.delete(blob)
                 } else {
@@ -749,6 +769,8 @@ class Outbox internal constructor(
             if (old == null || old.kind != KIND_COST || id in mutableState.value.sending || app.offlineOwner() != owner) {
                 return@withLock Change.Gone
             }
+            // The entry is on the server, only its receipt waits: there is nothing left to change here.
+            if (old.createdId != null) return@withLock Change.Gone
             val fresh = bodyOf(request).orEmpty()
             val kept =
                 old.request
@@ -1157,8 +1179,7 @@ class Outbox internal constructor(
                 item.target?.let { app.replica.invalidate(it) }
                 item.invalidates?.let { app.replica.invalidate(it) }
             } else {
-                val book = (item.request?.get("bookId") as? JsonPrimitive)?.contentOrNull
-                app.replica.invalidate("costs/${if (book.isNullOrEmpty()) "all" else book}")
+                invalidateCosts(item)
             }
             val topics = if (item.kind == KIND_REQUEST) item.topics else listOf("costs")
             app.changed(*topics.toTypedArray())
@@ -1186,7 +1207,13 @@ class Outbox internal constructor(
             outcomeOf(e)
         }
 
+    private fun invalidateCosts(item: OutboxItem) {
+        val book = (item.request?.get("bookId") as? JsonPrimitive)?.contentOrNull
+        app.replica.invalidate("costs/${if (book.isNullOrEmpty()) "all" else book}")
+    }
+
     private suspend fun sendCost(item: OutboxItem): Outcome {
+        if (item.createdId != null) return sendFiles(item, item.createdId)
         val body = JsonObject(item.request.orEmpty() + ("idempotencyKey" to JsonPrimitive(item.key)))
         val answer = app.http.jsonWithStatus("POST", "/api/v1/costs", emptyList(), JsonObject.serializer(), body, JsonObject.serializer())
         val id =
@@ -1213,7 +1240,12 @@ class Outbox internal constructor(
                 return Outcome.Rejected(Rejection(EDIT_NOT_APPLIED, e.detailCode, "", nowIso()), e)
             }
         }
-        return Outcome.Sent(id)
+        if (item.files.isEmpty()) return Outcome.Sent(id)
+        progress(item.id, id, 0)
+        // The entry exists now: the screens show it without waiting for its receipt.
+        invalidateCosts(item)
+        app.changed("costs")
+        return sendFiles(item, id)
     }
 
     /**
@@ -1287,6 +1319,16 @@ class Outbox internal constructor(
             // What the request made exists now: the screens show it without waiting for the pictures.
             app.changed(*item.topics.toTypedArray())
         }
+        return sendFiles(item, created, answer)
+    }
+
+    /** Sends the files of [item] that the server does not have yet to [created], the thing its request made; [answered] is what it said then. */
+    private suspend fun sendFiles(
+        item: OutboxItem,
+        created: String,
+        answered: JsonElement? = null,
+    ): Outcome {
+        var answer = answered
         val folder = folder ?: return Outcome.NoAnswer
         for (n in item.uploaded until item.files.size) {
             val file = item.files[n]
