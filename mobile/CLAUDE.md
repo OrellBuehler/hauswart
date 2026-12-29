@@ -338,6 +338,42 @@ scanner), `Features/DeviceSearch/` (the system's camera search and Shortcuts). S
   name, room, brand and model, and a tap opens the device, with the app closed and with a form open. The same with a screenshot. Signed out: no results.
 - Shortcuts lists "Gerät öffnen" with the devices to choose from.
 
+## Reading a receipt (iOS)
+
+Code: shared `feature/receipts/ReceiptReading.kt` (what the text of a receipt means) and `feature/costs/CostReceipt.kt` (the receipt of a new entry),
+iOS `Features/Costs/ReceiptSection.swift` (the section of both cost forms), `Features/Receipts/ReceiptReader.swift` (Vision),
+`ReceiptModel.swift` (the language model) and `DocumentCamera.swift` (VisionKit). Strings: `m_cost_receipt_*`.
+
+- **iOS only.** Android has no text recognition without a library; the shared code is ready for one, and nothing calls it there.
+- **Where:** the quick entry and the full form of a **new** entry, on a server with `Idempotency-Key`. A scan with the document camera, a photo or a
+  file (image, PDF) fills in shop, date and amount, and the file becomes an attachment of the booked entry (owner `cost`). It has nothing to do with the
+  receipt queue: no assistant and no task are involved.
+- **Everything runs on the phone.** 1. Vision reads the text with its places (of a PDF the first two pages and the last). 2. `readReceipt` puts it into rows
+  (a tilted photo too) and picks the shop, the date and the total by rules: the row that names the total wins over the largest amount,
+  what is taken off or handed back never counts, dates are read in German, French, Italian and English and a due date never counts. 3. Where Apple
+  Intelligence is on (iOS 26, with the picture from iOS 27), the model answers within 8 seconds or not at all. `ReceiptReading.refined` lets
+  it decide only between what the text says: a shop that stands on the receipt, a date that was found, an amount when no row named one. The model never
+  brings in a number of its own.
+- **Private Cloud Compute is not used.** Apple opened its server model to other apps with iOS 27, on request and for accounts of the Small Business
+  Program with fewer than 2 million downloads (entitlement `com.apple.developer.private-cloud-compute`). It would replace the model in
+  `ReceiptModel`; without the entitlement in the App Store profile the export does not sign.
+- **The form** takes a value only into a field nobody typed in, gives it back when the receipt is removed (`CostReceipt.fill`), and says what was read and to check
+  it; an amount that no row named is called uncertain. The quick form takes amounts in the household's currency only and points to the full form otherwise.
+- **Saving:** the receipt goes to `Outbox.submitCost` with the entry, so it works offline (see "Offline"). An entry that is booked while its receipt is refused
+  counts as saved: the outbox keeps the receipt and says why.
+- Nothing of a receipt is logged, only the kind of an error.
+- **Tests:** `RecordedReceipts` holds what the text recognition returned for eight invented receipts (till, long roll, restaurant, euros, French, Italian,
+  faded, a bill as PDF). A receipt that is read wrongly belongs there with its words and numbers replaced, never a real one.
+
+### To verify on a device (reading a receipt)
+
+- A till receipt, a long one, a crumpled one, a restaurant bill and an invoice as PDF: scan, photo and file; shop, date and amount are right or
+  said to be uncertain. One in euros in a household of francs, in both forms.
+- An iPhone with Apple Intelligence (15 Pro or later) and one without: the second line of values arrives after a moment on the first and never blocks saving.
+- A typed amount stays when the receipt is read afterwards; removing the receipt empties what it filled in and nothing else.
+- The camera refused in the settings; several pages in one scan (they become one PDF); the preview of a photo and of a PDF.
+- Flight mode: the entry waits "mit Beleg", arrives with it, and the receipt opens from the entry on the web.
+
 ## Floor plans and the room scan
 
 What a plan is and what the server does with it: `.claude/rules/floor-plans.md`. Code: `feature/floorplan/`, Android `ui/floorplan/`, iOS
@@ -635,7 +671,7 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
 `pendingFor(target)`, `pendingCount`, `PendingTargets.kt`: waiting/refused texts and the rows of several targets for a screen), `feature/tasks/TaskOutbox.kt` (the task requests and what a screen says about them),
 `feature/{inventory,vehicles,parts}/*Outbox.kt` and the stores of fuel, odometer and tires (the converted requests of those areas). Strings: `messages/{de,en}/outbox.json`.
 
-- **Scope.** New cost entries and receipts (their own kinds) and the generic kind `request` (below), which the task actions
+- **Scope.** New cost entries (with the receipt that is attached to them) and receipts for the queue (their own kinds) and the generic kind `request` (below), which the task actions
   complete, skip and snooze use, and (target in brackets, topics as before the outbox) a **fuel entry** (`assets/<id>`), an **odometer reading without `force`** (`assets/<id>`), a **tread
   measurement** (`tire-sets/<id>`), a **service entry** and a **device note** (`assets/<id>`), a **stock change** and the **order mark** of a part (`parts/<id>`; the order mark is not offered while one waits), a **new part**
   (`parts/new`), a **new device or plant** (`assets/new/device|plant`) and a **new room** (`rooms/new`); a new row waits above its list as a row of its own, the others show "Wartet auf den Versand" on the thing
@@ -742,6 +778,9 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
   refused and why), a menu (change, send again, discard after a confirmation) and "Jetzt senden". An entry opens in the full form
   (`CostEditStore(..., outboxId)`: it fills the form from the stored request and saving replaces the item and sends); a receipt cannot be
   changed, only discarded (take the photo again). A form that queued shows a notice with a close button (`QueuedNotice`).
+- **A cost entry with a receipt** carries it as an upload (`submitCost(request, key, uploads)`, sent under `<key>:f0` once the entry exists, like the pictures of
+  a request). From the moment the entry is booked the item is about the receipt only (`partial`): its row says so, it is no longer changed, and discarding it loses the
+  receipt, not the entry. A build older than this books the entry and drops the receipt without a word.
 - **On disk.** `<offlineDirectory>/outbox/outbox.json` (`version`, `owner`, `items`) and one `<item>.bin` per receipt photo; every write goes to
   a `.part` file and is moved into place. An item holds `id`, `kind` (`cost`, `receipt`, `request`), `key`, `createdAt`, `status`, `request` (the body of
   `POST /costs` as the generated client sends it, as raw JSON without the key) or `receipt` (file name, type, size, note, book, asset; a fuel receipt

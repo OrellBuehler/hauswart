@@ -25,6 +25,9 @@ fields and decisions of the cost forecast.
 - **Expected cost of a task, expected life and price of a device.** Three optional fields for the forecast. Without them it goes by what the
   task cost before, how long such devices usually last and what the device cost when it was bought.
 - **`get_cost_forecast` and `decide_cost_forecast`** for assistants over MCP. `GET /household` lists `costForecast` in `features`.
+- **Scan a receipt in the iPhone app.** A new cost entry takes the shop, the date and the amount from a scan, a photo or a PDF, and keeps
+  the receipt as its attachment, also without a connection. The iPhone reads the receipt itself, with Apple's text recognition and, where
+  Apple Intelligence is on, its language model; the receipt goes to your server only. Comes with the next version of the iPhone app.
 
 ## 1.4.1
 
