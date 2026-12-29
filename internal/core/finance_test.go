@@ -54,6 +54,13 @@ func (s financeTestSide) side() matchSide {
 	return matchSide{s.AmountMinor, s.Currency, s.Date, s.Title, s.Payee}
 }
 
+// setBillAmounts: the calls were recorded before a bill's task kept the amount (tests/api/v1/costs/forecast.test.ts).
+func setBillAmounts(c *app.Ctx, minor *int64, where string, args ...any) error {
+	_, err := c.DB.Exec("UPDATE tasks SET expected_cost_minor = ?, expected_cost_currency = iif(? IS NULL, NULL, 'CHF') WHERE "+where,
+		append([]any{minor, minor}, args...)...)
+	return err
+}
+
 func TestFinanceAgainstTypeScript(t *testing.T) {
 	golden.ReplayDB(t, "testdata/finance.json.gz", map[string]any{
 		"acceptLink": func(c *app.Ctx, given financeTestRow) (any, error) {
@@ -71,6 +78,9 @@ func TestFinanceAgainstTypeScript(t *testing.T) {
 		"acceptSuggestion": func(c *app.Ctx, userID, id string, body contract.AcceptFinanceSuggestionRequest) (any, error) {
 			out, err := AcceptSuggestion(c, userID, id, body)
 			if err != nil {
+				return nil, err
+			}
+			if err := setBillAmounts(c, nil, "TRUE"); err != nil {
 				return nil, err
 			}
 			return map[string]any{"row": financeTestShown(out.Row), "entity": map[string]string{"type": out.Type, "id": out.ID}}, nil
@@ -180,7 +190,14 @@ func TestFinanceAgainstTypeScript(t *testing.T) {
 			Currency     string  `json:"currency"`
 			URL          *string `json:"url"`
 		}) (any, error) {
+			ref := in.ConnectionID + ":" + in.BillID
+			if err := setBillAmounts(c, in.AmountMinor, "external_ref = ?", ref); err != nil {
+				return nil, err
+			}
 			outcome, taskID, err := UpsertFinanceBillTask(c, BillTaskInput(in))
+			if err := setBillAmounts(c, nil, "TRUE"); err != nil {
+				return nil, err
+			}
 			return map[string]any{"outcome": outcome, "taskId": taskID}, err
 		},
 		// insertLinkSuggestion is part of RecordSuggestion here, payloadOf the schema wireSuggestions picks by kind.

@@ -267,34 +267,37 @@ func (r *AssetPart) Fields() []any {
 
 // Asset is a row of assets.
 type Asset struct {
-	ID                    string
-	Kind                  string
-	Name                  string
-	Slug                  string
-	QRSlug                string
-	RoomID                *string
-	ParentAssetID         *string
-	Category              *string
-	Manufacturer          *string
-	Model                 *string
-	SerialNumber          *string
-	Barcode               *string
-	PurchaseDate          *string
-	InstalledDate         *string
-	WarrantyUntil         *string
-	WarrantyExtendedUntil *string
-	WarrantySource        string
-	ShowOnEmergency       bool
-	Notes                 *string
-	ArchivedAt            *dates.Instant
-	Species               *string
-	Light                 *string
-	WaterNotes            *string
-	PhotoAttachmentID     *string
-	ExternalSource        *string
-	ExternalRef           *string
-	CreatedAt             dates.Instant
-	UpdatedAt             dates.Instant
+	ID                      string
+	Kind                    string
+	Name                    string
+	Slug                    string
+	QRSlug                  string
+	RoomID                  *string
+	ParentAssetID           *string
+	Category                *string
+	Manufacturer            *string
+	Model                   *string
+	SerialNumber            *string
+	Barcode                 *string
+	PurchaseDate            *string
+	InstalledDate           *string
+	ExpectedLifeYears       *int64
+	ReplacementCostMinor    *int64
+	ReplacementCostCurrency *string
+	WarrantyUntil           *string
+	WarrantyExtendedUntil   *string
+	WarrantySource          string
+	ShowOnEmergency         bool
+	Notes                   *string
+	ArchivedAt              *dates.Instant
+	Species                 *string
+	Light                   *string
+	WaterNotes              *string
+	PhotoAttachmentID       *string
+	ExternalSource          *string
+	ExternalRef             *string
+	CreatedAt               dates.Instant
+	UpdatedAt               dates.Instant
 }
 
 var AssetTable = &db.Table{Name: "assets", Columns: []db.Column{
@@ -312,6 +315,9 @@ var AssetTable = &db.Table{Name: "assets", Columns: []db.Column{
 	{Name: "barcode"},
 	{Name: "purchase_date"},
 	{Name: "installed_date"},
+	{Name: "expected_life_years"},
+	{Name: "replacement_cost_minor"},
+	{Name: "replacement_cost_currency"},
 	{Name: "warranty_until"},
 	{Name: "warranty_extended_until"},
 	{Name: "warranty_source", NotNull: true},
@@ -330,7 +336,7 @@ var AssetTable = &db.Table{Name: "assets", Columns: []db.Column{
 
 func (*Asset) Table() *db.Table { return AssetTable }
 func (r *Asset) Fields() []any {
-	return []any{&r.ID, &r.Kind, &r.Name, &r.Slug, &r.QRSlug, &r.RoomID, &r.ParentAssetID, &r.Category, &r.Manufacturer, &r.Model, &r.SerialNumber, &r.Barcode, &r.PurchaseDate, &r.InstalledDate, &r.WarrantyUntil, &r.WarrantyExtendedUntil, &r.WarrantySource, &r.ShowOnEmergency, &r.Notes, &r.ArchivedAt, &r.Species, &r.Light, &r.WaterNotes, &r.PhotoAttachmentID, &r.ExternalSource, &r.ExternalRef, &r.CreatedAt, &r.UpdatedAt}
+	return []any{&r.ID, &r.Kind, &r.Name, &r.Slug, &r.QRSlug, &r.RoomID, &r.ParentAssetID, &r.Category, &r.Manufacturer, &r.Model, &r.SerialNumber, &r.Barcode, &r.PurchaseDate, &r.InstalledDate, &r.ExpectedLifeYears, &r.ReplacementCostMinor, &r.ReplacementCostCurrency, &r.WarrantyUntil, &r.WarrantyExtendedUntil, &r.WarrantySource, &r.ShowOnEmergency, &r.Notes, &r.ArchivedAt, &r.Species, &r.Light, &r.WaterNotes, &r.PhotoAttachmentID, &r.ExternalSource, &r.ExternalRef, &r.CreatedAt, &r.UpdatedAt}
 }
 
 // Attachment is a row of attachments.
@@ -836,6 +842,30 @@ var CostEntryTagTable = &db.Table{Name: "cost_entry_tags", Columns: []db.Column{
 
 func (*CostEntryTag) Table() *db.Table { return CostEntryTagTable }
 func (r *CostEntryTag) Fields() []any  { return []any{&r.EntryID, &r.TagID} }
+
+// CostForecastChoice is a row of cost_forecast_choices.
+type CostForecastChoice struct {
+	ID        string
+	Source    string
+	Ref       string
+	Choice    string
+	CreatedAt dates.Instant
+	UpdatedAt dates.Instant
+}
+
+var CostForecastChoiceTable = &db.Table{Name: "cost_forecast_choices", Columns: []db.Column{
+	{Name: "id", NotNull: true, ID: true},
+	{Name: "source", NotNull: true},
+	{Name: "ref", NotNull: true},
+	{Name: "choice", NotNull: true},
+	{Name: "created_at", NotNull: true},
+	{Name: "updated_at", NotNull: true},
+}}
+
+func (*CostForecastChoice) Table() *db.Table { return CostForecastChoiceTable }
+func (r *CostForecastChoice) Fields() []any {
+	return []any{&r.ID, &r.Source, &r.Ref, &r.Choice, &r.CreatedAt, &r.UpdatedAt}
+}
 
 // CostLinkRemoval is a row of cost_link_removals.
 type CostLinkRemoval struct {
@@ -2468,33 +2498,35 @@ func (r *TaskStep) Fields() []any {
 
 // Task is a row of tasks.
 type Task struct {
-	ID               string
-	Title            string
-	DescriptionMd    string
-	Category         string
-	Priority         string
-	EffortMinutes    *int64
-	AssetID          *string
-	RoomID           *string
-	Trigger          jsontext.Value
-	AssignMode       string
-	AssigneeUserID   *string
-	AssigneeUserIDs  []string
-	RotationOrder    []string
-	RotationStrategy string
-	NotifyMode       string
-	GraceDays        int64
-	DueSoonDays      *int64
-	SnoozedUntil     *string
-	ArchivedAt       *dates.Instant
-	Source           string
-	ExternalSource   *string
-	ExternalRef      *string
-	ExternalURL      *string
-	StepsSource      *contract.StepsSource
-	CreatedBy        *string
-	CreatedAt        dates.Instant
-	UpdatedAt        dates.Instant
+	ID                   string
+	Title                string
+	DescriptionMd        string
+	Category             string
+	Priority             string
+	EffortMinutes        *int64
+	ExpectedCostMinor    *int64
+	ExpectedCostCurrency *string
+	AssetID              *string
+	RoomID               *string
+	Trigger              jsontext.Value
+	AssignMode           string
+	AssigneeUserID       *string
+	AssigneeUserIDs      []string
+	RotationOrder        []string
+	RotationStrategy     string
+	NotifyMode           string
+	GraceDays            int64
+	DueSoonDays          *int64
+	SnoozedUntil         *string
+	ArchivedAt           *dates.Instant
+	Source               string
+	ExternalSource       *string
+	ExternalRef          *string
+	ExternalURL          *string
+	StepsSource          *contract.StepsSource
+	CreatedBy            *string
+	CreatedAt            dates.Instant
+	UpdatedAt            dates.Instant
 }
 
 var TaskTable = &db.Table{Name: "tasks", Columns: []db.Column{
@@ -2504,6 +2536,8 @@ var TaskTable = &db.Table{Name: "tasks", Columns: []db.Column{
 	{Name: "category", NotNull: true},
 	{Name: "priority", NotNull: true},
 	{Name: "effort_minutes"},
+	{Name: "expected_cost_minor"},
+	{Name: "expected_cost_currency"},
 	{Name: "asset_id"},
 	{Name: "room_id"},
 	{Name: "trigger", JSON: true, NotNull: true},
@@ -2529,7 +2563,7 @@ var TaskTable = &db.Table{Name: "tasks", Columns: []db.Column{
 
 func (*Task) Table() *db.Table { return TaskTable }
 func (r *Task) Fields() []any {
-	return []any{&r.ID, &r.Title, &r.DescriptionMd, &r.Category, &r.Priority, &r.EffortMinutes, &r.AssetID, &r.RoomID, &r.Trigger, &r.AssignMode, &r.AssigneeUserID, &r.AssigneeUserIDs, &r.RotationOrder, &r.RotationStrategy, &r.NotifyMode, &r.GraceDays, &r.DueSoonDays, &r.SnoozedUntil, &r.ArchivedAt, &r.Source, &r.ExternalSource, &r.ExternalRef, &r.ExternalURL, &r.StepsSource, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt}
+	return []any{&r.ID, &r.Title, &r.DescriptionMd, &r.Category, &r.Priority, &r.EffortMinutes, &r.ExpectedCostMinor, &r.ExpectedCostCurrency, &r.AssetID, &r.RoomID, &r.Trigger, &r.AssignMode, &r.AssigneeUserID, &r.AssigneeUserIDs, &r.RotationOrder, &r.RotationStrategy, &r.NotifyMode, &r.GraceDays, &r.DueSoonDays, &r.SnoozedUntil, &r.ArchivedAt, &r.Source, &r.ExternalSource, &r.ExternalRef, &r.ExternalURL, &r.StepsSource, &r.CreatedBy, &r.CreatedAt, &r.UpdatedAt}
 }
 
 // TireSetEvent is a row of tire_set_events.
@@ -2754,6 +2788,7 @@ var Tables = []*db.Table{
 	CostEntryPayerTable,
 	CostEntryShareTable,
 	CostEntryTagTable,
+	CostForecastChoiceTable,
 	CostLinkRemovalTable,
 	CostRecurrenceTable,
 	CostTagTable,

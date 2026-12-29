@@ -15,7 +15,7 @@ paths:
 
 - **The costs page keeps the entries in view** (the apps do the same): above them only the books, the year, one summary card, the tabs and one row with the
   search and the button "Filter". **One add button** (`Fab` on phones, the header from `md`, the empty state): `addHref`, the quick entry, for a group book the full form.
-  `CostsMoreMenu` holds what is used rarely: budgets, recurring costs, CSV export, import, "Einträge auswählen" and moving a device's entries; inbox and
+  `CostsMoreMenu` holds what is used rarely: the forecast (`costs-forecast.md`), budgets, recurring costs, CSV export, import, "Einträge auswählen" and moving a device's entries; inbox and
   receipts stay in the header because they carry a count. **All filters are in the panel** behind "Filter", the review flag too (`activeFilterCount` counts it); it
   never opens by itself: while it is closed `FilterChips` (`lib/costs/filter-chips.ts`) names each filter that is set, a tap takes that one off. On phones the
   summary is the year's total and one line that leads to the Saldo page (payments and notes stand there), the note naming the book is left out (the chips

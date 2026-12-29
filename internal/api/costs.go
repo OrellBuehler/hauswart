@@ -84,6 +84,9 @@ func init() {
 	update(contract.OpCostBudgetsUpdate, core.UpdateCostBudget)
 	remove(contract.OpCostBudgetsDelete, core.DeleteCostBudget)
 
+	read(contract.OpCostForecastGet, core.GetCostForecast)
+	create(contract.OpCostForecastChoose, core.SetCostForecastChoice)
+
 	list(contract.OpCostRecurrencesList, core.ListCostRecurrences)
 	create(contract.OpCostRecurrencesCreate, core.CreateCostRecurrence)
 	get(contract.OpCostRecurrencesGet, core.GetCostRecurrence)

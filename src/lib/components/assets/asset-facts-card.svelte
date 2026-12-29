@@ -5,6 +5,7 @@
   import NoteText from "#lib/components/markdown/note-text.svelte";
   import * as Card from "#lib/components/ui/card/index.js";
   import { formatDay } from "#lib/format.ts";
+  import { formatMoney } from "#lib/format-money.ts";
   import { m } from "#lib/paraglide/messages.js";
   import WarrantyBadge from "./warranty-badge.svelte";
 
@@ -40,6 +41,21 @@
         [
           m.asset_installed_date(),
           asset.installedDate ? formatDay(asset.installedDate) : null,
+        ],
+        [
+          m.asset_expected_life_label(),
+          asset.expectedLifeYears
+            ? m.asset_expected_life_years({ count: asset.expectedLifeYears })
+            : null,
+        ],
+        [
+          m.asset_replacement_cost_label(),
+          asset.replacementCostMinor != null && asset.replacementCostCurrency
+            ? formatMoney(
+                asset.replacementCostMinor,
+                asset.replacementCostCurrency,
+              )
+            : null,
         ],
       ] as const
     ).flatMap(([label, value]) => (value ? [[label, value] as const] : [])),

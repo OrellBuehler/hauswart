@@ -9,6 +9,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/db"
 	"github.com/orellbuehler/hauswart/internal/row"
+	"github.com/orellbuehler/hauswart/internal/schema"
 )
 
 const (
@@ -47,7 +48,8 @@ func generateQRSlug() string {
 }
 
 func wireAsset(a assetRecord, vehicle *contract.VehicleSummary) contract.Asset {
-	out := wire[contract.Asset](a, "NotesHTML", "PhotoURL", "Vehicle")
+	out := wire[contract.Asset](a, "NotesHTML", "PhotoURL", "Vehicle", "UsualLifeYears")
+	out.UsualLifeYears = schema.Maybe(usualLife(a.Asset))
 	if a.PhotoAttachmentID != nil {
 		out.PhotoURL = ptr("/api/v1/attachments/" + *a.PhotoAttachmentID + "/thumb")
 	}
@@ -228,6 +230,9 @@ func createAsset(c *app.Ctx, in contract.CreateAssetRequest) (a assetRecord, err
 			return app.InvalidField("photoAttachmentId", "Upload the photo to the asset first, then set it with an update")
 		}
 		set := db.From(in)
+		if err := priceColumns(c, set, "replacement_cost_minor", in.ReplacementCostMinor.V, "replacement_cost_currency", in.ReplacementCostCurrency.V); err != nil {
+			return err
+		}
 		if set["slug"], err = slugIn[row.Asset](c, in.Slug, in.Name, assetSlugTaken); err != nil {
 			return err
 		}
@@ -294,6 +299,12 @@ func updateAsset(c *app.Ctx, id string, patch contract.UpdateAssetRequest) (a as
 			}
 		}
 		set := db.From(patch, "archived")
+		if patch.ReplacementCostMinor.Set || patch.ReplacementCostCurrency.Set {
+			if err := priceColumns(c, set, "replacement_cost_minor", patch.ReplacementCostMinor.Or(current.ReplacementCostMinor),
+				"replacement_cost_currency", patch.ReplacementCostCurrency.Or(current.ReplacementCostCurrency)); err != nil {
+				return err
+			}
+		}
 		// Dates a person changes are theirs: a linked document no longer overwrites them.
 		if !same(patch.WarrantyUntil.Or(current.WarrantyUntil), current.WarrantyUntil) ||
 			!same(patch.WarrantyExtendedUntil.Or(current.WarrantyExtendedUntil), current.WarrantyExtendedUntil) {

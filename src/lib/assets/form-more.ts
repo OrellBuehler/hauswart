@@ -15,6 +15,8 @@ const PURCHASE_MORE = [
   "purchaseDate",
   "warrantyUntil",
   "warrantyExtendedUntil",
+  "expectedLifeYears",
+  "replacementCostMinor",
 ];
 const COMMON_MORE = ["kind", "parentAssetId", "notes"];
 const VEHICLE_MORE = [
@@ -71,6 +73,8 @@ export type AssetMoreInput = {
   installedDate: string;
   warrantyUntil: string;
   warrantyExtendedUntil: string;
+  expectedLifeYears: number | undefined;
+  replacementCost: string;
   notes: string;
   showOnEmergency: boolean;
   species: string;
@@ -111,6 +115,8 @@ export function assetMore(input: AssetMoreInput): {
     !plant && input.purchaseDate !== "",
     !plant && input.warrantyUntil !== "",
     !plant && input.warrantyExtendedUntil !== "",
+    !plant && input.expectedLifeYears !== undefined,
+    !plant && filled(input.replacementCost),
     filled(input.notes),
     input.showOnEmergency,
     vehicle && v.firstRegistration !== "",

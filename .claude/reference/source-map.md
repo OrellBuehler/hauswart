@@ -32,9 +32,10 @@ internal/core/                   the domain services, one package; a file's name
   guestaccess.go, guestlinks.go, guestview.go   guest links
   vehicles*.go                   details, odometer, tires, fuel log, statistics, the 3D model
   finance*.go                    the finance-provider seam, the inbox, bill tasks, matching entries with transactions
-  costs*.go                      entries, split, people and payers, conversion, books, move, summary, balances, settlements, CSV, tags, budgets, recurrences
+  costs*.go                      entries, split, people and payers, conversion, books, move, summary, balances, settlements, CSV, tags, budgets, recurrences, forecast
   costs_import*.go               the spreadsheet import: service, rows, cells, headers, persons, booking (see "Importing cost entries from a spreadsheet")
 internal/engine/, dates/, money/, vehicles/   what needs no database: the due-date engine, dates, amounts and splits, fuel and tire figures
+internal/forecast/               pure: how often payments repeat, how long devices last, which lines of the cost forecast mean the same payment
 internal/js/, i18n/, collate/, ical/   what JavaScript does differently; the messages; German sorting; the iCalendar writer
 internal/files/, pdf/, markdown/  file store, sniffing, images (colours.go: colour profiles, cutoff.go: files that end early), previews, PDF pages; the printed A4 sheets; Markdown -> sanitized HTML
 internal/sheet/                  reads an uploaded xlsx, xls or CSV (see `costs-import-parser.md`)
@@ -87,6 +88,7 @@ src/lib/costs/                   client-safe: recurrence.ts (the rule of a recur
                                  request bodies), balances.ts (wording), settlements.ts (drafts, bodies, filters, `canSwapParties`), settlement-rights.ts (`mayRecordPayment`: who may record, change or delete a payment, the server's rule for the forms), load.ts, quick.ts (category ranking,
                                  chips -> split, quick draft -> bodies), receipts.ts (queue page helpers), tags.ts (colours, choosing, names), budgets.ts
                                  (view, display, form), recurrences.ts (rule wording, preview, drafts, bodies), recurrence-controls.svelte.ts (pause, resume, book now),
+                                 forecast.ts, forecast-values.ts (the forecast page: groups and words; the fields for years and prices),
                                  matches.ts (what the form asks the bank for), shares.ts (percent shares: parse, check, preview), custom-split.ts (the custom
                                  split typed in percent or as amounts: switching, rest, spread, view; the apps' CustomSplit.kt rules), import-form.ts (the
                                  import page's form -> `options`, echoed mapping + overrides, column edits, questions, refusals), people.ts (the one person-id space:

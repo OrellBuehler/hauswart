@@ -13,9 +13,13 @@ import {
   slugSchema,
   markdownHtmlSchema,
 } from "./common";
+import { minorAmountSchema } from "./fields";
+import { currencySchema } from "./household";
 import { vehicleSummarySchema } from "./vehicles";
 
 export const assetKindSchema = z.enum(ASSET_KINDS);
+
+export const MAX_LIFE_YEARS = 100;
 
 export const QR_SLUG_LENGTH = 10;
 export const qrSlugSchema = z.string().regex(/^[a-z2-7]{10}$/, {
@@ -45,6 +49,16 @@ export const assetSchema = z
     barcode: z.string().nullable().optional(),
     purchaseDate: dateSchema.nullable(),
     installedDate: dateSchema.nullable(),
+    /**
+     * How many years it is expected to last, counted from the installation or else the purchase; null = the household did not
+     * say, and the cost forecast takes `usualLifeYears`. Servers from before these fields leave them out; read that as null.
+     */
+    expectedLifeYears: z.number().int().nullable().optional(),
+    /** How long such a device usually lasts, judged by its name and category; null for one the server does not know. Derived, never stored. */
+    usualLifeYears: z.number().int().nullable().optional(),
+    /** What a new one is expected to cost, in minor units of `replacementCostCurrency`; null = the forecast takes what this one cost. */
+    replacementCostMinor: z.number().int().nullable().optional(),
+    replacementCostCurrency: z.string().nullable().optional(),
     warrantyUntil: dateSchema.nullable(),
     warrantyExtendedUntil: dateSchema.nullable(),
     /** `document`: the dates follow a linked receipt or warranty document; editing them switches to `manual`. */
@@ -97,6 +111,10 @@ const assetFields = {
   barcode: nullableText(200),
   purchaseDate: inputDateSchema.nullable(),
   installedDate: inputDateSchema.nullable(),
+  expectedLifeYears: z.number().int().min(1).max(MAX_LIFE_YEARS).nullable(),
+  replacementCostMinor: minorAmountSchema.nullable(),
+  /** The household's when left out. */
+  replacementCostCurrency: currencySchema.nullable(),
   warrantyUntil: inputDateSchema.nullable(),
   warrantyExtendedUntil: inputDateSchema.nullable(),
   showOnEmergency: z.boolean(),
@@ -123,6 +141,9 @@ export const createAssetRequestSchema = z.strictObject({
   barcode: assetFields.barcode.optional(),
   purchaseDate: assetFields.purchaseDate.optional(),
   installedDate: assetFields.installedDate.optional(),
+  expectedLifeYears: assetFields.expectedLifeYears.optional(),
+  replacementCostMinor: assetFields.replacementCostMinor.optional(),
+  replacementCostCurrency: assetFields.replacementCostCurrency.optional(),
   warrantyUntil: assetFields.warrantyUntil.optional(),
   warrantyExtendedUntil: assetFields.warrantyExtendedUntil.optional(),
   showOnEmergency: assetFields.showOnEmergency.default(false),
@@ -150,6 +171,9 @@ export const updateAssetRequestSchema = atLeastOne(
     barcode: assetFields.barcode.optional(),
     purchaseDate: assetFields.purchaseDate.optional(),
     installedDate: assetFields.installedDate.optional(),
+    expectedLifeYears: assetFields.expectedLifeYears.optional(),
+    replacementCostMinor: assetFields.replacementCostMinor.optional(),
+    replacementCostCurrency: assetFields.replacementCostCurrency.optional(),
     warrantyUntil: assetFields.warrantyUntil.optional(),
     warrantyExtendedUntil: assetFields.warrantyExtendedUntil.optional(),
     showOnEmergency: assetFields.showOnEmergency.optional(),

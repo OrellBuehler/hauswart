@@ -285,6 +285,58 @@ const (
 var CostDeductibleValues = []string{CostDeductibleUnknown, CostDeductibleMaintenance, CostDeductibleInvestment, CostDeductibleNo}
 
 const (
+	CostForecastAreaInsurance   = "insurance"
+	CostForecastAreaRegular     = "regular"
+	CostForecastAreaMaintenance = "maintenance"
+	CostForecastAreaReplacement = "replacement"
+	CostForecastAreaBills       = "bills"
+)
+
+var CostForecastAreas = []string{CostForecastAreaInsurance, CostForecastAreaRegular, CostForecastAreaMaintenance, CostForecastAreaReplacement, CostForecastAreaBills}
+
+const (
+	CostForecastBaseFixed         = "fixed"
+	CostForecastBaseExpected      = "expected"
+	CostForecastBasePastPayments  = "past_payments"
+	CostForecastBasePastCosts     = "past_costs"
+	CostForecastBaseParts         = "parts"
+	CostForecastBasePurchasePrice = "purchase_price"
+	CostForecastBaseUnknown       = "unknown"
+)
+
+var CostForecastBases = []string{CostForecastBaseFixed, CostForecastBaseExpected, CostForecastBasePastPayments, CostForecastBasePastCosts, CostForecastBaseParts, CostForecastBasePurchasePrice, CostForecastBaseUnknown}
+
+const (
+	CostForecastChoiceInclude = "include"
+	CostForecastChoiceExclude = "exclude"
+)
+
+var CostForecastChoices = []string{CostForecastChoiceInclude, CostForecastChoiceExclude}
+
+const (
+	CostForecastSourceRecurring   = "recurring"
+	CostForecastSourceInsurance   = "insurance"
+	CostForecastSourceBill        = "bill"
+	CostForecastSourceHistory     = "history"
+	CostForecastSourceTask        = "task"
+	CostForecastSourceReplacement = "replacement"
+)
+
+var CostForecastSources = []string{CostForecastSourceRecurring, CostForecastSourceInsurance, CostForecastSourceBill, CostForecastSourceHistory, CostForecastSourceTask, CostForecastSourceReplacement}
+
+const (
+	CostForecastStateCounted       = "counted"
+	CostForecastStatePossible      = "possible"
+	CostForecastStateDuplicate     = "duplicate"
+	CostForecastStateExcluded      = "excluded"
+	CostForecastStateOtherCurrency = "other_currency"
+	CostForecastStateNoAmount      = "no_amount"
+	CostForecastStateNotExpense    = "not_expense"
+)
+
+var CostForecastStates = []string{CostForecastStateCounted, CostForecastStatePossible, CostForecastStateDuplicate, CostForecastStateExcluded, CostForecastStateOtherCurrency, CostForecastStateNoAmount, CostForecastStateNotExpense}
+
+const (
 	CostImportColumnKindEmpty  = "empty"
 	CostImportColumnKindDate   = "date"
 	CostImportColumnKindNumber = "number"
@@ -1176,9 +1228,10 @@ const (
 	APIFeatureDefectNotifications = "defectNotifications"
 	APIFeatureFloorPlans          = "floorPlans"
 	APIFeatureAppPush             = "appPush"
+	APIFeatureCostForecast        = "costForecast"
 )
 
-var APIFeatures = []string{APIFeatureIdempotency, APIFeatureSync, APIFeatureFuelReceipts, APIFeatureAssetBarcode, APIFeatureDefectNotifications, APIFeatureFloorPlans, APIFeatureAppPush}
+var APIFeatures = []string{APIFeatureIdempotency, APIFeatureSync, APIFeatureFuelReceipts, APIFeatureAssetBarcode, APIFeatureDefectNotifications, APIFeatureFloorPlans, APIFeatureAppPush, APIFeatureCostForecast}
 
 const APIPrefix = "/api/v1"
 
@@ -1278,6 +1331,8 @@ const DefaultAppointmentMinutes = 60
 const MaxAppointmentDays = 14
 
 const AssetNoteMaxLength = 2000
+
+const MaxLifeYears = 100
 
 const QRSlugLength = 10
 

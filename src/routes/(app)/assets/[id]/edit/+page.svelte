@@ -46,6 +46,7 @@
       vehicle={data.vehicle}
       cars={data.cars}
       today={data.today}
+      currency={data.currency}
     />
   {/key}
 </div>

@@ -787,6 +787,63 @@ export const COST_RECURRENCE_ERRORS = ["book_archived", "failed"] as const;
 export type CostRecurrenceError = (typeof COST_RECURRENCE_ERRORS)[number];
 
 /**
+ * Where a line of the cost forecast comes from: a recurring cost, the premium of an insurance policy, a bill of the finance
+ * app, a payment that repeats in the booked entries (`history`), a task that costs something, or a device that reaches the
+ * end of its life.
+ */
+export const COST_FORECAST_SOURCES = [
+  "recurring",
+  "insurance",
+  "bill",
+  "history",
+  "task",
+  "replacement",
+] as const;
+export type CostForecastSource = (typeof COST_FORECAST_SOURCES)[number];
+
+/** What the forecast groups its lines by. */
+export const COST_FORECAST_AREAS = [
+  "insurance",
+  "regular",
+  "maintenance",
+  "replacement",
+  "bills",
+] as const;
+export type CostForecastArea = (typeof COST_FORECAST_AREAS)[number];
+
+/**
+ * Whether a line of the forecast is in its totals. `possible`: a device past its expected life, which can fail any day and
+ * is only in `possibleMinor`. The others are in no total: `duplicate` (the same payment as `duplicateOf`), `excluded` (by
+ * the household), `other_currency`, `no_amount` (nobody knows what it costs) and `not_expense` (equity, such as paying off
+ * a mortgage).
+ */
+export const COST_FORECAST_STATES = [
+  "counted",
+  "possible",
+  "duplicate",
+  "excluded",
+  "other_currency",
+  "no_amount",
+  "not_expense",
+] as const;
+export type CostForecastState = (typeof COST_FORECAST_STATES)[number];
+
+/** Where the amount of a line comes from; `basedOn` says how many payments a `past_*` amount is the average of. */
+export const COST_FORECAST_BASES = [
+  "fixed",
+  "expected",
+  "past_payments",
+  "past_costs",
+  "parts",
+  "purchase_price",
+  "unknown",
+] as const;
+export type CostForecastBasis = (typeof COST_FORECAST_BASES)[number];
+
+export const COST_FORECAST_CHOICES = ["include", "exclude"] as const;
+export type CostForecastChoice = (typeof COST_FORECAST_CHOICES)[number];
+
+/**
  * Why `POST /costs/import` refused a file or a request, in `error.details.code` of a 400 `invalid_request` (413 for
  * `too_large`, 415 for `unsupported_type`, 503 `internal` for `busy`). `invalid_rows`: booking was asked for while rows have
  * errors and `skipInvalid` is off; `mapping_invalid` carries `details.field`, the path in the options that is wrong.

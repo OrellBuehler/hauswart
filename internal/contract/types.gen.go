@@ -441,65 +441,72 @@ type VehicleSummary struct {
 }
 
 type Asset struct {
-	ID                    string             `json:"id"`
-	Kind                  string             `json:"kind"`
-	Name                  string             `json:"name"`
-	Slug                  string             `json:"slug"`
-	QRSlug                string             `json:"qrSlug"`
-	RoomID                *string            `json:"roomId"`
-	RoomName              *string            `json:"roomName"`
-	ParentAssetID         schema.Opt[string] `json:"parentAssetId,omitzero"`
-	ParentAssetName       schema.Opt[string] `json:"parentAssetName,omitzero"`
-	Category              *string            `json:"category"`
-	Manufacturer          *string            `json:"manufacturer"`
-	Model                 *string            `json:"model"`
-	SerialNumber          *string            `json:"serialNumber"`
-	Barcode               schema.Opt[string] `json:"barcode,omitzero"`
-	PurchaseDate          *string            `json:"purchaseDate"`
-	InstalledDate         *string            `json:"installedDate"`
-	WarrantyUntil         *string            `json:"warrantyUntil"`
-	WarrantyExtendedUntil *string            `json:"warrantyExtendedUntil"`
-	WarrantySource        string             `json:"warrantySource"`
-	ShowOnEmergency       bool               `json:"showOnEmergency"`
-	Notes                 *string            `json:"notes"`
-	NotesHTML             *string            `json:"notesHtml,omitzero"`
-	Species               *string            `json:"species"`
-	Light                 *string            `json:"light"`
-	WaterNotes            *string            `json:"waterNotes"`
-	PhotoAttachmentID     *string            `json:"photoAttachmentId"`
-	PhotoURL              *string            `json:"photoUrl"`
-	ExternalSource        *string            `json:"externalSource"`
-	ExternalRef           *string            `json:"externalRef"`
-	ArchivedAt            *dates.Instant     `json:"archivedAt"`
-	CommentCount          int64              `json:"commentCount"`
-	Vehicle               *VehicleSummary    `json:"vehicle,omitzero"`
-	CreatedAt             dates.Instant      `json:"createdAt"`
-	UpdatedAt             dates.Instant      `json:"updatedAt"`
+	ID                      string             `json:"id"`
+	Kind                    string             `json:"kind"`
+	Name                    string             `json:"name"`
+	Slug                    string             `json:"slug"`
+	QRSlug                  string             `json:"qrSlug"`
+	RoomID                  *string            `json:"roomId"`
+	RoomName                *string            `json:"roomName"`
+	ParentAssetID           schema.Opt[string] `json:"parentAssetId,omitzero"`
+	ParentAssetName         schema.Opt[string] `json:"parentAssetName,omitzero"`
+	Category                *string            `json:"category"`
+	Manufacturer            *string            `json:"manufacturer"`
+	Model                   *string            `json:"model"`
+	SerialNumber            *string            `json:"serialNumber"`
+	Barcode                 schema.Opt[string] `json:"barcode,omitzero"`
+	PurchaseDate            *string            `json:"purchaseDate"`
+	InstalledDate           *string            `json:"installedDate"`
+	ExpectedLifeYears       schema.Opt[int64]  `json:"expectedLifeYears,omitzero"`
+	UsualLifeYears          schema.Opt[int64]  `json:"usualLifeYears,omitzero"`
+	ReplacementCostMinor    schema.Opt[int64]  `json:"replacementCostMinor,omitzero"`
+	ReplacementCostCurrency schema.Opt[string] `json:"replacementCostCurrency,omitzero"`
+	WarrantyUntil           *string            `json:"warrantyUntil"`
+	WarrantyExtendedUntil   *string            `json:"warrantyExtendedUntil"`
+	WarrantySource          string             `json:"warrantySource"`
+	ShowOnEmergency         bool               `json:"showOnEmergency"`
+	Notes                   *string            `json:"notes"`
+	NotesHTML               *string            `json:"notesHtml,omitzero"`
+	Species                 *string            `json:"species"`
+	Light                   *string            `json:"light"`
+	WaterNotes              *string            `json:"waterNotes"`
+	PhotoAttachmentID       *string            `json:"photoAttachmentId"`
+	PhotoURL                *string            `json:"photoUrl"`
+	ExternalSource          *string            `json:"externalSource"`
+	ExternalRef             *string            `json:"externalRef"`
+	ArchivedAt              *dates.Instant     `json:"archivedAt"`
+	CommentCount            int64              `json:"commentCount"`
+	Vehicle                 *VehicleSummary    `json:"vehicle,omitzero"`
+	CreatedAt               dates.Instant      `json:"createdAt"`
+	UpdatedAt               dates.Instant      `json:"updatedAt"`
 }
 
 type CreateAssetRequest struct {
-	Kind                  string             `json:"kind"`
-	Name                  string             `json:"name"`
-	Slug                  *string            `json:"slug,omitzero"`
-	RoomID                schema.Opt[string] `json:"roomId,omitzero"`
-	ParentAssetID         schema.Opt[string] `json:"parentAssetId,omitzero"`
-	Category              schema.Opt[string] `json:"category,omitzero"`
-	Manufacturer          schema.Opt[string] `json:"manufacturer,omitzero"`
-	Model                 schema.Opt[string] `json:"model,omitzero"`
-	SerialNumber          schema.Opt[string] `json:"serialNumber,omitzero"`
-	Barcode               schema.Opt[string] `json:"barcode,omitzero"`
-	PurchaseDate          schema.Opt[string] `json:"purchaseDate,omitzero"`
-	InstalledDate         schema.Opt[string] `json:"installedDate,omitzero"`
-	WarrantyUntil         schema.Opt[string] `json:"warrantyUntil,omitzero"`
-	WarrantyExtendedUntil schema.Opt[string] `json:"warrantyExtendedUntil,omitzero"`
-	ShowOnEmergency       bool               `json:"showOnEmergency"`
-	Notes                 schema.Opt[string] `json:"notes,omitzero"`
-	Species               schema.Opt[string] `json:"species,omitzero"`
-	Light                 schema.Opt[string] `json:"light,omitzero"`
-	WaterNotes            schema.Opt[string] `json:"waterNotes,omitzero"`
-	PhotoAttachmentID     schema.Opt[string] `json:"photoAttachmentId,omitzero"`
-	ExternalSource        schema.Opt[string] `json:"externalSource,omitzero"`
-	ExternalRef           schema.Opt[string] `json:"externalRef,omitzero"`
+	Kind                    string             `json:"kind"`
+	Name                    string             `json:"name"`
+	Slug                    *string            `json:"slug,omitzero"`
+	RoomID                  schema.Opt[string] `json:"roomId,omitzero"`
+	ParentAssetID           schema.Opt[string] `json:"parentAssetId,omitzero"`
+	Category                schema.Opt[string] `json:"category,omitzero"`
+	Manufacturer            schema.Opt[string] `json:"manufacturer,omitzero"`
+	Model                   schema.Opt[string] `json:"model,omitzero"`
+	SerialNumber            schema.Opt[string] `json:"serialNumber,omitzero"`
+	Barcode                 schema.Opt[string] `json:"barcode,omitzero"`
+	PurchaseDate            schema.Opt[string] `json:"purchaseDate,omitzero"`
+	InstalledDate           schema.Opt[string] `json:"installedDate,omitzero"`
+	ExpectedLifeYears       schema.Opt[int64]  `json:"expectedLifeYears,omitzero"`
+	ReplacementCostMinor    schema.Opt[int64]  `json:"replacementCostMinor,omitzero"`
+	ReplacementCostCurrency schema.Opt[string] `json:"replacementCostCurrency,omitzero"`
+	WarrantyUntil           schema.Opt[string] `json:"warrantyUntil,omitzero"`
+	WarrantyExtendedUntil   schema.Opt[string] `json:"warrantyExtendedUntil,omitzero"`
+	ShowOnEmergency         bool               `json:"showOnEmergency"`
+	Notes                   schema.Opt[string] `json:"notes,omitzero"`
+	Species                 schema.Opt[string] `json:"species,omitzero"`
+	Light                   schema.Opt[string] `json:"light,omitzero"`
+	WaterNotes              schema.Opt[string] `json:"waterNotes,omitzero"`
+	PhotoAttachmentID       schema.Opt[string] `json:"photoAttachmentId,omitzero"`
+	ExternalSource          schema.Opt[string] `json:"externalSource,omitzero"`
+	ExternalRef             schema.Opt[string] `json:"externalRef,omitzero"`
 }
 
 type AssetByQRParams struct {
@@ -507,29 +514,32 @@ type AssetByQRParams struct {
 }
 
 type UpdateAssetRequest struct {
-	Kind                  *string            `json:"kind,omitzero"`
-	Name                  *string            `json:"name,omitzero"`
-	Slug                  *string            `json:"slug,omitzero"`
-	RoomID                schema.Opt[string] `json:"roomId,omitzero"`
-	ParentAssetID         schema.Opt[string] `json:"parentAssetId,omitzero"`
-	Category              schema.Opt[string] `json:"category,omitzero"`
-	Manufacturer          schema.Opt[string] `json:"manufacturer,omitzero"`
-	Model                 schema.Opt[string] `json:"model,omitzero"`
-	SerialNumber          schema.Opt[string] `json:"serialNumber,omitzero"`
-	Barcode               schema.Opt[string] `json:"barcode,omitzero"`
-	PurchaseDate          schema.Opt[string] `json:"purchaseDate,omitzero"`
-	InstalledDate         schema.Opt[string] `json:"installedDate,omitzero"`
-	WarrantyUntil         schema.Opt[string] `json:"warrantyUntil,omitzero"`
-	WarrantyExtendedUntil schema.Opt[string] `json:"warrantyExtendedUntil,omitzero"`
-	ShowOnEmergency       *bool              `json:"showOnEmergency,omitzero"`
-	Notes                 schema.Opt[string] `json:"notes,omitzero"`
-	Species               schema.Opt[string] `json:"species,omitzero"`
-	Light                 schema.Opt[string] `json:"light,omitzero"`
-	WaterNotes            schema.Opt[string] `json:"waterNotes,omitzero"`
-	PhotoAttachmentID     schema.Opt[string] `json:"photoAttachmentId,omitzero"`
-	ExternalSource        schema.Opt[string] `json:"externalSource,omitzero"`
-	ExternalRef           schema.Opt[string] `json:"externalRef,omitzero"`
-	Archived              *bool              `json:"archived,omitzero"`
+	Kind                    *string            `json:"kind,omitzero"`
+	Name                    *string            `json:"name,omitzero"`
+	Slug                    *string            `json:"slug,omitzero"`
+	RoomID                  schema.Opt[string] `json:"roomId,omitzero"`
+	ParentAssetID           schema.Opt[string] `json:"parentAssetId,omitzero"`
+	Category                schema.Opt[string] `json:"category,omitzero"`
+	Manufacturer            schema.Opt[string] `json:"manufacturer,omitzero"`
+	Model                   schema.Opt[string] `json:"model,omitzero"`
+	SerialNumber            schema.Opt[string] `json:"serialNumber,omitzero"`
+	Barcode                 schema.Opt[string] `json:"barcode,omitzero"`
+	PurchaseDate            schema.Opt[string] `json:"purchaseDate,omitzero"`
+	InstalledDate           schema.Opt[string] `json:"installedDate,omitzero"`
+	ExpectedLifeYears       schema.Opt[int64]  `json:"expectedLifeYears,omitzero"`
+	ReplacementCostMinor    schema.Opt[int64]  `json:"replacementCostMinor,omitzero"`
+	ReplacementCostCurrency schema.Opt[string] `json:"replacementCostCurrency,omitzero"`
+	WarrantyUntil           schema.Opt[string] `json:"warrantyUntil,omitzero"`
+	WarrantyExtendedUntil   schema.Opt[string] `json:"warrantyExtendedUntil,omitzero"`
+	ShowOnEmergency         *bool              `json:"showOnEmergency,omitzero"`
+	Notes                   schema.Opt[string] `json:"notes,omitzero"`
+	Species                 schema.Opt[string] `json:"species,omitzero"`
+	Light                   schema.Opt[string] `json:"light,omitzero"`
+	WaterNotes              schema.Opt[string] `json:"waterNotes,omitzero"`
+	PhotoAttachmentID       schema.Opt[string] `json:"photoAttachmentId,omitzero"`
+	ExternalSource          schema.Opt[string] `json:"externalSource,omitzero"`
+	ExternalRef             schema.Opt[string] `json:"externalRef,omitzero"`
+	Archived                *bool              `json:"archived,omitzero"`
 }
 
 type ListTasksQuery struct {
@@ -651,65 +661,69 @@ type TaskState struct {
 }
 
 type Task struct {
-	ID               string           `json:"id"`
-	Title            string           `json:"title"`
-	DescriptionMd    string           `json:"descriptionMd"`
-	DescriptionHTML  *string          `json:"descriptionHtml,omitzero"`
-	Category         string           `json:"category"`
-	Priority         string           `json:"priority"`
-	EffortMinutes    *int64           `json:"effortMinutes"`
-	AssetID          *string          `json:"assetId"`
-	AssetName        *string          `json:"assetName"`
-	RoomID           *string          `json:"roomId"`
-	RoomName         *string          `json:"roomName"`
-	Trigger          Trigger          `json:"trigger"`
-	AssignMode       string           `json:"assignMode"`
-	AssigneeUserID   *string          `json:"assigneeUserId"`
-	AssigneeUserIDs  []string         `json:"assigneeUserIds,omitzero"`
-	RotationOrder    []string         `json:"rotationOrder"`
-	RotationStrategy string           `json:"rotationStrategy"`
-	NotifyMode       string           `json:"notifyMode"`
-	GraceDays        int64            `json:"graceDays"`
-	DueSoonDays      *int64           `json:"dueSoonDays"`
-	SnoozedUntil     *string          `json:"snoozedUntil"`
-	ArchivedAt       *dates.Instant   `json:"archivedAt"`
-	Source           string           `json:"source"`
-	ExternalSource   *string          `json:"externalSource"`
-	ExternalRef      *string          `json:"externalRef"`
-	ExternalURL      *string          `json:"externalUrl"`
-	CreatedBy        *string          `json:"createdBy"`
-	CommentCount     int64            `json:"commentCount"`
-	OpenNoteCount    int64            `json:"openNoteCount"`
-	StepCount        *int64           `json:"stepCount,omitzero"`
-	NextAppointment  *NextAppointment `json:"nextAppointment"`
-	CreatedAt        dates.Instant    `json:"createdAt"`
-	UpdatedAt        dates.Instant    `json:"updatedAt"`
-	State            *TaskState       `json:"state"`
+	ID                   string             `json:"id"`
+	Title                string             `json:"title"`
+	DescriptionMd        string             `json:"descriptionMd"`
+	DescriptionHTML      *string            `json:"descriptionHtml,omitzero"`
+	Category             string             `json:"category"`
+	Priority             string             `json:"priority"`
+	EffortMinutes        *int64             `json:"effortMinutes"`
+	ExpectedCostMinor    schema.Opt[int64]  `json:"expectedCostMinor,omitzero"`
+	ExpectedCostCurrency schema.Opt[string] `json:"expectedCostCurrency,omitzero"`
+	AssetID              *string            `json:"assetId"`
+	AssetName            *string            `json:"assetName"`
+	RoomID               *string            `json:"roomId"`
+	RoomName             *string            `json:"roomName"`
+	Trigger              Trigger            `json:"trigger"`
+	AssignMode           string             `json:"assignMode"`
+	AssigneeUserID       *string            `json:"assigneeUserId"`
+	AssigneeUserIDs      []string           `json:"assigneeUserIds,omitzero"`
+	RotationOrder        []string           `json:"rotationOrder"`
+	RotationStrategy     string             `json:"rotationStrategy"`
+	NotifyMode           string             `json:"notifyMode"`
+	GraceDays            int64              `json:"graceDays"`
+	DueSoonDays          *int64             `json:"dueSoonDays"`
+	SnoozedUntil         *string            `json:"snoozedUntil"`
+	ArchivedAt           *dates.Instant     `json:"archivedAt"`
+	Source               string             `json:"source"`
+	ExternalSource       *string            `json:"externalSource"`
+	ExternalRef          *string            `json:"externalRef"`
+	ExternalURL          *string            `json:"externalUrl"`
+	CreatedBy            *string            `json:"createdBy"`
+	CommentCount         int64              `json:"commentCount"`
+	OpenNoteCount        int64              `json:"openNoteCount"`
+	StepCount            *int64             `json:"stepCount,omitzero"`
+	NextAppointment      *NextAppointment   `json:"nextAppointment"`
+	CreatedAt            dates.Instant      `json:"createdAt"`
+	UpdatedAt            dates.Instant      `json:"updatedAt"`
+	State                *TaskState         `json:"state"`
 }
 
 type InputTrigger = Trigger
 
 type CreateTaskRequest struct {
-	Title            string             `json:"title"`
-	DescriptionMd    string             `json:"descriptionMd"`
-	Category         string             `json:"category"`
-	Priority         string             `json:"priority"`
-	EffortMinutes    schema.Opt[int64]  `json:"effortMinutes,omitzero"`
-	AssetID          schema.Opt[string] `json:"assetId,omitzero"`
-	RoomID           schema.Opt[string] `json:"roomId,omitzero"`
-	Trigger          InputTrigger       `json:"trigger"`
-	AssignMode       string             `json:"assignMode"`
-	AssigneeUserID   schema.Opt[string] `json:"assigneeUserId,omitzero"`
-	AssigneeUserIDs  []string           `json:"assigneeUserIds,omitzero"`
-	RotationOrder    []string           `json:"rotationOrder"`
-	RotationStrategy string             `json:"rotationStrategy"`
-	NotifyMode       string             `json:"notifyMode"`
-	GraceDays        int64              `json:"graceDays"`
-	DueSoonDays      schema.Opt[int64]  `json:"dueSoonDays,omitzero"`
-	Source           string             `json:"source"`
-	ExternalSource   schema.Opt[string] `json:"externalSource,omitzero"`
-	ExternalRef      schema.Opt[string] `json:"externalRef,omitzero"`
-	ExternalURL      schema.Opt[string] `json:"externalUrl,omitzero"`
+	Title                string             `json:"title"`
+	DescriptionMd        string             `json:"descriptionMd"`
+	Category             string             `json:"category"`
+	Priority             string             `json:"priority"`
+	EffortMinutes        schema.Opt[int64]  `json:"effortMinutes,omitzero"`
+	ExpectedCostMinor    schema.Opt[int64]  `json:"expectedCostMinor,omitzero"`
+	ExpectedCostCurrency schema.Opt[string] `json:"expectedCostCurrency,omitzero"`
+	AssetID              schema.Opt[string] `json:"assetId,omitzero"`
+	RoomID               schema.Opt[string] `json:"roomId,omitzero"`
+	Trigger              InputTrigger       `json:"trigger"`
+	AssignMode           string             `json:"assignMode"`
+	AssigneeUserID       schema.Opt[string] `json:"assigneeUserId,omitzero"`
+	AssigneeUserIDs      []string           `json:"assigneeUserIds,omitzero"`
+	RotationOrder        []string           `json:"rotationOrder"`
+	RotationStrategy     string             `json:"rotationStrategy"`
+	NotifyMode           string             `json:"notifyMode"`
+	GraceDays            int64              `json:"graceDays"`
+	DueSoonDays          schema.Opt[int64]  `json:"dueSoonDays,omitzero"`
+	Source               string             `json:"source"`
+	ExternalSource       schema.Opt[string] `json:"externalSource,omitzero"`
+	ExternalRef          schema.Opt[string] `json:"externalRef,omitzero"`
+	ExternalURL          schema.Opt[string] `json:"externalUrl,omitzero"`
 }
 
 type PreviewTaskRequest struct {
@@ -818,24 +832,26 @@ type TaskDetail struct {
 }
 
 type UpdateTaskRequest struct {
-	Title            *string            `json:"title,omitzero"`
-	DescriptionMd    *string            `json:"descriptionMd,omitzero"`
-	Category         *string            `json:"category,omitzero"`
-	Priority         *string            `json:"priority,omitzero"`
-	EffortMinutes    schema.Opt[int64]  `json:"effortMinutes,omitzero"`
-	AssetID          schema.Opt[string] `json:"assetId,omitzero"`
-	RoomID           schema.Opt[string] `json:"roomId,omitzero"`
-	Trigger          *InputTrigger      `json:"trigger,omitzero"`
-	AssignMode       *string            `json:"assignMode,omitzero"`
-	AssigneeUserID   schema.Opt[string] `json:"assigneeUserId,omitzero"`
-	AssigneeUserIDs  []string           `json:"assigneeUserIds,omitzero"`
-	RotationOrder    []string           `json:"rotationOrder,omitzero"`
-	RotationStrategy *string            `json:"rotationStrategy,omitzero"`
-	NotifyMode       *string            `json:"notifyMode,omitzero"`
-	GraceDays        *int64             `json:"graceDays,omitzero"`
-	DueSoonDays      schema.Opt[int64]  `json:"dueSoonDays,omitzero"`
-	ExternalURL      schema.Opt[string] `json:"externalUrl,omitzero"`
-	Archived         *bool              `json:"archived,omitzero"`
+	Title                *string            `json:"title,omitzero"`
+	DescriptionMd        *string            `json:"descriptionMd,omitzero"`
+	Category             *string            `json:"category,omitzero"`
+	Priority             *string            `json:"priority,omitzero"`
+	EffortMinutes        schema.Opt[int64]  `json:"effortMinutes,omitzero"`
+	ExpectedCostMinor    schema.Opt[int64]  `json:"expectedCostMinor,omitzero"`
+	ExpectedCostCurrency schema.Opt[string] `json:"expectedCostCurrency,omitzero"`
+	AssetID              schema.Opt[string] `json:"assetId,omitzero"`
+	RoomID               schema.Opt[string] `json:"roomId,omitzero"`
+	Trigger              *InputTrigger      `json:"trigger,omitzero"`
+	AssignMode           *string            `json:"assignMode,omitzero"`
+	AssigneeUserID       schema.Opt[string] `json:"assigneeUserId,omitzero"`
+	AssigneeUserIDs      []string           `json:"assigneeUserIds,omitzero"`
+	RotationOrder        []string           `json:"rotationOrder,omitzero"`
+	RotationStrategy     *string            `json:"rotationStrategy,omitzero"`
+	NotifyMode           *string            `json:"notifyMode,omitzero"`
+	GraceDays            *int64             `json:"graceDays,omitzero"`
+	DueSoonDays          schema.Opt[int64]  `json:"dueSoonDays,omitzero"`
+	ExternalURL          schema.Opt[string] `json:"externalUrl,omitzero"`
+	Archived             *bool              `json:"archived,omitzero"`
 }
 
 type TaskStepInput struct {
@@ -2643,6 +2659,84 @@ type CostBudgetStatus struct {
 	WarningPercent int64                  `json:"warningPercent"`
 	Items          []CostBudgetStatusItem `json:"items"`
 }
+
+type CostForecastMonth struct {
+	Month          string `json:"month"`
+	From           string `json:"from"`
+	To             string `json:"to"`
+	CertainMinor   int64  `json:"certainMinor"`
+	EstimatedMinor int64  `json:"estimatedMinor"`
+}
+
+type CostForecastArea struct {
+	Area           string `json:"area"`
+	CertainMinor   int64  `json:"certainMinor"`
+	EstimatedMinor int64  `json:"estimatedMinor"`
+}
+
+type CostForecastItemDuplicateOf struct {
+	Source string `json:"source"`
+	Ref    string `json:"ref"`
+	Title  string `json:"title"`
+}
+
+type CostForecastPayment struct {
+	Date        string `json:"date"`
+	AmountMinor *int64 `json:"amountMinor"`
+	Certain     bool   `json:"certain"`
+}
+
+type CostForecastLife struct {
+	Since   string `json:"since"`
+	Years   int64  `json:"years"`
+	Entered bool   `json:"entered"`
+	Until   string `json:"until"`
+}
+
+type CostForecastItem struct {
+	Source      string                       `json:"source"`
+	Ref         string                       `json:"ref"`
+	Title       string                       `json:"title"`
+	Payee       *string                      `json:"payee"`
+	Area        string                       `json:"area"`
+	Category    *string                      `json:"category"`
+	State       string                       `json:"state"`
+	DuplicateOf *CostForecastItemDuplicateOf `json:"duplicateOf"`
+	Choice      *string                      `json:"choice"`
+	Basis       string                       `json:"basis"`
+	BasedOn     *int64                       `json:"basedOn"`
+	Currency    string                       `json:"currency"`
+	AmountMinor *int64                       `json:"amountMinor"`
+	Payments    []CostForecastPayment        `json:"payments"`
+	TotalMinor  int64                        `json:"totalMinor"`
+	AssetID     *string                      `json:"assetId"`
+	AssetName   *string                      `json:"assetName"`
+	EntryID     *string                      `json:"entryId"`
+	Life        *CostForecastLife            `json:"life"`
+}
+
+type CostForecastAssetsWithoutDate = PartDetailAsset
+
+type CostForecast struct {
+	From              string                          `json:"from"`
+	To                string                          `json:"to"`
+	Currency          string                          `json:"currency"`
+	CertainMinor      int64                           `json:"certainMinor"`
+	EstimatedMinor    int64                           `json:"estimatedMinor"`
+	PossibleMinor     int64                           `json:"possibleMinor"`
+	Months            []CostForecastMonth             `json:"months"`
+	Areas             []CostForecastArea              `json:"areas"`
+	Items             []CostForecastItem              `json:"items"`
+	AssetsWithoutDate []CostForecastAssetsWithoutDate `json:"assetsWithoutDate"`
+}
+
+type SetCostForecastChoiceRequest struct {
+	Source string  `json:"source"`
+	Ref    string  `json:"ref"`
+	Choice *string `json:"choice"`
+}
+
+type CostForecastDecision = SetCostForecastChoiceRequest
 
 type UpdateCostBudgetRequest struct {
 	BookID      schema.Opt[string] `json:"bookId,omitzero"`

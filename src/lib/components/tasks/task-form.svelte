@@ -37,6 +37,7 @@
   import * as Card from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
+  import { priceText, readPrice } from "#lib/costs/forecast-values.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { taskHref } from "#lib/links.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -79,6 +80,7 @@
     assets,
     today,
     dueSoonDefault,
+    currency,
     defaults = {},
   }: {
     task?: TaskDetail | undefined;
@@ -87,6 +89,8 @@
     assets: Asset[];
     today: string;
     dueSoonDefault: number;
+    /** The household's. */
+    currency: string;
     defaults?: {
       assetId?: string | undefined;
       roomId?: string | undefined;
@@ -101,6 +105,11 @@
     category: (task?.category ?? "maintenance") as TaskCategory,
     priority: (task?.priority ?? "normal") as TaskPriority,
     effort: task?.effortMinutes ?? undefined,
+    costCurrency: task?.expectedCostCurrency ?? currency,
+    expectedCost: priceText(
+      task?.expectedCostMinor,
+      task?.expectedCostCurrency ?? currency,
+    ),
     assetId: task?.assetId ?? defaults.assetId ?? "",
     roomId: task?.roomId ?? defaults.roomId ?? "",
     trigger: task ? draftOf(task.trigger) : defaultTrigger("interval", today),
@@ -126,6 +135,7 @@
   let category = $state<TaskCategory>(init.category);
   let priority = $state<TaskPriority>(init.priority);
   let effort = $state<number | undefined>(init.effort);
+  let expectedCost = $state(init.expectedCost);
   let assetId = $state(init.assetId);
   let roomId = $state(init.roomId);
   let trigger = $state<TriggerDraft>(init.trigger);
@@ -151,6 +161,7 @@
     category,
     priority,
     effort,
+    expectedCost,
     roomId,
     notifyMode,
     graceDays,
@@ -162,6 +173,9 @@
   const moreFilled = $derived(taskMoreFilled(moreInput, today));
   const moreSummary = $derived(taskMoreSummary(moreInput, today));
   const moreInvalid = $derived(taskMoreInvalid(errors));
+
+  /** What a bill costs comes from the finance app. */
+  const isBill = $derived(task?.externalSource === FINANCE_BILL_TASK_SOURCE);
 
   /** The chosen asset when it is a vehicle: a counter task can count its odometer. */
   const vehicle = $derived.by(() => {
@@ -197,12 +211,19 @@
   ]);
 
   function requestBody() {
+    const cost = readPrice(expectedCost, init.costCurrency).minor ?? null;
     return {
       title: title.trim(),
       descriptionMd: description,
       category,
       priority,
       effortMinutes: effort ?? null,
+      ...(isBill
+        ? {}
+        : {
+            expectedCostMinor: cost,
+            expectedCostCurrency: cost === null ? null : init.costCurrency,
+          }),
       assetId: assetId || null,
       roomId: roomId || null,
       trigger: $state.snapshot(trigger),
@@ -217,7 +238,11 @@
   }
 
   function snapshot() {
-    return JSON.stringify([requestBody(), $state.snapshot(preparations)]);
+    return JSON.stringify([
+      requestBody(),
+      expectedCost,
+      $state.snapshot(preparations),
+    ]);
   }
 
   /** The form as it opened (taken again once the editors have normalised their parts), to tell whether anything was typed. */
@@ -235,6 +260,8 @@
     const found = result.success
       ? {}
       : issuesToErrors(result.error.issues, body);
+    const cost = readPrice(expectedCost, init.costCurrency);
+    if (cost.error !== undefined) found.expectedCostMinor = cost.error;
     if (assignMode === "fixed" && assigneeUserIds.length === 0) {
       found.assigneeUserIds = m.field_choose_one();
     }
@@ -372,7 +399,7 @@
   onsubmit={submit}
   novalidate
 >
-  {#if task?.externalSource === FINANCE_BILL_TASK_SOURCE}
+  {#if isBill}
     <Alert.Root>
       <InfoIcon />
       <Alert.Description class="text-pretty">
@@ -524,6 +551,27 @@
                   />
                 {/snippet}
               </Field>
+              {#if !isBill}
+                <Field
+                  id="task-expected-cost"
+                  label={m.task_expected_cost({ currency: init.costCurrency })}
+                  hint={m.task_expected_cost_hint()}
+                  optional
+                  error={errors.expectedCostMinor}
+                >
+                  {#snippet children({ describedby, invalid })}
+                    <Input
+                      id="task-expected-cost"
+                      class="h-10 tabular-nums"
+                      inputmode="decimal"
+                      autocomplete="off"
+                      bind:value={expectedCost}
+                      aria-invalid={invalid || undefined}
+                      aria-describedby={describedby}
+                    />
+                  {/snippet}
+                </Field>
+              {/if}
             </div>
             <div class="flex flex-col gap-2">
               <span class="text-sm font-medium">{m.task_priority()}</span>

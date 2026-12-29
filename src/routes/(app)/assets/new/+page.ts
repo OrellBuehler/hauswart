@@ -10,7 +10,7 @@ import type { PageLoad } from "./$types";
 
 export const load: PageLoad = async ({ fetch, url }) => {
   const api = createApiClient(fetch);
-  const [rooms, { today }, books, cars] = await orFail(
+  const [rooms, { household, today }, books, cars] = await orFail(
     Promise.all([
       fetchAll((cursor) =>
         api.call(endpoints.roomsList, { query: { cursor, limit: 200 } }),
@@ -35,6 +35,7 @@ export const load: PageLoad = async ({ fetch, url }) => {
       (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
     ),
     today,
+    currency: household.currency,
     kind: kind ?? "device",
     roomId: rooms.some((room) => room.id === roomId) ? roomId : null,
   };

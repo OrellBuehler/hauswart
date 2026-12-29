@@ -270,6 +270,10 @@ data class Asset(
     val purchaseDate: String?,
     /** date */
     val installedDate: String?,
+    val expectedLifeYears: Long? = null,
+    val usualLifeYears: Long? = null,
+    val replacementCostMinor: Long? = null,
+    val replacementCostCurrency: String? = null,
     /** date */
     val warrantyUntil: String?,
     /** date */
@@ -331,6 +335,8 @@ data class Task(
     /** low | normal | high */
     val priority: String,
     val effortMinutes: Long?,
+    val expectedCostMinor: Long? = null,
+    val expectedCostCurrency: String? = null,
     val assetId: String?,
     val assetName: String?,
     val roomId: String?,
@@ -674,6 +680,8 @@ data class TaskDetail(
     /** low | normal | high */
     val priority: String,
     val effortMinutes: Long?,
+    val expectedCostMinor: Long? = null,
+    val expectedCostCurrency: String? = null,
     val assetId: String?,
     val assetName: String?,
     val roomId: String?,
@@ -2088,6 +2096,133 @@ data class CostBudgetStatusItem(
 ) {
     companion object {
         val STATE_VALUES: List<String> = listOf("ok", "warning", "exceeded")
+    }
+}
+
+@Serializable
+data class CostForecastAreasItem(
+    /** insurance | regular | maintenance | replacement | bills */
+    val area: String,
+    val certainMinor: Long,
+    val estimatedMinor: Long,
+) {
+    companion object {
+        val AREA_VALUES: List<String> = listOf("insurance", "regular", "maintenance", "replacement", "bills")
+    }
+}
+
+@Serializable
+data class CostForecastAssetsWithoutDateItem(
+    val id: String,
+    val name: String,
+)
+
+@Serializable
+data class CostForecast(
+    /** date */
+    val from: String,
+    /** date */
+    val to: String,
+    val currency: String,
+    val certainMinor: Long,
+    val estimatedMinor: Long,
+    val possibleMinor: Long,
+    val months: List<CostForecastMonth>,
+    val areas: List<CostForecastAreasItem>,
+    val items: List<CostForecastItem>,
+    val assetsWithoutDate: List<CostForecastAssetsWithoutDateItem>,
+)
+
+@Serializable
+data class CostForecastMonth(
+    val month: String,
+    /** date */
+    val from: String,
+    /** date */
+    val to: String,
+    val certainMinor: Long,
+    val estimatedMinor: Long,
+)
+
+@Serializable
+data class CostForecastItemDuplicateOf(
+    /** recurring | insurance | bill | history | task | replacement */
+    val source: String,
+    val ref: String,
+    val title: String,
+) {
+    companion object {
+        val SOURCE_VALUES: List<String> = listOf("recurring", "insurance", "bill", "history", "task", "replacement")
+    }
+}
+
+@Serializable
+data class CostForecastItem(
+    /** recurring | insurance | bill | history | task | replacement */
+    val source: String,
+    val ref: String,
+    val title: String,
+    val payee: String?,
+    /** insurance | regular | maintenance | replacement | bills */
+    val area: String,
+    /** repair | utilities | renewal_fund | purchase | mortgage_interest | mortgage_principal | insurance | renovation | maintenance | fuel | taxes_fees | groceries | household | dining | leisure | travel | health | gifts | transport | subscriptions | other */
+    val category: String?,
+    /** counted | possible | duplicate | excluded | other_currency | no_amount | not_expense */
+    val state: String,
+    val duplicateOf: CostForecastItemDuplicateOf?,
+    /** include | exclude */
+    val choice: String?,
+    /** fixed | expected | past_payments | past_costs | parts | purchase_price | unknown */
+    val basis: String,
+    val basedOn: Long?,
+    val currency: String,
+    val amountMinor: Long?,
+    val payments: List<CostForecastPayment>,
+    val totalMinor: Long,
+    val assetId: String?,
+    val assetName: String?,
+    val entryId: String?,
+    val life: CostForecastLife?,
+) {
+    companion object {
+        val SOURCE_VALUES: List<String> = listOf("recurring", "insurance", "bill", "history", "task", "replacement")
+        val AREA_VALUES: List<String> = listOf("insurance", "regular", "maintenance", "replacement", "bills")
+        val CATEGORY_VALUES: List<String> = listOf("repair", "utilities", "renewal_fund", "purchase", "mortgage_interest", "mortgage_principal", "insurance", "renovation", "maintenance", "fuel", "taxes_fees", "groceries", "household", "dining", "leisure", "travel", "health", "gifts", "transport", "subscriptions", "other")
+        val STATE_VALUES: List<String> = listOf("counted", "possible", "duplicate", "excluded", "other_currency", "no_amount", "not_expense")
+        val CHOICE_VALUES: List<String> = listOf("include", "exclude")
+        val BASIS_VALUES: List<String> = listOf("fixed", "expected", "past_payments", "past_costs", "parts", "purchase_price", "unknown")
+    }
+}
+
+@Serializable
+data class CostForecastPayment(
+    /** date */
+    val date: String,
+    val amountMinor: Long?,
+    val certain: Boolean,
+)
+
+@Serializable
+data class CostForecastLife(
+    /** date */
+    val since: String,
+    val years: Long,
+    val entered: Boolean,
+    /** date */
+    val until: String,
+)
+
+@Serializable
+data class CostForecastDecision(
+    /** recurring | insurance | bill | history | task | replacement */
+    val source: String,
+    val ref: String,
+    /** include | exclude */
+    val choice: String?,
+) {
+    companion object {
+        val SOURCE_VALUES: List<String> = listOf("recurring", "insurance", "bill", "history", "task", "replacement")
+        val CHOICE_VALUES: List<String> = listOf("include", "exclude")
     }
 }
 

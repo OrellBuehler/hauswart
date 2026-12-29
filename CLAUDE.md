@@ -2,8 +2,8 @@
 
 hauswart is a self-hosted apartment-management app for a single household with a few users:
 recurring maintenance tasks with completion tracking, documentation, device inventory, vehicles,
-defects, spare parts, contacts, floor plans, costs (books, splits, balances, budgets, recurring costs, a receipt
-queue), insurance policies, appointments, notifications, iCal feeds, guest links, an installable web
+defects, spare parts, contacts, floor plans, costs (books, splits, balances, budgets, recurring costs, a forecast, a
+receipt queue), insurance policies, appointments, notifications, iCal feeds, guest links, an installable web
 app (PWA) and an MCP server served at `/api/v1/mcp`. Home Assistant, Paperless-ngx and Kept (finance)
 are optional adapters, never requirements. Status: early development, all of the above exists.
 
@@ -112,6 +112,7 @@ it means the file about that subject.
 - `costs.md`: cost entries, split math, cost books, currency, summary, settlements and balances, CSV, the finance inbox, the provider seam, back-links, bill tasks
 - `costs-people-currency.md`: several payers on an entry, amounts in other currencies with a frozen conversion (`GET /costs/exchange-rates`), people outside the household in a cost book (group books, `PUT /cost-books/{id}/participants`, their own balances), what stays out of the household's balances
 - `costs-tags-budgets-recurring.md`: cost tags, budgets and their status, recurring costs and their booking
+- `costs-forecast.md`: what the next 12 months will cost (`GET /costs/forecast`): sources, known and estimated, how the same payment is counted once, the household's decisions, `engine.Project`, the page
 - `costs-import.md`: the spreadsheet import (`POST /costs/import`): cells, layouts and mapping, per-person columns, payments, duplicates and idempotency, booking
 - `costs-import-parser.md`: reading an uploaded spreadsheet: the parser process and its limits, the xlsx, xls and csv readers, the caps, residual risks
 - `finance-matching.md`: matching bank transactions with entries made by hand (`link` suggestions, `GET /finance/matches`)
