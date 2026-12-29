@@ -73,6 +73,7 @@
       books={data.books}
       cars={data.cars}
       today={data.today}
+      currency={data.currency}
       initialKind={data.kind}
       initialRoomId={data.roomId}
       initialParentId={data.parent?.id ?? null}

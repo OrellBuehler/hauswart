@@ -10,6 +10,7 @@ import ch.orellbuehler.hauswart.feature.contacts.CONTACTS_SOURCE
 import ch.orellbuehler.hauswart.feature.contacts.ContactKeys
 import ch.orellbuehler.hauswart.feature.costs.COST_BOOKS_SOURCE
 import ch.orellbuehler.hauswart.feature.costs.COST_EXTRAS_SOURCE
+import ch.orellbuehler.hauswart.feature.costs.COST_FORECAST_SOURCE
 import ch.orellbuehler.hauswart.feature.costs.COST_LEDGER_SOURCE
 import ch.orellbuehler.hauswart.feature.costs.CostKeys
 import ch.orellbuehler.hauswart.feature.dashboard.DASHBOARD_SOURCE
@@ -96,6 +97,7 @@ internal val REPLICA_SOURCES: List<ReplicaSource> =
         COST_BOOKS_SOURCE,
         COST_LEDGER_SOURCE,
         COST_EXTRAS_SOURCE,
+        COST_FORECAST_SOURCE,
         FINANCE_SOURCE,
         APPOINTMENTS_SOURCE,
         DASHBOARD_SOURCE,

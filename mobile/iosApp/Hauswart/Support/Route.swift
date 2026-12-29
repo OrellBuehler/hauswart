@@ -78,7 +78,8 @@ enum Route: Hashable {
     case vehicleTireSet(String)
     case vehicleFuel(String)
     case vehicleStats(String)
-    // Costs: budgets, recurring costs, the finance inbox, receipts (the status to list or `all`), books and tags
+    // Costs: the forecast, budgets, recurring costs, the finance inbox, receipts (the status to list or `all`), books and tags
+    case costsForecast
     case costsBudgets
     case costsRecurring
     case recurringDetail(String)
@@ -156,6 +157,7 @@ func destination(for route: Route) -> AnyView {
     case .costs: return AnyView(CostsScreen())
     case let .cost(id): return AnyView(CostDetailScreen(id: id))
     case let .costsBalances(book): return AnyView(BalancesScreen(bookArg: book))
+    case .costsForecast: return AnyView(ForecastScreen())
     case .costsBudgets: return AnyView(BudgetsScreen())
     case .costsRecurring: return AnyView(RecurringScreen())
     case let .recurringDetail(id): return AnyView(RecurringDetailScreen(id: id))

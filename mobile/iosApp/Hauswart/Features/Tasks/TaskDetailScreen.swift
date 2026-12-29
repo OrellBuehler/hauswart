@@ -175,6 +175,7 @@ struct TaskDetailScreen: View {
                         }
                     }
                     ValueRow(label: tr("task_effort"), value: view.effort)
+                    ValueRow(label: tr("task_expected_cost_label"), value: view.expectedCost)
                     ValueRow(label: tr("task_created"), value: view.created)
                 }
                 ActivityLink(entityType: "task", entityId: id)

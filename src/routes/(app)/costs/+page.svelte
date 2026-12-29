@@ -9,6 +9,7 @@
   import PlusIcon from "@lucide/svelte/icons/plus";
   import ReceiptTextIcon from "@lucide/svelte/icons/receipt-text";
   import SearchIcon from "@lucide/svelte/icons/search";
+  import TrendingUpIcon from "@lucide/svelte/icons/trending-up";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { goto } from "$app/navigation";
@@ -878,7 +879,26 @@
       {/if}
     </Tabs.Content>
 
-    <Tabs.Content value="report">
+    <Tabs.Content value="report" class="flex flex-col gap-4">
+      <a
+        href={resolve("costs/forecast")}
+        class="bg-card shadow-card hover:bg-accent/50 focus-visible:ring-ring/50 flex min-h-12 items-center gap-3 rounded-xl border px-4 py-3 text-sm outline-none focus-visible:ring-[3px]"
+      >
+        <TrendingUpIcon
+          class="text-muted-foreground size-4 shrink-0"
+          aria-hidden="true"
+        />
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="font-medium">{m.costs_forecast()}</span>
+          <span class="text-muted-foreground text-xs text-pretty">
+            {m.costs_forecast_teaser()}
+          </span>
+        </span>
+        <ChevronRightIcon
+          class="text-muted-foreground size-4 shrink-0"
+          aria-hidden="true"
+        />
+      </a>
       <CostsReport
         summary={data.summary}
         activeMonth={filters.month}

@@ -169,9 +169,9 @@ func prepareEvaluation(c *app.Ctx, ids []string, triggers []contract.Trigger) (e
 	return e, err
 }
 
-// state is what the task's verdict becomes. Remembered between runs: the counter value the first time it is seen, and
-// since when a condition holds. A condition that no longer holds forgets its start; an unavailable reading changes nothing.
-func (e *evaluation) state(c *app.Ctx, task row.Task, t contract.Trigger) (row.TaskState, error) {
+// input is what the engine is asked about the task. Remembered between runs: the counter value the first time it is seen,
+// and since when a condition holds. A condition that no longer holds forgets its start; an unavailable reading changes nothing.
+func (e *evaluation) input(c *app.Ctx, task row.Task, t contract.Trigger) engine.Input {
 	prev := e.previous[task.ID]
 	state := engine.State{CounterBaseline: prev.CounterBaseline, ActiveSince: prev.ActiveSince, DueSince: prev.DueSince}
 	if t.EntityID != nil {
@@ -192,12 +192,18 @@ func (e *evaluation) state(c *app.Ctx, task row.Task, t contract.Trigger) (row.T
 			}
 		}
 	}
-	completions := e.completions[task.ID]
-	due := engine.Evaluate(engine.Input{
-		Trigger: t, Completions: completions, Signals: e.signals, Samples: e.samples, ExternalDates: e.externalDates,
+	return engine.Input{
+		Trigger: t, Completions: e.completions[task.ID], Signals: e.signals, Samples: e.samples, ExternalDates: e.externalDates,
 		State: state, Today: c.Today, Now: c.Now, TZ: e.zone, StartedOn: dates.LocalDate(e.zone, int64(task.CreatedAt)),
 		GraceDays: task.GraceDays, DueSoonDays: ptr(or(task.DueSoonDays, e.dueSoonDays)), SnoozedUntil: task.SnoozedUntil,
-	})
+	}
+}
+
+// state is what the task's verdict becomes.
+func (e *evaluation) state(c *app.Ctx, task row.Task, t contract.Trigger) (row.TaskState, error) {
+	prev := e.previous[task.ID]
+	in := e.input(c, task, t)
+	due := engine.Evaluate(in)
 
 	if task.AssignMode == contract.AssignModeRotate && task.RotationStrategy == contract.RotationStrategyFair && e.effort == nil {
 		var err error
@@ -210,13 +216,13 @@ func (e *evaluation) state(c *app.Ctx, task row.Task, t contract.Trigger) (row.T
 		fixed = []string{*task.AssigneeUserID}
 	}
 	assignees := engine.Rotation{Mode: task.AssignMode, AssigneeUserIDs: fixed, Order: task.RotationOrder,
-		Strategy: task.RotationStrategy}.Assignees(completions, e.effort)
+		Strategy: task.RotationStrategy}.Assignees(in.Completions, e.effort)
 
 	next := row.TaskState{
 		TaskID: task.ID, Status: due.Status, DueDate: due.DueDate, DueKind: due.DueKind, OccurrenceKey: due.OccurrenceKey,
 		WindowStart: due.WindowStart, Progress: due.Progress, Estimate: due.Estimate, MissedCount: or(due.MissedCount, 0),
 		Reasons: due.Reasons, CurrentAssigneeUserIDs: assignees,
-		CounterBaseline: state.CounterBaseline, ActiveSince: state.ActiveSince, EvaluatedAt: c.Instant(),
+		CounterBaseline: in.State.CounterBaseline, ActiveSince: in.State.ActiveSince, EvaluatedAt: c.Instant(),
 	}
 	if len(assignees) > 0 {
 		next.CurrentAssigneeUserID = &assignees[0]

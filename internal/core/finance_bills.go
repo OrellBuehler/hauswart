@@ -56,7 +56,9 @@ func UpsertFinanceBillTask(c *app.Ctx, in BillTaskInput) (outcome string, taskID
 	trigger := contract.Trigger{V: 1, Type: billTriggerType, BillID: &in.BillID, DueDate: &in.DueDate, Status: &in.Status}
 	// Stored system text is written in the base language of the app.
 	description := ""
+	var currency *string
 	if in.AmountMinor != nil {
+		currency = &in.Currency
 		amount, err := money.FormatAmount(*in.AmountMinor, in.Currency)
 		if err != nil {
 			return "", nil, err
@@ -74,7 +76,8 @@ func UpsertFinanceBillTask(c *app.Ctx, in BillTaskInput) (outcome string, taskID
 			RotationStrategy: contract.RotationStrategyAlternate, NotifyMode: contract.NotifyModeAssignee,
 			Source:         sourceFor(in.Kind, contract.TaskSources),
 			ExternalSource: schema.Some(contract.FinanceBillTaskSource), ExternalRef: schema.Some(ref),
-			ExternalURL: schema.Opt[string]{Set: true, V: in.URL},
+			ExternalURL:       schema.Opt[string]{Set: true, V: in.URL},
+			ExpectedCostMinor: schema.Maybe(in.AmountMinor), ExpectedCostCurrency: schema.Maybe(currency),
 		}, nil)
 		if err != nil {
 			return "", nil, err
@@ -119,11 +122,12 @@ func UpsertFinanceBillTask(c *app.Ctx, in BillTaskInput) (outcome string, taskID
 	}
 	changed := existing.Title != in.Title || existing.DescriptionMd != description || !same(existing.ExternalURL, in.URL) ||
 		stored.Type != billTriggerType || !same(stored.BillID, &in.BillID) || !same(stored.DueDate, &in.DueDate) ||
-		!same(stored.Status, &in.Status)
+		!same(stored.Status, &in.Status) || !same(existing.ExpectedCostMinor, in.AmountMinor) || !same(existing.ExpectedCostCurrency, currency)
 	switch {
 	case changed:
 		err = updateTask(c, existing.ID, contract.UpdateTaskRequest{
 			Title: &in.Title, DescriptionMd: &description, ExternalURL: schema.Opt[string]{Set: true, V: in.URL}, Trigger: &trigger,
+			ExpectedCostMinor: schema.Opt[int64]{Set: true, V: in.AmountMinor}, ExpectedCostCurrency: schema.Opt[string]{Set: true, V: currency},
 		})
 		if outcome == "unchanged" {
 			outcome = "updated"

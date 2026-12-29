@@ -49,9 +49,10 @@ const val LINK_POLICY = "policy"
 const val LINK_COSTS = "costs"
 const val LINK_COST = "cost"
 
-/** The receipt queue and the budgets, pages of their own under `/costs`. */
+/** The receipt queue, the budgets and the forecast, pages of their own under `/costs`. */
 const val LINK_RECEIPTS = "receipts"
 const val LINK_BUDGETS = "budgets"
+const val LINK_FORECAST = "forecast"
 const val LINK_RECURRING = "recurring_cost"
 const val LINK_NOTIFICATIONS = "notifications"
 const val LINK_SEARCH = "search"
@@ -64,7 +65,7 @@ const val LINK_OUTBOX = "outbox"
 private val costSections = setOf("balances", "inbox", "new", "quick", "recurring")
 
 /** The sections of `/costs/<x>` that have a screen of their own in the apps. */
-private val costScreens = mapOf("budgets" to LINK_BUDGETS, "receipts" to LINK_RECEIPTS)
+private val costScreens = mapOf("budgets" to LINK_BUDGETS, "forecast" to LINK_FORECAST, "receipts" to LINK_RECEIPTS)
 
 private val sections =
     mapOf(

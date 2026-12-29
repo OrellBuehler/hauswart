@@ -18,12 +18,13 @@ import (
 )
 
 // Tables the activity log says nothing about: signing in (auth_events has that), what is worked out, copied from another
-// system or kept for sending, and the readings of sensors. A new table has to be in activityTables or here.
+// system or kept for sending, the readings of sensors, and what the forecast counts, which changes no record. A new table has to be in activityTables or here.
 var notInActivity = []string{
 	"activity_log", "sessions", "auth_events", "two_factor", "recovery_codes", "passkeys", "api_tokens", "task_state", "notifications",
 	"doc_page_revisions", "tire_set_events", "calendar_links", "external_documents", "external_document_sync", "document_uploads", "signals",
 	"signal_samples", "external_dates", "pending_reactions", "notification_deliveries", "idempotency_keys", "notification_targets",
 	"notification_prefs", "push_subscriptions", "push_app_devices", "finance_suggestions", "finance_sync_state", "cost_link_removals",
+	"cost_forecast_choices",
 }
 
 func TestActivityCoversEveryColumn(t *testing.T) {

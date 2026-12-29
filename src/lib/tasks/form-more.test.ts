@@ -19,6 +19,7 @@ function fresh(over: Partial<TaskMoreInput> = {}): TaskMoreInput {
     category: "maintenance",
     priority: "normal",
     effort: undefined,
+    expectedCost: "",
     roomId: "",
     notifyMode: "assignee",
     graceDays: 0,
@@ -101,13 +102,14 @@ describe("taskMoreFilled", () => {
       category: "filter",
       priority: "high",
       effort: 20,
+      expectedCost: "120",
       roomId: "r1",
       notifyMode: "all",
       graceDays: 2,
       dueSoonDays: 10,
       preparations: 2,
     });
-    expect(taskMoreFilled(input, today)).toBe(9);
+    expect(taskMoreFilled(input, today)).toBe(10);
   });
 
   it("does not count blanks, a zero grace or a first date of today", () => {
@@ -209,6 +211,7 @@ describe("taskMoreInvalid", () => {
     "trigger.orEvery.every",
     "trigger.estimateFrom.target",
     "trigger.summaryMatch",
+    "expectedCostMinor",
   ])("opens the section for %s", (key) => {
     expect(taskMoreInvalid({ [key]: "x" })).toBe(true);
   });

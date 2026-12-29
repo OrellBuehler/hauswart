@@ -67,7 +67,8 @@ object Routes {
     const val SETTINGS_INTEGRATION_ROUTE = "settings/integrations/{kind}"
     const val SETTINGS_CALENDAR = "settings/calendar"
 
-    // Costs: budgets, recurring costs, the finance inbox, receipts, books and tags
+    // Costs: the forecast, budgets, recurring costs, the finance inbox, receipts, books and tags
+    const val COSTS_FORECAST = "costs/forecast"
     const val COSTS_BUDGETS = "costs/budgets"
     const val COSTS_RECURRING = "costs/recurring"
     const val RECURRING_ROUTE = "costs/recurring/{id}"

@@ -275,6 +275,9 @@ func createTask(c *app.Ctx, in contract.CreateTaskRequest, createdBy *string) (i
 		for column, value := range db.From(in, "assignMode", "assigneeUserId", "assigneeUserIds", "rotationOrder") {
 			set[column] = value
 		}
+		if err := priceColumns(c, set, "expected_cost_minor", in.ExpectedCostMinor.V, "expected_cost_currency", in.ExpectedCostCurrency.V); err != nil {
+			return err
+		}
 		// The instant the request works as of, like every completion: the engine counts time from it.
 		set["created_by"], set["created_at"] = createdBy, c.Instant()
 		task, err := db.Insert[row.Task](c.DB, set)
@@ -348,6 +351,12 @@ func updateTask(c *app.Ctx, id string, patch contract.UpdateTaskRequest) error {
 			}
 			for column, value := range assignment {
 				set[column] = value
+			}
+		}
+		if patch.ExpectedCostMinor.Set || patch.ExpectedCostCurrency.Set {
+			if err := priceColumns(c, set, "expected_cost_minor", patch.ExpectedCostMinor.Or(current.ExpectedCostMinor),
+				"expected_cost_currency", patch.ExpectedCostCurrency.Or(current.ExpectedCostCurrency)); err != nil {
+				return err
 			}
 		}
 		if patch.Trigger != nil {

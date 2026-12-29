@@ -26,6 +26,7 @@
       assets={data.assets}
       today={data.today}
       dueSoonDefault={data.dueSoonDays}
+      currency={data.currency}
     />
   {/key}
 </div>

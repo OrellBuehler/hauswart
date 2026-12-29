@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-**Back up `/data` before you upgrade**; two new database migrations run at start: the iPhones that receive push, and the activity log.
+**Back up `/data` before you upgrade**; three new database migrations run at start: the iPhones that receive push, the activity log, and the
+fields and decisions of the cost forecast.
 
 ### Added
 
@@ -17,6 +18,14 @@
   `HAUSWART_APNS_TEAM_ID`; the README has the steps). Each person switches it on in the app; Apple can read the text of these
   notifications. Every other server keeps push in the web app. `GET /household` lists `appPush` in `features`; needs the next version of
   the app.
+- **Cost forecast.** What the next 12 months will cost, under Costs in the menu: recurring costs, insurance premiums, open bills from the
+  finance app, payments that repeat in the booked entries (such as those to the community of owners), maintenance, and devices that reach the
+  end of their life. What is agreed and what is estimated are shown and added up apart, by month and by area. A payment that appears in
+  several places counts once; the page says what it left out and why, and you can decide otherwise. Everyday spending is not part of it.
+  The next version of the apps has the same screen, also without a connection.
+- **Expected cost of a task, expected life and price of a device.** Three optional fields for the forecast. Without them it goes by what the
+  task cost before, how long such devices usually last and what the device cost when it was bought.
+- **`get_cost_forecast` and `decide_cost_forecast`** for assistants over MCP. `GET /household` lists `costForecast` in `features`.
 - **Scan a receipt in the iPhone app.** A new cost entry takes the shop, the date and the amount from a scan, a photo or a PDF, and keeps
   the receipt as its attachment, also without a connection. The iPhone reads the receipt itself, with Apple's text recognition and, where
   Apple Intelligence is on, its language model; the receipt goes to your server only. Comes with the next version of the iPhone app.

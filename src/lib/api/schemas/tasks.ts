@@ -34,6 +34,8 @@ import {
   paginationQuerySchema,
   queryBooleanSchema,
 } from "./common";
+import { minorAmountSchema } from "./fields";
+import { currencySchema } from "./household";
 
 export const TASK_TITLE_MAX = 200;
 export const MAX_ROTATION_USERS = 20;
@@ -162,6 +164,13 @@ export const taskSchema = z
     category: taskCategorySchema,
     priority: taskPrioritySchema,
     effortMinutes: z.number().int().nullable(),
+    /**
+     * What doing it once is expected to cost, in minor units of `expectedCostCurrency`, for the cost forecast; null when
+     * nobody said (the forecast then goes by what it cost before). For a bill of the finance app it is what is still to pay.
+     * Servers from before these fields leave them out; read that as null.
+     */
+    expectedCostMinor: z.number().int().nullable().optional(),
+    expectedCostCurrency: z.string().nullable().optional(),
     assetId: z.string().nullable(),
     assetName: z.string().nullable(),
     roomId: z.string().nullable(),
@@ -281,6 +290,9 @@ const taskFields = {
   category: taskCategorySchema,
   priority: taskPrioritySchema,
   effortMinutes: z.number().int().min(1).max(10_080).nullable(),
+  expectedCostMinor: minorAmountSchema.nullable(),
+  /** The household's when left out. */
+  expectedCostCurrency: currencySchema.nullable(),
   assetId: idSchema.nullable(),
   roomId: idSchema.nullable(),
   trigger: inputTriggerSchema,
@@ -310,6 +322,8 @@ export const createTaskRequestSchema = z
     category: taskFields.category.default("other"),
     priority: taskFields.priority.default("normal"),
     effortMinutes: taskFields.effortMinutes.optional(),
+    expectedCostMinor: taskFields.expectedCostMinor.optional(),
+    expectedCostCurrency: taskFields.expectedCostCurrency.optional(),
     assetId: taskFields.assetId.optional(),
     roomId: taskFields.roomId.optional(),
     trigger: taskFields.trigger,
@@ -339,6 +353,8 @@ export const updateTaskRequestSchema = atLeastOne(
     category: taskFields.category.optional(),
     priority: taskFields.priority.optional(),
     effortMinutes: taskFields.effortMinutes.optional(),
+    expectedCostMinor: taskFields.expectedCostMinor.optional(),
+    expectedCostCurrency: taskFields.expectedCostCurrency.optional(),
     assetId: taskFields.assetId.optional(),
     roomId: taskFields.roomId.optional(),
     trigger: taskFields.trigger.optional(),

@@ -69,6 +69,12 @@ const val FEATURE_APP_PUSH = "appPush"
 /** The server keeps who changed what (`/activity`). */
 const val FEATURE_ACTIVITY = "activity"
 
+/**
+ * The server works out what the next 12 months will cost (`GET /costs/forecast`), and a task has an expected cost, a device an
+ * expected life and a price; an older server refuses a request that names one of them.
+ */
+const val FEATURE_COST_FORECAST = "costForecast"
+
 /** Reserved topic: the server answered again after a request that got no answer. Every store that uses `onChange` also runs its block on it. */
 const val TOPIC_RECONNECTED = "reconnected"
 

@@ -106,7 +106,7 @@ The tabs are Dashboard, tasks, costs, inventory and More on both platforms, as i
 
 Every area of the web app has its screens: home, tasks (with the trigger editor), appointments,
 inventory (devices, plants, rooms, warranties), the garage (cars with their parts and accessories) and vehicles, defects, parts, contacts, costs (entries,
-quick entry, balances, budgets, recurring costs, inbox, receipts, books, tags), docs, documents,
+quick entry, balances, the forecast, budgets, recurring costs, inbox, receipts, books, tags), docs, documents,
 emergency, insurance, the activity log, notifications, search, settings and local reminders (`feature/reminders`,
 planned on the device from the server's data, see "Reminders and their buttons") and, on the iPhone, push from the household's server
 (see "Push on the iPhone").
@@ -139,6 +139,13 @@ planned on the device from the server's data, see "Reminders and their buttons")
   the odometer field in the words of the web app (no "save anyway"). The fuel log of a car has "Tankbeleg einreichen"
   (`FuelLogState.receiptLabel`, null for an archived car), which opens the form as that car's fuel receipt. In the list such a task shows its
   car, reading, day and fill type (`ReceiptRowView.kindLabel`, `fuelCar`, `fuelFill`).
+- Cost forecast (`feature/forecast`, Android `ui/forecast/`, iOS `Features/Forecast/`, `.claude/rules/costs-forecast.md`): in the menu of the costs
+  tab when the server's `features` have `costForecast` (`FEATURE_COST_FORECAST`). `ForecastText.kt` holds the words and the grouping of the web app's
+  `lib/costs/forecast.ts`, with the same cases in its test; the screens draw what `ForecastState` says (the heights of the columns are parts of
+  the chart, 0 to 1). A column is narrower than a finger, so the chosen month also has a button on each side. **Agreed is filled, estimated is
+  hatched** (`ForecastSwatch` on both platforms), always with the word next to it. `ForecastValuesStore` edits what a line is worked out from (the years and
+  the price of a device, the cost of a task) without leaving the screen. The same fields are in the forms of tasks and devices; they are shown and sent only to a server
+  that knows them (`asksCost`, `forecastSupported`), because an older one refuses an unknown field, and never for a bill or a plant.
 - Notifications of the kinds `receipt` and `budget` open the cost entry, the receipt queue (`LINK_RECEIPTS`) or the budgets
   (`LINK_BUDGETS`). Their two push stages are listed in the settings by a server with `fuelReceipts` (an older one refuses to save them).
 - Activity log (`feature/activity`, Android `ui/activity/`, iOS `Features/Activity/`, `.claude/rules/activity.md`): "Änderungen" under
@@ -913,7 +920,7 @@ tire sets with their details, insurance policies; parts (list, order-now, per pa
   statistics (offline the all-time numbers show with a note, `allTimeNote`), the second page of readings, fuel entries, service entries and movements, resolved notes, a car's bills (the car screen says "Ohne Verbindung nicht
   verfügbar", `billsUnavailable`, never "no costs"). "More" is hidden offline. The 3D model file (`ModelCache`) is its own cache and is left as it is. **Request counts** for 60 assets (3 vehicles), 40 parts and 100 tasks, measured by
   `ReplicaAreasTest` (the whole world, `world.extend` keeps the big household when a token moves): a first pass about 520 requests (with 200 assets the details alone are about 800 requests, about 7 minutes at the 120 a minute
-  budget, resumed across runs), an unchanged pass 1, a new day (every topic moved, with the rolling quotas: 15 tasks x 2, 3 assets x 4, 1 vehicle, 3 parts) about 70, one part change about 7, after an own write to one device 9
+  budget, resumed across runs), an unchanged pass 1, a new day (every topic moved, with the rolling quotas: 15 tasks x 2, 3 assets x 4, 1 vehicle, 3 parts) about 70, one part change about 8, after an own write to one device 10
   (state, assets, warranties, hints, its 4 details, dashboard). A pass that runs for any moved token pays the rolling quotas, so they stay small (`ASSET_QUOTA` 3, `PART_QUOTA` 3, `VEHICLE_QUOTA` 1, `DETAIL_QUOTA` 15).
 - **Not built:** offline edits and deletes (conflicts), a copy of older notification pages or older history pages, a copy of the files ahead of use (only thumbnails and files the person opened are kept, see "Defects, comments and files offline").
 
@@ -1000,7 +1007,7 @@ The last area step. **Copied** (sources in `REPLICA_SOURCES` order after `TASKS_
   union of the per-book lists). Stamps come from the book's row (`entryCount`, `settlementCount`, `updatedAt`), the rolling quota is 2 details, the own writes invalidate `costs/<book>` (that book's ledger and the union of all books) or `costs/all` (every book: a moved entry, a deleted book) through `app.changedAt`;
   a queued request says what it touches with `OutboxRequest.invalidates` (a payment and a review: their book, a fuel entry: its book, or `costs/all` when it books money into a book it does not name), and a target that names no book of the
   copy (`costs/none`, `costs/review/<id>`) drops no ledger. A dismissed suggestion (`finance/dismiss/<id>`, sync and a refused accept: `finance/inbox`) drops only the inbox source. The union `all.<year>` is not stamped as current in a pass
-  in which one of its books could not be refreshed (`ReplicaRun.incomplete()`), so it is built again by the next pass. `COST_EXTRAS_SOURCE`: tags, rates, recent categories, the review list (paged), budgets, the budget status of the current month, recurring costs. `FINANCE_SOURCE`: whether a finance app
+  in which one of its books could not be refreshed (`ReplicaRun.incomplete()`), so it is built again by the next pass. `COST_EXTRAS_SOURCE`: tags, rates, recent categories, the review list (paged), budgets, the budget status of the current month, recurring costs. `COST_FORECAST_SOURCE`: the forecast (one request; its topics are all it is worked out from, `FORECAST_TOPICS`, and it is another one every day). `FINANCE_SOURCE`: whether a finance app
   is connected and the suggestions. Stores: budgets, recurring (list, detail), cost books, report, balances, cost detail (read from the lists), inbox. **Online-only:** older years of the entries (kept only after the screen read them online), the budget
   status of another month, managing books, tags, budgets and recurring costs, moving entries, imports, completing a receipt, the receipts page and the tag screen (not converted), bank matching.
 - **What the device holds in plain text.** Everything of these areas is kept as plain JSON in the app's private storage (not backed up, wiped on sign-out, never logged), like the outbox: documentation pages and the emergency page **including the
@@ -1008,9 +1015,9 @@ The last area step. **Copied** (sources in `REPLICA_SOURCES` order after `TASKS_
 - **Moving the budgets' month offline** (a month that was never read online is not on the device): the screen keeps the month it shows and says "no connection" (`actionError`); the next tap goes one month on, not two.
 - **Staleness.** A person's own change is seen at the next pass; somebody else's change that leaves a book's counts and `updatedAt` as they were (an edit of an entry) is seen by the rolling quota (2 ledgers per pass, 1 or 2 passes a day:
   the edit of an old entry may take days); the screens show the "Stand" line.
-- **Request counts** (`ReplicaAreasTest`, `bigWorld`: 60 assets, 3 vehicles, 40 parts, 100 tasks, 3 cost books of 600 entries in each of 2 years): the first full copy **575** requests (the cost part 45: books 1, 18 list pages, 8 summaries,
-  8 balances and payment lists, 7 extras (the review list's page among them), 2 for the inbox, 1 for the documents' connection), about 5 minutes at 120 a minute (less than 10, so only the emergency card sits right behind the tasks in the order); an unchanged pass 1;
-  a new day 87 (18 cost requests: the books, the extras, the review list and two ledgers of the rolling quota; no entry list otherwise); a part change 7; an own write to a device 10; one own cost entry 26 (books, extras, inbox,
+- **Request counts** (`ReplicaAreasTest`, `bigWorld`: 60 assets, 3 vehicles, 40 parts, 100 tasks, 3 cost books of 600 entries in each of 2 years): the first full copy **576** requests (the cost part 46: books 1, 18 list pages, 8 summaries,
+  8 balances and payment lists, 7 extras (the review list's page among them), the forecast, 2 for the inbox, 1 for the documents' connection), about 5 minutes at 120 a minute (less than 10, so only the emergency card sits right behind the tasks in the order); an unchanged pass 1;
+  a new day 88 (19 cost requests: the books, the extras, the forecast, the review list and two ledgers of the rolling quota; no entry list otherwise); a part change 8; an own write to a device 11; one own cost entry 27 (books, extras, forecast, inbox,
   dashboard, the book's ledger: its summaries, lists, balances, payments, and the union; the costs token moved). Without a moved token the invalidation alone costs less: **after a payment** (`costs/<book>`) 15 (the state, that book's ledger 10, the
   union 4), **after a dismissal** 3 (the state and the two requests of the inbox, no ledger).
 - **Queued (via `sendOrQueue`, target in brackets):** a **new contact** (`contacts/new`), a **new policy** (`insurance/new`), a **new page** (`docs/new`), a **payment** (`settlements/new`, `keyInBody`: the key is also the body's

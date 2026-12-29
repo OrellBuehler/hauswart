@@ -32,6 +32,8 @@ reads the database or serves a request, and only `cmd/` and `internal/api` impor
   no `Origin`, so none is required. The protocol revisions go up to 2025-11-25 (`protocols`); a client that tries the
   stateless 2026-07-28 revision first gets a 400 and falls back to `initialize`. OAuth (needed by the claude.ai web
   connectors) is not implemented.
+- **Cost forecast** (`tools_cost_forecast.go`): `get_cost_forecast` keeps `known` and `estimated` apart, `notCounted` names the reason and `overdueDevices` stand alone; `decide_cost_forecast`
+  (`costs:write`) counts a line or leaves it out. See `costs-forecast.md`.
 - **Tags, budgets and recurring costs** (`tools_cost_plans.go`; the writers are the `save_*` tools below): `list_cost_tags`, `get_budget_status` (`year`, `month`; the
   most used budgets first, amounts as decimals) and `list_cost_recurrences` (`active`; the schedule in words, `problem` when a booking failed). A tag is given by name or id
   (`resolveTag`; an unknown one is an error listing the known ones, never a new tag): `create_cost`, `accept_finance_suggestion` take `tags`, `list_costs` and
@@ -96,11 +98,11 @@ or delete it`, and the descriptions of `record_settlement` and `update_settlemen
 - **Insurance and asset notes** (`tools_insurance.go`, `tools_notes.go`): `list_insurance_policies` and
   `get_insurance_policy` (read; a policy by id, title or policy number), `add_asset_note`, `list_asset_notes` and
   `resolve_asset_note` (the asset by id or name; resolving is idempotent). `add_service_log` takes `resolvedNoteIds`, task
-  rows carry `openNotes`, and documents can be linked to a policy by its title. 107 tools when the token holds every scope (the appointment tools are `tools_appointments.go`, see "Appointments"; `list_calendar_targets` in `tools_insights.go` is read-only, see "Calendar sync"; the four receipt queue tools are `tools_ai_tasks.go`, see "Receipt queue"; `set_task_steps` (`tools_task_steps.go`), `get_attachment` and `attach_from_url` (`tools_attachments.go`) are described in `task-steps.md`).
+  rows carry `openNotes`, and documents can be linked to a policy by its title. 109 tools when the token holds every scope (the appointment tools are `tools_appointments.go`, see "Appointments"; `list_calendar_targets` in `tools_insights.go` is read-only, see "Calendar sync"; the four receipt queue tools are `tools_ai_tasks.go`, see "Receipt queue"; `set_task_steps` (`tools_task_steps.go`), `get_attachment` and `attach_from_url` (`tools_attachments.go`) are described in `task-steps.md`).
 - **`list_activity`** (`tools_activity.go`): the activity log in words (amounts as decimals, people and records by name), `by`, `via` and `did` filter
   it, `action` lists all of one action, `id` one entry with its texts whole.
 - **Context budget.** A client puts every description and input schema into the model's context in every
-  conversation. `catalogue_test.go` (`contextBudget`) and `tests/mcp/server.test.ts` (`CONTEXT_BUDGET`), both 104,000
+  conversation. `catalogue_test.go` (`contextBudget`) and `tests/mcp/server.test.ts` (`CONTEXT_BUDGET`), both 105,500
   characters over all scopes, fail when they grow past it; raise it on purpose only. What keeps the list small (`input.go`):
   `date()` (checked, but written as `{type: string, format: date}`; the pattern of a date is long and both tests refuse
   it), `integer()` for a whole number (`safeInt()` also writes `minimum` and `maximum` of ±9007199254740991, so only where

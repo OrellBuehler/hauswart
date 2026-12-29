@@ -168,6 +168,17 @@ struct TaskEditScreen: View {
             Text(tr("task_effort_hint"))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
+            if state.asksCost {
+                MoneyEntry(
+                    label: tr("task_expected_cost_label") + " (" + tr("common_optional") + ")",
+                    text: bind("expectedCost"),
+                    currency: state.costCurrency,
+                    error: state.fieldErrors["expectedCostMinor"]
+                )
+                Text(tr("task_expected_cost_hint"))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
             ChoiceEntry(label: tr("task_priority"), selection: bind("priority"), options: taskChoices(TaskFormatKt.priorityOptions()))
             ChoiceEntry(label: tr("task_room"), selection: bind("roomId"), options: taskChoices(state.rooms))
             FieldError(text: state.fieldErrors["roomId"])

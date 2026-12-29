@@ -51,6 +51,7 @@
     formatList,
   } from "#lib/format.ts";
   import { assetHref, roomHref, taskEditHref } from "#lib/links.ts";
+  import { formatMoney } from "#lib/format-money.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { snoozeTask } from "#lib/tasks/actions.ts";
   import {
@@ -719,6 +720,19 @@
                 <dt class="text-muted-foreground text-xs">{m.task_effort()}</dt>
                 <dd class="mt-0.5">
                   {m.task_minutes({ minutes: task.effortMinutes })}
+                </dd>
+              </div>
+            {/if}
+            {#if task.expectedCostMinor != null && task.expectedCostCurrency}
+              <div>
+                <dt class="text-muted-foreground text-xs">
+                  {m.task_expected_cost_label()}
+                </dt>
+                <dd class="mt-0.5 tabular-nums">
+                  {formatMoney(
+                    task.expectedCostMinor,
+                    task.expectedCostCurrency,
+                  )}
                 </dd>
               </div>
             {/if}
