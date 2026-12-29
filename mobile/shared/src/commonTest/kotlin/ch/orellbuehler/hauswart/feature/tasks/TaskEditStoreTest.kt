@@ -176,6 +176,39 @@ class TaskEditStoreTest {
         }
 
     @Test
+    fun whatATaskCostsIsAskedOnlyOnAServerWithAForecast() =
+        runTest {
+            setup()
+            val priced = taskJson("t1", "Clean filter", extra = ""","expectedCostMinor":15000,"expectedCostCurrency":"CHF"""")
+            server.on("GET", "/api/v1/tasks/t1", detailJson(priced))
+            server.on("PATCH", "/api/v1/tasks/t1", priced)
+            val old = store("t1")
+            val before = old.await { !it.loading }
+            assertFalse(before.asksCost)
+            old.save(assertNotNull(before.initial))
+            old.await { it.savedId != null }
+            assertFalse("expectedCostMinor" in server.requestsTo("PATCH", "/api/v1/tasks/t1").single().json)
+            old.close()
+
+            server.household(features = listOf("costForecast"))
+            app.household.refresh()
+            val store = store("t1")
+            val state = store.await { !it.loading }
+            assertTrue(state.asksCost)
+            assertEquals("CHF", state.costCurrency)
+            val initial = assertNotNull(state.initial)
+            assertEquals("150.00", initial.expectedCost)
+            store.save(initial.withField("expectedCost", "viel"))
+            assertEquals(setOf("expectedCostMinor"), store.await { it.fieldErrors.isNotEmpty() }.fieldErrors.keys)
+            store.save(initial.withField("expectedCost", " 80.5 "))
+            store.await { it.savedId != null }
+            val body = server.requestsTo("PATCH", "/api/v1/tasks/t1").last().json
+            assertEquals("8050", body["expectedCostMinor"]!!.jsonPrimitive.content)
+            assertEquals("CHF", body["expectedCostCurrency"]!!.jsonPrimitive.content)
+            store.close()
+        }
+
+    @Test
     fun aTriggerThisBuildCannotEditIsLeftUntouched() =
         runTest {
             setup()

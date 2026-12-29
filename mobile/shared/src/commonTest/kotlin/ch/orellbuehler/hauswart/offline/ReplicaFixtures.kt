@@ -11,6 +11,7 @@ import ch.orellbuehler.hauswart.feature.defects.defectDetailJson
 import ch.orellbuehler.hauswart.feature.defects.defectJson
 import ch.orellbuehler.hauswart.feature.docs.docPageJson
 import ch.orellbuehler.hauswart.feature.docs.docSummaryJson
+import ch.orellbuehler.hauswart.feature.forecast.forecastJson
 import ch.orellbuehler.hauswart.feature.garage.appointmentJson
 import ch.orellbuehler.hauswart.feature.garage.policyJson
 import ch.orellbuehler.hauswart.feature.inventory.assetJson
@@ -111,7 +112,7 @@ internal class ReplicaWorld(
 
     /** Answers everything with the current [ids], [tokens] and [today]. */
     fun publish() {
-        server.household(features = SYNC_FEATURES)
+        server.household(features = SYNC_FEATURES + "costForecast")
         server.on(
             "GET",
             "/api/v1/sync/state",
@@ -163,6 +164,7 @@ internal class ReplicaWorld(
         server.on("GET", "/api/v1/cost-budgets", """{"items":[]}""")
         server.on("GET", "/api/v1/costs/budgets/status", """{"year":2026,"month":11,"currency":"CHF","warningPercent":80,"items":[]}""")
         server.on("GET", "/api/v1/cost-recurrences", """{"items":[]}""")
+        server.on("GET", "/api/v1/costs/forecast", forecastJson())
         server.on("GET", "/api/v1/integrations", page())
         server.on("GET", "/api/v1/finance/suggestions", page())
         server.on("GET", "/api/v1/parts", page(partJson("p1", "Filter")))

@@ -21,6 +21,7 @@ import ch.orellbuehler.hauswart.android.ui.defects.defectsGraph
 import ch.orellbuehler.hauswart.android.ui.docs.docsGraph
 import ch.orellbuehler.hauswart.android.ui.documents.documentsGraph
 import ch.orellbuehler.hauswart.android.ui.emergency.EmergencyScreen
+import ch.orellbuehler.hauswart.android.ui.forecast.forecastGraph
 import ch.orellbuehler.hauswart.android.ui.garage.garageGraph
 import ch.orellbuehler.hauswart.android.ui.inbox.inboxGraph
 import ch.orellbuehler.hauswart.android.ui.insurance.insuranceGraph
@@ -74,6 +75,7 @@ fun NavGraphBuilder.featureGraphs(nav: NavController) {
 
     // Costs
     costsGraph(nav)
+    forecastGraph(nav)
     budgetsGraph(nav)
     recurringGraph(nav)
     inboxGraph(nav)

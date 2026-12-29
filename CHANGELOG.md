@@ -16,6 +16,7 @@ decisions of the cost forecast.
   finance app, payments that repeat in the booked entries (such as those to the community of owners), maintenance, and devices that reach the
   end of their life. What is agreed and what is estimated are shown and added up apart, by month and by area. A payment that appears in
   several places counts once; the page says what it left out and why, and you can decide otherwise. Everyday spending is not part of it.
+  The next version of the apps has the same screen, also without a connection.
 - **Expected cost of a task, expected life and price of a device.** Three optional fields for the forecast. Without them it goes by what the
   task cost before, how long such devices usually last and what the device cost when it was bought.
 - **`get_cost_forecast` and `decide_cost_forecast`** for assistants over MCP. `GET /household` lists `costForecast` in `features`.

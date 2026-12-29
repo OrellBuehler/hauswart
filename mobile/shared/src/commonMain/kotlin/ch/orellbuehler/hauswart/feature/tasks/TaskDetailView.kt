@@ -8,6 +8,7 @@ import ch.orellbuehler.hauswart.api.generated.Preparation
 import ch.orellbuehler.hauswart.api.generated.TaskDetail
 import ch.orellbuehler.hauswart.api.generated.TaskPart
 import ch.orellbuehler.hauswart.core.Dates
+import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.shortDate
 import ch.orellbuehler.hauswart.feature.appointments.AppointmentChip
 import ch.orellbuehler.hauswart.feature.appointments.appointmentChipOf
@@ -88,6 +89,7 @@ data class TaskDetailView(
     val notifyLine: String,
     val place: String,
     val effort: String?,
+    val expectedCost: String?,
     val created: String,
     val isBill: Boolean,
     val billUrl: String?,
@@ -240,6 +242,7 @@ fun taskDetailView(
         notifyLine = tr("task_notify") + ": " + notifyModeLabel(task.notifyMode),
         place = listOfNotNull(task.roomName, task.assetName).joinToString(" · "),
         effort = task.effortMinutes?.let { tr("task_minutes", "minutes" to it) },
+        expectedCost = task.expectedCostMinor?.let { Money.format(it, task.expectedCostCurrency.orEmpty()) },
         created = Dates.dateTime(task.createdAt, timeZone),
         isBill = isBill,
         billUrl = if (isBill) task.externalUrl?.takeIf { it.startsWith("http://", true) || it.startsWith("https://", true) } else null,

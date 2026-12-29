@@ -195,6 +195,30 @@ class InboxStoreTest {
         }
 
     @Test
+    fun theMenuShowsTheForecastOnlyOnAServerThatHasOne() =
+        runTest {
+            server.on("GET", "/api/v1/integrations", integrations(false))
+            server.on("GET", "/api/v1/ai-tasks/count", """{"count":1}""")
+            server.household()
+            val old = CostsMenuStore(app)
+            assertNull(old.await { it.entries.any { e -> e.badge != null } }.entries.firstOrNull { it.key == MENU_FORECAST })
+            settle()
+            old.close()
+
+            server.household(features = listOf("costForecast"))
+            app.household.refresh()
+            val new = CostsMenuStore(app)
+            assertEquals(
+                listOf(MENU_REPORT, MENU_FORECAST),
+                new.state.value.entries
+                    .take(2)
+                    .map { it.key },
+            )
+            settle()
+            new.close()
+        }
+
+    @Test
     fun theAcceptFormSendsOnlyWhatChanged() =
         runTest {
             server.household()

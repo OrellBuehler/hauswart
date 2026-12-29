@@ -26,6 +26,7 @@ class AppLinkTest {
                 "/costs/receipts" to AppLink(LINK_RECEIPTS, null),
                 "/costs/receipts?status=pending" to AppLink(LINK_RECEIPTS, null),
                 "/costs/budgets" to AppLink(LINK_BUDGETS, null),
+                "/costs/forecast" to AppLink(LINK_FORECAST, null),
                 "/costs/recurring" to AppLink(LINK_COSTS, null),
                 "/costs/recurring/new" to AppLink(LINK_COSTS, null),
                 "/costs/recurring/r1" to AppLink(LINK_RECURRING, "r1"),

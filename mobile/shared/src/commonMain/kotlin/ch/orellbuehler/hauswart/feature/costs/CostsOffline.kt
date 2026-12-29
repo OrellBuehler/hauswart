@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.costs
 
+import ch.orellbuehler.hauswart.FEATURE_COST_FORECAST
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.ApiHttp
@@ -8,6 +9,7 @@ import ch.orellbuehler.hauswart.api.generated.CostBook
 import ch.orellbuehler.hauswart.api.generated.CostBudgetStatus
 import ch.orellbuehler.hauswart.api.generated.CostBudgetsListResponse
 import ch.orellbuehler.hauswart.api.generated.CostEntry
+import ch.orellbuehler.hauswart.api.generated.CostForecast
 import ch.orellbuehler.hauswart.api.generated.CostRecurrencesListResponse
 import ch.orellbuehler.hauswart.api.generated.CostTagsListResponse
 import ch.orellbuehler.hauswart.api.generated.CostsSummary
@@ -42,6 +44,7 @@ internal object CostKeys : KeyGroup() {
     val BUDGETS = key("costs.budgets", CostBudgetsListResponse.serializer())
     val BUDGET_STATUS = family("costs.budget-status.", CostBudgetStatus.serializer())
     val RECURRING = key("costs.recurring", CostRecurrencesListResponse.serializer())
+    val FORECAST = key("costs.forecast", CostForecast.serializer())
 }
 
 internal val BOOKS_SERIALIZER = CostKeys.BOOKS.serializer
@@ -287,6 +290,15 @@ internal val COST_EXTRAS_SOURCE =
         val (year, month) = today.take(7).split('-').map { it.toInt() }
         keep(budgetStatusKey(year, month), app.api.costs.costBudgetsStatus(year = year.toLong(), month = month.toLong()))
         keep(CostKeys.RECURRING, app.api.costs.costRecurrencesList())
+    }
+
+/** What the forecast is worked out from: when one of these moves, it is another one. */
+internal val FORECAST_TOPICS = arrayOf("costs", "insurance", "tasks", "assets", "parts")
+
+/** The cost forecast, one request; it starts today, so it is another one every day. Nothing is kept of a server from before it. */
+internal val COST_FORECAST_SOURCE =
+    ReplicaSource("cost-forecast", FORECAST_TOPICS.toSet(), keysOf(CostKeys.FORECAST), daily = true) {
+        if (app.household.supports(FEATURE_COST_FORECAST)) keep(CostKeys.FORECAST, app.api.costs.costForecastGet())
     }
 
 internal fun budgetStatusKey(

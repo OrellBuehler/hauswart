@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.tasks
 
+import ch.orellbuehler.hauswart.FEATURE_COST_FORECAST
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.Patch
 import ch.orellbuehler.hauswart.api.generated.PreparationsCreateRequest
@@ -15,6 +16,8 @@ import ch.orellbuehler.hauswart.core.formatNumber
 import ch.orellbuehler.hauswart.feature.dashboard.TONE_MUTED
 import ch.orellbuehler.hauswart.feature.dashboard.taskStatusLabel
 import ch.orellbuehler.hauswart.feature.dashboard.taskTone
+import ch.orellbuehler.hauswart.feature.forecast.parsePrice
+import ch.orellbuehler.hauswart.feature.forecast.priceText
 import ch.orellbuehler.hauswart.i18n.tr
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -22,7 +25,7 @@ import kotlinx.coroutines.delay
 const val TASK_TITLE_MAX = 200
 
 private val TASK_MORE_FIELDS =
-    setOf("descriptionMd", "category", "priority", "effortMinutes", "roomId", "notifyMode", "graceDays", "dueSoonDays")
+    setOf("descriptionMd", "category", "priority", "effortMinutes", "expectedCostMinor", "roomId", "notifyMode", "graceDays", "dueSoonDays")
 
 /** Whether the error of the request field [key] (`trigger.<field>`, `prep.<key>.title`, ...) belongs to a field in "Weitere Angaben". */
 fun isTaskMoreError(key: String): Boolean =
@@ -69,9 +72,13 @@ data class TaskEditState(
     val triggerSummary: String = "",
     /** The task comes from a bill in the finance app: its title and date are overwritten at the next sync. */
     val billManaged: Boolean = false,
+    /** The form asks for the expected cost: the server knows it, and it is no bill (what a bill costs comes from the finance app). */
+    val asksCost: Boolean = false,
+    /** Behind the expected cost. */
+    val costCurrency: String = "",
     val saving: Boolean = false,
     val error: UiError? = null,
-    /** Messages per field: `title`, `effortMinutes`, `assigneeUserIds`, `rotationOrder`, `graceDays`, `dueSoonDays`, `trigger.<field>`, `prep.<key>.title`. */
+    /** Messages per field: `title`, `effortMinutes`, `expectedCostMinor`, `assigneeUserIds`, `rotationOrder`, `graceDays`, `dueSoonDays`, `trigger.<field>`, `prep.<key>.title`. */
     val fieldErrors: Map<String, String> = emptyMap(),
     val savedId: String? = null,
     val preview: PreviewState = PreviewState(),
@@ -143,6 +150,9 @@ class TaskEditStore(
             val t = id?.let { app.api.tasks.tasksGet(it) }
             original = t
             val editable = t?.let { triggerFormOf(it.trigger) }
+            val bill = t?.externalSource == FINANCE_BILL_SOURCE
+            val asksCost = !bill && app.household.supports(FEATURE_COST_FORECAST)
+            val costCurrency = t?.expectedCostCurrency ?: household.currency
             val form =
                 if (t == null) {
                     TaskForm(assetId = assetId.orEmpty(), trigger = defaultTriggerForm(TRIGGER_INTERVAL, today))
@@ -153,6 +163,7 @@ class TaskEditStore(
                         category = t.category,
                         priority = t.priority,
                         effort = t.effortMinutes?.toString().orEmpty(),
+                        expectedCost = if (asksCost) priceText(t.expectedCostMinor, costCurrency) else "",
                         assetId = t.assetId.orEmpty(),
                         roomId = t.roomId.orEmpty(),
                         trigger = editable ?: defaultTriggerForm(TRIGGER_INTERVAL, today),
@@ -189,7 +200,9 @@ class TaskEditStore(
                     currentUserId = app.session.user?.id,
                     triggerEditable = t == null || editable != null,
                     triggerSummary = t?.let { describeTrigger(it.trigger) }.orEmpty(),
-                    billManaged = t?.externalSource == FINANCE_BILL_SOURCE,
+                    billManaged = bill,
+                    asksCost = asksCost,
+                    costCurrency = costCurrency,
                 )
             }
             preview(form)
@@ -281,6 +294,7 @@ class TaskEditStore(
                 errors["effortMinutes"] = tr("field_max", "max" to 10_080)
             }
         }
+        if (current.asksCost) parsePrice(form.expectedCost, current.costCurrency).error?.let { errors["expectedCostMinor"] = it }
         if (form.assignMode == "fixed" && form.assigneeUserIds.isEmpty()) errors["assigneeUserIds"] = tr("field_choose_one")
         if (form.assignMode == "rotate" && form.rotationOrder.isEmpty()) errors["rotationOrder"] = tr("field_choose_one")
         val grace = if (form.graceDays.isBlank()) 0L else parseWhole(form.graceDays)
@@ -330,6 +344,8 @@ class TaskEditStore(
         update { it.copy(saving = true, error = null, fieldErrors = emptyMap()) }
         launch({ e -> update { it.copy(saving = false, error = e, fieldErrors = e.fields.mapKeys { (k, _) -> k }) } }) {
             val effort = parseWhole(form.effort)
+            val cost = if (current.asksCost) parsePrice(form.expectedCost, current.costCurrency).minor else null
+            val costCurrency = current.costCurrency.takeIf { cost != null }
             val grace = if (form.graceDays.isBlank()) 0L else parseWhole(form.graceDays) ?: 0L
             val soon = parseWhole(form.dueSoonDays)
             val assignees = if (form.assignMode == "fixed") form.assigneeUserIds else emptyList()
@@ -344,6 +360,8 @@ class TaskEditStore(
                             category = form.category,
                             priority = form.priority,
                             effortMinutes = effort,
+                            expectedCostMinor = cost,
+                            expectedCostCurrency = costCurrency,
                             assetId = form.assetId.ifEmpty { null },
                             roomId = form.roomId.ifEmpty { null },
                             trigger = checkNotNull(trigger),
@@ -366,6 +384,8 @@ class TaskEditStore(
                             category = form.category,
                             priority = form.priority,
                             effortMinutes = Patch.of(effort),
+                            expectedCostMinor = if (current.asksCost) Patch.of(cost) else Patch.Keep,
+                            expectedCostCurrency = if (current.asksCost) Patch.of(costCurrency) else Patch.Keep,
                             assetId = Patch.of(form.assetId.ifEmpty { null }),
                             roomId = Patch.of(form.roomId.ifEmpty { null }),
                             trigger = trigger,

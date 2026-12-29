@@ -1,6 +1,7 @@
 package ch.orellbuehler.hauswart.feature.inventory
 
 import ch.orellbuehler.hauswart.FEATURE_ASSET_BARCODE
+import ch.orellbuehler.hauswart.FEATURE_COST_FORECAST
 import ch.orellbuehler.hauswart.HauswartApp
 import ch.orellbuehler.hauswart.api.ApiException
 import ch.orellbuehler.hauswart.api.Patch
@@ -15,11 +16,17 @@ import ch.orellbuehler.hauswart.api.generated.Trigger
 import ch.orellbuehler.hauswart.api.generated.TriggerIntervalSeasonsItem
 import ch.orellbuehler.hauswart.api.generated.Warranty
 import ch.orellbuehler.hauswart.core.Dates
+import ch.orellbuehler.hauswart.core.Money
 import ch.orellbuehler.hauswart.core.Store
 import ch.orellbuehler.hauswart.core.UiError
+import ch.orellbuehler.hauswart.feature.forecast.lifeYearsError
+import ch.orellbuehler.hauswart.feature.forecast.lifeYearsHint
+import ch.orellbuehler.hauswart.feature.forecast.parsePrice
+import ch.orellbuehler.hauswart.feature.forecast.priceText
 import ch.orellbuehler.hauswart.feature.garage.vehicleChoices
 import ch.orellbuehler.hauswart.feature.garage.vehicleKindError
 import ch.orellbuehler.hauswart.feature.outbox.hintsFor
+import ch.orellbuehler.hauswart.feature.tasks.parseWhole
 import ch.orellbuehler.hauswart.i18n.tr
 import ch.orellbuehler.hauswart.offline.Delivery
 import ch.orellbuehler.hauswart.offline.OfflineReads
@@ -298,6 +305,11 @@ fun assetView(
                 fact(tr("asset_water_notes"), asset.waterNotes),
                 fact(tr("asset_purchase_date"), asset.purchaseDate?.let { Dates.format(it) }),
                 fact(tr("asset_installed_date"), asset.installedDate?.let { Dates.format(it) }),
+                fact(tr("asset_expected_life_label"), asset.expectedLifeYears?.let { tr("asset_expected_life_years", "count" to it) }),
+                fact(
+                    tr("asset_replacement_cost_label"),
+                    asset.replacementCostMinor?.let { Money.format(it, asset.replacementCostCurrency ?: "") },
+                ),
             ),
         showOnEmergency = asset.showOnEmergency,
         notes = asset.notes?.takeIf { it.isNotBlank() },
@@ -425,6 +437,9 @@ data class AssetForm(
     val installedDate: String = "",
     val warrantyUntil: String = "",
     val warrantyExtendedUntil: String = "",
+    /** For the cost forecast: the years it is expected to last and what a new one costs. */
+    val expectedLifeYears: String = "",
+    val replacementCost: String = "",
     val showOnEmergency: Boolean = false,
     val notes: String = "",
     val species: String = "",
@@ -455,6 +470,11 @@ data class AssetEditState(
     val parentName: String? = null,
     /** The server knows the barcode of an asset: an older one refuses it, so the field is not offered and nothing is sent. */
     val barcodeSupported: Boolean = false,
+    /** The server knows the expected life and the price of a new one (never asked for a plant). */
+    val forecastSupported: Boolean = false,
+    /** Behind the price. */
+    val priceCurrency: String = "",
+    val lifeYearsHint: String = "",
     val saving: Boolean = false,
     val error: UiError? = null,
     val fieldErrors: Map<String, String> = emptyMap(),
@@ -527,6 +547,10 @@ class AssetEditStore(
             "warrantyExtendedUntil" to form.warrantyExtendedUntil,
         )) {
             if (value.isNotEmpty() && !Dates.isValid(value)) errors[field] = tr("field_invalid_date")
+        }
+        if (asksValues(form)) {
+            lifeYearsError(form.expectedLifeYears)?.let { errors["expectedLifeYears"] = it }
+            parsePrice(form.replacementCost, current.priceCurrency).error?.let { errors["replacementCostMinor"] = it }
         }
         if (errors.isNotEmpty()) {
             update { it.copy(fieldErrors = errors, error = null) }
@@ -642,6 +666,13 @@ class AssetEditStore(
         return null
     }
 
+    private fun asksValues(form: AssetForm): Boolean = current.forecastSupported && form.kind != "plant"
+
+    private fun lifeOf(form: AssetForm): Long? = if (asksValues(form)) parseWhole(form.expectedLifeYears) else null
+
+    private fun priceOf(form: AssetForm): Long? =
+        if (asksValues(form)) parsePrice(form.replacementCost, current.priceCurrency).minor else null
+
     private fun createRequest(form: AssetForm): AssetsCreateRequest =
         AssetsCreateRequest(
             kind = form.kind,
@@ -655,6 +686,9 @@ class AssetEditStore(
             barcode = if (current.barcodeSupported) form.barcode.clean() else null,
             purchaseDate = form.purchaseDate.ifEmpty { null },
             installedDate = form.installedDate.ifEmpty { null },
+            expectedLifeYears = lifeOf(form),
+            replacementCostMinor = priceOf(form),
+            replacementCostCurrency = current.priceCurrency.takeIf { priceOf(form) != null },
             warrantyUntil = form.warrantyUntil.ifEmpty { null },
             warrantyExtendedUntil = form.warrantyExtendedUntil.ifEmpty { null },
             showOnEmergency = form.showOnEmergency,
@@ -696,6 +730,10 @@ class AssetEditStore(
                 barcode = if (current.barcodeSupported) Patch.of(form.barcode.clean()) else Patch.Keep,
                 purchaseDate = Patch.of(form.purchaseDate.ifEmpty { null }),
                 installedDate = Patch.of(form.installedDate.ifEmpty { null }),
+                expectedLifeYears = if (asksValues(form)) Patch.of(lifeOf(form)) else Patch.Keep,
+                replacementCostMinor = if (asksValues(form)) Patch.of(priceOf(form)) else Patch.Keep,
+                replacementCostCurrency =
+                    if (asksValues(form)) Patch.of(current.priceCurrency.takeIf { priceOf(form) != null }) else Patch.Keep,
                 warrantyUntil = Patch.of(form.warrantyUntil.ifEmpty { null }),
                 warrantyExtendedUntil = Patch.of(form.warrantyExtendedUntil.ifEmpty { null }),
                 showOnEmergency = form.showOnEmergency,
@@ -744,6 +782,8 @@ class AssetEditStore(
                 }
             app.household.get()
             val barcodeSupported = app.household.supports(FEATURE_ASSET_BARCODE)
+            val forecastSupported = app.household.supports(FEATURE_COST_FORECAST)
+            val priceCurrency = asset?.replacementCostCurrency ?: app.household.currency
             // a new accessory starts with its car whatever the list says: an archived car or a list that failed still counts
             val startParent = if (asset == null) parentId else asset.parentAssetId
             val startName =
@@ -776,6 +816,8 @@ class AssetEditStore(
                         installedDate = asset.installedDate ?: "",
                         warrantyUntil = asset.warrantyUntil ?: "",
                         warrantyExtendedUntil = asset.warrantyExtendedUntil ?: "",
+                        expectedLifeYears = asset.expectedLifeYears?.toString().orEmpty(),
+                        replacementCost = priceText(asset.replacementCostMinor, priceCurrency),
                         showOnEmergency = asset.showOnEmergency,
                         notes = asset.notes ?: "",
                         species = asset.species ?: "",
@@ -798,6 +840,9 @@ class AssetEditStore(
                     parentUnavailable = cars == null,
                     parentName = choices.firstOrNull { c -> c.first == startParent }?.second,
                     barcodeSupported = barcodeSupported,
+                    forecastSupported = forecastSupported,
+                    priceCurrency = priceCurrency,
+                    lifeYearsHint = lifeYearsHint(asset?.usualLifeYears),
                 )
             }
         }

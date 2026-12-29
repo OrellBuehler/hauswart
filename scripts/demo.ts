@@ -6,7 +6,12 @@ import { createApiClient } from "../src/lib/api/client.ts";
 import { endpoints } from "../src/lib/api/registry.ts";
 import { seedSchema } from "../src/lib/api/schemas/seed.ts";
 import type { saveFloorPlanScanRequestSchema } from "../src/lib/api/schemas/floor-plans.ts";
-import { addDays, todayIn, zonedTimeToInstant } from "../src/lib/dates.ts";
+import {
+  addDays,
+  addMonths,
+  todayIn,
+  zonedTimeToInstant,
+} from "../src/lib/dates.ts";
 import { boxOf } from "../src/lib/floor-plans/geometry.ts";
 import { importSeed } from "./seed/import.ts";
 
@@ -59,6 +64,14 @@ const TEXTS = {
       ["Pflanzenerde und Dünger", "household", 2760, 18],
       ["Hausratversicherung", "insurance", 31200, 24],
     ],
+    policies: {
+      household: "Hausrat und Haftpflicht",
+      car: "Motorfahrzeugversicherung",
+    },
+    recurring: {
+      internet: "Internet",
+      management: "Akonto Stockwerkeigentum",
+    },
     appointment: "Winterreifen montieren",
     garage: "Garage Muster",
     station: "Tankstelle Muster",
@@ -96,6 +109,11 @@ const TEXTS = {
       ["Potting soil and fertiliser", "household", 2760, 18],
       ["Contents insurance", "insurance", 31200, 24],
     ],
+    policies: {
+      household: "Contents and liability insurance",
+      car: "Car insurance",
+    },
+    recurring: { internet: "Internet", management: "Service charge" },
     appointment: "Fit the winter tyres",
     garage: "Sample Garage",
     station: "Sample filling station",
@@ -532,6 +550,51 @@ async function run() {
     firstCost ??= created.id;
   }
 
+  // What the cost forecast is made of: contracts, a fridge near the end of its life, an oven past it, and what the car costs.
+  for (const [title, type, premiumMinor, premiumPeriod, months] of [
+    [t.policies.household, "household", 38400, "annual", -34],
+    [t.policies.car, "motor_full_casco", 46200, "semiannual", -21],
+  ] as const)
+    await api.call(endpoints.insurancePoliciesCreate, {
+      body: {
+        title,
+        type,
+        premiumMinor,
+        premiumPeriod,
+        startDate: addMonths(today, months),
+      },
+    });
+  for (const [title, category, amountMinor, interval, days] of [
+    [t.recurring.internet, "subscriptions", 5900, 1, 18],
+    [t.recurring.management, "utilities", 93000, 3, 40],
+  ] as const)
+    await api.call(endpoints.costRecurrencesCreate, {
+      body: {
+        title,
+        category,
+        amountMinor,
+        frequency: "monthly",
+        interval,
+        startDate: addDays(today, days),
+      },
+    });
+  for (const [index, months, replacementCostMinor] of [
+    [1, -12 * 10 + 5, 145000],
+    [2, -12 * 17, 180000],
+  ] as const)
+    await api.call(endpoints.assetsUpdate, {
+      params: { id: asset(index).id },
+      body: { installedDate: addMonths(today, months), replacementCostMinor },
+    });
+  for (const [index, expectedCostMinor] of [
+    [3, 3490],
+    [9, 9000],
+  ] as const)
+    await api.call(endpoints.tasksUpdate, {
+      params: { id: task(index).id },
+      body: { expectedCostMinor },
+    });
+
   const appointmentDay = addDays(today, 3);
   const startsAt = zonedTimeToInstant(
     appointmentDay,
@@ -561,6 +624,7 @@ async function run() {
       task: `/tasks/${task(3).id}`,
       costs: "/costs",
       cost: `/costs/${firstCost}`,
+      forecast: "/costs/forecast",
       inventory: "/inventory",
       asset: `/assets/${asset(0).id}`,
       vehicle: `/assets/${asset(6).id}`,

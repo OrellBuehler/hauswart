@@ -9,6 +9,8 @@ paths:
   - "src/lib/components/costs/forecast-*"
   - "src/routes/*/costs/forecast/**"
   - "tests/api/v1/costs/forecast.test.ts"
+  - "mobile/**/forecast/**"
+  - "mobile/**/Forecast/**"
 ---
 
 # Cost forecast
@@ -56,5 +58,7 @@ the household's decisions (`cost_forecast_choices`, migration `0047`).
   and "Trotzdem zählen" / "Wieder mitzählen". **Agreed is filled, estimated is hatched** (`ForecastFill`, `ForecastSwatch`), always with the word next to it. `lib/costs/forecast.ts` holds the
   words and the grouping, `forecast-values.ts` reads the fields for years and prices (task form, asset form and `ForecastValuesDialog`, which edits both from the page). Both forms have
   the new fields in "Weitere Angaben"; amounts are in the household's currency, one stored in another keeps it. A bill's task has no such field: the sync writes it.
+- **Apps** (`feature/forecast` in `mobile/shared`, `mobile/CLAUDE.md`): the same screen from the menu of the costs tab and the same fields in the forms, both only with a server that has the
+  feature. The copy on the device keeps the last forecast (`costs.forecast`), so it opens offline with its age. `ForecastText.kt` has the words and cases of `lib/costs/forecast.ts`: change both.
 - **MCP**: `get_cost_forecast`, `decide_cost_forecast`; `expectedCost` on tasks, `expectedLifeYears` and `replacementCost` on assets.
 - **Sync**: `cost_forecast_choices` is in the topic `costs`. The forecast reads from `costs`, `insurance`, `tasks`, `assets` and `parts`, so a client asks again when any of them moves.
