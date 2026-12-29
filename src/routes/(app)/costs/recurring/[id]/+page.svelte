@@ -13,6 +13,7 @@
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import CostAmount from "#lib/components/costs/cost-amount.svelte";
   import RecurrenceStatus from "#lib/components/costs/recurrence-status.svelte";
@@ -361,6 +362,8 @@
       </Card.Content>
     </Card.Root>
   </div>
+
+  <ActivityLink entityType="cost_recurrence" entityId={recurrence.id} />
 </div>
 
 {#if canWrite}

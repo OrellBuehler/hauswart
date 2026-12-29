@@ -46,6 +46,9 @@
       "name": "sync"
     },
     {
+      "name": "activity"
+    },
+    {
       "name": "household"
     },
     {
@@ -13846,6 +13849,401 @@
           },
           "403": {
             "description": "Error: `forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error: `rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error: `internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity": {
+      "get": {
+        "operationId": "activityList",
+        "summary": "Who added, changed or deleted what",
+        "description": "Newest first. An action that touched several records (a deleted device with its notes, an import) is listed once, by its main entry or the first that fits the filters; `related` counts the others and `?batchId=` lists them all. The log starts on the day the server was updated to the version that has it. Sign-in, passwords and API tokens are not in it, nor is what only the server keeps for itself (synced documents, readings of sensors, notifications sent). The texts of comments are not kept.",
+        "tags": [
+          "activity"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": [
+              "read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "read"
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "name": "batchId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Every entry of one action, in the order it happened.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "tasks",
+                "appointments",
+                "assets",
+                "vehicles",
+                "rooms",
+                "docs",
+                "defects",
+                "parts",
+                "contacts",
+                "costs",
+                "insurance",
+                "household"
+              ]
+            }
+          },
+          {
+            "name": "entityType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "household",
+                "user",
+                "room",
+                "floor_plan",
+                "asset",
+                "asset_note",
+                "asset_hint",
+                "service_log",
+                "odometer_reading",
+                "tire_set",
+                "fuel_log",
+                "task",
+                "task_preparation",
+                "task_completion",
+                "appointment",
+                "contact",
+                "defect",
+                "part",
+                "part_movement",
+                "doc_page",
+                "comment",
+                "attachment",
+                "document_link",
+                "insurance_policy",
+                "cost_book",
+                "cost_entry",
+                "cost_tag",
+                "cost_budget",
+                "cost_recurrence",
+                "settlement",
+                "receipt",
+                "connection",
+                "calendar_target",
+                "calendar_feed",
+                "guest_link"
+              ]
+            }
+          },
+          {
+            "name": "entityId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The history of one record: its own entries and those of what belongs to it (with `entityType`).",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "actorId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "web",
+                "app",
+                "assistant",
+                "api",
+                "ha",
+                "notification",
+                "automation"
+              ]
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "created",
+                "updated",
+                "archived",
+                "restored",
+                "undone",
+                "deleted"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The last day, included.",
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Part of the name of the record or of what it belongs to.",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ActivityEntry"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error: `unauthenticated`, `setup_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: `forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Error: `rate_limited`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error: `internal`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/activity/{id}": {
+      "get": {
+        "operationId": "activityGet",
+        "summary": "One entry of the activity log with its texts in full",
+        "tags": [
+          "activity"
+        ],
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "bearerAuth": [
+              "read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "read"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: `invalid_request`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error: `unauthenticated`, `setup_required`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error: `forbidden`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error: `not_found`",
             "content": {
               "application/json": {
                 "schema": {
@@ -56777,6 +57175,312 @@
         "required": [
           "today",
           "topics"
+        ],
+        "additionalProperties": false
+      },
+      "ActivityEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "batchId": {
+            "type": "string",
+            "description": "Entries with the same `batchId` were one action, e.g. a deleted device and everything that went with it."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "displayName"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when nobody did it: see `source`."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "web",
+              "app",
+              "assistant",
+              "api",
+              "ha",
+              "notification",
+              "automation"
+            ]
+          },
+          "tokenName": {
+            "description": "The name of the API token or device, for the person it belongs to; null for everybody else.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "created",
+              "updated",
+              "archived",
+              "restored",
+              "undone",
+              "deleted"
+            ]
+          },
+          "entityType": {
+            "type": "string",
+            "enum": [
+              "household",
+              "user",
+              "room",
+              "floor_plan",
+              "asset",
+              "asset_note",
+              "asset_hint",
+              "service_log",
+              "odometer_reading",
+              "tire_set",
+              "fuel_log",
+              "task",
+              "task_preparation",
+              "task_completion",
+              "appointment",
+              "contact",
+              "defect",
+              "part",
+              "part_movement",
+              "doc_page",
+              "comment",
+              "attachment",
+              "document_link",
+              "insurance_policy",
+              "cost_book",
+              "cost_entry",
+              "cost_tag",
+              "cost_budget",
+              "cost_recurrence",
+              "settlement",
+              "receipt",
+              "connection",
+              "calendar_target",
+              "calendar_feed",
+              "guest_link"
+            ]
+          },
+          "entityId": {
+            "type": "string"
+          },
+          "title": {
+            "description": "Its name at the time; null for what has none.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "entityType": {
+                    "type": "string",
+                    "enum": [
+                      "household",
+                      "user",
+                      "room",
+                      "floor_plan",
+                      "asset",
+                      "asset_note",
+                      "asset_hint",
+                      "service_log",
+                      "odometer_reading",
+                      "tire_set",
+                      "fuel_log",
+                      "task",
+                      "task_preparation",
+                      "task_completion",
+                      "appointment",
+                      "contact",
+                      "defect",
+                      "part",
+                      "part_movement",
+                      "doc_page",
+                      "comment",
+                      "attachment",
+                      "document_link",
+                      "insurance_policy",
+                      "cost_book",
+                      "cost_entry",
+                      "cost_tag",
+                      "cost_budget",
+                      "cost_recurrence",
+                      "settlement",
+                      "receipt",
+                      "connection",
+                      "calendar_target",
+                      "calendar_feed",
+                      "guest_link"
+                    ]
+                  },
+                  "entityId": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "entityType",
+                  "entityId",
+                  "title"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it belongs to: the device of a note, the task of a completion."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityChange"
+            }
+          },
+          "url": {
+            "description": "The page of the web app that shows it; null once it is gone.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "related": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many other entries the same action has (`?batchId=`)."
+          },
+          "onlyYou": {
+            "type": "boolean",
+            "description": "The entry is about something of the caller's own; nobody else sees it."
+          }
+        },
+        "required": [
+          "id",
+          "batchId",
+          "at",
+          "actor",
+          "source",
+          "tokenName",
+          "action",
+          "entityType",
+          "entityId",
+          "title",
+          "parent",
+          "changes",
+          "url",
+          "related",
+          "onlyYou"
+        ],
+        "additionalProperties": false
+      },
+      "ActivityChange": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "The field as the API names it, e.g. `amountMinor`."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "boolean",
+              "date",
+              "instant",
+              "money",
+              "share",
+              "choice",
+              "reference",
+              "json",
+              "changed"
+            ]
+          },
+          "before": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityValue"
+            },
+            "description": "What the field held. Empty: nothing. Of a list (tags, shares) only the entries that are gone or changed."
+          },
+          "after": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityValue"
+            }
+          },
+          "cut": {
+            "type": "boolean",
+            "description": "A long text was shortened to the part around the change; `GET /activity/{id}` has it whole."
+          }
+        },
+        "required": [
+          "field",
+          "type",
+          "before",
+          "after",
+          "cut"
+        ],
+        "additionalProperties": false
+      },
+      "ActivityValue": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "description": "The name of what the value stands for, as it was then: of the record a `reference` points at, of the person a share or a payment belongs to.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "value",
+          "label",
+          "currency"
         ],
         "additionalProperties": false
       },

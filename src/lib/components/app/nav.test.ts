@@ -114,6 +114,7 @@ describe("appointments", () => {
       "/",
       "/tasks",
       "/appointments",
+      "/activity",
     ]);
     expect(mobileTabs.map((item) => item.href)).not.toContain("/appointments");
     expect(isMoreActive("/appointments")).toBe(true);

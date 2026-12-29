@@ -76,6 +76,7 @@ func inProcess(outer *Call) mcp.Do {
 		if err != nil {
 			return nil, err
 		}
+		call.assistant = true
 		innerRouter().Serve(call)
 		return &http.Response{StatusCode: w.status, Header: w.header, Body: io.NopCloser(&w.body)}, nil
 	}

@@ -9,6 +9,52 @@ import (
 	"github.com/orellbuehler/hauswart/internal/db"
 )
 
+// ActivityLog is a row of activity_log.
+type ActivityLog struct {
+	ID              string
+	BatchID         string
+	Seq             int64
+	ActorUserID     *string
+	Source          string
+	TokenName       *string
+	Action          string
+	EntityType      string
+	EntityID        string
+	Title           *string
+	ParentType      *string
+	ParentID        *string
+	ParentTitle     *string
+	Changes         []contract.ActivityChange
+	PrivateToUserID *string
+	CreatedAt       dates.Instant
+	UpdatedAt       dates.Instant
+}
+
+var ActivityLogTable = &db.Table{Name: "activity_log", Columns: []db.Column{
+	{Name: "id", NotNull: true, ID: true},
+	{Name: "batch_id", NotNull: true},
+	{Name: "seq", NotNull: true},
+	{Name: "actor_user_id"},
+	{Name: "source", NotNull: true},
+	{Name: "token_name"},
+	{Name: "action", NotNull: true},
+	{Name: "entity_type", NotNull: true},
+	{Name: "entity_id", NotNull: true},
+	{Name: "title"},
+	{Name: "parent_type"},
+	{Name: "parent_id"},
+	{Name: "parent_title"},
+	{Name: "changes_json", JSON: true, NotNull: true},
+	{Name: "private_to_user_id"},
+	{Name: "created_at", NotNull: true},
+	{Name: "updated_at", NotNull: true},
+}}
+
+func (*ActivityLog) Table() *db.Table { return ActivityLogTable }
+func (r *ActivityLog) Fields() []any {
+	return []any{&r.ID, &r.BatchID, &r.Seq, &r.ActorUserID, &r.Source, &r.TokenName, &r.Action, &r.EntityType, &r.EntityID, &r.Title, &r.ParentType, &r.ParentID, &r.ParentTitle, &r.Changes, &r.PrivateToUserID, &r.CreatedAt, &r.UpdatedAt}
+}
+
 // AITask is a row of ai_tasks.
 type AITask struct {
 	ID                string
@@ -2732,6 +2778,7 @@ func (r *VehicleModel) Fields() []any {
 
 // Tables lists every table.
 var Tables = []*db.Table{
+	ActivityLogTable,
 	AITaskTable,
 	APITokenTable,
 	AppointmentTable,

@@ -99,6 +99,12 @@ func PerformDoneAction(c *app.Ctx, action string) (out contract.NotificationActi
 		if occurrence != nil && (state == nil || state.OccurrenceKey != *occurrence) {
 			return actionGone("This has already been dealt with")
 		}
+		// The person who tapped, not the program that passed it on.
+		tapped := db.Origin{UserID: notification.UserID, Source: contract.ActivitySourceNotification}
+		if c.DB.Origin != nil {
+			tapped.Batch = c.DB.Origin.Batch
+		}
+		c.DB.Origin = &tapped
 		completion, _, replayed, err := CompleteTask(c, taskID, CompleteInput{
 			Kind: contract.CompletionKindDone, Source: contract.CompletionSourceNotification, UserID: notification.UserID,
 			OccurrenceKey: occurrence, IdempotencyKey: ptr("notification:" + hash),

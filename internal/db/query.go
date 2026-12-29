@@ -405,7 +405,16 @@ func scan(rows *sql.Rows, dst reflect.Value, buf, ptrs []any) error {
 
 // Query runs a statement that returns rows. T is a row type, a struct whose fields take the columns in order (row types
 // and pointers to them included), or a single value.
-func Query[T any](s *Session, query string, args ...any) ([]T, error) {
+func Query[T any](s *Session, query string, args ...any) (out []T, err error) {
+	if s.alone(query) {
+		err = s.Tx(func() error {
+			out, err = Query[T](s, query, args...)
+			return err
+		})
+		return out, err
+	}
+	mark := len(s.changes.rows)
+	defer func() { s.undo(mark, err) }()
 	rows, err := s.query(query, args)
 	if err != nil {
 		return nil, err
@@ -419,7 +428,7 @@ func Query[T any](s *Session, query string, args ...any) ([]T, error) {
 	for i := range buf {
 		ptrs[i] = &buf[i]
 	}
-	out := []T{}
+	out = []T{}
 	for rows.Next() {
 		var item T
 		if err := scan(rows, reflect.ValueOf(&item).Elem(), buf, ptrs); err != nil {

@@ -14,6 +14,7 @@
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { Attachment } from "#lib/api/schemas/attachments.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import AppointmentsCard from "#lib/components/appointments/appointments-card.svelte";
   import AssetNotesCard from "#lib/components/asset-notes/asset-notes-card.svelte";
@@ -618,6 +619,8 @@
       />
     {/if}
   </section>
+
+  <ActivityLink entityType="asset" entityId={asset.id} />
 </div>
 
 <OdometerDialog

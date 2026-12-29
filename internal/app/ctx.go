@@ -69,6 +69,7 @@ type SessionInfo struct {
 type TokenInfo struct {
 	ID   string
 	Kind string
+	Name string
 	// Scopes granted at creation; the principal's are capped by the owner's role.
 	Scopes []string
 	// ExpiresAt is nil for a token that never ends.

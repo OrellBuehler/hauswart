@@ -14,6 +14,7 @@
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
   import Attachments from "#lib/components/attachments/attachments.svelte";
@@ -556,6 +557,8 @@
       <Comments entityType="cost" entityId={cost.id} timeZone={data.timeZone} />
     </div>
   </div>
+
+  <ActivityLink entityType="cost_entry" entityId={cost.id} />
 </div>
 
 <ConfirmDialog

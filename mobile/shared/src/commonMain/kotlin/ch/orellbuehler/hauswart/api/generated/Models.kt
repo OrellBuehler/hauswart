@@ -1181,6 +1181,74 @@ data class SyncState(
 )
 
 @Serializable
+data class ActivityEntryActor(
+    val id: String,
+    val displayName: String,
+)
+
+@Serializable
+data class ActivityEntryParent(
+    /** household | user | room | floor_plan | asset | asset_note | asset_hint | service_log | odometer_reading | tire_set | fuel_log | task | task_preparation | task_completion | appointment | contact | defect | part | part_movement | doc_page | comment | attachment | document_link | insurance_policy | cost_book | cost_entry | cost_tag | cost_budget | cost_recurrence | settlement | receipt | connection | calendar_target | calendar_feed | guest_link */
+    val entityType: String,
+    val entityId: String,
+    val title: String?,
+) {
+    companion object {
+        val ENTITY_TYPE_VALUES: List<String> = listOf("household", "user", "room", "floor_plan", "asset", "asset_note", "asset_hint", "service_log", "odometer_reading", "tire_set", "fuel_log", "task", "task_preparation", "task_completion", "appointment", "contact", "defect", "part", "part_movement", "doc_page", "comment", "attachment", "document_link", "insurance_policy", "cost_book", "cost_entry", "cost_tag", "cost_budget", "cost_recurrence", "settlement", "receipt", "connection", "calendar_target", "calendar_feed", "guest_link")
+    }
+}
+
+@Serializable
+data class ActivityEntry(
+    val id: String,
+    val batchId: String,
+    /** date-time */
+    val at: String,
+    val actor: ActivityEntryActor?,
+    /** web | app | assistant | api | ha | notification | automation */
+    val source: String,
+    val tokenName: String?,
+    /** created | updated | archived | restored | undone | deleted */
+    val action: String,
+    /** household | user | room | floor_plan | asset | asset_note | asset_hint | service_log | odometer_reading | tire_set | fuel_log | task | task_preparation | task_completion | appointment | contact | defect | part | part_movement | doc_page | comment | attachment | document_link | insurance_policy | cost_book | cost_entry | cost_tag | cost_budget | cost_recurrence | settlement | receipt | connection | calendar_target | calendar_feed | guest_link */
+    val entityType: String,
+    val entityId: String,
+    val title: String?,
+    val parent: ActivityEntryParent?,
+    val changes: List<ActivityChange>,
+    val url: String?,
+    val related: Long,
+    val onlyYou: Boolean,
+) {
+    companion object {
+        val SOURCE_VALUES: List<String> = listOf("web", "app", "assistant", "api", "ha", "notification", "automation")
+        val ACTION_VALUES: List<String> = listOf("created", "updated", "archived", "restored", "undone", "deleted")
+        val ENTITY_TYPE_VALUES: List<String> = listOf("household", "user", "room", "floor_plan", "asset", "asset_note", "asset_hint", "service_log", "odometer_reading", "tire_set", "fuel_log", "task", "task_preparation", "task_completion", "appointment", "contact", "defect", "part", "part_movement", "doc_page", "comment", "attachment", "document_link", "insurance_policy", "cost_book", "cost_entry", "cost_tag", "cost_budget", "cost_recurrence", "settlement", "receipt", "connection", "calendar_target", "calendar_feed", "guest_link")
+    }
+}
+
+@Serializable
+data class ActivityChange(
+    val field: String,
+    /** text | number | boolean | date | instant | money | share | choice | reference | json | changed */
+    val type: String,
+    val before: List<ActivityValue>,
+    val after: List<ActivityValue>,
+    val cut: Boolean,
+) {
+    companion object {
+        val TYPE_VALUES: List<String> = listOf("text", "number", "boolean", "date", "instant", "money", "share", "choice", "reference", "json", "changed")
+    }
+}
+
+@Serializable
+data class ActivityValue(
+    val value: String,
+    val label: String?,
+    val currency: String?,
+)
+
+@Serializable
 data class Household(
     val name: String,
     val timezone: String,

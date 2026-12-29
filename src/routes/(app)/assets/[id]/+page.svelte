@@ -13,6 +13,7 @@
   import { endpoints } from "#lib/api/registry.ts";
   import type { Attachment } from "#lib/api/schemas/attachments.ts";
   import { kindLabels } from "#lib/assets/kinds.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import AssetNotesCard from "#lib/components/asset-notes/asset-notes-card.svelte";
   import AssetPhoto from "#lib/components/assets/asset-photo.svelte";
   import AssetContactsCard from "#lib/components/assets/asset-contacts-card.svelte";
@@ -290,6 +291,8 @@
       <QrCard {asset} origin={page.url.origin} />
     </div>
   </div>
+
+  <ActivityLink entityType="asset" entityId={asset.id} />
 </div>
 
 <ConfirmDialog

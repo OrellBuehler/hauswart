@@ -73,7 +73,7 @@ func VerifyToken(s *db.Session, plaintext string, now int64) (*app.Principal, er
 	user, scopes := Caller(found.User), KnownScopes(token.Scopes)
 	return &app.Principal{
 		User:   user,
-		Token:  &app.TokenInfo{ID: token.ID, Kind: token.Kind, Scopes: scopes, ExpiresAt: token.ExpiresAt},
+		Token:  &app.TokenInfo{ID: token.ID, Kind: token.Kind, Name: token.Name, Scopes: scopes, ExpiresAt: token.ExpiresAt},
 		Scopes: app.EffectiveScopes(user.Role, scopes, false),
 	}, nil
 }
