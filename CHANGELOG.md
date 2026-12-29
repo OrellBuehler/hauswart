@@ -12,6 +12,10 @@
   notifications. Every other server keeps push in the web app. `GET /household` lists `appPush` in `features`; needs the next version of
   the app.
 
+## 1.4.1
+
+Fixes for 1.4.0, without a new database migration.
+
 ### Fixed
 
 - **Photos keep their colours.** Since 1.4.0 pictures with a wide colour range (Display P3, as iPhones take them) were stored paler
