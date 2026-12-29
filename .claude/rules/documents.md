@@ -45,12 +45,24 @@ paths:
   min) are recorded on the connection like for Home Assistant.
 - **In the web app**: every owner page has the "Archived documents" section (`components/documents/linked-documents.svelte`:
   link after a live search, preview, download, unlink); the **Documents** page (`/documents`, `GET /documents` with live
-  search `q`, tag, correspondent and `linked` filters, a detail sheet from `GET /documents/{provider}/{id}` with the
-  places the document is used and unlink) and its sidebar entry exist only for people with a working connection
+  search `q`, tag, correspondent and `linked` filters, the details of a document from `GET /documents/{provider}/{id}` with the
+  places it is used and unlink) and its sidebar entry exist only for people with a working connection
   (`DocumentSystem` in `#lib/documents/system.svelte.ts` asks again when a connection is saved or removed); the page
   shows the connection's health (`status`, `lastError`) above the list. A device whose dates follow a document
   (`warrantySource = document`) says so on its page and in the edit form. Failure codes of a push are all worded in
   `#lib/connections/errors.ts` (`consume_failed`, `duplicate`, `interrupted`, `file_missing`, ...).
+- **The Documents page** (`routes/(app)/documents`, `usesFullWidth` in `components/app/nav.ts`) measures its own width. From 880 px on the
+  list and the document stand side by side, each scrolling by itself, like in a mail program; from 1280 px on the details (`document-details.svelte`)
+  are a third column that "Details" opens and closes (remembered in the browser, `lib/documents/preview.ts`), below that "Details" opens the
+  sheet (`document-detail-sheet.svelte`). Narrower than 880 px (phones) a tap on a row opens the sheet, and the file opens in a tab of its own.
+  Beside the preview the address names the document (`?document=<id>`, replaced, so Back leaves the page); without one the first of the
+  list is shown; a search or filter never changes what is shown. The arrow keys go through the list.
+- **The preview** (`document-preview.svelte`) asks for the file first and reads only the headers: an error is worded, a type the server
+  sends as a download is not put into a frame (it would download by itself), and the picture of the list stands in until the frame paints. A
+  PDF is shown by the browser's own viewer in an `<iframe>`, a new one per document (another `src` in the same frame would be a step for Back). No
+  PDF library on purpose: it would run hostile files in the app's origin. The browser takes `frame-ancestors 'self'` of the file's CSP
+  over the `X-Frame-Options: DENY` that every answer has. Where the browser has no viewer (`navigator.pdfViewerEnabled`, Android) there is
+  a button that opens the file; Safari on an iPad shows only the first page in a frame, which a line above it says.
 - **Links** (`GET|POST /document-links`, `DELETE /document-links/{id}`): creating one needs the caller's account to read
   the document (404 otherwise) and caches what it saw; 409 for the same document, owner and role. The link DTO has
   `available` (the caller's own cache row is visible and from the same instance): another person's private document

@@ -6,6 +6,7 @@ import {
 } from "#lib/api/enums.ts";
 import {
   defaultRoleFor,
+  documentFacts,
   documentOwnerLabels,
   documentRoleLabels,
   isLinkableOwner,
@@ -54,6 +55,35 @@ describe("isLinkableOwner", () => {
       "ai_task",
       "task_step",
     ]);
+  });
+});
+
+describe("documentFacts", () => {
+  it("names the sender, the date and the pages", () => {
+    const line = documentFacts({
+      correspondentName: "Example Shop",
+      createdDate: "2026-12-14",
+      pageCount: 2,
+    });
+    expect(line.split(" · ")).toHaveLength(3);
+    expect(line).toMatch(/^Example Shop · .*2026 · /);
+  });
+
+  it("leaves out what is not known", () => {
+    expect(
+      documentFacts({
+        correspondentName: "Example Shop",
+        createdDate: null,
+        pageCount: null,
+      }),
+    ).toBe("Example Shop");
+    expect(
+      documentFacts({
+        correspondentName: null,
+        createdDate: null,
+        pageCount: 0,
+      }),
+    ).toBe("");
   });
 });
 

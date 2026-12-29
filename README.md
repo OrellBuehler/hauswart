@@ -421,8 +421,9 @@ tags, storage path and groups for documents pushed from hauswart are set in the 
 `GET /api/v1/integrations/paperless/{tags,correspondents,custom-fields,groups,storage-paths}` list the ids.
 Documents are linked to devices, tasks, defects and other entities with `POST /api/v1/document-links`, or
 in the web app from the "Archived documents" section of each entry. The **Documents** page (in the sidebar
-once you are connected) lists and searches your documents and shows where each one is used. The MCP server
-can search, read, link and unlink documents too (`search_documents`, `link_document`, ...).
+once you are connected) lists and searches your documents, opens them beside the list and shows where each
+one is used. The MCP server can search, read, link and unlink documents too (`search_documents`,
+`link_document`, ...).
 
 ### Kept
 

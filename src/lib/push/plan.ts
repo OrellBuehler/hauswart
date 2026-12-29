@@ -28,7 +28,10 @@ export function pushSupport(browser: {
 }
 
 /** An iPad says it is a Mac; no Mac has a touch screen. */
-function isAppleMobile(browser: { userAgent: string; maxTouchPoints: number }) {
+export function isAppleMobile(browser: {
+  userAgent: string;
+  maxTouchPoints: number;
+}) {
   return (
     /iPhone|iPad|iPod/.test(browser.userAgent) ||
     (/Macintosh/.test(browser.userAgent) && browser.maxTouchPoints > 1)

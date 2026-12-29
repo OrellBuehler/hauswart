@@ -21,6 +21,7 @@
     navGroups,
     settingsNavItem,
     showsBottomNav,
+    usesFullWidth,
     visibleNavGroups,
   } from "#lib/components/app/nav.ts";
   import UserMenu from "#lib/components/app/user-menu.svelte";
@@ -139,6 +140,7 @@
         // under their own save bar
         bottomNav &&
           "pb-[calc(var(--bottom-nav,0px)+env(safe-area-inset-bottom)+6rem)] md:pb-8 print:pb-0",
+        usesFullWidth(pathname) && "max-w-none md:p-0",
       )}
     >
       {#key pathname}

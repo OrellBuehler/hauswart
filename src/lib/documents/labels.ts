@@ -4,6 +4,8 @@ import {
   type DocumentLinkOwnerType,
   type DocumentLinkRole,
 } from "#lib/api/enums.ts";
+import type { ExternalDocument } from "#lib/api/schemas/documents.ts";
+import { formatDay } from "#lib/format.ts";
 import { m } from "#lib/paraglide/messages.js";
 
 export const documentRoleLabels: Record<DocumentLinkRole, () => string> = {
@@ -32,6 +34,22 @@ export const documentOwnerLabels: Record<DocumentLinkOwnerType, () => string> =
     cost: () => m.document_owner_cost(),
     insurance_policy: () => m.document_owner_insurance_policy(),
   };
+
+/** Who a document is from, its date and its length, in one line. */
+export function documentFacts(
+  document: Pick<
+    ExternalDocument,
+    "correspondentName" | "createdDate" | "pageCount"
+  >,
+): string {
+  return [
+    document.correspondentName,
+    document.createdDate ? formatDay(document.createdDate) : null,
+    document.pageCount ? m.document_pages({ count: document.pageCount }) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 /** Where a document is used, as a short list: the first two titles, then "+n". */
 export function linkedPlaces(
