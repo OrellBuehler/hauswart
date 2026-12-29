@@ -157,6 +157,8 @@ data class CostEditState(
     val offlineText: String? = null,
     /** The bank transactions that fit the entry as typed, while a finance app is connected. */
     val matches: MatchesView = MatchesView(),
+    /** The receipt of a new entry (an entry that exists has its attachments). */
+    val receipt: CostReceiptView = CostReceiptView(),
 ) {
     val splitError: String? get() = fieldErrors["shareAmounts"] ?: fieldErrors["shares"]
     val participantsError: String? get() = fieldErrors["participantIds"] ?: fieldErrors["outsideParticipantIds"]
@@ -211,8 +213,13 @@ class CostEditStore(
     private val bank = quick?.bank ?: BankMatching(app)
     private var matchJob: Job? = null
     internal var matchDelayMs: Long = MATCH_DEBOUNCE_MS
+    private var today = ""
+
+    /** The receipt of a new entry. After each step of it the form takes over what it says with [withReceipt]. */
+    val receipt: CostReceipt = quick?.receipt ?: CostReceipt(app)
 
     init {
+        receipt.onChange = { update { it.copy(receipt = receipt.view()) } }
         load()
     }
 
@@ -238,6 +245,9 @@ class CostEditStore(
         bank.choose(id)
         update { it.copy(matches = bank.view()) }
     }
+
+    /** The form with what was read from the receipt, in the fields nobody typed in. */
+    fun withReceipt(form: CostForm): CostForm = receipt.fill(form, today, ::withCurrency)
 
     private fun matchOf(form: CostForm): MatchQuery? =
         matchQueryOf(parseAmountText(form.amount, form.currency, form.refund).minor, form.currency, form.date)
@@ -643,7 +653,7 @@ class CostEditStore(
                     id == null || saved == null -> {
                         val request = createRequest(form, tie)
                         // Written to the device first and sent from there (see Outbox.submitCost); the same key makes a repeat book it once.
-                        when (val submitted = app.outbox.submitCost(request, key)) {
+                        when (val submitted = receipt.submit(request, key)) {
                             is Submitted.Sent -> {
                                 key = newIdempotencyKey()
                                 submitted.id
@@ -653,10 +663,7 @@ class CostEditStore(
                                 update { it.copy(saving = false, queued = true) }
                                 return@launch
                             }
-                            is Submitted.Refused -> {
-                                app.outbox.discard(submitted.itemId)
-                                throw submitted.error
-                            }
+                            is Submitted.Refused -> throw submitted.error
                             Submitted.Full -> {
                                 update { it.copy(saving = false, error = UiError(tr("m_outbox_full"), "outbox_full")) }
                                 return@launch
@@ -666,9 +673,9 @@ class CostEditStore(
                                 return@launch
                             }
                             Submitted.NotKept -> {
-                                val created = app.api.costs.costsCreate(request)
+                                val created = receipt.sendDirectly(request, key)
                                 key = newIdempotencyKey()
-                                created.id
+                                created
                             }
                         }
                     }
@@ -1054,12 +1061,14 @@ class CostEditStore(
                     }
                     else -> formOf(saved, userIds)
                 }
+            today = Dates.today(household.timezone)
+            if (saved == null && pending == null) receipt.enable()
             val currentBook = saved?.bookId
             val choices = books.filter { it.archivedAt == null || it.id == currentBook || it.id == form.bookId }
             update {
                 it.copy(
                     loading = false,
-                    initial = form,
+                    initial = if (quick == null) form else withReceipt(form),
                     books = choices.map(::bookOptionOf),
                     people = people,
                     assets = loaded.assets.map { a -> CostOption(a.id, if (a.roomName != null) "${a.name} (${a.roomName})" else a.name) },

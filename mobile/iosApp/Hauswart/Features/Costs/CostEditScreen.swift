@@ -109,6 +109,7 @@ struct CostEditScreen: View {
 
     @State private var loaded = false
     @State private var fields = CostFields()
+    @State private var intake = ReceiptIntake()
 
     init(id: String?, bookArg: String?, assetId: String?, outboxId: String? = nil) {
         editsPending = outboxId != nil
@@ -142,9 +143,12 @@ struct CostEditScreen: View {
                 .formToolbar(
                     saving: state.saving,
                     canSave: loaded && !state.queued,
-                    draft: loaded && !state.queued ? AnyHashable(fields.kotlin) : nil,
+                    draft: loaded && !state.queued ? AnyHashable([AnyHashable(fields.kotlin), AnyHashable(state.receipt.path)]) : nil,
                     changed: state.handedOver,
-                    onCancel: { dismiss() },
+                    onCancel: {
+                        model.store.receipt.remove()
+                        dismiss()
+                    },
                     onSave: { model.store.save(form: fields.kotlin) }
                 )
         }
@@ -186,6 +190,17 @@ struct CostEditScreen: View {
                 Section {
                     ErrorBanner(error: state.error)
                 }
+            }
+            if state.receipt.enabled {
+                ReceiptSection(
+                    state: state.receipt,
+                    intake: $intake,
+                    onRemove: {
+                        model.store.receipt.remove()
+                        takeReceipt()
+                    }
+                )
+                .disabled(state.saving)
             }
             Section {
                 if state.books.count > 1 {
@@ -354,6 +369,11 @@ struct CostEditScreen: View {
                 }
             }
         }
+        .receiptIntake($intake, receipt: model.store.receipt, state: state.receipt, onRead: takeReceipt)
+    }
+
+    private func takeReceipt() {
+        fields = CostFields(model.store.withReceipt(form: fields.kotlin))
     }
 
     private var matchKey: String {

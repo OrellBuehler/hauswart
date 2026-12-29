@@ -183,12 +183,13 @@ data class QuickForm(
 
 /**
  * The quick form handed to the full form ([QuickEntryStore.handover], [CostEditStore]): everything typed, the key of its save, so an
- * attempt that did arrive is not booked again, and the bank transaction that was chosen.
+ * attempt that did arrive is not booked again, the bank transaction that was chosen and the receipt.
  */
 class QuickHandover internal constructor(
     internal val form: QuickForm,
     internal val key: String,
     internal val bank: BankMatching,
+    internal val receipt: CostReceipt,
 )
 
 /** What the quick form shows around the fields, worked out from the form as it stands. */
@@ -233,6 +234,7 @@ data class QuickEntryState(
     val offlineText: String? = null,
     /** The bank transactions that fit the entry as typed, while a finance app is connected. */
     val matches: MatchesView = MatchesView(),
+    val receipt: CostReceiptView = CostReceiptView(),
 ) {
     val splitError: String? get() = fieldErrors["shareAmounts"] ?: fieldErrors["shares"]
 }
@@ -252,7 +254,11 @@ class QuickEntryStore(
     private var matchJob: Job? = null
     internal var matchDelayMs: Long = MATCH_DEBOUNCE_MS
 
+    /** The receipt of the entry. After each step of it the form takes over what it says with [withReceipt]. */
+    val receipt: CostReceipt = CostReceipt(app)
+
     init {
+        receipt.onChange = { update { it.copy(receipt = receipt.view()) } }
         load()
     }
 
@@ -287,7 +293,10 @@ class QuickEntryStore(
     }
 
     /** What the full form takes over; the screen shows it in place of the quick form, so there is one form to save. */
-    fun handover(form: QuickForm): QuickHandover = QuickHandover(form, key, bank)
+    fun handover(form: QuickForm): QuickHandover = QuickHandover(form, key, bank, receipt)
+
+    /** The form with what was read from the receipt, in the fields nobody typed in. */
+    fun withReceipt(form: QuickForm): QuickForm = receipt.fill(form, today)
 
     fun withBook(
         form: QuickForm,
@@ -505,7 +514,7 @@ class QuickEntryStore(
             // The entry is written to the device first and sent from there (see Outbox.submitCost): leaving the screen or the
             // system ending the app mid-send loses nothing, and the same key makes a send that is repeated book it once.
             val savedId =
-                when (val submitted = app.outbox.submitCost(request, key)) {
+                when (val submitted = receipt.submit(request, key)) {
                     is Submitted.Sent -> submitted.id
                     Submitted.Queued -> {
                         if (form.bookId.isNotEmpty()) app.settings.save(QUICK_BOOK_MEMORY, form.bookId)
@@ -513,10 +522,7 @@ class QuickEntryStore(
                         update { it.copy(saving = false, queued = true) }
                         return@launch
                     }
-                    is Submitted.Refused -> {
-                        app.outbox.discard(submitted.itemId)
-                        throw submitted.error
-                    }
+                    is Submitted.Refused -> throw submitted.error
                     Submitted.Full -> {
                         update { it.copy(saving = false, error = UiError(tr("m_outbox_full"), "outbox_full")) }
                         return@launch
@@ -525,10 +531,7 @@ class QuickEntryStore(
                         update { it.copy(saving = false, error = UiError(tr("m_outbox_full_bytes"), "outbox_full")) }
                         return@launch
                     }
-                    Submitted.NotKept ->
-                        app.api.costs
-                            .costsCreate(request)
-                            .id
+                    Submitted.NotKept -> receipt.sendDirectly(request, key)
                 }
             if (form.bookId.isNotEmpty()) app.settings.save(QUICK_BOOK_MEMORY, form.bookId)
             key = newIdempotencyKey()
@@ -606,6 +609,7 @@ class QuickEntryStore(
                     Triple(bookList.await(), recent.await(), connected.await())
                 }
             bank.eligible = connected
+            receipt.enable()
             books = bookList.filter { !isGroupBook(it) }
             if (openBooks(books).isEmpty() && bookList.any { isGroupBook(it) }) {
                 update { it.copy(loading = false, loadError = UiError(tr("m_quick_group_only"), "invalid_request")) }
