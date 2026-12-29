@@ -8,6 +8,7 @@ import {
   mobileTabs,
   navGroups,
   showsBottomNav,
+  usesFullWidth,
   visibleNavGroups,
 } from "./nav";
 
@@ -36,6 +37,19 @@ describe("navigation", () => {
 
   it("knows the page of an entry that is hidden, so its title still shows", () => {
     expect(findNavItem("/documents")?.href).toBe("/documents");
+  });
+});
+
+describe("the width of a page", () => {
+  it("is the whole window for the documents, which show a preview beside the list", () => {
+    expect(usesFullWidth("/documents")).toBe(true);
+    expect(usesFullWidth("/documents/")).toBe(true);
+  });
+
+  it("is limited everywhere else", () => {
+    for (const path of ["/", "/docs", "/docs/documents", "/inventory"]) {
+      expect(usesFullWidth(path)).toBe(false);
+    }
   });
 });
 

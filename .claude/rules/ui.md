@@ -97,6 +97,8 @@ The app has many features; a form must not show them all at once. The same rules
 
 - Links in running text get `tap-area` (`app.css`): a 40 px hit area on touch that does not change the line; `Button variant="link"`
   has it built in. Never `inline-flex min-h-10` on an inline link.
+- A page is at most `max-w-5xl` wide. One that shows a list beside what it lists goes into `usesFullWidth` (`components/app/nav.ts`): from `md`
+  on it gets the whole width without margins and measures its own (`bind:clientWidth`), as `/documents` does.
 - Card grids use `grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))]`, not `sm:` / `lg:` breakpoints (the sidebar takes 256 px
   from `md`, so a breakpoint says nothing about the room the grid has).
 - A plural message has no `=0` case (Paraglide compares the count with the string "0" and skips it; `i18n.test.ts` fails on

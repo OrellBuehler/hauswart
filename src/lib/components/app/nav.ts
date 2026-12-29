@@ -249,6 +249,11 @@ export function showsBottomNav(pathname: string): boolean {
   );
 }
 
+/** Pages that use the whole width from `md` on and bring their own margins: a list beside what it lists. */
+export function usesFullWidth(pathname: string): boolean {
+  return /^\/documents\/?$/.test(pathname);
+}
+
 /** Pages reached from the header, not from the navigation. */
 const extraTitles: { match: string; label: () => string }[] = [
   { match: "/notifications", label: () => m.notifications_title() },
