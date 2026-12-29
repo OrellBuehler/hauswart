@@ -82,8 +82,9 @@ func post(t *testing.T, srv *Server, header map[string]string, body string) (int
 	return status, decoded(t, answer)
 }
 
-// What the tools got since they were recorded: new ones, and ones with other arguments (TestCatalogue looks at every tool).
-var newTools, changedTools = []string{"get_cost_forecast", "decide_cost_forecast"},
+// sinceRecorded are the tools that are newer than the recorded lists, changedSince the ones with other arguments than then;
+// tests/mcp/server.test.ts names every tool.
+var sinceRecorded, changedSince = []string{"list_activity", "get_cost_forecast", "decide_cost_forecast"},
 	[]string{"create_task", "update_task", "create_asset", "update_asset"}
 
 func TestToolList(t *testing.T) {
@@ -107,11 +108,11 @@ func TestToolList(t *testing.T) {
 		byName := map[string]any{}
 		var names, wanted []string
 		for _, tool := range list {
-			name := tool.(map[string]any)["name"].(string)
-			byName[name] = tool
-			if !slices.Contains(newTools, name) {
-				names = append(names, name)
+			n := tool.(map[string]any)["name"].(string)
+			if !slices.Contains(sinceRecorded, n) {
+				names = append(names, n)
 			}
+			byName[n] = tool
 		}
 		for _, tool := range want.List.Tools {
 			n := tool["name"].(string)
@@ -121,7 +122,7 @@ func TestToolList(t *testing.T) {
 				continue
 			}
 			for key, v := range tool {
-				if !reflect.DeepEqual(got[key], v) && !slices.Contains(changedTools, n) {
+				if !reflect.DeepEqual(got[key], v) && !slices.Contains(changedSince, n) {
 					a, _ := json.Marshal(got[key], json.Deterministic(true))
 					b, _ := json.Marshal(v, json.Deterministic(true))
 					t.Errorf("%s: %s: %s differs\n got %s\nwant %s", name, n, key, a, b)

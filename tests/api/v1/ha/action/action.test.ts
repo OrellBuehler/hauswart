@@ -85,6 +85,20 @@ describe("POST /api/v1/ha/action", () => {
       kind: "done",
     });
     expect((r.body as { completionId: string }).completionId).toBe(done.id);
+    const log = await createCaller({ session: loginTestUser(ben).token })(
+      "GET",
+      `/api/v1/activity?entityType=task&entityId=${task.id}&action=created&source=notification`,
+    );
+    expect(log.body).toMatchObject({
+      items: [
+        {
+          entityType: "task_completion",
+          title: "Filter",
+          actor: { displayName: "Anna" },
+          tokenName: null,
+        },
+      ],
+    });
   });
 
   it("a second tap is 200 with the first completion", async () => {

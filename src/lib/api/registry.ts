@@ -53,6 +53,11 @@ import {
   revokeTokensResponseSchema,
   updateUserRequestSchema,
 } from "./schemas/users";
+import {
+  activityEntrySchema,
+  listActivityQuerySchema,
+  listActivityResponseSchema,
+} from "./schemas/activity";
 import { syncStateSchema } from "./schemas/sync";
 import { healthResponseSchema, openApiDocumentSchema } from "./schemas/system";
 import { mcpRequestSchema } from "./schemas/mcp";
@@ -1763,6 +1768,33 @@ export const endpoints = {
     auth: "both",
     scopes: ["read"],
     response: syncStateSchema,
+  }),
+
+  activityList: defineEndpoint({
+    id: "activityList",
+    method: "GET",
+    path: "/api/v1/activity",
+    summary: "Who added, changed or deleted what",
+    description:
+      "Newest first. An action that touched several records (a deleted device with its notes, an import) is listed once, by its main entry or the first that fits the filters; `related` counts the others and `?batchId=` lists them all. The log starts on the day the server was updated to the version that has it. Sign-in, passwords and API tokens are not in it, nor is what only the server keeps for itself (synced documents, readings of sensors, notifications sent). The texts of comments are not kept.",
+    tags: ["activity"],
+    auth: "both",
+    scopes: ["read"],
+    query: listActivityQuerySchema,
+    response: listActivityResponseSchema,
+  }),
+
+  activityGet: defineEndpoint({
+    id: "activityGet",
+    method: "GET",
+    path: "/api/v1/activity/{id}",
+    summary: "One entry of the activity log with its texts in full",
+    tags: ["activity"],
+    auth: "both",
+    scopes: ["read"],
+    params: idParamsSchema,
+    response: activityEntrySchema,
+    errors: ["not_found"],
   }),
 
   householdGet: defineEndpoint({

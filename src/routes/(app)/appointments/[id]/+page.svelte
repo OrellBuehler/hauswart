@@ -24,6 +24,7 @@
   import { diffDays } from "#lib/dates.ts";
   import { formatWhen, spanOf } from "#lib/appointments/format.ts";
   import { needsClosing } from "#lib/appointments/list.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import AppointmentFormDialog from "#lib/components/appointments/appointment-form-dialog.svelte";
   import AppointmentStatusBadge from "#lib/components/appointments/appointment-status-badge.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
@@ -472,6 +473,8 @@
       />
     </div>
   </div>
+
+  <ActivityLink entityType="appointment" entityId={appointment.id} />
 </div>
 
 {#if canWrite}

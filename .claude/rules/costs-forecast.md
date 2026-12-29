@@ -16,7 +16,7 @@ paths:
 # Cost forecast
 
 What the next 12 months will cost, worked out at every request from what the household has written down anyway. Nothing of it is stored but
-the household's decisions (`cost_forecast_choices`, migration `0047`).
+the household's decisions (`cost_forecast_choices`, migration `0048`).
 
 - **Contract**: `GET /costs/forecast` (`read`, no parameters) and `PUT /costs/forecast/choices` (`costs:write`; `{source, ref, choice}`, `choice`
   `include`, `exclude` or null to take it back). The feature is named `costForecast` in `API_FEATURES`. The window is today to the day before
@@ -50,6 +50,7 @@ the household's decisions (`cost_forecast_choices`, migration `0047`).
   itself a `duplicate`.
 - **The household has the last word**: `include` keeps a line apart from the others, `exclude` takes it out. An excluded line still takes its duplicates with it, so the payment
   does not come back under another name.
+- **Activity log**: the new fields of tasks and devices are in it like every field, the decisions are not (they change no record).
 - **Not built on purpose**: everyday spending (groceries, fuel), price increases, income, a choice of the period, forecasts per book or person.
 - **`engine.Project`** (`internal/engine/project.go`) is every date a task comes due until a day, when each time is done on its day; late counts once, today. What nobody can foresee (a
   state condition) gives its next date or none. At most 400.

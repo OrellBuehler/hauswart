@@ -832,6 +832,7 @@ const extraLines = EXTRA.map((name) => {
 
 /** The Go type of a JSON column that is more than raw JSON; the generator fails for a JSON column that is not listed. */
 const JSON_COLUMNS: Record<string, string> = {
+  "activity_log.changes_json": "[]contract.ActivityChange",
   "ai_tasks.result_json": "jsontext.Value",
   "api_tokens.scopes": "[]string",
   "asset_hints.reaction": "jsontext.Value",

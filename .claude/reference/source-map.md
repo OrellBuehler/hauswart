@@ -10,7 +10,8 @@ embed.go                         embeds the migrations, messages/{de,en}.json an
 internal/contract/               generated from src/lib/api by `bun run go:gen` (types, schemas, endpoints, enums, constants); custom.go: refinements and transforms
 internal/schema/                 runs those schemas with Zod's messages; `Opt[T]`: absent, null or set
 internal/row/                    generated from drizzle/schema.ts: a type per table
-internal/db/                     SQLite (WAL, foreign keys): sessions, `Tx`, query helpers; migrate.go: the migration runner with its safety copy (see `migrations.md`)
+internal/db/                     SQLite (WAL, foreign keys): sessions, `Tx`, query helpers; migrate.go: the migration runner with its safety copy (see `migrations.md`);
+                                 watch.go: what a transaction changed, row by row, and who for (`Origin`)
 internal/app/                    `Ctx` (database session, `Now`, `Today`, caller), API errors
 internal/api/                    HTTP side of /api/v1: bind.go (who may call, body and query, CSRF, errors), shapes.go, idempotency.go (the
                                  `Idempotency-Key` header), security.go, system.go, context.go, and one file of bindings per area
@@ -21,6 +22,7 @@ internal/config/, clock/, logs/, secrets/   settings from the environment; the t
                                  AES-256-GCM and signing with HAUSWART_SECRET_KEY
 internal/core/                   the domain services, one package; a file's name starts with its domain
   core.go, wire.go, events.go, seams.go      general helpers; row -> API type; in-process domain events; registries the adapters fill
+  activity*.go                   the activity log: activity_tables.go (what is kept of each table), activity_record.go (rows -> entries), activity.go (reading)
   household, rooms, assets, contacts, floorplans, assetnotes, servicelog, hints, warranties, sync, backup   one file each
   tasks*.go                      CRUD, evaluator, completions, preparations, steps, dashboard, scheduler
   notifications*.go              in-app notifications, generation, deliveries, preferences, one-time actions, texts
@@ -67,6 +69,7 @@ src/lib/insurance/policy.ts      premium per year and the cancellation deadline 
 src/lib/appointments/when.ts     when an appointment takes place (timed instants or all-day dates), the 14-day limit, start/end instants (pure, client-safe)
 src/lib/appointments/            client-safe UI logic next to it: format.ts (wording in the household zone), list.ts (views, filters, day groups),
                                  form.ts (draft -> request bodies), labels.ts; see "Appointments in the web app"
+src/lib/activity/                the activity log in words: labels.ts, values.ts, choices.json (choice -> message prefix, also for the apps), filters.ts
 src/lib/calendar-sync/           client-safe UI logic for calendar targets: form.ts (draft -> request bodies, PATCH diff), stats.ts, health.ts,
                                  labels.ts, errors.ts, providers.ts; see "Calendar sync in the web app"
 src/lib/floor-plans/             client-safe plan geometry (toPlan / toShape, onFloor, area, label point); the web's drawing.ts (wall cuts, door swing, label

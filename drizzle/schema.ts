@@ -11,6 +11,9 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import {
+  ACTIVITY_ACTIONS,
+  ACTIVITY_ENTITY_TYPES,
+  ACTIVITY_SOURCES,
   APNS_ENVIRONMENTS,
   AI_TASK_CLOSED_VIA,
   AI_TASK_KINDS,
@@ -84,6 +87,7 @@ import {
   WARRANTY_SOURCES,
   type VehicleModelPart,
 } from "#lib/api/enums.ts";
+import type { ActivityChange } from "#lib/api/schemas/activity.ts";
 import type { FloorPlanGeometry } from "#lib/api/schemas/floor-plans.ts";
 import type { Scope } from "#lib/api/scopes.ts";
 import type { Minor } from "#lib/money.ts";
@@ -2670,5 +2674,47 @@ export const aiTasks = sqliteTable(
     uniqueIndex("ai_tasks_idempotency_idx")
       .on(t.createdByUserId, t.idempotencyKey)
       .where(sql`${t.idempotencyKey} is not null`),
+  ],
+);
+
+/**
+ * Who added, changed or deleted what (`internal/core/activity*.go`): one row per record a transaction touched, written in that
+ * transaction and never changed or pruned. No foreign keys to what it is about, which may be gone. Names are kept as they
+ * were. `privateToUserId`: only this person sees the row.
+ */
+export const activityLog = sqliteTable(
+  "activity_log",
+  {
+    id: id(),
+    /** The rows of one request (of one transaction, for what the server does on its own). */
+    batchId: text("batch_id").notNull(),
+    /** The place within the batch; the first row stands for all of them in the list. */
+    seq: integer("seq").notNull(),
+    actorUserId: text("actor_user_id").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    source: text("source", { enum: ACTIVITY_SOURCES }).notNull(),
+    tokenName: text("token_name"),
+    action: text("action", { enum: ACTIVITY_ACTIONS }).notNull(),
+    entityType: text("entity_type", { enum: ACTIVITY_ENTITY_TYPES }).notNull(),
+    entityId: text("entity_id").notNull(),
+    title: text("title"),
+    parentType: text("parent_type", { enum: ACTIVITY_ENTITY_TYPES }),
+    parentId: text("parent_id"),
+    parentTitle: text("parent_title"),
+    changesJson: text("changes_json", { mode: "json" })
+      .$type<ActivityChange[]>()
+      .notNull()
+      .default(sql`'[]'`),
+    privateToUserId: text("private_to_user_id").references(() => users.id, {
+      onDelete: "cascade",
+    }),
+    ...timestamps,
+  },
+  (t) => [
+    index("activity_log_created_at_idx").on(sql`${t.createdAt} desc`),
+    uniqueIndex("activity_log_batch_idx").on(t.batchId, t.seq),
+    index("activity_log_entity_idx").on(t.entityType, t.entityId),
+    index("activity_log_parent_idx").on(t.parentType, t.parentId),
   ],
 );

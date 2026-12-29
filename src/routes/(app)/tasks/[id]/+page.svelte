@@ -22,6 +22,7 @@
   import { endpoints } from "#lib/api/registry.ts";
   import type { Completion } from "#lib/api/schemas/tasks.ts";
   import { pinnableOccurrenceKey } from "#lib/appointments/occurrence.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import AppointmentBadge from "#lib/components/appointments/appointment-badge.svelte";
   import AppointmentsCard from "#lib/components/appointments/appointments-card.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
@@ -746,6 +747,8 @@
       </Card.Root>
     </div>
   </div>
+
+  <ActivityLink entityType="task" entityId={task.id} />
 </div>
 
 {#if dialog}

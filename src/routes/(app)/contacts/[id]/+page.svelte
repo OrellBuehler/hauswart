@@ -11,6 +11,7 @@
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
   import { endpoints } from "#lib/api/registry.ts";
+  import ActivityLink from "#lib/components/activity/activity-link.svelte";
   import Attachments from "#lib/components/attachments/attachments.svelte";
   import LinkedDocuments from "#lib/components/documents/linked-documents.svelte";
   import ConfirmDialog from "#lib/components/app/confirm-dialog.svelte";
@@ -255,6 +256,8 @@
 
     <LinkedDocuments ownerType="contact" ownerId={contact.id} />
   </div>
+
+  <ActivityLink entityType="contact" entityId={contact.id} />
 </div>
 
 <ContactFormDialog

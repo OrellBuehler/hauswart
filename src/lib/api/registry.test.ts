@@ -60,6 +60,8 @@ describe("registry", () => {
     ).toEqual(
       [
         "GET /api/v1/health public",
+        "GET /api/v1/activity both",
+        "GET /api/v1/activity/{id} both",
         "GET /api/v1/openapi.json public",
         "GET /api/v1/setup public",
         "POST /api/v1/setup public",

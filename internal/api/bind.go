@@ -93,6 +93,7 @@ func run[P, Q, B, R any](e contract.Endpoint[P, Q, B, R], handler func(*Req[P, Q
 	if call.Principal != nil {
 		r.Principal, r.User = call.Principal, &call.Principal.User
 	}
+	r.DB.Origin = call.origin()
 	if err := errors.Join(schema.Decode(in.params, &r.Params), schema.Decode(in.query, &r.Query), schema.Decode(in.body, &r.Body)); err != nil {
 		return nil, fmt.Errorf("decoding the request of %s: %w", e.ID, err)
 	}
@@ -122,6 +123,29 @@ func run[P, Q, B, R any](e contract.Endpoint[P, Q, B, R], handler func(*Req[P, Q
 	}
 	claim.complete(e.ID, out)
 	return out, nil
+}
+
+// origin is who the activity log names for what the request changes.
+func (c *Call) origin() *db.Origin {
+	o := &db.Origin{Source: contract.ActivitySourceWeb, Batch: db.NewID()}
+	if c.Principal == nil {
+		return o
+	}
+	o.UserID = &c.Principal.User.ID
+	if token := c.Principal.Token; token != nil {
+		o.TokenName = &token.Name
+		switch {
+		case c.assistant || token.Kind == contract.TokenKindMCP:
+			o.Source = contract.ActivitySourceAssistant
+		case token.Kind == contract.TokenKindMobile:
+			o.Source = contract.ActivitySourceApp
+		case token.Kind == contract.TokenKindHA:
+			o.Source = contract.ActivitySourceHA
+		default:
+			o.Source = contract.ActivitySourceAPI
+		}
+	}
+	return o
 }
 
 func safe(method string) bool { return method == http.MethodGet || method == http.MethodHead }

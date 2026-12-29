@@ -6,23 +6,23 @@ import (
 	"github.com/orellbuehler/hauswart/internal/schema"
 )
 
-var TriggerSchema = &s1946
-var SignalReactionSchema = &s1586
+var TriggerSchema = &s1962
+var SignalReactionSchema = &s1602
 var LeadValueSchema = &s543
-var CostSuggestionPayloadSchema = &s1947
-var AssetSuggestionPayloadSchema = &s1962
-var BillTaskSuggestionPayloadSchema = &s1968
-var StoredLinkPayloadSchema = &s1975
-var CalendarSyncCountsSchema = &s1977
-var CalendarTargetConfigSchema = &s1821
-var DocumentProviderConfigSchema = &s1988
-var CreateCostRequestSchema = &s975
-var CreateSettlementRequestSchema = &s1293
+var CostSuggestionPayloadSchema = &s1963
+var AssetSuggestionPayloadSchema = &s1978
+var BillTaskSuggestionPayloadSchema = &s1984
+var StoredLinkPayloadSchema = &s1991
+var CalendarSyncCountsSchema = &s1993
+var CalendarTargetConfigSchema = &s1837
+var DocumentProviderConfigSchema = &s2004
+var CreateCostRequestSchema = &s991
+var CreateSettlementRequestSchema = &s1309
 var CreateAssetRequestSchema = &s179
 var UsernameSchema = &s6
-var HouseholdSettingsSchema = &s2012
-var CostImportOptionsSchema = &s1059
-var IdempotencyKeySchema = &s2021
+var HouseholdSettingsSchema = &s2028
+var CostImportOptionsSchema = &s1075
+var IdempotencyKeySchema = &s2037
 
 var s3 = schema.S{K: schema.Enum, Values: []any{"2.0"}}
 var s2 = schema.S{K: schema.Object, Mode: schema.Loose, Fields: []schema.Field{
@@ -1053,2505 +1053,2534 @@ var s573 = schema.S{K: schema.Object, Fields: []schema.Field{
 var s575 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "id", S: &s43},
 }}
-var s578 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s577 = schema.S{K: schema.Optional, Elem: &s578}
-var s579 = schema.S{K: schema.Optional, Elem: &s225}
-var s581 = schema.S{K: schema.Nullable, Elem: &s214}
+var s577 = schema.S{K: schema.Optional, Elem: &s43}
+var s579 = schema.S{K: schema.Enum, Values: []any{"tasks", "appointments", "assets", "vehicles", "rooms", "docs", "defects", "parts", "contacts", "costs", "insurance", "household"}}
+var s578 = schema.S{K: schema.Optional, Elem: &s579}
+var s581 = schema.S{K: schema.Enum, Values: []any{"household", "user", "room", "floor_plan", "asset", "asset_note", "asset_hint", "service_log", "odometer_reading", "tire_set", "fuel_log", "task", "task_preparation", "task_completion", "appointment", "contact", "defect", "part", "part_movement", "doc_page", "comment", "attachment", "document_link", "insurance_policy", "cost_book", "cost_entry", "cost_tag", "cost_budget", "cost_recurrence", "settlement", "receipt", "connection", "calendar_target", "calendar_feed", "guest_link"}}
 var s580 = schema.S{K: schema.Optional, Elem: &s581}
-var s585 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 60}}}
+var s582 = schema.S{K: schema.Optional, Elem: &s43}
+var s583 = schema.S{K: schema.Optional, Elem: &s43}
+var s585 = schema.S{K: schema.Enum, Values: []any{"web", "app", "assistant", "api", "ha", "notification", "automation"}}
 var s584 = schema.S{K: schema.Optional, Elem: &s585}
-var s587 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^([01]\\d|2[0-3]):[0-5]\\d$", Msg: "Expected HH:MM"}}}
+var s587 = schema.S{K: schema.Enum, Values: []any{"created", "updated", "archived", "restored", "undone", "deleted"}}
 var s586 = schema.S{K: schema.Optional, Elem: &s587}
-var s589 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 120}}}
-var s588 = schema.S{K: schema.Optional, Elem: &s589}
-var s592 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 260}, {Op: schema.OpRefine, Test: validHostEntry, Msg: "Expected a host name or address, optionally with a port."}}}
-var s591 = schema.S{K: schema.Array, Elem: &s592, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
+var s588 = schema.S{K: schema.Optional, Elem: &s214}
+var s589 = schema.S{K: schema.Optional, Elem: &s214}
+var s591 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
 var s590 = schema.S{K: schema.Optional, Elem: &s591}
-var s583 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "dueSoonDays", S: &s584, In: schema.InOptional, OutOptional: true},
-	{Name: "digestTime", S: &s586, In: schema.InOptional, OutOptional: true},
-	{Name: "defectDeadlineMonths", S: &s588, In: schema.InOptional, OutOptional: true},
-	{Name: "integrationHostAllowlist", S: &s590, In: schema.InOptional, OutOptional: true},
-}}
-var s582 = schema.S{K: schema.Optional, Elem: &s583}
-var s576 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "name", S: &s577, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s579, In: schema.InOptional, OutOptional: true},
-	{Name: "handoverDate", S: &s580, In: schema.InOptional, OutOptional: true},
-	{Name: "settings", S: &s582, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s595 = schema.S{K: schema.Enum, Values: []any{"installer", "property_mgmt", "manufacturer_support", "emergency", "utility", "insurance", "neighbor", "seller", "other"}}
-var s594 = schema.S{K: schema.Optional, Elem: &s595}
-var s596 = schema.S{K: schema.Optional, Elem: &s176}
-var s598 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s597 = schema.S{K: schema.Optional, Elem: &s598}
-var s593 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s576 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "kind", S: &s594, In: schema.InOptional, OutOptional: true},
-	{Name: "emergency", S: &s596, In: schema.InOptional, OutOptional: true},
-	{Name: "q", S: &s597, In: schema.InOptional, OutOptional: true},
+	{Name: "batchId", S: &s577, In: schema.InOptional, OutOptional: true},
+	{Name: "area", S: &s578, In: schema.InOptional, OutOptional: true},
+	{Name: "entityType", S: &s580, In: schema.InOptional, OutOptional: true},
+	{Name: "entityId", S: &s582, In: schema.InOptional, OutOptional: true},
+	{Name: "actorId", S: &s583, In: schema.InOptional, OutOptional: true},
+	{Name: "source", S: &s584, In: schema.InOptional, OutOptional: true},
+	{Name: "action", S: &s586, In: schema.InOptional, OutOptional: true},
+	{Name: "from", S: &s588, In: schema.InOptional, OutOptional: true},
+	{Name: "to", S: &s589, In: schema.InOptional, OutOptional: true},
+	{Name: "q", S: &s590, In: schema.InOptional, OutOptional: true},
 }}
-var s600 = schema.S{K: schema.Default, Elem: &s595, Default: "\"other\""}
-var s601 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 160}}}
-var s605 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 160}}}
-var s606 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s604 = schema.S{K: schema.Pipe, Elem: &s605, Next: &s606}
-var s603 = schema.S{K: schema.Nullable, Elem: &s604}
+var s594 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s593 = schema.S{K: schema.Optional, Elem: &s594}
+var s595 = schema.S{K: schema.Optional, Elem: &s225}
+var s597 = schema.S{K: schema.Nullable, Elem: &s214}
+var s596 = schema.S{K: schema.Optional, Elem: &s597}
+var s601 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 60}}}
+var s600 = schema.S{K: schema.Optional, Elem: &s601}
+var s603 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^([01]\\d|2[0-3]):[0-5]\\d$", Msg: "Expected HH:MM"}}}
 var s602 = schema.S{K: schema.Optional, Elem: &s603}
-var s610 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 60}}}
-var s611 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s609 = schema.S{K: schema.Pipe, Elem: &s610, Next: &s611}
-var s608 = schema.S{K: schema.Nullable, Elem: &s609}
-var s607 = schema.S{K: schema.Optional, Elem: &s608}
-var s615 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 254}}}
-var s616 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s614 = schema.S{K: schema.Pipe, Elem: &s615, Next: &s616}
-var s618 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$", Msg: "Invalid email address"}}}
-var s617 = schema.S{K: schema.Nullable, Elem: &s618}
-var s613 = schema.S{K: schema.Pipe, Elem: &s614, Next: &s617}
-var s612 = schema.S{K: schema.Optional, Elem: &s613}
-var s622 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2048}}}
-var s623 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s621 = schema.S{K: schema.Pipe, Elem: &s622, Next: &s623}
-var s625 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpURL, Msg: "Expected an http(s) URL."}}, Msg: "Expected an http(s) URL."}
+var s605 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 120}}}
+var s604 = schema.S{K: schema.Optional, Elem: &s605}
+var s608 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 260}, {Op: schema.OpRefine, Test: validHostEntry, Msg: "Expected a host name or address, optionally with a port."}}}
+var s607 = schema.S{K: schema.Array, Elem: &s608, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
+var s606 = schema.S{K: schema.Optional, Elem: &s607}
+var s599 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "dueSoonDays", S: &s600, In: schema.InOptional, OutOptional: true},
+	{Name: "digestTime", S: &s602, In: schema.InOptional, OutOptional: true},
+	{Name: "defectDeadlineMonths", S: &s604, In: schema.InOptional, OutOptional: true},
+	{Name: "integrationHostAllowlist", S: &s606, In: schema.InOptional, OutOptional: true},
+}}
+var s598 = schema.S{K: schema.Optional, Elem: &s599}
+var s592 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "name", S: &s593, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s595, In: schema.InOptional, OutOptional: true},
+	{Name: "handoverDate", S: &s596, In: schema.InOptional, OutOptional: true},
+	{Name: "settings", S: &s598, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
+var s611 = schema.S{K: schema.Enum, Values: []any{"installer", "property_mgmt", "manufacturer_support", "emergency", "utility", "insurance", "neighbor", "seller", "other"}}
+var s610 = schema.S{K: schema.Optional, Elem: &s611}
+var s612 = schema.S{K: schema.Optional, Elem: &s176}
+var s614 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s613 = schema.S{K: schema.Optional, Elem: &s614}
+var s609 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
+	{Name: "limit", S: &s74, In: schema.InDefaulted},
+	{Name: "kind", S: &s610, In: schema.InOptional, OutOptional: true},
+	{Name: "emergency", S: &s612, In: schema.InOptional, OutOptional: true},
+	{Name: "q", S: &s613, In: schema.InOptional, OutOptional: true},
+}}
+var s616 = schema.S{K: schema.Default, Elem: &s611, Default: "\"other\""}
+var s617 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 160}}}
+var s621 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 160}}}
+var s622 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s620 = schema.S{K: schema.Pipe, Elem: &s621, Next: &s622}
+var s619 = schema.S{K: schema.Nullable, Elem: &s620}
+var s618 = schema.S{K: schema.Optional, Elem: &s619}
+var s626 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 60}}}
+var s627 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s625 = schema.S{K: schema.Pipe, Elem: &s626, Next: &s627}
 var s624 = schema.S{K: schema.Nullable, Elem: &s625}
-var s620 = schema.S{K: schema.Pipe, Elem: &s621, Next: &s624}
-var s619 = schema.S{K: schema.Optional, Elem: &s620}
-var s629 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
-var s630 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s628 = schema.S{K: schema.Pipe, Elem: &s629, Next: &s630}
-var s627 = schema.S{K: schema.Nullable, Elem: &s628}
-var s626 = schema.S{K: schema.Optional, Elem: &s627}
-var s634 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 10000}}}
-var s635 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s633 = schema.S{K: schema.Pipe, Elem: &s634, Next: &s635}
-var s632 = schema.S{K: schema.Nullable, Elem: &s633}
-var s631 = schema.S{K: schema.Optional, Elem: &s632}
-var s637 = schema.S{K: schema.Bool}
-var s636 = schema.S{K: schema.Default, Elem: &s637, Default: "false"}
-var s639 = schema.S{K: schema.Bool}
-var s638 = schema.S{K: schema.Default, Elem: &s639, Default: "false"}
-var s641 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
-var s640 = schema.S{K: schema.Optional, Elem: &s641}
-var s644 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}}}
+var s623 = schema.S{K: schema.Optional, Elem: &s624}
+var s631 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 254}}}
+var s632 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s630 = schema.S{K: schema.Pipe, Elem: &s631, Next: &s632}
+var s634 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$", Msg: "Invalid email address"}}}
+var s633 = schema.S{K: schema.Nullable, Elem: &s634}
+var s629 = schema.S{K: schema.Pipe, Elem: &s630, Next: &s633}
+var s628 = schema.S{K: schema.Optional, Elem: &s629}
+var s638 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2048}}}
+var s639 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s637 = schema.S{K: schema.Pipe, Elem: &s638, Next: &s639}
+var s641 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpURL, Msg: "Expected an http(s) URL."}}, Msg: "Expected an http(s) URL."}
+var s640 = schema.S{K: schema.Nullable, Elem: &s641}
+var s636 = schema.S{K: schema.Pipe, Elem: &s637, Next: &s640}
+var s635 = schema.S{K: schema.Optional, Elem: &s636}
+var s645 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
+var s646 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s644 = schema.S{K: schema.Pipe, Elem: &s645, Next: &s646}
 var s643 = schema.S{K: schema.Nullable, Elem: &s644}
 var s642 = schema.S{K: schema.Optional, Elem: &s643}
-var s647 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
-var s646 = schema.S{K: schema.Nullable, Elem: &s647}
-var s645 = schema.S{K: schema.Optional, Elem: &s646}
-var s599 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "kind", S: &s600, In: schema.InDefaulted},
-	{Name: "name", S: &s601},
-	{Name: "company", S: &s602, In: schema.InOptional, OutOptional: true},
-	{Name: "phone", S: &s607, In: schema.InOptional, OutOptional: true},
-	{Name: "email", S: &s612, In: schema.InOptional, OutOptional: true},
-	{Name: "url", S: &s619, In: schema.InOptional, OutOptional: true},
-	{Name: "address", S: &s626, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s631, In: schema.InOptional, OutOptional: true},
-	{Name: "emergency", S: &s636, In: schema.InDefaulted},
-	{Name: "guestVisible", S: &s638, In: schema.InDefaulted},
-	{Name: "sortOrder", S: &s640, In: schema.InOptional, OutOptional: true},
-	{Name: "externalSource", S: &s642, In: schema.InOptional, OutOptional: true},
-	{Name: "externalRef", S: &s645, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: externalPair, Path: []any{"externalRef"}, Msg: "externalSource and externalRef go together."}}}
-var s649 = schema.S{K: schema.Optional, Elem: &s595}
-var s650 = schema.S{K: schema.Optional, Elem: &s601}
-var s651 = schema.S{K: schema.Optional, Elem: &s603}
-var s652 = schema.S{K: schema.Optional, Elem: &s608}
-var s653 = schema.S{K: schema.Optional, Elem: &s613}
-var s654 = schema.S{K: schema.Optional, Elem: &s620}
-var s655 = schema.S{K: schema.Optional, Elem: &s627}
-var s656 = schema.S{K: schema.Optional, Elem: &s632}
-var s657 = schema.S{K: schema.Optional, Elem: &s637}
-var s658 = schema.S{K: schema.Optional, Elem: &s639}
-var s659 = schema.S{K: schema.Optional, Elem: &s641}
-var s660 = schema.S{K: schema.Optional, Elem: &s643}
-var s661 = schema.S{K: schema.Optional, Elem: &s646}
-var s648 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "kind", S: &s649, In: schema.InOptional, OutOptional: true},
-	{Name: "name", S: &s650, In: schema.InOptional, OutOptional: true},
-	{Name: "company", S: &s651, In: schema.InOptional, OutOptional: true},
-	{Name: "phone", S: &s652, In: schema.InOptional, OutOptional: true},
-	{Name: "email", S: &s653, In: schema.InOptional, OutOptional: true},
-	{Name: "url", S: &s654, In: schema.InOptional, OutOptional: true},
-	{Name: "address", S: &s655, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s656, In: schema.InOptional, OutOptional: true},
-	{Name: "emergency", S: &s657, In: schema.InOptional, OutOptional: true},
-	{Name: "guestVisible", S: &s658, In: schema.InOptional, OutOptional: true},
-	{Name: "sortOrder", S: &s659, In: schema.InOptional, OutOptional: true},
-	{Name: "externalSource", S: &s660, In: schema.InOptional, OutOptional: true},
+var s650 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 10000}}}
+var s651 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s649 = schema.S{K: schema.Pipe, Elem: &s650, Next: &s651}
+var s648 = schema.S{K: schema.Nullable, Elem: &s649}
+var s647 = schema.S{K: schema.Optional, Elem: &s648}
+var s653 = schema.S{K: schema.Bool}
+var s652 = schema.S{K: schema.Default, Elem: &s653, Default: "false"}
+var s655 = schema.S{K: schema.Bool}
+var s654 = schema.S{K: schema.Default, Elem: &s655, Default: "false"}
+var s657 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
+var s656 = schema.S{K: schema.Optional, Elem: &s657}
+var s660 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}}}
+var s659 = schema.S{K: schema.Nullable, Elem: &s660}
+var s658 = schema.S{K: schema.Optional, Elem: &s659}
+var s663 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
+var s662 = schema.S{K: schema.Nullable, Elem: &s663}
+var s661 = schema.S{K: schema.Optional, Elem: &s662}
+var s615 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "kind", S: &s616, In: schema.InDefaulted},
+	{Name: "name", S: &s617},
+	{Name: "company", S: &s618, In: schema.InOptional, OutOptional: true},
+	{Name: "phone", S: &s623, In: schema.InOptional, OutOptional: true},
+	{Name: "email", S: &s628, In: schema.InOptional, OutOptional: true},
+	{Name: "url", S: &s635, In: schema.InOptional, OutOptional: true},
+	{Name: "address", S: &s642, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s647, In: schema.InOptional, OutOptional: true},
+	{Name: "emergency", S: &s652, In: schema.InDefaulted},
+	{Name: "guestVisible", S: &s654, In: schema.InDefaulted},
+	{Name: "sortOrder", S: &s656, In: schema.InOptional, OutOptional: true},
+	{Name: "externalSource", S: &s658, In: schema.InOptional, OutOptional: true},
 	{Name: "externalRef", S: &s661, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: externalPair, Path: []any{"externalRef"}, Msg: "externalSource and externalRef go together."}}}
+var s665 = schema.S{K: schema.Optional, Elem: &s611}
+var s666 = schema.S{K: schema.Optional, Elem: &s617}
+var s667 = schema.S{K: schema.Optional, Elem: &s619}
+var s668 = schema.S{K: schema.Optional, Elem: &s624}
+var s669 = schema.S{K: schema.Optional, Elem: &s629}
+var s670 = schema.S{K: schema.Optional, Elem: &s636}
+var s671 = schema.S{K: schema.Optional, Elem: &s643}
+var s672 = schema.S{K: schema.Optional, Elem: &s648}
+var s673 = schema.S{K: schema.Optional, Elem: &s653}
+var s674 = schema.S{K: schema.Optional, Elem: &s655}
+var s675 = schema.S{K: schema.Optional, Elem: &s657}
+var s676 = schema.S{K: schema.Optional, Elem: &s659}
+var s677 = schema.S{K: schema.Optional, Elem: &s662}
+var s664 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "kind", S: &s665, In: schema.InOptional, OutOptional: true},
+	{Name: "name", S: &s666, In: schema.InOptional, OutOptional: true},
+	{Name: "company", S: &s667, In: schema.InOptional, OutOptional: true},
+	{Name: "phone", S: &s668, In: schema.InOptional, OutOptional: true},
+	{Name: "email", S: &s669, In: schema.InOptional, OutOptional: true},
+	{Name: "url", S: &s670, In: schema.InOptional, OutOptional: true},
+	{Name: "address", S: &s671, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s672, In: schema.InOptional, OutOptional: true},
+	{Name: "emergency", S: &s673, In: schema.InOptional, OutOptional: true},
+	{Name: "guestVisible", S: &s674, In: schema.InOptional, OutOptional: true},
+	{Name: "sortOrder", S: &s675, In: schema.InOptional, OutOptional: true},
+	{Name: "externalSource", S: &s676, In: schema.InOptional, OutOptional: true},
+	{Name: "externalRef", S: &s677, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s664 = schema.S{K: schema.Enum, Values: []any{"support", "installer", "seller", "service", "other"}}
-var s663 = schema.S{K: schema.Default, Elem: &s664, Default: "\"other\""}
-var s662 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+var s680 = schema.S{K: schema.Enum, Values: []any{"support", "installer", "seller", "service", "other"}}
+var s679 = schema.S{K: schema.Default, Elem: &s680, Default: "\"other\""}
+var s678 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
 	{Name: "contactId", S: &s43},
-	{Name: "role", S: &s663, In: schema.InDefaulted},
+	{Name: "role", S: &s679, In: schema.InDefaulted},
 }}
-var s665 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s681 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "id", S: &s43},
 	{Name: "linkId", S: &s43},
 }}
-var s668 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s667 = schema.S{K: schema.Optional, Elem: &s668}
-var s669 = schema.S{K: schema.Optional, Elem: &s43}
-var s670 = schema.S{K: schema.Optional, Elem: &s43}
-var s671 = schema.S{K: schema.Optional, Elem: &s176}
-var s672 = schema.S{K: schema.Optional, Elem: &s176}
-var s666 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s684 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s683 = schema.S{K: schema.Optional, Elem: &s684}
+var s685 = schema.S{K: schema.Optional, Elem: &s43}
+var s686 = schema.S{K: schema.Optional, Elem: &s43}
+var s687 = schema.S{K: schema.Optional, Elem: &s176}
+var s688 = schema.S{K: schema.Optional, Elem: &s176}
+var s682 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "q", S: &s667, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s669, In: schema.InOptional, OutOptional: true},
-	{Name: "taskId", S: &s670, In: schema.InOptional, OutOptional: true},
-	{Name: "lowStock", S: &s671, In: schema.InOptional, OutOptional: true},
-	{Name: "includeArchived", S: &s672, In: schema.InOptional, OutOptional: true},
+	{Name: "q", S: &s683, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s685, In: schema.InOptional, OutOptional: true},
+	{Name: "taskId", S: &s686, In: schema.InOptional, OutOptional: true},
+	{Name: "lowStock", S: &s687, In: schema.InOptional, OutOptional: true},
+	{Name: "includeArchived", S: &s688, In: schema.InOptional, OutOptional: true},
 }}
-var s674 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 160}}}
-var s678 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 120}}}
-var s679 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s677 = schema.S{K: schema.Pipe, Elem: &s678, Next: &s679}
-var s676 = schema.S{K: schema.Nullable, Elem: &s677}
-var s675 = schema.S{K: schema.Optional, Elem: &s676}
-var s683 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 160}}}
-var s684 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s682 = schema.S{K: schema.Pipe, Elem: &s683, Next: &s684}
-var s681 = schema.S{K: schema.Nullable, Elem: &s682}
-var s680 = schema.S{K: schema.Optional, Elem: &s681}
-var s688 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2048}}}
-var s689 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s687 = schema.S{K: schema.Pipe, Elem: &s688, Next: &s689}
-var s691 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpURL, Msg: "Expected an http(s) URL."}}, Msg: "Expected an http(s) URL."}
-var s690 = schema.S{K: schema.Nullable, Elem: &s691}
-var s686 = schema.S{K: schema.Pipe, Elem: &s687, Next: &s690}
-var s685 = schema.S{K: schema.Optional, Elem: &s686}
-var s693 = schema.S{K: schema.Nullable, Elem: &s222}
-var s692 = schema.S{K: schema.Optional, Elem: &s693}
-var s694 = schema.S{K: schema.Optional, Elem: &s225}
-var s696 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
-var s695 = schema.S{K: schema.Default, Elem: &s696, Default: "0"}
-var s698 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
-var s697 = schema.S{K: schema.Default, Elem: &s698, Default: "0"}
-var s700 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000}}}
-var s699 = schema.S{K: schema.Default, Elem: &s700, Default: "1"}
-var s702 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 3650}}}
-var s701 = schema.S{K: schema.Default, Elem: &s702, Default: "14"}
-var s706 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 10000}}}
-var s707 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s705 = schema.S{K: schema.Pipe, Elem: &s706, Next: &s707}
-var s704 = schema.S{K: schema.Nullable, Elem: &s705}
-var s703 = schema.S{K: schema.Optional, Elem: &s704}
-var s673 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "name", S: &s674},
-	{Name: "partNumber", S: &s675, In: schema.InOptional, OutOptional: true},
-	{Name: "supplier", S: &s680, In: schema.InOptional, OutOptional: true},
-	{Name: "shopUrl", S: &s685, In: schema.InOptional, OutOptional: true},
-	{Name: "unitPriceMinor", S: &s692, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s694, In: schema.InOptional, OutOptional: true},
-	{Name: "stockCount", S: &s695, In: schema.InDefaulted},
-	{Name: "minStock", S: &s697, In: schema.InDefaulted},
-	{Name: "reorderQty", S: &s699, In: schema.InDefaulted},
-	{Name: "leadTimeDays", S: &s701, In: schema.InDefaulted},
-	{Name: "notes", S: &s703, In: schema.InOptional, OutOptional: true},
-}}
-var s709 = schema.S{K: schema.Optional, Elem: &s674}
-var s710 = schema.S{K: schema.Optional, Elem: &s676}
-var s711 = schema.S{K: schema.Optional, Elem: &s681}
-var s712 = schema.S{K: schema.Optional, Elem: &s686}
-var s713 = schema.S{K: schema.Optional, Elem: &s693}
-var s714 = schema.S{K: schema.Optional, Elem: &s225}
-var s715 = schema.S{K: schema.Optional, Elem: &s698}
-var s716 = schema.S{K: schema.Optional, Elem: &s700}
-var s717 = schema.S{K: schema.Optional, Elem: &s702}
-var s718 = schema.S{K: schema.Optional, Elem: &s704}
-var s720 = schema.S{K: schema.Bool}
+var s690 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 160}}}
+var s694 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 120}}}
+var s695 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s693 = schema.S{K: schema.Pipe, Elem: &s694, Next: &s695}
+var s692 = schema.S{K: schema.Nullable, Elem: &s693}
+var s691 = schema.S{K: schema.Optional, Elem: &s692}
+var s699 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 160}}}
+var s700 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s698 = schema.S{K: schema.Pipe, Elem: &s699, Next: &s700}
+var s697 = schema.S{K: schema.Nullable, Elem: &s698}
+var s696 = schema.S{K: schema.Optional, Elem: &s697}
+var s704 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2048}}}
+var s705 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s703 = schema.S{K: schema.Pipe, Elem: &s704, Next: &s705}
+var s707 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpURL, Msg: "Expected an http(s) URL."}}, Msg: "Expected an http(s) URL."}
+var s706 = schema.S{K: schema.Nullable, Elem: &s707}
+var s702 = schema.S{K: schema.Pipe, Elem: &s703, Next: &s706}
+var s701 = schema.S{K: schema.Optional, Elem: &s702}
+var s709 = schema.S{K: schema.Nullable, Elem: &s222}
+var s708 = schema.S{K: schema.Optional, Elem: &s709}
+var s710 = schema.S{K: schema.Optional, Elem: &s225}
+var s712 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
+var s711 = schema.S{K: schema.Default, Elem: &s712, Default: "0"}
+var s714 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
+var s713 = schema.S{K: schema.Default, Elem: &s714, Default: "0"}
+var s716 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000}}}
+var s715 = schema.S{K: schema.Default, Elem: &s716, Default: "1"}
+var s718 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 3650}}}
+var s717 = schema.S{K: schema.Default, Elem: &s718, Default: "14"}
+var s722 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 10000}}}
+var s723 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s721 = schema.S{K: schema.Pipe, Elem: &s722, Next: &s723}
+var s720 = schema.S{K: schema.Nullable, Elem: &s721}
 var s719 = schema.S{K: schema.Optional, Elem: &s720}
-var s708 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "name", S: &s709, In: schema.InOptional, OutOptional: true},
-	{Name: "partNumber", S: &s710, In: schema.InOptional, OutOptional: true},
-	{Name: "supplier", S: &s711, In: schema.InOptional, OutOptional: true},
-	{Name: "shopUrl", S: &s712, In: schema.InOptional, OutOptional: true},
-	{Name: "unitPriceMinor", S: &s713, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s714, In: schema.InOptional, OutOptional: true},
-	{Name: "minStock", S: &s715, In: schema.InOptional, OutOptional: true},
-	{Name: "reorderQty", S: &s716, In: schema.InOptional, OutOptional: true},
-	{Name: "leadTimeDays", S: &s717, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s718, In: schema.InOptional, OutOptional: true},
-	{Name: "archived", S: &s719, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s722 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: -100000}, {Op: schema.OpLTE, N: 100000}, {Op: schema.OpRefine, Test: notZero, Msg: "Must not be zero."}}}
-var s723 = schema.S{K: schema.Enum, Values: []any{"used", "bought", "correction"}}
-var s727 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
-var s728 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s726 = schema.S{K: schema.Pipe, Elem: &s727, Next: &s728}
-var s725 = schema.S{K: schema.Nullable, Elem: &s726}
-var s724 = schema.S{K: schema.Optional, Elem: &s725}
-var s721 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "delta", S: &s722},
-	{Name: "reason", S: &s723},
-	{Name: "note", S: &s724, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: movementSign, Path: []any{"delta"}, Msg: "Use a negative delta for `used` and a positive one for `bought`."}}}
-var s731 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
-var s730 = schema.S{K: schema.Optional, Elem: &s731}
-var s729 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "qty", S: &s730, In: schema.InOptional, OutOptional: true},
+var s689 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "name", S: &s690},
+	{Name: "partNumber", S: &s691, In: schema.InOptional, OutOptional: true},
+	{Name: "supplier", S: &s696, In: schema.InOptional, OutOptional: true},
+	{Name: "shopUrl", S: &s701, In: schema.InOptional, OutOptional: true},
+	{Name: "unitPriceMinor", S: &s708, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s710, In: schema.InOptional, OutOptional: true},
+	{Name: "stockCount", S: &s711, In: schema.InDefaulted},
+	{Name: "minStock", S: &s713, In: schema.InDefaulted},
+	{Name: "reorderQty", S: &s715, In: schema.InDefaulted},
+	{Name: "leadTimeDays", S: &s717, In: schema.InDefaulted},
+	{Name: "notes", S: &s719, In: schema.InOptional, OutOptional: true},
 }}
-var s732 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+var s725 = schema.S{K: schema.Optional, Elem: &s690}
+var s726 = schema.S{K: schema.Optional, Elem: &s692}
+var s727 = schema.S{K: schema.Optional, Elem: &s697}
+var s728 = schema.S{K: schema.Optional, Elem: &s702}
+var s729 = schema.S{K: schema.Optional, Elem: &s709}
+var s730 = schema.S{K: schema.Optional, Elem: &s225}
+var s731 = schema.S{K: schema.Optional, Elem: &s714}
+var s732 = schema.S{K: schema.Optional, Elem: &s716}
+var s733 = schema.S{K: schema.Optional, Elem: &s718}
+var s734 = schema.S{K: schema.Optional, Elem: &s720}
+var s736 = schema.S{K: schema.Bool}
+var s735 = schema.S{K: schema.Optional, Elem: &s736}
+var s724 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "name", S: &s725, In: schema.InOptional, OutOptional: true},
+	{Name: "partNumber", S: &s726, In: schema.InOptional, OutOptional: true},
+	{Name: "supplier", S: &s727, In: schema.InOptional, OutOptional: true},
+	{Name: "shopUrl", S: &s728, In: schema.InOptional, OutOptional: true},
+	{Name: "unitPriceMinor", S: &s729, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s730, In: schema.InOptional, OutOptional: true},
+	{Name: "minStock", S: &s731, In: schema.InOptional, OutOptional: true},
+	{Name: "reorderQty", S: &s732, In: schema.InOptional, OutOptional: true},
+	{Name: "leadTimeDays", S: &s733, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s734, In: schema.InOptional, OutOptional: true},
+	{Name: "archived", S: &s735, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
+var s738 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: -100000}, {Op: schema.OpLTE, N: 100000}, {Op: schema.OpRefine, Test: notZero, Msg: "Must not be zero."}}}
+var s739 = schema.S{K: schema.Enum, Values: []any{"used", "bought", "correction"}}
+var s743 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
+var s744 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s742 = schema.S{K: schema.Pipe, Elem: &s743, Next: &s744}
+var s741 = schema.S{K: schema.Nullable, Elem: &s742}
+var s740 = schema.S{K: schema.Optional, Elem: &s741}
+var s737 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "delta", S: &s738},
+	{Name: "reason", S: &s739},
+	{Name: "note", S: &s740, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: movementSign, Path: []any{"delta"}, Msg: "Use a negative delta for `used` and a positive one for `bought`."}}}
+var s747 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
+var s746 = schema.S{K: schema.Optional, Elem: &s747}
+var s745 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "qty", S: &s746, In: schema.InOptional, OutOptional: true},
+}}
+var s748 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
 	{Name: "partId", S: &s43},
 }}
-var s733 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s749 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "id", S: &s43},
 	{Name: "partId", S: &s43},
 }}
-var s736 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 999}}}
-var s735 = schema.S{K: schema.Default, Elem: &s736, Default: "1"}
-var s734 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+var s752 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 999}}}
+var s751 = schema.S{K: schema.Default, Elem: &s752, Default: "1"}
+var s750 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
 	{Name: "partId", S: &s43},
-	{Name: "qty", S: &s735, In: schema.InDefaulted},
+	{Name: "qty", S: &s751, In: schema.InDefaulted},
 }}
-var s738 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 999}}}
-var s737 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "qty", S: &s738},
+var s754 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 999}}}
+var s753 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "qty", S: &s754},
 }}
-var s740 = schema.S{K: schema.Optional, Elem: &s43}
-var s741 = schema.S{K: schema.Optional, Elem: &s520}
-var s742 = schema.S{K: schema.Optional, Elem: &s214}
-var s743 = schema.S{K: schema.Optional, Elem: &s214}
-var s739 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s756 = schema.S{K: schema.Optional, Elem: &s43}
+var s757 = schema.S{K: schema.Optional, Elem: &s520}
+var s758 = schema.S{K: schema.Optional, Elem: &s214}
+var s759 = schema.S{K: schema.Optional, Elem: &s214}
+var s755 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "assetId", S: &s740, In: schema.InOptional, OutOptional: true},
-	{Name: "kind", S: &s741, In: schema.InOptional, OutOptional: true},
-	{Name: "from", S: &s742, In: schema.InOptional, OutOptional: true},
-	{Name: "to", S: &s743, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s756, In: schema.InOptional, OutOptional: true},
+	{Name: "kind", S: &s757, In: schema.InOptional, OutOptional: true},
+	{Name: "from", S: &s758, In: schema.InOptional, OutOptional: true},
+	{Name: "to", S: &s759, In: schema.InOptional, OutOptional: true},
 }}
-var s745 = schema.S{K: schema.Optional, Elem: &s520}
-var s744 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s761 = schema.S{K: schema.Optional, Elem: &s520}
+var s760 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "kind", S: &s745, In: schema.InOptional, OutOptional: true},
+	{Name: "kind", S: &s761, In: schema.InOptional, OutOptional: true},
 }}
-var s747 = schema.S{K: schema.Optional, Elem: &s214}
-var s748 = schema.S{K: schema.Default, Elem: &s520, Default: "\"maintenance\""}
-var s749 = schema.S{K: schema.Default, Elem: &s524, Default: "\"\""}
-var s750 = schema.S{K: schema.Optional, Elem: &s526}
-var s751 = schema.S{K: schema.Optional, Elem: &s528}
-var s753 = schema.S{K: schema.Nullable, Elem: &s225}
-var s752 = schema.S{K: schema.Optional, Elem: &s753}
-var s756 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 10000000}}}
-var s755 = schema.S{K: schema.Nullable, Elem: &s756}
-var s754 = schema.S{K: schema.Optional, Elem: &s755}
-var s760 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 160}}}
-var s761 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s759 = schema.S{K: schema.Pipe, Elem: &s760, Next: &s761}
-var s758 = schema.S{K: schema.Nullable, Elem: &s759}
-var s757 = schema.S{K: schema.Optional, Elem: &s758}
-var s762 = schema.S{K: schema.Optional, Elem: &s530}
-var s746 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "date", S: &s747, In: schema.InOptional, OutOptional: true},
-	{Name: "kind", S: &s748, In: schema.InDefaulted},
+var s763 = schema.S{K: schema.Optional, Elem: &s214}
+var s764 = schema.S{K: schema.Default, Elem: &s520, Default: "\"maintenance\""}
+var s765 = schema.S{K: schema.Default, Elem: &s524, Default: "\"\""}
+var s766 = schema.S{K: schema.Optional, Elem: &s526}
+var s767 = schema.S{K: schema.Optional, Elem: &s528}
+var s769 = schema.S{K: schema.Nullable, Elem: &s225}
+var s768 = schema.S{K: schema.Optional, Elem: &s769}
+var s772 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 10000000}}}
+var s771 = schema.S{K: schema.Nullable, Elem: &s772}
+var s770 = schema.S{K: schema.Optional, Elem: &s771}
+var s776 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 160}}}
+var s777 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s775 = schema.S{K: schema.Pipe, Elem: &s776, Next: &s777}
+var s774 = schema.S{K: schema.Nullable, Elem: &s775}
+var s773 = schema.S{K: schema.Optional, Elem: &s774}
+var s778 = schema.S{K: schema.Optional, Elem: &s530}
+var s762 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "date", S: &s763, In: schema.InOptional, OutOptional: true},
+	{Name: "kind", S: &s764, In: schema.InDefaulted},
 	{Name: "title", S: &s522},
-	{Name: "descriptionMd", S: &s749, In: schema.InDefaulted},
-	{Name: "contactId", S: &s750, In: schema.InOptional, OutOptional: true},
-	{Name: "costMinor", S: &s751, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s752, In: schema.InOptional, OutOptional: true},
-	{Name: "odometer", S: &s754, In: schema.InOptional, OutOptional: true},
-	{Name: "performedBy", S: &s757, In: schema.InOptional, OutOptional: true},
-	{Name: "resolvedNoteIds", S: &s762, In: schema.InOptional, OutOptional: true},
+	{Name: "descriptionMd", S: &s765, In: schema.InDefaulted},
+	{Name: "contactId", S: &s766, In: schema.InOptional, OutOptional: true},
+	{Name: "costMinor", S: &s767, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s768, In: schema.InOptional, OutOptional: true},
+	{Name: "odometer", S: &s770, In: schema.InOptional, OutOptional: true},
+	{Name: "performedBy", S: &s773, In: schema.InOptional, OutOptional: true},
+	{Name: "resolvedNoteIds", S: &s778, In: schema.InOptional, OutOptional: true},
 }}
-var s763 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s779 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "id", S: &s43},
 	{Name: "entryId", S: &s43},
 }}
-var s765 = schema.S{K: schema.Optional, Elem: &s214}
-var s766 = schema.S{K: schema.Optional, Elem: &s520}
-var s767 = schema.S{K: schema.Optional, Elem: &s522}
-var s768 = schema.S{K: schema.Optional, Elem: &s524}
-var s769 = schema.S{K: schema.Optional, Elem: &s526}
-var s770 = schema.S{K: schema.Optional, Elem: &s528}
-var s771 = schema.S{K: schema.Optional, Elem: &s753}
-var s772 = schema.S{K: schema.Optional, Elem: &s755}
-var s773 = schema.S{K: schema.Optional, Elem: &s758}
-var s774 = schema.S{K: schema.Optional, Elem: &s530}
-var s764 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "date", S: &s765, In: schema.InOptional, OutOptional: true},
-	{Name: "kind", S: &s766, In: schema.InOptional, OutOptional: true},
-	{Name: "title", S: &s767, In: schema.InOptional, OutOptional: true},
-	{Name: "descriptionMd", S: &s768, In: schema.InOptional, OutOptional: true},
-	{Name: "contactId", S: &s769, In: schema.InOptional, OutOptional: true},
-	{Name: "costMinor", S: &s770, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s771, In: schema.InOptional, OutOptional: true},
-	{Name: "odometer", S: &s772, In: schema.InOptional, OutOptional: true},
-	{Name: "performedBy", S: &s773, In: schema.InOptional, OutOptional: true},
-	{Name: "resolvedNoteIds", S: &s774, In: schema.InOptional, OutOptional: true},
+var s781 = schema.S{K: schema.Optional, Elem: &s214}
+var s782 = schema.S{K: schema.Optional, Elem: &s520}
+var s783 = schema.S{K: schema.Optional, Elem: &s522}
+var s784 = schema.S{K: schema.Optional, Elem: &s524}
+var s785 = schema.S{K: schema.Optional, Elem: &s526}
+var s786 = schema.S{K: schema.Optional, Elem: &s528}
+var s787 = schema.S{K: schema.Optional, Elem: &s769}
+var s788 = schema.S{K: schema.Optional, Elem: &s771}
+var s789 = schema.S{K: schema.Optional, Elem: &s774}
+var s790 = schema.S{K: schema.Optional, Elem: &s530}
+var s780 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "date", S: &s781, In: schema.InOptional, OutOptional: true},
+	{Name: "kind", S: &s782, In: schema.InOptional, OutOptional: true},
+	{Name: "title", S: &s783, In: schema.InOptional, OutOptional: true},
+	{Name: "descriptionMd", S: &s784, In: schema.InOptional, OutOptional: true},
+	{Name: "contactId", S: &s785, In: schema.InOptional, OutOptional: true},
+	{Name: "costMinor", S: &s786, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s787, In: schema.InOptional, OutOptional: true},
+	{Name: "odometer", S: &s788, In: schema.InOptional, OutOptional: true},
+	{Name: "performedBy", S: &s789, In: schema.InOptional, OutOptional: true},
+	{Name: "resolvedNoteIds", S: &s790, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s777 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1990}, {Op: schema.OpLTE, N: 2200}}}
-var s776 = schema.S{K: schema.Optional, Elem: &s777}
-var s775 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "year", S: &s776, In: schema.InOptional, OutOptional: true},
+var s793 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1990}, {Op: schema.OpLTE, N: 2200}}}
+var s792 = schema.S{K: schema.Optional, Elem: &s793}
+var s791 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "year", S: &s792, In: schema.InOptional, OutOptional: true},
 }}
-var s782 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 32}}}
-var s783 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s781 = schema.S{K: schema.Pipe, Elem: &s782, Next: &s783}
-var s780 = schema.S{K: schema.Nullable, Elem: &s781}
-var s779 = schema.S{K: schema.Optional, Elem: &s780}
-var s787 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 32}}}
-var s788 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s786 = schema.S{K: schema.Pipe, Elem: &s787, Next: &s788}
-var s785 = schema.S{K: schema.Nullable, Elem: &s786}
-var s784 = schema.S{K: schema.Optional, Elem: &s785}
-var s792 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 32}}}
-var s793 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s791 = schema.S{K: schema.Pipe, Elem: &s792, Next: &s793}
-var s790 = schema.S{K: schema.Nullable, Elem: &s791}
-var s789 = schema.S{K: schema.Optional, Elem: &s790}
-var s795 = schema.S{K: schema.Nullable, Elem: &s214}
-var s794 = schema.S{K: schema.Optional, Elem: &s795}
-var s798 = schema.S{K: schema.Enum, Values: []any{"petrol", "diesel", "electric", "hybrid", "plugin_hybrid", "other"}}
-var s797 = schema.S{K: schema.Nullable, Elem: &s798}
-var s796 = schema.S{K: schema.Optional, Elem: &s797}
-var s802 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 64}}}
-var s803 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s801 = schema.S{K: schema.Pipe, Elem: &s802, Next: &s803}
-var s800 = schema.S{K: schema.Nullable, Elem: &s801}
-var s799 = schema.S{K: schema.Optional, Elem: &s800}
-var s807 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 64}}}
-var s808 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s806 = schema.S{K: schema.Pipe, Elem: &s807, Next: &s808}
-var s805 = schema.S{K: schema.Nullable, Elem: &s806}
-var s804 = schema.S{K: schema.Optional, Elem: &s805}
-var s812 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 200}}}
-var s813 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s811 = schema.S{K: schema.Pipe, Elem: &s812, Next: &s813}
-var s810 = schema.S{K: schema.Nullable, Elem: &s811}
-var s809 = schema.S{K: schema.Optional, Elem: &s810}
-var s815 = schema.S{K: schema.Enum, Values: []any{"km", "mi"}}
-var s814 = schema.S{K: schema.Optional, Elem: &s815}
-var s819 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 20000}}}
-var s820 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s818 = schema.S{K: schema.Pipe, Elem: &s819, Next: &s820}
-var s817 = schema.S{K: schema.Nullable, Elem: &s818}
-var s816 = schema.S{K: schema.Optional, Elem: &s817}
-var s822 = schema.S{K: schema.Nullable, Elem: &s43}
-var s821 = schema.S{K: schema.Optional, Elem: &s822}
-var s778 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "plate", S: &s779, In: schema.InOptional, OutOptional: true},
-	{Name: "vin", S: &s784, In: schema.InOptional, OutOptional: true},
-	{Name: "registrationNumber", S: &s789, In: schema.InOptional, OutOptional: true},
-	{Name: "firstRegistration", S: &s794, In: schema.InOptional, OutOptional: true},
-	{Name: "fuelType", S: &s796, In: schema.InOptional, OutOptional: true},
-	{Name: "tireSizeSummer", S: &s799, In: schema.InOptional, OutOptional: true},
-	{Name: "tireSizeWinter", S: &s804, In: schema.InOptional, OutOptional: true},
-	{Name: "location", S: &s809, In: schema.InOptional, OutOptional: true},
-	{Name: "odometerUnit", S: &s814, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s816, In: schema.InOptional, OutOptional: true},
-	{Name: "costBookId", S: &s821, In: schema.InOptional, OutOptional: true},
+var s798 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 32}}}
+var s799 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s797 = schema.S{K: schema.Pipe, Elem: &s798, Next: &s799}
+var s796 = schema.S{K: schema.Nullable, Elem: &s797}
+var s795 = schema.S{K: schema.Optional, Elem: &s796}
+var s803 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 32}}}
+var s804 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s802 = schema.S{K: schema.Pipe, Elem: &s803, Next: &s804}
+var s801 = schema.S{K: schema.Nullable, Elem: &s802}
+var s800 = schema.S{K: schema.Optional, Elem: &s801}
+var s808 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 32}}}
+var s809 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s807 = schema.S{K: schema.Pipe, Elem: &s808, Next: &s809}
+var s806 = schema.S{K: schema.Nullable, Elem: &s807}
+var s805 = schema.S{K: schema.Optional, Elem: &s806}
+var s811 = schema.S{K: schema.Nullable, Elem: &s214}
+var s810 = schema.S{K: schema.Optional, Elem: &s811}
+var s814 = schema.S{K: schema.Enum, Values: []any{"petrol", "diesel", "electric", "hybrid", "plugin_hybrid", "other"}}
+var s813 = schema.S{K: schema.Nullable, Elem: &s814}
+var s812 = schema.S{K: schema.Optional, Elem: &s813}
+var s818 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 64}}}
+var s819 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s817 = schema.S{K: schema.Pipe, Elem: &s818, Next: &s819}
+var s816 = schema.S{K: schema.Nullable, Elem: &s817}
+var s815 = schema.S{K: schema.Optional, Elem: &s816}
+var s823 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 64}}}
+var s824 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s822 = schema.S{K: schema.Pipe, Elem: &s823, Next: &s824}
+var s821 = schema.S{K: schema.Nullable, Elem: &s822}
+var s820 = schema.S{K: schema.Optional, Elem: &s821}
+var s828 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 200}}}
+var s829 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s827 = schema.S{K: schema.Pipe, Elem: &s828, Next: &s829}
+var s826 = schema.S{K: schema.Nullable, Elem: &s827}
+var s825 = schema.S{K: schema.Optional, Elem: &s826}
+var s831 = schema.S{K: schema.Enum, Values: []any{"km", "mi"}}
+var s830 = schema.S{K: schema.Optional, Elem: &s831}
+var s835 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 20000}}}
+var s836 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s834 = schema.S{K: schema.Pipe, Elem: &s835, Next: &s836}
+var s833 = schema.S{K: schema.Nullable, Elem: &s834}
+var s832 = schema.S{K: schema.Optional, Elem: &s833}
+var s838 = schema.S{K: schema.Nullable, Elem: &s43}
+var s837 = schema.S{K: schema.Optional, Elem: &s838}
+var s794 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "plate", S: &s795, In: schema.InOptional, OutOptional: true},
+	{Name: "vin", S: &s800, In: schema.InOptional, OutOptional: true},
+	{Name: "registrationNumber", S: &s805, In: schema.InOptional, OutOptional: true},
+	{Name: "firstRegistration", S: &s810, In: schema.InOptional, OutOptional: true},
+	{Name: "fuelType", S: &s812, In: schema.InOptional, OutOptional: true},
+	{Name: "tireSizeSummer", S: &s815, In: schema.InOptional, OutOptional: true},
+	{Name: "tireSizeWinter", S: &s820, In: schema.InOptional, OutOptional: true},
+	{Name: "location", S: &s825, In: schema.InOptional, OutOptional: true},
+	{Name: "odometerUnit", S: &s830, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s832, In: schema.InOptional, OutOptional: true},
+	{Name: "costBookId", S: &s837, In: schema.InOptional, OutOptional: true},
 }}
-var s824 = schema.S{K: schema.Upload}
-var s823 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "file", S: &s824},
+var s840 = schema.S{K: schema.Upload}
+var s839 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "file", S: &s840},
 }}
-var s829 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s828 = schema.S{K: schema.Array, Elem: &s829, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 5000}}}
-var s827 = schema.S{K: schema.Optional, Elem: &s828}
-var s826 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "wheels", S: &s827, In: schema.InOptional, OutOptional: true},
-	{Name: "engine", S: &s827, In: schema.InOptional, OutOptional: true},
-	{Name: "energy", S: &s827, In: schema.InOptional, OutOptional: true},
-	{Name: "body", S: &s827, In: schema.InOptional, OutOptional: true},
-	{Name: "accessories", S: &s827, In: schema.InOptional, OutOptional: true},
+var s845 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s844 = schema.S{K: schema.Array, Elem: &s845, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 5000}}}
+var s843 = schema.S{K: schema.Optional, Elem: &s844}
+var s842 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "wheels", S: &s843, In: schema.InOptional, OutOptional: true},
+	{Name: "engine", S: &s843, In: schema.InOptional, OutOptional: true},
+	{Name: "energy", S: &s843, In: schema.InOptional, OutOptional: true},
+	{Name: "body", S: &s843, In: schema.InOptional, OutOptional: true},
+	{Name: "accessories", S: &s843, In: schema.InOptional, OutOptional: true},
 }}
-var s825 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "parts", S: &s826},
+var s841 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "parts", S: &s842},
 }}
-var s832 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1900}, {Op: schema.OpLTE, N: 2999}}}
-var s831 = schema.S{K: schema.Optional, Elem: &s832}
-var s830 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s848 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1900}, {Op: schema.OpLTE, N: 2999}}}
+var s847 = schema.S{K: schema.Optional, Elem: &s848}
+var s846 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "year", S: &s831, In: schema.InOptional, OutOptional: true},
+	{Name: "year", S: &s847, In: schema.InOptional, OutOptional: true},
 }}
-var s834 = schema.S{K: schema.Optional, Elem: &s214}
-var s835 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpGT, N: 0}, {Op: schema.OpLTE, N: 10000}}}
-var s837 = schema.S{K: schema.Enum, Values: []any{"l", "kWh"}}
-var s836 = schema.S{K: schema.Optional, Elem: &s837}
-var s838 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000000000}}}
-var s839 = schema.S{K: schema.Optional, Elem: &s225}
-var s841 = schema.S{K: schema.Bool}
-var s840 = schema.S{K: schema.Default, Elem: &s841, Default: "true"}
-var s843 = schema.S{K: schema.Bool}
-var s842 = schema.S{K: schema.Default, Elem: &s843, Default: "false"}
-var s847 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 120}}}
-var s848 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s846 = schema.S{K: schema.Pipe, Elem: &s847, Next: &s848}
-var s845 = schema.S{K: schema.Nullable, Elem: &s846}
-var s844 = schema.S{K: schema.Optional, Elem: &s845}
-var s852 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2000}}}
-var s853 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s851 = schema.S{K: schema.Pipe, Elem: &s852, Next: &s853}
-var s850 = schema.S{K: schema.Nullable, Elem: &s851}
-var s849 = schema.S{K: schema.Optional, Elem: &s850}
-var s854 = schema.S{K: schema.Optional, Elem: &s43}
-var s856 = schema.S{K: schema.Nullable, Elem: &s43}
-var s855 = schema.S{K: schema.Optional, Elem: &s856}
-var s858 = schema.S{K: schema.Enum, Values: []any{"ownership", "equal", "custom", "none"}}
-var s857 = schema.S{K: schema.Optional, Elem: &s858}
-var s862 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 10000}}}
-var s861 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "userId", S: &s43},
-	{Name: "shareBps", S: &s862},
-}}
-var s860 = schema.S{K: schema.Array, Elem: &s861, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
-var s859 = schema.S{K: schema.Optional, Elem: &s860}
-var s863 = schema.S{K: schema.Optional, Elem: &s43}
-var s833 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "date", S: &s834, In: schema.InOptional, OutOptional: true},
-	{Name: "odometer", S: &s756},
-	{Name: "quantity", S: &s835},
-	{Name: "unit", S: &s836, In: schema.InOptional, OutOptional: true},
-	{Name: "amountMinor", S: &s838},
-	{Name: "currency", S: &s839, In: schema.InOptional, OutOptional: true},
-	{Name: "fullTank", S: &s840, In: schema.InDefaulted},
-	{Name: "missedPrevious", S: &s842, In: schema.InDefaulted},
-	{Name: "station", S: &s844, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s849, In: schema.InOptional, OutOptional: true},
-	{Name: "bookId", S: &s854, In: schema.InOptional, OutOptional: true},
-	{Name: "paidByUserId", S: &s855, In: schema.InOptional, OutOptional: true},
-	{Name: "splitMode", S: &s857, In: schema.InOptional, OutOptional: true},
-	{Name: "shares", S: &s859, In: schema.InOptional, OutOptional: true},
-	{Name: "receiptTaskId", S: &s863, In: schema.InOptional, OutOptional: true},
-}}
-var s865 = schema.S{K: schema.Optional, Elem: &s214}
-var s866 = schema.S{K: schema.Optional, Elem: &s756}
-var s867 = schema.S{K: schema.Optional, Elem: &s835}
-var s868 = schema.S{K: schema.Optional, Elem: &s837}
-var s869 = schema.S{K: schema.Optional, Elem: &s838}
-var s870 = schema.S{K: schema.Optional, Elem: &s225}
-var s872 = schema.S{K: schema.Bool}
+var s850 = schema.S{K: schema.Optional, Elem: &s214}
+var s851 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpGT, N: 0}, {Op: schema.OpLTE, N: 10000}}}
+var s853 = schema.S{K: schema.Enum, Values: []any{"l", "kWh"}}
+var s852 = schema.S{K: schema.Optional, Elem: &s853}
+var s854 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000000000}}}
+var s855 = schema.S{K: schema.Optional, Elem: &s225}
+var s857 = schema.S{K: schema.Bool}
+var s856 = schema.S{K: schema.Default, Elem: &s857, Default: "true"}
+var s859 = schema.S{K: schema.Bool}
+var s858 = schema.S{K: schema.Default, Elem: &s859, Default: "false"}
+var s863 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 120}}}
+var s864 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s862 = schema.S{K: schema.Pipe, Elem: &s863, Next: &s864}
+var s861 = schema.S{K: schema.Nullable, Elem: &s862}
+var s860 = schema.S{K: schema.Optional, Elem: &s861}
+var s868 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2000}}}
+var s869 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s867 = schema.S{K: schema.Pipe, Elem: &s868, Next: &s869}
+var s866 = schema.S{K: schema.Nullable, Elem: &s867}
+var s865 = schema.S{K: schema.Optional, Elem: &s866}
+var s870 = schema.S{K: schema.Optional, Elem: &s43}
+var s872 = schema.S{K: schema.Nullable, Elem: &s43}
 var s871 = schema.S{K: schema.Optional, Elem: &s872}
-var s874 = schema.S{K: schema.Bool}
+var s874 = schema.S{K: schema.Enum, Values: []any{"ownership", "equal", "custom", "none"}}
 var s873 = schema.S{K: schema.Optional, Elem: &s874}
-var s878 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 120}}}
-var s879 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s877 = schema.S{K: schema.Pipe, Elem: &s878, Next: &s879}
-var s876 = schema.S{K: schema.Nullable, Elem: &s877}
+var s878 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 10000}}}
+var s877 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "userId", S: &s43},
+	{Name: "shareBps", S: &s878},
+}}
+var s876 = schema.S{K: schema.Array, Elem: &s877, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
 var s875 = schema.S{K: schema.Optional, Elem: &s876}
-var s883 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2000}}}
-var s884 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s882 = schema.S{K: schema.Pipe, Elem: &s883, Next: &s884}
-var s881 = schema.S{K: schema.Nullable, Elem: &s882}
-var s880 = schema.S{K: schema.Optional, Elem: &s881}
-var s885 = schema.S{K: schema.Optional, Elem: &s43}
-var s887 = schema.S{K: schema.Nullable, Elem: &s43}
-var s886 = schema.S{K: schema.Optional, Elem: &s887}
-var s888 = schema.S{K: schema.Optional, Elem: &s858}
-var s889 = schema.S{K: schema.Optional, Elem: &s860}
-var s864 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "date", S: &s865, In: schema.InOptional, OutOptional: true},
-	{Name: "odometer", S: &s866, In: schema.InOptional, OutOptional: true},
-	{Name: "quantity", S: &s867, In: schema.InOptional, OutOptional: true},
-	{Name: "unit", S: &s868, In: schema.InOptional, OutOptional: true},
-	{Name: "amountMinor", S: &s869, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s870, In: schema.InOptional, OutOptional: true},
-	{Name: "fullTank", S: &s871, In: schema.InOptional, OutOptional: true},
-	{Name: "missedPrevious", S: &s873, In: schema.InOptional, OutOptional: true},
-	{Name: "station", S: &s875, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s880, In: schema.InOptional, OutOptional: true},
-	{Name: "bookId", S: &s885, In: schema.InOptional, OutOptional: true},
-	{Name: "paidByUserId", S: &s886, In: schema.InOptional, OutOptional: true},
-	{Name: "splitMode", S: &s888, In: schema.InOptional, OutOptional: true},
-	{Name: "shares", S: &s889, In: schema.InOptional, OutOptional: true},
+var s879 = schema.S{K: schema.Optional, Elem: &s43}
+var s849 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "date", S: &s850, In: schema.InOptional, OutOptional: true},
+	{Name: "odometer", S: &s772},
+	{Name: "quantity", S: &s851},
+	{Name: "unit", S: &s852, In: schema.InOptional, OutOptional: true},
+	{Name: "amountMinor", S: &s854},
+	{Name: "currency", S: &s855, In: schema.InOptional, OutOptional: true},
+	{Name: "fullTank", S: &s856, In: schema.InDefaulted},
+	{Name: "missedPrevious", S: &s858, In: schema.InDefaulted},
+	{Name: "station", S: &s860, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s865, In: schema.InOptional, OutOptional: true},
+	{Name: "bookId", S: &s870, In: schema.InOptional, OutOptional: true},
+	{Name: "paidByUserId", S: &s871, In: schema.InOptional, OutOptional: true},
+	{Name: "splitMode", S: &s873, In: schema.InOptional, OutOptional: true},
+	{Name: "shares", S: &s875, In: schema.InOptional, OutOptional: true},
+	{Name: "receiptTaskId", S: &s879, In: schema.InOptional, OutOptional: true},
+}}
+var s881 = schema.S{K: schema.Optional, Elem: &s214}
+var s882 = schema.S{K: schema.Optional, Elem: &s772}
+var s883 = schema.S{K: schema.Optional, Elem: &s851}
+var s884 = schema.S{K: schema.Optional, Elem: &s853}
+var s885 = schema.S{K: schema.Optional, Elem: &s854}
+var s886 = schema.S{K: schema.Optional, Elem: &s225}
+var s888 = schema.S{K: schema.Bool}
+var s887 = schema.S{K: schema.Optional, Elem: &s888}
+var s890 = schema.S{K: schema.Bool}
+var s889 = schema.S{K: schema.Optional, Elem: &s890}
+var s894 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 120}}}
+var s895 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s893 = schema.S{K: schema.Pipe, Elem: &s894, Next: &s895}
+var s892 = schema.S{K: schema.Nullable, Elem: &s893}
+var s891 = schema.S{K: schema.Optional, Elem: &s892}
+var s899 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2000}}}
+var s900 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s898 = schema.S{K: schema.Pipe, Elem: &s899, Next: &s900}
+var s897 = schema.S{K: schema.Nullable, Elem: &s898}
+var s896 = schema.S{K: schema.Optional, Elem: &s897}
+var s901 = schema.S{K: schema.Optional, Elem: &s43}
+var s903 = schema.S{K: schema.Nullable, Elem: &s43}
+var s902 = schema.S{K: schema.Optional, Elem: &s903}
+var s904 = schema.S{K: schema.Optional, Elem: &s874}
+var s905 = schema.S{K: schema.Optional, Elem: &s876}
+var s880 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "date", S: &s881, In: schema.InOptional, OutOptional: true},
+	{Name: "odometer", S: &s882, In: schema.InOptional, OutOptional: true},
+	{Name: "quantity", S: &s883, In: schema.InOptional, OutOptional: true},
+	{Name: "unit", S: &s884, In: schema.InOptional, OutOptional: true},
+	{Name: "amountMinor", S: &s885, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s886, In: schema.InOptional, OutOptional: true},
+	{Name: "fullTank", S: &s887, In: schema.InOptional, OutOptional: true},
+	{Name: "missedPrevious", S: &s889, In: schema.InOptional, OutOptional: true},
+	{Name: "station", S: &s891, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s896, In: schema.InOptional, OutOptional: true},
+	{Name: "bookId", S: &s901, In: schema.InOptional, OutOptional: true},
+	{Name: "paidByUserId", S: &s902, In: schema.InOptional, OutOptional: true},
+	{Name: "splitMode", S: &s904, In: schema.InOptional, OutOptional: true},
+	{Name: "shares", S: &s905, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s891 = schema.S{K: schema.Optional, Elem: &s176}
-var s890 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s907 = schema.S{K: schema.Optional, Elem: &s176}
+var s906 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "includeRetired", S: &s891, In: schema.InOptional, OutOptional: true},
+	{Name: "includeRetired", S: &s907, In: schema.InOptional, OutOptional: true},
 }}
-var s893 = schema.S{K: schema.Enum, Values: []any{"summer", "winter", "all_season"}}
-var s897 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 80}}}
-var s898 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s896 = schema.S{K: schema.Pipe, Elem: &s897, Next: &s898}
-var s895 = schema.S{K: schema.Nullable, Elem: &s896}
-var s894 = schema.S{K: schema.Optional, Elem: &s895}
-var s902 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 80}}}
-var s903 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s901 = schema.S{K: schema.Pipe, Elem: &s902, Next: &s903}
-var s900 = schema.S{K: schema.Nullable, Elem: &s901}
-var s899 = schema.S{K: schema.Optional, Elem: &s900}
-var s907 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 40}}}
-var s908 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s906 = schema.S{K: schema.Pipe, Elem: &s907, Next: &s908}
-var s905 = schema.S{K: schema.Nullable, Elem: &s906}
-var s904 = schema.S{K: schema.Optional, Elem: &s905}
-var s912 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}}}
-var s913 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s911 = schema.S{K: schema.Pipe, Elem: &s912, Next: &s913}
-var s910 = schema.S{K: schema.Nullable, Elem: &s911, Checks: []schema.Check{{Op: schema.OpRefine, Test: validDotOrNull, Msg: "Expected the DOT date code: week 01-53 and year as four digits, for example 2423."}}}
-var s909 = schema.S{K: schema.Optional, Elem: &s910}
-var s915 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 20}}}
-var s914 = schema.S{K: schema.Optional, Elem: &s915}
-var s916 = schema.S{K: schema.Optional, Elem: &s214}
-var s920 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 200}}}
-var s921 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s919 = schema.S{K: schema.Pipe, Elem: &s920, Next: &s921}
-var s918 = schema.S{K: schema.Nullable, Elem: &s919}
-var s917 = schema.S{K: schema.Optional, Elem: &s918}
-var s923 = schema.S{K: schema.Nullable, Elem: &s43}
-var s922 = schema.S{K: schema.Optional, Elem: &s923}
-var s925 = schema.S{K: schema.Nullable, Elem: &s214}
-var s924 = schema.S{K: schema.Optional, Elem: &s925}
-var s929 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 5000}}}
-var s930 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s928 = schema.S{K: schema.Pipe, Elem: &s929, Next: &s930}
-var s927 = schema.S{K: schema.Nullable, Elem: &s928}
-var s926 = schema.S{K: schema.Optional, Elem: &s927}
-var s892 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "season", S: &s893},
-	{Name: "brand", S: &s894, In: schema.InOptional, OutOptional: true},
-	{Name: "model", S: &s899, In: schema.InOptional, OutOptional: true},
-	{Name: "size", S: &s904, In: schema.InOptional, OutOptional: true},
-	{Name: "dot", S: &s909, In: schema.InOptional, OutOptional: true},
-	{Name: "treadDepthMm", S: &s914, In: schema.InOptional, OutOptional: true},
-	{Name: "treadMeasuredOn", S: &s916, In: schema.InOptional, OutOptional: true},
-	{Name: "storageLocation", S: &s917, In: schema.InOptional, OutOptional: true},
-	{Name: "storageContactId", S: &s922, In: schema.InOptional, OutOptional: true},
-	{Name: "purchasedOn", S: &s924, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s926, In: schema.InOptional, OutOptional: true},
-}}
-var s932 = schema.S{K: schema.Optional, Elem: &s893}
-var s933 = schema.S{K: schema.Optional, Elem: &s895}
-var s934 = schema.S{K: schema.Optional, Elem: &s900}
-var s935 = schema.S{K: schema.Optional, Elem: &s905}
-var s936 = schema.S{K: schema.Optional, Elem: &s910}
-var s937 = schema.S{K: schema.Optional, Elem: &s918}
-var s938 = schema.S{K: schema.Optional, Elem: &s923}
-var s939 = schema.S{K: schema.Optional, Elem: &s925}
-var s940 = schema.S{K: schema.Optional, Elem: &s927}
-var s942 = schema.S{K: schema.Bool}
-var s941 = schema.S{K: schema.Optional, Elem: &s942}
-var s931 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "season", S: &s932, In: schema.InOptional, OutOptional: true},
-	{Name: "brand", S: &s933, In: schema.InOptional, OutOptional: true},
-	{Name: "model", S: &s934, In: schema.InOptional, OutOptional: true},
-	{Name: "size", S: &s935, In: schema.InOptional, OutOptional: true},
-	{Name: "dot", S: &s936, In: schema.InOptional, OutOptional: true},
-	{Name: "storageLocation", S: &s937, In: schema.InOptional, OutOptional: true},
+var s909 = schema.S{K: schema.Enum, Values: []any{"summer", "winter", "all_season"}}
+var s913 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 80}}}
+var s914 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s912 = schema.S{K: schema.Pipe, Elem: &s913, Next: &s914}
+var s911 = schema.S{K: schema.Nullable, Elem: &s912}
+var s910 = schema.S{K: schema.Optional, Elem: &s911}
+var s918 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 80}}}
+var s919 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s917 = schema.S{K: schema.Pipe, Elem: &s918, Next: &s919}
+var s916 = schema.S{K: schema.Nullable, Elem: &s917}
+var s915 = schema.S{K: schema.Optional, Elem: &s916}
+var s923 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 40}}}
+var s924 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s922 = schema.S{K: schema.Pipe, Elem: &s923, Next: &s924}
+var s921 = schema.S{K: schema.Nullable, Elem: &s922}
+var s920 = schema.S{K: schema.Optional, Elem: &s921}
+var s928 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}}}
+var s929 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s927 = schema.S{K: schema.Pipe, Elem: &s928, Next: &s929}
+var s926 = schema.S{K: schema.Nullable, Elem: &s927, Checks: []schema.Check{{Op: schema.OpRefine, Test: validDotOrNull, Msg: "Expected the DOT date code: week 01-53 and year as four digits, for example 2423."}}}
+var s925 = schema.S{K: schema.Optional, Elem: &s926}
+var s931 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 20}}}
+var s930 = schema.S{K: schema.Optional, Elem: &s931}
+var s932 = schema.S{K: schema.Optional, Elem: &s214}
+var s936 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 200}}}
+var s937 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s935 = schema.S{K: schema.Pipe, Elem: &s936, Next: &s937}
+var s934 = schema.S{K: schema.Nullable, Elem: &s935}
+var s933 = schema.S{K: schema.Optional, Elem: &s934}
+var s939 = schema.S{K: schema.Nullable, Elem: &s43}
+var s938 = schema.S{K: schema.Optional, Elem: &s939}
+var s941 = schema.S{K: schema.Nullable, Elem: &s214}
+var s940 = schema.S{K: schema.Optional, Elem: &s941}
+var s945 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 5000}}}
+var s946 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s944 = schema.S{K: schema.Pipe, Elem: &s945, Next: &s946}
+var s943 = schema.S{K: schema.Nullable, Elem: &s944}
+var s942 = schema.S{K: schema.Optional, Elem: &s943}
+var s908 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "season", S: &s909},
+	{Name: "brand", S: &s910, In: schema.InOptional, OutOptional: true},
+	{Name: "model", S: &s915, In: schema.InOptional, OutOptional: true},
+	{Name: "size", S: &s920, In: schema.InOptional, OutOptional: true},
+	{Name: "dot", S: &s925, In: schema.InOptional, OutOptional: true},
+	{Name: "treadDepthMm", S: &s930, In: schema.InOptional, OutOptional: true},
+	{Name: "treadMeasuredOn", S: &s932, In: schema.InOptional, OutOptional: true},
+	{Name: "storageLocation", S: &s933, In: schema.InOptional, OutOptional: true},
 	{Name: "storageContactId", S: &s938, In: schema.InOptional, OutOptional: true},
-	{Name: "purchasedOn", S: &s939, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s940, In: schema.InOptional, OutOptional: true},
-	{Name: "retired", S: &s941, In: schema.InOptional, OutOptional: true},
+	{Name: "purchasedOn", S: &s940, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s942, In: schema.InOptional, OutOptional: true},
+}}
+var s948 = schema.S{K: schema.Optional, Elem: &s909}
+var s949 = schema.S{K: schema.Optional, Elem: &s911}
+var s950 = schema.S{K: schema.Optional, Elem: &s916}
+var s951 = schema.S{K: schema.Optional, Elem: &s921}
+var s952 = schema.S{K: schema.Optional, Elem: &s926}
+var s953 = schema.S{K: schema.Optional, Elem: &s934}
+var s954 = schema.S{K: schema.Optional, Elem: &s939}
+var s955 = schema.S{K: schema.Optional, Elem: &s941}
+var s956 = schema.S{K: schema.Optional, Elem: &s943}
+var s958 = schema.S{K: schema.Bool}
+var s957 = schema.S{K: schema.Optional, Elem: &s958}
+var s947 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "season", S: &s948, In: schema.InOptional, OutOptional: true},
+	{Name: "brand", S: &s949, In: schema.InOptional, OutOptional: true},
+	{Name: "model", S: &s950, In: schema.InOptional, OutOptional: true},
+	{Name: "size", S: &s951, In: schema.InOptional, OutOptional: true},
+	{Name: "dot", S: &s952, In: schema.InOptional, OutOptional: true},
+	{Name: "storageLocation", S: &s953, In: schema.InOptional, OutOptional: true},
+	{Name: "storageContactId", S: &s954, In: schema.InOptional, OutOptional: true},
+	{Name: "purchasedOn", S: &s955, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s956, In: schema.InOptional, OutOptional: true},
+	{Name: "retired", S: &s957, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s943 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s959 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "id", S: &s43},
 	{Name: "setId", S: &s43},
 }}
-var s945 = schema.S{K: schema.Optional, Elem: &s214}
-var s946 = schema.S{K: schema.Optional, Elem: &s756}
-var s944 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "date", S: &s945, In: schema.InOptional, OutOptional: true},
-	{Name: "odometer", S: &s946, In: schema.InOptional, OutOptional: true},
+var s961 = schema.S{K: schema.Optional, Elem: &s214}
+var s962 = schema.S{K: schema.Optional, Elem: &s772}
+var s960 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "date", S: &s961, In: schema.InOptional, OutOptional: true},
+	{Name: "odometer", S: &s962, In: schema.InOptional, OutOptional: true},
 }}
-var s948 = schema.S{K: schema.Optional, Elem: &s214}
-var s949 = schema.S{K: schema.Optional, Elem: &s756}
-var s947 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "date", S: &s948, In: schema.InOptional, OutOptional: true},
-	{Name: "treadDepthMm", S: &s915},
-	{Name: "odometer", S: &s949, In: schema.InOptional, OutOptional: true},
-}}
-var s951 = schema.S{K: schema.Optional, Elem: &s214}
-var s955 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
-var s956 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s954 = schema.S{K: schema.Pipe, Elem: &s955, Next: &s956}
-var s953 = schema.S{K: schema.Nullable, Elem: &s954}
-var s952 = schema.S{K: schema.Optional, Elem: &s953}
-var s958 = schema.S{K: schema.Bool}
-var s957 = schema.S{K: schema.Optional, Elem: &s958}
-var s950 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "date", S: &s951, In: schema.InOptional, OutOptional: true},
-	{Name: "value", S: &s756},
-	{Name: "note", S: &s952, In: schema.InOptional, OutOptional: true},
-	{Name: "force", S: &s957, In: schema.InOptional, OutOptional: true},
-}}
-var s960 = schema.S{K: schema.Optional, Elem: &s43}
-var s962 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1990}, {Op: schema.OpLTE, N: 2200}}}
-var s961 = schema.S{K: schema.Optional, Elem: &s962}
-var s963 = schema.S{K: schema.Optional, Elem: &s214}
 var s964 = schema.S{K: schema.Optional, Elem: &s214}
-var s966 = schema.S{K: schema.Enum, Values: []any{"repair", "utilities", "renewal_fund", "purchase", "mortgage_interest", "mortgage_principal", "insurance", "renovation", "maintenance", "fuel", "taxes_fees", "groceries", "household", "dining", "leisure", "travel", "health", "gifts", "transport", "subscriptions", "other"}}
-var s965 = schema.S{K: schema.Optional, Elem: &s966}
-var s967 = schema.S{K: schema.Optional, Elem: &s43}
-var s968 = schema.S{K: schema.Optional, Elem: &s43}
-var s969 = schema.S{K: schema.Optional, Elem: &s43}
-var s970 = schema.S{K: schema.Optional, Elem: &s43}
-var s971 = schema.S{K: schema.Optional, Elem: &s43}
-var s972 = schema.S{K: schema.Optional, Elem: &s176}
-var s974 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s965 = schema.S{K: schema.Optional, Elem: &s772}
+var s963 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "date", S: &s964, In: schema.InOptional, OutOptional: true},
+	{Name: "treadDepthMm", S: &s931},
+	{Name: "odometer", S: &s965, In: schema.InOptional, OutOptional: true},
+}}
+var s967 = schema.S{K: schema.Optional, Elem: &s214}
+var s971 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
+var s972 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s970 = schema.S{K: schema.Pipe, Elem: &s971, Next: &s972}
+var s969 = schema.S{K: schema.Nullable, Elem: &s970}
+var s968 = schema.S{K: schema.Optional, Elem: &s969}
+var s974 = schema.S{K: schema.Bool}
 var s973 = schema.S{K: schema.Optional, Elem: &s974}
-var s959 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
-	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "bookId", S: &s960, In: schema.InOptional, OutOptional: true},
-	{Name: "year", S: &s961, In: schema.InOptional, OutOptional: true},
-	{Name: "from", S: &s963, In: schema.InOptional, OutOptional: true},
-	{Name: "to", S: &s964, In: schema.InOptional, OutOptional: true},
-	{Name: "category", S: &s965, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s967, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s968, In: schema.InOptional, OutOptional: true},
-	{Name: "defectId", S: &s969, In: schema.InOptional, OutOptional: true},
-	{Name: "paidBy", S: &s970, In: schema.InOptional, OutOptional: true},
-	{Name: "tagId", S: &s971, In: schema.InOptional, OutOptional: true},
-	{Name: "reviewNeeded", S: &s972, In: schema.InOptional, OutOptional: true},
-	{Name: "q", S: &s973, In: schema.InOptional, OutOptional: true},
+var s966 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "date", S: &s967, In: schema.InOptional, OutOptional: true},
+	{Name: "value", S: &s772},
+	{Name: "note", S: &s968, In: schema.InOptional, OutOptional: true},
+	{Name: "force", S: &s973, In: schema.InOptional, OutOptional: true},
 }}
 var s976 = schema.S{K: schema.Optional, Elem: &s43}
-var s977 = schema.S{K: schema.Optional, Elem: &s214}
-var s978 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s979 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: -100000000000}, {Op: schema.OpLTE, N: 100000000000}, {Op: schema.OpRefine, Test: notZero, Msg: "The amount must not be zero."}}}
-var s980 = schema.S{K: schema.Optional, Elem: &s225}
-var s982 = schema.S{K: schema.Nullable, Elem: &s43}
+var s978 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1990}, {Op: schema.OpLTE, N: 2200}}}
+var s977 = schema.S{K: schema.Optional, Elem: &s978}
+var s979 = schema.S{K: schema.Optional, Elem: &s214}
+var s980 = schema.S{K: schema.Optional, Elem: &s214}
+var s982 = schema.S{K: schema.Enum, Values: []any{"repair", "utilities", "renewal_fund", "purchase", "mortgage_interest", "mortgage_principal", "insurance", "renovation", "maintenance", "fuel", "taxes_fees", "groceries", "household", "dining", "leisure", "travel", "health", "gifts", "transport", "subscriptions", "other"}}
 var s981 = schema.S{K: schema.Optional, Elem: &s982}
-var s984 = schema.S{K: schema.Nullable, Elem: &s43}
-var s983 = schema.S{K: schema.Optional, Elem: &s984}
-var s986 = schema.S{K: schema.Nullable, Elem: &s43}
-var s985 = schema.S{K: schema.Optional, Elem: &s986}
-var s988 = schema.S{K: schema.Nullable, Elem: &s43}
-var s987 = schema.S{K: schema.Optional, Elem: &s988}
-var s992 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 200}}}
-var s993 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s991 = schema.S{K: schema.Pipe, Elem: &s992, Next: &s993}
-var s990 = schema.S{K: schema.Nullable, Elem: &s991}
+var s983 = schema.S{K: schema.Optional, Elem: &s43}
+var s984 = schema.S{K: schema.Optional, Elem: &s43}
+var s985 = schema.S{K: schema.Optional, Elem: &s43}
+var s986 = schema.S{K: schema.Optional, Elem: &s43}
+var s987 = schema.S{K: schema.Optional, Elem: &s43}
+var s988 = schema.S{K: schema.Optional, Elem: &s176}
+var s990 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
 var s989 = schema.S{K: schema.Optional, Elem: &s990}
-var s997 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 4000}}}
-var s998 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s996 = schema.S{K: schema.Pipe, Elem: &s997, Next: &s998}
-var s995 = schema.S{K: schema.Nullable, Elem: &s996}
-var s994 = schema.S{K: schema.Optional, Elem: &s995}
+var s975 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
+	{Name: "limit", S: &s74, In: schema.InDefaulted},
+	{Name: "bookId", S: &s976, In: schema.InOptional, OutOptional: true},
+	{Name: "year", S: &s977, In: schema.InOptional, OutOptional: true},
+	{Name: "from", S: &s979, In: schema.InOptional, OutOptional: true},
+	{Name: "to", S: &s980, In: schema.InOptional, OutOptional: true},
+	{Name: "category", S: &s981, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s983, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s984, In: schema.InOptional, OutOptional: true},
+	{Name: "defectId", S: &s985, In: schema.InOptional, OutOptional: true},
+	{Name: "paidBy", S: &s986, In: schema.InOptional, OutOptional: true},
+	{Name: "tagId", S: &s987, In: schema.InOptional, OutOptional: true},
+	{Name: "reviewNeeded", S: &s988, In: schema.InOptional, OutOptional: true},
+	{Name: "q", S: &s989, In: schema.InOptional, OutOptional: true},
+}}
+var s992 = schema.S{K: schema.Optional, Elem: &s43}
+var s993 = schema.S{K: schema.Optional, Elem: &s214}
+var s994 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s995 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: -100000000000}, {Op: schema.OpLTE, N: 100000000000}, {Op: schema.OpRefine, Test: notZero, Msg: "The amount must not be zero."}}}
+var s996 = schema.S{K: schema.Optional, Elem: &s225}
+var s998 = schema.S{K: schema.Nullable, Elem: &s43}
+var s997 = schema.S{K: schema.Optional, Elem: &s998}
 var s1000 = schema.S{K: schema.Nullable, Elem: &s43}
 var s999 = schema.S{K: schema.Optional, Elem: &s1000}
-var s1001 = schema.S{K: schema.Optional, Elem: &s43}
-var s1002 = schema.S{K: schema.Optional, Elem: &s858}
-var s1006 = schema.S{K: schema.Optional, Elem: &s43}
-var s1007 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 10000}}}
-var s1008 = schema.S{K: schema.Optional, Elem: &s43}
-var s1005 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "userId", S: &s1006, In: schema.InOptional, OutOptional: true},
-	{Name: "shareBps", S: &s1007},
-	{Name: "participantId", S: &s1008, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: namesOnePerson, Msg: "Name the person by userId (a household member) or by participantId (a person outside the household), exactly one."}}}
-var s1004 = schema.S{K: schema.Array, Elem: &s1005, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
+var s1002 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1001 = schema.S{K: schema.Optional, Elem: &s1002}
+var s1004 = schema.S{K: schema.Nullable, Elem: &s43}
 var s1003 = schema.S{K: schema.Optional, Elem: &s1004}
-var s1012 = schema.S{K: schema.Optional, Elem: &s43}
-var s1013 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000000000}}}
-var s1014 = schema.S{K: schema.Optional, Elem: &s43}
-var s1011 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "userId", S: &s1012, In: schema.InOptional, OutOptional: true},
-	{Name: "amountMinor", S: &s1013},
-	{Name: "participantId", S: &s1014, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: namesOnePerson, Msg: "Name the person by userId (a household member) or by participantId (a person outside the household), exactly one."}}}
-var s1010 = schema.S{K: schema.Array, Elem: &s1011, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
-var s1009 = schema.S{K: schema.Optional, Elem: &s1010}
-var s1016 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
+var s1008 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 200}}}
+var s1009 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1007 = schema.S{K: schema.Pipe, Elem: &s1008, Next: &s1009}
+var s1006 = schema.S{K: schema.Nullable, Elem: &s1007}
+var s1005 = schema.S{K: schema.Optional, Elem: &s1006}
+var s1013 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 4000}}}
+var s1014 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1012 = schema.S{K: schema.Pipe, Elem: &s1013, Next: &s1014}
+var s1011 = schema.S{K: schema.Nullable, Elem: &s1012}
+var s1010 = schema.S{K: schema.Optional, Elem: &s1011}
+var s1016 = schema.S{K: schema.Nullable, Elem: &s43}
 var s1015 = schema.S{K: schema.Optional, Elem: &s1016}
-var s1018 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
-var s1017 = schema.S{K: schema.Optional, Elem: &s1018}
+var s1017 = schema.S{K: schema.Optional, Elem: &s43}
+var s1018 = schema.S{K: schema.Optional, Elem: &s874}
 var s1022 = schema.S{K: schema.Optional, Elem: &s43}
-var s1023 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000000000}}}
+var s1023 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 10000}}}
 var s1024 = schema.S{K: schema.Optional, Elem: &s43}
 var s1021 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
 	{Name: "userId", S: &s1022, In: schema.InOptional, OutOptional: true},
-	{Name: "amountMinor", S: &s1023},
+	{Name: "shareBps", S: &s1023},
 	{Name: "participantId", S: &s1024, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: namesOnePerson, Msg: "Name the person by userId (a household member) or by participantId (a person outside the household), exactly one."}}}
 var s1020 = schema.S{K: schema.Array, Elem: &s1021, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
 var s1019 = schema.S{K: schema.Optional, Elem: &s1020}
-var s1026 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRefine, Test: validExchangeRate, Msg: "Expected a rate such as 0.9432: digits with a point, more than zero, at most 6 digits before and 12 after it."}}}
+var s1028 = schema.S{K: schema.Optional, Elem: &s43}
+var s1029 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000000000}}}
+var s1030 = schema.S{K: schema.Optional, Elem: &s43}
+var s1027 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "userId", S: &s1028, In: schema.InOptional, OutOptional: true},
+	{Name: "amountMinor", S: &s1029},
+	{Name: "participantId", S: &s1030, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: namesOnePerson, Msg: "Name the person by userId (a household member) or by participantId (a person outside the household), exactly one."}}}
+var s1026 = schema.S{K: schema.Array, Elem: &s1027, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
 var s1025 = schema.S{K: schema.Optional, Elem: &s1026}
-var s1028 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000000000}}}
-var s1027 = schema.S{K: schema.Optional, Elem: &s1028}
-var s1030 = schema.S{K: schema.Bool}
-var s1029 = schema.S{K: schema.Optional, Elem: &s1030}
-var s1032 = schema.S{K: schema.Enum, Values: []any{"unknown", "maintenance", "investment", "no"}}
-var s1031 = schema.S{K: schema.Default, Elem: &s1032, Default: "\"unknown\""}
-var s1034 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 10}}}
+var s1032 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
+var s1031 = schema.S{K: schema.Optional, Elem: &s1032}
+var s1034 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
 var s1033 = schema.S{K: schema.Optional, Elem: &s1034}
-var s1035 = schema.S{K: schema.Optional, Elem: &s43}
-var s1036 = schema.S{K: schema.Optional, Elem: &s43}
-var s1038 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 8}, {Op: schema.OpMaxLen, N: 128}}}
-var s1037 = schema.S{K: schema.Optional, Elem: &s1038}
-var s975 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bookId", S: &s976, In: schema.InOptional, OutOptional: true},
-	{Name: "date", S: &s977, In: schema.InOptional, OutOptional: true},
-	{Name: "title", S: &s978},
-	{Name: "amountMinor", S: &s979},
-	{Name: "currency", S: &s980, In: schema.InOptional, OutOptional: true},
-	{Name: "category", S: &s966},
-	{Name: "assetId", S: &s981, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s983, In: schema.InOptional, OutOptional: true},
-	{Name: "defectId", S: &s985, In: schema.InOptional, OutOptional: true},
-	{Name: "serviceLogId", S: &s987, In: schema.InOptional, OutOptional: true},
-	{Name: "payee", S: &s989, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s994, In: schema.InOptional, OutOptional: true},
-	{Name: "paidByUserId", S: &s999, In: schema.InOptional, OutOptional: true},
-	{Name: "paidByParticipantId", S: &s1001, In: schema.InOptional, OutOptional: true},
-	{Name: "splitMode", S: &s1002, In: schema.InOptional, OutOptional: true},
-	{Name: "shares", S: &s1003, In: schema.InOptional, OutOptional: true},
-	{Name: "shareAmounts", S: &s1009, In: schema.InOptional, OutOptional: true},
-	{Name: "participantIds", S: &s1015, In: schema.InOptional, OutOptional: true},
-	{Name: "outsideParticipantIds", S: &s1017, In: schema.InOptional, OutOptional: true},
-	{Name: "payers", S: &s1019, In: schema.InOptional, OutOptional: true},
-	{Name: "exchangeRate", S: &s1025, In: schema.InOptional, OutOptional: true},
-	{Name: "convertedAmountMinor", S: &s1027, In: schema.InOptional, OutOptional: true},
-	{Name: "countsAsExpense", S: &s1029, In: schema.InOptional, OutOptional: true},
-	{Name: "deductible", S: &s1031, In: schema.InDefaulted},
-	{Name: "tagIds", S: &s1033, In: schema.InOptional, OutOptional: true},
-	{Name: "financeSuggestionId", S: &s1035, In: schema.InOptional, OutOptional: true},
-	{Name: "receiptTaskId", S: &s1036, In: schema.InOptional, OutOptional: true},
-	{Name: "idempotencyKey", S: &s1037, In: schema.InOptional, OutOptional: true},
+var s1038 = schema.S{K: schema.Optional, Elem: &s43}
+var s1039 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000000000}}}
+var s1040 = schema.S{K: schema.Optional, Elem: &s43}
+var s1037 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "userId", S: &s1038, In: schema.InOptional, OutOptional: true},
+	{Name: "amountMinor", S: &s1039},
+	{Name: "participantId", S: &s1040, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: namesOnePerson, Msg: "Name the person by userId (a household member) or by participantId (a person outside the household), exactly one."}}}
+var s1036 = schema.S{K: schema.Array, Elem: &s1037, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
+var s1035 = schema.S{K: schema.Optional, Elem: &s1036}
+var s1042 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRefine, Test: validExchangeRate, Msg: "Expected a rate such as 0.9432: digits with a point, more than zero, at most 6 digits before and 12 after it."}}}
+var s1041 = schema.S{K: schema.Optional, Elem: &s1042}
+var s1044 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000000000}}}
+var s1043 = schema.S{K: schema.Optional, Elem: &s1044}
+var s1046 = schema.S{K: schema.Bool}
+var s1045 = schema.S{K: schema.Optional, Elem: &s1046}
+var s1048 = schema.S{K: schema.Enum, Values: []any{"unknown", "maintenance", "investment", "no"}}
+var s1047 = schema.S{K: schema.Default, Elem: &s1048, Default: "\"unknown\""}
+var s1050 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 10}}}
+var s1049 = schema.S{K: schema.Optional, Elem: &s1050}
+var s1051 = schema.S{K: schema.Optional, Elem: &s43}
+var s1052 = schema.S{K: schema.Optional, Elem: &s43}
+var s1054 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 8}, {Op: schema.OpMaxLen, N: 128}}}
+var s1053 = schema.S{K: schema.Optional, Elem: &s1054}
+var s991 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bookId", S: &s992, In: schema.InOptional, OutOptional: true},
+	{Name: "date", S: &s993, In: schema.InOptional, OutOptional: true},
+	{Name: "title", S: &s994},
+	{Name: "amountMinor", S: &s995},
+	{Name: "currency", S: &s996, In: schema.InOptional, OutOptional: true},
+	{Name: "category", S: &s982},
+	{Name: "assetId", S: &s997, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s999, In: schema.InOptional, OutOptional: true},
+	{Name: "defectId", S: &s1001, In: schema.InOptional, OutOptional: true},
+	{Name: "serviceLogId", S: &s1003, In: schema.InOptional, OutOptional: true},
+	{Name: "payee", S: &s1005, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s1010, In: schema.InOptional, OutOptional: true},
+	{Name: "paidByUserId", S: &s1015, In: schema.InOptional, OutOptional: true},
+	{Name: "paidByParticipantId", S: &s1017, In: schema.InOptional, OutOptional: true},
+	{Name: "splitMode", S: &s1018, In: schema.InOptional, OutOptional: true},
+	{Name: "shares", S: &s1019, In: schema.InOptional, OutOptional: true},
+	{Name: "shareAmounts", S: &s1025, In: schema.InOptional, OutOptional: true},
+	{Name: "participantIds", S: &s1031, In: schema.InOptional, OutOptional: true},
+	{Name: "outsideParticipantIds", S: &s1033, In: schema.InOptional, OutOptional: true},
+	{Name: "payers", S: &s1035, In: schema.InOptional, OutOptional: true},
+	{Name: "exchangeRate", S: &s1041, In: schema.InOptional, OutOptional: true},
+	{Name: "convertedAmountMinor", S: &s1043, In: schema.InOptional, OutOptional: true},
+	{Name: "countsAsExpense", S: &s1045, In: schema.InOptional, OutOptional: true},
+	{Name: "deductible", S: &s1047, In: schema.InDefaulted},
+	{Name: "tagIds", S: &s1049, In: schema.InOptional, OutOptional: true},
+	{Name: "financeSuggestionId", S: &s1051, In: schema.InOptional, OutOptional: true},
+	{Name: "receiptTaskId", S: &s1052, In: schema.InOptional, OutOptional: true},
+	{Name: "idempotencyKey", S: &s1053, In: schema.InOptional, OutOptional: true},
 }}
-var s1040 = schema.S{K: schema.Optional, Elem: &s962}
-var s1041 = schema.S{K: schema.Optional, Elem: &s43}
-var s1042 = schema.S{K: schema.Optional, Elem: &s43}
-var s1043 = schema.S{K: schema.Optional, Elem: &s43}
-var s1039 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "year", S: &s1040, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1041, In: schema.InOptional, OutOptional: true},
-	{Name: "bookId", S: &s1042, In: schema.InOptional, OutOptional: true},
-	{Name: "tagId", S: &s1043, In: schema.InOptional, OutOptional: true},
+var s1056 = schema.S{K: schema.Optional, Elem: &s978}
+var s1057 = schema.S{K: schema.Optional, Elem: &s43}
+var s1058 = schema.S{K: schema.Optional, Elem: &s43}
+var s1059 = schema.S{K: schema.Optional, Elem: &s43}
+var s1055 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "year", S: &s1056, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1057, In: schema.InOptional, OutOptional: true},
+	{Name: "bookId", S: &s1058, In: schema.InOptional, OutOptional: true},
+	{Name: "tagId", S: &s1059, In: schema.InOptional, OutOptional: true},
 }}
-var s1045 = schema.S{K: schema.Optional, Elem: &s43}
-var s1044 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "bookId", S: &s1045, In: schema.InOptional, OutOptional: true},
+var s1061 = schema.S{K: schema.Optional, Elem: &s43}
+var s1060 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "bookId", S: &s1061, In: schema.InOptional, OutOptional: true},
 }}
-var s1048 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 500}}}
-var s1047 = schema.S{K: schema.Optional, Elem: &s1048}
-var s1049 = schema.S{K: schema.Optional, Elem: &s43}
-var s1051 = schema.S{K: schema.Bool}
-var s1050 = schema.S{K: schema.Optional, Elem: &s1051}
-var s1046 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bookId", S: &s43},
-	{Name: "ids", S: &s1047, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1049, In: schema.InOptional, OutOptional: true},
-	{Name: "dryRun", S: &s1050, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: idsOrAsset, Path: []any{"ids"}, Msg: "Give either ids or assetId."}}}
-var s1053 = schema.S{K: schema.Upload}
-var s1057 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 524288}}}
-var s1058 = schema.S{K: schema.Transform, Fn: parseOptionsJSON}
-var s1056 = schema.S{K: schema.Pipe, Elem: &s1057, Next: &s1058}
-var s1061 = schema.S{K: schema.Bool}
-var s1060 = schema.S{K: schema.Default, Elem: &s1061, Default: "true"}
-var s1063 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s1062 = schema.S{K: schema.Optional, Elem: &s1063}
-var s1065 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 1000}}}
-var s1064 = schema.S{K: schema.Optional, Elem: &s1065}
-var s1072 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 63}}}
-var s1071 = schema.S{K: schema.Nullable, Elem: &s1072}
-var s1070 = schema.S{K: schema.Optional, Elem: &s1071}
-var s1069 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "date", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "createdOn", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "title", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "amount", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "category", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "payee", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "payer", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "recipient", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "book", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "tags", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "kind", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "split", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "countsAsExpense", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "deductible", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "asset", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "room", S: &s1070, In: schema.InOptional, OutOptional: true},
-	{Name: "defect", S: &s1070, In: schema.InOptional, OutOptional: true},
-}}
-var s1068 = schema.S{K: schema.Optional, Elem: &s1069}
-var s1075 = schema.S{K: schema.Enum, Values: []any{"none", "share", "paid_and_share", "net"}}
-var s1077 = schema.S{K: schema.Enum, Values: []any{"amount", "percent", "weight"}}
-var s1076 = schema.S{K: schema.Default, Elem: &s1077, Default: "\"amount\""}
-var s1081 = schema.S{K: schema.Enum, Values: []any{"share", "paid", "net"}}
-var s1082 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1080 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "column", S: &s1072},
-	{Name: "role", S: &s1081},
-	{Name: "userId", S: &s1082},
-}}
-var s1079 = schema.S{K: schema.Array, Elem: &s1080, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 64}}}
-var s1078 = schema.S{K: schema.Default, Elem: &s1079, Default: "[]"}
-var s1074 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "mode", S: &s1075},
-	{Name: "shareUnit", S: &s1076, In: schema.InDefaulted},
-	{Name: "columns", S: &s1078, In: schema.InDefaulted},
-}}
-var s1073 = schema.S{K: schema.Optional, Elem: &s1074}
-var s1084 = schema.S{K: schema.Enum, Values: []any{"dmy", "mdy", "ymd"}}
-var s1083 = schema.S{K: schema.Optional, Elem: &s1084}
-var s1086 = schema.S{K: schema.Enum, Values: []any{".", ","}}
-var s1085 = schema.S{K: schema.Optional, Elem: &s1086}
-var s1067 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "columns", S: &s1068, In: schema.InOptional, OutOptional: true},
-	{Name: "persons", S: &s1073, In: schema.InOptional, OutOptional: true},
-	{Name: "dateOrder", S: &s1083, In: schema.InOptional, OutOptional: true},
-	{Name: "decimalSeparator", S: &s1085, In: schema.InOptional, OutOptional: true},
-}}
+var s1064 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 500}}}
+var s1063 = schema.S{K: schema.Optional, Elem: &s1064}
+var s1065 = schema.S{K: schema.Optional, Elem: &s43}
+var s1067 = schema.S{K: schema.Bool}
 var s1066 = schema.S{K: schema.Optional, Elem: &s1067}
-var s1089 = schema.S{K: schema.Optional, Elem: &s43}
-var s1091 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1090 = schema.S{K: schema.Optional, Elem: &s1091}
-var s1092 = schema.S{K: schema.Optional, Elem: &s966}
-var s1093 = schema.S{K: schema.Optional, Elem: &s225}
-var s1095 = schema.S{K: schema.Enum, Values: []any{"ownership", "equal", "none"}}
-var s1094 = schema.S{K: schema.Optional, Elem: &s1095}
-var s1088 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bookId", S: &s1089, In: schema.InOptional, OutOptional: true},
-	{Name: "paidByUserId", S: &s1090, In: schema.InOptional, OutOptional: true},
-	{Name: "category", S: &s1092, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s1093, In: schema.InOptional, OutOptional: true},
-	{Name: "splitMode", S: &s1094, In: schema.InOptional, OutOptional: true},
+var s1062 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bookId", S: &s43},
+	{Name: "ids", S: &s1063, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1065, In: schema.InOptional, OutOptional: true},
+	{Name: "dryRun", S: &s1066, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: idsOrAsset, Path: []any{"ids"}, Msg: "Give either ids or assetId."}}}
+var s1069 = schema.S{K: schema.Upload}
+var s1073 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 524288}}}
+var s1074 = schema.S{K: schema.Transform, Fn: parseOptionsJSON}
+var s1072 = schema.S{K: schema.Pipe, Elem: &s1073, Next: &s1074}
+var s1077 = schema.S{K: schema.Bool}
+var s1076 = schema.S{K: schema.Default, Elem: &s1077, Default: "true"}
+var s1079 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1078 = schema.S{K: schema.Optional, Elem: &s1079}
+var s1081 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 1000}}}
+var s1080 = schema.S{K: schema.Optional, Elem: &s1081}
+var s1088 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 63}}}
+var s1087 = schema.S{K: schema.Nullable, Elem: &s1088}
+var s1086 = schema.S{K: schema.Optional, Elem: &s1087}
+var s1085 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "date", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "createdOn", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "title", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "amount", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "category", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "payee", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "payer", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "recipient", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "book", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "tags", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "kind", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "split", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "countsAsExpense", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "deductible", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "asset", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "room", S: &s1086, In: schema.InOptional, OutOptional: true},
+	{Name: "defect", S: &s1086, In: schema.InOptional, OutOptional: true},
 }}
-var s1087 = schema.S{K: schema.Optional, Elem: &s1088}
-var s1099 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s1098 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "text", S: &s1099},
-	{Name: "category", S: &s966},
+var s1084 = schema.S{K: schema.Optional, Elem: &s1085}
+var s1091 = schema.S{K: schema.Enum, Values: []any{"none", "share", "paid_and_share", "net"}}
+var s1093 = schema.S{K: schema.Enum, Values: []any{"amount", "percent", "weight"}}
+var s1092 = schema.S{K: schema.Default, Elem: &s1093, Default: "\"amount\""}
+var s1097 = schema.S{K: schema.Enum, Values: []any{"share", "paid", "net"}}
+var s1098 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1096 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "column", S: &s1088},
+	{Name: "role", S: &s1097},
+	{Name: "userId", S: &s1098},
 }}
-var s1097 = schema.S{K: schema.Array, Elem: &s1098, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 500}}}
-var s1096 = schema.S{K: schema.Optional, Elem: &s1097}
-var s1102 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "text", S: &s1099},
+var s1095 = schema.S{K: schema.Array, Elem: &s1096, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 64}}}
+var s1094 = schema.S{K: schema.Default, Elem: &s1095, Default: "[]"}
+var s1090 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "mode", S: &s1091},
+	{Name: "shareUnit", S: &s1092, In: schema.InDefaulted},
+	{Name: "columns", S: &s1094, In: schema.InDefaulted},
+}}
+var s1089 = schema.S{K: schema.Optional, Elem: &s1090}
+var s1100 = schema.S{K: schema.Enum, Values: []any{"dmy", "mdy", "ymd"}}
+var s1099 = schema.S{K: schema.Optional, Elem: &s1100}
+var s1102 = schema.S{K: schema.Enum, Values: []any{".", ","}}
+var s1101 = schema.S{K: schema.Optional, Elem: &s1102}
+var s1083 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "columns", S: &s1084, In: schema.InOptional, OutOptional: true},
+	{Name: "persons", S: &s1089, In: schema.InOptional, OutOptional: true},
+	{Name: "dateOrder", S: &s1099, In: schema.InOptional, OutOptional: true},
+	{Name: "decimalSeparator", S: &s1101, In: schema.InOptional, OutOptional: true},
+}}
+var s1082 = schema.S{K: schema.Optional, Elem: &s1083}
+var s1105 = schema.S{K: schema.Optional, Elem: &s43}
+var s1107 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1106 = schema.S{K: schema.Optional, Elem: &s1107}
+var s1108 = schema.S{K: schema.Optional, Elem: &s982}
+var s1109 = schema.S{K: schema.Optional, Elem: &s225}
+var s1111 = schema.S{K: schema.Enum, Values: []any{"ownership", "equal", "none"}}
+var s1110 = schema.S{K: schema.Optional, Elem: &s1111}
+var s1104 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bookId", S: &s1105, In: schema.InOptional, OutOptional: true},
+	{Name: "paidByUserId", S: &s1106, In: schema.InOptional, OutOptional: true},
+	{Name: "category", S: &s1108, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s1109, In: schema.InOptional, OutOptional: true},
+	{Name: "splitMode", S: &s1110, In: schema.InOptional, OutOptional: true},
+}}
+var s1103 = schema.S{K: schema.Optional, Elem: &s1104}
+var s1115 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1114 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "text", S: &s1115},
+	{Name: "category", S: &s982},
+}}
+var s1113 = schema.S{K: schema.Array, Elem: &s1114, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 500}}}
+var s1112 = schema.S{K: schema.Optional, Elem: &s1113}
+var s1118 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "text", S: &s1115},
 	{Name: "bookId", S: &s43},
 }}
-var s1101 = schema.S{K: schema.Array, Elem: &s1102, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 200}}}
-var s1100 = schema.S{K: schema.Optional, Elem: &s1101}
-var s1106 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1105 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "text", S: &s1099},
-	{Name: "userId", S: &s1106},
+var s1117 = schema.S{K: schema.Array, Elem: &s1118, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 200}}}
+var s1116 = schema.S{K: schema.Optional, Elem: &s1117}
+var s1122 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1121 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "text", S: &s1115},
+	{Name: "userId", S: &s1122},
 }}
-var s1104 = schema.S{K: schema.Array, Elem: &s1105, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 200}}}
-var s1103 = schema.S{K: schema.Optional, Elem: &s1104}
-var s1108 = schema.S{K: schema.Enum, Values: []any{"settlement", "skip"}}
-var s1107 = schema.S{K: schema.Default, Elem: &s1108, Default: "\"settlement\""}
-var s1110 = schema.S{K: schema.Bool}
-var s1109 = schema.S{K: schema.Default, Elem: &s1110, Default: "false"}
-var s1112 = schema.S{K: schema.Bool}
-var s1111 = schema.S{K: schema.Default, Elem: &s1112, Default: "false"}
-var s1116 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}}}
-var s1117 = schema.S{K: schema.Enum, Values: []any{"entry", "payment", "skip"}}
-var s1115 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "row", S: &s1116},
-	{Name: "action", S: &s1117},
+var s1120 = schema.S{K: schema.Array, Elem: &s1121, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 200}}}
+var s1119 = schema.S{K: schema.Optional, Elem: &s1120}
+var s1124 = schema.S{K: schema.Enum, Values: []any{"settlement", "skip"}}
+var s1123 = schema.S{K: schema.Default, Elem: &s1124, Default: "\"settlement\""}
+var s1126 = schema.S{K: schema.Bool}
+var s1125 = schema.S{K: schema.Default, Elem: &s1126, Default: "false"}
+var s1128 = schema.S{K: schema.Bool}
+var s1127 = schema.S{K: schema.Default, Elem: &s1128, Default: "false"}
+var s1132 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}}}
+var s1133 = schema.S{K: schema.Enum, Values: []any{"entry", "payment", "skip"}}
+var s1131 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "row", S: &s1132},
+	{Name: "action", S: &s1133},
 }}
-var s1114 = schema.S{K: schema.Array, Elem: &s1115, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 5000}}}
-var s1113 = schema.S{K: schema.Optional, Elem: &s1114}
-var s1121 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
-var s1120 = schema.S{K: schema.Default, Elem: &s1121, Default: "0"}
-var s1123 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 500}}}
-var s1122 = schema.S{K: schema.Default, Elem: &s1123, Default: "100"}
-var s1119 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "offset", S: &s1120, In: schema.InDefaulted},
-	{Name: "limit", S: &s1122, In: schema.InDefaulted},
+var s1130 = schema.S{K: schema.Array, Elem: &s1131, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 5000}}}
+var s1129 = schema.S{K: schema.Optional, Elem: &s1130}
+var s1137 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
+var s1136 = schema.S{K: schema.Default, Elem: &s1137, Default: "0"}
+var s1139 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 500}}}
+var s1138 = schema.S{K: schema.Default, Elem: &s1139, Default: "100"}
+var s1135 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "offset", S: &s1136, In: schema.InDefaulted},
+	{Name: "limit", S: &s1138, In: schema.InDefaulted},
 }}
-var s1118 = schema.S{K: schema.Optional, Elem: &s1119}
-var s1059 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "dryRun", S: &s1060, In: schema.InDefaulted},
-	{Name: "sheet", S: &s1062, In: schema.InOptional, OutOptional: true},
-	{Name: "headerRow", S: &s1064, In: schema.InOptional, OutOptional: true},
-	{Name: "mapping", S: &s1066, In: schema.InOptional, OutOptional: true},
-	{Name: "defaults", S: &s1087, In: schema.InOptional, OutOptional: true},
-	{Name: "categoryMap", S: &s1096, In: schema.InOptional, OutOptional: true},
-	{Name: "bookMap", S: &s1100, In: schema.InOptional, OutOptional: true},
-	{Name: "personMap", S: &s1103, In: schema.InOptional, OutOptional: true},
-	{Name: "payments", S: &s1107, In: schema.InDefaulted},
-	{Name: "includeDuplicates", S: &s1109, In: schema.InDefaulted},
-	{Name: "skipInvalid", S: &s1111, In: schema.InDefaulted},
-	{Name: "rowOverrides", S: &s1113, In: schema.InOptional, OutOptional: true},
-	{Name: "preview", S: &s1118, In: schema.InOptional, OutOptional: true},
+var s1134 = schema.S{K: schema.Optional, Elem: &s1135}
+var s1075 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "dryRun", S: &s1076, In: schema.InDefaulted},
+	{Name: "sheet", S: &s1078, In: schema.InOptional, OutOptional: true},
+	{Name: "headerRow", S: &s1080, In: schema.InOptional, OutOptional: true},
+	{Name: "mapping", S: &s1082, In: schema.InOptional, OutOptional: true},
+	{Name: "defaults", S: &s1103, In: schema.InOptional, OutOptional: true},
+	{Name: "categoryMap", S: &s1112, In: schema.InOptional, OutOptional: true},
+	{Name: "bookMap", S: &s1116, In: schema.InOptional, OutOptional: true},
+	{Name: "personMap", S: &s1119, In: schema.InOptional, OutOptional: true},
+	{Name: "payments", S: &s1123, In: schema.InDefaulted},
+	{Name: "includeDuplicates", S: &s1125, In: schema.InDefaulted},
+	{Name: "skipInvalid", S: &s1127, In: schema.InDefaulted},
+	{Name: "rowOverrides", S: &s1129, In: schema.InOptional, OutOptional: true},
+	{Name: "preview", S: &s1134, In: schema.InOptional, OutOptional: true},
 }}
-var s1055 = schema.S{K: schema.Pipe, Elem: &s1056, Next: &s1059}
-var s1054 = schema.S{K: schema.Optional, Elem: &s1055}
-var s1052 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "file", S: &s1053},
-	{Name: "options", S: &s1054, In: schema.InOptional, OutOptional: true},
+var s1071 = schema.S{K: schema.Pipe, Elem: &s1072, Next: &s1075}
+var s1070 = schema.S{K: schema.Optional, Elem: &s1071}
+var s1068 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "file", S: &s1069},
+	{Name: "options", S: &s1070, In: schema.InOptional, OutOptional: true},
 }}
-var s1125 = schema.S{K: schema.Optional, Elem: &s962}
-var s1126 = schema.S{K: schema.Optional, Elem: &s43}
-var s1127 = schema.S{K: schema.Optional, Elem: &s43}
-var s1124 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "year", S: &s1125, In: schema.InOptional, OutOptional: true},
-	{Name: "bookId", S: &s1126, In: schema.InOptional, OutOptional: true},
-	{Name: "tagId", S: &s1127, In: schema.InOptional, OutOptional: true},
-}}
-var s1129 = schema.S{K: schema.Optional, Elem: &s43}
-var s1130 = schema.S{K: schema.Optional, Elem: &s214}
-var s1131 = schema.S{K: schema.Optional, Elem: &s978}
-var s1132 = schema.S{K: schema.Optional, Elem: &s979}
-var s1133 = schema.S{K: schema.Optional, Elem: &s225}
-var s1134 = schema.S{K: schema.Optional, Elem: &s966}
-var s1135 = schema.S{K: schema.Optional, Elem: &s982}
-var s1136 = schema.S{K: schema.Optional, Elem: &s984}
-var s1137 = schema.S{K: schema.Optional, Elem: &s986}
-var s1138 = schema.S{K: schema.Optional, Elem: &s988}
-var s1139 = schema.S{K: schema.Optional, Elem: &s990}
-var s1140 = schema.S{K: schema.Optional, Elem: &s995}
-var s1141 = schema.S{K: schema.Optional, Elem: &s1000}
+var s1141 = schema.S{K: schema.Optional, Elem: &s978}
 var s1142 = schema.S{K: schema.Optional, Elem: &s43}
-var s1143 = schema.S{K: schema.Optional, Elem: &s858}
-var s1144 = schema.S{K: schema.Optional, Elem: &s1004}
-var s1145 = schema.S{K: schema.Optional, Elem: &s1010}
-var s1146 = schema.S{K: schema.Optional, Elem: &s1016}
-var s1147 = schema.S{K: schema.Optional, Elem: &s1018}
-var s1148 = schema.S{K: schema.Optional, Elem: &s1020}
-var s1150 = schema.S{K: schema.Nullable, Elem: &s1026}
-var s1149 = schema.S{K: schema.Optional, Elem: &s1150}
-var s1152 = schema.S{K: schema.Nullable, Elem: &s1028}
-var s1151 = schema.S{K: schema.Optional, Elem: &s1152}
-var s1153 = schema.S{K: schema.Optional, Elem: &s1030}
-var s1154 = schema.S{K: schema.Optional, Elem: &s1032}
-var s1155 = schema.S{K: schema.Optional, Elem: &s1034}
-var s1156 = schema.S{K: schema.Optional, Elem: &s43}
-var s1128 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bookId", S: &s1129, In: schema.InOptional, OutOptional: true},
-	{Name: "date", S: &s1130, In: schema.InOptional, OutOptional: true},
-	{Name: "title", S: &s1131, In: schema.InOptional, OutOptional: true},
-	{Name: "amountMinor", S: &s1132, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s1133, In: schema.InOptional, OutOptional: true},
-	{Name: "category", S: &s1134, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1135, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s1136, In: schema.InOptional, OutOptional: true},
-	{Name: "defectId", S: &s1137, In: schema.InOptional, OutOptional: true},
-	{Name: "serviceLogId", S: &s1138, In: schema.InOptional, OutOptional: true},
-	{Name: "payee", S: &s1139, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s1140, In: schema.InOptional, OutOptional: true},
-	{Name: "paidByUserId", S: &s1141, In: schema.InOptional, OutOptional: true},
-	{Name: "paidByParticipantId", S: &s1142, In: schema.InOptional, OutOptional: true},
-	{Name: "splitMode", S: &s1143, In: schema.InOptional, OutOptional: true},
-	{Name: "shares", S: &s1144, In: schema.InOptional, OutOptional: true},
-	{Name: "shareAmounts", S: &s1145, In: schema.InOptional, OutOptional: true},
-	{Name: "participantIds", S: &s1146, In: schema.InOptional, OutOptional: true},
-	{Name: "outsideParticipantIds", S: &s1147, In: schema.InOptional, OutOptional: true},
-	{Name: "payers", S: &s1148, In: schema.InOptional, OutOptional: true},
-	{Name: "exchangeRate", S: &s1149, In: schema.InOptional, OutOptional: true},
-	{Name: "convertedAmountMinor", S: &s1151, In: schema.InOptional, OutOptional: true},
-	{Name: "countsAsExpense", S: &s1153, In: schema.InOptional, OutOptional: true},
-	{Name: "deductible", S: &s1154, In: schema.InOptional, OutOptional: true},
-	{Name: "tagIds", S: &s1155, In: schema.InOptional, OutOptional: true},
-	{Name: "financeSuggestionId", S: &s1156, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1158 = schema.S{K: schema.Optional, Elem: &s43}
-var s1159 = schema.S{K: schema.Optional, Elem: &s176}
-var s1157 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "bookId", S: &s1158, In: schema.InOptional, OutOptional: true},
-	{Name: "all", S: &s1159, In: schema.InOptional, OutOptional: true},
+var s1143 = schema.S{K: schema.Optional, Elem: &s43}
+var s1140 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "year", S: &s1141, In: schema.InOptional, OutOptional: true},
+	{Name: "bookId", S: &s1142, In: schema.InOptional, OutOptional: true},
+	{Name: "tagId", S: &s1143, In: schema.InOptional, OutOptional: true},
 }}
-var s1161 = schema.S{K: schema.Optional, Elem: &s176}
-var s1160 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1145 = schema.S{K: schema.Optional, Elem: &s43}
+var s1146 = schema.S{K: schema.Optional, Elem: &s214}
+var s1147 = schema.S{K: schema.Optional, Elem: &s994}
+var s1148 = schema.S{K: schema.Optional, Elem: &s995}
+var s1149 = schema.S{K: schema.Optional, Elem: &s225}
+var s1150 = schema.S{K: schema.Optional, Elem: &s982}
+var s1151 = schema.S{K: schema.Optional, Elem: &s998}
+var s1152 = schema.S{K: schema.Optional, Elem: &s1000}
+var s1153 = schema.S{K: schema.Optional, Elem: &s1002}
+var s1154 = schema.S{K: schema.Optional, Elem: &s1004}
+var s1155 = schema.S{K: schema.Optional, Elem: &s1006}
+var s1156 = schema.S{K: schema.Optional, Elem: &s1011}
+var s1157 = schema.S{K: schema.Optional, Elem: &s1016}
+var s1158 = schema.S{K: schema.Optional, Elem: &s43}
+var s1159 = schema.S{K: schema.Optional, Elem: &s874}
+var s1160 = schema.S{K: schema.Optional, Elem: &s1020}
+var s1161 = schema.S{K: schema.Optional, Elem: &s1026}
+var s1162 = schema.S{K: schema.Optional, Elem: &s1032}
+var s1163 = schema.S{K: schema.Optional, Elem: &s1034}
+var s1164 = schema.S{K: schema.Optional, Elem: &s1036}
+var s1166 = schema.S{K: schema.Nullable, Elem: &s1042}
+var s1165 = schema.S{K: schema.Optional, Elem: &s1166}
+var s1168 = schema.S{K: schema.Nullable, Elem: &s1044}
+var s1167 = schema.S{K: schema.Optional, Elem: &s1168}
+var s1169 = schema.S{K: schema.Optional, Elem: &s1046}
+var s1170 = schema.S{K: schema.Optional, Elem: &s1048}
+var s1171 = schema.S{K: schema.Optional, Elem: &s1050}
+var s1172 = schema.S{K: schema.Optional, Elem: &s43}
+var s1144 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bookId", S: &s1145, In: schema.InOptional, OutOptional: true},
+	{Name: "date", S: &s1146, In: schema.InOptional, OutOptional: true},
+	{Name: "title", S: &s1147, In: schema.InOptional, OutOptional: true},
+	{Name: "amountMinor", S: &s1148, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s1149, In: schema.InOptional, OutOptional: true},
+	{Name: "category", S: &s1150, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1151, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s1152, In: schema.InOptional, OutOptional: true},
+	{Name: "defectId", S: &s1153, In: schema.InOptional, OutOptional: true},
+	{Name: "serviceLogId", S: &s1154, In: schema.InOptional, OutOptional: true},
+	{Name: "payee", S: &s1155, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s1156, In: schema.InOptional, OutOptional: true},
+	{Name: "paidByUserId", S: &s1157, In: schema.InOptional, OutOptional: true},
+	{Name: "paidByParticipantId", S: &s1158, In: schema.InOptional, OutOptional: true},
+	{Name: "splitMode", S: &s1159, In: schema.InOptional, OutOptional: true},
+	{Name: "shares", S: &s1160, In: schema.InOptional, OutOptional: true},
+	{Name: "shareAmounts", S: &s1161, In: schema.InOptional, OutOptional: true},
+	{Name: "participantIds", S: &s1162, In: schema.InOptional, OutOptional: true},
+	{Name: "outsideParticipantIds", S: &s1163, In: schema.InOptional, OutOptional: true},
+	{Name: "payers", S: &s1164, In: schema.InOptional, OutOptional: true},
+	{Name: "exchangeRate", S: &s1165, In: schema.InOptional, OutOptional: true},
+	{Name: "convertedAmountMinor", S: &s1167, In: schema.InOptional, OutOptional: true},
+	{Name: "countsAsExpense", S: &s1169, In: schema.InOptional, OutOptional: true},
+	{Name: "deductible", S: &s1170, In: schema.InOptional, OutOptional: true},
+	{Name: "tagIds", S: &s1171, In: schema.InOptional, OutOptional: true},
+	{Name: "financeSuggestionId", S: &s1172, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
+var s1174 = schema.S{K: schema.Optional, Elem: &s43}
+var s1175 = schema.S{K: schema.Optional, Elem: &s176}
+var s1173 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "bookId", S: &s1174, In: schema.InOptional, OutOptional: true},
+	{Name: "all", S: &s1175, In: schema.InOptional, OutOptional: true},
+}}
+var s1177 = schema.S{K: schema.Optional, Elem: &s176}
+var s1176 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "includeArchived", S: &s1161, In: schema.InOptional, OutOptional: true},
+	{Name: "includeArchived", S: &s1177, In: schema.InOptional, OutOptional: true},
 }}
-var s1163 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 60}}}
-var s1164 = schema.S{K: schema.Optional, Elem: &s79}
-var s1168 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 64}}}
-var s1169 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1167 = schema.S{K: schema.Pipe, Elem: &s1168, Next: &s1169}
-var s1166 = schema.S{K: schema.Nullable, Elem: &s1167}
-var s1165 = schema.S{K: schema.Optional, Elem: &s1166}
-var s1171 = schema.S{K: schema.Enum, Values: []any{"ownership", "equal", "none"}}
-var s1170 = schema.S{K: schema.Optional, Elem: &s1171}
-var s1173 = schema.S{K: schema.Bool}
-var s1172 = schema.S{K: schema.Optional, Elem: &s1173}
-var s1175 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
-var s1174 = schema.S{K: schema.Optional, Elem: &s1175}
-var s1177 = schema.S{K: schema.Bool}
-var s1176 = schema.S{K: schema.Optional, Elem: &s1177}
-var s1181 = schema.S{K: schema.Optional, Elem: &s43}
-var s1182 = schema.S{K: schema.Optional, Elem: &s43}
-var s1184 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 60}}}
-var s1183 = schema.S{K: schema.Optional, Elem: &s1184}
-var s1186 = schema.S{K: schema.Bool}
-var s1185 = schema.S{K: schema.Optional, Elem: &s1186}
-var s1180 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "userId", S: &s1181, In: schema.InOptional, OutOptional: true},
-	{Name: "participantId", S: &s1182, In: schema.InOptional, OutOptional: true},
-	{Name: "name", S: &s1183, In: schema.InOptional, OutOptional: true},
-	{Name: "archived", S: &s1185, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: bookParticipant, Msg: "Name a household member by userId, a person already in the book by participantId (with a name to rename them), or a new person outside the household by name (not archived)."}}}
-var s1179 = schema.S{K: schema.Array, Elem: &s1180, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 20}}}
-var s1178 = schema.S{K: schema.Optional, Elem: &s1179}
-var s1162 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "name", S: &s1163},
-	{Name: "slug", S: &s1164, In: schema.InOptional, OutOptional: true},
-	{Name: "icon", S: &s1165, In: schema.InOptional, OutOptional: true},
-	{Name: "defaultSplitMode", S: &s1170, In: schema.InOptional, OutOptional: true},
-	{Name: "taxRelevant", S: &s1172, In: schema.InOptional, OutOptional: true},
-	{Name: "sortOrder", S: &s1174, In: schema.InOptional, OutOptional: true},
-	{Name: "isDefault", S: &s1176, In: schema.InOptional, OutOptional: true},
-	{Name: "participants", S: &s1178, In: schema.InOptional, OutOptional: true},
-}}
-var s1188 = schema.S{K: schema.Optional, Elem: &s1163}
-var s1189 = schema.S{K: schema.Optional, Elem: &s79}
-var s1190 = schema.S{K: schema.Optional, Elem: &s1166}
-var s1191 = schema.S{K: schema.Optional, Elem: &s1171}
-var s1192 = schema.S{K: schema.Optional, Elem: &s1173}
-var s1193 = schema.S{K: schema.Optional, Elem: &s1175}
-var s1195 = schema.S{K: schema.Bool}
-var s1194 = schema.S{K: schema.Optional, Elem: &s1195}
-var s1197 = schema.S{K: schema.Bool}
-var s1196 = schema.S{K: schema.Optional, Elem: &s1197}
-var s1187 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "name", S: &s1188, In: schema.InOptional, OutOptional: true},
-	{Name: "slug", S: &s1189, In: schema.InOptional, OutOptional: true},
-	{Name: "icon", S: &s1190, In: schema.InOptional, OutOptional: true},
-	{Name: "defaultSplitMode", S: &s1191, In: schema.InOptional, OutOptional: true},
-	{Name: "taxRelevant", S: &s1192, In: schema.InOptional, OutOptional: true},
-	{Name: "sortOrder", S: &s1193, In: schema.InOptional, OutOptional: true},
-	{Name: "archived", S: &s1194, In: schema.InOptional, OutOptional: true},
-	{Name: "isDefault", S: &s1196, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1198 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "participants", S: &s1179},
-}}
-var s1200 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 40}}}
-var s1202 = schema.S{K: schema.Enum, Values: []any{"gray", "red", "orange", "amber", "green", "teal", "blue", "violet", "pink"}}
+var s1179 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 60}}}
+var s1180 = schema.S{K: schema.Optional, Elem: &s79}
+var s1184 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 64}}}
+var s1185 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1183 = schema.S{K: schema.Pipe, Elem: &s1184, Next: &s1185}
+var s1182 = schema.S{K: schema.Nullable, Elem: &s1183}
+var s1181 = schema.S{K: schema.Optional, Elem: &s1182}
+var s1187 = schema.S{K: schema.Enum, Values: []any{"ownership", "equal", "none"}}
+var s1186 = schema.S{K: schema.Optional, Elem: &s1187}
+var s1189 = schema.S{K: schema.Bool}
+var s1188 = schema.S{K: schema.Optional, Elem: &s1189}
+var s1191 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
+var s1190 = schema.S{K: schema.Optional, Elem: &s1191}
+var s1193 = schema.S{K: schema.Bool}
+var s1192 = schema.S{K: schema.Optional, Elem: &s1193}
+var s1197 = schema.S{K: schema.Optional, Elem: &s43}
+var s1198 = schema.S{K: schema.Optional, Elem: &s43}
+var s1200 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 60}}}
+var s1199 = schema.S{K: schema.Optional, Elem: &s1200}
+var s1202 = schema.S{K: schema.Bool}
 var s1201 = schema.S{K: schema.Optional, Elem: &s1202}
-var s1199 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "name", S: &s1200},
-	{Name: "color", S: &s1201, In: schema.InOptional, OutOptional: true},
+var s1196 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "userId", S: &s1197, In: schema.InOptional, OutOptional: true},
+	{Name: "participantId", S: &s1198, In: schema.InOptional, OutOptional: true},
+	{Name: "name", S: &s1199, In: schema.InOptional, OutOptional: true},
+	{Name: "archived", S: &s1201, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: bookParticipant, Msg: "Name a household member by userId, a person already in the book by participantId (with a name to rename them), or a new person outside the household by name (not archived)."}}}
+var s1195 = schema.S{K: schema.Array, Elem: &s1196, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 20}}}
+var s1194 = schema.S{K: schema.Optional, Elem: &s1195}
+var s1178 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "name", S: &s1179},
+	{Name: "slug", S: &s1180, In: schema.InOptional, OutOptional: true},
+	{Name: "icon", S: &s1181, In: schema.InOptional, OutOptional: true},
+	{Name: "defaultSplitMode", S: &s1186, In: schema.InOptional, OutOptional: true},
+	{Name: "taxRelevant", S: &s1188, In: schema.InOptional, OutOptional: true},
+	{Name: "sortOrder", S: &s1190, In: schema.InOptional, OutOptional: true},
+	{Name: "isDefault", S: &s1192, In: schema.InOptional, OutOptional: true},
+	{Name: "participants", S: &s1194, In: schema.InOptional, OutOptional: true},
 }}
-var s1204 = schema.S{K: schema.Optional, Elem: &s1200}
-var s1205 = schema.S{K: schema.Optional, Elem: &s1202}
+var s1204 = schema.S{K: schema.Optional, Elem: &s1179}
+var s1205 = schema.S{K: schema.Optional, Elem: &s79}
+var s1206 = schema.S{K: schema.Optional, Elem: &s1182}
+var s1207 = schema.S{K: schema.Optional, Elem: &s1187}
+var s1208 = schema.S{K: schema.Optional, Elem: &s1189}
+var s1209 = schema.S{K: schema.Optional, Elem: &s1191}
+var s1211 = schema.S{K: schema.Bool}
+var s1210 = schema.S{K: schema.Optional, Elem: &s1211}
+var s1213 = schema.S{K: schema.Bool}
+var s1212 = schema.S{K: schema.Optional, Elem: &s1213}
 var s1203 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
 	{Name: "name", S: &s1204, In: schema.InOptional, OutOptional: true},
-	{Name: "color", S: &s1205, In: schema.InOptional, OutOptional: true},
+	{Name: "slug", S: &s1205, In: schema.InOptional, OutOptional: true},
+	{Name: "icon", S: &s1206, In: schema.InOptional, OutOptional: true},
+	{Name: "defaultSplitMode", S: &s1207, In: schema.InOptional, OutOptional: true},
+	{Name: "taxRelevant", S: &s1208, In: schema.InOptional, OutOptional: true},
+	{Name: "sortOrder", S: &s1209, In: schema.InOptional, OutOptional: true},
+	{Name: "archived", S: &s1210, In: schema.InOptional, OutOptional: true},
+	{Name: "isDefault", S: &s1212, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1208 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1207 = schema.S{K: schema.Optional, Elem: &s1208}
-var s1210 = schema.S{K: schema.Nullable, Elem: &s966}
-var s1209 = schema.S{K: schema.Optional, Elem: &s1210}
-var s1211 = schema.S{K: schema.Enum, Values: []any{"month", "year"}}
-var s1212 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000000000}}}
-var s1214 = schema.S{K: schema.Bool}
-var s1213 = schema.S{K: schema.Optional, Elem: &s1214}
-var s1206 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bookId", S: &s1207, In: schema.InOptional, OutOptional: true},
-	{Name: "category", S: &s1209, In: schema.InOptional, OutOptional: true},
-	{Name: "period", S: &s1211},
-	{Name: "amountMinor", S: &s1212},
-	{Name: "active", S: &s1213, In: schema.InOptional, OutOptional: true},
+var s1214 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "participants", S: &s1195},
+}}
+var s1216 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 40}}}
+var s1218 = schema.S{K: schema.Enum, Values: []any{"gray", "red", "orange", "amber", "green", "teal", "blue", "violet", "pink"}}
+var s1217 = schema.S{K: schema.Optional, Elem: &s1218}
+var s1215 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "name", S: &s1216},
+	{Name: "color", S: &s1217, In: schema.InOptional, OutOptional: true},
+}}
+var s1220 = schema.S{K: schema.Optional, Elem: &s1216}
+var s1221 = schema.S{K: schema.Optional, Elem: &s1218}
+var s1219 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "name", S: &s1220, In: schema.InOptional, OutOptional: true},
+	{Name: "color", S: &s1221, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
+var s1224 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1223 = schema.S{K: schema.Optional, Elem: &s1224}
+var s1226 = schema.S{K: schema.Nullable, Elem: &s982}
+var s1225 = schema.S{K: schema.Optional, Elem: &s1226}
+var s1227 = schema.S{K: schema.Enum, Values: []any{"month", "year"}}
+var s1228 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000000000}}}
+var s1230 = schema.S{K: schema.Bool}
+var s1229 = schema.S{K: schema.Optional, Elem: &s1230}
+var s1222 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bookId", S: &s1223, In: schema.InOptional, OutOptional: true},
+	{Name: "category", S: &s1225, In: schema.InOptional, OutOptional: true},
+	{Name: "period", S: &s1227},
+	{Name: "amountMinor", S: &s1228},
+	{Name: "active", S: &s1229, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: budgetHasScope, Path: []any{"bookId"}, Msg: "Give a book, a category or both."}}}
-var s1217 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1990}, {Op: schema.OpLTE, N: 2200}}}
-var s1216 = schema.S{K: schema.Optional, Elem: &s1217}
-var s1219 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 12}}}
-var s1218 = schema.S{K: schema.Optional, Elem: &s1219}
-var s1215 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "year", S: &s1216, In: schema.InOptional, OutOptional: true},
-	{Name: "month", S: &s1218, In: schema.InOptional, OutOptional: true},
-}}
-var s1221 = schema.S{K: schema.Enum, Values: []any{"recurring", "insurance", "bill", "history", "task", "replacement"}}
-var s1222 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}}}
-var s1224 = schema.S{K: schema.Enum, Values: []any{"include", "exclude"}}
-var s1223 = schema.S{K: schema.Nullable, Elem: &s1224}
-var s1220 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "source", S: &s1221},
-	{Name: "ref", S: &s1222},
-	{Name: "choice", S: &s1223},
-}}
-var s1227 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1226 = schema.S{K: schema.Optional, Elem: &s1227}
-var s1229 = schema.S{K: schema.Nullable, Elem: &s966}
-var s1228 = schema.S{K: schema.Optional, Elem: &s1229}
-var s1230 = schema.S{K: schema.Optional, Elem: &s1211}
-var s1231 = schema.S{K: schema.Optional, Elem: &s1212}
-var s1233 = schema.S{K: schema.Bool}
+var s1233 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1990}, {Op: schema.OpLTE, N: 2200}}}
 var s1232 = schema.S{K: schema.Optional, Elem: &s1233}
-var s1225 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bookId", S: &s1226, In: schema.InOptional, OutOptional: true},
-	{Name: "category", S: &s1228, In: schema.InOptional, OutOptional: true},
-	{Name: "period", S: &s1230, In: schema.InOptional, OutOptional: true},
-	{Name: "amountMinor", S: &s1231, In: schema.InOptional, OutOptional: true},
-	{Name: "active", S: &s1232, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1235 = schema.S{K: schema.Optional, Elem: &s176}
-var s1236 = schema.S{K: schema.Optional, Elem: &s43}
-var s1234 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "active", S: &s1235, In: schema.InOptional, OutOptional: true},
-	{Name: "bookId", S: &s1236, In: schema.InOptional, OutOptional: true},
+var s1235 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 12}}}
+var s1234 = schema.S{K: schema.Optional, Elem: &s1235}
+var s1231 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "year", S: &s1232, In: schema.InOptional, OutOptional: true},
+	{Name: "month", S: &s1234, In: schema.InOptional, OutOptional: true},
 }}
-var s1238 = schema.S{K: schema.Optional, Elem: &s43}
-var s1239 = schema.S{K: schema.Optional, Elem: &s225}
-var s1240 = schema.S{K: schema.Optional, Elem: &s982}
-var s1241 = schema.S{K: schema.Optional, Elem: &s984}
-var s1242 = schema.S{K: schema.Optional, Elem: &s990}
-var s1243 = schema.S{K: schema.Optional, Elem: &s995}
-var s1244 = schema.S{K: schema.Optional, Elem: &s1000}
-var s1245 = schema.S{K: schema.Optional, Elem: &s858}
-var s1246 = schema.S{K: schema.Optional, Elem: &s860}
-var s1247 = schema.S{K: schema.Optional, Elem: &s1016}
-var s1248 = schema.S{K: schema.Optional, Elem: &s1034}
-var s1249 = schema.S{K: schema.Optional, Elem: &s1030}
-var s1250 = schema.S{K: schema.Default, Elem: &s1032, Default: "\"unknown\""}
-var s1251 = schema.S{K: schema.Enum, Values: []any{"monthly", "quarterly", "yearly"}}
-var s1253 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 12}}}
-var s1252 = schema.S{K: schema.Default, Elem: &s1253, Default: "1"}
-var s1255 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 31}}}
-var s1254 = schema.S{K: schema.Optional, Elem: &s1255}
-var s1257 = schema.S{K: schema.Nullable, Elem: &s214}
-var s1256 = schema.S{K: schema.Optional, Elem: &s1257}
-var s1259 = schema.S{K: schema.Bool}
-var s1258 = schema.S{K: schema.Optional, Elem: &s1259}
-var s1237 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bookId", S: &s1238, In: schema.InOptional, OutOptional: true},
-	{Name: "title", S: &s978},
-	{Name: "amountMinor", S: &s979},
-	{Name: "currency", S: &s1239, In: schema.InOptional, OutOptional: true},
-	{Name: "category", S: &s966},
-	{Name: "assetId", S: &s1240, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s1241, In: schema.InOptional, OutOptional: true},
-	{Name: "payee", S: &s1242, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s1243, In: schema.InOptional, OutOptional: true},
-	{Name: "paidByUserId", S: &s1244, In: schema.InOptional, OutOptional: true},
-	{Name: "splitMode", S: &s1245, In: schema.InOptional, OutOptional: true},
-	{Name: "shares", S: &s1246, In: schema.InOptional, OutOptional: true},
-	{Name: "participantIds", S: &s1247, In: schema.InOptional, OutOptional: true},
-	{Name: "tagIds", S: &s1248, In: schema.InOptional, OutOptional: true},
-	{Name: "countsAsExpense", S: &s1249, In: schema.InOptional, OutOptional: true},
-	{Name: "deductible", S: &s1250, In: schema.InDefaulted},
-	{Name: "frequency", S: &s1251},
-	{Name: "interval", S: &s1252, In: schema.InDefaulted},
-	{Name: "dayOfMonth", S: &s1254, In: schema.InOptional, OutOptional: true},
+var s1237 = schema.S{K: schema.Enum, Values: []any{"recurring", "insurance", "bill", "history", "task", "replacement"}}
+var s1238 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}}}
+var s1240 = schema.S{K: schema.Enum, Values: []any{"include", "exclude"}}
+var s1239 = schema.S{K: schema.Nullable, Elem: &s1240}
+var s1236 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "source", S: &s1237},
+	{Name: "ref", S: &s1238},
+	{Name: "choice", S: &s1239},
+}}
+var s1243 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1242 = schema.S{K: schema.Optional, Elem: &s1243}
+var s1245 = schema.S{K: schema.Nullable, Elem: &s982}
+var s1244 = schema.S{K: schema.Optional, Elem: &s1245}
+var s1246 = schema.S{K: schema.Optional, Elem: &s1227}
+var s1247 = schema.S{K: schema.Optional, Elem: &s1228}
+var s1249 = schema.S{K: schema.Bool}
+var s1248 = schema.S{K: schema.Optional, Elem: &s1249}
+var s1241 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bookId", S: &s1242, In: schema.InOptional, OutOptional: true},
+	{Name: "category", S: &s1244, In: schema.InOptional, OutOptional: true},
+	{Name: "period", S: &s1246, In: schema.InOptional, OutOptional: true},
+	{Name: "amountMinor", S: &s1247, In: schema.InOptional, OutOptional: true},
+	{Name: "active", S: &s1248, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
+var s1251 = schema.S{K: schema.Optional, Elem: &s176}
+var s1252 = schema.S{K: schema.Optional, Elem: &s43}
+var s1250 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "active", S: &s1251, In: schema.InOptional, OutOptional: true},
+	{Name: "bookId", S: &s1252, In: schema.InOptional, OutOptional: true},
+}}
+var s1254 = schema.S{K: schema.Optional, Elem: &s43}
+var s1255 = schema.S{K: schema.Optional, Elem: &s225}
+var s1256 = schema.S{K: schema.Optional, Elem: &s998}
+var s1257 = schema.S{K: schema.Optional, Elem: &s1000}
+var s1258 = schema.S{K: schema.Optional, Elem: &s1006}
+var s1259 = schema.S{K: schema.Optional, Elem: &s1011}
+var s1260 = schema.S{K: schema.Optional, Elem: &s1016}
+var s1261 = schema.S{K: schema.Optional, Elem: &s874}
+var s1262 = schema.S{K: schema.Optional, Elem: &s876}
+var s1263 = schema.S{K: schema.Optional, Elem: &s1032}
+var s1264 = schema.S{K: schema.Optional, Elem: &s1050}
+var s1265 = schema.S{K: schema.Optional, Elem: &s1046}
+var s1266 = schema.S{K: schema.Default, Elem: &s1048, Default: "\"unknown\""}
+var s1267 = schema.S{K: schema.Enum, Values: []any{"monthly", "quarterly", "yearly"}}
+var s1269 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 12}}}
+var s1268 = schema.S{K: schema.Default, Elem: &s1269, Default: "1"}
+var s1271 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 31}}}
+var s1270 = schema.S{K: schema.Optional, Elem: &s1271}
+var s1273 = schema.S{K: schema.Nullable, Elem: &s214}
+var s1272 = schema.S{K: schema.Optional, Elem: &s1273}
+var s1275 = schema.S{K: schema.Bool}
+var s1274 = schema.S{K: schema.Optional, Elem: &s1275}
+var s1253 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bookId", S: &s1254, In: schema.InOptional, OutOptional: true},
+	{Name: "title", S: &s994},
+	{Name: "amountMinor", S: &s995},
+	{Name: "currency", S: &s1255, In: schema.InOptional, OutOptional: true},
+	{Name: "category", S: &s982},
+	{Name: "assetId", S: &s1256, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s1257, In: schema.InOptional, OutOptional: true},
+	{Name: "payee", S: &s1258, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s1259, In: schema.InOptional, OutOptional: true},
+	{Name: "paidByUserId", S: &s1260, In: schema.InOptional, OutOptional: true},
+	{Name: "splitMode", S: &s1261, In: schema.InOptional, OutOptional: true},
+	{Name: "shares", S: &s1262, In: schema.InOptional, OutOptional: true},
+	{Name: "participantIds", S: &s1263, In: schema.InOptional, OutOptional: true},
+	{Name: "tagIds", S: &s1264, In: schema.InOptional, OutOptional: true},
+	{Name: "countsAsExpense", S: &s1265, In: schema.InOptional, OutOptional: true},
+	{Name: "deductible", S: &s1266, In: schema.InDefaulted},
+	{Name: "frequency", S: &s1267},
+	{Name: "interval", S: &s1268, In: schema.InDefaulted},
+	{Name: "dayOfMonth", S: &s1270, In: schema.InOptional, OutOptional: true},
 	{Name: "startDate", S: &s214},
-	{Name: "endDate", S: &s1256, In: schema.InOptional, OutOptional: true},
-	{Name: "active", S: &s1258, In: schema.InOptional, OutOptional: true},
+	{Name: "endDate", S: &s1272, In: schema.InOptional, OutOptional: true},
+	{Name: "active", S: &s1274, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: endsAfterStart, Path: []any{"endDate"}, Msg: "The end date must not be before the start date."}}}
-var s1261 = schema.S{K: schema.Optional, Elem: &s43}
-var s1262 = schema.S{K: schema.Optional, Elem: &s978}
-var s1263 = schema.S{K: schema.Optional, Elem: &s979}
-var s1264 = schema.S{K: schema.Optional, Elem: &s225}
-var s1265 = schema.S{K: schema.Optional, Elem: &s966}
-var s1266 = schema.S{K: schema.Optional, Elem: &s982}
-var s1267 = schema.S{K: schema.Optional, Elem: &s984}
-var s1268 = schema.S{K: schema.Optional, Elem: &s990}
-var s1269 = schema.S{K: schema.Optional, Elem: &s995}
-var s1270 = schema.S{K: schema.Optional, Elem: &s1000}
-var s1271 = schema.S{K: schema.Optional, Elem: &s858}
-var s1272 = schema.S{K: schema.Optional, Elem: &s860}
-var s1273 = schema.S{K: schema.Optional, Elem: &s1016}
-var s1274 = schema.S{K: schema.Optional, Elem: &s1034}
-var s1275 = schema.S{K: schema.Optional, Elem: &s1030}
-var s1276 = schema.S{K: schema.Optional, Elem: &s1032}
-var s1277 = schema.S{K: schema.Optional, Elem: &s1251}
-var s1278 = schema.S{K: schema.Optional, Elem: &s1253}
-var s1279 = schema.S{K: schema.Optional, Elem: &s1255}
-var s1280 = schema.S{K: schema.Optional, Elem: &s214}
-var s1282 = schema.S{K: schema.Nullable, Elem: &s214}
-var s1281 = schema.S{K: schema.Optional, Elem: &s1282}
-var s1284 = schema.S{K: schema.Bool}
-var s1283 = schema.S{K: schema.Optional, Elem: &s1284}
-var s1260 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bookId", S: &s1261, In: schema.InOptional, OutOptional: true},
-	{Name: "title", S: &s1262, In: schema.InOptional, OutOptional: true},
-	{Name: "amountMinor", S: &s1263, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s1264, In: schema.InOptional, OutOptional: true},
-	{Name: "category", S: &s1265, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1266, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s1267, In: schema.InOptional, OutOptional: true},
-	{Name: "payee", S: &s1268, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s1269, In: schema.InOptional, OutOptional: true},
-	{Name: "paidByUserId", S: &s1270, In: schema.InOptional, OutOptional: true},
-	{Name: "splitMode", S: &s1271, In: schema.InOptional, OutOptional: true},
-	{Name: "shares", S: &s1272, In: schema.InOptional, OutOptional: true},
-	{Name: "participantIds", S: &s1273, In: schema.InOptional, OutOptional: true},
-	{Name: "tagIds", S: &s1274, In: schema.InOptional, OutOptional: true},
-	{Name: "countsAsExpense", S: &s1275, In: schema.InOptional, OutOptional: true},
-	{Name: "deductible", S: &s1276, In: schema.InOptional, OutOptional: true},
-	{Name: "frequency", S: &s1277, In: schema.InOptional, OutOptional: true},
-	{Name: "interval", S: &s1278, In: schema.InOptional, OutOptional: true},
-	{Name: "dayOfMonth", S: &s1279, In: schema.InOptional, OutOptional: true},
-	{Name: "startDate", S: &s1280, In: schema.InOptional, OutOptional: true},
-	{Name: "endDate", S: &s1281, In: schema.InOptional, OutOptional: true},
-	{Name: "active", S: &s1283, In: schema.InOptional, OutOptional: true},
+var s1277 = schema.S{K: schema.Optional, Elem: &s43}
+var s1278 = schema.S{K: schema.Optional, Elem: &s994}
+var s1279 = schema.S{K: schema.Optional, Elem: &s995}
+var s1280 = schema.S{K: schema.Optional, Elem: &s225}
+var s1281 = schema.S{K: schema.Optional, Elem: &s982}
+var s1282 = schema.S{K: schema.Optional, Elem: &s998}
+var s1283 = schema.S{K: schema.Optional, Elem: &s1000}
+var s1284 = schema.S{K: schema.Optional, Elem: &s1006}
+var s1285 = schema.S{K: schema.Optional, Elem: &s1011}
+var s1286 = schema.S{K: schema.Optional, Elem: &s1016}
+var s1287 = schema.S{K: schema.Optional, Elem: &s874}
+var s1288 = schema.S{K: schema.Optional, Elem: &s876}
+var s1289 = schema.S{K: schema.Optional, Elem: &s1032}
+var s1290 = schema.S{K: schema.Optional, Elem: &s1050}
+var s1291 = schema.S{K: schema.Optional, Elem: &s1046}
+var s1292 = schema.S{K: schema.Optional, Elem: &s1048}
+var s1293 = schema.S{K: schema.Optional, Elem: &s1267}
+var s1294 = schema.S{K: schema.Optional, Elem: &s1269}
+var s1295 = schema.S{K: schema.Optional, Elem: &s1271}
+var s1296 = schema.S{K: schema.Optional, Elem: &s214}
+var s1298 = schema.S{K: schema.Nullable, Elem: &s214}
+var s1297 = schema.S{K: schema.Optional, Elem: &s1298}
+var s1300 = schema.S{K: schema.Bool}
+var s1299 = schema.S{K: schema.Optional, Elem: &s1300}
+var s1276 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bookId", S: &s1277, In: schema.InOptional, OutOptional: true},
+	{Name: "title", S: &s1278, In: schema.InOptional, OutOptional: true},
+	{Name: "amountMinor", S: &s1279, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s1280, In: schema.InOptional, OutOptional: true},
+	{Name: "category", S: &s1281, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1282, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s1283, In: schema.InOptional, OutOptional: true},
+	{Name: "payee", S: &s1284, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s1285, In: schema.InOptional, OutOptional: true},
+	{Name: "paidByUserId", S: &s1286, In: schema.InOptional, OutOptional: true},
+	{Name: "splitMode", S: &s1287, In: schema.InOptional, OutOptional: true},
+	{Name: "shares", S: &s1288, In: schema.InOptional, OutOptional: true},
+	{Name: "participantIds", S: &s1289, In: schema.InOptional, OutOptional: true},
+	{Name: "tagIds", S: &s1290, In: schema.InOptional, OutOptional: true},
+	{Name: "countsAsExpense", S: &s1291, In: schema.InOptional, OutOptional: true},
+	{Name: "deductible", S: &s1292, In: schema.InOptional, OutOptional: true},
+	{Name: "frequency", S: &s1293, In: schema.InOptional, OutOptional: true},
+	{Name: "interval", S: &s1294, In: schema.InOptional, OutOptional: true},
+	{Name: "dayOfMonth", S: &s1295, In: schema.InOptional, OutOptional: true},
+	{Name: "startDate", S: &s1296, In: schema.InOptional, OutOptional: true},
+	{Name: "endDate", S: &s1297, In: schema.InOptional, OutOptional: true},
+	{Name: "active", S: &s1299, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: endsAfterStart, Path: []any{"endDate"}, Msg: "The end date must not be before the start date."}, {Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1286 = schema.S{K: schema.Optional, Elem: &s43}
-var s1288 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1990}, {Op: schema.OpLTE, N: 2200}}}
-var s1287 = schema.S{K: schema.Optional, Elem: &s1288}
-var s1289 = schema.S{K: schema.Optional, Elem: &s214}
-var s1290 = schema.S{K: schema.Optional, Elem: &s214}
-var s1291 = schema.S{K: schema.Optional, Elem: &s43}
-var s1292 = schema.S{K: schema.Optional, Elem: &s176}
-var s1285 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1302 = schema.S{K: schema.Optional, Elem: &s43}
+var s1304 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1990}, {Op: schema.OpLTE, N: 2200}}}
+var s1303 = schema.S{K: schema.Optional, Elem: &s1304}
+var s1305 = schema.S{K: schema.Optional, Elem: &s214}
+var s1306 = schema.S{K: schema.Optional, Elem: &s214}
+var s1307 = schema.S{K: schema.Optional, Elem: &s43}
+var s1308 = schema.S{K: schema.Optional, Elem: &s176}
+var s1301 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "bookId", S: &s1286, In: schema.InOptional, OutOptional: true},
-	{Name: "year", S: &s1287, In: schema.InOptional, OutOptional: true},
-	{Name: "from", S: &s1289, In: schema.InOptional, OutOptional: true},
-	{Name: "to", S: &s1290, In: schema.InOptional, OutOptional: true},
-	{Name: "userId", S: &s1291, In: schema.InOptional, OutOptional: true},
-	{Name: "includeOutside", S: &s1292, In: schema.InOptional, OutOptional: true},
+	{Name: "bookId", S: &s1302, In: schema.InOptional, OutOptional: true},
+	{Name: "year", S: &s1303, In: schema.InOptional, OutOptional: true},
+	{Name: "from", S: &s1305, In: schema.InOptional, OutOptional: true},
+	{Name: "to", S: &s1306, In: schema.InOptional, OutOptional: true},
+	{Name: "userId", S: &s1307, In: schema.InOptional, OutOptional: true},
+	{Name: "includeOutside", S: &s1308, In: schema.InOptional, OutOptional: true},
 }}
-var s1295 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1294 = schema.S{K: schema.Optional, Elem: &s1295}
-var s1296 = schema.S{K: schema.Optional, Elem: &s43}
-var s1297 = schema.S{K: schema.Optional, Elem: &s43}
-var s1298 = schema.S{K: schema.Optional, Elem: &s43}
-var s1299 = schema.S{K: schema.Optional, Elem: &s43}
-var s1300 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000000000}}}
-var s1301 = schema.S{K: schema.Optional, Elem: &s225}
-var s1302 = schema.S{K: schema.Optional, Elem: &s1026}
-var s1303 = schema.S{K: schema.Optional, Elem: &s1028}
-var s1304 = schema.S{K: schema.Optional, Elem: &s214}
-var s1308 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
-var s1309 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1307 = schema.S{K: schema.Pipe, Elem: &s1308, Next: &s1309}
-var s1306 = schema.S{K: schema.Nullable, Elem: &s1307}
-var s1305 = schema.S{K: schema.Optional, Elem: &s1306}
-var s1311 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 8}, {Op: schema.OpMaxLen, N: 128}}}
+var s1311 = schema.S{K: schema.Nullable, Elem: &s43}
 var s1310 = schema.S{K: schema.Optional, Elem: &s1311}
-var s1293 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bookId", S: &s1294, In: schema.InOptional, OutOptional: true},
-	{Name: "fromUserId", S: &s1296, In: schema.InOptional, OutOptional: true},
-	{Name: "fromParticipantId", S: &s1297, In: schema.InOptional, OutOptional: true},
-	{Name: "toUserId", S: &s1298, In: schema.InOptional, OutOptional: true},
-	{Name: "toParticipantId", S: &s1299, In: schema.InOptional, OutOptional: true},
-	{Name: "amountMinor", S: &s1300},
-	{Name: "currency", S: &s1301, In: schema.InOptional, OutOptional: true},
-	{Name: "exchangeRate", S: &s1302, In: schema.InOptional, OutOptional: true},
-	{Name: "convertedAmountMinor", S: &s1303, In: schema.InOptional, OutOptional: true},
-	{Name: "date", S: &s1304, In: schema.InOptional, OutOptional: true},
-	{Name: "note", S: &s1305, In: schema.InOptional, OutOptional: true},
-	{Name: "idempotencyKey", S: &s1310, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: exactlyOneFrom, Path: []any{"fromUserId"}, Msg: "Name who paid by fromUserId or by fromParticipantId, exactly one."}, {Op: schema.OpRefine, Test: exactlyOneTo, Path: []any{"toUserId"}, Msg: "Name who received it by toUserId or by toParticipantId, exactly one."}}}
-var s1313 = schema.S{K: schema.Optional, Elem: &s1295}
+var s1312 = schema.S{K: schema.Optional, Elem: &s43}
+var s1313 = schema.S{K: schema.Optional, Elem: &s43}
 var s1314 = schema.S{K: schema.Optional, Elem: &s43}
 var s1315 = schema.S{K: schema.Optional, Elem: &s43}
-var s1316 = schema.S{K: schema.Optional, Elem: &s43}
-var s1317 = schema.S{K: schema.Optional, Elem: &s43}
-var s1318 = schema.S{K: schema.Optional, Elem: &s1300}
-var s1319 = schema.S{K: schema.Optional, Elem: &s225}
-var s1321 = schema.S{K: schema.Nullable, Elem: &s1026}
-var s1320 = schema.S{K: schema.Optional, Elem: &s1321}
-var s1323 = schema.S{K: schema.Nullable, Elem: &s1028}
-var s1322 = schema.S{K: schema.Optional, Elem: &s1323}
-var s1324 = schema.S{K: schema.Optional, Elem: &s214}
-var s1325 = schema.S{K: schema.Optional, Elem: &s1306}
-var s1312 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bookId", S: &s1313, In: schema.InOptional, OutOptional: true},
-	{Name: "fromUserId", S: &s1314, In: schema.InOptional, OutOptional: true},
-	{Name: "fromParticipantId", S: &s1315, In: schema.InOptional, OutOptional: true},
-	{Name: "toUserId", S: &s1316, In: schema.InOptional, OutOptional: true},
-	{Name: "toParticipantId", S: &s1317, In: schema.InOptional, OutOptional: true},
-	{Name: "amountMinor", S: &s1318, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s1319, In: schema.InOptional, OutOptional: true},
-	{Name: "exchangeRate", S: &s1320, In: schema.InOptional, OutOptional: true},
-	{Name: "convertedAmountMinor", S: &s1322, In: schema.InOptional, OutOptional: true},
-	{Name: "date", S: &s1324, In: schema.InOptional, OutOptional: true},
-	{Name: "note", S: &s1325, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: atMostOneFrom, Path: []any{"fromUserId"}, Msg: "Name who paid by fromUserId or by fromParticipantId, not both."}, {Op: schema.OpRefine, Test: atMostOneTo, Path: []any{"toUserId"}, Msg: "Name who received it by toUserId or by toParticipantId, not both."}, {Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1328 = schema.S{K: schema.Enum, Values: []any{"cost", "bill_task", "asset", "link"}}
-var s1327 = schema.S{K: schema.Optional, Elem: &s1328}
-var s1330 = schema.S{K: schema.Enum, Values: []any{"pending", "accepted", "dismissed"}}
-var s1329 = schema.S{K: schema.Default, Elem: &s1330, Default: "\"pending\""}
-var s1332 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 512}}}
-var s1331 = schema.S{K: schema.Optional, Elem: &s1332}
-var s1334 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 200}}}
-var s1333 = schema.S{K: schema.Default, Elem: &s1334, Default: "50"}
-var s1326 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "kind", S: &s1327, In: schema.InOptional, OutOptional: true},
-	{Name: "status", S: &s1329, In: schema.InDefaulted},
-	{Name: "cursor", S: &s1331, In: schema.InOptional, OutOptional: true},
-	{Name: "limit", S: &s1333, In: schema.InDefaulted},
-}}
-var s1337 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1316 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 100000000000}}}
+var s1317 = schema.S{K: schema.Optional, Elem: &s225}
+var s1318 = schema.S{K: schema.Optional, Elem: &s1042}
+var s1319 = schema.S{K: schema.Optional, Elem: &s1044}
+var s1320 = schema.S{K: schema.Optional, Elem: &s214}
+var s1324 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
+var s1325 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1323 = schema.S{K: schema.Pipe, Elem: &s1324, Next: &s1325}
+var s1322 = schema.S{K: schema.Nullable, Elem: &s1323}
+var s1321 = schema.S{K: schema.Optional, Elem: &s1322}
+var s1327 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 8}, {Op: schema.OpMaxLen, N: 128}}}
+var s1326 = schema.S{K: schema.Optional, Elem: &s1327}
+var s1309 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bookId", S: &s1310, In: schema.InOptional, OutOptional: true},
+	{Name: "fromUserId", S: &s1312, In: schema.InOptional, OutOptional: true},
+	{Name: "fromParticipantId", S: &s1313, In: schema.InOptional, OutOptional: true},
+	{Name: "toUserId", S: &s1314, In: schema.InOptional, OutOptional: true},
+	{Name: "toParticipantId", S: &s1315, In: schema.InOptional, OutOptional: true},
+	{Name: "amountMinor", S: &s1316},
+	{Name: "currency", S: &s1317, In: schema.InOptional, OutOptional: true},
+	{Name: "exchangeRate", S: &s1318, In: schema.InOptional, OutOptional: true},
+	{Name: "convertedAmountMinor", S: &s1319, In: schema.InOptional, OutOptional: true},
+	{Name: "date", S: &s1320, In: schema.InOptional, OutOptional: true},
+	{Name: "note", S: &s1321, In: schema.InOptional, OutOptional: true},
+	{Name: "idempotencyKey", S: &s1326, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: exactlyOneFrom, Path: []any{"fromUserId"}, Msg: "Name who paid by fromUserId or by fromParticipantId, exactly one."}, {Op: schema.OpRefine, Test: exactlyOneTo, Path: []any{"toUserId"}, Msg: "Name who received it by toUserId or by toParticipantId, exactly one."}}}
+var s1329 = schema.S{K: schema.Optional, Elem: &s1311}
+var s1330 = schema.S{K: schema.Optional, Elem: &s43}
+var s1331 = schema.S{K: schema.Optional, Elem: &s43}
+var s1332 = schema.S{K: schema.Optional, Elem: &s43}
+var s1333 = schema.S{K: schema.Optional, Elem: &s43}
+var s1334 = schema.S{K: schema.Optional, Elem: &s1316}
+var s1335 = schema.S{K: schema.Optional, Elem: &s225}
+var s1337 = schema.S{K: schema.Nullable, Elem: &s1042}
 var s1336 = schema.S{K: schema.Optional, Elem: &s1337}
-var s1338 = schema.S{K: schema.Optional, Elem: &s43}
-var s1339 = schema.S{K: schema.Optional, Elem: &s966}
-var s1343 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 4000}}}
-var s1344 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1342 = schema.S{K: schema.Pipe, Elem: &s1343, Next: &s1344}
-var s1341 = schema.S{K: schema.Nullable, Elem: &s1342}
-var s1340 = schema.S{K: schema.Optional, Elem: &s1341}
-var s1346 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1345 = schema.S{K: schema.Optional, Elem: &s1346}
-var s1348 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1339 = schema.S{K: schema.Nullable, Elem: &s1044}
+var s1338 = schema.S{K: schema.Optional, Elem: &s1339}
+var s1340 = schema.S{K: schema.Optional, Elem: &s214}
+var s1341 = schema.S{K: schema.Optional, Elem: &s1322}
+var s1328 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bookId", S: &s1329, In: schema.InOptional, OutOptional: true},
+	{Name: "fromUserId", S: &s1330, In: schema.InOptional, OutOptional: true},
+	{Name: "fromParticipantId", S: &s1331, In: schema.InOptional, OutOptional: true},
+	{Name: "toUserId", S: &s1332, In: schema.InOptional, OutOptional: true},
+	{Name: "toParticipantId", S: &s1333, In: schema.InOptional, OutOptional: true},
+	{Name: "amountMinor", S: &s1334, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s1335, In: schema.InOptional, OutOptional: true},
+	{Name: "exchangeRate", S: &s1336, In: schema.InOptional, OutOptional: true},
+	{Name: "convertedAmountMinor", S: &s1338, In: schema.InOptional, OutOptional: true},
+	{Name: "date", S: &s1340, In: schema.InOptional, OutOptional: true},
+	{Name: "note", S: &s1341, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: atMostOneFrom, Path: []any{"fromUserId"}, Msg: "Name who paid by fromUserId or by fromParticipantId, not both."}, {Op: schema.OpRefine, Test: atMostOneTo, Path: []any{"toUserId"}, Msg: "Name who received it by toUserId or by toParticipantId, not both."}, {Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
+var s1344 = schema.S{K: schema.Enum, Values: []any{"cost", "bill_task", "asset", "link"}}
+var s1343 = schema.S{K: schema.Optional, Elem: &s1344}
+var s1346 = schema.S{K: schema.Enum, Values: []any{"pending", "accepted", "dismissed"}}
+var s1345 = schema.S{K: schema.Default, Elem: &s1346, Default: "\"pending\""}
+var s1348 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 512}}}
 var s1347 = schema.S{K: schema.Optional, Elem: &s1348}
-var s1350 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1349 = schema.S{K: schema.Optional, Elem: &s1350}
-var s1352 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1351 = schema.S{K: schema.Optional, Elem: &s1352}
-var s1354 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1353 = schema.S{K: schema.Optional, Elem: &s1354}
-var s1355 = schema.S{K: schema.Optional, Elem: &s858}
-var s1356 = schema.S{K: schema.Optional, Elem: &s860}
-var s1357 = schema.S{K: schema.Optional, Elem: &s1016}
-var s1359 = schema.S{K: schema.Bool}
-var s1358 = schema.S{K: schema.Optional, Elem: &s1359}
-var s1360 = schema.S{K: schema.Optional, Elem: &s1032}
-var s1361 = schema.S{K: schema.Optional, Elem: &s1034}
-var s1362 = schema.S{K: schema.Optional, Elem: &s43}
-var s1364 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 120}}}
-var s1363 = schema.S{K: schema.Optional, Elem: &s1364}
-var s1366 = schema.S{K: schema.Enum, Values: []any{"device", "plant", "fixture", "vehicle", "other"}}
-var s1365 = schema.S{K: schema.Optional, Elem: &s1366}
-var s1335 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "title", S: &s1336, In: schema.InOptional, OutOptional: true},
-	{Name: "bookId", S: &s1338, In: schema.InOptional, OutOptional: true},
-	{Name: "category", S: &s1339, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s1340, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1345, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s1347, In: schema.InOptional, OutOptional: true},
-	{Name: "defectId", S: &s1349, In: schema.InOptional, OutOptional: true},
-	{Name: "serviceLogId", S: &s1351, In: schema.InOptional, OutOptional: true},
-	{Name: "paidByUserId", S: &s1353, In: schema.InOptional, OutOptional: true},
-	{Name: "splitMode", S: &s1355, In: schema.InOptional, OutOptional: true},
-	{Name: "shares", S: &s1356, In: schema.InOptional, OutOptional: true},
-	{Name: "participantIds", S: &s1357, In: schema.InOptional, OutOptional: true},
-	{Name: "countsAsExpense", S: &s1358, In: schema.InOptional, OutOptional: true},
-	{Name: "deductible", S: &s1360, In: schema.InOptional, OutOptional: true},
-	{Name: "tagIds", S: &s1361, In: schema.InOptional, OutOptional: true},
-	{Name: "receiptTaskId", S: &s1362, In: schema.InOptional, OutOptional: true},
-	{Name: "name", S: &s1363, In: schema.InOptional, OutOptional: true},
-	{Name: "assetKind", S: &s1365, In: schema.InOptional, OutOptional: true},
+var s1350 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 200}}}
+var s1349 = schema.S{K: schema.Default, Elem: &s1350, Default: "50"}
+var s1342 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "kind", S: &s1343, In: schema.InOptional, OutOptional: true},
+	{Name: "status", S: &s1345, In: schema.InDefaulted},
+	{Name: "cursor", S: &s1347, In: schema.InOptional, OutOptional: true},
+	{Name: "limit", S: &s1349, In: schema.InDefaulted},
 }}
-var s1368 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpRefine, Test: notZero, Msg: "The amount must not be zero."}}}
-var s1369 = schema.S{K: schema.Optional, Elem: &s225}
-var s1367 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "amountMinor", S: &s1368},
-	{Name: "currency", S: &s1369, In: schema.InOptional, OutOptional: true},
+var s1353 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1352 = schema.S{K: schema.Optional, Elem: &s1353}
+var s1354 = schema.S{K: schema.Optional, Elem: &s43}
+var s1355 = schema.S{K: schema.Optional, Elem: &s982}
+var s1359 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 4000}}}
+var s1360 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1358 = schema.S{K: schema.Pipe, Elem: &s1359, Next: &s1360}
+var s1357 = schema.S{K: schema.Nullable, Elem: &s1358}
+var s1356 = schema.S{K: schema.Optional, Elem: &s1357}
+var s1362 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1361 = schema.S{K: schema.Optional, Elem: &s1362}
+var s1364 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1363 = schema.S{K: schema.Optional, Elem: &s1364}
+var s1366 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1365 = schema.S{K: schema.Optional, Elem: &s1366}
+var s1368 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1367 = schema.S{K: schema.Optional, Elem: &s1368}
+var s1370 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1369 = schema.S{K: schema.Optional, Elem: &s1370}
+var s1371 = schema.S{K: schema.Optional, Elem: &s874}
+var s1372 = schema.S{K: schema.Optional, Elem: &s876}
+var s1373 = schema.S{K: schema.Optional, Elem: &s1032}
+var s1375 = schema.S{K: schema.Bool}
+var s1374 = schema.S{K: schema.Optional, Elem: &s1375}
+var s1376 = schema.S{K: schema.Optional, Elem: &s1048}
+var s1377 = schema.S{K: schema.Optional, Elem: &s1050}
+var s1378 = schema.S{K: schema.Optional, Elem: &s43}
+var s1380 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 120}}}
+var s1379 = schema.S{K: schema.Optional, Elem: &s1380}
+var s1382 = schema.S{K: schema.Enum, Values: []any{"device", "plant", "fixture", "vehicle", "other"}}
+var s1381 = schema.S{K: schema.Optional, Elem: &s1382}
+var s1351 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "title", S: &s1352, In: schema.InOptional, OutOptional: true},
+	{Name: "bookId", S: &s1354, In: schema.InOptional, OutOptional: true},
+	{Name: "category", S: &s1355, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s1356, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1361, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s1363, In: schema.InOptional, OutOptional: true},
+	{Name: "defectId", S: &s1365, In: schema.InOptional, OutOptional: true},
+	{Name: "serviceLogId", S: &s1367, In: schema.InOptional, OutOptional: true},
+	{Name: "paidByUserId", S: &s1369, In: schema.InOptional, OutOptional: true},
+	{Name: "splitMode", S: &s1371, In: schema.InOptional, OutOptional: true},
+	{Name: "shares", S: &s1372, In: schema.InOptional, OutOptional: true},
+	{Name: "participantIds", S: &s1373, In: schema.InOptional, OutOptional: true},
+	{Name: "countsAsExpense", S: &s1374, In: schema.InOptional, OutOptional: true},
+	{Name: "deductible", S: &s1376, In: schema.InOptional, OutOptional: true},
+	{Name: "tagIds", S: &s1377, In: schema.InOptional, OutOptional: true},
+	{Name: "receiptTaskId", S: &s1378, In: schema.InOptional, OutOptional: true},
+	{Name: "name", S: &s1379, In: schema.InOptional, OutOptional: true},
+	{Name: "assetKind", S: &s1381, In: schema.InOptional, OutOptional: true},
+}}
+var s1384 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpRefine, Test: notZero, Msg: "The amount must not be zero."}}}
+var s1385 = schema.S{K: schema.Optional, Elem: &s225}
+var s1383 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "amountMinor", S: &s1384},
+	{Name: "currency", S: &s1385, In: schema.InOptional, OutOptional: true},
 	{Name: "date", S: &s214},
 }}
-var s1372 = schema.S{K: schema.Enum, Values: []any{"open", "reported", "in_progress", "fixed", "rejected"}}
-var s1371 = schema.S{K: schema.Optional, Elem: &s1372}
-var s1373 = schema.S{K: schema.Optional, Elem: &s176}
-var s1375 = schema.S{K: schema.Enum, Values: []any{"low", "medium", "high"}}
-var s1374 = schema.S{K: schema.Optional, Elem: &s1375}
-var s1376 = schema.S{K: schema.Optional, Elem: &s43}
-var s1377 = schema.S{K: schema.Optional, Elem: &s43}
-var s1379 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s1378 = schema.S{K: schema.Optional, Elem: &s1379}
-var s1370 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
-	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "status", S: &s1371, In: schema.InOptional, OutOptional: true},
-	{Name: "active", S: &s1373, In: schema.InOptional, OutOptional: true},
-	{Name: "severity", S: &s1374, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s1376, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1377, In: schema.InOptional, OutOptional: true},
-	{Name: "q", S: &s1378, In: schema.InOptional, OutOptional: true},
-}}
-var s1381 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s1383 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50000}}}
-var s1382 = schema.S{K: schema.Default, Elem: &s1383, Default: "\"\""}
-var s1384 = schema.S{K: schema.Default, Elem: &s1375, Default: "\"medium\""}
-var s1386 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1385 = schema.S{K: schema.Optional, Elem: &s1386}
-var s1388 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1388 = schema.S{K: schema.Enum, Values: []any{"open", "reported", "in_progress", "fixed", "rejected"}}
 var s1387 = schema.S{K: schema.Optional, Elem: &s1388}
-var s1392 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
-var s1393 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1391 = schema.S{K: schema.Pipe, Elem: &s1392, Next: &s1393}
-var s1390 = schema.S{K: schema.Nullable, Elem: &s1391}
-var s1389 = schema.S{K: schema.Optional, Elem: &s1390}
-var s1394 = schema.S{K: schema.Optional, Elem: &s214}
-var s1396 = schema.S{K: schema.Nullable, Elem: &s214}
-var s1395 = schema.S{K: schema.Optional, Elem: &s1396}
-var s1398 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1397 = schema.S{K: schema.Optional, Elem: &s1398}
-var s1400 = schema.S{K: schema.Nullable, Elem: &s214}
-var s1399 = schema.S{K: schema.Optional, Elem: &s1400}
-var s1380 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "title", S: &s1381},
-	{Name: "descriptionMd", S: &s1382, In: schema.InDefaulted},
-	{Name: "severity", S: &s1384, In: schema.InDefaulted},
-	{Name: "roomId", S: &s1385, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1387, In: schema.InOptional, OutOptional: true},
-	{Name: "locationDetail", S: &s1389, In: schema.InOptional, OutOptional: true},
-	{Name: "discoveredOn", S: &s1394, In: schema.InOptional, OutOptional: true},
-	{Name: "reportedOn", S: &s1395, In: schema.InOptional, OutOptional: true},
-	{Name: "responsibleContactId", S: &s1397, In: schema.InOptional, OutOptional: true},
-	{Name: "deadlineDate", S: &s1399, In: schema.InOptional, OutOptional: true},
+var s1389 = schema.S{K: schema.Optional, Elem: &s176}
+var s1391 = schema.S{K: schema.Enum, Values: []any{"low", "medium", "high"}}
+var s1390 = schema.S{K: schema.Optional, Elem: &s1391}
+var s1392 = schema.S{K: schema.Optional, Elem: &s43}
+var s1393 = schema.S{K: schema.Optional, Elem: &s43}
+var s1395 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s1394 = schema.S{K: schema.Optional, Elem: &s1395}
+var s1386 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
+	{Name: "limit", S: &s74, In: schema.InDefaulted},
+	{Name: "status", S: &s1387, In: schema.InOptional, OutOptional: true},
+	{Name: "active", S: &s1389, In: schema.InOptional, OutOptional: true},
+	{Name: "severity", S: &s1390, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s1392, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1393, In: schema.InOptional, OutOptional: true},
+	{Name: "q", S: &s1394, In: schema.InOptional, OutOptional: true},
 }}
-var s1402 = schema.S{K: schema.Optional, Elem: &s1372}
-var s1403 = schema.S{K: schema.Optional, Elem: &s43}
-var s1401 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "status", S: &s1402, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s1403, In: schema.InOptional, OutOptional: true},
-}}
-var s1405 = schema.S{K: schema.Optional, Elem: &s1381}
-var s1406 = schema.S{K: schema.Optional, Elem: &s1383}
-var s1407 = schema.S{K: schema.Optional, Elem: &s1375}
-var s1408 = schema.S{K: schema.Optional, Elem: &s1386}
-var s1409 = schema.S{K: schema.Optional, Elem: &s1388}
-var s1410 = schema.S{K: schema.Optional, Elem: &s1390}
-var s1411 = schema.S{K: schema.Optional, Elem: &s214}
-var s1412 = schema.S{K: schema.Optional, Elem: &s1396}
-var s1413 = schema.S{K: schema.Optional, Elem: &s1398}
-var s1414 = schema.S{K: schema.Optional, Elem: &s1400}
-var s1416 = schema.S{K: schema.Enum, Values: []any{"handover"}}
+var s1397 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1399 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50000}}}
+var s1398 = schema.S{K: schema.Default, Elem: &s1399, Default: "\"\""}
+var s1400 = schema.S{K: schema.Default, Elem: &s1391, Default: "\"medium\""}
+var s1402 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1401 = schema.S{K: schema.Optional, Elem: &s1402}
+var s1404 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1403 = schema.S{K: schema.Optional, Elem: &s1404}
+var s1408 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
+var s1409 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1407 = schema.S{K: schema.Pipe, Elem: &s1408, Next: &s1409}
+var s1406 = schema.S{K: schema.Nullable, Elem: &s1407}
+var s1405 = schema.S{K: schema.Optional, Elem: &s1406}
+var s1410 = schema.S{K: schema.Optional, Elem: &s214}
+var s1412 = schema.S{K: schema.Nullable, Elem: &s214}
+var s1411 = schema.S{K: schema.Optional, Elem: &s1412}
+var s1414 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1413 = schema.S{K: schema.Optional, Elem: &s1414}
+var s1416 = schema.S{K: schema.Nullable, Elem: &s214}
 var s1415 = schema.S{K: schema.Optional, Elem: &s1416}
-var s1418 = schema.S{K: schema.Nullable, Elem: &s214}
-var s1417 = schema.S{K: schema.Optional, Elem: &s1418}
-var s1420 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50000}}}
-var s1419 = schema.S{K: schema.Optional, Elem: &s1420}
-var s1404 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "title", S: &s1405, In: schema.InOptional, OutOptional: true},
-	{Name: "descriptionMd", S: &s1406, In: schema.InOptional, OutOptional: true},
-	{Name: "severity", S: &s1407, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s1408, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1409, In: schema.InOptional, OutOptional: true},
-	{Name: "locationDetail", S: &s1410, In: schema.InOptional, OutOptional: true},
-	{Name: "discoveredOn", S: &s1411, In: schema.InOptional, OutOptional: true},
-	{Name: "reportedOn", S: &s1412, In: schema.InOptional, OutOptional: true},
+var s1396 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "title", S: &s1397},
+	{Name: "descriptionMd", S: &s1398, In: schema.InDefaulted},
+	{Name: "severity", S: &s1400, In: schema.InDefaulted},
+	{Name: "roomId", S: &s1401, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1403, In: schema.InOptional, OutOptional: true},
+	{Name: "locationDetail", S: &s1405, In: schema.InOptional, OutOptional: true},
+	{Name: "discoveredOn", S: &s1410, In: schema.InOptional, OutOptional: true},
+	{Name: "reportedOn", S: &s1411, In: schema.InOptional, OutOptional: true},
 	{Name: "responsibleContactId", S: &s1413, In: schema.InOptional, OutOptional: true},
-	{Name: "deadlineDate", S: &s1414, In: schema.InOptional, OutOptional: true},
-	{Name: "deadlineSource", S: &s1415, In: schema.InOptional, OutOptional: true},
-	{Name: "fixedOn", S: &s1417, In: schema.InOptional, OutOptional: true},
-	{Name: "resolutionMd", S: &s1419, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: oneDeadline, Path: []any{"deadlineSource"}, Msg: "Give either deadlineDate or deadlineSource."}, {Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1423 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 10000}}}
-var s1422 = schema.S{K: schema.Optional, Elem: &s1423}
-var s1424 = schema.S{K: schema.Optional, Elem: &s214}
-var s1425 = schema.S{K: schema.Optional, Elem: &s214}
-var s1421 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "status", S: &s1372},
-	{Name: "note", S: &s1422, In: schema.InOptional, OutOptional: true},
-	{Name: "reportedOn", S: &s1424, In: schema.InOptional, OutOptional: true},
-	{Name: "fixedOn", S: &s1425, In: schema.InOptional, OutOptional: true},
+	{Name: "deadlineDate", S: &s1415, In: schema.InOptional, OutOptional: true},
 }}
-var s1427 = schema.S{K: schema.Enum, Values: []any{"correspondence"}}
-var s1428 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 10000}}}
-var s1430 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
-var s1429 = schema.S{K: schema.Optional, Elem: &s1430}
-var s1426 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "type", S: &s1427},
-	{Name: "bodyMd", S: &s1428},
-	{Name: "externalRef", S: &s1429, In: schema.InOptional, OutOptional: true},
+var s1418 = schema.S{K: schema.Optional, Elem: &s1388}
+var s1419 = schema.S{K: schema.Optional, Elem: &s43}
+var s1417 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "status", S: &s1418, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s1419, In: schema.InOptional, OutOptional: true},
 }}
-var s1432 = schema.S{K: schema.Optional, Elem: &s43}
-var s1434 = schema.S{K: schema.Enum, Values: []any{"motor_liability", "motor_partial_casco", "motor_full_casco", "household", "personal_liability", "building", "legal", "travel", "health", "life", "other"}}
+var s1421 = schema.S{K: schema.Optional, Elem: &s1397}
+var s1422 = schema.S{K: schema.Optional, Elem: &s1399}
+var s1423 = schema.S{K: schema.Optional, Elem: &s1391}
+var s1424 = schema.S{K: schema.Optional, Elem: &s1402}
+var s1425 = schema.S{K: schema.Optional, Elem: &s1404}
+var s1426 = schema.S{K: schema.Optional, Elem: &s1406}
+var s1427 = schema.S{K: schema.Optional, Elem: &s214}
+var s1428 = schema.S{K: schema.Optional, Elem: &s1412}
+var s1429 = schema.S{K: schema.Optional, Elem: &s1414}
+var s1430 = schema.S{K: schema.Optional, Elem: &s1416}
+var s1432 = schema.S{K: schema.Enum, Values: []any{"handover"}}
+var s1431 = schema.S{K: schema.Optional, Elem: &s1432}
+var s1434 = schema.S{K: schema.Nullable, Elem: &s214}
 var s1433 = schema.S{K: schema.Optional, Elem: &s1434}
-var s1435 = schema.S{K: schema.Optional, Elem: &s176}
-var s1437 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s1436 = schema.S{K: schema.Optional, Elem: &s1437}
-var s1431 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1436 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50000}}}
+var s1435 = schema.S{K: schema.Optional, Elem: &s1436}
+var s1420 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "title", S: &s1421, In: schema.InOptional, OutOptional: true},
+	{Name: "descriptionMd", S: &s1422, In: schema.InOptional, OutOptional: true},
+	{Name: "severity", S: &s1423, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s1424, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1425, In: schema.InOptional, OutOptional: true},
+	{Name: "locationDetail", S: &s1426, In: schema.InOptional, OutOptional: true},
+	{Name: "discoveredOn", S: &s1427, In: schema.InOptional, OutOptional: true},
+	{Name: "reportedOn", S: &s1428, In: schema.InOptional, OutOptional: true},
+	{Name: "responsibleContactId", S: &s1429, In: schema.InOptional, OutOptional: true},
+	{Name: "deadlineDate", S: &s1430, In: schema.InOptional, OutOptional: true},
+	{Name: "deadlineSource", S: &s1431, In: schema.InOptional, OutOptional: true},
+	{Name: "fixedOn", S: &s1433, In: schema.InOptional, OutOptional: true},
+	{Name: "resolutionMd", S: &s1435, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: oneDeadline, Path: []any{"deadlineSource"}, Msg: "Give either deadlineDate or deadlineSource."}, {Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
+var s1439 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 10000}}}
+var s1438 = schema.S{K: schema.Optional, Elem: &s1439}
+var s1440 = schema.S{K: schema.Optional, Elem: &s214}
+var s1441 = schema.S{K: schema.Optional, Elem: &s214}
+var s1437 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "status", S: &s1388},
+	{Name: "note", S: &s1438, In: schema.InOptional, OutOptional: true},
+	{Name: "reportedOn", S: &s1440, In: schema.InOptional, OutOptional: true},
+	{Name: "fixedOn", S: &s1441, In: schema.InOptional, OutOptional: true},
+}}
+var s1443 = schema.S{K: schema.Enum, Values: []any{"correspondence"}}
+var s1444 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 10000}}}
+var s1446 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
+var s1445 = schema.S{K: schema.Optional, Elem: &s1446}
+var s1442 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "type", S: &s1443},
+	{Name: "bodyMd", S: &s1444},
+	{Name: "externalRef", S: &s1445, In: schema.InOptional, OutOptional: true},
+}}
+var s1448 = schema.S{K: schema.Optional, Elem: &s43}
+var s1450 = schema.S{K: schema.Enum, Values: []any{"motor_liability", "motor_partial_casco", "motor_full_casco", "household", "personal_liability", "building", "legal", "travel", "health", "life", "other"}}
+var s1449 = schema.S{K: schema.Optional, Elem: &s1450}
+var s1451 = schema.S{K: schema.Optional, Elem: &s176}
+var s1453 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s1452 = schema.S{K: schema.Optional, Elem: &s1453}
+var s1447 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "assetId", S: &s1432, In: schema.InOptional, OutOptional: true},
-	{Name: "type", S: &s1433, In: schema.InOptional, OutOptional: true},
-	{Name: "archived", S: &s1435, In: schema.InOptional, OutOptional: true},
-	{Name: "q", S: &s1436, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1448, In: schema.InOptional, OutOptional: true},
+	{Name: "type", S: &s1449, In: schema.InOptional, OutOptional: true},
+	{Name: "archived", S: &s1451, In: schema.InOptional, OutOptional: true},
+	{Name: "q", S: &s1452, In: schema.InOptional, OutOptional: true},
 }}
-var s1439 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s1440 = schema.S{K: schema.Default, Elem: &s1434, Default: "\"other\""}
-var s1442 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1441 = schema.S{K: schema.Optional, Elem: &s1442}
-var s1446 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 100}}}
-var s1447 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1445 = schema.S{K: schema.Pipe, Elem: &s1446, Next: &s1447}
-var s1444 = schema.S{K: schema.Nullable, Elem: &s1445}
-var s1443 = schema.S{K: schema.Optional, Elem: &s1444}
-var s1448 = schema.S{K: schema.Optional, Elem: &s225}
-var s1450 = schema.S{K: schema.Enum, Values: []any{"monthly", "quarterly", "semiannual", "annual"}}
-var s1449 = schema.S{K: schema.Default, Elem: &s1450, Default: "\"annual\""}
-var s1452 = schema.S{K: schema.Nullable, Elem: &s222}
-var s1451 = schema.S{K: schema.Optional, Elem: &s1452}
-var s1454 = schema.S{K: schema.Nullable, Elem: &s214}
-var s1453 = schema.S{K: schema.Optional, Elem: &s1454}
-var s1456 = schema.S{K: schema.Enum, Values: []any{"auto", "fixed"}}
-var s1455 = schema.S{K: schema.Default, Elem: &s1456, Default: "\"auto\""}
-var s1459 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 120}}}
-var s1458 = schema.S{K: schema.Nullable, Elem: &s1459}
+var s1455 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1456 = schema.S{K: schema.Default, Elem: &s1450, Default: "\"other\""}
+var s1458 = schema.S{K: schema.Nullable, Elem: &s43}
 var s1457 = schema.S{K: schema.Optional, Elem: &s1458}
-var s1463 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 60}}}
-var s1464 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1462 = schema.S{K: schema.Pipe, Elem: &s1463, Next: &s1464}
-var s1461 = schema.S{K: schema.Nullable, Elem: &s1462}
-var s1460 = schema.S{K: schema.Optional, Elem: &s1461}
-var s1466 = schema.S{K: schema.Bool}
-var s1465 = schema.S{K: schema.Default, Elem: &s1466, Default: "false"}
-var s1470 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 10000}}}
-var s1471 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1469 = schema.S{K: schema.Pipe, Elem: &s1470, Next: &s1471}
-var s1468 = schema.S{K: schema.Nullable, Elem: &s1469}
+var s1462 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 100}}}
+var s1463 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1461 = schema.S{K: schema.Pipe, Elem: &s1462, Next: &s1463}
+var s1460 = schema.S{K: schema.Nullable, Elem: &s1461}
+var s1459 = schema.S{K: schema.Optional, Elem: &s1460}
+var s1464 = schema.S{K: schema.Optional, Elem: &s225}
+var s1466 = schema.S{K: schema.Enum, Values: []any{"monthly", "quarterly", "semiannual", "annual"}}
+var s1465 = schema.S{K: schema.Default, Elem: &s1466, Default: "\"annual\""}
+var s1468 = schema.S{K: schema.Nullable, Elem: &s222}
 var s1467 = schema.S{K: schema.Optional, Elem: &s1468}
-var s1473 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
-var s1472 = schema.S{K: schema.Default, Elem: &s1473, Default: "[]"}
-var s1438 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "title", S: &s1439},
-	{Name: "type", S: &s1440, In: schema.InDefaulted},
-	{Name: "insurerContactId", S: &s1441, In: schema.InOptional, OutOptional: true},
-	{Name: "policyNumber", S: &s1443, In: schema.InOptional, OutOptional: true},
+var s1470 = schema.S{K: schema.Nullable, Elem: &s214}
+var s1469 = schema.S{K: schema.Optional, Elem: &s1470}
+var s1472 = schema.S{K: schema.Enum, Values: []any{"auto", "fixed"}}
+var s1471 = schema.S{K: schema.Default, Elem: &s1472, Default: "\"auto\""}
+var s1475 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 120}}}
+var s1474 = schema.S{K: schema.Nullable, Elem: &s1475}
+var s1473 = schema.S{K: schema.Optional, Elem: &s1474}
+var s1479 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 60}}}
+var s1480 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1478 = schema.S{K: schema.Pipe, Elem: &s1479, Next: &s1480}
+var s1477 = schema.S{K: schema.Nullable, Elem: &s1478}
+var s1476 = schema.S{K: schema.Optional, Elem: &s1477}
+var s1482 = schema.S{K: schema.Bool}
+var s1481 = schema.S{K: schema.Default, Elem: &s1482, Default: "false"}
+var s1486 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 10000}}}
+var s1487 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1485 = schema.S{K: schema.Pipe, Elem: &s1486, Next: &s1487}
+var s1484 = schema.S{K: schema.Nullable, Elem: &s1485}
+var s1483 = schema.S{K: schema.Optional, Elem: &s1484}
+var s1489 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
+var s1488 = schema.S{K: schema.Default, Elem: &s1489, Default: "[]"}
+var s1454 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "title", S: &s1455},
+	{Name: "type", S: &s1456, In: schema.InDefaulted},
+	{Name: "insurerContactId", S: &s1457, In: schema.InOptional, OutOptional: true},
+	{Name: "policyNumber", S: &s1459, In: schema.InOptional, OutOptional: true},
 	{Name: "premiumMinor", S: &s222},
-	{Name: "currency", S: &s1448, In: schema.InOptional, OutOptional: true},
-	{Name: "premiumPeriod", S: &s1449, In: schema.InDefaulted},
-	{Name: "deductibleMinor", S: &s1451, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s1464, In: schema.InOptional, OutOptional: true},
+	{Name: "premiumPeriod", S: &s1465, In: schema.InDefaulted},
+	{Name: "deductibleMinor", S: &s1467, In: schema.InOptional, OutOptional: true},
 	{Name: "startDate", S: &s214},
-	{Name: "endDate", S: &s1453, In: schema.InOptional, OutOptional: true},
-	{Name: "renewal", S: &s1455, In: schema.InDefaulted},
-	{Name: "cancellationNoticeMonths", S: &s1457, In: schema.InOptional, OutOptional: true},
-	{Name: "assistancePhone", S: &s1460, In: schema.InOptional, OutOptional: true},
-	{Name: "showOnEmergency", S: &s1465, In: schema.InDefaulted},
-	{Name: "notes", S: &s1467, In: schema.InOptional, OutOptional: true},
-	{Name: "assetIds", S: &s1472, In: schema.InDefaulted},
+	{Name: "endDate", S: &s1469, In: schema.InOptional, OutOptional: true},
+	{Name: "renewal", S: &s1471, In: schema.InDefaulted},
+	{Name: "cancellationNoticeMonths", S: &s1473, In: schema.InOptional, OutOptional: true},
+	{Name: "assistancePhone", S: &s1476, In: schema.InOptional, OutOptional: true},
+	{Name: "showOnEmergency", S: &s1481, In: schema.InDefaulted},
+	{Name: "notes", S: &s1483, In: schema.InOptional, OutOptional: true},
+	{Name: "assetIds", S: &s1488, In: schema.InDefaulted},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: endsAfterStart, Path: []any{"endDate"}, Msg: "The end date must not be before the start date."}}}
-var s1475 = schema.S{K: schema.Optional, Elem: &s1439}
-var s1476 = schema.S{K: schema.Optional, Elem: &s1434}
-var s1477 = schema.S{K: schema.Optional, Elem: &s1442}
-var s1478 = schema.S{K: schema.Optional, Elem: &s1444}
-var s1479 = schema.S{K: schema.Optional, Elem: &s222}
-var s1480 = schema.S{K: schema.Optional, Elem: &s225}
-var s1481 = schema.S{K: schema.Optional, Elem: &s1450}
-var s1482 = schema.S{K: schema.Optional, Elem: &s1452}
-var s1483 = schema.S{K: schema.Optional, Elem: &s214}
-var s1484 = schema.S{K: schema.Optional, Elem: &s1454}
-var s1485 = schema.S{K: schema.Optional, Elem: &s1456}
-var s1486 = schema.S{K: schema.Optional, Elem: &s1458}
-var s1487 = schema.S{K: schema.Optional, Elem: &s1461}
-var s1488 = schema.S{K: schema.Optional, Elem: &s1466}
-var s1489 = schema.S{K: schema.Optional, Elem: &s1468}
-var s1490 = schema.S{K: schema.Optional, Elem: &s1473}
-var s1492 = schema.S{K: schema.Bool}
-var s1491 = schema.S{K: schema.Optional, Elem: &s1492}
-var s1474 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "title", S: &s1475, In: schema.InOptional, OutOptional: true},
-	{Name: "type", S: &s1476, In: schema.InOptional, OutOptional: true},
-	{Name: "insurerContactId", S: &s1477, In: schema.InOptional, OutOptional: true},
-	{Name: "policyNumber", S: &s1478, In: schema.InOptional, OutOptional: true},
-	{Name: "premiumMinor", S: &s1479, In: schema.InOptional, OutOptional: true},
-	{Name: "currency", S: &s1480, In: schema.InOptional, OutOptional: true},
-	{Name: "premiumPeriod", S: &s1481, In: schema.InOptional, OutOptional: true},
-	{Name: "deductibleMinor", S: &s1482, In: schema.InOptional, OutOptional: true},
-	{Name: "startDate", S: &s1483, In: schema.InOptional, OutOptional: true},
-	{Name: "endDate", S: &s1484, In: schema.InOptional, OutOptional: true},
-	{Name: "renewal", S: &s1485, In: schema.InOptional, OutOptional: true},
-	{Name: "cancellationNoticeMonths", S: &s1486, In: schema.InOptional, OutOptional: true},
-	{Name: "assistancePhone", S: &s1487, In: schema.InOptional, OutOptional: true},
-	{Name: "showOnEmergency", S: &s1488, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s1489, In: schema.InOptional, OutOptional: true},
-	{Name: "assetIds", S: &s1490, In: schema.InOptional, OutOptional: true},
-	{Name: "archived", S: &s1491, In: schema.InOptional, OutOptional: true},
+var s1491 = schema.S{K: schema.Optional, Elem: &s1455}
+var s1492 = schema.S{K: schema.Optional, Elem: &s1450}
+var s1493 = schema.S{K: schema.Optional, Elem: &s1458}
+var s1494 = schema.S{K: schema.Optional, Elem: &s1460}
+var s1495 = schema.S{K: schema.Optional, Elem: &s222}
+var s1496 = schema.S{K: schema.Optional, Elem: &s225}
+var s1497 = schema.S{K: schema.Optional, Elem: &s1466}
+var s1498 = schema.S{K: schema.Optional, Elem: &s1468}
+var s1499 = schema.S{K: schema.Optional, Elem: &s214}
+var s1500 = schema.S{K: schema.Optional, Elem: &s1470}
+var s1501 = schema.S{K: schema.Optional, Elem: &s1472}
+var s1502 = schema.S{K: schema.Optional, Elem: &s1474}
+var s1503 = schema.S{K: schema.Optional, Elem: &s1477}
+var s1504 = schema.S{K: schema.Optional, Elem: &s1482}
+var s1505 = schema.S{K: schema.Optional, Elem: &s1484}
+var s1506 = schema.S{K: schema.Optional, Elem: &s1489}
+var s1508 = schema.S{K: schema.Bool}
+var s1507 = schema.S{K: schema.Optional, Elem: &s1508}
+var s1490 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "title", S: &s1491, In: schema.InOptional, OutOptional: true},
+	{Name: "type", S: &s1492, In: schema.InOptional, OutOptional: true},
+	{Name: "insurerContactId", S: &s1493, In: schema.InOptional, OutOptional: true},
+	{Name: "policyNumber", S: &s1494, In: schema.InOptional, OutOptional: true},
+	{Name: "premiumMinor", S: &s1495, In: schema.InOptional, OutOptional: true},
+	{Name: "currency", S: &s1496, In: schema.InOptional, OutOptional: true},
+	{Name: "premiumPeriod", S: &s1497, In: schema.InOptional, OutOptional: true},
+	{Name: "deductibleMinor", S: &s1498, In: schema.InOptional, OutOptional: true},
+	{Name: "startDate", S: &s1499, In: schema.InOptional, OutOptional: true},
+	{Name: "endDate", S: &s1500, In: schema.InOptional, OutOptional: true},
+	{Name: "renewal", S: &s1501, In: schema.InOptional, OutOptional: true},
+	{Name: "cancellationNoticeMonths", S: &s1502, In: schema.InOptional, OutOptional: true},
+	{Name: "assistancePhone", S: &s1503, In: schema.InOptional, OutOptional: true},
+	{Name: "showOnEmergency", S: &s1504, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s1505, In: schema.InOptional, OutOptional: true},
+	{Name: "assetIds", S: &s1506, In: schema.InOptional, OutOptional: true},
+	{Name: "archived", S: &s1507, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: endsAfterStart, Path: []any{"endDate"}, Msg: "The end date must not be before the start date."}, {Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1494 = schema.S{K: schema.Optional, Elem: &s176}
-var s1493 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1510 = schema.S{K: schema.Optional, Elem: &s176}
+var s1509 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "archived", S: &s1494, In: schema.InOptional, OutOptional: true},
+	{Name: "archived", S: &s1510, In: schema.InOptional, OutOptional: true},
 }}
-var s1497 = schema.S{K: schema.Enum, Values: []any{"open", "resolved", "all"}}
-var s1496 = schema.S{K: schema.Default, Elem: &s1497, Default: "\"open\""}
-var s1495 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1513 = schema.S{K: schema.Enum, Values: []any{"open", "resolved", "all"}}
+var s1512 = schema.S{K: schema.Default, Elem: &s1513, Default: "\"open\""}
+var s1511 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "status", S: &s1496, In: schema.InDefaulted},
+	{Name: "status", S: &s1512, In: schema.InDefaulted},
 }}
-var s1499 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 2000}}}
-var s1498 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "body", S: &s1499},
+var s1515 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 2000}}}
+var s1514 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "body", S: &s1515},
 }}
-var s1501 = schema.S{K: schema.Optional, Elem: &s1499}
-var s1503 = schema.S{K: schema.Enum, Values: []any{"open", "resolved"}}
-var s1502 = schema.S{K: schema.Optional, Elem: &s1503}
-var s1500 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "body", S: &s1501, In: schema.InOptional, OutOptional: true},
-	{Name: "status", S: &s1502, In: schema.InOptional, OutOptional: true},
+var s1517 = schema.S{K: schema.Optional, Elem: &s1515}
+var s1519 = schema.S{K: schema.Enum, Values: []any{"open", "resolved"}}
+var s1518 = schema.S{K: schema.Optional, Elem: &s1519}
+var s1516 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "body", S: &s1517, In: schema.InOptional, OutOptional: true},
+	{Name: "status", S: &s1518, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1505 = schema.S{K: schema.Optional, Elem: &s214}
-var s1506 = schema.S{K: schema.Optional, Elem: &s214}
-var s1507 = schema.S{K: schema.Optional, Elem: &s43}
-var s1508 = schema.S{K: schema.Optional, Elem: &s43}
-var s1509 = schema.S{K: schema.Optional, Elem: &s43}
-var s1511 = schema.S{K: schema.Enum, Values: []any{"planned", "done", "cancelled"}}
-var s1510 = schema.S{K: schema.Optional, Elem: &s1511}
-var s1504 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
-	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "from", S: &s1505, In: schema.InOptional, OutOptional: true},
-	{Name: "to", S: &s1506, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1507, In: schema.InOptional, OutOptional: true},
-	{Name: "taskId", S: &s1508, In: schema.InOptional, OutOptional: true},
-	{Name: "contactId", S: &s1509, In: schema.InOptional, OutOptional: true},
-	{Name: "status", S: &s1510, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: toNotBeforeFrom, Path: []any{"to"}, Msg: "`to` must not be before `from`."}}}
-var s1513 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s1517 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 5000}}}
-var s1518 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1516 = schema.S{K: schema.Pipe, Elem: &s1517, Next: &s1518}
-var s1515 = schema.S{K: schema.Nullable, Elem: &s1516}
-var s1514 = schema.S{K: schema.Optional, Elem: &s1515}
-var s1522 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 300}}}
-var s1523 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1521 = schema.S{K: schema.Pipe, Elem: &s1522, Next: &s1523}
-var s1520 = schema.S{K: schema.Nullable, Elem: &s1521}
-var s1519 = schema.S{K: schema.Optional, Elem: &s1520}
-var s1525 = schema.S{K: schema.Bool}
-var s1524 = schema.S{K: schema.Default, Elem: &s1525, Default: "false"}
-var s1527 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$", Msg: "Invalid ISO datetime"}, {Op: schema.OpRefine, Test: supportedInstant, Msg: "Must be between 1900-01-01 and 2200-12-31.", Abort: true}}}
+var s1521 = schema.S{K: schema.Optional, Elem: &s214}
+var s1522 = schema.S{K: schema.Optional, Elem: &s214}
+var s1523 = schema.S{K: schema.Optional, Elem: &s43}
+var s1524 = schema.S{K: schema.Optional, Elem: &s43}
+var s1525 = schema.S{K: schema.Optional, Elem: &s43}
+var s1527 = schema.S{K: schema.Enum, Values: []any{"planned", "done", "cancelled"}}
 var s1526 = schema.S{K: schema.Optional, Elem: &s1527}
-var s1528 = schema.S{K: schema.Optional, Elem: &s1527}
-var s1529 = schema.S{K: schema.Optional, Elem: &s214}
-var s1530 = schema.S{K: schema.Optional, Elem: &s214}
-var s1532 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1531 = schema.S{K: schema.Optional, Elem: &s1532}
-var s1534 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1533 = schema.S{K: schema.Optional, Elem: &s1534}
-var s1536 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1520 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
+	{Name: "limit", S: &s74, In: schema.InDefaulted},
+	{Name: "from", S: &s1521, In: schema.InOptional, OutOptional: true},
+	{Name: "to", S: &s1522, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1523, In: schema.InOptional, OutOptional: true},
+	{Name: "taskId", S: &s1524, In: schema.InOptional, OutOptional: true},
+	{Name: "contactId", S: &s1525, In: schema.InOptional, OutOptional: true},
+	{Name: "status", S: &s1526, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: toNotBeforeFrom, Path: []any{"to"}, Msg: "`to` must not be before `from`."}}}
+var s1529 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1533 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 5000}}}
+var s1534 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1532 = schema.S{K: schema.Pipe, Elem: &s1533, Next: &s1534}
+var s1531 = schema.S{K: schema.Nullable, Elem: &s1532}
+var s1530 = schema.S{K: schema.Optional, Elem: &s1531}
+var s1538 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 300}}}
+var s1539 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1537 = schema.S{K: schema.Pipe, Elem: &s1538, Next: &s1539}
+var s1536 = schema.S{K: schema.Nullable, Elem: &s1537}
 var s1535 = schema.S{K: schema.Optional, Elem: &s1536}
-var s1539 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}}}
-var s1538 = schema.S{K: schema.Nullable, Elem: &s1539}
-var s1537 = schema.S{K: schema.Optional, Elem: &s1538}
-var s1512 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "title", S: &s1513},
-	{Name: "notes", S: &s1514, In: schema.InOptional, OutOptional: true},
-	{Name: "location", S: &s1519, In: schema.InOptional, OutOptional: true},
-	{Name: "allDay", S: &s1524, In: schema.InDefaulted},
-	{Name: "startsAt", S: &s1526, In: schema.InOptional, OutOptional: true},
-	{Name: "endsAt", S: &s1528, In: schema.InOptional, OutOptional: true},
-	{Name: "startDate", S: &s1529, In: schema.InOptional, OutOptional: true},
-	{Name: "endDate", S: &s1530, In: schema.InOptional, OutOptional: true},
-	{Name: "taskId", S: &s1531, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1533, In: schema.InOptional, OutOptional: true},
-	{Name: "contactId", S: &s1535, In: schema.InOptional, OutOptional: true},
-	{Name: "occurrenceKey", S: &s1537, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpSuper, Super: checkCreateAppointment}}}
-var s1541 = schema.S{K: schema.Optional, Elem: &s1513}
-var s1542 = schema.S{K: schema.Optional, Elem: &s1515}
-var s1543 = schema.S{K: schema.Optional, Elem: &s1520}
-var s1545 = schema.S{K: schema.Bool}
-var s1544 = schema.S{K: schema.Optional, Elem: &s1545}
-var s1546 = schema.S{K: schema.Optional, Elem: &s1527}
-var s1547 = schema.S{K: schema.Optional, Elem: &s1527}
-var s1548 = schema.S{K: schema.Optional, Elem: &s214}
-var s1549 = schema.S{K: schema.Optional, Elem: &s214}
-var s1550 = schema.S{K: schema.Optional, Elem: &s1532}
-var s1551 = schema.S{K: schema.Optional, Elem: &s1534}
-var s1552 = schema.S{K: schema.Optional, Elem: &s1536}
-var s1553 = schema.S{K: schema.Optional, Elem: &s1538}
-var s1554 = schema.S{K: schema.Optional, Elem: &s1511}
-var s1540 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "title", S: &s1541, In: schema.InOptional, OutOptional: true},
-	{Name: "notes", S: &s1542, In: schema.InOptional, OutOptional: true},
-	{Name: "location", S: &s1543, In: schema.InOptional, OutOptional: true},
-	{Name: "allDay", S: &s1544, In: schema.InOptional, OutOptional: true},
-	{Name: "startsAt", S: &s1546, In: schema.InOptional, OutOptional: true},
-	{Name: "endsAt", S: &s1547, In: schema.InOptional, OutOptional: true},
-	{Name: "startDate", S: &s1548, In: schema.InOptional, OutOptional: true},
-	{Name: "endDate", S: &s1549, In: schema.InOptional, OutOptional: true},
-	{Name: "taskId", S: &s1550, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1551, In: schema.InOptional, OutOptional: true},
-	{Name: "contactId", S: &s1552, In: schema.InOptional, OutOptional: true},
+var s1541 = schema.S{K: schema.Bool}
+var s1540 = schema.S{K: schema.Default, Elem: &s1541, Default: "false"}
+var s1543 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$", Msg: "Invalid ISO datetime"}, {Op: schema.OpRefine, Test: supportedInstant, Msg: "Must be between 1900-01-01 and 2200-12-31.", Abort: true}}}
+var s1542 = schema.S{K: schema.Optional, Elem: &s1543}
+var s1544 = schema.S{K: schema.Optional, Elem: &s1543}
+var s1545 = schema.S{K: schema.Optional, Elem: &s214}
+var s1546 = schema.S{K: schema.Optional, Elem: &s214}
+var s1548 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1547 = schema.S{K: schema.Optional, Elem: &s1548}
+var s1550 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1549 = schema.S{K: schema.Optional, Elem: &s1550}
+var s1552 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1551 = schema.S{K: schema.Optional, Elem: &s1552}
+var s1555 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}}}
+var s1554 = schema.S{K: schema.Nullable, Elem: &s1555}
+var s1553 = schema.S{K: schema.Optional, Elem: &s1554}
+var s1528 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "title", S: &s1529},
+	{Name: "notes", S: &s1530, In: schema.InOptional, OutOptional: true},
+	{Name: "location", S: &s1535, In: schema.InOptional, OutOptional: true},
+	{Name: "allDay", S: &s1540, In: schema.InDefaulted},
+	{Name: "startsAt", S: &s1542, In: schema.InOptional, OutOptional: true},
+	{Name: "endsAt", S: &s1544, In: schema.InOptional, OutOptional: true},
+	{Name: "startDate", S: &s1545, In: schema.InOptional, OutOptional: true},
+	{Name: "endDate", S: &s1546, In: schema.InOptional, OutOptional: true},
+	{Name: "taskId", S: &s1547, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1549, In: schema.InOptional, OutOptional: true},
+	{Name: "contactId", S: &s1551, In: schema.InOptional, OutOptional: true},
 	{Name: "occurrenceKey", S: &s1553, In: schema.InOptional, OutOptional: true},
-	{Name: "status", S: &s1554, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpSuper, Super: checkCreateAppointment}}}
+var s1557 = schema.S{K: schema.Optional, Elem: &s1529}
+var s1558 = schema.S{K: schema.Optional, Elem: &s1531}
+var s1559 = schema.S{K: schema.Optional, Elem: &s1536}
+var s1561 = schema.S{K: schema.Bool}
+var s1560 = schema.S{K: schema.Optional, Elem: &s1561}
+var s1562 = schema.S{K: schema.Optional, Elem: &s1543}
+var s1563 = schema.S{K: schema.Optional, Elem: &s1543}
+var s1564 = schema.S{K: schema.Optional, Elem: &s214}
+var s1565 = schema.S{K: schema.Optional, Elem: &s214}
+var s1566 = schema.S{K: schema.Optional, Elem: &s1548}
+var s1567 = schema.S{K: schema.Optional, Elem: &s1550}
+var s1568 = schema.S{K: schema.Optional, Elem: &s1552}
+var s1569 = schema.S{K: schema.Optional, Elem: &s1554}
+var s1570 = schema.S{K: schema.Optional, Elem: &s1527}
+var s1556 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "title", S: &s1557, In: schema.InOptional, OutOptional: true},
+	{Name: "notes", S: &s1558, In: schema.InOptional, OutOptional: true},
+	{Name: "location", S: &s1559, In: schema.InOptional, OutOptional: true},
+	{Name: "allDay", S: &s1560, In: schema.InOptional, OutOptional: true},
+	{Name: "startsAt", S: &s1562, In: schema.InOptional, OutOptional: true},
+	{Name: "endsAt", S: &s1563, In: schema.InOptional, OutOptional: true},
+	{Name: "startDate", S: &s1564, In: schema.InOptional, OutOptional: true},
+	{Name: "endDate", S: &s1565, In: schema.InOptional, OutOptional: true},
+	{Name: "taskId", S: &s1566, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1567, In: schema.InOptional, OutOptional: true},
+	{Name: "contactId", S: &s1568, In: schema.InOptional, OutOptional: true},
+	{Name: "occurrenceKey", S: &s1569, In: schema.InOptional, OutOptional: true},
+	{Name: "status", S: &s1570, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpSuper, Super: checkUpdateAppointment}, {Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1559 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2000}}}
-var s1560 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1558 = schema.S{K: schema.Pipe, Elem: &s1559, Next: &s1560}
-var s1557 = schema.S{K: schema.Nullable, Elem: &s1558}
-var s1556 = schema.S{K: schema.Optional, Elem: &s1557}
-var s1561 = schema.S{K: schema.Optional, Elem: &s59}
-var s1555 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "note", S: &s1556, In: schema.InOptional, OutOptional: true},
-	{Name: "completedAt", S: &s1561, In: schema.InOptional, OutOptional: true},
+var s1575 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2000}}}
+var s1576 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1574 = schema.S{K: schema.Pipe, Elem: &s1575, Next: &s1576}
+var s1573 = schema.S{K: schema.Nullable, Elem: &s1574}
+var s1572 = schema.S{K: schema.Optional, Elem: &s1573}
+var s1577 = schema.S{K: schema.Optional, Elem: &s59}
+var s1571 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "note", S: &s1572, In: schema.InOptional, OutOptional: true},
+	{Name: "completedAt", S: &s1577, In: schema.InOptional, OutOptional: true},
 }}
-var s1564 = schema.S{K: schema.Enum, Values: []any{"valid", "expiring", "expired"}}
-var s1563 = schema.S{K: schema.Optional, Elem: &s1564}
-var s1562 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1580 = schema.S{K: schema.Enum, Values: []any{"valid", "expiring", "expired"}}
+var s1579 = schema.S{K: schema.Optional, Elem: &s1580}
+var s1578 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "status", S: &s1563, In: schema.InOptional, OutOptional: true},
+	{Name: "status", S: &s1579, In: schema.InOptional, OutOptional: true},
 }}
-var s1566 = schema.S{K: schema.Enum, Values: []any{"task", "defect", "asset", "room", "part", "contact", "service_log", "asset_hint", "doc_page", "cost", "insurance_policy", "appointment"}}
-var s1565 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1582 = schema.S{K: schema.Enum, Values: []any{"task", "defect", "asset", "room", "part", "contact", "service_log", "asset_hint", "doc_page", "cost", "insurance_policy", "appointment"}}
+var s1581 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "entityType", S: &s1566},
+	{Name: "entityType", S: &s1582},
 	{Name: "entityId", S: &s43},
 }}
-var s1568 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 10000}}}
-var s1567 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "entityType", S: &s1566},
+var s1584 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 10000}}}
+var s1583 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "entityType", S: &s1582},
 	{Name: "entityId", S: &s43},
-	{Name: "bodyMd", S: &s1568},
+	{Name: "bodyMd", S: &s1584},
 }}
-var s1569 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bodyMd", S: &s1568},
+var s1585 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bodyMd", S: &s1584},
 }}
-var s1571 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s1573 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 10000}}}
-var s1572 = schema.S{K: schema.Default, Elem: &s1573, Default: "\"\""}
-var s1575 = schema.S{K: schema.Enum, Values: []any{"tip", "rule", "warning"}}
-var s1574 = schema.S{K: schema.Default, Elem: &s1575, Default: "\"tip\""}
-var s1577 = schema.S{K: schema.Bool}
-var s1576 = schema.S{K: schema.Default, Elem: &s1577, Default: "false"}
-var s1579 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
-var s1578 = schema.S{K: schema.Optional, Elem: &s1579}
-var s1581 = schema.S{K: schema.Bool}
-var s1580 = schema.S{K: schema.Default, Elem: &s1581, Default: "false"}
-var s1583 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1582 = schema.S{K: schema.Optional, Elem: &s1583}
-var s1587 = schema.S{K: schema.Enum, Values: []any{"signal_change"}}
-var s1588 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
-var s1589 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
-var s1591 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
-var s1590 = schema.S{K: schema.Optional, Elem: &s1591}
-var s1593 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 1440}}}
-var s1592 = schema.S{K: schema.Optional, Elem: &s1593}
-var s1595 = schema.S{K: schema.Enum, Values: []any{"all", "assignee"}}
-var s1596 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
-var s1594 = schema.S{K: schema.Union, Options: []*schema.S{&s1595, &s1596}}
+var s1587 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1589 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 10000}}}
+var s1588 = schema.S{K: schema.Default, Elem: &s1589, Default: "\"\""}
+var s1591 = schema.S{K: schema.Enum, Values: []any{"tip", "rule", "warning"}}
+var s1590 = schema.S{K: schema.Default, Elem: &s1591, Default: "\"tip\""}
+var s1593 = schema.S{K: schema.Bool}
+var s1592 = schema.S{K: schema.Default, Elem: &s1593, Default: "false"}
+var s1595 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
+var s1594 = schema.S{K: schema.Optional, Elem: &s1595}
+var s1597 = schema.S{K: schema.Bool}
+var s1596 = schema.S{K: schema.Default, Elem: &s1597, Default: "false"}
+var s1599 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1598 = schema.S{K: schema.Optional, Elem: &s1599}
+var s1603 = schema.S{K: schema.Enum, Values: []any{"signal_change"}}
+var s1604 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
+var s1605 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
+var s1607 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
+var s1606 = schema.S{K: schema.Optional, Elem: &s1607}
+var s1609 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 1440}}}
+var s1608 = schema.S{K: schema.Optional, Elem: &s1609}
+var s1611 = schema.S{K: schema.Enum, Values: []any{"all", "assignee"}}
+var s1612 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 20}}}
+var s1610 = schema.S{K: schema.Union, Options: []*schema.S{&s1611, &s1612}}
+var s1602 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "type", S: &s1603},
+	{Name: "entityId", S: &s1604},
+	{Name: "toState", S: &s1605},
+	{Name: "fromState", S: &s1606, In: schema.InOptional, OutOptional: true},
+	{Name: "delayMinutes", S: &s1608, In: schema.InOptional, OutOptional: true},
+	{Name: "notify", S: &s1610},
+}}
+var s1601 = schema.S{K: schema.Nullable, Elem: &s1602}
+var s1600 = schema.S{K: schema.Optional, Elem: &s1601}
 var s1586 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "type", S: &s1587},
-	{Name: "entityId", S: &s1588},
-	{Name: "toState", S: &s1589},
-	{Name: "fromState", S: &s1590, In: schema.InOptional, OutOptional: true},
-	{Name: "delayMinutes", S: &s1592, In: schema.InOptional, OutOptional: true},
-	{Name: "notify", S: &s1594},
+	{Name: "title", S: &s1587},
+	{Name: "bodyMd", S: &s1588, In: schema.InDefaulted},
+	{Name: "kind", S: &s1590, In: schema.InDefaulted},
+	{Name: "pinned", S: &s1592, In: schema.InDefaulted},
+	{Name: "sortOrder", S: &s1594, In: schema.InOptional, OutOptional: true},
+	{Name: "guestVisible", S: &s1596, In: schema.InDefaulted},
+	{Name: "taskId", S: &s1598, In: schema.InOptional, OutOptional: true},
+	{Name: "reaction", S: &s1600, In: schema.InOptional, OutOptional: true},
 }}
-var s1585 = schema.S{K: schema.Nullable, Elem: &s1586}
-var s1584 = schema.S{K: schema.Optional, Elem: &s1585}
-var s1570 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "title", S: &s1571},
-	{Name: "bodyMd", S: &s1572, In: schema.InDefaulted},
-	{Name: "kind", S: &s1574, In: schema.InDefaulted},
-	{Name: "pinned", S: &s1576, In: schema.InDefaulted},
-	{Name: "sortOrder", S: &s1578, In: schema.InOptional, OutOptional: true},
-	{Name: "guestVisible", S: &s1580, In: schema.InDefaulted},
-	{Name: "taskId", S: &s1582, In: schema.InOptional, OutOptional: true},
-	{Name: "reaction", S: &s1584, In: schema.InOptional, OutOptional: true},
-}}
-var s1598 = schema.S{K: schema.Optional, Elem: &s43}
-var s1599 = schema.S{K: schema.Optional, Elem: &s176}
-var s1600 = schema.S{K: schema.Optional, Elem: &s1575}
-var s1597 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
-	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "assetId", S: &s1598, In: schema.InOptional, OutOptional: true},
-	{Name: "reactive", S: &s1599, In: schema.InOptional, OutOptional: true},
-	{Name: "kind", S: &s1600, In: schema.InOptional, OutOptional: true},
-}}
-var s1602 = schema.S{K: schema.Optional, Elem: &s1571}
-var s1603 = schema.S{K: schema.Optional, Elem: &s1573}
-var s1604 = schema.S{K: schema.Optional, Elem: &s1575}
-var s1605 = schema.S{K: schema.Optional, Elem: &s1577}
-var s1606 = schema.S{K: schema.Optional, Elem: &s1579}
-var s1607 = schema.S{K: schema.Optional, Elem: &s1581}
-var s1608 = schema.S{K: schema.Optional, Elem: &s1583}
-var s1609 = schema.S{K: schema.Optional, Elem: &s1585}
-var s1601 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "title", S: &s1602, In: schema.InOptional, OutOptional: true},
-	{Name: "bodyMd", S: &s1603, In: schema.InOptional, OutOptional: true},
-	{Name: "kind", S: &s1604, In: schema.InOptional, OutOptional: true},
-	{Name: "pinned", S: &s1605, In: schema.InOptional, OutOptional: true},
-	{Name: "sortOrder", S: &s1606, In: schema.InOptional, OutOptional: true},
-	{Name: "guestVisible", S: &s1607, In: schema.InOptional, OutOptional: true},
-	{Name: "taskId", S: &s1608, In: schema.InOptional, OutOptional: true},
-	{Name: "reaction", S: &s1609, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1612 = schema.S{K: schema.Enum, Values: []any{"general", "device", "room", "emergency", "rules", "howto"}}
-var s1611 = schema.S{K: schema.Optional, Elem: &s1612}
-var s1613 = schema.S{K: schema.Optional, Elem: &s43}
 var s1614 = schema.S{K: schema.Optional, Elem: &s43}
-var s1616 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s1615 = schema.S{K: schema.Optional, Elem: &s1616}
-var s1617 = schema.S{K: schema.Optional, Elem: &s176}
-var s1618 = schema.S{K: schema.Optional, Elem: &s176}
-var s1610 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1615 = schema.S{K: schema.Optional, Elem: &s176}
+var s1616 = schema.S{K: schema.Optional, Elem: &s1591}
+var s1613 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "section", S: &s1611, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1613, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s1614, In: schema.InOptional, OutOptional: true},
-	{Name: "q", S: &s1615, In: schema.InOptional, OutOptional: true},
-	{Name: "pinned", S: &s1617, In: schema.InOptional, OutOptional: true},
-	{Name: "includeArchived", S: &s1618, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1614, In: schema.InOptional, OutOptional: true},
+	{Name: "reactive", S: &s1615, In: schema.InOptional, OutOptional: true},
+	{Name: "kind", S: &s1616, In: schema.InOptional, OutOptional: true},
 }}
-var s1620 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s1622 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpLower}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}, {Op: schema.OpRegex, Re: "^[a-z0-9]+(-[a-z0-9]+)*$", Msg: "Slug may only contain lowercase letters, digits and single hyphens."}, {Op: schema.OpRefine, Test: pageSlugFree, Msg: "This slug is reserved."}}}
-var s1621 = schema.S{K: schema.Optional, Elem: &s1622}
-var s1623 = schema.S{K: schema.Default, Elem: &s1612, Default: "\"general\""}
-var s1625 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1624 = schema.S{K: schema.Optional, Elem: &s1625}
-var s1627 = schema.S{K: schema.Nullable, Elem: &s43}
-var s1626 = schema.S{K: schema.Optional, Elem: &s1627}
-var s1629 = schema.S{K: schema.String}
-var s1628 = schema.S{K: schema.Default, Elem: &s1629, Default: "\"\""}
-var s1631 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
-var s1630 = schema.S{K: schema.Optional, Elem: &s1631}
-var s1633 = schema.S{K: schema.Bool}
-var s1632 = schema.S{K: schema.Default, Elem: &s1633, Default: "false"}
-var s1635 = schema.S{K: schema.Bool}
-var s1634 = schema.S{K: schema.Default, Elem: &s1635, Default: "false"}
-var s1619 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "title", S: &s1620},
-	{Name: "slug", S: &s1621, In: schema.InOptional, OutOptional: true},
-	{Name: "section", S: &s1623, In: schema.InDefaulted},
-	{Name: "assetId", S: &s1624, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s1626, In: schema.InOptional, OutOptional: true},
-	{Name: "bodyMd", S: &s1628, In: schema.InDefaulted},
-	{Name: "sortOrder", S: &s1630, In: schema.InOptional, OutOptional: true},
-	{Name: "guestVisible", S: &s1632, In: schema.InDefaulted},
-	{Name: "pinned", S: &s1634, In: schema.InDefaulted},
-}}
-var s1637 = schema.S{K: schema.String}
-var s1636 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "bodyMd", S: &s1637},
-}}
-var s1639 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s1638 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "slug", S: &s1639},
-}}
-var s1641 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}}}
-var s1642 = schema.S{K: schema.Optional, Elem: &s1620}
-var s1643 = schema.S{K: schema.Optional, Elem: &s1622}
-var s1644 = schema.S{K: schema.Optional, Elem: &s1612}
-var s1645 = schema.S{K: schema.Optional, Elem: &s1625}
-var s1646 = schema.S{K: schema.Optional, Elem: &s1627}
-var s1647 = schema.S{K: schema.Optional, Elem: &s1629}
-var s1648 = schema.S{K: schema.Optional, Elem: &s1631}
-var s1649 = schema.S{K: schema.Optional, Elem: &s1633}
-var s1650 = schema.S{K: schema.Optional, Elem: &s1635}
-var s1652 = schema.S{K: schema.Bool}
-var s1651 = schema.S{K: schema.Optional, Elem: &s1652}
-var s1640 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "rev", S: &s1641},
-	{Name: "title", S: &s1642, In: schema.InOptional, OutOptional: true},
-	{Name: "slug", S: &s1643, In: schema.InOptional, OutOptional: true},
-	{Name: "section", S: &s1644, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1645, In: schema.InOptional, OutOptional: true},
-	{Name: "roomId", S: &s1646, In: schema.InOptional, OutOptional: true},
-	{Name: "bodyMd", S: &s1647, In: schema.InOptional, OutOptional: true},
-	{Name: "sortOrder", S: &s1648, In: schema.InOptional, OutOptional: true},
-	{Name: "guestVisible", S: &s1649, In: schema.InOptional, OutOptional: true},
-	{Name: "pinned", S: &s1650, In: schema.InOptional, OutOptional: true},
-	{Name: "archived", S: &s1651, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: changesMoreThanRev, Msg: "Provide at least one field to update."}}}
-var s1654 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s1655 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}}}
-var s1653 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "slug", S: &s1654},
-	{Name: "rev", S: &s1655},
-}}
-var s1657 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s1659 = schema.S{K: schema.Enum, Values: []any{"page", "asset", "room", "task", "defect", "contact", "part", "asset_hint", "insurance_policy", "appointment", "cost", "recurring_cost", "budget", "document"}}
-var s1658 = schema.S{K: schema.Optional, Elem: &s1659}
-var s1660 = schema.S{K: schema.Optional, Elem: &s176}
-var s1662 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 50}}}
-var s1661 = schema.S{K: schema.Default, Elem: &s1662, Default: "20"}
-var s1656 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "q", S: &s1657},
-	{Name: "type", S: &s1658, In: schema.InOptional, OutOptional: true},
-	{Name: "costs", S: &s1660, In: schema.InOptional, OutOptional: true},
-	{Name: "limit", S: &s1661, In: schema.InDefaulted},
-}}
-var s1664 = schema.S{K: schema.Upload}
-var s1665 = schema.S{K: schema.Enum, Values: []any{"asset", "room", "page", "task", "defect", "service_log", "part", "asset_hint", "contact", "cost", "insurance_policy", "asset_note", "tire_set", "appointment", "ai_task", "task_step"}}
-var s1667 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
-var s1666 = schema.S{K: schema.Optional, Elem: &s1667}
-var s1668 = schema.S{K: schema.Optional, Elem: &s176}
-var s1663 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "file", S: &s1664},
-	{Name: "ownerType", S: &s1665},
-	{Name: "ownerId", S: &s43},
-	{Name: "caption", S: &s1666, In: schema.InOptional, OutOptional: true},
-	{Name: "guestVisible", S: &s1668, In: schema.InOptional, OutOptional: true},
-}}
-var s1670 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 2000}, {Op: schema.OpRefine, Test: httpURL, Msg: "Must be an http:// or https:// address without a user name or password."}}}
-var s1672 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
-var s1671 = schema.S{K: schema.Optional, Elem: &s1672}
-var s1674 = schema.S{K: schema.Bool}
-var s1673 = schema.S{K: schema.Optional, Elem: &s1674}
-var s1669 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "ownerType", S: &s1665},
-	{Name: "ownerId", S: &s43},
-	{Name: "url", S: &s1670},
-	{Name: "caption", S: &s1671, In: schema.InOptional, OutOptional: true},
-	{Name: "guestVisible", S: &s1673, In: schema.InOptional, OutOptional: true},
-}}
-var s1675 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
-	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "ownerType", S: &s1665},
-	{Name: "ownerId", S: &s43},
-}}
-var s1680 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
-var s1681 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1679 = schema.S{K: schema.Pipe, Elem: &s1680, Next: &s1681}
-var s1678 = schema.S{K: schema.Nullable, Elem: &s1679}
-var s1677 = schema.S{K: schema.Optional, Elem: &s1678}
-var s1683 = schema.S{K: schema.Bool}
-var s1682 = schema.S{K: schema.Optional, Elem: &s1683}
-var s1676 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "caption", S: &s1677, In: schema.InOptional, OutOptional: true},
-	{Name: "guestVisible", S: &s1682, In: schema.InOptional, OutOptional: true},
+var s1618 = schema.S{K: schema.Optional, Elem: &s1587}
+var s1619 = schema.S{K: schema.Optional, Elem: &s1589}
+var s1620 = schema.S{K: schema.Optional, Elem: &s1591}
+var s1621 = schema.S{K: schema.Optional, Elem: &s1593}
+var s1622 = schema.S{K: schema.Optional, Elem: &s1595}
+var s1623 = schema.S{K: schema.Optional, Elem: &s1597}
+var s1624 = schema.S{K: schema.Optional, Elem: &s1599}
+var s1625 = schema.S{K: schema.Optional, Elem: &s1601}
+var s1617 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "title", S: &s1618, In: schema.InOptional, OutOptional: true},
+	{Name: "bodyMd", S: &s1619, In: schema.InOptional, OutOptional: true},
+	{Name: "kind", S: &s1620, In: schema.InOptional, OutOptional: true},
+	{Name: "pinned", S: &s1621, In: schema.InOptional, OutOptional: true},
+	{Name: "sortOrder", S: &s1622, In: schema.InOptional, OutOptional: true},
+	{Name: "guestVisible", S: &s1623, In: schema.InOptional, OutOptional: true},
+	{Name: "taskId", S: &s1624, In: schema.InOptional, OutOptional: true},
+	{Name: "reaction", S: &s1625, In: schema.InOptional, OutOptional: true},
 }, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1687 = schema.S{K: schema.Enum, Values: []any{"0", "1", "true", "false"}}
-var s1688 = schema.S{K: schema.Transform, Fn: isTrue}
-var s1686 = schema.S{K: schema.Pipe, Elem: &s1687, Next: &s1688}
-var s1685 = schema.S{K: schema.Optional, Elem: &s1686}
-var s1684 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "download", S: &s1685, In: schema.InOptional, OutOptional: true},
+var s1628 = schema.S{K: schema.Enum, Values: []any{"general", "device", "room", "emergency", "rules", "howto"}}
+var s1627 = schema.S{K: schema.Optional, Elem: &s1628}
+var s1629 = schema.S{K: schema.Optional, Elem: &s43}
+var s1630 = schema.S{K: schema.Optional, Elem: &s43}
+var s1632 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s1631 = schema.S{K: schema.Optional, Elem: &s1632}
+var s1633 = schema.S{K: schema.Optional, Elem: &s176}
+var s1634 = schema.S{K: schema.Optional, Elem: &s176}
+var s1626 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
+	{Name: "limit", S: &s74, In: schema.InDefaulted},
+	{Name: "section", S: &s1627, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1629, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s1630, In: schema.InOptional, OutOptional: true},
+	{Name: "q", S: &s1631, In: schema.InOptional, OutOptional: true},
+	{Name: "pinned", S: &s1633, In: schema.InOptional, OutOptional: true},
+	{Name: "includeArchived", S: &s1634, In: schema.InOptional, OutOptional: true},
 }}
-var s1691 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpRefine, Test: validPageRange, Msg: "Give a page (\"3\") or a range of at most 20 pages (\"3-8\"), counted from 1."}}}
-var s1690 = schema.S{K: schema.Optional, Elem: &s1691}
-var s1689 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "pages", S: &s1690, In: schema.InOptional, OutOptional: true},
+var s1636 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1638 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpLower}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}, {Op: schema.OpRegex, Re: "^[a-z0-9]+(-[a-z0-9]+)*$", Msg: "Slug may only contain lowercase letters, digits and single hyphens."}, {Op: schema.OpRefine, Test: pageSlugFree, Msg: "This slug is reserved."}}}
+var s1637 = schema.S{K: schema.Optional, Elem: &s1638}
+var s1639 = schema.S{K: schema.Default, Elem: &s1628, Default: "\"general\""}
+var s1641 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1640 = schema.S{K: schema.Optional, Elem: &s1641}
+var s1643 = schema.S{K: schema.Nullable, Elem: &s43}
+var s1642 = schema.S{K: schema.Optional, Elem: &s1643}
+var s1645 = schema.S{K: schema.String}
+var s1644 = schema.S{K: schema.Default, Elem: &s1645, Default: "\"\""}
+var s1647 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 100000}}}
+var s1646 = schema.S{K: schema.Optional, Elem: &s1647}
+var s1649 = schema.S{K: schema.Bool}
+var s1648 = schema.S{K: schema.Default, Elem: &s1649, Default: "false"}
+var s1651 = schema.S{K: schema.Bool}
+var s1650 = schema.S{K: schema.Default, Elem: &s1651, Default: "false"}
+var s1635 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "title", S: &s1636},
+	{Name: "slug", S: &s1637, In: schema.InOptional, OutOptional: true},
+	{Name: "section", S: &s1639, In: schema.InDefaulted},
+	{Name: "assetId", S: &s1640, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s1642, In: schema.InOptional, OutOptional: true},
+	{Name: "bodyMd", S: &s1644, In: schema.InDefaulted},
+	{Name: "sortOrder", S: &s1646, In: schema.InOptional, OutOptional: true},
+	{Name: "guestVisible", S: &s1648, In: schema.InDefaulted},
+	{Name: "pinned", S: &s1650, In: schema.InDefaulted},
 }}
-var s1693 = schema.S{K: schema.Bool}
-var s1695 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^([01]\\d|2[0-3]):[0-5]\\d$", Msg: "Expected HH:MM"}}}
+var s1653 = schema.S{K: schema.String}
+var s1652 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "bodyMd", S: &s1653},
+}}
+var s1655 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1654 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "slug", S: &s1655},
+}}
+var s1657 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}}}
+var s1658 = schema.S{K: schema.Optional, Elem: &s1636}
+var s1659 = schema.S{K: schema.Optional, Elem: &s1638}
+var s1660 = schema.S{K: schema.Optional, Elem: &s1628}
+var s1661 = schema.S{K: schema.Optional, Elem: &s1641}
+var s1662 = schema.S{K: schema.Optional, Elem: &s1643}
+var s1663 = schema.S{K: schema.Optional, Elem: &s1645}
+var s1664 = schema.S{K: schema.Optional, Elem: &s1647}
+var s1665 = schema.S{K: schema.Optional, Elem: &s1649}
+var s1666 = schema.S{K: schema.Optional, Elem: &s1651}
+var s1668 = schema.S{K: schema.Bool}
+var s1667 = schema.S{K: schema.Optional, Elem: &s1668}
+var s1656 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "rev", S: &s1657},
+	{Name: "title", S: &s1658, In: schema.InOptional, OutOptional: true},
+	{Name: "slug", S: &s1659, In: schema.InOptional, OutOptional: true},
+	{Name: "section", S: &s1660, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1661, In: schema.InOptional, OutOptional: true},
+	{Name: "roomId", S: &s1662, In: schema.InOptional, OutOptional: true},
+	{Name: "bodyMd", S: &s1663, In: schema.InOptional, OutOptional: true},
+	{Name: "sortOrder", S: &s1664, In: schema.InOptional, OutOptional: true},
+	{Name: "guestVisible", S: &s1665, In: schema.InOptional, OutOptional: true},
+	{Name: "pinned", S: &s1666, In: schema.InOptional, OutOptional: true},
+	{Name: "archived", S: &s1667, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: changesMoreThanRev, Msg: "Provide at least one field to update."}}}
+var s1670 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1671 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}}}
+var s1669 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "slug", S: &s1670},
+	{Name: "rev", S: &s1671},
+}}
+var s1673 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s1675 = schema.S{K: schema.Enum, Values: []any{"page", "asset", "room", "task", "defect", "contact", "part", "asset_hint", "insurance_policy", "appointment", "cost", "recurring_cost", "budget", "document"}}
+var s1674 = schema.S{K: schema.Optional, Elem: &s1675}
+var s1676 = schema.S{K: schema.Optional, Elem: &s176}
+var s1678 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 50}}}
+var s1677 = schema.S{K: schema.Default, Elem: &s1678, Default: "20"}
+var s1672 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "q", S: &s1673},
+	{Name: "type", S: &s1674, In: schema.InOptional, OutOptional: true},
+	{Name: "costs", S: &s1676, In: schema.InOptional, OutOptional: true},
+	{Name: "limit", S: &s1677, In: schema.InDefaulted},
+}}
+var s1680 = schema.S{K: schema.Upload}
+var s1681 = schema.S{K: schema.Enum, Values: []any{"asset", "room", "page", "task", "defect", "service_log", "part", "asset_hint", "contact", "cost", "insurance_policy", "asset_note", "tire_set", "appointment", "ai_task", "task_step"}}
+var s1683 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
+var s1682 = schema.S{K: schema.Optional, Elem: &s1683}
+var s1684 = schema.S{K: schema.Optional, Elem: &s176}
+var s1679 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "file", S: &s1680},
+	{Name: "ownerType", S: &s1681},
+	{Name: "ownerId", S: &s43},
+	{Name: "caption", S: &s1682, In: schema.InOptional, OutOptional: true},
+	{Name: "guestVisible", S: &s1684, In: schema.InOptional, OutOptional: true},
+}}
+var s1686 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 2000}, {Op: schema.OpRefine, Test: httpURL, Msg: "Must be an http:// or https:// address without a user name or password."}}}
+var s1688 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
+var s1687 = schema.S{K: schema.Optional, Elem: &s1688}
+var s1690 = schema.S{K: schema.Bool}
+var s1689 = schema.S{K: schema.Optional, Elem: &s1690}
+var s1685 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "ownerType", S: &s1681},
+	{Name: "ownerId", S: &s43},
+	{Name: "url", S: &s1686},
+	{Name: "caption", S: &s1687, In: schema.InOptional, OutOptional: true},
+	{Name: "guestVisible", S: &s1689, In: schema.InOptional, OutOptional: true},
+}}
+var s1691 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
+	{Name: "limit", S: &s74, In: schema.InDefaulted},
+	{Name: "ownerType", S: &s1681},
+	{Name: "ownerId", S: &s43},
+}}
+var s1696 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
+var s1697 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1695 = schema.S{K: schema.Pipe, Elem: &s1696, Next: &s1697}
 var s1694 = schema.S{K: schema.Nullable, Elem: &s1695}
-var s1696 = schema.S{K: schema.Nullable, Elem: &s1695}
-var s1699 = schema.S{K: schema.Enum, Values: []any{"prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "defect", "receipt", "budget"}}
-var s1698 = schema.S{K: schema.Array, Elem: &s1699, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 10}}}
-var s1700 = schema.S{K: schema.Transform, Fn: distinct}
-var s1697 = schema.S{K: schema.Pipe, Elem: &s1698, Next: &s1700}
-var s1701 = schema.S{K: schema.Optional, Elem: &s1698}
-var s1704 = schema.S{K: schema.Enum, Values: []any{"ha_notify"}}
-var s1705 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}, {Op: schema.OpRegex, Re: "^[a-z0-9_]+$", Msg: "Only lowercase letters, digits and underscores."}}}
-var s1706 = schema.S{K: schema.Bool}
-var s1703 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "channel", S: &s1704},
-	{Name: "target", S: &s1705},
-	{Name: "enabled", S: &s1706},
-}}
-var s1702 = schema.S{K: schema.Array, Elem: &s1703, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 10}}}
+var s1693 = schema.S{K: schema.Optional, Elem: &s1694}
+var s1699 = schema.S{K: schema.Bool}
+var s1698 = schema.S{K: schema.Optional, Elem: &s1699}
 var s1692 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "pushEnabled", S: &s1693},
-	{Name: "quietStart", S: &s1694},
-	{Name: "quietEnd", S: &s1696},
-	{Name: "pushStages", S: &s1697},
-	{Name: "knownStages", S: &s1701, In: schema.InOptional, OutOptional: true},
-	{Name: "targets", S: &s1702},
+	{Name: "caption", S: &s1693, In: schema.InOptional, OutOptional: true},
+	{Name: "guestVisible", S: &s1698, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
+var s1703 = schema.S{K: schema.Enum, Values: []any{"0", "1", "true", "false"}}
+var s1704 = schema.S{K: schema.Transform, Fn: isTrue}
+var s1702 = schema.S{K: schema.Pipe, Elem: &s1703, Next: &s1704}
+var s1701 = schema.S{K: schema.Optional, Elem: &s1702}
+var s1700 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "download", S: &s1701, In: schema.InOptional, OutOptional: true},
+}}
+var s1707 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpRefine, Test: validPageRange, Msg: "Give a page (\"3\") or a range of at most 20 pages (\"3-8\"), counted from 1."}}}
+var s1706 = schema.S{K: schema.Optional, Elem: &s1707}
+var s1705 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "pages", S: &s1706, In: schema.InOptional, OutOptional: true},
+}}
+var s1709 = schema.S{K: schema.Bool}
+var s1711 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^([01]\\d|2[0-3]):[0-5]\\d$", Msg: "Expected HH:MM"}}}
+var s1710 = schema.S{K: schema.Nullable, Elem: &s1711}
+var s1712 = schema.S{K: schema.Nullable, Elem: &s1711}
+var s1715 = schema.S{K: schema.Enum, Values: []any{"prep", "due_soon", "due", "overdue", "digest", "hint", "comment", "defect", "receipt", "budget"}}
+var s1714 = schema.S{K: schema.Array, Elem: &s1715, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 10}}}
+var s1716 = schema.S{K: schema.Transform, Fn: distinct}
+var s1713 = schema.S{K: schema.Pipe, Elem: &s1714, Next: &s1716}
+var s1717 = schema.S{K: schema.Optional, Elem: &s1714}
+var s1720 = schema.S{K: schema.Enum, Values: []any{"ha_notify"}}
+var s1721 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}, {Op: schema.OpRegex, Re: "^[a-z0-9_]+$", Msg: "Only lowercase letters, digits and underscores."}}}
+var s1722 = schema.S{K: schema.Bool}
+var s1719 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "channel", S: &s1720},
+	{Name: "target", S: &s1721},
+	{Name: "enabled", S: &s1722},
+}}
+var s1718 = schema.S{K: schema.Array, Elem: &s1719, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 10}}}
+var s1708 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "pushEnabled", S: &s1709},
+	{Name: "quietStart", S: &s1710},
+	{Name: "quietEnd", S: &s1712},
+	{Name: "pushStages", S: &s1713},
+	{Name: "knownStages", S: &s1717, In: schema.InOptional, OutOptional: true},
+	{Name: "targets", S: &s1718},
 }, Checks: []schema.Check{{Op: schema.OpSuper, Super: checkNotificationSettings}}}
-var s1708 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpURL, Re: "^https$"}, {Op: schema.OpMaxLen, N: 2048}}}
-var s1710 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 200}, {Op: schema.OpRegex, Re: "^[A-Za-z0-9_-]+={0,2}$", Msg: "Expected base64url"}}}
-var s1709 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "p256dh", S: &s1710},
-	{Name: "auth", S: &s1710},
+var s1724 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpURL, Re: "^https$"}, {Op: schema.OpMaxLen, N: 2048}}}
+var s1726 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 200}, {Op: schema.OpRegex, Re: "^[A-Za-z0-9_-]+={0,2}$", Msg: "Expected base64url"}}}
+var s1725 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "p256dh", S: &s1726},
+	{Name: "auth", S: &s1726},
 }}
-var s1711 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}}}
-var s1707 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "endpoint", S: &s1708},
-	{Name: "keys", S: &s1709},
-	{Name: "label", S: &s1711},
+var s1727 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}}}
+var s1723 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "endpoint", S: &s1724},
+	{Name: "keys", S: &s1725},
+	{Name: "label", S: &s1727},
 }}
-var s1713 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^(?:[0-9a-fA-F]{2}){32,100}$", Msg: "Expected hex"}, {Op: schema.OpLower}}}
-var s1714 = schema.S{K: schema.Enum, Values: []any{"production", "sandbox"}}
-var s1715 = schema.S{K: schema.Bool}
-var s1712 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "deviceToken", S: &s1713},
-	{Name: "environment", S: &s1714},
-	{Name: "remindsItself", S: &s1715},
+var s1729 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^(?:[0-9a-fA-F]{2}){32,100}$", Msg: "Expected hex"}, {Op: schema.OpLower}}}
+var s1730 = schema.S{K: schema.Enum, Values: []any{"production", "sandbox"}}
+var s1731 = schema.S{K: schema.Bool}
+var s1728 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "deviceToken", S: &s1729},
+	{Name: "environment", S: &s1730},
+	{Name: "remindsItself", S: &s1731},
 }}
-var s1716 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1732 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "kind", S: &s105},
 }}
-var s1718 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 500}}}
-var s1720 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 4096}}}
-var s1719 = schema.S{K: schema.Optional, Elem: &s1720}
-var s1722 = schema.S{K: schema.Bool}
-var s1721 = schema.S{K: schema.Default, Elem: &s1722, Default: "false"}
-var s1725 = schema.S{K: schema.Unknown}
-var s1726 = schema.S{K: schema.String}
-var s1724 = schema.S{K: schema.Record, Elem: &s1725, Next: &s1726}
-var s1723 = schema.S{K: schema.Optional, Elem: &s1724}
-var s1728 = schema.S{K: schema.Bool}
-var s1727 = schema.S{K: schema.Optional, Elem: &s1728}
-var s1717 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "baseUrl", S: &s1718},
-	{Name: "token", S: &s1719, In: schema.InOptional, OutOptional: true},
-	{Name: "allowInsecureTls", S: &s1721, In: schema.InDefaulted},
-	{Name: "config", S: &s1723, In: schema.InOptional, OutOptional: true},
-	{Name: "enabled", S: &s1727, In: schema.InOptional, OutOptional: true},
+var s1734 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 500}}}
+var s1736 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 4096}}}
+var s1735 = schema.S{K: schema.Optional, Elem: &s1736}
+var s1738 = schema.S{K: schema.Bool}
+var s1737 = schema.S{K: schema.Default, Elem: &s1738, Default: "false"}
+var s1741 = schema.S{K: schema.Unknown}
+var s1742 = schema.S{K: schema.String}
+var s1740 = schema.S{K: schema.Record, Elem: &s1741, Next: &s1742}
+var s1739 = schema.S{K: schema.Optional, Elem: &s1740}
+var s1744 = schema.S{K: schema.Bool}
+var s1743 = schema.S{K: schema.Optional, Elem: &s1744}
+var s1733 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "baseUrl", S: &s1734},
+	{Name: "token", S: &s1735, In: schema.InOptional, OutOptional: true},
+	{Name: "allowInsecureTls", S: &s1737, In: schema.InDefaulted},
+	{Name: "config", S: &s1739, In: schema.InOptional, OutOptional: true},
+	{Name: "enabled", S: &s1743, In: schema.InOptional, OutOptional: true},
 }}
-var s1731 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s1730 = schema.S{K: schema.Optional, Elem: &s1731}
-var s1733 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpRegex, Re: "^[a-z0-9_]+$"}, {Op: schema.OpMaxLen, N: 64}}}
-var s1732 = schema.S{K: schema.Optional, Elem: &s1733}
-var s1735 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 200}}}
-var s1734 = schema.S{K: schema.Default, Elem: &s1735, Default: "50"}
-var s1729 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "q", S: &s1730, In: schema.InOptional, OutOptional: true},
-	{Name: "domain", S: &s1732, In: schema.InOptional, OutOptional: true},
-	{Name: "limit", S: &s1734, In: schema.InDefaulted},
+var s1747 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s1746 = schema.S{K: schema.Optional, Elem: &s1747}
+var s1749 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpRegex, Re: "^[a-z0-9_]+$"}, {Op: schema.OpMaxLen, N: 64}}}
+var s1748 = schema.S{K: schema.Optional, Elem: &s1749}
+var s1751 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 200}}}
+var s1750 = schema.S{K: schema.Default, Elem: &s1751, Default: "50"}
+var s1745 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "q", S: &s1746, In: schema.InOptional, OutOptional: true},
+	{Name: "domain", S: &s1748, In: schema.InOptional, OutOptional: true},
+	{Name: "limit", S: &s1750, In: schema.InDefaulted},
 }}
-var s1738 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s1737 = schema.S{K: schema.Optional, Elem: &s1738}
-var s1736 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "q", S: &s1737, In: schema.InOptional, OutOptional: true},
+var s1754 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s1753 = schema.S{K: schema.Optional, Elem: &s1754}
+var s1752 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "q", S: &s1753, In: schema.InOptional, OutOptional: true},
 }}
-var s1741 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s1740 = schema.S{K: schema.Optional, Elem: &s1741}
-var s1743 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGT, N: 0}}}
-var s1742 = schema.S{K: schema.Optional, Elem: &s1743}
-var s1745 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGT, N: 0}}}
-var s1744 = schema.S{K: schema.Optional, Elem: &s1745}
-var s1746 = schema.S{K: schema.Optional, Elem: &s176}
-var s1739 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1757 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s1756 = schema.S{K: schema.Optional, Elem: &s1757}
+var s1759 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGT, N: 0}}}
+var s1758 = schema.S{K: schema.Optional, Elem: &s1759}
+var s1761 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGT, N: 0}}}
+var s1760 = schema.S{K: schema.Optional, Elem: &s1761}
+var s1762 = schema.S{K: schema.Optional, Elem: &s176}
+var s1755 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "q", S: &s1740, In: schema.InOptional, OutOptional: true},
-	{Name: "tag", S: &s1742, In: schema.InOptional, OutOptional: true},
-	{Name: "correspondent", S: &s1744, In: schema.InOptional, OutOptional: true},
-	{Name: "linked", S: &s1746, In: schema.InOptional, OutOptional: true},
+	{Name: "q", S: &s1756, In: schema.InOptional, OutOptional: true},
+	{Name: "tag", S: &s1758, In: schema.InOptional, OutOptional: true},
+	{Name: "correspondent", S: &s1760, In: schema.InOptional, OutOptional: true},
+	{Name: "linked", S: &s1762, In: schema.InOptional, OutOptional: true},
 }}
-var s1748 = schema.S{K: schema.Enum, Values: []any{"asset", "contact"}}
-var s1747 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "kind", S: &s1748},
+var s1764 = schema.S{K: schema.Enum, Values: []any{"asset", "contact"}}
+var s1763 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "kind", S: &s1764},
 }}
-var s1749 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1765 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "jobId", S: &s43},
 }}
-var s1751 = schema.S{K: schema.Enum, Values: []any{"paperless"}}
-var s1752 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGT, N: 0}, {Op: schema.OpLTE, N: 9007199254740991}}}
-var s1750 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "provider", S: &s1751},
-	{Name: "externalId", S: &s1752},
+var s1767 = schema.S{K: schema.Enum, Values: []any{"paperless"}}
+var s1768 = schema.S{K: schema.Num, Coerce: true, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGT, N: 0}, {Op: schema.OpLTE, N: 9007199254740991}}}
+var s1766 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "provider", S: &s1767},
+	{Name: "externalId", S: &s1768},
 }}
-var s1756 = schema.S{K: schema.Enum, Values: []any{"0", "1", "true", "false"}}
-var s1757 = schema.S{K: schema.Transform, Fn: isTrue}
-var s1755 = schema.S{K: schema.Pipe, Elem: &s1756, Next: &s1757}
-var s1754 = schema.S{K: schema.Optional, Elem: &s1755}
-var s1753 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "original", S: &s1754, In: schema.InOptional, OutOptional: true},
+var s1772 = schema.S{K: schema.Enum, Values: []any{"0", "1", "true", "false"}}
+var s1773 = schema.S{K: schema.Transform, Fn: isTrue}
+var s1771 = schema.S{K: schema.Pipe, Elem: &s1772, Next: &s1773}
+var s1770 = schema.S{K: schema.Optional, Elem: &s1771}
+var s1769 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "original", S: &s1770, In: schema.InOptional, OutOptional: true},
 }}
-var s1760 = schema.S{K: schema.Enum, Values: []any{"asset", "room", "page", "task", "defect", "service_log", "part", "contact", "cost", "insurance_policy"}}
-var s1759 = schema.S{K: schema.Optional, Elem: &s1760}
-var s1761 = schema.S{K: schema.Optional, Elem: &s43}
-var s1762 = schema.S{K: schema.Optional, Elem: &s1751}
-var s1763 = schema.S{K: schema.Optional, Elem: &s1752}
-var s1758 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
-	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "ownerType", S: &s1759, In: schema.InOptional, OutOptional: true},
-	{Name: "ownerId", S: &s1761, In: schema.InOptional, OutOptional: true},
-	{Name: "provider", S: &s1762, In: schema.InOptional, OutOptional: true},
-	{Name: "externalId", S: &s1763, In: schema.InOptional, OutOptional: true},
-}}
-var s1765 = schema.S{K: schema.Default, Elem: &s1751, Default: "\"paperless\""}
-var s1767 = schema.S{K: schema.Enum, Values: []any{"manual", "receipt", "warranty", "datasheet", "correspondence", "invoice", "policy", "registration", "other"}}
-var s1766 = schema.S{K: schema.Default, Elem: &s1767, Default: "\"other\""}
-var s1771 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 200}}}
-var s1772 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1770 = schema.S{K: schema.Pipe, Elem: &s1771, Next: &s1772}
-var s1769 = schema.S{K: schema.Nullable, Elem: &s1770}
-var s1768 = schema.S{K: schema.Optional, Elem: &s1769}
-var s1764 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "provider", S: &s1765, In: schema.InDefaulted},
-	{Name: "externalId", S: &s1752},
-	{Name: "ownerType", S: &s1760},
-	{Name: "ownerId", S: &s43},
-	{Name: "role", S: &s1766, In: schema.InDefaulted},
-	{Name: "label", S: &s1768, In: schema.InOptional, OutOptional: true},
-}}
-var s1774 = schema.S{K: schema.Default, Elem: &s1751, Default: "\"paperless\""}
-var s1776 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 128}}}
+var s1776 = schema.S{K: schema.Enum, Values: []any{"asset", "room", "page", "task", "defect", "service_log", "part", "contact", "cost", "insurance_policy"}}
 var s1775 = schema.S{K: schema.Optional, Elem: &s1776}
-var s1777 = schema.S{K: schema.Default, Elem: &s1767, Default: "\"other\""}
-var s1781 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 200}}}
-var s1782 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1780 = schema.S{K: schema.Pipe, Elem: &s1781, Next: &s1782}
-var s1779 = schema.S{K: schema.Nullable, Elem: &s1780}
-var s1778 = schema.S{K: schema.Optional, Elem: &s1779}
-var s1773 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "provider", S: &s1774, In: schema.InDefaulted},
-	{Name: "title", S: &s1775, In: schema.InOptional, OutOptional: true},
-	{Name: "role", S: &s1777, In: schema.InDefaulted},
-	{Name: "label", S: &s1778, In: schema.InOptional, OutOptional: true},
-}}
-var s1784 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
-var s1783 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "action", S: &s1784},
-}}
-var s1786 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}}}
-var s1788 = schema.S{K: schema.Enum, Values: []any{"mine", "all"}}
-var s1787 = schema.S{K: schema.Default, Elem: &s1788, Default: "\"mine\""}
-var s1790 = schema.S{K: schema.Bool}
-var s1789 = schema.S{K: schema.Default, Elem: &s1790, Default: "false"}
-var s1792 = schema.S{K: schema.Bool}
-var s1791 = schema.S{K: schema.Default, Elem: &s1792, Default: "true"}
-var s1794 = schema.S{K: schema.Bool}
-var s1793 = schema.S{K: schema.Default, Elem: &s1794, Default: "true"}
-var s1796 = schema.S{K: schema.Bool}
-var s1795 = schema.S{K: schema.Default, Elem: &s1796, Default: "true"}
-var s1799 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^([01]\\d|2[0-3]):[0-5]\\d$", Msg: "Expected HH:MM"}}}
-var s1798 = schema.S{K: schema.Nullable, Elem: &s1799}
-var s1797 = schema.S{K: schema.Default, Elem: &s1798, Default: "null"}
-var s1801 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 30}}}
-var s1800 = schema.S{K: schema.Default, Elem: &s1801, Default: "0"}
-var s1803 = schema.S{K: schema.Enum, Values: []any{"de", "en"}}
-var s1802 = schema.S{K: schema.Optional, Elem: &s1803}
-var s1785 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "name", S: &s1786},
-	{Name: "scope", S: &s1787, In: schema.InDefaulted},
-	{Name: "includeEstimated", S: &s1789, In: schema.InDefaulted},
-	{Name: "includePreparations", S: &s1791, In: schema.InDefaulted},
-	{Name: "includeDefects", S: &s1793, In: schema.InDefaulted},
-	{Name: "includeWarranties", S: &s1795, In: schema.InDefaulted},
-	{Name: "alarmTime", S: &s1797, In: schema.InDefaulted},
-	{Name: "alarmDaysBefore", S: &s1800, In: schema.InDefaulted},
-	{Name: "locale", S: &s1802, In: schema.InOptional, OutOptional: true},
-}}
-var s1805 = schema.S{K: schema.Optional, Elem: &s1786}
-var s1806 = schema.S{K: schema.Optional, Elem: &s1788}
-var s1807 = schema.S{K: schema.Optional, Elem: &s1790}
-var s1808 = schema.S{K: schema.Optional, Elem: &s1792}
-var s1809 = schema.S{K: schema.Optional, Elem: &s1794}
-var s1810 = schema.S{K: schema.Optional, Elem: &s1796}
-var s1811 = schema.S{K: schema.Optional, Elem: &s1798}
-var s1812 = schema.S{K: schema.Optional, Elem: &s1801}
-var s1813 = schema.S{K: schema.Optional, Elem: &s1803}
-var s1804 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "name", S: &s1805, In: schema.InOptional, OutOptional: true},
-	{Name: "scope", S: &s1806, In: schema.InOptional, OutOptional: true},
-	{Name: "includeEstimated", S: &s1807, In: schema.InOptional, OutOptional: true},
-	{Name: "includePreparations", S: &s1808, In: schema.InOptional, OutOptional: true},
-	{Name: "includeDefects", S: &s1809, In: schema.InOptional, OutOptional: true},
-	{Name: "includeWarranties", S: &s1810, In: schema.InOptional, OutOptional: true},
-	{Name: "alarmTime", S: &s1811, In: schema.InOptional, OutOptional: true},
-	{Name: "alarmDaysBefore", S: &s1812, In: schema.InOptional, OutOptional: true},
-	{Name: "locale", S: &s1813, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1815 = schema.S{K: schema.Enum, Values: []any{"homeassistant"}}
-var s1816 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
-var s1818 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s1817 = schema.S{K: schema.Optional, Elem: &s1818}
-var s1820 = schema.S{K: schema.Bool}
-var s1819 = schema.S{K: schema.Default, Elem: &s1820, Default: "true"}
-var s1823 = schema.S{K: schema.Enum, Values: []any{"appointments", "task_due", "preparations", "defect_deadlines", "insurance_deadlines", "warranty_ends"}}
-var s1822 = schema.S{K: schema.Array, Elem: &s1823, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpRefine, Test: allDistinct, Msg: "Name each kind once."}}}
-var s1825 = schema.S{K: schema.Enum, Values: []any{"push"}}
-var s1824 = schema.S{K: schema.Default, Elem: &s1825, Default: "\"push\""}
-var s1827 = schema.S{K: schema.Enum, Values: []any{"mine", "all"}}
-var s1826 = schema.S{K: schema.Default, Elem: &s1827, Default: "\"all\""}
-var s1829 = schema.S{K: schema.Enum, Values: []any{"all_day", "timed"}}
-var s1828 = schema.S{K: schema.Default, Elem: &s1829, Default: "\"all_day\""}
-var s1831 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^([01]\\d|2[0-3]):[0-5]\\d$", Msg: "Expected HH:MM"}}}
-var s1830 = schema.S{K: schema.Default, Elem: &s1831, Default: "\"08:00\""}
-var s1833 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 5}, {Op: schema.OpLTE, N: 480}}}
-var s1832 = schema.S{K: schema.Default, Elem: &s1833, Default: "30"}
-var s1836 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 40320}}}
-var s1835 = schema.S{K: schema.Nullable, Elem: &s1836}
-var s1834 = schema.S{K: schema.Default, Elem: &s1835, Default: "null"}
-var s1838 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 30}}}
-var s1837 = schema.S{K: schema.Default, Elem: &s1838, Default: "\"\""}
-var s1840 = schema.S{K: schema.Enum, Values: []any{"recreate", "forget"}}
-var s1839 = schema.S{K: schema.Default, Elem: &s1840, Default: "\"recreate\""}
-var s1842 = schema.S{K: schema.Enum, Values: []any{"hauswart_wins"}}
-var s1841 = schema.S{K: schema.Default, Elem: &s1842, Default: "\"hauswart_wins\""}
-var s1844 = schema.S{K: schema.Enum, Values: []any{"de", "en"}}
-var s1843 = schema.S{K: schema.Default, Elem: &s1844, Default: "\"de\""}
-var s1821 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "kinds", S: &s1822},
-	{Name: "direction", S: &s1824, In: schema.InDefaulted},
-	{Name: "scope", S: &s1826, In: schema.InDefaulted},
-	{Name: "timedMode", S: &s1828, In: schema.InDefaulted},
-	{Name: "dueTime", S: &s1830, In: schema.InDefaulted},
-	{Name: "dueDurationMinutes", S: &s1832, In: schema.InDefaulted},
-	{Name: "alarmMinutes", S: &s1834, In: schema.InDefaulted},
-	{Name: "titlePrefix", S: &s1837, In: schema.InDefaulted},
-	{Name: "onRemoteDelete", S: &s1839, In: schema.InDefaulted},
-	{Name: "conflictPolicy", S: &s1841, In: schema.InDefaulted},
-	{Name: "locale", S: &s1843, In: schema.InDefaulted},
-}}
-var s1814 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "provider", S: &s1815},
-	{Name: "remoteCalendarId", S: &s1816},
-	{Name: "name", S: &s1817, In: schema.InOptional, OutOptional: true},
-	{Name: "enabled", S: &s1819, In: schema.InDefaulted},
-	{Name: "config", S: &s1821},
-}}
-var s1847 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
-var s1846 = schema.S{K: schema.Optional, Elem: &s1847}
-var s1849 = schema.S{K: schema.Bool}
-var s1848 = schema.S{K: schema.Optional, Elem: &s1849}
-var s1852 = schema.S{K: schema.Optional, Elem: &s1822}
-var s1853 = schema.S{K: schema.Optional, Elem: &s1825}
-var s1854 = schema.S{K: schema.Optional, Elem: &s1827}
-var s1855 = schema.S{K: schema.Optional, Elem: &s1829}
-var s1856 = schema.S{K: schema.Optional, Elem: &s1831}
-var s1857 = schema.S{K: schema.Optional, Elem: &s1833}
-var s1858 = schema.S{K: schema.Optional, Elem: &s1835}
-var s1859 = schema.S{K: schema.Optional, Elem: &s1838}
-var s1860 = schema.S{K: schema.Optional, Elem: &s1840}
-var s1861 = schema.S{K: schema.Optional, Elem: &s1842}
-var s1862 = schema.S{K: schema.Optional, Elem: &s1844}
-var s1851 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "kinds", S: &s1852, In: schema.InOptional, OutOptional: true},
-	{Name: "direction", S: &s1853, In: schema.InOptional, OutOptional: true},
-	{Name: "scope", S: &s1854, In: schema.InOptional, OutOptional: true},
-	{Name: "timedMode", S: &s1855, In: schema.InOptional, OutOptional: true},
-	{Name: "dueTime", S: &s1856, In: schema.InOptional, OutOptional: true},
-	{Name: "dueDurationMinutes", S: &s1857, In: schema.InOptional, OutOptional: true},
-	{Name: "alarmMinutes", S: &s1858, In: schema.InOptional, OutOptional: true},
-	{Name: "titlePrefix", S: &s1859, In: schema.InOptional, OutOptional: true},
-	{Name: "onRemoteDelete", S: &s1860, In: schema.InOptional, OutOptional: true},
-	{Name: "conflictPolicy", S: &s1861, In: schema.InOptional, OutOptional: true},
-	{Name: "locale", S: &s1862, In: schema.InOptional, OutOptional: true},
-}}
-var s1850 = schema.S{K: schema.Optional, Elem: &s1851}
-var s1845 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "name", S: &s1846, In: schema.InOptional, OutOptional: true},
-	{Name: "enabled", S: &s1848, In: schema.InOptional, OutOptional: true},
-	{Name: "config", S: &s1850, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1864 = schema.S{K: schema.Optional, Elem: &s176}
-var s1863 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "removeRemote", S: &s1864, In: schema.InOptional, OutOptional: true},
-}}
-var s1868 = schema.S{K: schema.Enum, Values: []any{"0", "1", "true", "false"}}
-var s1869 = schema.S{K: schema.Transform, Fn: isTrue}
-var s1867 = schema.S{K: schema.Pipe, Elem: &s1868, Next: &s1869}
-var s1866 = schema.S{K: schema.Optional, Elem: &s1867}
-var s1865 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "includeSecrets", S: &s1866, In: schema.InOptional, OutOptional: true},
-}}
-var s1871 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 80}}}
-var s1873 = schema.S{K: schema.Nullable, Elem: &s59}
-var s1872 = schema.S{K: schema.Default, Elem: &s1873, Default: "null"}
-var s1876 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^\\d{4,8}$", Msg: "The PIN has 4 to 8 digits."}}}
-var s1875 = schema.S{K: schema.Nullable, Elem: &s1876}
-var s1874 = schema.S{K: schema.Default, Elem: &s1875, Default: "null"}
-var s1878 = schema.S{K: schema.Bool}
-var s1877 = schema.S{K: schema.Default, Elem: &s1878, Default: "false"}
-var s1882 = schema.S{K: schema.Enum, Values: []any{"emergency", "rules", "contacts", "devices", "howto"}}
-var s1881 = schema.S{K: schema.Array, Elem: &s1882, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 5}}}
-var s1883 = schema.S{K: schema.Transform, Fn: distinct}
-var s1880 = schema.S{K: schema.Pipe, Elem: &s1881, Next: &s1883}
-var s1879 = schema.S{K: schema.Default, Elem: &s1880, Default: "[\"emergency\",\"rules\",\"contacts\",\"devices\",\"howto\"]"}
-var s1886 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
-var s1887 = schema.S{K: schema.Transform, Fn: distinct}
-var s1885 = schema.S{K: schema.Pipe, Elem: &s1886, Next: &s1887}
-var s1884 = schema.S{K: schema.Default, Elem: &s1885, Default: "[]"}
-var s1888 = schema.S{K: schema.Optional, Elem: &s1803}
-var s1870 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "label", S: &s1871},
-	{Name: "startsAt", S: &s1872, In: schema.InDefaulted},
-	{Name: "expiresAt", S: &s59},
-	{Name: "pin", S: &s1874, In: schema.InDefaulted},
-	{Name: "includeSecrets", S: &s1877, In: schema.InDefaulted},
-	{Name: "sections", S: &s1879, In: schema.InDefaulted},
-	{Name: "pageIds", S: &s1884, In: schema.InDefaulted},
-	{Name: "locale", S: &s1888, In: schema.InOptional, OutOptional: true},
-}}
-var s1891 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 80}}}
-var s1890 = schema.S{K: schema.Optional, Elem: &s1891}
-var s1893 = schema.S{K: schema.Nullable, Elem: &s59}
-var s1892 = schema.S{K: schema.Optional, Elem: &s1893}
-var s1894 = schema.S{K: schema.Optional, Elem: &s59}
-var s1896 = schema.S{K: schema.Nullable, Elem: &s1876}
-var s1895 = schema.S{K: schema.Optional, Elem: &s1896}
-var s1898 = schema.S{K: schema.Bool}
-var s1897 = schema.S{K: schema.Optional, Elem: &s1898}
-var s1899 = schema.S{K: schema.Optional, Elem: &s1880}
-var s1900 = schema.S{K: schema.Optional, Elem: &s1885}
-var s1901 = schema.S{K: schema.Optional, Elem: &s1803}
-var s1889 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "label", S: &s1890, In: schema.InOptional, OutOptional: true},
-	{Name: "startsAt", S: &s1892, In: schema.InOptional, OutOptional: true},
-	{Name: "expiresAt", S: &s1894, In: schema.InOptional, OutOptional: true},
-	{Name: "pin", S: &s1895, In: schema.InOptional, OutOptional: true},
-	{Name: "includeSecrets", S: &s1897, In: schema.InOptional, OutOptional: true},
-	{Name: "sections", S: &s1899, In: schema.InOptional, OutOptional: true},
-	{Name: "pageIds", S: &s1900, In: schema.InOptional, OutOptional: true},
-	{Name: "locale", S: &s1901, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
-var s1903 = schema.S{K: schema.Upload}
-var s1905 = schema.S{K: schema.Enum, Values: []any{"receipt", "fuel_receipt"}}
-var s1904 = schema.S{K: schema.Default, Elem: &s1905, Default: "\"receipt\""}
-var s1909 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 1000}}}
-var s1910 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1908 = schema.S{K: schema.Pipe, Elem: &s1909, Next: &s1910}
-var s1907 = schema.S{K: schema.Nullable, Elem: &s1908}
-var s1906 = schema.S{K: schema.Optional, Elem: &s1907}
-var s1911 = schema.S{K: schema.Optional, Elem: &s43}
-var s1912 = schema.S{K: schema.Optional, Elem: &s43}
-var s1916 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^\\d{1,8}(\\.\\d{1,6})?$", Msg: "Expected a number such as 48210 or 48210.5"}}}
-var s1917 = schema.S{K: schema.Transform, Fn: toNumber}
-var s1915 = schema.S{K: schema.Pipe, Elem: &s1916, Next: &s1917}
-var s1914 = schema.S{K: schema.Pipe, Elem: &s1915, Next: &s756}
-var s1913 = schema.S{K: schema.Optional, Elem: &s1914}
-var s1918 = schema.S{K: schema.Optional, Elem: &s176}
-var s1919 = schema.S{K: schema.Optional, Elem: &s214}
-var s1921 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 8}, {Op: schema.OpMaxLen, N: 128}}}
-var s1920 = schema.S{K: schema.Optional, Elem: &s1921}
-var s1902 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "file", S: &s1903},
-	{Name: "kind", S: &s1904, In: schema.InDefaulted},
-	{Name: "note", S: &s1906, In: schema.InOptional, OutOptional: true},
-	{Name: "bookId", S: &s1911, In: schema.InOptional, OutOptional: true},
-	{Name: "assetId", S: &s1912, In: schema.InOptional, OutOptional: true},
-	{Name: "odometer", S: &s1913, In: schema.InOptional, OutOptional: true},
-	{Name: "fullTank", S: &s1918, In: schema.InOptional, OutOptional: true},
-	{Name: "fuelDate", S: &s1919, In: schema.InOptional, OutOptional: true},
-	{Name: "idempotencyKey", S: &s1920, In: schema.InOptional, OutOptional: true},
-}}
-var s1924 = schema.S{K: schema.Enum, Values: []any{"pending", "done", "dismissed"}}
-var s1923 = schema.S{K: schema.Optional, Elem: &s1924}
-var s1926 = schema.S{K: schema.Enum, Values: []any{"receipt", "fuel_receipt", "service_invoice", "insurance_policy"}}
-var s1925 = schema.S{K: schema.Optional, Elem: &s1926}
-var s1922 = schema.S{K: schema.Object, Fields: []schema.Field{
+var s1777 = schema.S{K: schema.Optional, Elem: &s43}
+var s1778 = schema.S{K: schema.Optional, Elem: &s1767}
+var s1779 = schema.S{K: schema.Optional, Elem: &s1768}
+var s1774 = schema.S{K: schema.Object, Fields: []schema.Field{
 	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
 	{Name: "limit", S: &s74, In: schema.InDefaulted},
-	{Name: "status", S: &s1923, In: schema.InOptional, OutOptional: true},
-	{Name: "kind", S: &s1925, In: schema.InOptional, OutOptional: true},
+	{Name: "ownerType", S: &s1775, In: schema.InOptional, OutOptional: true},
+	{Name: "ownerId", S: &s1777, In: schema.InOptional, OutOptional: true},
+	{Name: "provider", S: &s1778, In: schema.InOptional, OutOptional: true},
+	{Name: "externalId", S: &s1779, In: schema.InOptional, OutOptional: true},
 }}
-var s1928 = schema.S{K: schema.Optional, Elem: &s1924}
-var s1929 = schema.S{K: schema.Optional, Elem: &s1926}
-var s1927 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "status", S: &s1928, In: schema.InOptional, OutOptional: true},
-	{Name: "kind", S: &s1929, In: schema.InOptional, OutOptional: true},
+var s1781 = schema.S{K: schema.Default, Elem: &s1767, Default: "\"paperless\""}
+var s1783 = schema.S{K: schema.Enum, Values: []any{"manual", "receipt", "warranty", "datasheet", "correspondence", "invoice", "policy", "registration", "other"}}
+var s1782 = schema.S{K: schema.Default, Elem: &s1783, Default: "\"other\""}
+var s1787 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 200}}}
+var s1788 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1786 = schema.S{K: schema.Pipe, Elem: &s1787, Next: &s1788}
+var s1785 = schema.S{K: schema.Nullable, Elem: &s1786}
+var s1784 = schema.S{K: schema.Optional, Elem: &s1785}
+var s1780 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "provider", S: &s1781, In: schema.InDefaulted},
+	{Name: "externalId", S: &s1768},
+	{Name: "ownerType", S: &s1776},
+	{Name: "ownerId", S: &s43},
+	{Name: "role", S: &s1782, In: schema.InDefaulted},
+	{Name: "label", S: &s1784, In: schema.InOptional, OutOptional: true},
 }}
-var s1932 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 20}}}
-var s1931 = schema.S{K: schema.Optional, Elem: &s1932}
-var s1934 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 20}}}
-var s1933 = schema.S{K: schema.Optional, Elem: &s1934}
-var s1938 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2000}}}
-var s1939 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1937 = schema.S{K: schema.Pipe, Elem: &s1938, Next: &s1939}
-var s1936 = schema.S{K: schema.Nullable, Elem: &s1937}
-var s1935 = schema.S{K: schema.Optional, Elem: &s1936}
-var s1930 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "createdCostIds", S: &s1931, In: schema.InOptional, OutOptional: true},
-	{Name: "createdFuelLogIds", S: &s1933, In: schema.InOptional, OutOptional: true},
-	{Name: "note", S: &s1935, In: schema.InOptional, OutOptional: true},
-}, Checks: []schema.Check{{Op: schema.OpRefine, Test: namesAnEntry, Path: []any{"createdCostIds"}, Msg: "Name at least one cost entry or fuel log entry; dismiss the task instead when nothing was booked."}}}
-var s1944 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
-var s1945 = schema.S{K: schema.Transform, Fn: emptyToNull}
-var s1943 = schema.S{K: schema.Pipe, Elem: &s1944, Next: &s1945}
-var s1942 = schema.S{K: schema.Nullable, Elem: &s1943}
+var s1790 = schema.S{K: schema.Default, Elem: &s1767, Default: "\"paperless\""}
+var s1792 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 128}}}
+var s1791 = schema.S{K: schema.Optional, Elem: &s1792}
+var s1793 = schema.S{K: schema.Default, Elem: &s1783, Default: "\"other\""}
+var s1797 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 200}}}
+var s1798 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1796 = schema.S{K: schema.Pipe, Elem: &s1797, Next: &s1798}
+var s1795 = schema.S{K: schema.Nullable, Elem: &s1796}
+var s1794 = schema.S{K: schema.Optional, Elem: &s1795}
+var s1789 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "provider", S: &s1790, In: schema.InDefaulted},
+	{Name: "title", S: &s1791, In: schema.InOptional, OutOptional: true},
+	{Name: "role", S: &s1793, In: schema.InDefaulted},
+	{Name: "label", S: &s1794, In: schema.InOptional, OutOptional: true},
+}}
+var s1800 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 200}}}
+var s1799 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "action", S: &s1800},
+}}
+var s1802 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 64}}}
+var s1804 = schema.S{K: schema.Enum, Values: []any{"mine", "all"}}
+var s1803 = schema.S{K: schema.Default, Elem: &s1804, Default: "\"mine\""}
+var s1806 = schema.S{K: schema.Bool}
+var s1805 = schema.S{K: schema.Default, Elem: &s1806, Default: "false"}
+var s1808 = schema.S{K: schema.Bool}
+var s1807 = schema.S{K: schema.Default, Elem: &s1808, Default: "true"}
+var s1810 = schema.S{K: schema.Bool}
+var s1809 = schema.S{K: schema.Default, Elem: &s1810, Default: "true"}
+var s1812 = schema.S{K: schema.Bool}
+var s1811 = schema.S{K: schema.Default, Elem: &s1812, Default: "true"}
+var s1815 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^([01]\\d|2[0-3]):[0-5]\\d$", Msg: "Expected HH:MM"}}}
+var s1814 = schema.S{K: schema.Nullable, Elem: &s1815}
+var s1813 = schema.S{K: schema.Default, Elem: &s1814, Default: "null"}
+var s1817 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 30}}}
+var s1816 = schema.S{K: schema.Default, Elem: &s1817, Default: "0"}
+var s1819 = schema.S{K: schema.Enum, Values: []any{"de", "en"}}
+var s1818 = schema.S{K: schema.Optional, Elem: &s1819}
+var s1801 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "name", S: &s1802},
+	{Name: "scope", S: &s1803, In: schema.InDefaulted},
+	{Name: "includeEstimated", S: &s1805, In: schema.InDefaulted},
+	{Name: "includePreparations", S: &s1807, In: schema.InDefaulted},
+	{Name: "includeDefects", S: &s1809, In: schema.InDefaulted},
+	{Name: "includeWarranties", S: &s1811, In: schema.InDefaulted},
+	{Name: "alarmTime", S: &s1813, In: schema.InDefaulted},
+	{Name: "alarmDaysBefore", S: &s1816, In: schema.InDefaulted},
+	{Name: "locale", S: &s1818, In: schema.InOptional, OutOptional: true},
+}}
+var s1821 = schema.S{K: schema.Optional, Elem: &s1802}
+var s1822 = schema.S{K: schema.Optional, Elem: &s1804}
+var s1823 = schema.S{K: schema.Optional, Elem: &s1806}
+var s1824 = schema.S{K: schema.Optional, Elem: &s1808}
+var s1825 = schema.S{K: schema.Optional, Elem: &s1810}
+var s1826 = schema.S{K: schema.Optional, Elem: &s1812}
+var s1827 = schema.S{K: schema.Optional, Elem: &s1814}
+var s1828 = schema.S{K: schema.Optional, Elem: &s1817}
+var s1829 = schema.S{K: schema.Optional, Elem: &s1819}
+var s1820 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "name", S: &s1821, In: schema.InOptional, OutOptional: true},
+	{Name: "scope", S: &s1822, In: schema.InOptional, OutOptional: true},
+	{Name: "includeEstimated", S: &s1823, In: schema.InOptional, OutOptional: true},
+	{Name: "includePreparations", S: &s1824, In: schema.InOptional, OutOptional: true},
+	{Name: "includeDefects", S: &s1825, In: schema.InOptional, OutOptional: true},
+	{Name: "includeWarranties", S: &s1826, In: schema.InOptional, OutOptional: true},
+	{Name: "alarmTime", S: &s1827, In: schema.InOptional, OutOptional: true},
+	{Name: "alarmDaysBefore", S: &s1828, In: schema.InOptional, OutOptional: true},
+	{Name: "locale", S: &s1829, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
+var s1831 = schema.S{K: schema.Enum, Values: []any{"homeassistant"}}
+var s1832 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 255}}}
+var s1834 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s1833 = schema.S{K: schema.Optional, Elem: &s1834}
+var s1836 = schema.S{K: schema.Bool}
+var s1835 = schema.S{K: schema.Default, Elem: &s1836, Default: "true"}
+var s1839 = schema.S{K: schema.Enum, Values: []any{"appointments", "task_due", "preparations", "defect_deadlines", "insurance_deadlines", "warranty_ends"}}
+var s1838 = schema.S{K: schema.Array, Elem: &s1839, Checks: []schema.Check{{Op: schema.OpMinLen, N: 1}, {Op: schema.OpRefine, Test: allDistinct, Msg: "Name each kind once."}}}
+var s1841 = schema.S{K: schema.Enum, Values: []any{"push"}}
+var s1840 = schema.S{K: schema.Default, Elem: &s1841, Default: "\"push\""}
+var s1843 = schema.S{K: schema.Enum, Values: []any{"mine", "all"}}
+var s1842 = schema.S{K: schema.Default, Elem: &s1843, Default: "\"all\""}
+var s1845 = schema.S{K: schema.Enum, Values: []any{"all_day", "timed"}}
+var s1844 = schema.S{K: schema.Default, Elem: &s1845, Default: "\"all_day\""}
+var s1847 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^([01]\\d|2[0-3]):[0-5]\\d$", Msg: "Expected HH:MM"}}}
+var s1846 = schema.S{K: schema.Default, Elem: &s1847, Default: "\"08:00\""}
+var s1849 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 5}, {Op: schema.OpLTE, N: 480}}}
+var s1848 = schema.S{K: schema.Default, Elem: &s1849, Default: "30"}
+var s1852 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 40320}}}
+var s1851 = schema.S{K: schema.Nullable, Elem: &s1852}
+var s1850 = schema.S{K: schema.Default, Elem: &s1851, Default: "null"}
+var s1854 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 30}}}
+var s1853 = schema.S{K: schema.Default, Elem: &s1854, Default: "\"\""}
+var s1856 = schema.S{K: schema.Enum, Values: []any{"recreate", "forget"}}
+var s1855 = schema.S{K: schema.Default, Elem: &s1856, Default: "\"recreate\""}
+var s1858 = schema.S{K: schema.Enum, Values: []any{"hauswart_wins"}}
+var s1857 = schema.S{K: schema.Default, Elem: &s1858, Default: "\"hauswart_wins\""}
+var s1860 = schema.S{K: schema.Enum, Values: []any{"de", "en"}}
+var s1859 = schema.S{K: schema.Default, Elem: &s1860, Default: "\"de\""}
+var s1837 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "kinds", S: &s1838},
+	{Name: "direction", S: &s1840, In: schema.InDefaulted},
+	{Name: "scope", S: &s1842, In: schema.InDefaulted},
+	{Name: "timedMode", S: &s1844, In: schema.InDefaulted},
+	{Name: "dueTime", S: &s1846, In: schema.InDefaulted},
+	{Name: "dueDurationMinutes", S: &s1848, In: schema.InDefaulted},
+	{Name: "alarmMinutes", S: &s1850, In: schema.InDefaulted},
+	{Name: "titlePrefix", S: &s1853, In: schema.InDefaulted},
+	{Name: "onRemoteDelete", S: &s1855, In: schema.InDefaulted},
+	{Name: "conflictPolicy", S: &s1857, In: schema.InDefaulted},
+	{Name: "locale", S: &s1859, In: schema.InDefaulted},
+}}
+var s1830 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "provider", S: &s1831},
+	{Name: "remoteCalendarId", S: &s1832},
+	{Name: "name", S: &s1833, In: schema.InOptional, OutOptional: true},
+	{Name: "enabled", S: &s1835, In: schema.InDefaulted},
+	{Name: "config", S: &s1837},
+}}
+var s1863 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 100}}}
+var s1862 = schema.S{K: schema.Optional, Elem: &s1863}
+var s1865 = schema.S{K: schema.Bool}
+var s1864 = schema.S{K: schema.Optional, Elem: &s1865}
+var s1868 = schema.S{K: schema.Optional, Elem: &s1838}
+var s1869 = schema.S{K: schema.Optional, Elem: &s1841}
+var s1870 = schema.S{K: schema.Optional, Elem: &s1843}
+var s1871 = schema.S{K: schema.Optional, Elem: &s1845}
+var s1872 = schema.S{K: schema.Optional, Elem: &s1847}
+var s1873 = schema.S{K: schema.Optional, Elem: &s1849}
+var s1874 = schema.S{K: schema.Optional, Elem: &s1851}
+var s1875 = schema.S{K: schema.Optional, Elem: &s1854}
+var s1876 = schema.S{K: schema.Optional, Elem: &s1856}
+var s1877 = schema.S{K: schema.Optional, Elem: &s1858}
+var s1878 = schema.S{K: schema.Optional, Elem: &s1860}
+var s1867 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "kinds", S: &s1868, In: schema.InOptional, OutOptional: true},
+	{Name: "direction", S: &s1869, In: schema.InOptional, OutOptional: true},
+	{Name: "scope", S: &s1870, In: schema.InOptional, OutOptional: true},
+	{Name: "timedMode", S: &s1871, In: schema.InOptional, OutOptional: true},
+	{Name: "dueTime", S: &s1872, In: schema.InOptional, OutOptional: true},
+	{Name: "dueDurationMinutes", S: &s1873, In: schema.InOptional, OutOptional: true},
+	{Name: "alarmMinutes", S: &s1874, In: schema.InOptional, OutOptional: true},
+	{Name: "titlePrefix", S: &s1875, In: schema.InOptional, OutOptional: true},
+	{Name: "onRemoteDelete", S: &s1876, In: schema.InOptional, OutOptional: true},
+	{Name: "conflictPolicy", S: &s1877, In: schema.InOptional, OutOptional: true},
+	{Name: "locale", S: &s1878, In: schema.InOptional, OutOptional: true},
+}}
+var s1866 = schema.S{K: schema.Optional, Elem: &s1867}
+var s1861 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "name", S: &s1862, In: schema.InOptional, OutOptional: true},
+	{Name: "enabled", S: &s1864, In: schema.InOptional, OutOptional: true},
+	{Name: "config", S: &s1866, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
+var s1880 = schema.S{K: schema.Optional, Elem: &s176}
+var s1879 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "removeRemote", S: &s1880, In: schema.InOptional, OutOptional: true},
+}}
+var s1884 = schema.S{K: schema.Enum, Values: []any{"0", "1", "true", "false"}}
+var s1885 = schema.S{K: schema.Transform, Fn: isTrue}
+var s1883 = schema.S{K: schema.Pipe, Elem: &s1884, Next: &s1885}
+var s1882 = schema.S{K: schema.Optional, Elem: &s1883}
+var s1881 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "includeSecrets", S: &s1882, In: schema.InOptional, OutOptional: true},
+}}
+var s1887 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 80}}}
+var s1889 = schema.S{K: schema.Nullable, Elem: &s59}
+var s1888 = schema.S{K: schema.Default, Elem: &s1889, Default: "null"}
+var s1892 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^\\d{4,8}$", Msg: "The PIN has 4 to 8 digits."}}}
+var s1891 = schema.S{K: schema.Nullable, Elem: &s1892}
+var s1890 = schema.S{K: schema.Default, Elem: &s1891, Default: "null"}
+var s1894 = schema.S{K: schema.Bool}
+var s1893 = schema.S{K: schema.Default, Elem: &s1894, Default: "false"}
+var s1898 = schema.S{K: schema.Enum, Values: []any{"emergency", "rules", "contacts", "devices", "howto"}}
+var s1897 = schema.S{K: schema.Array, Elem: &s1898, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 5}}}
+var s1899 = schema.S{K: schema.Transform, Fn: distinct}
+var s1896 = schema.S{K: schema.Pipe, Elem: &s1897, Next: &s1899}
+var s1895 = schema.S{K: schema.Default, Elem: &s1896, Default: "[\"emergency\",\"rules\",\"contacts\",\"devices\",\"howto\"]"}
+var s1902 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
+var s1903 = schema.S{K: schema.Transform, Fn: distinct}
+var s1901 = schema.S{K: schema.Pipe, Elem: &s1902, Next: &s1903}
+var s1900 = schema.S{K: schema.Default, Elem: &s1901, Default: "[]"}
+var s1904 = schema.S{K: schema.Optional, Elem: &s1819}
+var s1886 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "label", S: &s1887},
+	{Name: "startsAt", S: &s1888, In: schema.InDefaulted},
+	{Name: "expiresAt", S: &s59},
+	{Name: "pin", S: &s1890, In: schema.InDefaulted},
+	{Name: "includeSecrets", S: &s1893, In: schema.InDefaulted},
+	{Name: "sections", S: &s1895, In: schema.InDefaulted},
+	{Name: "pageIds", S: &s1900, In: schema.InDefaulted},
+	{Name: "locale", S: &s1904, In: schema.InOptional, OutOptional: true},
+}}
+var s1907 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMinLen, N: 1}, {Op: schema.OpMaxLen, N: 80}}}
+var s1906 = schema.S{K: schema.Optional, Elem: &s1907}
+var s1909 = schema.S{K: schema.Nullable, Elem: &s59}
+var s1908 = schema.S{K: schema.Optional, Elem: &s1909}
+var s1910 = schema.S{K: schema.Optional, Elem: &s59}
+var s1912 = schema.S{K: schema.Nullable, Elem: &s1892}
+var s1911 = schema.S{K: schema.Optional, Elem: &s1912}
+var s1914 = schema.S{K: schema.Bool}
+var s1913 = schema.S{K: schema.Optional, Elem: &s1914}
+var s1915 = schema.S{K: schema.Optional, Elem: &s1896}
+var s1916 = schema.S{K: schema.Optional, Elem: &s1901}
+var s1917 = schema.S{K: schema.Optional, Elem: &s1819}
+var s1905 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "label", S: &s1906, In: schema.InOptional, OutOptional: true},
+	{Name: "startsAt", S: &s1908, In: schema.InOptional, OutOptional: true},
+	{Name: "expiresAt", S: &s1910, In: schema.InOptional, OutOptional: true},
+	{Name: "pin", S: &s1911, In: schema.InOptional, OutOptional: true},
+	{Name: "includeSecrets", S: &s1913, In: schema.InOptional, OutOptional: true},
+	{Name: "sections", S: &s1915, In: schema.InOptional, OutOptional: true},
+	{Name: "pageIds", S: &s1916, In: schema.InOptional, OutOptional: true},
+	{Name: "locale", S: &s1917, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: notEmpty, Msg: "Provide at least one field to update."}}}
+var s1919 = schema.S{K: schema.Upload}
+var s1921 = schema.S{K: schema.Enum, Values: []any{"receipt", "fuel_receipt"}}
+var s1920 = schema.S{K: schema.Default, Elem: &s1921, Default: "\"receipt\""}
+var s1925 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 1000}}}
+var s1926 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1924 = schema.S{K: schema.Pipe, Elem: &s1925, Next: &s1926}
+var s1923 = schema.S{K: schema.Nullable, Elem: &s1924}
+var s1922 = schema.S{K: schema.Optional, Elem: &s1923}
+var s1927 = schema.S{K: schema.Optional, Elem: &s43}
+var s1928 = schema.S{K: schema.Optional, Elem: &s43}
+var s1932 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^\\d{1,8}(\\.\\d{1,6})?$", Msg: "Expected a number such as 48210 or 48210.5"}}}
+var s1933 = schema.S{K: schema.Transform, Fn: toNumber}
+var s1931 = schema.S{K: schema.Pipe, Elem: &s1932, Next: &s1933}
+var s1930 = schema.S{K: schema.Pipe, Elem: &s1931, Next: &s772}
+var s1929 = schema.S{K: schema.Optional, Elem: &s1930}
+var s1934 = schema.S{K: schema.Optional, Elem: &s176}
+var s1935 = schema.S{K: schema.Optional, Elem: &s214}
+var s1937 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 8}, {Op: schema.OpMaxLen, N: 128}}}
+var s1936 = schema.S{K: schema.Optional, Elem: &s1937}
+var s1918 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "file", S: &s1919},
+	{Name: "kind", S: &s1920, In: schema.InDefaulted},
+	{Name: "note", S: &s1922, In: schema.InOptional, OutOptional: true},
+	{Name: "bookId", S: &s1927, In: schema.InOptional, OutOptional: true},
+	{Name: "assetId", S: &s1928, In: schema.InOptional, OutOptional: true},
+	{Name: "odometer", S: &s1929, In: schema.InOptional, OutOptional: true},
+	{Name: "fullTank", S: &s1934, In: schema.InOptional, OutOptional: true},
+	{Name: "fuelDate", S: &s1935, In: schema.InOptional, OutOptional: true},
+	{Name: "idempotencyKey", S: &s1936, In: schema.InOptional, OutOptional: true},
+}}
+var s1940 = schema.S{K: schema.Enum, Values: []any{"pending", "done", "dismissed"}}
+var s1939 = schema.S{K: schema.Optional, Elem: &s1940}
+var s1942 = schema.S{K: schema.Enum, Values: []any{"receipt", "fuel_receipt", "service_invoice", "insurance_policy"}}
 var s1941 = schema.S{K: schema.Optional, Elem: &s1942}
-var s1940 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
-	{Name: "reason", S: &s1941, In: schema.InOptional, OutOptional: true},
+var s1938 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "cursor", S: &s72, In: schema.InOptional, OutOptional: true},
+	{Name: "limit", S: &s74, In: schema.InDefaulted},
+	{Name: "status", S: &s1939, In: schema.InOptional, OutOptional: true},
+	{Name: "kind", S: &s1941, In: schema.InOptional, OutOptional: true},
 }}
-var s1946 = schema.S{K: schema.Discriminated, Disc: "type", Options: []*schema.S{&s328, &s352, &s367, &s374, &s386, &s401, &s410, &s413, &s418}}
-var s1948 = schema.S{K: schema.Enum, Values: []any{"finance_transaction", "finance_bill"}}
-var s1949 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$", Msg: "Invalid ISO date"}}}
-var s1950 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}}}
-var s1951 = schema.S{K: schema.String}
-var s1952 = schema.S{K: schema.String}
-var s1954 = schema.S{K: schema.String}
-var s1953 = schema.S{K: schema.Nullable, Elem: &s1954}
-var s1956 = schema.S{K: schema.String}
-var s1955 = schema.S{K: schema.Nullable, Elem: &s1956}
-var s1958 = schema.S{K: schema.String}
-var s1957 = schema.S{K: schema.Nullable, Elem: &s1958}
-var s1961 = schema.S{K: schema.String}
-var s1960 = schema.S{K: schema.Nullable, Elem: &s1961}
-var s1959 = schema.S{K: schema.Default, Elem: &s1960, Default: "null"}
-var s1947 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "source", S: &s1948},
-	{Name: "date", S: &s1949},
-	{Name: "amountMinor", S: &s1950},
-	{Name: "currency", S: &s1951},
-	{Name: "title", S: &s1952},
-	{Name: "payee", S: &s1953},
-	{Name: "category", S: &s966},
-	{Name: "url", S: &s1955},
-	{Name: "assetId", S: &s1957},
-	{Name: "bookId", S: &s1959, In: schema.InDefaulted},
+var s1944 = schema.S{K: schema.Optional, Elem: &s1940}
+var s1945 = schema.S{K: schema.Optional, Elem: &s1942}
+var s1943 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "status", S: &s1944, In: schema.InOptional, OutOptional: true},
+	{Name: "kind", S: &s1945, In: schema.InOptional, OutOptional: true},
 }}
-var s1963 = schema.S{K: schema.String}
-var s1964 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}}}
-var s1965 = schema.S{K: schema.String}
+var s1948 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 20}}}
+var s1947 = schema.S{K: schema.Optional, Elem: &s1948}
+var s1950 = schema.S{K: schema.Array, Elem: &s43, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 20}}}
+var s1949 = schema.S{K: schema.Optional, Elem: &s1950}
+var s1954 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 2000}}}
+var s1955 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1953 = schema.S{K: schema.Pipe, Elem: &s1954, Next: &s1955}
+var s1952 = schema.S{K: schema.Nullable, Elem: &s1953}
+var s1951 = schema.S{K: schema.Optional, Elem: &s1952}
+var s1946 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "createdCostIds", S: &s1947, In: schema.InOptional, OutOptional: true},
+	{Name: "createdFuelLogIds", S: &s1949, In: schema.InOptional, OutOptional: true},
+	{Name: "note", S: &s1951, In: schema.InOptional, OutOptional: true},
+}, Checks: []schema.Check{{Op: schema.OpRefine, Test: namesAnEntry, Path: []any{"createdCostIds"}, Msg: "Name at least one cost entry or fuel log entry; dismiss the task instead when nothing was booked."}}}
+var s1960 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
+var s1961 = schema.S{K: schema.Transform, Fn: emptyToNull}
+var s1959 = schema.S{K: schema.Pipe, Elem: &s1960, Next: &s1961}
+var s1958 = schema.S{K: schema.Nullable, Elem: &s1959}
+var s1957 = schema.S{K: schema.Optional, Elem: &s1958}
+var s1956 = schema.S{K: schema.Object, Mode: schema.Strict, Fields: []schema.Field{
+	{Name: "reason", S: &s1957, In: schema.InOptional, OutOptional: true},
+}}
+var s1962 = schema.S{K: schema.Discriminated, Disc: "type", Options: []*schema.S{&s328, &s352, &s367, &s374, &s386, &s401, &s410, &s413, &s418}}
+var s1964 = schema.S{K: schema.Enum, Values: []any{"finance_transaction", "finance_bill"}}
+var s1965 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpRegex, Re: "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$", Msg: "Invalid ISO date"}}}
+var s1966 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}}}
 var s1967 = schema.S{K: schema.String}
-var s1966 = schema.S{K: schema.Nullable, Elem: &s1967}
-var s1962 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "name", S: &s1963},
-	{Name: "purchaseDate", S: &s1949},
-	{Name: "priceMinor", S: &s1964},
-	{Name: "currency", S: &s1965},
-	{Name: "url", S: &s1966},
-}}
-var s1969 = schema.S{K: schema.String}
-var s1971 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}}}
-var s1970 = schema.S{K: schema.Nullable, Elem: &s1971}
+var s1968 = schema.S{K: schema.String}
+var s1970 = schema.S{K: schema.String}
+var s1969 = schema.S{K: schema.Nullable, Elem: &s1970}
 var s1972 = schema.S{K: schema.String}
+var s1971 = schema.S{K: schema.Nullable, Elem: &s1972}
 var s1974 = schema.S{K: schema.String}
 var s1973 = schema.S{K: schema.Nullable, Elem: &s1974}
-var s1968 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "title", S: &s1969},
-	{Name: "dueDate", S: &s1949},
-	{Name: "amountMinor", S: &s1970},
-	{Name: "currency", S: &s1972},
-	{Name: "url", S: &s1973},
+var s1977 = schema.S{K: schema.String}
+var s1976 = schema.S{K: schema.Nullable, Elem: &s1977}
+var s1975 = schema.S{K: schema.Default, Elem: &s1976, Default: "null"}
+var s1963 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "source", S: &s1964},
+	{Name: "date", S: &s1965},
+	{Name: "amountMinor", S: &s1966},
+	{Name: "currency", S: &s1967},
+	{Name: "title", S: &s1968},
+	{Name: "payee", S: &s1969},
+	{Name: "category", S: &s982},
+	{Name: "url", S: &s1971},
+	{Name: "assetId", S: &s1973},
+	{Name: "bookId", S: &s1975, In: schema.InDefaulted},
 }}
-var s1976 = schema.S{K: schema.String}
-var s1975 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "entryId", S: &s1976},
-	{Name: "transaction", S: &s1947},
+var s1979 = schema.S{K: schema.String}
+var s1980 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}}}
+var s1981 = schema.S{K: schema.String}
+var s1983 = schema.S{K: schema.String}
+var s1982 = schema.S{K: schema.Nullable, Elem: &s1983}
+var s1978 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "name", S: &s1979},
+	{Name: "purchaseDate", S: &s1965},
+	{Name: "priceMinor", S: &s1980},
+	{Name: "currency", S: &s1981},
+	{Name: "url", S: &s1982},
 }}
-var s1978 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
-var s1979 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
-var s1980 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
-var s1981 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
-var s1982 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
-var s1983 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
-var s1984 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
-var s1985 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
-var s1986 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
-var s1987 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
-var s1977 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "created", S: &s1978},
-	{Name: "updated", S: &s1979},
-	{Name: "replaced", S: &s1980},
-	{Name: "deleted", S: &s1981},
-	{Name: "adopted", S: &s1982},
-	{Name: "forgotten", S: &s1983},
-	{Name: "skipped", S: &s1984},
-	{Name: "failed", S: &s1985},
-	{Name: "unconfirmed", S: &s1986},
-	{Name: "remaining", S: &s1987},
+var s1985 = schema.S{K: schema.String}
+var s1987 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}}}
+var s1986 = schema.S{K: schema.Nullable, Elem: &s1987}
+var s1988 = schema.S{K: schema.String}
+var s1990 = schema.S{K: schema.String}
+var s1989 = schema.S{K: schema.Nullable, Elem: &s1990}
+var s1984 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "title", S: &s1985},
+	{Name: "dueDate", S: &s1965},
+	{Name: "amountMinor", S: &s1986},
+	{Name: "currency", S: &s1988},
+	{Name: "url", S: &s1989},
 }}
-var s1991 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGT, N: 0}}}
-var s1990 = schema.S{K: schema.Array, Elem: &s1991, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
-var s1989 = schema.S{K: schema.Default, Elem: &s1990, Default: "[]"}
-var s1993 = schema.S{K: schema.Nullable, Elem: &s1991}
-var s1992 = schema.S{K: schema.Optional, Elem: &s1993}
-var s1995 = schema.S{K: schema.Nullable, Elem: &s1991}
-var s1994 = schema.S{K: schema.Optional, Elem: &s1995}
-var s1997 = schema.S{K: schema.Array, Elem: &s1991, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
-var s1996 = schema.S{K: schema.Default, Elem: &s1997, Default: "[]"}
-var s1999 = schema.S{K: schema.Nullable, Elem: &s1991}
-var s1998 = schema.S{K: schema.Optional, Elem: &s1999}
-var s2001 = schema.S{K: schema.Nullable, Elem: &s1991}
-var s2000 = schema.S{K: schema.Optional, Elem: &s2001}
-var s2003 = schema.S{K: schema.Array, Elem: &s1991, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
-var s2002 = schema.S{K: schema.Default, Elem: &s2003, Default: "[]"}
-var s2005 = schema.S{K: schema.Array, Elem: &s1991, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
-var s2004 = schema.S{K: schema.Default, Elem: &s2005, Default: "[]"}
-var s2007 = schema.S{K: schema.Array, Elem: &s1991, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
-var s2006 = schema.S{K: schema.Default, Elem: &s2007, Default: "[]"}
-var s2009 = schema.S{K: schema.Bool}
-var s2008 = schema.S{K: schema.Default, Elem: &s2009, Default: "false"}
-var s2011 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
+var s1992 = schema.S{K: schema.String}
+var s1991 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "entryId", S: &s1992},
+	{Name: "transaction", S: &s1963},
+}}
+var s1994 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
+var s1995 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
+var s1996 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
+var s1997 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
+var s1998 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
+var s1999 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
+var s2000 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
+var s2001 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
+var s2002 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
+var s2003 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}}}
+var s1993 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "created", S: &s1994},
+	{Name: "updated", S: &s1995},
+	{Name: "replaced", S: &s1996},
+	{Name: "deleted", S: &s1997},
+	{Name: "adopted", S: &s1998},
+	{Name: "forgotten", S: &s1999},
+	{Name: "skipped", S: &s2000},
+	{Name: "failed", S: &s2001},
+	{Name: "unconfirmed", S: &s2002},
+	{Name: "remaining", S: &s2003},
+}}
+var s2007 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGT, N: 0}}}
+var s2006 = schema.S{K: schema.Array, Elem: &s2007, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
+var s2005 = schema.S{K: schema.Default, Elem: &s2006, Default: "[]"}
+var s2009 = schema.S{K: schema.Nullable, Elem: &s2007}
+var s2008 = schema.S{K: schema.Optional, Elem: &s2009}
+var s2011 = schema.S{K: schema.Nullable, Elem: &s2007}
 var s2010 = schema.S{K: schema.Optional, Elem: &s2011}
-var s1988 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "sharedTagIds", S: &s1989, In: schema.InDefaulted},
-	{Name: "warrantyFieldId", S: &s1992, In: schema.InOptional, OutOptional: true},
-	{Name: "warrantyExtendedFieldId", S: &s1994, In: schema.InOptional, OutOptional: true},
-	{Name: "uploadTagIds", S: &s1996, In: schema.InDefaulted},
-	{Name: "uploadStoragePathId", S: &s1998, In: schema.InOptional, OutOptional: true},
-	{Name: "uploadCorrespondentId", S: &s2000, In: schema.InOptional, OutOptional: true},
-	{Name: "shareGroupIds", S: &s2002, In: schema.InDefaulted},
-	{Name: "receiptTagIds", S: &s2004, In: schema.InDefaulted},
-	{Name: "manualTagIds", S: &s2006, In: schema.InDefaulted},
-	{Name: "writeBackNotes", S: &s2008, In: schema.InDefaulted},
-	{Name: "appUrl", S: &s2010, In: schema.InOptional, OutOptional: true},
-}}
-var s2014 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 60}}}
-var s2013 = schema.S{K: schema.Default, Elem: &s2014, Default: "7"}
-var s2015 = schema.S{K: schema.Default, Elem: &s587, Default: "\"08:00\""}
-var s2017 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 120}}}
-var s2016 = schema.S{K: schema.Default, Elem: &s2017, Default: "24"}
-var s2020 = schema.S{K: schema.String}
-var s2019 = schema.S{K: schema.Array, Elem: &s2020, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
+var s2013 = schema.S{K: schema.Array, Elem: &s2007, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
+var s2012 = schema.S{K: schema.Default, Elem: &s2013, Default: "[]"}
+var s2015 = schema.S{K: schema.Nullable, Elem: &s2007}
+var s2014 = schema.S{K: schema.Optional, Elem: &s2015}
+var s2017 = schema.S{K: schema.Nullable, Elem: &s2007}
+var s2016 = schema.S{K: schema.Optional, Elem: &s2017}
+var s2019 = schema.S{K: schema.Array, Elem: &s2007, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
 var s2018 = schema.S{K: schema.Default, Elem: &s2019, Default: "[]"}
-var s2012 = schema.S{K: schema.Object, Fields: []schema.Field{
-	{Name: "dueSoonDays", S: &s2013, In: schema.InDefaulted},
-	{Name: "digestTime", S: &s2015, In: schema.InDefaulted},
-	{Name: "defectDeadlineMonths", S: &s2016, In: schema.InDefaulted},
-	{Name: "integrationHostAllowlist", S: &s2018, In: schema.InDefaulted},
+var s2021 = schema.S{K: schema.Array, Elem: &s2007, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
+var s2020 = schema.S{K: schema.Default, Elem: &s2021, Default: "[]"}
+var s2023 = schema.S{K: schema.Array, Elem: &s2007, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
+var s2022 = schema.S{K: schema.Default, Elem: &s2023, Default: "[]"}
+var s2025 = schema.S{K: schema.Bool}
+var s2024 = schema.S{K: schema.Default, Elem: &s2025, Default: "false"}
+var s2027 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpTrim}, {Op: schema.OpMaxLen, N: 500}}}
+var s2026 = schema.S{K: schema.Optional, Elem: &s2027}
+var s2004 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "sharedTagIds", S: &s2005, In: schema.InDefaulted},
+	{Name: "warrantyFieldId", S: &s2008, In: schema.InOptional, OutOptional: true},
+	{Name: "warrantyExtendedFieldId", S: &s2010, In: schema.InOptional, OutOptional: true},
+	{Name: "uploadTagIds", S: &s2012, In: schema.InDefaulted},
+	{Name: "uploadStoragePathId", S: &s2014, In: schema.InOptional, OutOptional: true},
+	{Name: "uploadCorrespondentId", S: &s2016, In: schema.InOptional, OutOptional: true},
+	{Name: "shareGroupIds", S: &s2018, In: schema.InDefaulted},
+	{Name: "receiptTagIds", S: &s2020, In: schema.InDefaulted},
+	{Name: "manualTagIds", S: &s2022, In: schema.InDefaulted},
+	{Name: "writeBackNotes", S: &s2024, In: schema.InDefaulted},
+	{Name: "appUrl", S: &s2026, In: schema.InOptional, OutOptional: true},
 }}
-var s2021 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 8}, {Op: schema.OpMaxLen, N: 128}}}
+var s2030 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 0}, {Op: schema.OpLTE, N: 60}}}
+var s2029 = schema.S{K: schema.Default, Elem: &s2030, Default: "7"}
+var s2031 = schema.S{K: schema.Default, Elem: &s603, Default: "\"08:00\""}
+var s2033 = schema.S{K: schema.Num, Checks: []schema.Check{{Op: schema.OpInt}, {Op: schema.OpGTE, N: 1}, {Op: schema.OpLTE, N: 120}}}
+var s2032 = schema.S{K: schema.Default, Elem: &s2033, Default: "24"}
+var s2036 = schema.S{K: schema.String}
+var s2035 = schema.S{K: schema.Array, Elem: &s2036, Checks: []schema.Check{{Op: schema.OpMaxLen, N: 50}}}
+var s2034 = schema.S{K: schema.Default, Elem: &s2035, Default: "[]"}
+var s2028 = schema.S{K: schema.Object, Fields: []schema.Field{
+	{Name: "dueSoonDays", S: &s2029, In: schema.InDefaulted},
+	{Name: "digestTime", S: &s2031, In: schema.InDefaulted},
+	{Name: "defectDeadlineMonths", S: &s2032, In: schema.InDefaulted},
+	{Name: "integrationHostAllowlist", S: &s2034, In: schema.InDefaulted},
+}}
+var s2037 = schema.S{K: schema.String, Checks: []schema.Check{{Op: schema.OpMinLen, N: 8}, {Op: schema.OpMaxLen, N: 128}}}
