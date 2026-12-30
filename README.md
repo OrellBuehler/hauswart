@@ -21,12 +21,12 @@ server on top. One container, one SQLite file, no cloud.
 
 <a href="https://orellbuehler.github.io/hauswart/">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/shots/dashboard-dark.webp">
-    <img src="docs/assets/shots/dashboard-light.webp" alt="The hauswart dashboard with overdue and upcoming tasks" width="820">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/shots/en/dashboard-dark.webp">
+    <img src="docs/assets/shots/en/dashboard-light.webp" alt="The hauswart dashboard with overdue and upcoming tasks" width="820">
   </picture>
 </a>
 
-<sub>Screenshots show the German interface with synthetic demo data.</sub>
+<sub>The screenshots show an invented household.</sub>
 
 </div>
 

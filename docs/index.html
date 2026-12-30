@@ -8,7 +8,7 @@
     </title>
     <meta
       name="description"
-      content="Wiederkehrende Wartung mit Nachweis, Geräte und Garantien, Mängel, Ersatzteile und eine Dokumentation, mit der jemand anderes übernehmen kann. Selbst gehostet, ein Docker-Container, SQLite."
+      content="Wartung mit Nachweis, Geräte auf dem Grundriss, Garage, Mängel, gemeinsame Kosten mit Prognose und eine Dokumentation, mit der jemand anderes übernehmen kann. Selbst gehostet, mit Apps für iPhone und Android."
       data-i18n-attr="content:meta.desc"
     />
     <meta
@@ -30,7 +30,7 @@
     />
     <meta
       property="og:description"
-      content="Wer hat den Filter zuletzt gewechselt? hauswart merkt es sich: Wartung mit Nachweis, Geräte, Mängel und Dokumentation für deinen Haushalt."
+      content="Wer hat den Filter zuletzt gewechselt, und was kostet das nächste Jahr? hauswart weiss es: Wartung, Geräte, Mängel, Kosten und Dokumentation für deinen Haushalt."
       data-i18n-attr="content:meta.ogdesc"
     />
     <meta
@@ -766,14 +766,9 @@
         white-space: nowrap;
       }
 
-      .tag.ok {
-        color: var(--ok);
-        background: var(--brand-soft);
-      }
+      /* ---------- alternate sections ---------- */
 
-      /* ---------- rhythms ---------- */
-
-      .rhythms {
+      .alt {
         background: var(--bg-2);
         border-block: 1px solid var(--border);
       }
@@ -782,6 +777,10 @@
         display: grid;
         grid-template-columns: repeat(4, 1fr);
         gap: 14px;
+      }
+
+      .below {
+        margin-top: 72px;
       }
 
       .card {
@@ -894,6 +893,12 @@
         font-size: 13.5px;
       }
 
+      .notif .btnfake.quiet {
+        margin-left: 8px;
+        background: var(--muted);
+        color: var(--fg);
+      }
+
       .notif .after {
         margin-top: 10px;
         font-size: 12px;
@@ -915,6 +920,25 @@
 
       .phones .phone:nth-child(2) {
         transform: translateY(-36px);
+      }
+
+      .appnote {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px 32px;
+        margin-top: 14px;
+        padding: 20px 22px;
+        border-radius: var(--radius);
+        border: 1px solid var(--border);
+        background: var(--card);
+      }
+
+      .appnote p {
+        flex: 1 1 420px;
+        font-size: 14.5px;
+        color: var(--muted-fg);
       }
 
       /* ---------- integrations ---------- */
@@ -1245,6 +1269,10 @@
 
       /* ---------- cta + footer ---------- */
 
+      .last {
+        padding-top: 0;
+      }
+
       .final {
         position: relative;
         overflow: hidden;
@@ -1435,7 +1463,8 @@
         .phones .phone:nth-child(2) {
           transform: translateY(-18px);
         }
-        .cta .btn {
+        .cta .btn,
+        .appnote .btn {
           width: 100%;
         }
         .frame .bar span {
@@ -1485,12 +1514,6 @@
           <path d="m7 22-4-4 4-4" />
           <path d="M21 13v1a4 4 0 0 1-4 4H3" />
         </symbol>
-        <symbol id="i-shield" viewBox="0 0 24 24">
-          <path
-            d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
-          />
-          <path d="m9 12 2 2 4-4" />
-        </symbol>
         <symbol id="i-wrench" viewBox="0 0 24 24">
           <path
             d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"
@@ -1520,20 +1543,6 @@
           <path
             d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
           />
-        </symbol>
-        <symbol id="i-qr" viewBox="0 0 24 24">
-          <rect width="5" height="5" x="3" y="3" rx="1" />
-          <rect width="5" height="5" x="16" y="3" rx="1" />
-          <rect width="5" height="5" x="3" y="16" rx="1" />
-          <path d="M21 16h-3a2 2 0 0 0-2 2v3" />
-          <path d="M21 21v.01" />
-          <path d="M12 7v3a2 2 0 0 1-2 2H7" />
-          <path d="M3 12h.01" />
-          <path d="M12 3h.01" />
-          <path d="M12 16v.01" />
-          <path d="M16 12h1" />
-          <path d="M21 12v.01" />
-          <path d="M12 21v-1" />
         </symbol>
         <symbol id="i-plug" viewBox="0 0 24 24">
           <path d="M12 22v-5" />
@@ -1574,13 +1583,6 @@
           <rect width="18" height="18" x="3" y="4" rx="2" />
           <path d="M3 10h18" />
         </symbol>
-        <symbol id="i-cart" viewBox="0 0 24 24">
-          <circle cx="8" cy="21" r="1" />
-          <circle cx="19" cy="21" r="1" />
-          <path
-            d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"
-          />
-        </symbol>
         <symbol id="i-clock" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="10" />
           <path d="M12 6v6l4 2" />
@@ -1590,11 +1592,6 @@
           <path
             d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
           />
-        </symbol>
-        <symbol id="i-rss" viewBox="0 0 24 24">
-          <path d="M4 11a9 9 0 0 1 9 9" />
-          <path d="M4 4a16 16 0 0 1 16 16" />
-          <circle cx="5" cy="19" r="1" />
         </symbol>
         <symbol id="i-coins" viewBox="0 0 24 24">
           <circle cx="8" cy="8" r="6" />
@@ -1614,6 +1611,82 @@
         <symbol id="i-search" viewBox="0 0 24 24">
           <circle cx="11" cy="11" r="8" />
           <path d="m21 21-4.3-4.3" />
+        </symbol>
+        <symbol id="i-car" viewBox="0 0 24 24">
+          <path
+            d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"
+          />
+          <circle cx="7" cy="17" r="2" />
+          <path d="M9 17h6" />
+          <circle cx="17" cy="17" r="2" />
+        </symbol>
+        <symbol id="i-camera" viewBox="0 0 24 24">
+          <path
+            d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"
+          />
+          <circle cx="12" cy="13" r="3" />
+        </symbol>
+        <symbol id="i-umbrella" viewBox="0 0 24 24">
+          <path d="M12 13v7a2 2 0 0 0 4 0" />
+          <path d="M12 2v2" />
+          <path
+            d="M20.992 13a1 1 0 0 0 .97-1.274 10.284 10.284 0 0 0-19.923 0A1 1 0 0 0 3 13z"
+          />
+        </symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24">
+          <circle cx="12" cy="16" r="1" />
+          <rect x="3" y="10" width="18" height="12" rx="2" />
+          <path d="M7 10V7a5 5 0 0 1 10 0v3" />
+        </symbol>
+        <symbol id="i-cloudoff" viewBox="0 0 24 24">
+          <path
+            d="M10.94 5.274A7 7 0 0 1 15.71 10h1.79a4.5 4.5 0 0 1 4.222 6.057"
+          />
+          <path d="M18.796 18.81A4.5 4.5 0 0 1 17.5 19H9A7 7 0 0 1 5.79 5.78" />
+          <path d="m2 2 20 20" />
+        </symbol>
+        <symbol id="i-ruler" viewBox="0 0 24 24">
+          <path
+            d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"
+          />
+          <path d="m14.5 12.5 2-2" />
+          <path d="m11.5 9.5 2-2" />
+          <path d="m8.5 6.5 2-2" />
+          <path d="m17.5 15.5 2-2" />
+        </symbol>
+        <symbol id="i-receipt" viewBox="0 0 24 24">
+          <path d="M13 16H8" />
+          <path d="M14 8H8" />
+          <path d="M16 12H8" />
+          <path
+            d="M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z"
+          />
+        </symbol>
+        <symbol id="i-barcode" viewBox="0 0 24 24">
+          <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+          <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+          <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+          <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+          <path d="M8 7v10" />
+          <path d="M12 7v10" />
+          <path d="M17 7v10" />
+        </symbol>
+        <symbol id="i-grid" viewBox="0 0 24 24">
+          <rect width="7" height="7" x="3" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="3" rx="1" />
+          <rect width="7" height="7" x="14" y="14" rx="1" />
+          <rect width="7" height="7" x="3" y="14" rx="1" />
+        </symbol>
+        <symbol id="i-finger" viewBox="0 0 24 24">
+          <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
+          <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
+          <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
+          <path d="M2 12a10 10 0 0 1 18-6" />
+          <path d="M2 16h.01" />
+          <path d="M21.8 16c.2-2 .131-5.354 0-6" />
+          <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
+          <path d="M8.65 22c.21-.66.45-1.32.57-2" />
+          <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
         </symbol>
         <symbol id="i-github" viewBox="0 0 16 16">
           <path
@@ -1644,6 +1717,8 @@
           data-i18n-attr="aria-label:nav.sections"
         >
           <a href="#features" data-i18n="nav.features">Funktionen</a>
+          <a href="#costs" data-i18n="nav.costs">Kosten</a>
+          <a href="#apps" data-i18n="nav.apps">Apps</a>
           <a href="#integrations" data-i18n="nav.integrations">Integrationen</a>
           <a href="#api" data-i18n="nav.api">API &amp; KI</a>
           <a href="#install" data-i18n="nav.install">Installieren</a>
@@ -1697,7 +1772,7 @@
             <span class="chip warm"
               ><span class="dot"></span
               ><span data-i18n="hero.badge"
-                >Version 0.1.0 · Frühe Entwicklung</span
+                >Version 1.5.0 · Frühe Entwicklung</span
               ></span
             >
             <span class="chip" data-i18n="hero.badge2"
@@ -1709,9 +1784,9 @@
           </h1>
           <p class="lead" data-i18n="hero.lead">
             hauswart ist die selbst gehostete Wohnungsverwaltung für deinen
-            Haushalt: Wartung mit Nachweis, wer was gemacht hat, Geräte und
-            Garantien, Mängel, Ersatzteile und eine Dokumentation, mit der
-            jemand anderes übernehmen kann.
+            Haushalt: Wartung mit Nachweis, Geräte und Grundriss, Auto, Mängel,
+            gemeinsame Kosten und eine Dokumentation, mit der jemand anderes
+            übernehmen kann.
           </p>
           <div class="cta">
             <a class="btn btn-primary" href="#install"
@@ -1724,10 +1799,10 @@
             >
           </div>
           <p class="facts" data-i18n="hero.facts">
-            Ein Docker-Container · SQLite · Deutsch und Englisch · keine Cloud
-            nötig
+            Ein Container oder ein einzelnes Programm · SQLite · Deutsch und
+            Englisch · keine Cloud nötig
           </p>
-          <div class="stage">
+          <div class="stage" data-covers="/">
             <figure class="frame">
               <div class="bar" aria-hidden="true">
                 <i></i><i></i><i></i><span>hauswart.example.org</span>
@@ -1735,13 +1810,13 @@
               <picture
                 ><source
                   media="(prefers-color-scheme: dark)"
-                  srcset="assets/shots/dashboard-dark.webp"
+                  srcset="assets/shots/de/dashboard-dark.webp"
                   type="image/webp" />
                 <img
-                  src="assets/shots/dashboard-light.webp"
+                  src="assets/shots/de/dashboard-light.webp"
                   width="1920"
                   height="1230"
-                  alt="Das hauswart-Dashboard mit überfälligen und anstehenden Aufgaben und den zuletzt erledigten Aufgaben"
+                  alt="Das Dashboard im Browser mit überfälligen und anstehenden Aufgaben, zuletzt erledigten Aufgaben und dem Saldo der Kosten"
                   data-i18n-attr="alt:hero.shot.alt"
                   fetchpriority="high"
               /></picture>
@@ -1750,25 +1825,23 @@
               <picture
                 ><source
                   media="(prefers-color-scheme: dark)"
-                  srcset="assets/shots/m-dashboard-dark.webp"
+                  srcset="assets/shots/de/app-dashboard-dark.webp"
                   type="image/webp" />
                 <img
-                  src="assets/shots/m-dashboard-light.webp"
-                  width="720"
-                  height="1480"
-                  alt="Das Dashboard auf einem Smartphone-Bildschirm"
+                  src="assets/shots/de/app-dashboard-light.webp"
+                  width="660"
+                  height="1434"
+                  alt="Das Dashboard in der iPhone-App"
                   data-i18n-attr="alt:hero.phone.alt"
                   fetchpriority="high"
               /></picture>
             </figure>
           </div>
           <p class="note" data-i18n="hero.note">
-            Alle Bildschirmfotos zeigen die deutsche Oberfläche mit erfundenen
-            Demo-Daten.
+            Alle Bildschirmfotos zeigen einen erfundenen Haushalt.
           </p>
         </div>
       </div>
-
       <section id="pillars" style="padding-top: 32px; padding-bottom: 32px">
         <div class="wrap">
           <ul class="pillars">
@@ -1783,25 +1856,26 @@
                 Ein Haushalt, mehrere Personen
               </p>
               <p data-i18n="pil.2.d">
-                Alle sehen dasselbe und wissen, wer was erledigt hat.
+                Alle sehen dasselbe und wissen, wer was gemacht hat.
               </p>
             </li>
             <li class="pillar reveal">
-              <p class="pt" data-i18n="pil.3.t">Offene Schnittstellen</p>
+              <p class="pt" data-i18n="pil.3.t">Browser, iPhone, Android</p>
               <p data-i18n="pil.3.d">
-                REST-API mit OpenAPI-Beschreibung und ein MCP-Server.
+                Eine Web-App für jedes Gerät und native Apps, die auch ohne Netz
+                funktionieren.
               </p>
             </li>
             <li class="pillar reveal">
-              <p class="pt" data-i18n="pil.4.t">Für das Handy gebaut</p>
+              <p class="pt" data-i18n="pil.4.t">Offene Schnittstellen</p>
               <p data-i18n="pil.4.d">
-                Ab 360 px Breite, mit dunklem Modus und QR-Codes an den Geräten.
+                REST-API mit OpenAPI-Beschreibung und ein eingebauter
+                MCP-Server.
               </p>
             </li>
           </ul>
         </div>
       </section>
-
       <section id="features">
         <div class="wrap">
           <div class="head reveal">
@@ -1814,39 +1888,37 @@
               Vertretung: ein Ort statt Zettel, Chatverläufe und Gedächtnis.
             </p>
           </div>
-
-          <div class="row">
+          <div class="row" data-covers="/tasks">
             <div class="copy reveal">
               <span class="eyebrow" data-i18n="f1.eyebrow"
                 >Wartung mit Nachweis</span
               >
-              <h3 data-i18n="f1.title">Aufgaben, die sich selbst erinnern</h3>
+              <h3 data-i18n="f1.title">Aufgaben, die sich selbst melden</h3>
               <p data-i18n="f1.text">
                 Jede Aufgabe hat einen Rhythmus, der zur Wohnung passt, und hält
-                fest, wer sie erledigt hat. Eine Erledigung ist ein Nachweis mit
-                Datum, Person und Notiz. Ein Versehen machst du in den ersten
-                sieben Tagen rückgängig.
+                fest, wer sie wann erledigt hat. Ein Versehen machst du in den
+                ersten sieben Tagen rückgängig.
               </p>
               <ul class="ticks">
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="f1.b1"
-                    >Überfällig, heute, diese Woche: das Dashboard sortiert nach
-                    Dringlichkeit</span
+                    >Putzen und Kehricht im Wechsel, fair nach Aufwand verteilt,
+                    oder Aufgaben für mehrere Personen zusammen</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="f1.b2"
-                    >Putzen und Kehricht im Wechsel, fair nach Aufwand
-                    verteilt</span
+                    >Vorbereitungen mit Vorlauf, etwa den Ersatzfilter
+                    rechtzeitig bestellen</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="f1.b3"
-                    >Vorbereitungen mit Vorlauf, etwa den Ersatzfilter
-                    rechtzeitig bestellen</span
+                    >Schritt-für-Schritt-Anleitungen mit Bildern direkt bei der
+                    Aufgabe</span
                   >
                 </li>
               </ul>
@@ -1855,20 +1927,19 @@
               <picture
                 ><source
                   media="(prefers-color-scheme: dark)"
-                  srcset="assets/shots/tasks-dark.webp"
+                  srcset="assets/shots/de/tasks-dark.webp"
                   type="image/webp" />
                 <img
-                  src="assets/shots/tasks-light.webp"
+                  src="assets/shots/de/tasks-light.webp"
                   width="1536"
                   height="1320"
-                  alt="Aufgabenliste mit einer überfälligen und mehreren offenen Aufgaben, Erledigt-Schaltflächen und zugewiesenen Personen"
+                  alt="Aufgabenliste mit einer überfälligen und mehreren fälligen Aufgaben, jede mit einer Erledigt-Schaltfläche"
                   data-i18n-attr="alt:f1.shot.alt"
                   loading="lazy"
                   decoding="async"
               /></picture>
             </figure>
           </div>
-
           <div class="row flip">
             <div class="copy reveal">
               <span class="eyebrow" data-i18n="f2.eyebrow"
@@ -1878,24 +1949,54 @@
                 Der Rhythmus, vorgerechnet bevor du speicherst
               </h3>
               <p data-i18n="f2.text">
-                Intervalle, Mindesthäufigkeiten, Kalender, Saisons und Zähler
-                lassen sich kombinieren. Die Vorschau formuliert den Rhythmus in
-                einem Satz und zeigt, wann die Aufgabe das nächste Mal fällig
-                wird.
+                Intervalle, Mindesthäufigkeiten, Kalender, Jahreszeiten und
+                Zähler lassen sich kombinieren. Die Vorschau formuliert den
+                Rhythmus in einem Satz und zeigt, wann die Aufgabe das nächste
+                Mal fällig wird.
               </p>
             </div>
             <figure class="frame reveal">
               <picture
                 ><source
                   media="(prefers-color-scheme: dark)"
-                  srcset="assets/shots/task-dark.webp"
+                  srcset="assets/shots/de/rhythm-dark.webp"
                   type="image/webp" />
                 <img
-                  src="assets/shots/task-light.webp"
+                  src="assets/shots/de/rhythm-light.webp"
                   width="1536"
                   height="1320"
-                  alt="Aufgaben-Editor mit Intervall und Jahreszeiten und rechts der Vorschau «Alle 14 Tage ab letzter Erledigung; April bis September: alle 7 Tage»"
+                  alt="Aufgaben-Editor mit Intervall und rechts der Vorschau «Alle 14 Tage ab letzter Erledigung; April bis September: alle 7 Tage»"
                   data-i18n-attr="alt:f2.shot.alt"
+                  loading="lazy"
+                  decoding="async"
+              /></picture>
+            </figure>
+          </div>
+          <div class="row" data-covers="/parts">
+            <div class="copy reveal">
+              <span class="eyebrow" data-i18n="f6.eyebrow"
+                >Ersatzteile und Bestand</span
+              >
+              <h3 data-i18n="f6.title">«Jetzt bestellen» rechnet für dich</h3>
+              <p data-i18n="f6.text">
+                Verknüpfe Teile mit Geräten und Aufgaben. hauswart vergleicht
+                Bestand, Bedarf und Lieferzeit und zeigt dir, was du bis wann
+                bestellen musst. Eine Erledigung bucht das verbrauchte Teil
+                automatisch aus dem Bestand.
+              </p>
+            </div>
+            <figure class="frame reveal">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/shots/de/parts-dark.webp"
+                  type="image/webp" />
+                <img
+                  src="assets/shots/de/parts-light.webp"
+                  width="1536"
+                  height="1320"
+                  alt="Ersatzteile mit der Box «Jetzt bestellen» für einen Aktivkohlefilter und der Bestandsliste"
+                  data-i18n-attr="alt:f6.shot.alt"
                   loading="lazy"
                   decoding="async"
               /></picture>
@@ -1903,8 +2004,7 @@
           </div>
         </div>
       </section>
-
-      <section class="rhythms" id="rhythms">
+      <section class="alt" id="rhythms">
         <div class="wrap">
           <div class="head reveal">
             <h2 data-i18n="rh.title">Beispiele aus dem Alltag</h2>
@@ -1942,15 +2042,15 @@
             </li>
             <li class="card reveal">
               <div class="ico">
-                <svg class="i" aria-hidden="true"><use href="#i-clock" /></svg>
+                <svg class="i" aria-hidden="true"><use href="#i-car" /></svg>
               </div>
-              <h3 data-i18n="rh.4.t">Aktivkohlefilter der Dunstabzugshaube</h3>
+              <h3 data-i18n="rh.4.t">Service beim Auto</h3>
               <p data-i18n="rh.4.d">
-                Alle 3 Monate ersetzen, mit Ersatzteil und Lagerbestand
-                verknüpft.
+                Alle 15’000 km oder nach 12 Monaten, je nachdem, was zuerst
+                kommt.
               </p>
             </li>
-            <li class="card reveal">
+            <li class="card reveal" data-covers="/plants">
               <div class="ico warm">
                 <svg class="i" aria-hidden="true"><use href="#i-drop" /></svg>
               </div>
@@ -1971,12 +2071,14 @@
             </li>
             <li class="card reveal">
               <div class="ico warm">
-                <svg class="i" aria-hidden="true"><use href="#i-wrench" /></svg>
+                <svg class="i" aria-hidden="true">
+                  <use href="#i-umbrella" />
+                </svg>
               </div>
-              <h3 data-i18n="rh.7.t">Geschirrspüler mit 75 °C</h3>
+              <h3 data-i18n="rh.7.t">Versicherung kündigen</h3>
               <p data-i18n="rh.7.d">
-                Einmal pro Woche leer laufen lassen, damit Filter und Dichtungen
-                sauber bleiben.
+                Eine Erinnerung vor der Kündigungsfrist, damit sich nichts
+                ungewollt verlängert.
               </p>
             </li>
             <li class="card reveal">
@@ -1992,20 +2094,18 @@
           </ul>
         </div>
       </section>
-
-      <section>
+      <section id="home">
         <div class="wrap">
-          <div class="row">
+          <div class="row" data-covers="/inventory /warranties assetBarcode">
             <div class="copy reveal">
               <span class="eyebrow" data-i18n="f3.eyebrow"
                 >Geräte und Garantien</span
               >
               <h3 data-i18n="f3.title">Jedes Gerät hat eine Seite</h3>
               <p data-i18n="f3.text">
-                Eckdaten, Garantie-Ampel, Pflegehinweise, Kontakte zum
-                Kundendienst, Ersatzteile und die Servicehistorie an einem Ort.
-                Ein QR-Code zum Aufkleben führt direkt dorthin. Derselbe Link
-                lässt sich auch auf einen NFC-Tag schreiben.
+                Eckdaten, Garantie, Pflegehinweise, Kontakte zum Kundendienst,
+                Belege, Ersatzteile und die Servicehistorie an einem Ort. Ein
+                QR-Code zum Aufkleben führt direkt dorthin.
               </p>
               <ul class="ticks">
                 <li>
@@ -2018,15 +2118,15 @@
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="f3.b2"
-                    >Pflegehinweise als Regel, Tipp oder Warnung, auch mit
-                    Foto</span
+                    >Seriennummer und Strichcode, die auch die Suche
+                    findet</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="f3.b3"
-                    >Kontakte mit Rolle: Support, Installateur, Verkäufer,
-                    Service</span
+                    >Pflegehinweise als Regel, Tipp oder Warnung, auch mit
+                    Foto</span
                   >
                 </li>
               </ul>
@@ -2036,13 +2136,13 @@
                 <picture
                   ><source
                     media="(prefers-color-scheme: dark)"
-                    srcset="assets/shots/asset-dark.webp"
+                    srcset="assets/shots/de/asset-dark.webp"
                     type="image/webp" />
                   <img
-                    src="assets/shots/asset-light.webp"
-                    width="1536"
-                    height="1320"
-                    alt="Geräteseite eines Geschirrspülers mit Pflegehinweisen als Regel, Tipp und Warnung und einem QR-Code"
+                    src="assets/shots/de/asset-light.webp"
+                    width="1920"
+                    height="1650"
+                    alt="Seite einer Waschmaschine mit angehefteten Pflegehinweisen, Eckdaten, Seriennummer, Strichcode und QR-Code"
                     data-i18n-attr="alt:f3.shot.alt"
                     loading="lazy"
                     decoding="async"
@@ -2052,13 +2152,13 @@
                 <picture
                   ><source
                     media="(prefers-color-scheme: dark)"
-                    srcset="assets/shots/warranty-dark.webp"
+                    srcset="assets/shots/de/warranty-dark.webp"
                     type="image/webp" />
                   <img
-                    src="assets/shots/warranty-light.webp"
-                    width="1452"
-                    height="659"
-                    alt="Garantien-Übersicht als Tabelle mit Ampel: gültig, läuft in 90 Tagen ab, abgelaufen"
+                    src="assets/shots/de/warranty-light.webp"
+                    width="1053"
+                    height="378"
+                    alt="Garantien als Tabelle: läuft bald ab, gültig, abgelaufen"
                     data-i18n-attr="alt:f3.shot2.alt"
                     loading="lazy"
                     decoding="async"
@@ -2066,8 +2166,107 @@
               </figure>
             </div>
           </div>
-
-          <div class="row flip">
+          <div class="row flip" data-covers="/rooms floorPlans">
+            <div class="copy reveal">
+              <span class="eyebrow" data-i18n="f7.eyebrow">Grundriss</span>
+              <h3 data-i18n="f7.title">
+                Die Wohnung von oben, mit deinen Geräten darin
+              </h3>
+              <p data-i18n="f7.text">
+                Ein iPhone Pro misst die Räume mit dem LiDAR-Scanner, und daraus
+                entsteht der Grundriss. Tippe auf einen Raum, um zu sehen, was
+                dort steht, oder springe vom Gerät zu seinem Platz.
+              </p>
+              <ul class="ticks">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="f7.b1"
+                    >Erkennt Kühlschrank, Herd, Waschmaschine und mehr und
+                    schlägt vor, welches deiner Geräte es ist</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="f7.b2"
+                    >Gespeichert werden Wände, Türen und Umrisse, keine
+                    Bilder</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="f7.b3"
+                    >Sichtbar im Browser und in beiden Apps, auch mit mehreren
+                    Etagen</span
+                  >
+                </li>
+              </ul>
+            </div>
+            <figure class="frame reveal">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/shots/de/plan-dark.webp"
+                  type="image/webp" />
+                <img
+                  src="assets/shots/de/plan-light.webp"
+                  width="1536"
+                  height="1320"
+                  alt="Grundriss mit Küche, Bad, Schlafzimmer und Wohnzimmer, Möbeln und Punkten für die Geräte"
+                  data-i18n-attr="alt:f7.shot.alt"
+                  loading="lazy"
+                  decoding="async"
+              /></picture>
+            </figure>
+          </div>
+          <div class="row" data-covers="/garage">
+            <div class="copy reveal">
+              <span class="eyebrow" data-i18n="f8.eyebrow">Garage</span>
+              <h3 data-i18n="f8.title">Das Auto gehört auch zum Haushalt</h3>
+              <p data-i18n="f8.text">
+                Kilometerstand, Reifen, Service, Tankbuch, Papiere und Zubehör
+                auf einer Seite. Lädst du ein 3D-Modell deines Autos hoch, hebt
+                sich der gewählte Teil daraus hervor.
+              </p>
+              <ul class="ticks">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="f8.b1"
+                    >Verbrauch und Kosten aus dem Tankbuch, für Benzin und
+                    Strom</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="f8.b2"
+                    >Reifensätze mit Profiltiefe und Lagerort</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="f8.b3"
+                    >Service, Prüfung und Vignette als fertige Aufgaben</span
+                  >
+                </li>
+              </ul>
+            </div>
+            <figure class="frame reveal">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/shots/de/garage-dark.webp"
+                  type="image/webp" />
+                <img
+                  src="assets/shots/de/garage-light.webp"
+                  width="1536"
+                  height="1320"
+                  alt="Garagenseite eines Autos: 3D-Modell mit hervorgehobenen Rädern, daneben Reifen, Service, Tank, Papiere und Zubehör"
+                  data-i18n-attr="alt:f8.shot.alt"
+                  loading="lazy"
+                  decoding="async"
+              /></picture>
+            </figure>
+          </div>
+          <div class="row flip" data-covers="/defects defectNotifications">
             <div class="copy reveal">
               <span class="eyebrow" data-i18n="f4.eyebrow">Mängel</span>
               <h3 data-i18n="f4.title">
@@ -2075,9 +2274,9 @@
               </h3>
               <p data-i18n="f4.text">
                 Erfasse einen Mangel mit Ort und Dringlichkeit, melde ihn der
-                Verwaltung und verfolge ihn durch den Status-Ablauf. Die Frist
-                wird ab dem Übergabedatum berechnet, und eine Erinnerung hält
-                sie im Blick.
+                Verwaltung und verfolge ihn bis zur Behebung. Die Frist wird ab
+                dem Übergabedatum berechnet, und eine Erinnerung hält sie im
+                Blick.
               </p>
               <ul class="ticks">
                 <li>
@@ -2090,7 +2289,7 @@
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="f4.b2"
-                    >Zuständiger Kontakt und Frist pro Mangel</span
+                    >Die anderen im Haushalt werden benachrichtigt</span
                   >
                 </li>
                 <li>
@@ -2105,21 +2304,20 @@
               <picture
                 ><source
                   media="(prefers-color-scheme: dark)"
-                  srcset="assets/shots/defect-dark.webp"
+                  srcset="assets/shots/de/defect-dark.webp"
                   type="image/webp" />
                 <img
-                  src="assets/shots/defect-light.webp"
+                  src="assets/shots/de/defect-light.webp"
                   width="1536"
                   height="1320"
-                  alt="Mangel «Risse im Silikon der Duschwanne» mit Status-Ablauf, Angaben und Verlauf"
+                  alt="Mangel «Riss in der Silikonfuge» mit Status-Ablauf, Verlauf und Angaben"
                   data-i18n-attr="alt:f4.shot.alt"
                   loading="lazy"
                   decoding="async"
               /></picture>
             </figure>
           </div>
-
-          <div class="row">
+          <div class="row" data-covers="/docs /emergency">
             <div class="copy reveal">
               <span class="eyebrow" data-i18n="f5.eyebrow">Dokumentation</span>
               <h3 data-i18n="f5.title">
@@ -2128,28 +2326,26 @@
               <p data-i18n="f5.text">
                 Schreibe Anleitungen und Regeln in Markdown, mit Fotos, PDFs und
                 Hinweisboxen. Vertrauliches wie das WLAN-Passwort kommt in einen
-                Geheim-Block, der Gästen nie angezeigt wird. Seiten verlinkst du
-                untereinander, und die Suche findet alles.
+                Geheim-Block, der Gästen nie angezeigt wird.
               </p>
               <ul class="ticks">
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="f5.b1"
-                    >Markdown mit Inhaltsverzeichnis, Versionen und
-                    Rückverweisen</span
+                    >Inhaltsverzeichnis, frühere Versionen und
+                    Rückverweise</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="f5.b2"
-                    >Volltextsuche über Seiten, Geräte, Aufgaben, Mängel und
-                    Kontakte</span
+                    >Notfallblatt mit Kontakten, auch als PDF</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="f5.b3"
-                    >Notfallblatt und Gästelinks mit PIN und Ablaufdatum</span
+                    >Gästelinks mit PIN und Ablaufdatum, ganz ohne Konto</span
                   >
                 </li>
               </ul>
@@ -2158,45 +2354,62 @@
               <picture
                 ><source
                   media="(prefers-color-scheme: dark)"
-                  srcset="assets/shots/docs-dark.webp"
+                  srcset="assets/shots/de/docs-dark.webp"
                   type="image/webp" />
                 <img
-                  src="assets/shots/docs-light.webp"
+                  src="assets/shots/de/docs-light.webp"
                   width="1536"
                   height="1320"
-                  alt="Dokumentationsseite «Übergabe für die Vertretung» mit Hinweisbox und vertraulichem Block"
+                  alt="Dokumentationsseite «Übergabe für die Vertretung» mit Warnhinweis und vertraulichem Block"
                   data-i18n-attr="alt:f5.shot.alt"
                   loading="lazy"
                   decoding="async"
               /></picture>
             </figure>
           </div>
-
-          <div class="row flip">
+          <div class="row flip" data-covers="/activity activity">
             <div class="copy reveal">
-              <span class="eyebrow" data-i18n="f6.eyebrow"
-                >Ersatzteile und Bestand</span
-              >
-              <h3 data-i18n="f6.title">«Jetzt bestellen» rechnet für dich</h3>
-              <p data-i18n="f6.text">
-                Verknüpfe Teile mit Geräten und Aufgaben. hauswart vergleicht
-                Bestand, Bedarf und Lieferzeit und zeigt dir, was du bis wann
-                bestellen musst. Eine Erledigung bucht das verbrauchte Teil
-                automatisch aus dem Bestand.
+              <span class="eyebrow" data-i18n="f9.eyebrow">Änderungen</span>
+              <h3 data-i18n="f9.title">Wer hat was geändert?</h3>
+              <p data-i18n="f9.text">
+                Jede Änderung steht mit dem Wert davor und danach in einem
+                Protokoll, egal ob sie im Browser, in einer App oder durch einen
+                KI-Assistenten gemacht wurde.
               </p>
+              <ul class="ticks">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="f9.b1"
+                    >Filtern nach Person, Bereich, Aktion und Datum</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="f9.b2"
+                    >Von jeder Aufgabe, jedem Gerät und jeder Ausgabe direkt zum
+                    eigenen Verlauf</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="f9.b3"
+                    >Passwörter, Tokens und Geheim-Blöcke stehen nie darin</span
+                  >
+                </li>
+              </ul>
             </div>
             <figure class="frame reveal">
               <picture
                 ><source
                   media="(prefers-color-scheme: dark)"
-                  srcset="assets/shots/parts-dark.webp"
+                  srcset="assets/shots/de/activity-dark.webp"
                   type="image/webp" />
                 <img
-                  src="assets/shots/parts-light.webp"
+                  src="assets/shots/de/activity-light.webp"
                   width="1536"
                   height="1320"
-                  alt="Ersatzteile-Übersicht mit der Box «Jetzt bestellen» für einen Aktivkohlefilter und der Bestandsliste"
-                  data-i18n-attr="alt:f6.shot.alt"
+                  alt="Liste der Änderungen von zwei Personen und einem Assistenten, mit altem und neuem Wert"
+                  data-i18n-attr="alt:f9.shot.alt"
                   loading="lazy"
                   decoding="async"
               /></picture>
@@ -2204,8 +2417,165 @@
           </div>
         </div>
       </section>
-
-      <section class="rhythms" id="more">
+      <section class="alt" id="costs">
+        <div class="wrap">
+          <div class="head reveal">
+            <span class="eyebrow" data-i18n="co.eyebrow">Kosten</span>
+            <h2 data-i18n="co.title">Wer hat bezahlt, und was kommt noch?</h2>
+            <p data-i18n="co.lead">
+              Gemeinsame Ausgaben fair aufteilen, ohne eine weitere App, und
+              schon heute wissen, was das nächste Jahr kostet.
+            </p>
+          </div>
+          <div class="row" data-covers="/costs">
+            <div class="copy reveal">
+              <span class="eyebrow" data-i18n="c1.eyebrow"
+                >Aufteilen und ausgleichen</span
+              >
+              <h3 data-i18n="c1.title">
+                Ein Saldo statt einer Zettelwirtschaft
+              </h3>
+              <p data-i18n="c1.text">
+                Erfasse eine Ausgabe in Sekunden. hauswart teilt sie nach
+                Anteilen auf, führt den Saldo und schlägt vor, wer wem wie viel
+                zahlt.
+              </p>
+              <ul class="ticks">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="c1.b1"
+                    >Getrennte Kostenbücher, zum Beispiel für Wohnung, Haushalt
+                    und Auto</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="c1.b2"
+                    >Mehrere Zahlende, andere Währungen und Bücher mit Leuten
+                    ohne Konto</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="c1.b3"
+                    >Auswertung nach Kategorie, Tags und Export als CSV</span
+                  >
+                </li>
+              </ul>
+            </div>
+            <figure class="frame reveal">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/shots/de/costs-dark.webp"
+                  type="image/webp" />
+                <img
+                  src="assets/shots/de/costs-light.webp"
+                  width="1920"
+                  height="1650"
+                  alt="Kostenseite mit Ausgaben des Jahres, Saldo «Du bekommst» und der Liste der Einträge"
+                  data-i18n-attr="alt:c1.shot.alt"
+                  loading="lazy"
+                  decoding="async"
+              /></picture>
+            </figure>
+          </div>
+          <div class="row flip" data-covers="costForecast">
+            <div class="copy reveal">
+              <span class="eyebrow" data-i18n="c2.eyebrow">Kostenprognose</span>
+              <h3 data-i18n="c2.title">Was die nächsten 12 Monate kosten</h3>
+              <p data-i18n="c2.text">
+                Versicherungen, wiederkehrende Kosten, offene Rechnungen,
+                Wartung und Geräte am Ende ihrer Lebensdauer, zusammengezählt
+                nach Monat und Bereich.
+              </p>
+              <ul class="ticks">
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="c2.b1"
+                    >Fest vereinbart und geschätzt werden getrennt gezeigt</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="c2.b2"
+                    >Eine Zahlung, die an mehreren Orten steht, zählt nur
+                    einmal</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
+                  ><span data-i18n="c2.b3"
+                    >Du siehst, was weggelassen wurde und warum, und kannst es
+                    anders entscheiden</span
+                  >
+                </li>
+              </ul>
+            </div>
+            <figure class="frame reveal">
+              <picture
+                ><source
+                  media="(prefers-color-scheme: dark)"
+                  srcset="assets/shots/de/forecast-dark.webp"
+                  type="image/webp" />
+                <img
+                  src="assets/shots/de/forecast-light.webp"
+                  width="1920"
+                  height="1650"
+                  alt="Kostenprognose mit Summe, Säulen pro Monat und den Posten, aus denen sie sich ergibt"
+                  data-i18n-attr="alt:c2.shot.alt"
+                  loading="lazy"
+                  decoding="async"
+              /></picture>
+            </figure>
+          </div>
+          <ul class="grid4 below">
+            <li class="card reveal" data-covers="fuelReceipts">
+              <div class="ico">
+                <svg class="i" aria-hidden="true"><use href="#i-camera" /></svg>
+              </div>
+              <h3 data-i18n="cx.1.t">Belege statt Abtippen</h3>
+              <p data-i18n="cx.1.d">
+                Fotografiere den Beleg, auch vom Tanken. Ein KI-Assistent deiner
+                Wahl liest ihn und bucht die Ausgabe, oder du tust es selbst.
+              </p>
+            </li>
+            <li class="card reveal">
+              <div class="ico">
+                <svg class="i" aria-hidden="true"><use href="#i-repeat" /></svg>
+              </div>
+              <h3 data-i18n="cx.2.t">Budgets und Wiederkehrendes</h3>
+              <p data-i18n="cx.2.d">
+                Miete und Abos buchen sich selbst. Budgets melden sich bei 80
+                und bei 100 Prozent.
+              </p>
+            </li>
+            <li class="card reveal" data-covers="/insurance">
+              <div class="ico warm">
+                <svg class="i" aria-hidden="true">
+                  <use href="#i-umbrella" />
+                </svg>
+              </div>
+              <h3 data-i18n="cx.3.t">Versicherungen</h3>
+              <p data-i18n="cx.3.d">
+                Policen mit Prämie, versicherten Dingen und Kündigungsfrist. Die
+                Notfallnummern stehen auf dem Notfallblatt.
+              </p>
+            </li>
+            <li class="card reveal">
+              <div class="ico warm">
+                <svg class="i" aria-hidden="true"><use href="#i-file" /></svg>
+              </div>
+              <h3 data-i18n="cx.4.t">Umzug aus Splid oder Excel</h3>
+              <p data-i18n="cx.4.d">
+                Importiere eine Tabelle mit Vorschau. Doppelte Einträge und
+                Zahlungen werden erkannt.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </section>
+      <section id="more">
         <div class="wrap">
           <div class="head reveal">
             <span class="eyebrow" data-i18n="bento.eyebrow">Und noch mehr</span>
@@ -2221,10 +2591,11 @@
                 </div>
                 <h3 data-i18n="b.1.t">Push mit «Erledigt»-Taste</h3>
                 <p data-i18n="b.1.d">
-                  Über Home Assistant landet die Erinnerung auf dem Handy. Ein
-                  Tipp auf «Erledigt» verbucht die Aufgabe auf deinen Namen.
+                  Erinnerungen kommen aufs Handy und auf den Computer, auch wenn
+                  hauswart geschlossen ist. Einschalten genügt: Es braucht weder
+                  Home Assistant noch ein Konto bei einem Dienst, und der Text
+                  ist für dein Gerät verschlüsselt.
                 </p>
-                <span class="tag ok" data-i18n="b.1.s">Verfügbar</span>
               </div>
               <div
                 class="notif"
@@ -2242,17 +2613,51 @@
                 </div>
                 <b aria-hidden="true" data-i18n="notif.title"
                   >Aktivkohlefilter wechseln</b
-                >
-                <span class="sub" aria-hidden="true" data-i18n="notif.sub"
+                ><span class="sub" aria-hidden="true" data-i18n="notif.sub"
                   >Fällig heute · Dampfabzug</span
                 >
                 <span class="btnfake" aria-hidden="true" data-i18n="notif.btn"
                   >Erledigt</span
+                ><span
+                  class="btnfake quiet"
+                  aria-hidden="true"
+                  data-i18n="notif.btn2"
+                  >Morgen</span
                 >
                 <div class="after" aria-hidden="true" data-i18n="notif.after">
-                  Verbucht für Sam · Quelle: Benachrichtigung
+                  Verbucht für Ben · Quelle: Benachrichtigung
                 </div>
               </div>
+            </div>
+            <div class="card reveal">
+              <div class="ico">
+                <svg class="i" aria-hidden="true"><use href="#i-search" /></svg>
+              </div>
+              <h3 data-i18n="b.2.t">Eine Suche für alles</h3>
+              <p data-i18n="b.2.d">
+                Strg + K findet Seiten, Geräte, Aufgaben, Mängel, Kontakte,
+                Teile und Kosten, auch mit Tippfehler oder nur einem Wortteil.
+              </p>
+            </div>
+            <div class="card reveal" data-covers="/appointments">
+              <div class="ico">
+                <svg class="i" aria-hidden="true"><use href="#i-cal" /></svg>
+              </div>
+              <h3 data-i18n="b.3.t">Termine und Kalender</h3>
+              <p data-i18n="b.3.d">
+                Termine mit Ort, Gerät und Aufgabe. Als iCal-Feed abonnieren
+                oder in einen Kalender von Home Assistant schreiben lassen.
+              </p>
+            </div>
+            <div class="card reveal" data-covers="/contacts">
+              <div class="ico">
+                <svg class="i" aria-hidden="true"><use href="#i-wrench" /></svg>
+              </div>
+              <h3 data-i18n="b.4.t">Kontakte und Servicehistorie</h3>
+              <p data-i18n="b.4.d">
+                Wer hat den Zulaufschlauch ersetzt, und wen rufst du an? Beides
+                steht beim Gerät.
+              </p>
             </div>
             <div class="card reveal">
               <div class="ico">
@@ -2260,155 +2665,216 @@
                   <use href="#i-message" />
                 </svg>
               </div>
-              <h3 data-i18n="b.2.t">Kommentare überall</h3>
-              <p data-i18n="b.2.d">
+              <h3 data-i18n="b.5.t">Kommentare überall</h3>
+              <p data-i18n="b.5.d">
                 Aufgaben, Geräte, Mängel, Hinweise und Seiten lassen sich
                 kommentieren. Die anderen werden benachrichtigt.
               </p>
-              <span class="tag ok" data-i18n="b.2.s">Verfügbar</span>
             </div>
-            <div class="card reveal">
-              <div class="ico">
-                <svg class="i" aria-hidden="true"><use href="#i-wrench" /></svg>
+            <div class="card reveal" data-covers="/settings/account">
+              <div class="ico warm">
+                <svg class="i" aria-hidden="true"><use href="#i-lock" /></svg>
               </div>
-              <h3 data-i18n="b.3.t">Kontakte und Servicehistorie</h3>
-              <p data-i18n="b.3.d">
-                Wer hat den Zulaufschlauch ersetzt, und wen rufst du an? Beides
-                steht beim Gerät.
+              <h3 data-i18n="b.6.t">Sicher anmelden</h3>
+              <p data-i18n="b.6.d">
+                Passkeys mit Fingerabdruck oder Gesicht, oder ein zweiter
+                Schritt mit Code aus einer Authenticator-App.
               </p>
-              <span class="tag ok" data-i18n="b.3.s">Verfügbar</span>
+            </div>
+            <div class="card reveal" data-covers="/admin/users">
+              <div class="ico warm">
+                <svg class="i" aria-hidden="true"><use href="#i-users" /></svg>
+              </div>
+              <h3 data-i18n="b.7.t">Konten für alle</h3>
+              <p data-i18n="b.7.d">
+                Jede Person hat ihr eigenes Konto mit Sprache,
+                Benachrichtigungen und Ruhezeiten. Gäste brauchen keines.
+              </p>
             </div>
             <div class="card reveal">
-              <div class="ico">
+              <div class="ico warm">
                 <svg class="i" aria-hidden="true"><use href="#i-db" /></svg>
               </div>
-              <h3 data-i18n="b.4.t">Backup und Dateien</h3>
-              <p data-i18n="b.4.d">
+              <h3 data-i18n="b.8.t">Backup und Dateien</h3>
+              <p data-i18n="b.8.d">
                 Täglich eine konsistente Datenbankkopie plus Spiegel der
                 hochgeladenen Dateien. Bilder werden ohne Metadaten gespeichert.
               </p>
-              <span class="tag ok" data-i18n="b.4.s">Verfügbar</span>
-            </div>
-            <div class="card reveal">
-              <div class="ico warm">
-                <svg class="i" aria-hidden="true"><use href="#i-rss" /></svg>
-              </div>
-              <h3 data-i18n="b.5.t">Kalender-Feeds (iCal)</h3>
-              <p data-i18n="b.5.d">
-                Fällige Aufgaben, Vorbereitungen, Mängelfristen und Garantien im
-                eigenen Kalender abonnieren.
-              </p>
-              <span class="tag ok" data-i18n="b.5.s">Verfügbar</span>
-            </div>
-            <div class="card reveal">
-              <div class="ico warm">
-                <svg class="i" aria-hidden="true"><use href="#i-coins" /></svg>
-              </div>
-              <h3 data-i18n="b.6.t">Kosten und Verteilung</h3>
-              <p data-i18n="b.6.d">
-                Ausgaben pro Gerät erfassen, nach Eigentumsanteilen aufteilen
-                und abrechnen. Heute über API und MCP, die Oberfläche folgt.
-              </p>
-              <span class="tag" data-i18n="b.6.s">Nur per API</span>
-            </div>
-            <div class="card reveal">
-              <div class="ico">
-                <svg class="i" aria-hidden="true"><use href="#i-search" /></svg>
-              </div>
-              <h3 data-i18n="b.7.t">Volltextsuche</h3>
-              <p data-i18n="b.7.d">
-                Strg + K durchsucht Seiten, Geräte, Aufgaben, Mängel, Kontakte
-                und Teile. Geheim-Blöcke landen nie im Suchindex.
-              </p>
-              <span class="tag ok" data-i18n="b.7.s">Verfügbar</span>
-            </div>
-            <div class="card reveal">
-              <div class="ico">
-                <svg class="i" aria-hidden="true"><use href="#i-moon" /></svg>
-              </div>
-              <h3 data-i18n="b.8.t">Zweisprachig, hell und dunkel</h3>
-              <p data-i18n="b.8.d">
-                Die Oberfläche gibt es auf Deutsch und Englisch, im hellen und
-                im dunklen Modus.
-              </p>
-              <span class="tag ok" data-i18n="b.8.s">Verfügbar</span>
             </div>
           </div>
         </div>
       </section>
-
-      <section id="mobile">
+      <section class="alt" id="apps">
         <div class="wrap">
           <div class="head reveal">
-            <span class="eyebrow" data-i18n="mob.eyebrow">Mobil</span>
-            <h2 data-i18n="mob.title">Am Handy zu Hause</h2>
+            <span class="eyebrow" data-i18n="mob.eyebrow">Apps</span>
+            <h2 data-i18n="mob.title">
+              In der Hosentasche, auch im Keller ohne Netz
+            </h2>
             <p data-i18n="mob.lead">
-              Aufgabe abhaken, Ersatzteil bestellen, Pflegehinweis nachlesen:
-              alles ist für schmale Bildschirme ab 360 px gebaut, im hellen und
-              im dunklen Modus.
+              Native Apps für iPhone und Android, die nur mit deinem eigenen
+              Server sprechen.
             </p>
           </div>
           <div class="phones reveal">
             <figure class="phone">
-              <picture
-                ><source
-                  media="(prefers-color-scheme: dark)"
-                  srcset="assets/shots/m-dashboard-dark.webp"
-                  type="image/webp" />
-                <img
-                  src="assets/shots/m-dashboard-light.webp"
-                  width="720"
-                  height="1480"
-                  alt="Dashboard auf dem Smartphone"
-                  data-i18n-attr="alt:mob.1.alt"
-                  loading="lazy"
-                  decoding="async"
-              /></picture>
+              <img
+                src="assets/shots/de/app-forecast.webp"
+                width="660"
+                height="1434"
+                alt="Kostenprognose in der iPhone-App"
+                data-i18n-attr="alt:mob.1.alt"
+                loading="lazy"
+                decoding="async"
+              />
             </figure>
             <figure class="phone">
               <picture
                 ><source
                   media="(prefers-color-scheme: dark)"
-                  srcset="assets/shots/m-parts-dark.webp"
+                  srcset="assets/shots/de/app-dashboard-dark.webp"
                   type="image/webp" />
                 <img
-                  src="assets/shots/m-parts-light.webp"
-                  width="720"
-                  height="1480"
-                  alt="Ersatzteile mit «Jetzt bestellen» auf dem Smartphone"
+                  src="assets/shots/de/app-dashboard-light.webp"
+                  width="660"
+                  height="1434"
+                  alt="Dashboard in der iPhone-App mit Aufgaben zum Abhaken"
                   data-i18n-attr="alt:mob.2.alt"
                   loading="lazy"
                   decoding="async"
               /></picture>
             </figure>
             <figure class="phone">
-              <picture
-                ><source
-                  media="(prefers-color-scheme: dark)"
-                  srcset="assets/shots/m-asset-dark.webp"
-                  type="image/webp" />
-                <img
-                  src="assets/shots/m-asset-light.webp"
-                  width="720"
-                  height="1480"
-                  alt="Pflegehinweise eines Geräts auf dem Smartphone"
-                  data-i18n-attr="alt:mob.3.alt"
-                  loading="lazy"
-                  decoding="async"
-              /></picture>
+              <img
+                src="assets/shots/de/app-plan.webp"
+                width="660"
+                height="1434"
+                alt="Grundriss in der iPhone-App"
+                data-i18n-attr="alt:mob.3.alt"
+                loading="lazy"
+                decoding="async"
+              />
             </figure>
+          </div>
+          <ul class="grid4 below">
+            <li class="card reveal" data-covers="idempotency sync">
+              <div class="ico">
+                <svg class="i" aria-hidden="true">
+                  <use href="#i-cloudoff" />
+                </svg>
+              </div>
+              <h3 data-i18n="ap.1.t">Ohne Verbindung</h3>
+              <p data-i18n="ap.1.d">
+                Die App hält eine Kopie des Haushalts auf dem Gerät. Was du ohne
+                Netz erledigst oder erfasst, wird später gesendet, genau einmal.
+              </p>
+              <span class="tag" data-i18n="ap.1.s">iPhone und Android</span>
+            </li>
+            <li class="card reveal">
+              <div class="ico">
+                <svg class="i" aria-hidden="true"><use href="#i-bell" /></svg>
+              </div>
+              <h3 data-i18n="ap.2.t">Erinnerungen</h3>
+              <p data-i18n="ap.2.d">
+                «Erledigt» und «Morgen» direkt in der Mitteilung, ohne die App
+                zu öffnen.
+              </p>
+              <span class="tag" data-i18n="ap.2.s">iPhone und Android</span>
+            </li>
+            <li class="card reveal">
+              <div class="ico">
+                <svg class="i" aria-hidden="true"><use href="#i-ruler" /></svg>
+              </div>
+              <h3 data-i18n="ap.3.t">Räume scannen</h3>
+              <p data-i18n="ap.3.d">
+                Einmal durch die Wohnung gehen, und der Grundriss mit deinen
+                Geräten steht.
+              </p>
+              <span class="tag" data-i18n="ap.3.s">iPhone Pro</span>
+            </li>
+            <li class="card reveal">
+              <div class="ico">
+                <svg class="i" aria-hidden="true">
+                  <use href="#i-receipt" />
+                </svg>
+              </div>
+              <h3 data-i18n="ap.4.t">Belege scannen</h3>
+              <p data-i18n="ap.4.d">
+                Geschäft, Datum und Betrag liest das iPhone selbst vom Beleg. Er
+                geht nur an deinen Server.
+              </p>
+              <span class="tag" data-i18n="ap.4.s">iPhone</span>
+            </li>
+            <li class="card reveal">
+              <div class="ico warm">
+                <svg class="i" aria-hidden="true">
+                  <use href="#i-barcode" />
+                </svg>
+              </div>
+              <h3 data-i18n="ap.5.t">Geräte mit der Kamera finden</h3>
+              <p data-i18n="ap.5.d">
+                Strichcode, QR-Code oder Typenschild scannen, und das Gerät geht
+                auf.
+              </p>
+              <span class="tag" data-i18n="ap.5.s">iPhone</span>
+            </li>
+            <li class="card reveal">
+              <div class="ico warm">
+                <svg class="i" aria-hidden="true"><use href="#i-grid" /></svg>
+              </div>
+              <h3 data-i18n="ap.6.t">Widgets und Teilen-Menü</h3>
+              <p data-i18n="ap.6.d">
+                Heutige Aufgaben, nächster Termin und Saldo auf dem
+                Home-Bildschirm. PDFs und Fotos aus anderen Apps direkt ablegen.
+              </p>
+              <span class="tag" data-i18n="ap.6.s">iPhone</span>
+            </li>
+            <li class="card reveal">
+              <div class="ico warm">
+                <svg class="i" aria-hidden="true"><use href="#i-finger" /></svg>
+              </div>
+              <h3 data-i18n="ap.7.t">Face ID und QR-Anmeldung</h3>
+              <p data-i18n="ap.7.d">
+                Sperre die App mit Face ID. Anmelden geht mit einem QR-Code
+                statt mit Adresse und Passwort.
+              </p>
+              <span class="tag" data-i18n="ap.7.s">iPhone</span>
+            </li>
+            <li class="card reveal">
+              <div class="ico warm">
+                <svg class="i" aria-hidden="true"><use href="#i-phone" /></svg>
+              </div>
+              <h3 data-i18n="ap.8.t">Oder ganz ohne App</h3>
+              <p data-i18n="ap.8.d">
+                Die Web-App lässt sich auf dem Handy und Computer installieren,
+                ab 360 px Breite, hell und dunkel, mit Push.
+              </p>
+              <span class="tag" data-i18n="ap.8.s">Jeder Browser</span>
+            </li>
+          </ul>
+          <div class="appnote reveal">
+            <p data-i18n="ap.note">
+              Die iPhone-App ist eine öffentliche Beta, die Android-App im
+              geschlossenen Test. Was hier steht, braucht App-Version 1.5.0 oder
+              neuer.
+            </p>
+            <a
+              class="btn btn-primary"
+              href="https://testflight.apple.com/join/exR3BAu7"
+              ><span data-i18n="ap.btn">iPhone-Beta laden</span
+              ><svg class="i" aria-hidden="true"><use href="#i-arrow" /></svg
+            ></a>
           </div>
         </div>
       </section>
-
-      <section class="rhythms" id="integrations">
+      <section id="integrations">
         <div class="wrap">
           <div class="head reveal">
             <span class="eyebrow" data-i18n="int.eyebrow">Integrationen</span>
             <h2 data-i18n="int.title">Spielt mit deinem Zuhause zusammen</h2>
             <p data-i18n="int.lead">
               Alles ist optional: hauswart läuft auch ohne eine einzige
-              Verbindung. Wo du sie einrichtest, werden Aufgaben schlauer.
+              Verbindung. Eingerichtet wird sie in den Einstellungen.
             </p>
           </div>
           <ul class="grid3">
@@ -2419,22 +2885,20 @@
               <h3 data-i18n="int.ha.t">Home Assistant</h3>
               <p data-i18n="int.ha.d">
                 Zähler und Zustände lesen, Aufgaben automatisch erledigen,
-                Abfuhrdaten aus Kalendern holen und Push-Nachrichten mit
-                «Erledigt»-Taste senden.
+                Abfuhrdaten aus Kalendern holen, Termine in einen Kalender
+                schreiben und Räume übernehmen.
               </p>
-              <span class="tag ok" data-i18n="int.ha.s">Verfügbar</span>
             </li>
-            <li class="card reveal">
+            <li class="card reveal" data-covers="/documents">
               <div class="ico warm">
                 <svg class="i" aria-hidden="true"><use href="#i-file" /></svg>
               </div>
               <h3 data-i18n="int.pl.t">Paperless-ngx</h3>
               <p data-i18n="int.pl.d">
-                Belege, Handbücher und Garantiescheine an Geräte und Mängel
-                hängen, pro Person verbunden. Heute über die API, die Oberfläche
-                folgt.
+                Archivierte Belege, Handbücher und Garantiescheine neben der
+                Liste lesen und mit Geräten, Mängeln oder Policen verknüpfen.
+                Jede Person verbindet ihr eigenes Konto.
               </p>
-              <span class="tag" data-i18n="int.pl.s">Nur per API</span>
             </li>
             <li class="card reveal">
               <div class="ico warm">
@@ -2442,24 +2906,22 @@
               </div>
               <h3 data-i18n="int.kp.t">Kept</h3>
               <p data-i18n="int.kp.d">
-                Offene Rechnungen als Aufgaben und Zahlungen als
-                Kostenvorschläge aus der selbst gehosteten Finanz-App, pro
-                Person verbunden. Heute über die API, die Oberfläche folgt.
+                Offene Rechnungen werden Aufgaben, Zahlungen werden
+                Kostenvorschläge aus der selbst gehosteten Finanz-App. Was du
+                schon von Hand erfasst hast, wird erkannt.
               </p>
-              <span class="tag" data-i18n="int.kp.s">Nur per API</span>
             </li>
           </ul>
         </div>
       </section>
-
-      <section id="api">
+      <section class="alt" id="api">
         <div class="wrap">
           <div class="head reveal">
             <span class="eyebrow" data-i18n="api.eyebrow">API und KI</span>
             <h2 data-i18n="api.title">Alles ist per API erreichbar</h2>
             <p data-i18n="api.lead">
-              Die Weboberfläche nutzt dieselbe REST-API wie Home Assistant, die
-              Mobile-Apps und deine eigenen Skripte. Der Vertrag ist als OpenAPI
+              Die Web-App nutzt dieselbe REST-API wie die mobilen Apps, Home
+              Assistant und deine eigenen Skripte. Der Vertrag ist als OpenAPI
               3.1 beschrieben.
             </p>
           </div>
@@ -2467,10 +2929,10 @@
             <div class="reveal">
               <h3 data-i18n="mcp.title">MCP-Server für Claude und Co.</h3>
               <p data-i18n="mcp.text">
-                Verbinde einen KI-Assistenten und frage ihn nach deiner Wohnung
-                oder lass ihn Dinge erledigen. Die Werkzeuge sind auf Aufgaben
-                zugeschnitten: nachschauen, erledigen, Mängel melden, Bestand
-                buchen, kommentieren.
+                Der Server ist eingebaut, es gibt nichts zu installieren. Über
+                100 Werkzeuge: nachschauen, was fällig ist, Mängel melden,
+                Belege buchen, Tankfüllungen eintragen oder aus einer Anleitung
+                die Schritte einer Aufgabe schreiben.
               </p>
               <p style="margin-top: 22px" data-i18n="mcp.cmd">
                 Registrieren, zum Beispiel in Claude Code:
@@ -2486,14 +2948,14 @@
                     >
                   </button>
                 </div>
-                <pre id="mcp"><code>claude mcp add hauswart \
-  --env HAUSWART_URL=https://hauswart.example.org \
-  --env HAUSWART_TOKEN=hw_… \
-  -- /path/to/hauswart-mcp</code></pre>
+                <pre id="mcp"><code>claude mcp add --transport http hauswart \
+  https://hauswart.example.org/api/v1/mcp \
+  --header "Authorization: Bearer hw_…"</code></pre>
               </div>
               <p style="margin-top: 22px" data-i18n="api.scopes">
-                Tokens mit Berechtigungen: Mit einem reinen Lese-Token sieht ein
-                Client gar keine Schreib-Werkzeuge.
+                Tokens haben Berechtigungen: Mit einem reinen Lese-Token sieht
+                ein Assistent gar keine Schreib-Werkzeuge. Was er ändert, steht
+                im Änderungsprotokoll.
               </p>
               <p style="margin-top: 22px" data-i18n="api.curl">
                 Ein Aufruf mit Token:
@@ -2514,28 +2976,34 @@
                 ><span data-i18n="chat.label">Beispiel mit Demo-Daten</span>
               </div>
               <div class="bubble u" data-i18n="chat.u1">
-                Was ist diese Woche fällig?
+                Was kommt in den nächsten 12 Monaten auf uns zu?
               </div>
               <div class="toolcall">
                 <svg class="i" aria-hidden="true"><use href="#i-plug" /></svg
-                ><span data-i18n="chat.tool">Werkzeug: Aufgaben abfragen</span>
+                ><span data-i18n="chat.tool">Werkzeug: Kostenprognose</span>
               </div>
               <div class="bubble a" data-i18n="chat.a1">
-                Überfällig ist «Waschmaschine reinigen». Diese Woche stehen an:
-                Monstera giessen (morgen), Bad putzen und Küche putzen (Samstag)
-                und der Geschirrspüler-Lauf mit 75 °C (Sonntag).
+                Rund CHF 7’416, davon sind CHF 5’736 fest vereinbart. Der
+                grösste Posten ist das Akonto fürs Stockwerkeigentum mit CHF
+                3’720. Der Kühlschrank erreicht etwa im Mai das Ende seiner
+                üblichen Lebensdauer, das wären CHF 1’450.
               </div>
-              <div class="bubble u" data-i18n="chat.u2">Bestell-Liste?</div>
+              <div class="bubble u" data-i18n="chat.u2">
+                Und was müssen wir bestellen?
+              </div>
+              <div class="toolcall">
+                <svg class="i" aria-hidden="true"><use href="#i-plug" /></svg
+                ><span data-i18n="chat.tool2">Werkzeug: Ersatzteile</span>
+              </div>
               <div class="bubble a" data-i18n="chat.a2">
-                Der Aktivkohlefilter des Dampfabzugs: Bestand 0, benötigt bis
-                Montag, 2 Stück.
+                Den Aktivkohlefilter DA-60 für den Dampfabzug: Bestand 0, und
+                der Wechsel ist schon überfällig. Zwei Stück kosten CHF 69.80.
               </div>
             </div>
           </div>
         </div>
       </section>
-
-      <section class="rhythms" id="status">
+      <section id="status">
         <div class="wrap">
           <div class="head reveal">
             <span class="eyebrow" data-i18n="st.eyebrow">Ehrlicher Stand</span>
@@ -2543,10 +3011,13 @@
               Frühe Entwicklung, mit solidem Fundament
             </h2>
             <p data-i18n="st.lead">
-              Version 0.1.0 ist das erste frühe Release, kein stabiles. Der Kern
-              steht und ist durchgetestet, aber Schnittstellen und Datenmodell
-              können sich noch ändern. Sichere deine Daten und probiere es
-              zuerst aus.
+              Version 1.5.0 kann viel, ist aber kein stabiles Release: Zwischen
+              zwei Versionen kann sich etwas ändern. Sichere deine Daten und
+              lies vor jedem Update das
+              <a
+                href="https://github.com/OrellBuehler/hauswart/blob/main/CHANGELOG.md"
+                >Änderungsprotokoll</a
+              >.
             </p>
           </div>
           <div class="status-grid">
@@ -2561,52 +3032,53 @@
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="st.now.1"
-                    >Aufgaben mit Rhythmus-Editor, Erledigungen, Dashboard und
-                    Benachrichtigungen</span
+                    >Aufgaben, Geräte, Grundriss, Garage, Mängel, Ersatzteile,
+                    Dokumentation</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="st.now.2"
-                    >Geräte, Räume, Pflanzen, Garantien, Pflegehinweise und
-                    QR-Codes</span
+                    >Kosten mit Büchern, Salden, Budgets, Belegen und
+                    Prognose</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="st.now.3"
-                    >Mängel mit Status-Ablauf, Fristen und PDF-Export</span
+                    >Versicherungen, Termine, Kalender-Feeds, Notfallblatt und
+                    Gästelinks</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="st.now.4"
-                    >Dokumentation, Suche, Ersatzteile, Kontakte,
-                    Servicehistorie, Kommentare</span
+                    >Push aufs Handy und auf den Computer über die Web-App</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="st.now.5"
-                    >Home Assistant: Messwerte, Automatik, Push mit
-                    «Erledigt»-Taste</span
+                    >Zwei-Faktor-Anmeldung und Passkeys</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="st.now.6"
-                    >REST-API, OpenAPI-Beschreibung und MCP-Server</span
+                    >Home Assistant, Paperless-ngx und Kept, eingerichtet in der
+                    Oberfläche</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-check" /></svg
                   ><span data-i18n="st.now.7"
-                    >iCal-Feeds, Notfallblatt und Gästelinks mit PIN</span
+                    >REST-API und MCP-Server. Veröffentlichte Apps laufen mit
+                    neueren Servern weiter</span
                   >
                 </li>
               </ul>
             </div>
-            <div class="card next reveal">
+            <div class="card next reveal" data-covers="appPush">
               <h3>
                 <span
                   class="ico warm"
@@ -2619,22 +3091,30 @@
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-clock" /></svg
                   ><span data-i18n="st.next.1"
-                    >Weboberfläche für Kosten sowie für die Einrichtung von
-                    Paperless-ngx und Kept (per API schon nutzbar)</span
+                    >Apps in den Stores: iPhone als öffentliche Beta, Android im
+                    geschlossenen Test</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-clock" /></svg
                   ><span data-i18n="st.next.2"
-                    >Zwei-Faktor-Anmeldung, Passkeys und
-                    Passwort-Selbstverwaltung</span
+                    >Push in der iPhone-Beta: Apple verlangt dafür den Schlüssel
+                    des App-Herausgebers. Die App plant Erinnerungen selbst,
+                    Push gibt es über die Web-App</span
                   >
                 </li>
                 <li>
                   <svg class="i" aria-hidden="true"><use href="#i-clock" /></svg
                   ><span data-i18n="st.next.3"
-                    >Native Apps: iPhone als öffentliche Beta, Android im
-                    geschlossenen Test</span
+                    >Bestehendes ohne Verbindung ändern oder löschen; Neues
+                    erfassen und erledigen geht</span
+                  >
+                </li>
+                <li>
+                  <svg class="i" aria-hidden="true"><use href="#i-clock" /></svg
+                  ><span data-i18n="st.next.4"
+                    >Anbindung an claude.ai im Browser. Claude Code und Claude
+                    Desktop funktionieren</span
                   >
                 </li>
               </ul>
@@ -2642,15 +3122,14 @@
           </div>
         </div>
       </section>
-
-      <section id="install">
+      <section class="alt" id="install">
         <div class="wrap">
           <div class="head reveal">
             <span class="eyebrow" data-i18n="in.eyebrow">Selbst hosten</span>
             <h2 data-i18n="in.title">In fünf Minuten läuft es</h2>
             <p data-i18n="in.lead">
-              hauswart ist ein einziger Docker-Container mit SQLite. Das fertige
-              Image liegt in der GitHub Container Registry.
+              hauswart ist ein einziges Programm mit SQLite. Das Image ist 15 MB
+              gross, und der Server braucht rund 20 MB Arbeitsspeicher.
             </p>
           </div>
           <div class="split">
@@ -2671,10 +3150,13 @@
                 </p>
               </li>
               <li>
-                <h3 data-i18n="in.s3">Beispieldaten laden (optional)</h3>
+                <h3 data-i18n="in.s3">Umschauen (optional)</h3>
                 <p data-i18n="in.s3d">
-                  Erstelle unter Einstellungen einen API-Token und importiere
-                  eine Beispielwohnung, um alles auszuprobieren.
+                  Ein Skript im Repository füllt einen leeren Server mit einem
+                  erfundenen Haushalt, siehe
+                  <a href="https://github.com/OrellBuehler/hauswart#first-run"
+                    >README</a
+                  >.
                 </p>
               </li>
             </ol>
@@ -2695,7 +3177,7 @@
   -e HAUSWART_SECRET_KEY="$(openssl rand -base64 32)" \
   -e ORIGIN=http://localhost:3000 \
   -e HAUSWART_COOKIE_SECURE=false \
-  ghcr.io/orellbuehler/hauswart:0.1.0</code></pre>
+  ghcr.io/orellbuehler/hauswart:1.5.0</code></pre>
               </div>
               <p class="install-note" data-i18n="in.note">
                 Hinter einem Reverse-Proxy setzt du <code>ORIGIN</code> auf die
@@ -2705,21 +3187,26 @@
                 Hinweise zu Proxy, Updates und Backups stehen im
                 <a href="https://github.com/OrellBuehler/hauswart#readme"
                   >README</a
-                >.
+                >. Ohne Docker läuft hauswart auch: Das
+                <a
+                  href="https://github.com/OrellBuehler/hauswart#run-without-docker"
+                  >Programm für Linux und macOS</a
+                >
+                liegt bei jedem Release.
               </p>
             </div>
           </div>
           <div class="stackrow reveal">
-            <span data-i18n="in.stack">Gebaut mit</span>
-            <span class="chip">Bun</span><span class="chip">SvelteKit</span
-            ><span class="chip">SQLite</span
+            <span data-i18n="in.stack">Gebaut mit</span
+            ><span class="chip">Go</span><span class="chip">SQLite</span
+            ><span class="chip">SvelteKit</span
             ><span class="chip">Tailwind CSS</span
-            ><span class="chip">Docker</span>
+            ><span class="chip">Kotlin Multiplatform</span
+            ><span class="chip">SwiftUI</span>
           </div>
         </div>
       </section>
-
-      <section class="rhythms" id="faq">
+      <section id="faq">
         <div class="wrap">
           <div class="head reveal">
             <span class="eyebrow" data-i18n="faq.eyebrow">FAQ</span>
@@ -2729,19 +3216,19 @@
             <details>
               <summary data-i18n="faq.1.q">Ist hauswart schon fertig?</summary>
               <p data-i18n="faq.1.a">
-                Nein. Version 0.1.0 ist ein früher Stand ohne stabiles Release.
-                Die Kernfunktionen laufen, anderes fehlt noch, siehe «Ehrlicher
-                Stand». Rechne damit, dass sich Schnittstellen und Datenmodell
-                noch ändern.
+                Nein. Version 1.5.0 ist kein stabiles Release: Rechne damit,
+                dass sich zwischen zwei Versionen etwas ändert, und sichere vor
+                jedem Update den Datenordner. Was noch fehlt, steht unter
+                «Ehrlicher Stand».
               </p>
             </details>
             <details>
               <summary data-i18n="faq.2.q">Brauche ich Home Assistant?</summary>
               <p data-i18n="faq.2.a">
                 Nein. Home Assistant, Paperless-ngx und Kept sind optionale
-                Anbindungen. Ohne Home Assistant funktionieren Aufgaben mit
-                festen Rhythmen, Dokumentation, Geräte und Mängel wie gewohnt.
-                Nur zähler- und zustandsbasierte Auslöser brauchen Messwerte.
+                Anbindungen. Auch Push-Nachrichten kommen ohne Home Assistant.
+                Nur Auslöser, die auf Messwerten aus dem Haus beruhen, brauchen
+                es.
               </p>
             </details>
             <details>
@@ -2752,15 +3239,17 @@
                 Für genau einen Haushalt mit einigen Personen. Alle
                 Wohnungsdaten sind für alle Konten gemeinsam. Nur Sitzungen,
                 API-Tokens, Verbindungen und persönliche Einstellungen gehören
-                einer einzelnen Person.
+                einer einzelnen Person. In einem Kostenbuch können auch Leute
+                ohne Konto mitmachen.
               </p>
             </details>
             <details>
               <summary data-i18n="faq.4.q">Wo liegen meine Daten?</summary>
               <p data-i18n="faq.4.a">
-                In einer SQLite-Datei und einem Ordner für hochgeladene Dateien,
-                beide im Docker-Volume auf deinem Server. Täglich entsteht ein
-                Backup, und hauswart sendet keine Nutzungsdaten an Dritte.
+                In einer SQLite-Datei und einem Ordner für hochgeladene Dateien
+                auf deinem Server. Täglich entsteht ein Backup, und hauswart
+                sendet keine Nutzungsdaten an Dritte. Push-Nachrichten laufen
+                verschlüsselt über den Dienst deines Browsers.
               </p>
             </details>
             <details>
@@ -2782,8 +3271,8 @@
                   >Beta beitreten</a
                 >. Die Android-App ist noch im geschlossenen Test bei Google
                 Play. Du brauchst einen eigenen hauswart-Server, die App fragt
-                beim ersten Start nach seiner Adresse. Die Weboberfläche
-                funktioniert ab 360 px Breite auch gut auf dem Handy.
+                beim ersten Start nach seiner Adresse. Die Web-App lässt sich
+                auf jedem Handy installieren.
               </p>
             </details>
             <details>
@@ -2791,31 +3280,31 @@
                 Kann ich einen KI-Assistenten anbinden?
               </summary>
               <p data-i18n="faq.7.a">
-                Ja, über den mitgelieferten MCP-Server. Du legst einen Token mit
+                Ja, über den eingebauten MCP-Server. Du legst einen Token mit
                 den gewünschten Berechtigungen an, und der Assistent sieht nur
-                die Werkzeuge, die dazu passen.
+                die Werkzeuge, die dazu passen. Ohne Assistent funktioniert
+                alles andere genauso.
               </p>
             </details>
           </div>
         </div>
       </section>
-
-      <section>
+      <section class="last">
         <div class="wrap">
           <div class="final reveal">
             <h2 data-i18n="cta.title">
               Probiere hauswart in deiner Wohnung aus
             </h2>
             <p data-i18n="cta.text">
-              Frühe Entwicklung heisst: Rückmeldungen sind besonders wertvoll.
-              Schau dir den Code an, starte den Container und erzähl, was fehlt.
+              Rückmeldungen sind besonders wertvoll. Schau dir den Code an,
+              starte den Container und erzähl, was fehlt.
             </p>
             <div class="cta">
               <a class="btn btn-primary" href="#install"
                 ><span data-i18n="hero.cta1">Selbst hosten</span
-                ><svg class="i" aria-hidden="true"><use href="#i-arrow" /></svg
-              ></a>
-              <a
+                ><svg class="i" aria-hidden="true">
+                  <use href="#i-arrow" /></svg></a
+              ><a
                 class="btn"
                 href="https://github.com/OrellBuehler/hauswart/issues"
                 ><svg class="i" aria-hidden="true"><use href="#i-github" /></svg
@@ -2858,132 +3347,225 @@
 
     <script>
       const EN = {
+        "ap.1.d":
+          "The app keeps a copy of the household on the device. What you complete or add offline is sent later, exactly once.",
+        "ap.1.s": "iPhone and Android",
+        "ap.1.t": "Without a connection",
+        "ap.2.d":
+          "“Done” and “Tomorrow” right in the notification, without opening the app.",
+        "ap.2.s": "iPhone and Android",
+        "ap.2.t": "Reminders",
+        "ap.3.d":
+          "Walk through your home once and the floor plan with your devices is there.",
+        "ap.3.s": "iPhone Pro",
+        "ap.3.t": "Scan your rooms",
+        "ap.4.d":
+          "The iPhone itself reads shop, date and amount. The receipt goes to your server only.",
+        "ap.4.s": "iPhone",
+        "ap.4.t": "Scan receipts",
+        "ap.5.d": "Scan a barcode, QR code or type plate and the device opens.",
+        "ap.5.s": "iPhone",
+        "ap.5.t": "Find devices with the camera",
+        "ap.6.d":
+          "Today's tasks, the next appointment and the balance on the Home Screen. File PDFs and photos straight from other apps.",
+        "ap.6.s": "iPhone",
+        "ap.6.t": "Widgets and share sheet",
+        "ap.7.d":
+          "Lock the app with Face ID. Sign in with a QR code instead of address and password.",
+        "ap.7.s": "iPhone",
+        "ap.7.t": "Face ID and QR sign-in",
+        "ap.8.d":
+          "The web app installs on phones and computers, from 360 px wide, light and dark, with push.",
+        "ap.8.s": "Any browser",
+        "ap.8.t": "Or without an app",
+        "ap.btn": "Get the iPhone beta",
+        "ap.note":
+          "The iPhone app is a public beta, the Android app is in a closed test. What is listed here needs app version 1.5.0 or newer.",
         "api.btn": "API reference (OpenAPI)",
         "api.curl": "A call with a token:",
         "api.eyebrow": "API and AI",
         "api.lead":
-          "The web interface uses the same REST API as Home Assistant, the mobile apps and your own scripts. The contract is described as OpenAPI 3.1.",
+          "The web app uses the same REST API as the mobile apps, Home Assistant and your own scripts. The contract is described as OpenAPI 3.1.",
         "api.scopes":
-          "Scoped tokens: with a read-only token a client does not even see the write tools.",
+          "Tokens are scoped: with a read-only token an assistant does not even see the write tools. What it changes appears in the change log.",
         "api.title": "Everything is reachable by API",
         "b.1.d":
-          "Through Home Assistant the reminder lands on your phone. One tap on “Done” records the task under your name.",
-        "b.1.s": "Available",
+          "Reminders reach your phone and computer even while hauswart is closed. Just switch it on: no Home Assistant, no account with a service, and the text is encrypted for your device.",
         "b.1.t": "Push with a “Done” button",
         "b.2.d":
-          "Tasks, devices, defects, hints and pages can be commented on. The others get notified.",
-        "b.2.s": "Available",
-        "b.2.t": "Comments everywhere",
+          "Ctrl + K finds pages, devices, tasks, defects, contacts, parts and costs, even with a typo or just part of a word.",
+        "b.2.t": "One search for everything",
         "b.3.d":
-          "Who replaced the inlet hose, and who do you call? Both are on the device.",
-        "b.3.s": "Available",
-        "b.3.t": "Contacts and service history",
+          "Appointments with place, device and task. Subscribe as an iCal feed or have them written into a Home Assistant calendar.",
+        "b.3.t": "Appointments and calendars",
         "b.4.d":
-          "A consistent database copy every day plus a mirror of uploaded files. Images are stored without metadata.",
-        "b.4.s": "Available",
-        "b.4.t": "Backup and files",
+          "Who replaced the inlet hose, and who do you call? Both are on the device.",
+        "b.4.t": "Contacts and service history",
         "b.5.d":
-          "Subscribe to due tasks, preparations, defect deadlines and warranties in your own calendar.",
-        "b.5.s": "Available",
-        "b.5.t": "Calendar feeds (iCal)",
+          "Tasks, devices, defects, hints and pages can be commented on. The others get notified.",
+        "b.5.t": "Comments everywhere",
         "b.6.d":
-          "Record expenses per device, split them by ownership share and settle up. Through the API and MCP today, the interface follows.",
-        "b.6.s": "API only",
-        "b.6.t": "Costs and splitting",
+          "Passkeys with a fingerprint or your face, or a second step with a code from an authenticator app.",
+        "b.6.t": "Secure sign-in",
         "b.7.d":
-          "Ctrl + K searches pages, devices, tasks, defects, contacts and parts. Secret blocks never reach the search index.",
-        "b.7.s": "Available",
-        "b.7.t": "Full-text search",
+          "Each person has their own account with language, notifications and quiet hours. Guests need none.",
+        "b.7.t": "Accounts for everyone",
         "b.8.d":
-          "The interface comes in German and English, in light and dark mode.",
-        "b.8.s": "Available",
-        "b.8.t": "Bilingual, light and dark",
+          "A consistent database copy every day plus a mirror of uploaded files. Images are stored without metadata.",
+        "b.8.t": "Backup and files",
         "bento.eyebrow": "And more",
         "bento.title": "The details that make daily life easier",
+        "c1.b1":
+          "Separate cost books, for example for the flat, the household and the car",
+        "c1.b2":
+          "Several payers, other currencies and books with people who have no account",
+        "c1.b3": "Report by category, tags and CSV export",
+        "c1.eyebrow": "Split and settle up",
+        "c1.shot.alt":
+          "Costs page with this year's expenses, the balance “You get” and the list of entries",
+        "c1.text":
+          "Record an expense in seconds. hauswart splits it by share, keeps the balance and suggests who pays whom how much.",
+        "c1.title": "One balance instead of a pile of notes",
+        "c2.b1": "What is agreed and what is estimated are shown apart",
+        "c2.b2": "A payment that appears in several places counts once",
+        "c2.b3": "You see what was left out and why, and can decide otherwise",
+        "c2.eyebrow": "Cost forecast",
+        "c2.shot.alt":
+          "Cost forecast with the total, bars per month and the items it is made of",
+        "c2.text":
+          "Insurance, recurring costs, open bills, maintenance and devices at the end of their life, added up by month and by area.",
+        "c2.title": "What the next 12 months will cost",
         "chat.a1":
-          "“Clean the washing machine” is overdue. Due this week: water the monstera (tomorrow), clean the bathroom and kitchen (Saturday) and the 75 °C dishwasher run (Sunday).",
+          "About CHF 7,416, of which CHF 5,736 is agreed. The largest item is the service charge at CHF 3,720. The fridge reaches the end of its usual life around May, which would be CHF 1,450.",
         "chat.a2":
-          "The carbon filter for the extractor hood: stock 0, needed by Monday, 2 pieces.",
+          "The carbon filter DA-60 for the extractor hood: stock 0, and the change is already overdue. Two of them cost CHF 69.80.",
         "chat.label": "Example with demo data",
-        "chat.tool": "Tool: query tasks",
-        "chat.u1": "What is due this week?",
-        "chat.u2": "Anything to order?",
+        "chat.tool": "Tool: cost forecast",
+        "chat.tool2": "Tool: spare parts",
+        "chat.u1": "What will the next 12 months cost us?",
+        "chat.u2": "And what do we need to order?",
+        "co.eyebrow": "Costs",
+        "co.lead":
+          "Split shared expenses fairly without yet another app, and know today what the next year will cost.",
+        "co.title": "Who paid, and what is still to come?",
         "cta.issues": "Give feedback",
         "cta.text":
-          "Early development means feedback is especially valuable. Look at the code, start the container and tell us what is missing.",
+          "Feedback is especially valuable. Look at the code, start the container and tell us what is missing.",
         "cta.title": "Try hauswart in your home",
-        "f1.b1": "Overdue, today, this week: the dashboard sorts by urgency",
-        "f1.b2": "Cleaning and waste duty in rotation, shared fairly by effort",
-        "f1.b3":
+        "cx.1.d":
+          "Photograph the receipt, fuel included. An AI assistant of your choice reads it and books the expense, or you do it yourself.",
+        "cx.1.t": "Receipts instead of typing",
+        "cx.2.d":
+          "Rent and subscriptions book themselves. Budgets speak up at 80 and at 100 percent.",
+        "cx.2.t": "Budgets and recurring costs",
+        "cx.3.d":
+          "Policies with premium, covered items and notice period. Their emergency numbers appear on the emergency sheet.",
+        "cx.3.t": "Insurance",
+        "cx.4.d":
+          "Import a spreadsheet with a preview. Duplicates and payments are recognised.",
+        "cx.4.t": "Moving from Splid or Excel",
+        "f1.b1":
+          "Cleaning and waste duty in rotation, shared fairly by effort, or tasks several people share",
+        "f1.b2":
           "Preparations with lead time, such as ordering the spare filter early",
+        "f1.b3": "Step-by-step instructions with pictures right at the task",
         "f1.eyebrow": "Maintenance with proof",
         "f1.shot.alt":
-          "Task list with one overdue and several open tasks, done buttons and assigned people",
+          "Task list with one overdue and several due tasks, each with a done button",
         "f1.text":
-          "Every task has a rhythm that fits the home and records who completed it. A completion is proof with a date, a person and a note. A slip can be undone within seven days.",
-        "f1.title": "Tasks that remind themselves",
+          "Every task has a rhythm that fits the home and records who completed it and when. A slip can be undone within seven days.",
+        "f1.title": "Tasks that remind you themselves",
         "f2.eyebrow": "Rhythm editor",
         "f2.shot.alt":
-          "Task editor with interval and seasons and, on the right, the preview “Every 14 days after the last completion; April to September: every 7 days”",
+          "Task editor with an interval and, on the right, the preview “Every 14 days after the last completion; April to September: every 7 days”",
         "f2.text":
           "Intervals, minimum frequencies, calendars, seasons and counters can be combined. The preview puts the rhythm into one sentence and shows when the task is due next.",
         "f2.title": "The rhythm, calculated before you save",
         "f3.b1": "Warranty: valid, expires within 90 days or expired",
-        "f3.b2": "Care hints as rule, tip or warning, with photos if you like",
-        "f3.b3": "Contacts with a role: support, installer, seller, service",
+        "f3.b2": "Serial number and barcode, which the search finds too",
+        "f3.b3": "Care hints as rule, tip or warning, with photos if you like",
         "f3.eyebrow": "Devices and warranties",
         "f3.shot.alt":
-          "Device page of a dishwasher with care hints as rule, tip and warning, and a QR code",
-        "f3.shot2.alt":
-          "Warranty overview as a table with traffic lights: valid, expiring within 90 days, expired",
+          "Page of a washing machine with pinned care hints, details, serial number, barcode and QR code",
+        "f3.shot2.alt": "Warranties as a table: expiring soon, valid, expired",
         "f3.text":
-          "Key data, a warranty traffic light, care hints, support contacts, spare parts and the service history in one place. A QR code to stick on the device leads straight there. The same link can be written to an NFC tag.",
+          "Key data, warranty, care hints, support contacts, receipts, spare parts and the service history in one place. A QR code to stick on the device leads straight there.",
         "f3.title": "Every device has a page",
         "f4.b1": "Timeline with status changes, correspondence and comments",
-        "f4.b2": "Responsible contact and deadline per defect",
+        "f4.b2": "The others in the household are notified",
         "f4.b3": "Defect list as PDF to hand over",
         "f4.eyebrow": "Defects",
         "f4.shot.alt":
-          "Defect “Cracks in the shower-tray sealant” with status workflow, details and timeline",
+          "Defect “Crack in the silicone joint” with status workflow, history and details",
         "f4.text":
-          "Record a defect with place and severity, report it to the property manager and follow it through the status workflow. The deadline is counted from the handover date and a reminder keeps it in sight.",
+          "Record a defect with place and severity, report it to the property manager and follow it until it is fixed. The deadline is counted from the handover date and a reminder keeps it in sight.",
         "f4.title": "Seamless from discovery to fix",
-        "f5.b1": "Markdown with table of contents, revisions and backlinks",
-        "f5.b2":
-          "Full-text search across pages, devices, tasks, defects and contacts",
-        "f5.b3": "Emergency sheet and guest links with PIN and expiry",
+        "f5.b1": "Table of contents, earlier versions and backlinks",
+        "f5.b2": "Emergency sheet with contacts, also as PDF",
+        "f5.b3": "Guest links with PIN and expiry, no account needed",
         "f5.eyebrow": "Documentation",
         "f5.shot.alt":
-          "Documentation page “Handover for the stand-in” with a warning box and a confidential block",
+          "Documentation page “Handover for the stand-in” with a warning and a confidential block",
         "f5.text":
-          "Write guides and rules in Markdown, with photos, PDFs and callout boxes. Anything confidential, like the Wi-Fi password, goes into a secret block that guests never see. Pages link to each other and search finds everything.",
+          "Write guides and rules in Markdown, with photos, PDFs and callout boxes. Anything confidential, like the Wi-Fi password, goes into a secret block that guests never see.",
         "f5.title": "A folder someone else can take over from",
         "f6.eyebrow": "Spare parts and stock",
         "f6.shot.alt":
-          "Spare-parts overview with the “Order now” box for a carbon filter and the stock list",
+          "Spare parts with the “Order now” box for a carbon filter and the stock list",
         "f6.text":
           "Link parts to devices and tasks. hauswart compares stock, demand and lead time and shows what you need to order by when. Completing a task books the used part out of stock automatically.",
         "f6.title": "“Order now” does the maths",
+        "f7.b1":
+          "Recognises the fridge, stove, washing machine and more, and suggests which of your devices each one is",
+        "f7.b2": "It stores walls, doors and outlines, no pictures",
+        "f7.b3":
+          "Shown in the browser and both apps, with several levels if you have them",
+        "f7.eyebrow": "Floor plan",
+        "f7.shot.alt":
+          "Floor plan with kitchen, bathroom, bedroom and living room, furniture and dots for the devices",
+        "f7.text":
+          "An iPhone Pro measures the rooms with its LiDAR scanner, and the floor plan comes out of that. Tap a room to see what stands in it, or jump from a device to its place.",
+        "f7.title": "Your home from above, with your devices in it",
+        "f8.b1":
+          "Consumption and costs from the fuel log, for petrol and electricity",
+        "f8.b2": "Tire sets with tread depth and where they are stored",
+        "f8.b3": "Service, inspection and motorway sticker as ready-made tasks",
+        "f8.eyebrow": "Garage",
+        "f8.shot.alt":
+          "Garage page of a car: 3D model with its wheels lifted out, next to tires, service, tank, papers and accessories",
+        "f8.text":
+          "Odometer, tires, service, fuel log, papers and accessories on one page. Upload a 3D model of your car and the part you choose lifts out of it.",
+        "f8.title": "The car is part of the household too",
+        "f9.b1": "Filter by person, area, action and date",
+        "f9.b2":
+          "From every task, device and expense straight to its own history",
+        "f9.b3": "Passwords, tokens and secret blocks never appear in it",
+        "f9.eyebrow": "Changes",
+        "f9.shot.alt":
+          "List of changes by two people and an assistant, with the old and the new value",
+        "f9.text":
+          "Every change is logged with the value before and after, whether it was made in the browser, in an app or by an AI assistant.",
+        "f9.title": "Who changed what?",
         "faq.1.a":
-          "No. Version 0.1.0 is an early release, not a stable one. The core features work, other things are still missing, see “Honest status”. Expect interfaces and data model to change.",
+          "No. Version 1.5.0 is not a stable release: expect changes between versions and back up the data folder before every update. What is still missing is listed under “Honest status”.",
         "faq.1.q": "Is hauswart finished?",
         "faq.2.a":
-          "No. Home Assistant, Paperless-ngx and Kept are optional connections. Without Home Assistant, tasks with fixed rhythms, documentation, devices and defects work as usual. Only counter- and state-based triggers need readings.",
+          "No. Home Assistant, Paperless-ngx and Kept are optional connections. Push notifications work without Home Assistant too. Only triggers based on readings from your home need it.",
         "faq.2.q": "Do I need Home Assistant?",
         "faq.3.a":
-          "For exactly one household with a few people. All home data is shared by every account. Only sessions, API tokens, connections and personal settings belong to one person.",
+          "For exactly one household with a few people. All home data is shared by every account. Only sessions, API tokens, connections and personal settings belong to one person. A cost book can include people without an account.",
         "faq.3.q": "How many households is it for?",
         "faq.4.a":
-          "In a SQLite file and a folder for uploaded files, both in the Docker volume on your server. A backup is created daily, and hauswart does not send usage data to anyone.",
+          "In a SQLite file and a folder for uploaded files on your server. A backup is created daily, and hauswart does not send usage data to anyone. Push notifications travel encrypted through your browser's push service.",
         "faq.4.q": "Where is my data?",
         "faq.5.a":
           "Under the PolyForm Noncommercial License 1.0.0. Personal and other noncommercial use is free. The source is public, but the licence is not an OSI open-source licence.",
         "faq.5.q": "What licence is it under?",
         "faq.6.a":
-          'Yes, for the iPhone as a public beta on TestFlight: <a href="https://testflight.apple.com/join/exR3BAu7">join the beta</a>. The Android app is still in a closed test on Google Play. You need a hauswart server of your own; the app asks for its address at first start. The web interface also works well on a phone from 360 px wide.',
+          'Yes, for the iPhone as a public beta on TestFlight: <a href="https://testflight.apple.com/join/exR3BAu7">join the beta</a>. The Android app is still in a closed test on Google Play. You need a hauswart server of your own; the app asks for its address at first start. The web app can be installed on any phone.',
         "faq.6.q": "Is there a mobile app?",
         "faq.7.a":
-          "Yes, through the bundled MCP server. You create a token with the permissions you want and the assistant only sees the tools that match.",
+          "Yes, through the built-in MCP server. You create a token with the permissions you want and the assistant only sees the tools that match. Without an assistant everything else works just the same.",
         "faq.7.q": "Can I connect an AI assistant?",
         "faq.eyebrow": "FAQ",
         "faq.title": "Frequently asked questions",
@@ -2997,73 +3579,71 @@
         "foot.nav": "Footer",
         "foot.privacy": "Privacy",
         "foot.source": "Source",
-        "foot.support": "Support",
         "foot.status": "Early development",
-        "hero.badge": "Version 0.1.0 · Early development",
+        "foot.support": "Support",
+        "hero.badge": "Version 1.5.0 · Early development",
         "hero.badge2": "Source-available · PolyForm Noncommercial",
         "hero.cta1": "Self-host it",
         "hero.cta2": "View on GitHub",
         "hero.facts":
-          "One Docker container · SQLite · German and English · no cloud needed",
+          "One container or a single program · SQLite · German and English · no cloud needed",
         "hero.lead":
-          "hauswart is self-hosted apartment management for your household: maintenance with proof of who did what, devices and warranties, defects, spare parts and documentation that lets someone else take over.",
-        "hero.note":
-          "All screenshots show the German interface with made-up demo data.",
-        "hero.phone.alt": "The dashboard on a smartphone screen",
+          "hauswart is self-hosted home management for your household: maintenance with proof of who did what, devices on a floor plan, the car, defects, shared costs and documentation that lets someone else take over.",
+        "hero.note": "All screenshots show an invented household.",
+        "hero.phone.alt": "The dashboard in the iPhone app",
         "hero.shot.alt":
-          "The hauswart dashboard with overdue and upcoming tasks and recently completed ones",
+          "The dashboard in a browser with overdue and upcoming tasks, recently completed ones and the cost balance",
         "hero.title": "Keep the home <em>running</em>, even when you're away.",
         "in.code.label": "Terminal",
         "in.copy": "Copy",
         "in.eyebrow": "Self-host",
         "in.lead":
-          "hauswart is a single Docker container with SQLite. The ready-made image is on the GitHub Container Registry.",
+          "hauswart is a single program with SQLite. The image is 15 MB to download and the server takes about 20 MB of memory.",
         "in.note":
-          'Behind a reverse proxy, set <code>ORIGIN</code> to the public address, for example <code>https://hauswart.example.org</code>. Keep the secret key. A Compose file and notes on proxy, updates and backups are in the <a href="https://github.com/OrellBuehler/hauswart#readme">README</a>.',
+          'Behind a reverse proxy, set <code>ORIGIN</code> to the public address, for example <code>https://hauswart.example.org</code>. Keep the secret key. A Compose file and notes on proxy, updates and backups are in the <a href="https://github.com/OrellBuehler/hauswart#readme">README</a>. hauswart also runs without Docker: the <a href="https://github.com/OrellBuehler/hauswart#run-without-docker">program for Linux and macOS</a> comes with every release.',
         "in.s1": "Run it",
         "in.s1d":
           "Start the container from the image. A volume holds database and files, and the secret key encrypts stored credentials.",
         "in.s2": "Open setup",
         "in.s2d":
           "Open the address in your browser. On the first visit you create the administrator account.",
-        "in.s3": "Load sample data (optional)",
+        "in.s3": "Look around (optional)",
         "in.s3d":
-          "Create an API token under Settings and import a sample apartment to try everything.",
+          'A script in the repository fills an empty server with an invented household, see the <a href="https://github.com/OrellBuehler/hauswart#first-run">README</a>.',
         "in.stack": "Built with",
         "in.title": "Up and running in five minutes",
         "int.eyebrow": "Integrations",
         "int.ha.d":
-          "Read counters and states, complete tasks automatically, fetch collection dates from calendars and send push messages with a “Done” button.",
-        "int.ha.s": "Available",
+          "Read counters and states, complete tasks automatically, fetch collection dates from calendars, write appointments into one and take over your rooms.",
         "int.ha.t": "Home Assistant",
         "int.kp.d":
-          "Open bills as tasks and payments as cost suggestions from the self-hosted finance app, connected per person. Through the API today, the interface follows.",
-        "int.kp.s": "API only",
+          "Open bills become tasks and payments become cost suggestions from the self-hosted finance app. What you already entered by hand is recognised.",
         "int.kp.t": "Kept",
         "int.lead":
-          "Everything is optional: hauswart runs without a single connection. Where you set one up, tasks get smarter.",
+          "Everything is optional: hauswart runs without a single connection. You set them up in the settings.",
         "int.pl.d":
-          "Attach receipts, manuals and warranty slips to devices and defects, connected per person. Through the API today, the interface follows.",
-        "int.pl.s": "API only",
+          "Read archived receipts, manuals and warranty slips beside the list and link them to devices, defects or policies. Each person connects their own account.",
         "int.pl.t": "Paperless-ngx",
         "int.title": "Plays well with the rest of your home",
         "mcp.cmd": "Register it, for example in Claude Code:",
         "mcp.text":
-          "Connect an AI assistant to ask about your home or let it get things done. The tools are shaped around tasks: look up, complete, report defects, book stock, comment.",
+          "The server is built in, there is nothing to install. Over 100 tools: look up what is due, report defects, book receipts, log a fill-up or turn a manual into the steps of a task.",
         "mcp.title": "MCP server for Claude and friends",
         "meta.desc":
-          "Recurring maintenance with proof, devices and warranties, defects, spare parts and documentation someone else can take over from. Self-hosted, one Docker container, SQLite.",
+          "Maintenance with proof, devices on a floor plan, the garage, defects, shared costs with a forecast and documentation someone else can take over from. Self-hosted, with apps for iPhone and Android.",
         "meta.ogdesc":
-          "Who changed the filter last? hauswart remembers: maintenance with proof, devices, defects and documentation for your household.",
+          "Who changed the filter last, and what will next year cost? hauswart knows: maintenance, devices, defects, costs and documentation for your household.",
         "meta.title": "hauswart – self-hosted apartment management",
-        "mob.1.alt": "Dashboard on a smartphone",
-        "mob.2.alt": "Spare parts with “Order now” on a smartphone",
-        "mob.3.alt": "A device's care hints on a smartphone",
-        "mob.eyebrow": "Mobile",
+        "mob.1.alt": "Cost forecast in the iPhone app",
+        "mob.2.alt": "Dashboard in the iPhone app with tasks to tick off",
+        "mob.3.alt": "Floor plan in the iPhone app",
+        "mob.eyebrow": "Apps",
         "mob.lead":
-          "Tick off a task, order a part, look up a care hint: everything is built for narrow screens from 360 px, in light and dark mode.",
-        "mob.title": "At home on your phone",
+          "Native apps for iPhone and Android that talk only to your own server.",
+        "mob.title": "In your pocket, even in the basement without signal",
         "nav.api": "API &amp; AI",
+        "nav.apps": "Apps",
+        "nav.costs": "Costs",
         "nav.faq": "FAQ",
         "nav.features": "Features",
         "nav.github": "GitHub",
@@ -3074,62 +3654,68 @@
         "nav.sections": "Sections",
         "nav.skip": "Skip to content",
         "nav.theme": "Toggle colour scheme",
-        "notif.after": "Recorded for Sam · source: notification",
+        "notif.after": "Recorded for Ben · source: notification",
         "notif.app": "hauswart · now",
         "notif.btn": "Done",
+        "notif.btn2": "Tomorrow",
         "notif.sub": "Due today · extractor hood",
         "notif.title": "Replace the carbon filter",
         "pil.1.d": "Your data lives in one SQLite file on your own server.",
         "pil.1.t": "Self-hosted",
         "pil.2.d": "Everyone sees the same thing and knows who did what.",
         "pil.2.t": "One household, several people",
-        "pil.3.d": "A REST API with an OpenAPI description and an MCP server.",
-        "pil.3.t": "Open interfaces",
-        "pil.4.d": "From 360 px wide, with dark mode and QR codes on devices.",
-        "pil.4.t": "Built for the phone",
+        "pil.3.d":
+          "A web app for every device, and native apps that keep working offline.",
+        "pil.3.t": "Browser, iPhone, Android",
+        "pil.4.d":
+          "A REST API with an OpenAPI description and a built-in MCP server.",
+        "pil.4.t": "Open interfaces",
         "rh.1.d": "Check and dust at least once a month.",
-        "rh.1.t": "Mosquito-net blind",
+        "rh.1.t": "Insect screen blind",
         "rh.2.d": "Every 5 cycles, counted by a counter in Home Assistant.",
         "rh.2.t": "Washing-machine lint filter",
         "rh.3.d":
           "Replace every 6 months. The spare is flagged for ordering 3 weeks ahead.",
         "rh.3.t": "Ventilation filter",
-        "rh.4.d":
-          "Replace every 3 months, linked to the spare part and its stock.",
-        "rh.4.t": "Activated-carbon hood filter",
+        "rh.4.d": "Every 15,000 km or after 12 months, whichever comes first.",
+        "rh.4.t": "Car service",
         "rh.5.d": "Every 7 days in summer, every 14 in winter.",
         "rh.5.t": "Watering plants",
         "rh.6.d":
           "Weekly, taking turns. Collection dates come from a calendar.",
         "rh.6.t": "Cleaning and waste",
-        "rh.7.d": "Run empty once a week to keep filter and seals clean.",
-        "rh.7.t": "Dishwasher at 75 °C",
+        "rh.7.d":
+          "A reminder before the notice period, so nothing renews by accident.",
+        "rh.7.t": "Cancelling a policy",
         "rh.8.d":
           "Each device carries rules, tips and warnings shown right at the device.",
         "rh.8.t": "House rules and care hints",
         "rh.title": "Examples from daily life",
         "st.eyebrow": "Honest status",
         "st.lead":
-          "Version 0.1.0 is the first early release, not a stable one. The core is in place and well tested, but interfaces and data model may still change. Back up your data and try it out first.",
+          'Version 1.5.0 does a lot, but it is not a stable release: things can change between versions. Back up your data and read the <a href="https://github.com/OrellBuehler/hauswart/blob/main/CHANGELOG.md">changelog</a> before every update.',
         "st.next": "Not yet or in progress",
         "st.next.1":
-          "Web interface for costs and for setting up Paperless-ngx and Kept (already usable through the API)",
+          "Apps in the stores: iPhone as a public beta, Android in a closed test",
         "st.next.2":
-          "Two-factor sign-in, passkeys and self-service password change",
+          "Push in the iPhone beta: Apple asks for the key of the app's publisher. The app plans reminders itself, and push comes through the web app",
         "st.next.3":
-          "Native apps: iPhone as a public beta, Android in a closed test",
+          "Changing or deleting existing things offline; adding and completing works",
+        "st.next.4":
+          "Connecting claude.ai in the browser. Claude Code and Claude Desktop work",
         "st.now": "Works today",
         "st.now.1":
-          "Tasks with rhythm editor, completions, dashboard and notifications",
+          "Tasks, devices, floor plan, garage, defects, spare parts, documentation",
         "st.now.2":
-          "Devices, rooms, plants, warranties, care hints and QR codes",
-        "st.now.3": "Defects with status workflow, deadlines and PDF export",
-        "st.now.4":
-          "Documentation, search, spare parts, contacts, service history, comments",
-        "st.now.5":
-          "Home Assistant: readings, automation, push with a “Done” button",
-        "st.now.6": "REST API, OpenAPI description and MCP server",
-        "st.now.7": "iCal feeds, emergency sheet and guest links with PIN",
+          "Costs with books, balances, budgets, receipts and a forecast",
+        "st.now.3":
+          "Insurance, appointments, calendar feeds, emergency sheet and guest links",
+        "st.now.4": "Push to phone and computer through the web app",
+        "st.now.5": "Two-step sign-in and passkeys",
+        "st.now.6":
+          "Home Assistant, Paperless-ngx and Kept, set up in the interface",
+        "st.now.7":
+          "REST API and MCP server. Released apps keep working with newer servers",
         "st.title": "Early development, with a solid foundation",
       };
       const root = document.documentElement;
@@ -3172,6 +3758,17 @@
             el.setAttribute(attr, lang === "en" ? EN[key] : o[id]);
           }
         });
+        document
+          .querySelectorAll('source[srcset*="/shots/"], img[src*="/shots/"]')
+          .forEach((el) => {
+            const attr = el.tagName === "SOURCE" ? "srcset" : "src";
+            el.setAttribute(
+              attr,
+              el
+                .getAttribute(attr)
+                .replace(/\/shots\/(de|en)\//, `/shots/${lang}/`),
+            );
+          });
         document.getElementById("lang-label").textContent =
           lang === "en" ? "DE" : "EN";
         document.documentElement.dataset.lang = lang;

@@ -43,6 +43,7 @@ bun run i18n             # recompile Paraglide messages (also runs on install an
 bun run leak-guard --all # scan the whole tree for private terms
 bun scripts/seed.ts --file seed/example.de.json --token hw_… [--url http://localhost:3000] [--update]
 bun scripts/demo.ts --url http://localhost:3000 [--locale de|en]  # fill an empty server with an invented household (seed/example.<locale>.json and more)
+bun run site:shots       # retake the website's screenshots (docs/assets/shots) from an invented household, after bun run build
 bun scripts/generate-pwa-icons.ts  # re-render static/icons from static/logo.svg (commit the PNGs)
 bun mobile/scripts/generate-app-icon.ts  # re-render the iOS app icon from static/logo.svg (commit the PNG)
 go run ./cmd/hauswart mcp  # the MCP tools over stdio (HAUSWART_URL, HAUSWART_TOKEN); the server has them at /api/v1/mcp
@@ -94,6 +95,7 @@ src/routes/{login,setup}      the only pages outside the app shell besides /offl
 src/lib/testing/              useTestDB, createTestUser/Token, callRoute, fixtures/
 tests/                        API and MCP tests against the Go server (cmd/testserver)
 docs/openapi.json             generated; commit it with every contract change
+docs/*.html, docs/assets      the website on GitHub Pages
 messages/{de,en}.json         Paraglide messages (ICU), which the server reads as well; src/lib/paraglide is generated, gitignored
 ```
 
@@ -140,6 +142,7 @@ it means the file about that subject.
 - `sync.md`: the `Idempotency-Key` header of POSTs (replay, 409 codes, pending takeover, pruning, which endpoints opt out), `GET /sync/state` (tokens per topic, the table-to-topic mapping and its guard test, the `updated_at` audit), the `features` flag of `GET /household`, what is not built (tombstones, `updatedSince`)
 - `api-versions.md`: what may change in `/api/v1`, a new version of an endpoint, the check against the API of every released app
 - `migrations.md`: how the migrator runs migrations: foreign keys off, integrity check, groups, safety copy
+- `website.md`: the GitHub Pages site (`docs/`): when it changes, its texts, screenshots, privacy page and the test that keeps it current
 - `ui.md`: phones and the installed app: shell and bottom bar, touch sizes, overflow, dialogs and the back gesture, refreshing after a dialog
 
 Keep them current: a change in behaviour updates the rule file of its domain in the same commit, and
@@ -171,6 +174,8 @@ file over 40,000 characters is cut off when it loads, so split one that grows pa
   of `internal/core/seams.go`, only `cmd/` imports them, and they are tested against fake servers.
 - **No swallowed errors.** No empty `catch`, no ignored `err`, no `catch { return null }` without logging and a
   user-visible outcome.
+- **The website keeps up.** A feature people can see or use is on the GitHub Pages site (`docs/index.html`, German and English,
+  with new screenshots) in the same pull request (`.claude/rules/website.md`, `src/lib/site.test.ts`).
 - **Never log PII**: names, addresses, contact details, document contents, tokens.
 - **Every UI string goes through Paraglide**; add the key to `messages/de.json` and
   `messages/en.json` together (a test enforces identical key sets). German is the base locale.
@@ -243,7 +248,7 @@ of the repository has to know:
 ## Releasing
 
 Version numbers follow `package.json` (the build puts it into the binary). To release: bump `version` in `package.json`, add a
-`## <version>` section to `CHANGELOG.md`, merge, then publish a GitHub release for the tag `v<version>`. `docker.yml` refuses a tag
+`## <version>` section to `CHANGELOG.md`, bring the website and `README.md` up to that version (a test fails otherwise, see `website.md`), merge, then publish a GitHub release for the tag `v<version>`. `docker.yml` refuses a tag
 that differs from `package.json`, runs the checks, builds the image, runs `scripts/docker-smoke.sh` against
 it (setup, a Markdown page, image upload, PDFs, MCP over HTTP, iCal, guest page), pushes
 `ghcr.io/<owner>/<repo>` with `<version>`, `<major>.<minor>` and `latest`, and attaches the server for Linux and macOS to the

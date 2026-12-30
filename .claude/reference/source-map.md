@@ -121,6 +121,8 @@ src/lib/testing/                 useTestDB, createTestUser/Token, callRoute (aga
                                  built in code for the import tests; glb.ts: binary glTF files built in code, `sampleGlb`, `glbBytes`, `glbFromChunks`)
 scripts/seed/import.ts           seed importer (through the REST API); CLI in scripts/seed.ts, data in seed/;
                                  scripts/demo.ts fills an empty server with a whole invented household
+scripts/site-shots.ts            the website's screenshots and og.png (`bun run site:shots`); site/household.ts adds what only the website
+                                 shows to the demo, site/car.ts draws the 3D model of its car
 kit.config.ts                    SvelteKit options (paths, csp, serviceWorker, `adapter-static`); vite.config.ts spreads them into the plugin
 src/hooks.server.ts              for `bun dev` and the build only: the language of the prerendered /offline pages
 src/routes/{login,setup}         the only pages that exist outside the app shell; they call the API

@@ -32,6 +32,7 @@
     "mobile:api": "bun scripts/gen-mobile-api.ts",
     "mobile:release-api": "bun scripts/release-mobile-api.ts",
     "mobile:viewer": "bun mobile/scripts/build-viewer.ts",
+    "site:shots": "bun scripts/site-shots.ts",
     "leak-guard": "bun scripts/leak-guard.ts"
   },
   "devDependencies": {
@@ -63,6 +64,7 @@
     "globals": "^17.15.0",
     "mode-watcher": "^1.1.0",
     "pdf-lib": "^1.17.1",
+    "playwright-core": "^1.63.0",
     "prettier": "^3.10.3",
     "prettier-plugin-svelte": "^4.2.0",
     "prettier-plugin-tailwindcss": "^0.8.1",
