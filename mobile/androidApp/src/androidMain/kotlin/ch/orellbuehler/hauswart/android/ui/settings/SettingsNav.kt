@@ -17,6 +17,7 @@ fun NavGraphBuilder.settingsGraph(nav: NavController) {
         IntegrationScreen(nav, requireNotNull(entry.arguments?.getString("kind")))
     }
     composable(Routes.SETTINGS_CALENDAR) { CalendarTargetsScreen(nav) }
+    composable(Routes.SETTINGS_LICENSES) { LicensesScreen(nav) }
 }
 
 /** The route of the settings sub-screen a `SettingsEntry.id` names. */

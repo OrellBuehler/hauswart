@@ -25,5 +25,9 @@
   "m_replica_none": "Not synced yet.",
   "m_replica_incomplete": "Not fully synced: {count, plural, one {1 part} other {{count} parts}} could not be loaded.",
   "m_replica_unsupported": "Not available: the server is too old.",
-  "m_replica_sync_now": "Sync now"
+  "m_replica_sync_now": "Sync now",
+  "m_settings_privacy": "Privacy policy",
+  "m_settings_support": "Help and contact",
+  "m_settings_licenses": "Open-source licences",
+  "m_settings_licenses_intro": "The app contains software made by others."
 }

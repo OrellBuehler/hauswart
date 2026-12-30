@@ -66,6 +66,7 @@ object Routes {
     const val SETTINGS_INTEGRATIONS = "settings/integrations"
     const val SETTINGS_INTEGRATION_ROUTE = "settings/integrations/{kind}"
     const val SETTINGS_CALENDAR = "settings/calendar"
+    const val SETTINGS_LICENSES = "settings/licenses"
 
     // Costs: the forecast, budgets, recurring costs, the finance inbox, receipts, books and tags
     const val COSTS_FORECAST = "costs/forecast"

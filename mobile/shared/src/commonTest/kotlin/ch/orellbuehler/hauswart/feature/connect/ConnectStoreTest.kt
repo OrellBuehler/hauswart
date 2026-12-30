@@ -39,6 +39,18 @@ class ConnectStoreTest {
         }
 
     @Test
+    fun thePrivacyPolicyAndSupportCanBeOpenedWithoutAServer() =
+        runTest {
+            val store = ConnectStore(app)
+            assertEquals(
+                listOf("privacy", "support"),
+                store.state.value.aboutLinks
+                    .map { it.id },
+            )
+            store.close()
+        }
+
+    @Test
     fun anAnsweringServerMovesToTheSignIn() =
         runTest {
             server.on("GET", "/api/v1/health", """{"status":"ok","version":"1.2.3"}""")

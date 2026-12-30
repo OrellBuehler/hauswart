@@ -68,6 +68,7 @@ enum Route: Hashable {
     case settingsIntegrations
     case settingsIntegration(String)
     case settingsCalendar
+    case settingsLicenses
 
     // Costs: balances and settlements of a book (`all` for every book, else the id of a book)
     case costsBalances(String)
@@ -111,6 +112,7 @@ func destination(for route: Route) -> AnyView {
     case .settingsIntegrations: return AnyView(IntegrationsScreen())
     case let .settingsIntegration(kind): return AnyView(IntegrationScreen(kind: kind))
     case .settingsCalendar: return AnyView(CalendarTargetsScreen())
+    case .settingsLicenses: return AnyView(LicensesScreen())
 
     // Tasks
     case .tasks: return AnyView(TasksScreen())

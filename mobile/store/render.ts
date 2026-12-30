@@ -498,7 +498,10 @@ for (const target of targets) {
     const dir = join(outDir, target.key, locale);
     await rm(dir, { recursive: true, force: true });
     await mkdir(dir, { recursive: true });
-    for (const [index, slide] of slides.entries()) {
+    const shown = slides.filter(
+      (slide) => target.device === "iphone" || !slide.iosOnly,
+    );
+    for (const [index, slide] of shown.entries()) {
       const file = `${String(index + 1).padStart(2, "0")}-${slide.id}.png`;
       const image = drawSlide(target, slide, locale, await load(slide.screen));
       await writeFile(join(dir, file), image);

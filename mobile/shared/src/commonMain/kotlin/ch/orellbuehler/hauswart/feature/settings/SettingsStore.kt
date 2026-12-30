@@ -41,6 +41,8 @@ data class SettingsState(
     val entries: List<SettingsEntry> = emptyList(),
     /** What only the web app can do, as rows that open the browser. */
     val browserLinks: List<SettingsBrowserLink> = emptyList(),
+    /** Privacy policy and support, on the project's website. */
+    val aboutLinks: List<SettingsBrowserLink> = emptyList(),
     /** What the copy of the household's data on the device says of itself: "Aktuell, zuletzt abgeglichen: vor 5 Minuten", "Wird geladen …". */
     val replicaText: String = "",
     /** "Jetzt abgleichen" can be asked for: the server can say what changed and no pass is running. */
@@ -66,6 +68,7 @@ class SettingsStore(
                 languages = I18n.locales.map { LanguageOption(it, tr("locale_name_$it")) },
                 entries = settingsEntries(app.device.platform),
                 browserLinks = settingsBrowserLinks(app.session.serverUrl ?: ""),
+                aboutLinks = aboutLinks(),
             )
         },
     ) {
@@ -98,6 +101,7 @@ class SettingsStore(
                 languages = I18n.locales.map { l -> LanguageOption(l, tr("locale_name_$l")) },
                 entries = settingsEntries(app.device.platform),
                 browserLinks = settingsBrowserLinks(app.session.serverUrl ?: ""),
+                aboutLinks = aboutLinks(),
             )
         }
     }

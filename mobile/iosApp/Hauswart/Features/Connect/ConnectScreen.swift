@@ -40,6 +40,11 @@ struct ConnectScreen: View {
                     loginStep(state)
                 }
                 scanSection(state)
+                Section {
+                    ForEach(state.aboutLinks, id: \.id) { link in
+                        BrowserRow(title: link.title, url: link.url)
+                    }
+                }
             }
             .scrollDismissesKeyboard(.interactively)
         }

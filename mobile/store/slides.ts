@@ -10,9 +10,11 @@ export interface Slide {
   /** `*word*` is set in the accent colour. */
   headline: Localized;
   subline: Localized;
+  /** Only in the App Store, which takes ten; Google Play takes eight. */
+  iosOnly?: boolean;
 }
 
-/** In the order the stores show them; Google Play takes eight at most. German in Swiss spelling. */
+/** In the order the stores show them. German in Swiss spelling. */
 export const slides: Slide[] = [
   {
     id: "dashboard",
@@ -54,6 +56,20 @@ export const slides: Slide[] = [
     },
   },
   {
+    id: "forecast",
+    screen: "forecast",
+    theme: "light",
+    iosOnly: true,
+    headline: {
+      en: "Know what the *next year* costs",
+      de: "Wissen, was das *nächste Jahr* kostet",
+    },
+    subline: {
+      en: "Bills, premiums and upkeep, month by month",
+      de: "Rechnungen, Prämien und Unterhalt, Monat für Monat",
+    },
+  },
+  {
     id: "asset",
     screen: "asset",
     theme: "light",
@@ -77,6 +93,20 @@ export const slides: Slide[] = [
     subline: {
       en: "Status, deadlines, comments and photos",
       de: "Status, Fristen, Kommentare und Fotos",
+    },
+  },
+  {
+    id: "floorplan",
+    screen: "floorplan",
+    theme: "light",
+    iosOnly: true,
+    headline: {
+      en: "Your home *as a plan*",
+      de: "Dein Zuhause *als Plan*",
+    },
+    subline: {
+      en: "Measured with iPhone Pro, with your devices in it",
+      de: "Mit dem iPhone Pro gemessen, mit deinen Geräten darin",
     },
   },
   {

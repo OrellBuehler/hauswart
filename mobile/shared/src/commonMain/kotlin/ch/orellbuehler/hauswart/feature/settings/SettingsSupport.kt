@@ -62,6 +62,17 @@ internal fun settingsBrowserLinks(serverUrl: String): List<SettingsBrowserLink> 
     )
 }
 
+private const val WEBSITE = "https://orellbuehler.github.io/hauswart"
+
+/** The pages about the app on the project's website. They have nothing to do with the household's server, so the sign-in shows them too. */
+internal fun aboutLinks(): List<SettingsBrowserLink> {
+    val anchor = if (I18n.locale == "de") "#de" else ""
+    return listOf(
+        SettingsBrowserLink("privacy", tr("m_settings_privacy"), "$WEBSITE/privacy.html$anchor"),
+        SettingsBrowserLink("support", tr("m_settings_support"), "$WEBSITE/support.html$anchor"),
+    )
+}
+
 internal const val HOME_ASSISTANT = "homeassistant"
 internal const val PAPERLESS = "paperless"
 internal const val KEPT = "kept"

@@ -8,6 +8,8 @@ import ch.orellbuehler.hauswart.api.generated.AuthTokenRequest
 import ch.orellbuehler.hauswart.api.generated.AuthTokenResponse
 import ch.orellbuehler.hauswart.api.generated.HauswartApi
 import ch.orellbuehler.hauswart.core.Store
+import ch.orellbuehler.hauswart.feature.settings.SettingsBrowserLink
+import ch.orellbuehler.hauswart.feature.settings.aboutLinks
 import ch.orellbuehler.hauswart.i18n.tr
 
 data class ConnectState(
@@ -21,6 +23,8 @@ data class ConnectState(
     val username: String = "",
     val busy: Boolean = false,
     val error: String? = null,
+    /** Privacy policy and support, on the project's website. */
+    val aboutLinks: List<SettingsBrowserLink> = emptyList(),
 )
 
 /**
@@ -35,6 +39,7 @@ class ConnectStore(
             step = if (app.session.serverUrl == null) "server" else "login",
             serverUrl = app.session.serverUrl ?: "",
             username = app.session.lastUsername ?: "",
+            aboutLinks = aboutLinks(),
         ),
     ) {
     fun checkServer(input: String) {

@@ -37,6 +37,7 @@ import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
 import ch.orellbuehler.hauswart.android.ui.components.TextField
+import ch.orellbuehler.hauswart.android.ui.components.rememberUriOpener
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.feature.connect.ConnectState
 import ch.orellbuehler.hauswart.feature.connect.ConnectStore
@@ -50,6 +51,7 @@ fun ConnectScreen() {
     var server by remember { mutableStateOf(state.serverUrl) }
     var username by remember { mutableStateOf(state.username) }
     var password by remember { mutableStateOf("") }
+    val open = rememberUriOpener()
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -139,6 +141,11 @@ fun ConnectScreen() {
                     pending = state.busy,
                     onClick = { store.signIn(username, password) },
                 )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.aboutLinks.forEach { link ->
+                    TextButton(onClick = { open(link.url) }) { Text(link.title) }
+                }
             }
         }
     }
