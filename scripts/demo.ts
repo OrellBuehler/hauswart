@@ -77,6 +77,33 @@ const TEXTS = {
     station: "Tankstelle Muster",
     fuel: "",
     plan: "Wohnung",
+    page: "Übergabe für die Vertretung",
+    slug: "uebergabe",
+    pageBody: `Alles, was du für die Woche brauchst. Bei Fragen steht der Kontakt auf dem Notfallblatt.
+
+:::warning
+**Vor dem Verlassen:** Herd aus, Fenster zu, Wasserhahn der Waschmaschine schliessen.
+:::
+
+## Pflanzen
+
+- Die Monstera braucht einmal pro Woche Wasser, etwa einen halben Liter.
+- Die Kräuter auf dem Balkon nur, wenn die Erde trocken ist.
+
+## Kehricht
+
+Am Mittwoch bis 7 Uhr vor das Haus stellen. Säcke liegen unter der Spüle.
+
+:::secret
+WLAN: **Musternetz**, Passwort: \`beispiel-passwort\`
+:::
+
+## Waschmaschine
+
+1. Flusensieb vorne rechts prüfen.
+2. Höchstens 6 kg einfüllen.
+3. Nach dem Waschen die Tür offen lassen.
+`,
     books: {} as Record<string, string>,
   },
   en: {
@@ -120,6 +147,33 @@ const TEXTS = {
     // The books a new server starts with and the entries it writes for a fill-up have German names.
     fuel: "Fuel",
     plan: "Flat",
+    page: "Handover for the stand-in",
+    slug: "handover",
+    pageBody: `Everything you need for the week. For questions, the contact is on the emergency sheet.
+
+:::warning
+**Before you leave:** hob off, windows shut, close the washing machine's tap.
+:::
+
+## Plants
+
+- The monstera needs water once a week, about half a litre.
+- The herbs on the balcony only when the soil is dry.
+
+## Rubbish
+
+Put it out in front of the house by 7 on Wednesday. Bags are under the sink.
+
+:::secret
+Wi-Fi: **Samplenet**, password: \`example-password\`
+:::
+
+## Washing machine
+
+1. Check the lint filter at the front right.
+2. Load 6 kg at most.
+3. Leave the door open after washing.
+`,
     books: { Wohnung: "Flat", Haushalt: "Household", Auto: "Car" } as Record<
       string,
       string
@@ -611,6 +665,10 @@ async function run() {
     },
   });
 
+  await api.call(endpoints.pagesCreate, {
+    body: { title: t.page, slug: t.slug, section: "rules", bodyMd: t.pageBody },
+  });
+
   const result = {
     url: baseUrl,
     locale,
@@ -635,6 +693,7 @@ async function run() {
       defect: `/defects/${tap.id}`,
       parts: "/parts",
       contacts: "/contacts",
+      page: `/docs/${t.slug}`,
       appointments: "/appointments",
     },
   };

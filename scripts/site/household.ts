@@ -19,33 +19,6 @@ export interface Demo {
 const TEXTS = {
   de: {
     assistant: "Assistent",
-    page: "Übergabe für die Vertretung",
-    slug: "uebergabe",
-    pageBody: `Alles, was du für die Woche brauchst. Bei Fragen steht der Kontakt auf dem Notfallblatt.
-
-:::warning
-**Vor dem Verlassen:** Herd aus, Fenster zu, Wasserhahn der Waschmaschine schliessen.
-:::
-
-## Pflanzen
-
-- Die Monstera braucht einmal pro Woche Wasser, etwa einen halben Liter.
-- Die Kräuter auf dem Balkon nur, wenn die Erde trocken ist.
-
-## Kehricht
-
-Am Mittwoch bis 7 Uhr vor das Haus stellen. Säcke liegen unter der Spüle.
-
-:::secret
-WLAN: **Musternetz**, Passwort: \`beispiel-passwort\`
-:::
-
-## Waschmaschine
-
-1. Flusensieb vorne rechts prüfen.
-2. Höchstens 6 kg einfüllen.
-3. Nach dem Waschen die Tür offen lassen.
-`,
     hints: [
       [
         "rule",
@@ -67,33 +40,6 @@ WLAN: **Musternetz**, Passwort: \`beispiel-passwort\`
   },
   en: {
     assistant: "Assistant",
-    page: "Handover for the stand-in",
-    slug: "handover",
-    pageBody: `Everything you need for the week. For questions, the contact is on the emergency sheet.
-
-:::warning
-**Before you leave:** hob off, windows shut, close the washing machine's tap.
-:::
-
-## Plants
-
-- The monstera needs water once a week, about half a litre.
-- The herbs on the balcony only when the soil is dry.
-
-## Rubbish
-
-Put it out in front of the house by 7 on Wednesday. Bags are under the sink.
-
-:::secret
-Wi-Fi: **Samplenet**, password: \`example-password\`
-:::
-
-## Washing machine
-
-1. Check the lint filter at the front right.
-2. Load 6 kg at most.
-3. Leave the door open after washing.
-`,
     hints: [
       ["rule", "Leave the door open after washing", "It lets the seal dry."],
       ["tip", "Run it empty at 60 °C once a month", "Keeps the drum clean."],
@@ -126,7 +72,7 @@ async function signIn(demo: Demo, username: string): Promise<ApiClient> {
 }
 
 /**
- * Adds to the demo household what only the website shows: a handover page, care hints, a part to order, the car with
+ * Adds to the demo household what only the website shows: care hints, a part to order, the car with
  * its tires and a 3D model, and changes by the second person and an assistant. Returns more addresses to capture.
  */
 export async function dressHousehold(
@@ -182,9 +128,6 @@ export async function dressHousehold(
   )
     throw new Error("scripts/demo.ts no longer makes what the website shows");
 
-  await anna.call(endpoints.pagesCreate, {
-    body: { title: t.page, slug: t.slug, section: "rules", bodyMd: t.pageBody },
-  });
   for (const [kind, title, bodyMd] of t.hints)
     await anna.call(endpoints.assetHintsCreate, {
       params: { id: washer },
@@ -277,7 +220,7 @@ export async function dressHousehold(
   return {
     rhythm: `/tasks/${monstera.id}/edit`,
     garage: `/garage/${car}?part=tires`,
-    page: `/docs/${t.slug}`,
+    page: demo.links.page,
     joint: `/defects/${joint.id}`,
   };
 }
