@@ -64,6 +64,12 @@ struct SettingsScreen: View {
             Section(tr("m_settings_about")) {
                 ValueRow(label: tr("m_settings_app_version"), value: state.appVersion)
                 ValueRow(label: tr("m_settings_server_version"), value: state.serverVersion)
+                ForEach(state.aboutLinks, id: \.id) { link in
+                    BrowserRow(title: link.title, url: link.url)
+                }
+                NavigationLink(value: Route.settingsLicenses) {
+                    Text(tr("m_settings_licenses"))
+                }
             }
             Section {
                 Button(tr("auth_logout"), role: .destructive) {

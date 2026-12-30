@@ -132,6 +132,31 @@ class SettingsStoreTest {
         }
 
     @Test
+    fun linksThePagesAboutTheAppInTheChosenLanguage() =
+        runTest {
+            server.on("GET", "/api/v1/health", """{"status":"ok","version":"1.2.3"}""")
+            val store = SettingsStore(server.app, "1.6.0")
+            assertEquals(
+                listOf(
+                    "https://orellbuehler.github.io/hauswart/privacy.html#de",
+                    "https://orellbuehler.github.io/hauswart/support.html#de",
+                ),
+                store.state.value.aboutLinks
+                    .map { it.url },
+            )
+            store.setLanguage("en")
+            assertEquals(
+                listOf(
+                    "https://orellbuehler.github.io/hauswart/privacy.html",
+                    "https://orellbuehler.github.io/hauswart/support.html",
+                ),
+                store.state.value.aboutLinks
+                    .map { it.url },
+            )
+            store.close()
+        }
+
+    @Test
     fun signingOutRevokesTheTokenAndForgetsTheSession() =
         runTest {
             server.on("GET", "/api/v1/health", """{"status":"ok","version":"1.2.3"}""")

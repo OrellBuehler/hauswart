@@ -32,6 +32,7 @@ import ch.orellbuehler.hauswart.android.ui.components.PrimaryButton
 import ch.orellbuehler.hauswart.android.ui.components.RowIcon
 import ch.orellbuehler.hauswart.android.ui.components.ScreenPadding
 import ch.orellbuehler.hauswart.android.ui.components.SectionCard
+import ch.orellbuehler.hauswart.android.ui.nav.Routes
 import ch.orellbuehler.hauswart.android.ui.rememberStore
 import ch.orellbuehler.hauswart.android.ui.settings.OpenInBrowserRow
 import ch.orellbuehler.hauswart.android.ui.settings.settingsRoute
@@ -94,6 +95,12 @@ fun SettingsScreen(nav: NavController) {
             SectionCard(title = tr("m_settings_about")) {
                 LabeledValue(tr("m_settings_app_version"), state.appVersion)
                 LabeledValue(tr("m_settings_server_version"), state.serverVersion)
+                state.aboutLinks.forEach { OpenInBrowserRow(it.title, it.url) }
+                ListRow(
+                    title = tr("m_settings_licenses"),
+                    trailing = { RowIcon(Icons.AutoMirrored.Outlined.KeyboardArrowRight) },
+                    onClick = { nav.navigate(Routes.SETTINGS_LICENSES) },
+                )
             }
             state.error?.let { InlineError(it.message) }
             PrimaryButton(

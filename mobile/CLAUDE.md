@@ -119,6 +119,9 @@ planned on the device from the server's data, see "Reminders and their buttons")
   server's (`GET /health`), and `versionHint` on top. The server is too old when its first two numbers are behind the app's; the app is
   outdated when `latestApps` of the server names a newer one for this platform (`LATEST_APPS`, `.claude/rules/api-versions.md`), never
   because the server is newer. A build without a version number (`dev`) is not compared; a local iOS build is 0.1.0 and says it is outdated.
+- About (`SettingsStore`, `feature/settings/Licenses.kt`): the settings link the privacy policy and the support page of the website (`aboutLinks`, also below the sign-in,
+  because the stores want them reachable without an account) and open the licences. **A new library in an app goes into `licenseNotices` in the
+  same commit**, with its licence text as the authors wrote it.
 - Phone contacts (`feature/contactsync`, iOS only so far): the contacts a person switches on are written
   into the phone's address book and kept in a list "hauswart". One-way, hauswart is the source. The
   choice and the links to the phone's entries are stored on the device only (`PhoneContactPrefs`), never

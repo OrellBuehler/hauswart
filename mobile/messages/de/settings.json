@@ -25,5 +25,9 @@
   "m_replica_none": "Noch nicht abgeglichen.",
   "m_replica_incomplete": "Nicht vollständig abgeglichen: {count, plural, one {1 Bereich konnte} other {{count} Bereiche konnten}} nicht geladen werden.",
   "m_replica_unsupported": "Nicht verfügbar: Der Server ist zu alt.",
-  "m_replica_sync_now": "Jetzt abgleichen"
+  "m_replica_sync_now": "Jetzt abgleichen",
+  "m_settings_privacy": "Datenschutz",
+  "m_settings_support": "Hilfe und Kontakt",
+  "m_settings_licenses": "Open-Source-Lizenzen",
+  "m_settings_licenses_intro": "Die App enthält Software von anderen. Die Lizenztexte sind im englischen Original."
 }
