@@ -1,13 +1,27 @@
 # Changelog
 
-## Unreleased
+## 1.5.1
+
+No database migrations. The iPhone app 1.5.1 comes with it; it works with every server that 1.5.0 worked with.
 
 ### Added
 
 - **The apps say when the server or the app is too old.** The settings of both apps show the version of the app and of the connected server
   next to each other, and a hint on top when the server needs an update for everything the app can do, or when there is a newer version of
-  the app. Comes with the next version of the apps; the hint about the app also needs this version of the server. For programs:
+  the app. The iPhone app has it from 1.5.1; the hint about the app also needs this version of the server. For programs:
   `latestApps` in `GET /health`.
+- **Privacy policy, help and licences in the apps.** The settings link the privacy policy and the support page, which the sign-in shows as
+  well, and list the libraries in the app with their licences.
+- **A contact address.** The support page and the privacy policy name an email address.
+
+### Changed
+
+- **How long old versions of the API stay.** At least three months after the app that no longer needs them is in the stores, so that everybody
+  has time to update.
+
+### Fixed
+
+- The iPhone app asks for the contacts in German when the phone is in German, and says that the camera also scans receipts.
 
 ## 1.5.0
 

@@ -3,6 +3,6 @@
  * outdated. The two apps are not always released together, so each has its own.
  */
 export const LATEST_APPS = {
-  ios: "1.5.0",
+  ios: "1.5.1",
   android: "0.1.0",
 } as const;
