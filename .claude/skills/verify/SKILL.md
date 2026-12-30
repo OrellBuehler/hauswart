@@ -25,6 +25,8 @@ Check by hand before merging:
   test fails when it is stale). The authz matrix is generated from the registry, so a new endpoint
   needs its binding in `internal/api`, not a matrix entry.
 - **i18n**: new UI strings exist in both `messages/de.json` and `messages/en.json`.
+- **Website**: what people can newly see or use is on the GitHub Pages site, in German and English, and changed screens have new
+  screenshots (`bun run site:shots`). See `.claude/rules/website.md`.
 - **UI**: new pages were looked at in a browser at 360 px and desktop width, light and dark.
 - **Runtime**: after `bun run build`, `HAUSWART_SECRET_KEY=$(openssl rand -base64 32)
 DATABASE_PATH=$(mktemp -d)/hauswart.db ORIGIN=http://localhost:3000 ./build/hauswart` serves
