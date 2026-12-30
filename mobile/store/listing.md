@@ -60,7 +60,9 @@ hauswart is free for private use, and its source code is public: github.com/Orel
 
 ## Deutsch
 
-Name: Hauswart
+Name: Hauswart: Wartung & Kosten
+
+"Hauswart" alone is taken by another developer in German.
 
 Untertitel: Haushalt, selbst gehostet
 

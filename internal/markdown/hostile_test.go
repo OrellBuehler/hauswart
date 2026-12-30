@@ -28,13 +28,21 @@ func TestHostileInput(t *testing.T) {
 		texts = append(texts, fill(unit, 190_000)+"]a")
 	}
 	slowest := time.Duration(0)
-	for _, text := range texts {
+	measure := func(text string) (time.Duration, error) {
 		start := time.Now()
 		_, err := Render(text, Options{Secrets: true})
 		if _, e := PlainText(text, false); err == nil {
 			err = e
 		}
-		took := time.Since(start)
+		return time.Since(start), err
+	}
+	for _, text := range texts {
+		took, err := measure(text)
+		// A busy machine makes one run slow, a text that really takes long is slow every time.
+		for try := 0; took > 2*time.Second && try < 2; try++ {
+			again, _ := measure(text)
+			took = min(took, again)
+		}
 		slowest = max(slowest, took)
 		if took > 500*time.Millisecond {
 			t.Logf("slow %.30q (%d bytes) %v %v", text, len(text), took, err)

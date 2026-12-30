@@ -66,7 +66,7 @@ export const slides: Slide[] = [
     },
     subline: {
       en: "Bills, premiums and upkeep, month by month",
-      de: "Rechnungen, Prämien und Unterhalt, Monat für Monat",
+      de: "Rechnungen, Prämien und Unterhalt je Monat",
     },
   },
   {
@@ -88,7 +88,7 @@ export const slides: Slide[] = [
     theme: "light",
     headline: {
       en: "Defects *tracked* until they are fixed",
-      de: "Mängel *verfolgt*, bis sie behoben sind",
+      de: "Mängel *verfolgt,* bis sie behoben sind",
     },
     subline: {
       en: "Status, deadlines, comments and photos",
@@ -97,7 +97,7 @@ export const slides: Slide[] = [
   },
   {
     id: "floorplan",
-    screen: "floorplan",
+    screen: "floorplan-room",
     theme: "light",
     iosOnly: true,
     headline: {
@@ -105,8 +105,8 @@ export const slides: Slide[] = [
       de: "Dein Zuhause *als Plan*",
     },
     subline: {
-      en: "Measured with iPhone Pro, with your devices in it",
-      de: "Mit dem iPhone Pro gemessen, mit deinen Geräten darin",
+      en: "See where every device is",
+      de: "Sehen, wo jedes Gerät steht",
     },
   },
   {
@@ -166,7 +166,7 @@ export const feature = {
 export const appStore = {
   header: {
     en: "Your household, on *your own server*",
-    de: "Dein Haushalt, auf *deinem eigenen Server*",
+    de: "Dein Haushalt, *dein eigener Server*",
   } satisfies Localized,
   headline: {
     en: "Your home, *under control*",
