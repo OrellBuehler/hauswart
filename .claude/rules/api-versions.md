@@ -35,8 +35,8 @@ Versions are per endpoint: only the one that changes gets `/api/v2/...`, all oth
 2. One service for both. The v1 handler turns its result into the old shape; no domain logic is forked.
 3. The web app, the MCP server and the next app call the new one. That app also meets older servers: add a name to `API_FEATURES`
    and fall back to v1 without it (`household.supports(...)`).
-4. The v1 endpoint, its tests and its behaviour stay; its `description` names the newer one. Requests waiting in an app's outbox
-   carry v1 paths too, also after the app was updated.
+4. The v1 endpoint, its tests and its behaviour stay; its `description` names the newer one and is where it is called deprecated.
+   Requests waiting in an app's outbox carry v1 paths too, also after the app was updated.
 5. A version beyond v2 is added to `API_VERSIONS` (`src/lib/api/constants.ts`).
 
 ## The check
@@ -64,5 +64,8 @@ that would no longer work.
 the file (a test fails otherwise), only for the platforms that version is released on: a hint about an update nobody can install is
 wrong. Apps in use learn of it with the next release of the server.
 
-A file is only removed when the owner of the project says that version is no longer supported. Then a v1 endpoint that no
-file needs may go, if nothing else uses it: API tokens of other programs and the Home Assistant package call v1 as well.
+**How long an old API stays:** at least three months after the app that no longer needs it is in the store of every platform that
+has it (not only in a test). Until then its file stays, and so does everything the file needs. Afterwards the owner of the project
+says that a version is no longer supported and its file is removed. Then a v1 endpoint that no file needs may go, if nothing else
+uses it: API tokens of other programs and the Home Assistant package call v1 as well. The changelog names an endpoint when it is
+deprecated and again when it is removed.
