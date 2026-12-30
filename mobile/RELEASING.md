@@ -29,6 +29,7 @@ a mobile release is tagged with the number of the server release it belongs to.
    - **iOS** builds, signs and uploads the app to TestFlight; the IPA is kept as workflow artifact.
 5. Promote the build in Google Play Console (internal testing to production) and in App Store
    Connect (TestFlight to App Store review) by hand.
+   The texts of the App Store listing and the notes for the review are in `store/listing.md`.
 
 **Versions.** The version without the prefix is the Android `versionName` and the iOS
 `MARKETING_VERSION` (Gradle properties `APP_VERSION`, `BUILD_NUMBER`). The workflow run number is
@@ -151,6 +152,12 @@ lists) if an archive ever fails with "maximum number of certificates".
    App Store Connect after processing (usually within half an hour). Add internal testers there;
    they get the build through the TestFlight app. If App Store Connect asks about export
    compliance for a build, answer it once, or declare it in the app's Info.plist.
+
+### Privacy manifests and licences
+
+`PrivacyInfo.xcprivacy` exists for the app and for the share sheet, because the shared framework reads `NSUserDefaults`. The widgets have none:
+they use nothing Apple asks a reason for. A permission needs its text three times: in `iosApp/project.yml` and in both `InfoPlist.strings`.
+A library that is added to an app is added to `feature/settings/Licenses.kt` with the notice of its licence.
 
 ### Background modes (iOS)
 
