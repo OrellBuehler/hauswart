@@ -59,5 +59,10 @@ a field or an endpoint that apps use.
 workflow is started, which refuses to build otherwise. It also refuses to replace the file of an earlier build of the same version
 that would no longer work.
 
+`LATEST_APPS` (`src/lib/api/app-releases.ts`) names the newest version of each app that people can install; the server sends it as
+`latestApps` of `GET /health`, and an app that is behind says in its settings that it is outdated. Set it in the commit that adds
+the file (a test fails otherwise), only for the platforms that version is released on: a hint about an update nobody can install is
+wrong. Apps in use learn of it with the next release of the server.
+
 A file is only removed when the owner of the project says that version is no longer supported. Then a v1 endpoint that no
 file needs may go, if nothing else uses it: API tokens of other programs and the Home Assistant package call v1 as well.

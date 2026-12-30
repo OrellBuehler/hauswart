@@ -1330,6 +1330,8 @@ const (
 
 var APIFeatures = []string{APIFeatureIdempotency, APIFeatureSync, APIFeatureFuelReceipts, APIFeatureAssetBarcode, APIFeatureDefectNotifications, APIFeatureFloorPlans, APIFeatureAppPush, APIFeatureActivity, APIFeatureCostForecast}
 
+var LatestApps = map[string]string{"ios": "1.5.0", "android": "0.1.0"}
+
 const APIPrefix = "/api/v1"
 
 const (

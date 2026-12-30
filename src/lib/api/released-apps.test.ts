@@ -6,6 +6,7 @@ import {
   type ReleasedApi,
 } from "../../../mobile/api-generator/compat.ts";
 import type { OpenApiDoc } from "../../../mobile/api-generator/generate.ts";
+import { LATEST_APPS } from "./app-releases";
 import { buildOpenApiDocument } from "./openapi";
 
 const dir = join(process.cwd(), "mobile/released-apis");
@@ -33,5 +34,22 @@ describe("released apps keep working (.claude/rules/api-versions.md)", () => {
       Object.keys(accepted).filter((problem) => !met.has(problem)),
       "accepted.json lists what no released app meets any more",
     ).toEqual([]);
+  });
+});
+
+describe("LATEST_APPS", () => {
+  const versions = [
+    ...new Set(
+      releases.map((name) => name.replace(/(-build-\d+)?\.json$/, "")),
+    ),
+  ].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+
+  it("names released versions, and the newest one for at least one app", () => {
+    const latest: string[] = Object.values(LATEST_APPS);
+    expect(latest.filter((version) => !versions.includes(version))).toEqual([]);
+    expect(
+      latest,
+      "A new version of an app was kept in mobile/released-apis: set it in src/lib/api/app-releases.ts for the platforms it is released on",
+    ).toContain(versions.at(-1));
   });
 });

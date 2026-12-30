@@ -59,7 +59,11 @@ describe("createApiClient", () => {
     const api = createApiClient(fetch);
     const result = await api.call(endpoints.health);
     expect(result).toEqual({ status: "ok", version: "1" });
-    expectTypeOf(result).toEqualTypeOf<{ status: "ok"; version: string }>();
+    expectTypeOf(result).toEqualTypeOf<{
+      status: "ok";
+      version: string;
+      latestApps?: { ios: string; android: string };
+    }>();
     expect(calls[0].url).toBe("/api/v1/health");
     expect(calls[0].init.method).toBe("GET");
     expect(calls[0].init.body).toBeUndefined();

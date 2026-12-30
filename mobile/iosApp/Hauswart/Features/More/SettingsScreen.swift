@@ -2,7 +2,7 @@ import shared
 import SwiftUI
 
 struct SettingsScreen: View {
-    @StateObject private var model = Observed(SettingsStore(app: AppEnv.app))
+    @StateObject private var model = Observed(SettingsStore(app: AppEnv.app, appVersion: SettingsScreen.appVersion))
     @State private var confirmingSignOut = false
 
     var body: some View {
@@ -11,6 +11,12 @@ struct SettingsScreen: View {
             if state.error != nil {
                 Section {
                     ErrorBanner(error: state.error)
+                }
+            }
+            if let hint = state.versionHint {
+                Section {
+                    Label(hint, systemImage: "info.circle")
+                        .font(.footnote)
                 }
             }
             Section(tr("account_title")) {
@@ -53,11 +59,11 @@ struct SettingsScreen: View {
             }
             Section(tr("m_settings_server")) {
                 ValueRow(label: tr("m_connect_server_label"), value: state.serverUrl)
-                ValueRow(label: tr("m_settings_server_version"), value: state.serverVersion)
                 ValueRow(label: tr("m_settings_signed_in_until"), value: state.signedInUntil)
             }
             Section(tr("m_settings_about")) {
-                ValueRow(label: tr("m_settings_app_version"), value: SettingsScreen.appVersion)
+                ValueRow(label: tr("m_settings_app_version"), value: state.appVersion)
+                ValueRow(label: tr("m_settings_server_version"), value: state.serverVersion)
             }
             Section {
                 Button(tr("auth_logout"), role: .destructive) {

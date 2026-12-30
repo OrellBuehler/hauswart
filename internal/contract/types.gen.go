@@ -7,9 +7,15 @@ import (
 	"github.com/orellbuehler/hauswart/internal/schema"
 )
 
+type HealthResponseLatestApps struct {
+	Ios     string `json:"ios"`
+	Android string `json:"android"`
+}
+
 type HealthResponse struct {
-	Status  string `json:"status"`
-	Version string `json:"version"`
+	Status     string                    `json:"status"`
+	Version    string                    `json:"version"`
+	LatestApps *HealthResponseLatestApps `json:"latestApps,omitzero"`
 }
 
 type OpenAPIDocumentInfo struct {

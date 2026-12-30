@@ -35,9 +35,16 @@ class SystemApi internal constructor(
 }
 
 @Serializable
+data class HealthResponseLatestApps(
+    val ios: String,
+    val android: String,
+)
+
+@Serializable
 data class HealthResponse(
     @EncodeDefault val status: String = "ok",
     val version: String,
+    val latestApps: HealthResponseLatestApps? = null,
 )
 
 @Serializable

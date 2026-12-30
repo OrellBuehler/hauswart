@@ -56,7 +56,7 @@ class SettingsListTest {
     fun theLandingScreenListsSubScreensAndBrowserRows() =
         runTest {
             server.on("GET", "/api/v1/health", """{"status":"ok","version":"1.2.3"}""")
-            val state = SettingsStore(server.app).await { !it.loading }
+            val state = SettingsStore(server.app, "1.6.0").await { !it.loading }
             assertEquals(listOf("notifications", "reminders", "household", "integrations", "calendar"), state.entries.map { it.id })
             assertEquals(
                 listOf("account", "tokens", "devices", "guest-links", "calendar-feeds"),

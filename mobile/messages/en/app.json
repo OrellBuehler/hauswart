@@ -58,6 +58,8 @@
   "m_settings_server_address": "Address",
   "m_settings_server_version": "Server version",
   "m_settings_app_version": "App version",
+  "m_settings_server_outdated": "The server is older than this app. Some features of the app need hauswart {version} or newer on the server.",
+  "m_settings_app_outdated": "This app is outdated. Update it to version {version} to use every feature.",
   "m_settings_about": "About",
   "m_settings_signout_title": "Sign out?",
   "m_settings_signout_text": "This device will be signed out. You can sign in again afterwards.",
