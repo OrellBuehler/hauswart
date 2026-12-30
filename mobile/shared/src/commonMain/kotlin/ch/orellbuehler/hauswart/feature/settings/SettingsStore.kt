@@ -24,7 +24,10 @@ data class SettingsState(
     val userName: String,
     val username: String,
     val serverUrl: String,
+    val appVersion: String,
     val serverVersion: String? = null,
+    /** The newest version of this platform's app the server knows of; null from a server that does not say. */
+    val latestApp: String? = null,
     /** The day the device token ends, written out; null when it is not known. */
     val signedInUntil: String? = null,
     val loading: Boolean = true,
@@ -42,10 +45,14 @@ data class SettingsState(
     val replicaText: String = "",
     /** "Jetzt abgleichen" can be asked for: the server can say what changed and no pass is running. */
     val replicaCanSync: Boolean = false,
-)
+) {
+    /** "The server is older than this app …" or "This app is outdated …", shown on top; null when both are recent enough. */
+    val versionHint: String? get() = versionHint(appVersion, serverVersion, latestApp)
+}
 
 class SettingsStore(
     private val app: HauswartApp,
+    appVersion: String,
 ) : Store<SettingsState>(
         run {
             val user = app.session.user
@@ -53,6 +60,7 @@ class SettingsStore(
                 userName = user?.displayName?.ifBlank { null } ?: user?.username ?: "",
                 username = user?.username ?: "",
                 serverUrl = app.session.serverUrl ?: "",
+                appVersion = appVersion,
                 signedInUntil = signedInUntil(app),
                 language = app.locale,
                 languages = I18n.locales.map { LanguageOption(it, tr("locale_name_$it")) },
@@ -132,7 +140,15 @@ class SettingsStore(
         update { it.copy(loading = it.serverVersion == null, error = null) }
         launch({ e -> update { it.copy(loading = false, error = e) } }) {
             val health = app.api.system.health()
-            update { it.copy(loading = false, serverVersion = health.version, signedInUntil = signedInUntil(app)) }
+            val latest = health.latestApps?.let { if (app.device.platform == "ios") it.ios else it.android }
+            update {
+                it.copy(
+                    loading = false,
+                    serverVersion = health.version,
+                    latestApp = latest,
+                    signedInUntil = signedInUntil(app),
+                )
+            }
         }
     }
 }

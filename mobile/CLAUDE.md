@@ -115,6 +115,10 @@ planned on the device from the server's data, see "Reminders and their buttons")
   "code" and `submitSecondFactor` sends name, password and code. The code is never sent unasked, because a server from before it
   refuses the unknown field. The screen keeps name and password, the store does not. There is no passkey sign-in in the apps: an app may
   only use passkeys of domains built into it, and every household has its own (`.claude/rules/auth-api.md`).
+- Versions (`SettingsStore`, `feature/settings/Versions.kt`): the settings show the app's version (passed in by the platform) and the
+  server's (`GET /health`), and `versionHint` on top. The server is too old when its first two numbers are behind the app's; the app is
+  outdated when `latestApps` of the server names a newer one for this platform (`LATEST_APPS`, `.claude/rules/api-versions.md`), never
+  because the server is newer. A build without a version number (`dev`) is not compared; a local iOS build is 0.1.0 and says it is outdated.
 - Phone contacts (`feature/contactsync`, iOS only so far): the contacts a person switches on are written
   into the phone's address book and kept in a list "hauswart". One-way, hauswart is the source. The
   choice and the links to the phone's entries are stored on the device only (`PhoneContactPrefs`), never

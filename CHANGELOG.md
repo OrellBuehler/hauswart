@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **The apps say when the server or the app is too old.** The settings of both apps show the version of the app and of the connected server
+  next to each other, and a hint on top when the server needs an update for everything the app can do, or when there is a newer version of
+  the app. Comes with the next version of the apps; the hint about the app also needs this version of the server. For programs:
+  `latestApps` in `GET /health`.
+
 ## 1.5.0
 
 **Back up `/data` before you upgrade**; three new database migrations run at start: the iPhones that receive push, the activity log, and the

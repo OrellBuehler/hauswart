@@ -2,12 +2,16 @@ package ch.orellbuehler.hauswart.android.ui.more
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +41,7 @@ import ch.orellbuehler.hauswart.i18n.tr
 /** A list of sections; later features add their own cards to the column. */
 @Composable
 fun SettingsScreen(nav: NavController) {
-    val store = rememberStore { SettingsStore(it) }
+    val store = rememberStore { SettingsStore(it, BuildConfig.VERSION_NAME) }
     val state = store.collect()
     var confirmSignOut by remember { mutableStateOf(false) }
     AppScaffold(title = tr("settings_title"), onBack = { nav.popBackStack() }) { padding ->
@@ -45,6 +49,7 @@ fun SettingsScreen(nav: NavController) {
             Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            state.versionHint?.let { VersionHint(it) }
             SectionCard(title = tr("account_title")) {
                 LabeledValue(tr("auth_display_name"), state.userName)
                 LabeledValue(tr("account_username"), state.username)
@@ -84,11 +89,11 @@ fun SettingsScreen(nav: NavController) {
             }
             SectionCard(title = tr("m_settings_server")) {
                 LabeledValue(tr("m_settings_server_address"), state.serverUrl)
-                LabeledValue(tr("m_settings_server_version"), state.serverVersion)
                 state.signedInUntil?.let { LabeledValue(tr("m_settings_signed_in_until"), it) }
             }
             SectionCard(title = tr("m_settings_about")) {
-                LabeledValue(tr("m_settings_app_version"), BuildConfig.VERSION_NAME)
+                LabeledValue(tr("m_settings_app_version"), state.appVersion)
+                LabeledValue(tr("m_settings_server_version"), state.serverVersion)
             }
             state.error?.let { InlineError(it.message) }
             PrimaryButton(
@@ -119,6 +124,18 @@ fun SettingsScreen(nav: NavController) {
             destructive = true,
             onConfirm = store::signOutAnyway,
             onDismiss = store::keepSignedIn,
+        )
+    }
+}
+
+@Composable
+private fun VersionHint(text: String) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+        Text(
+            text,
+            modifier = Modifier.padding(12.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
         )
     }
 }

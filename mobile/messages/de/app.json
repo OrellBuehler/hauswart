@@ -58,6 +58,8 @@
   "m_settings_server_address": "Adresse",
   "m_settings_server_version": "Serverversion",
   "m_settings_app_version": "App-Version",
+  "m_settings_server_outdated": "Der Server ist älter als die App. Einige Funktionen der App brauchen hauswart {version} oder neuer auf dem Server.",
+  "m_settings_app_outdated": "Diese App ist veraltet. Aktualisiere sie auf Version {version}, um alle Funktionen zu nutzen.",
   "m_settings_about": "Info",
   "m_settings_signout_title": "Abmelden?",
   "m_settings_signout_text": "Dieses Gerät wird abgemeldet. Danach kannst du dich wieder anmelden.",
