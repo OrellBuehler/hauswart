@@ -11,7 +11,8 @@ a mobile release is tagged with the number of the server release it belongs to.
 1. Merge everything to `main` and wait for the `mobile-android-gate` and `mobile-ios-gate` checks.
 2. Keep the API the apps are built with: `bun run mobile:release-api`, and commit the file to `main` (with the
    version bump, for instance). Every later server is checked against it, and the workflow stops when it is missing or
-   not the API of the commit it builds (`.claude/rules/api-versions.md`).
+   not the API of the commit it builds (`.claude/rules/api-versions.md`). In the same commit set the version in `LATEST_APPS`
+   (`src/lib/api/app-releases.ts`) for the platforms you release: from the next server release on, older apps say that they are outdated.
 3. Push the tag. The version is `x.y` or `x.y.z`:
 
    ```bash

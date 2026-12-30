@@ -13,7 +13,14 @@ func init() {
 }
 
 func health(*Req[none, none, none]) (contract.HealthResponse, error) {
-	return contract.HealthResponse{Status: "ok", Version: config.Version}, nil
+	return contract.HealthResponse{
+		Status:  "ok",
+		Version: config.Version,
+		LatestApps: &contract.HealthResponseLatestApps{
+			Ios:     contract.LatestApps["ios"],
+			Android: contract.LatestApps["android"],
+		},
+	}, nil
 }
 
 func serveOpenAPI(c *Call) {

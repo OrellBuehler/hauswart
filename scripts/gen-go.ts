@@ -8,6 +8,7 @@ import { is } from "drizzle-orm";
 import * as enums from "../src/lib/api/enums.ts";
 import * as constants from "../src/lib/api/constants.ts";
 import * as currencies from "../src/lib/currencies.ts";
+import { LATEST_APPS } from "../src/lib/api/app-releases.ts";
 import { API_FEATURES } from "../src/lib/api/features.ts";
 import { ERROR_CODES, ERROR_STATUS } from "../src/lib/api/errors.ts";
 import { endpointList, type AnyEndpoint } from "../src/lib/api/registry.ts";
@@ -703,6 +704,7 @@ for (const [name, value] of Object.entries({
   SCOPES,
   MOBILE_TOKEN_SCOPES,
   API_FEATURES,
+  LATEST_APPS,
 })) {
   if (name === "MOBILE_TOKEN_SCOPES" || name.startsWith("DEFAULT_")) {
     constantLines.push(
