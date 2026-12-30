@@ -166,7 +166,7 @@ export const feature = {
 export const appStore = {
   header: {
     en: "Your household, on *your own server*",
-    de: "Dein Haushalt, auf *deinem eigenen Server*",
+    de: "Dein Haushalt, *dein eigener Server*",
   } satisfies Localized,
   headline: {
     en: "Your home, *under control*",
