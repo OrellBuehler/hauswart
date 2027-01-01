@@ -129,7 +129,7 @@ class TasksListStoreTest {
     fun aCountOfTheDashboardOpensTheListWithItsTasks() =
         runTest {
             setup()
-            val today = app.household.today()
+            val today = Dates.today("Europe/Zurich")
             server.tasks(
                 taskJson("t1", "Late", status = "overdue", dueDate = Dates.addDays(today, -1)),
                 taskJson("t2", "Now", status = "due", dueDate = today),

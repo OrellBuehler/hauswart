@@ -1,5 +1,6 @@
 package ch.orellbuehler.hauswart.feature.budgets
 
+import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.feature.costs.costBook
 import ch.orellbuehler.hauswart.feature.costs.page
 import ch.orellbuehler.hauswart.feature.costsplit.settle
@@ -94,7 +95,8 @@ class BudgetsStoresTest {
             assertEquals(listOf("p1"), state.paused.map { it.id })
             assertTrue(state.isCurrent)
             val query = server.requestsTo("GET", "/api/v1/costs/budgets/status").first().query
-            assertTrue("year=2026" in query && "month=" in query, query)
+            val thisYear = Dates.today("Europe/Zurich").take(4)
+            assertTrue("year=$thisYear" in query && "month=" in query, query)
 
             store.selectPeriod("year")
             val year = store.await { it.period == "year" }
