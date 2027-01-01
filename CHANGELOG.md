@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.2
+
+No database migrations. The apps from 1.5.1 and before work with it as they are.
+
+### Fixed
+
+- **A finished task can no longer be completed again.** A one-off task, a warranty, a bill or a condition that is done showed "Erledigt" as
+  before, and every tap made another entry in its history and took the linked spare parts out of stock once more. The buttons are gone once
+  nothing is left to do, and the server takes no second completion: it answers with the first one (`alreadySettled`), or with a 409 when a note
+  or a service log entry would be lost. Recurring tasks can be completed early as before. Entries that are there twice can be undone in the
+  history within 7 days. The apps hide the buttons from their next version on.
+
 ## 1.5.1
 
 No database migrations. The iPhone app 1.5.1 comes with it; it works with every server that 1.5.0 worked with.
