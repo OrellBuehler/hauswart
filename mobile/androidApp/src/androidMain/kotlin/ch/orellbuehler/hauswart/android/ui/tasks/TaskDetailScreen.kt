@@ -134,7 +134,7 @@ fun TaskDetailScreen(
                 IconButton(onClick = { nav.openTaskEdit(id) }) { Icon(Icons.Outlined.Edit, contentDescription = tr("common_edit")) }
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = tr("task_more_actions")) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (!view.archived && state.waitingText == null) {
+                    if (view.canComplete && state.waitingText == null) {
                         DropdownMenuItem(
                             text = { Text(tr("task_complete_with_note")) },
                             leadingIcon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, contentDescription = null) },
@@ -143,6 +143,8 @@ fun TaskDetailScreen(
                                 action = ACTION_COMPLETE
                             },
                         )
+                    }
+                    if (view.canSkip && state.waitingText == null) {
                         DropdownMenuItem(
                             text = { Text(tr("task_skip")) },
                             leadingIcon = { Icon(Icons.Outlined.SkipNext, contentDescription = null) },
@@ -291,7 +293,7 @@ private fun DetailBody(
             color = MaterialTheme.colorScheme.error,
         )
     }
-    if (!view.archived && state.waitingText == null) {
+    if (view.canComplete && state.waitingText == null) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = onComplete, enabled = !state.busy, modifier = Modifier.weight(1f).fillMaxHeight()) {
                 Icon(Icons.Outlined.Check, contentDescription = null)

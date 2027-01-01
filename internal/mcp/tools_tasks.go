@@ -474,7 +474,7 @@ func (s *session) finished(r contract.CompleteTaskResponse, summary string) (res
 var completeTask = &tool{
 	name:        "complete_task",
 	title:       "Mark a task done",
-	description: "Records that a task was done and returns when it is due next. completedDate (YYYY-MM-DD) backdates it, default today; it cannot be in the future. The entry is attributed to this MCP token's user. Returns the completion id; undo_completion reverses a mistake.",
+	description: "Records that a task was done and returns when it is due next. completedDate (YYYY-MM-DD) backdates it, default today; it cannot be in the future. The entry is attributed to this MCP token's user. Returns the completion id; undo_completion reverses a mistake. A task that does not come again and is done already stays as it is: the earlier completion is returned, and a note for it is refused (use add_comment).",
 	mode:        creating,
 	input: fields{
 		{"id", taskID()},
@@ -495,6 +495,9 @@ var completeTask = &tool{
 		if err != nil {
 			return result{}, err
 		}
+		if r.AlreadySettled != nil {
+			return s.finished(r, "\""+r.Task.Title+"\" was done already on "+r.Completion.CompletedDate+"; nothing was recorded. Now: "+whenNext(r.Task)+".")
+		}
 		return s.finished(r, "Marked \""+r.Task.Title+"\" done on "+r.Completion.CompletedDate+". Now: "+whenNext(r.Task)+".")
 	}),
 }
@@ -512,6 +515,9 @@ var skipTask = &tool{
 		r, err := send(s, contract.OpTasksSkip, body{"idempotencyKey": s.newKey()}.set("note", in.Note), in.ID)
 		if err != nil {
 			return result{}, err
+		}
+		if r.AlreadySettled != nil {
+			return s.finished(r, "\""+r.Task.Title+"\" was "+r.Completion.Kind+" already on "+r.Completion.CompletedDate+"; nothing was recorded. Now: "+whenNext(r.Task)+".")
 		}
 		return s.finished(r, "Skipped \""+r.Task.Title+"\". Now: "+whenNext(r.Task)+".")
 	}),

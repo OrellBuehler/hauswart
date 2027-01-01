@@ -35,7 +35,11 @@ export async function completeTask(
   task: { id: string; title: string; assetId?: string | null | undefined },
   options: CompleteOptions = {},
 ): Promise<void> {
-  const { completion, task: done } = await api.call(endpoints.tasksComplete, {
+  const {
+    completion,
+    task: done,
+    alreadySettled,
+  } = await api.call(endpoints.tasksComplete, {
     params: { id: task.id },
     body: {
       idempotencyKey: newIdempotencyKey(),
@@ -47,6 +51,12 @@ export async function completeTask(
       ...(options.serviceLog ? { serviceLog: options.serviceLog } : {}),
     },
   });
+  // Somebody else was faster, or the page was old: without "undo", which would take back their completion.
+  if (alreadySettled) {
+    toast.info(m.toast_already_settled({ title: task.title }));
+    await refreshAll();
+    return;
+  }
   toast.success(
     options.serviceLog
       ? m.toast_completed_logged({ title: task.title })
@@ -68,13 +78,18 @@ export async function skipTask(
   task: { id: string; title: string },
   note?: string | null,
 ): Promise<void> {
-  const { completion } = await api.call(endpoints.tasksSkip, {
+  const { completion, alreadySettled } = await api.call(endpoints.tasksSkip, {
     params: { id: task.id },
     body: {
       idempotencyKey: newIdempotencyKey(),
       ...(note ? { note } : {}),
     },
   });
+  if (alreadySettled) {
+    toast.info(m.toast_already_settled({ title: task.title }));
+    await refreshAll();
+    return;
+  }
   toast.success(m.toast_skipped({ title: task.title }), {
     duration: TOAST_MS,
     action: {

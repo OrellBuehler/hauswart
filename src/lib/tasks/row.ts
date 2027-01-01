@@ -10,6 +10,7 @@ import {
 } from "./assignees";
 import { shownDate, shownDateIsEstimate } from "./engine/shown";
 import type { DueStatus, Trigger } from "./engine/types";
+import { isDone, isSettled } from "./settled";
 
 /** What a task row needs to render; built from a dashboard entry or a listed task. */
 type DashboardTask = Dashboard["upcoming"]["today"][number];
@@ -32,6 +33,10 @@ export type TaskRowData = {
     unit?: string | undefined;
   } | null;
   archived: boolean;
+  /** The occurrence shown is done (`isDone`): no check. */
+  done: boolean;
+  /** Done or skipped (`isSettled`): nothing to skip or put off. */
+  settled: boolean;
   snoozedUntil: string | null;
   commentCount?: number;
   /** Open notes on the task's asset, to mention at this appointment. */
@@ -57,6 +62,8 @@ export function rowFromDashboard(task: DashboardTask): TaskRowData {
     estimated: task.estimated,
     progress: task.progress,
     archived: false,
+    done: false,
+    settled: false,
     snoozedUntil: null,
     openNoteCount: task.openNoteCount,
     odometerAssetId: task.odometerAssetId,
@@ -87,6 +94,8 @@ export function rowFromTask(
     estimated: state !== null && shownDateIsEstimate(state),
     progress: state?.progress ?? null,
     archived: task.archivedAt !== null,
+    done: isDone(state),
+    settled: isSettled(state),
     snoozedUntil: task.snoozedUntil,
     commentCount: task.commentCount,
     openNoteCount: task.openNoteCount,

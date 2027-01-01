@@ -82,6 +82,8 @@
   });
   const row = $derived(rowFromTask(task, people));
   const archived = $derived(task.archivedAt !== null);
+  const canComplete = $derived(!archived && !row.done);
+  const canSkip = $derived(!archived && !row.settled);
   const isBill = $derived(task.externalSource === FINANCE_BILL_TASK_SOURCE);
   /** Only the person whose finance app it is gets the address (the server leaves it out for everybody else). */
   const billUrl = $derived(
@@ -269,7 +271,7 @@
     </div>
 
     <div class="flex items-center gap-2 sm:flex-wrap">
-      {#if !archived}
+      {#if canComplete}
         <CompleteButton {task} variant="default" class="max-sm:flex-1" />
 
         <Button
@@ -305,7 +307,7 @@
           {/snippet}
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="end" class="min-w-52">
-          {#if !archived}
+          {#if canComplete}
             <DropdownMenu.Item
               class="min-h-10 sm:hidden"
               onSelect={() => openDialog("complete")}
@@ -323,7 +325,7 @@
             {/snippet}
           </DropdownMenu.Item>
           <DropdownMenu.Separator class="sm:hidden" />
-          {#if !archived}
+          {#if canSkip}
             <DropdownMenu.Item
               class="min-h-10"
               onSelect={() => openDialog("skip")}

@@ -39,6 +39,7 @@
     snoozeTask,
     type CompleteOptions,
   } from "#lib/tasks/actions.ts";
+  import { isSettledConflict } from "#lib/tasks/settled.ts";
 
   let {
     open = $bindable(false),
@@ -282,7 +283,9 @@
         odometerError = refusedMessage(refused, vehicle.unit);
         error = m.form_check_fields();
       } else {
-        error = apiErrorMessage(err);
+        error = isSettledConflict(err)
+          ? m.task_already_settled()
+          : apiErrorMessage(err);
       }
     } finally {
       pending = false;

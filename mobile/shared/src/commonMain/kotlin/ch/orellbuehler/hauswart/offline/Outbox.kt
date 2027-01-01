@@ -6,6 +6,7 @@ import ch.orellbuehler.hauswart.api.ApiHttp
 import ch.orellbuehler.hauswart.api.generated.CostEntry
 import ch.orellbuehler.hauswart.api.generated.CostsCreateRequest
 import ch.orellbuehler.hauswart.api.generated.CostsUpdateRequest
+import ch.orellbuehler.hauswart.core.ALREADY_SETTLED
 import ch.orellbuehler.hauswart.core.UiError
 import ch.orellbuehler.hauswart.core.uiErrorOf
 import ch.orellbuehler.hauswart.feature.attachments.postAttachment
@@ -313,6 +314,7 @@ private fun rejectionBaseText(
             againHint(item, receiptFieldOf(item, rejection).orEmpty())
         rejection.detailCode == "settlement_receiver_only" -> tr("settlement_receiver_only")
         rejection.code == "conflict" && rejection.detailCode == "suggestion_decided" -> tr("finance_conflict")
+        rejection.code == "conflict" && rejection.detailCode == ALREADY_SETTLED -> tr("task_already_settled")
         rejection.code == "invalid_request" || rejection.code == "conflict" -> rejection.message
         else -> uiErrorOf(ApiException(0, rejection.code, rejection.message)).message
     }

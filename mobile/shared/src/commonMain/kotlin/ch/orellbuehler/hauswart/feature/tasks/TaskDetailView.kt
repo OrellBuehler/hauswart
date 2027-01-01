@@ -71,6 +71,10 @@ data class TaskDetailView(
     /** The earliest planned appointment, null without one. */
     val appointment: AppointmentChip?,
     val archived: Boolean,
+    /** Neither archived nor done ([isDone]): completing is offered. */
+    val canComplete: Boolean,
+    /** Neither archived nor done nor skipped ([isSettled]): skip and snooze are offered. */
+    val canSkip: Boolean,
     val snoozed: Boolean,
     val needsReading: Boolean,
     val assetId: String?,
@@ -226,6 +230,8 @@ fun taskDetailView(
         chips = chips,
         appointment = appointmentChipOf(task.nextAppointment, timeZone, today),
         archived = archived,
+        canComplete = !archived && !isDone(state),
+        canSkip = !archived && !isSettled(state),
         snoozed = snoozed,
         needsReading = odometerAssetOf(task.trigger) != null,
         assetId = task.assetId,

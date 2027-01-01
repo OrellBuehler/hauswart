@@ -138,7 +138,8 @@ fun CommentCount(
 
 /**
  * The check and the menu at the end of a task row: the check completes the task (or [onComplete] opens the dialog for a
- * task that asks for a reading), the menu skips, snoozes or, for a [snoozed] task, ends the snooze.
+ * task that asks for a reading), the menu skips, snoozes or, for a [snoozed] task, ends the snooze. What is done has neither
+ * ([canComplete], [canSkip]).
  */
 @Composable
 fun TaskRowActions(
@@ -149,46 +150,50 @@ fun TaskRowActions(
     onSkip: () -> Unit,
     onSnooze: () -> Unit,
     onUnsnooze: () -> Unit,
+    canComplete: Boolean = true,
+    canSkip: Boolean = true,
 ) {
     var menu by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (busy) {
             IconSpinner()
-        } else {
+        } else if (canComplete) {
             IconButton(onClick = onComplete) {
                 Icon(Icons.Outlined.Check, contentDescription = tr("task_complete_aria", "title" to title))
             }
         }
-        IconButton(onClick = { menu = true }) {
-            Icon(Icons.Outlined.MoreVert, contentDescription = tr("task_menu_aria", "title" to title))
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(tr("task_skip")) },
-                leadingIcon = { Icon(Icons.Outlined.SkipNext, contentDescription = null) },
-                onClick = {
-                    menu = false
-                    onSkip()
-                },
-            )
-            if (snoozed) {
+        if (canSkip) {
+            IconButton(onClick = { menu = true }) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = tr("task_menu_aria", "title" to title))
+            }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
-                    text = { Text(tr("task_unsnooze")) },
-                    leadingIcon = { Icon(Icons.Outlined.AlarmOff, contentDescription = null) },
+                    text = { Text(tr("task_skip")) },
+                    leadingIcon = { Icon(Icons.Outlined.SkipNext, contentDescription = null) },
                     onClick = {
                         menu = false
-                        onUnsnooze()
+                        onSkip()
                     },
                 )
-            } else {
-                DropdownMenuItem(
-                    text = { Text(tr("task_snooze")) },
-                    leadingIcon = { Icon(Icons.Outlined.Snooze, contentDescription = null) },
-                    onClick = {
-                        menu = false
-                        onSnooze()
-                    },
-                )
+                if (snoozed) {
+                    DropdownMenuItem(
+                        text = { Text(tr("task_unsnooze")) },
+                        leadingIcon = { Icon(Icons.Outlined.AlarmOff, contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onUnsnooze()
+                        },
+                    )
+                } else {
+                    DropdownMenuItem(
+                        text = { Text(tr("task_snooze")) },
+                        leadingIcon = { Icon(Icons.Outlined.Snooze, contentDescription = null) },
+                        onClick = {
+                            menu = false
+                            onSnooze()
+                        },
+                    )
+                }
             }
         }
     }
@@ -249,10 +254,22 @@ fun TaskListRow(
             }
         },
         trailingContent =
-            if (row.archived || row.waitingText != null) {
+            if (!row.canComplete && !row.canSkip || row.waitingText != null) {
                 null
             } else {
-                { TaskRowActions(row.title, busy, row.snoozed, onComplete, onSkip, onSnooze, onUnsnooze) }
+                {
+                    TaskRowActions(
+                        row.title,
+                        busy,
+                        row.snoozed,
+                        onComplete,
+                        onSkip,
+                        onSnooze,
+                        onUnsnooze,
+                        canComplete = row.canComplete,
+                        canSkip = row.canSkip,
+                    )
+                }
             },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )

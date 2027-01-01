@@ -933,9 +933,10 @@ type ServiceLogEntry struct {
 }
 
 type CompleteTaskResponse struct {
-	Completion Completion       `json:"completion"`
-	Task       Task             `json:"task"`
-	ServiceLog *ServiceLogEntry `json:"serviceLog"`
+	Completion     Completion       `json:"completion"`
+	Task           Task             `json:"task"`
+	ServiceLog     *ServiceLogEntry `json:"serviceLog"`
+	AlreadySettled *bool            `json:"alreadySettled,omitzero"`
 }
 
 type SkipTaskRequest struct {
@@ -4720,6 +4721,10 @@ type Seed struct {
 }
 
 type SettlementForbiddenDetails struct {
+	Code string `json:"code"`
+}
+
+type CompletionConflictDetails struct {
 	Code string `json:"code"`
 }
 

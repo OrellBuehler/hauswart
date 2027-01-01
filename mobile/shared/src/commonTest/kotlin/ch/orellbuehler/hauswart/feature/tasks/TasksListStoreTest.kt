@@ -1,5 +1,7 @@
 package ch.orellbuehler.hauswart.feature.tasks
 
+import ch.orellbuehler.hauswart.api.ApiHttp
+import ch.orellbuehler.hauswart.api.generated.Task
 import ch.orellbuehler.hauswart.api.generated.TaskState
 import ch.orellbuehler.hauswart.core.Dates
 import ch.orellbuehler.hauswart.i18n.tr
@@ -256,6 +258,45 @@ class TasksListStoreTest {
             assertEquals(1, server.requestsTo("DELETE", "/api/v1/completions/c1").size)
             store.close()
         }
+
+    @Test
+    fun aTaskSomebodyElseFinishedSaysSoWithoutUndo() =
+        runTest {
+            setup()
+            server.on(
+                "POST",
+                "/api/v1/tasks/t2/complete",
+                """{"completion":${completionJson(
+                    "c1",
+                    "t2",
+                )},"task":${taskJson("t2", "Water plants")},"serviceLog":null,"alreadySettled":true}""",
+            )
+            val store = TasksListStore(app)
+            store.await { !it.loading }
+            store.complete("t2")
+            val done = store.await { it.notice != null }
+            assertEquals("«Water plants» war schon abgeschlossen.", done.notice?.message)
+            assertNull(done.notice?.undo)
+            store.close()
+        }
+
+    @Test
+    fun aRowOffersWhatIsLeftToDo() {
+        fun offers(
+            reasons: String,
+            archived: Boolean = false,
+        ): Pair<Boolean, Boolean> {
+            val json = taskJson("t1", "Mount roof box", archived = archived).replace("\"never_completed\"", reasons)
+            val row = taskRowOf(ApiHttp.JSON.decodeFromString(Task.serializer(), json), "2026-11-20", emptyMap(), "Europe/Zurich")
+            return row.canComplete to row.canSkip
+        }
+        assertEquals(true to true, offers(""))
+        assertEquals(true to true, offers("\"period_satisfied\""))
+        assertEquals(false to false, offers("\"completed\""))
+        assertEquals(false to false, offers("\"acknowledged\""))
+        assertEquals(true to false, offers("\"skipped\""))
+        assertEquals(false to false, offers("", archived = true))
+    }
 
     @Test
     fun aFailedQuickCompletionShowsTheError() =

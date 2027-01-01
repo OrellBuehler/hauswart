@@ -142,14 +142,16 @@
   </div>
   {#if !task.archived}
     <div class="relative z-10 flex shrink-0 items-center gap-1 sm:gap-1.5">
-      <CompleteButton
-        {task}
-        compact
-        variant={quiet ? "ghost" : "outline"}
-        {onstart}
-        {onfail}
-        {onsettled}
-      />
+      {#if !task.done}
+        <CompleteButton
+          {task}
+          compact
+          variant={quiet ? "ghost" : "outline"}
+          {onstart}
+          {onfail}
+          {onsettled}
+        />
+      {/if}
       <DropdownMenu.Root>
         <DropdownMenu.Trigger>
           {#snippet child({ props })}
@@ -164,28 +166,30 @@
           {/snippet}
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="end" class="min-w-48">
-          <DropdownMenu.Item
-            class="min-h-10"
-            onSelect={() => openDialog("skip")}
-          >
-            <SkipForwardIcon />
-            {m.task_skip()}
-          </DropdownMenu.Item>
-          {#if task.status === "snoozed" && task.snoozedUntil}
-            <DropdownMenu.Item class="min-h-10" onSelect={unsnooze}>
-              <AlarmClockOffIcon />
-              {m.task_unsnooze()}
-            </DropdownMenu.Item>
-          {:else}
+          {#if !task.settled}
             <DropdownMenu.Item
               class="min-h-10"
-              onSelect={() => openDialog("snooze")}
+              onSelect={() => openDialog("skip")}
             >
-              <AlarmClockIcon />
-              {m.task_snooze()}
+              <SkipForwardIcon />
+              {m.task_skip()}
             </DropdownMenu.Item>
+            {#if task.status === "snoozed" && task.snoozedUntil}
+              <DropdownMenu.Item class="min-h-10" onSelect={unsnooze}>
+                <AlarmClockOffIcon />
+                {m.task_unsnooze()}
+              </DropdownMenu.Item>
+            {:else}
+              <DropdownMenu.Item
+                class="min-h-10"
+                onSelect={() => openDialog("snooze")}
+              >
+                <AlarmClockIcon />
+                {m.task_snooze()}
+              </DropdownMenu.Item>
+            {/if}
+            <DropdownMenu.Separator />
           {/if}
-          <DropdownMenu.Separator />
           <DropdownMenu.Item class="min-h-10">
             {#snippet child({ props })}
               <a href={taskHref(task.id)} {...props}>

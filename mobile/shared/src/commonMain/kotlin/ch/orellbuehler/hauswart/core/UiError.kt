@@ -24,6 +24,9 @@ data class UiError(
 
 private const val SETTLEMENT_RECEIVER_ONLY = "settlement_receiver_only"
 
+/** The `details.code` of a note or service log entry for a task that is finished already (`COMPLETION_CONFLICT_CODES` of the server). */
+internal const val ALREADY_SETTLED = "already_settled"
+
 fun uiErrorOf(e: Throwable): UiError {
     if (e !is ApiException) return UiError(tr("m_error_unknown"), "unknown")
     val message =
@@ -34,7 +37,12 @@ fun uiErrorOf(e: Throwable): UiError {
             "invalid_credentials" -> tr("m_error_invalid_credentials")
             "forbidden" -> if (e.detailCode == SETTLEMENT_RECEIVER_ONLY) tr("settlement_receiver_only") else tr("m_error_forbidden")
             "not_found", "gone" -> tr("m_error_not_found")
-            "conflict" -> e.message.takeUnless { it == "Conflict" } ?: tr("m_error_conflict")
+            "conflict" ->
+                if (e.detailCode == ALREADY_SETTLED) {
+                    tr("task_already_settled")
+                } else {
+                    e.message.takeUnless { it == "Conflict" } ?: tr("m_error_conflict")
+                }
             "rate_limited" -> tr("m_error_rate_limited")
             "upstream_error" -> tr("m_error_upstream")
             "invalid_request" ->

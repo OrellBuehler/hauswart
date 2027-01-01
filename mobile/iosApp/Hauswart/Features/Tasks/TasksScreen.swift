@@ -117,7 +117,7 @@ struct TasksScreen: View {
                                 rowLabel(row, busyId: state.busyId)
                             }
                             .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                                if !row.archived && row.waitingText == nil {
+                                if row.canComplete && row.waitingText == nil {
                                     Button {
                                         complete(row)
                                     } label: {
@@ -127,7 +127,7 @@ struct TasksScreen: View {
                                 }
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                if !row.archived && row.waitingText == nil {
+                                if row.canSkip && row.waitingText == nil {
                                     Button {
                                         action = TaskActionRequest(taskId: row.id, mode: TaskActionStoreKt.ACTION_SKIP)
                                     } label: {
@@ -163,7 +163,7 @@ struct TasksScreen: View {
         HStack(spacing: 8) {
             TaskRowView(row: row, onOpenAppointment: { appointmentId = $0 })
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if !row.archived && row.waitingText == nil {
+            if row.canComplete && row.waitingText == nil {
                 CompleteTaskButton(taskId: row.id, title: row.title, busyId: busyId) {
                     complete(row)
                 }

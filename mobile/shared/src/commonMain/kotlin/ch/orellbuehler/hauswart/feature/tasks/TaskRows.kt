@@ -54,6 +54,15 @@ fun duePeriodOf(
     }
 }
 
+/**
+ * Whether the occurrence a task shows is done: a one-off, warranty or bill task and a condition that holds on keep showing it, every
+ * other task shows its next one. There is nothing to complete then, and the server takes no second completion.
+ */
+internal fun isDone(state: TaskState?): Boolean = state?.reasons.orEmpty().any { it == "completed" || it == "acknowledged" }
+
+/** Done or skipped: nothing is left to skip or put off. What was skipped can still be done. */
+internal fun isSettled(state: TaskState?): Boolean = isDone(state) || "skipped" in state?.reasons.orEmpty()
+
 /** One task as a list shows it. */
 data class TaskRow(
     val id: String,
@@ -69,6 +78,10 @@ data class TaskRow(
     val assigneeNames: String?,
     val progress: ProgressInfo?,
     val archived: Boolean,
+    /** Neither archived nor done ([isDone]): the check is offered. */
+    val canComplete: Boolean,
+    /** Neither archived nor done nor skipped ([isSettled]): skip and snooze are offered. */
+    val canSkip: Boolean,
     val snoozed: Boolean,
     /** The task counts a vehicle's odometer: completing it asks for the reading first. */
     val needsReading: Boolean,
@@ -113,6 +126,8 @@ fun taskRowOf(
         assigneeNames = assigneeLine(assignees.mapNotNull { people[it] }),
         progress = progressOf(state),
         archived = task.archivedAt != null,
+        canComplete = task.archivedAt == null && !isDone(state),
+        canSkip = task.archivedAt == null && !isSettled(state),
         snoozed = status == "snoozed" && task.snoozedUntil != null,
         needsReading = odometerAssetOf(task.trigger) != null,
         openNotes = task.openNoteCount,

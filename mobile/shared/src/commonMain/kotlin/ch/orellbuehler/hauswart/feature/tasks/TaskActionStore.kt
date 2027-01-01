@@ -382,20 +382,12 @@ class TaskActionStore(
                         }
                     val notice =
                         when (delivery) {
-                            is Delivery.Sent -> {
-                                val message =
-                                    tr(
-                                        if (serviceLog !=
-                                            null
-                                        ) {
-                                            "toast_completed_logged"
-                                        } else {
-                                            "toast_completed"
-                                        },
-                                        "title" to t.title,
-                                    )
-                                TaskNotice(message, UndoToken("completion", delivery.value.completion.id, taskId, null))
-                            }
+                            is Delivery.Sent ->
+                                finishedNotice(
+                                    if (serviceLog != null) "toast_completed_logged" else "toast_completed",
+                                    t.title,
+                                    delivery.value,
+                                )
                             Delivery.Queued -> queued
                         }
                     update { it.copy(saving = false, notice = notice) }
@@ -410,11 +402,7 @@ class TaskActionStore(
                         }
                     val notice =
                         when (delivery) {
-                            is Delivery.Sent ->
-                                TaskNotice(
-                                    tr("toast_skipped", "title" to t.title),
-                                    UndoToken("completion", delivery.value.completion.id, taskId, null),
-                                )
+                            is Delivery.Sent -> finishedNotice("toast_skipped", t.title, delivery.value)
                             Delivery.Queued -> queued
                         }
                     update { it.copy(saving = false, notice = notice) }
