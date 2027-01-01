@@ -451,7 +451,8 @@ func TestJobs(t *testing.T) {
 		}
 	}
 	e.f.transactions = []fakeTx{newTx("t1")}
-	user := e.setup(with())
+	// The jobs run with the real time, and without a start only this year's transactions are read.
+	user := e.setup(with("syncFrom", "2026-01-01"))
 	until(func() bool { return len(e.pending(user, "")) == 1 && e.connection(user).Status == "ok" })
 	e.f.forget()
 	e.accept(user, e.offer(user, "tx:t1"))
