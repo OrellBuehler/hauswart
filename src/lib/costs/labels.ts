@@ -30,6 +30,7 @@ import type {
   FinanceSuggestionKind,
 } from "#lib/api/enums.ts";
 import { m } from "#lib/paraglide/messages.js";
+import type { SplitChoice } from "./split-choice";
 
 export const categoryLabels: Record<CostCategory, () => string> = {
   repair: () => m.cost_category_repair(),
@@ -83,6 +84,16 @@ export const splitModeLabels: Record<CostSplitMode, () => string> = {
   ownership: () => m.cost_split_ownership(),
   equal: () => m.cost_split_equal(),
   custom: () => m.cost_split_custom(),
+  none: () => m.cost_split_none(),
+};
+
+/** The ways to divide an entry as the form's picker names them. */
+export const splitChoiceLabels: Record<SplitChoice, () => string> = {
+  ownership: () => m.cost_split_ownership(),
+  equal: () => m.cost_split_equal(),
+  percent: () => m.cost_split_percent(),
+  amount: () => m.cost_split_amount(),
+  parts: () => m.cost_split_parts(),
   none: () => m.cost_split_none(),
 };
 

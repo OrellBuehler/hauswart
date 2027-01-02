@@ -99,7 +99,7 @@
     endpointUrl(endpoints.costsExport, { query: costsExportQuery(filters) }),
   );
   const book = $derived(data.books.find((b) => b.id === filters.bookId));
-  /** A group book has people of its own: entries for it are made in the cost form, and it takes no import. */
+  /** A group book has people of its own, and it takes no import. */
   const group = $derived(isGroupBook(book));
   const tag = $derived(data.tags.find((t) => t.id === filters.tagId));
   const csvHint = $derived(
@@ -126,13 +126,6 @@
       `costs/import${filters.bookId ? `?book=${encodeURIComponent(filters.bookId)}` : ""}`,
     ),
   );
-  const quickHref = $derived(
-    resolve(
-      `costs/quick${filters.bookId ? `?book=${encodeURIComponent(filters.bookId)}` : ""}`,
-    ),
-  );
-  /** Where "Kosten erfassen" leads: the quick entry knows household members only, the form every person. */
-  const addHref = $derived(group ? newHref : quickHref);
   const balancesHref = $derived(
     resolve(
       `costs/balances?book=${encodeURIComponent(bookParam(filters.bookId))}`,
@@ -442,7 +435,7 @@
         onmoveasset={canMove && assetName ? moveAssetEntries : undefined}
       />
       {#if canWrite}
-        <Button href={addHref} size="lg" class="max-md:hidden">
+        <Button href={newHref} size="lg" class="max-md:hidden">
           <PlusIcon />
           {m.cost_new()}
         </Button>
@@ -735,7 +728,7 @@
           >
             {#snippet actions()}
               {#if canWrite}
-                <Button href={addHref}>
+                <Button href={newHref}>
                   <PlusIcon />
                   {m.cost_new()}
                 </Button>
@@ -926,7 +919,7 @@
 
 {#if canWrite}
   {#if !selecting}
-    <Fab href={addHref} label={m.cost_new()} />
+    <Fab href={newHref} label={m.cost_new()} />
   {/if}
   <MoveCostsDialog
     bind:open={moveOpen}

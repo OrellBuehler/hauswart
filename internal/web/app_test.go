@@ -213,7 +213,7 @@ func TestManifest(t *testing.T) {
 		en["description"] != "Apartment management for your own household" || de["start_url"] != "/" || de["display"] != "standalone" {
 		t.Errorf("%v\n%v", de, en)
 	}
-	if got := strings.Join(names(de), ", "); got != "Ausgabe erfassen /costs/quick, Beleg einreichen /costs/quick?mode=receipt, "+
+	if got := strings.Join(names(de), ", "); got != "Ausgabe erfassen /costs/new, Beleg einreichen /costs/receipts/new, "+
 		"Neue Aufgabe /tasks/new, Mangel erfassen /defects/new, Notfall /emergency, Suche /search" {
 		t.Error(got)
 	}

@@ -15,7 +15,8 @@ describe("the back arrow in the header", () => {
     ["/costs/9/edit", "/costs/9"],
     ["/costs/new", "/costs"],
     ["/costs/inbox", "/costs"],
-    ["/costs/quick", "/costs"],
+    ["/costs/new", "/costs"],
+    ["/costs/receipts/new", "/costs/receipts"],
     ["/costs/receipts", "/costs"],
     ["/docs/wifi", "/docs"],
     ["/docs/wifi/edit", "/docs/wifi"],
@@ -57,17 +58,13 @@ describe("the back arrow in the header", () => {
   });
 
   it("sends the form of a fuel receipt opened from a car back to its fuel log", () => {
-    expect(
-      backTarget("/costs/quick", "?mode=receipt&kind=fuel&asset=car%201"),
-    ).toBe("/garage/car%201?part=energy#fuel-log");
-    for (const search of [
-      "",
-      "?mode=receipt",
-      "?mode=receipt&kind=fuel",
-      "?kind=fuel&asset=car-1",
-      "?mode=receipt&asset=car-1",
-    ]) {
-      expect(backTarget("/costs/quick", search), search).toBe("/costs");
+    expect(backTarget("/costs/receipts/new", "?kind=fuel&asset=car%201")).toBe(
+      "/garage/car%201?part=energy#fuel-log",
+    );
+    for (const search of ["", "?kind=fuel", "?asset=car-1"]) {
+      expect(backTarget("/costs/receipts/new", search), search).toBe(
+        "/costs/receipts",
+      );
     }
   });
 

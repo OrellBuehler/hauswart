@@ -12,8 +12,11 @@ function svelteFiles(dir: string): string[] {
 
 // The trigger is 36px on a fine pointer and 40px on a coarse one. A hand-written
 // `data-[size=default]:h-10` makes it 40px on the desktop too, taller than the buttons and inputs
-// next to it. The task form's own wrapper predates this rule.
-const KNOWN = new Set(["src/lib/components/tasks/option-select.svelte"]);
+// next to it. The task form's own wrapper predates this rule; the currency is as tall as the big amount it belongs to.
+const KNOWN = new Set([
+  "src/lib/components/tasks/option-select.svelte",
+  "src/lib/components/costs/amount-field.svelte",
+]);
 
 describe("select triggers", () => {
   it("get their sizes from the primitive, not from the page", () => {

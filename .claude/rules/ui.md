@@ -77,7 +77,11 @@ The same rules hold for the web and both apps.
 The app has many features; a form must not show them all at once. The same rules hold for the web and both apps.
 
 - **Essentials first**: what the server requires and has no good default, plus the one or two fields people set nearly
-  every time (3 to 6). The same essentials in the same order on every client.
+  every time (3 to 6). The same essentials in the same order on every client. What decides the meaning of an entry and is changed often is not
+  hidden either: the web's cost form shows who paid and how it is split as soon as there is more than one person (the apps still have it in the section).
+- **One form per thing.** No short form beside a long one that can do more: the optional fields behind "Weitere Angaben" are the difference. (The apps' quick entry of costs is the exception that is left.)
+- **A choice from the household's own things or from more than three fixed values is a dropdown** (`OptionSelect`): a book, a person, a category, the way to split. `Segmented` is
+  for two or three short values that change what the form asks for.
 - **The rest goes into one section "Weitere Angaben"** below them: `FormMore` (`components/app/form-more.svelte`), `MoreSections` (iOS),
   `MoreFields` (Android). It starts closed, for a new entry and for editing. `filled` counts the fields inside that hold
   something other than their default, `summary` names a default that changes the meaning of the entry (who paid, how it is

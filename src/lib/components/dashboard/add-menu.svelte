@@ -34,12 +34,12 @@
     ...(canBook
       ? [
           {
-            href: resolve("costs/quick"),
+            href: resolve("costs/new"),
             label: m.dashboard_costs_quick(),
             icon: CoinsIcon,
           },
           {
-            href: resolve("costs/quick?mode=receipt"),
+            href: resolve("costs/receipts/new"),
             label: m.receipts_submit(),
             icon: ReceiptIcon,
           },

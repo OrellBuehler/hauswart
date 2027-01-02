@@ -209,8 +209,7 @@ describe("FuelLogCard", () => {
   });
 
   it("offers the upload of a receipt next to adding a fill, also while there is none", () => {
-    const address =
-      'href="/costs/quick?mode=receipt&amp;kind=fuel&amp;asset=a1"';
+    const address = 'href="/costs/receipts/new?kind=fuel&amp;asset=a1"';
     const empty = { stats: stats({ consumption: [], priceTrend: [] }) };
     for (const body of [
       html([log({})], { offerReceipt: true }),

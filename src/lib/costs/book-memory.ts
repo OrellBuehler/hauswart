@@ -34,28 +34,28 @@ export function forgetBook(userId: string): void {
   }
 }
 
-const QUICK_PREFIX = "hauswart:quick-book";
+const LAST_PREFIX = "hauswart:quick-book";
 
-const quickKeyFor = (userId: string) => `${QUICK_PREFIX}:${userId}`;
+const lastKeyFor = (userId: string) => `${LAST_PREFIX}:${userId}`;
 
 /**
- * The book the last quick entry went to (`null` = never used, or the browser refuses storage). Kept apart from the book
- * the costs page showed last: where an expense is typed in on a phone and what the list is opened on are two habits.
+ * The book the last new entry went to (`null` = never used, or the browser refuses storage). Kept apart from the book the
+ * costs page showed last: where an expense is typed in and what the list is opened on are two habits.
  */
-export function loadQuickBook(userId: string): string | null {
+export function loadLastBook(userId: string): string | null {
   try {
-    const id = localStorage.getItem(quickKeyFor(userId))?.trim();
+    const id = localStorage.getItem(lastKeyFor(userId))?.trim();
     return id ? id : null;
   } catch (err) {
-    console.warn("quick entry book unreadable", err);
+    console.warn("last entry book unreadable", err);
     return null;
   }
 }
 
-export function rememberQuickBook(userId: string, bookId: string): void {
+export function rememberLastBook(userId: string, bookId: string): void {
   try {
-    if (bookId) localStorage.setItem(quickKeyFor(userId), bookId);
+    if (bookId) localStorage.setItem(lastKeyFor(userId), bookId);
   } catch (err) {
-    console.warn("quick entry book not stored", err);
+    console.warn("last entry book not stored", err);
   }
 }

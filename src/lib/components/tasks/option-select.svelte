@@ -1,8 +1,17 @@
 <script lang="ts">
+  import type { Component } from "svelte";
   import * as Select from "#lib/components/ui/select/index.js";
   import { cn } from "#lib/utils.ts";
 
-  type Option = { value: string; label: string };
+  type Option = {
+    value: string;
+    label: string;
+    icon?: Component;
+    /** What the closed field shows in place of the label, where there is no room for it. */
+    short?: string;
+    /** The heading the option stands under; options of one group follow each other. */
+    group?: string;
+  };
 
   let {
     id,
@@ -30,7 +39,27 @@
   } = $props();
 
   const current = $derived(options.find((o) => o.value === value));
+  const groups = $derived.by(() => {
+    const found: { name: string | undefined; options: Option[] }[] = [];
+    for (const option of options) {
+      const last = found.at(-1);
+      if (last && last.name === option.group) last.options.push(option);
+      else found.push({ name: option.group, options: [option] });
+    }
+    return found;
+  });
 </script>
+
+{#snippet items(list: Option[])}
+  {#each list as option (option.value)}
+    <Select.Item value={option.value} label={option.label} class="min-h-10">
+      {#if option.icon}
+        <option.icon aria-hidden="true" />
+      {/if}
+      <div class="min-w-0 truncate">{option.label}</div>
+    </Select.Item>
+  {/each}
+{/snippet}
 
 <Select.Root
   type="single"
@@ -51,14 +80,26 @@
     aria-describedby={describedby}
   >
     {#if current}
-      <span class="truncate">{current.label}</span>
+      <span class="flex min-w-0 items-center gap-2">
+        {#if current.icon}
+          <current.icon aria-hidden="true" />
+        {/if}
+        <span class="truncate">{current.short ?? current.label}</span>
+      </span>
     {:else}
       <span class="text-muted-foreground">{placeholder}</span>
     {/if}
   </Select.Trigger>
   <Select.Content>
-    {#each options as option (option.value)}
-      <Select.Item value={option.value} label={option.label} class="min-h-10" />
+    {#each groups as group (group.name ?? "")}
+      {#if group.name}
+        <Select.Group>
+          <Select.GroupHeading>{group.name}</Select.GroupHeading>
+          {@render items(group.options)}
+        </Select.Group>
+      {:else}
+        {@render items(group.options)}
+      {/if}
     {/each}
   </Select.Content>
 </Select.Root>

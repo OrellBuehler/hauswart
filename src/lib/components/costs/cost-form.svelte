@@ -2,16 +2,11 @@
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
   import { onMount, tick, untrack } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
-  import { goto } from "$app/navigation";
+  import { goto, refreshAll } from "$app/navigation";
   import { resolve } from "$app/paths";
   import { toast } from "svelte-sonner";
   import { api } from "#lib/api/browser.ts";
-  import {
-    COST_CATEGORIES,
-    COST_CATEGORY_COUNTS_AS_EXPENSE,
-    COST_DEDUCTIBLE,
-    type CostCategory,
-  } from "#lib/api/enums.ts";
+  import { COST_DEDUCTIBLE } from "#lib/api/enums.ts";
   import { isApiError } from "#lib/api/errors.ts";
   import { endpoints } from "#lib/api/registry.ts";
   import type { Asset } from "#lib/api/schemas/assets.ts";
@@ -28,28 +23,31 @@
   import type { DirectoryUser } from "#lib/api/schemas/users.ts";
   import { uploadErrorMessage } from "#lib/attachments/errors.ts";
   import { uploadAttachment } from "#lib/attachments/upload.ts";
-  import CurrencySelect from "#lib/components/app/currency-select.svelte";
   import FormAlert from "#lib/components/app/form-alert.svelte";
   import LeaveGuard from "#lib/components/app/leave-guard.svelte";
   import FormMore from "#lib/components/app/form-more.svelte";
   import SwitchField from "#lib/components/app/switch-field.svelte";
   import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
-  import Segmented from "#lib/components/tasks/segmented.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import * as Card from "#lib/components/ui/card/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import {
     COST_MORE_FIELDS,
+    PAYMENT_FIELDS,
     costMoreFilled,
     costMoreSummary,
     hasMoreError,
     type PaymentMoreContext,
   } from "#lib/costs/more.ts";
   import { reconcilePeople } from "#lib/costs/book-change.ts";
-  import { loadRememberedBook } from "#lib/costs/book-memory.ts";
-  import { openBooks } from "#lib/costs/books.ts";
+  import {
+    loadLastBook,
+    loadRememberedBook,
+    rememberLastBook,
+  } from "#lib/costs/book-memory.ts";
+  import { chooseEntryBook } from "#lib/costs/books.ts";
   import {
     exchangeForCurrency,
     exchangeView,
@@ -58,19 +56,20 @@
   import {
     buildCreateBody,
     buildUpdateBody,
+    countsByDefault,
     draftFromEntry,
+    entryShareItems,
     newDraft,
     parseDraftAmount,
+    savedCostsQuery,
     startingBook,
     taxClassApplies,
     withBook,
     type CostDraft,
   } from "#lib/costs/form.ts";
   import { fuelLogOfConflict } from "#lib/costs/fuel-owner.ts";
-  import { draftFromQuick, takeHandover } from "#lib/costs/handover.ts";
-  import { categoryLabels, deductibleLabels } from "#lib/costs/labels.ts";
+  import { deductibleLabels } from "#lib/costs/labels.ts";
   import { matchQuery, tieFailure } from "#lib/costs/matches.ts";
-  import { isKeyConflict, quickErrorMessage } from "#lib/costs/quick.ts";
   import { SEVERAL_PAYERS, severalFrom } from "#lib/costs/payers.ts";
   import {
     choosablePeople,
@@ -82,15 +81,19 @@
     personLabel,
     type CostPerson,
   } from "#lib/costs/people.ts";
+  import { isKeyConflict, saveErrorMessage } from "#lib/costs/save-errors.ts";
   import { COST_NOTES_MAX, COST_TITLE_MAX } from "#lib/api/schemas/costs.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { formatDay } from "#lib/format.ts";
+  import { formatMoney } from "#lib/format-money.ts";
   import { newIdempotencyKey } from "#lib/idempotency.ts";
   import { m } from "#lib/paraglide/messages.js";
   import { apiFieldErrors } from "#lib/tasks/field-errors.ts";
   import { fuelLogHref } from "#lib/vehicles/links.ts";
   import { cn } from "#lib/utils.ts";
+  import AmountField from "./amount-field.svelte";
   import BookPicker from "./book-picker.svelte";
+  import CategorySelect from "./category-select.svelte";
   import ExchangeFields from "./exchange-fields.svelte";
   import FinanceMatches from "./finance-matches.svelte";
   import PayersEditor from "./payers-editor.svelte";
@@ -189,25 +192,22 @@
           ...defaults,
         }),
   );
-  /** What was typed in the quick entry before the person changed to this form. */
-  const handed = untrack(() => (entry ? null : takeHandover()));
 
-  let draft = $state<CostDraft>(
-    untrack(() =>
-      handed
-        ? draftFromQuick(handed.draft, start, {
-            books,
-            userIds: formPeople.map((p) => p.id),
-          })
-        : start,
-    ),
-  );
+  let draft = $state<CostDraft>(start);
   /** The receipt of a new entry, uploaded once the entry is booked. */
-  let file = $state<File | null>(handed?.file ?? null);
-  /** Names the save of a new entry, so that sending it again never books it twice (see `quick-entry.svelte`). */
-  let idempotencyKey = $state(handed?.idempotencyKey ?? newIdempotencyKey());
+  let file = $state<File | null>(null);
+  /**
+   * Names the save of a new entry. The same save sent again (a request that got no answer) returns the entry the first one
+   * booked; a new key is taken after the entry is booked, and when the server says another entry has this one.
+   */
+  let idempotencyKey = $state(newIdempotencyKey());
   /** A save with this key got no answer: the entry may be booked already, as it was typed then. */
-  let unanswered = $state(handed?.unanswered ?? false);
+  let unanswered = $state(false);
+  /** The entry is booked but its receipt did not arrive: the person decides what happens next. */
+  let orphan = $state<{ cost: CostEntry; file: File; error: string } | null>(
+    null,
+  );
+  let orphanBusy = $state<"retry" | "skip" | "undo" | null>(null);
   /** What the entry had for another currency, to come back to when the currency is typed back. */
   const originalExchange = untrack(() =>
     entry && entry.currency !== currency
@@ -224,6 +224,7 @@
   /** How much of the receipt is uploaded; null while nothing is. */
   let progress = $state<number | null>(null);
   let formEl = $state<HTMLFormElement | null>(null);
+  let amountEl = $state<HTMLInputElement | null>(null);
   /** The form as it opened, to tell whether anything was typed; `leaving` is set before the form navigates itself. */
   let opened = $state(JSON.stringify(start));
   let leaving = $state(false);
@@ -250,16 +251,9 @@
   );
   const taxApplies = $derived(taxClassApplies(draft, books));
 
-  const categoryOptions = $derived(
-    COST_CATEGORIES.map((c) => ({ value: c, label: categoryLabels[c]() })),
-  );
   const deductibleOptions = $derived(
     COST_DEDUCTIBLE.map((d) => ({ value: d, label: deductibleLabels[d]() })),
   );
-  const kindOptions = $derived([
-    { value: "expense" as const, label: m.cost_kind_expense() },
-    { value: "refund" as const, label: m.cost_kind_refund() },
-  ]);
   const assetOptions = $derived([
     { value: "", label: m.cost_no_asset() },
     ...assets.map((a) => ({
@@ -391,8 +385,9 @@
   });
 
   let moreOpen = $state(false);
+  /** Who paid and how it is split matters as soon as there is more than one person; it stands above the optional fields then. */
+  const shared = $derived(formPeople.length > 1);
   const moreContext = $derived<PaymentMoreContext>({
-    household: currency,
     defaultPayer: formPeople.some((p) => p.id === currentUserId)
       ? currentUserId
       : "",
@@ -401,12 +396,16 @@
       books.find((book) => book.id === draft.bookId)?.defaultSplitMode ??
       "ownership",
     taxApplies,
+    paymentAbove: shared,
   });
   const moreFilled = $derived(
     costMoreFilled(draft, { ...moreContext, receipt: file !== null }),
   );
   const moreSummary = $derived(costMoreSummary(draft, moreContext));
-  const moreInvalid = $derived(hasMoreError(errors, COST_MORE_FIELDS));
+  const moreInvalid = $derived(
+    hasMoreError(errors, COST_MORE_FIELDS) ||
+      (!shared && hasMoreError(errors, PAYMENT_FIELDS)),
+  );
 
   function pickBook(next: string) {
     const nextBook = books.find((book) => book.id === next);
@@ -450,20 +449,80 @@
   }
 
   onMount(() => {
-    // The page the form opened from could not name a book; the one looked at last on the costs page is the next guess.
-    if (entry || handed || defaults.bookId) return;
-    const remembered = loadRememberedBook(currentUserId);
-    const book = openBooks(books).find((b) => b.id === remembered);
-    if (book && book.id !== draft.bookId) pickBook(book.id);
-  });
-  onMount(() => {
-    if (!handed) opened = JSON.stringify(draft);
+    if (entry) return;
+    amountEl?.focus();
+    // The address did not name a book: the last entry's book, then the one the costs page showed last.
+    if (!defaults.bookId) {
+      const book = chooseEntryBook({
+        lastUsed: loadLastBook(currentUserId),
+        remembered: loadRememberedBook(currentUserId),
+        books,
+      });
+      if (book && book.id !== draft.bookId) pickBook(book.id);
+    }
+    opened = JSON.stringify(draft);
   });
 
-  function pickCategory(next: string) {
+  /** A mistake that was pointed out goes away as soon as the person works on that field. */
+  function clearErrors(fields: readonly string[]) {
+    const rest = Object.entries(errors).filter(
+      ([key]) => !fields.includes(key),
+    );
+    if (rest.length === Object.keys(errors).length) return;
+    errors = Object.fromEntries(rest);
+    if (rest.length === 0) formError = undefined;
+  }
+  const CORRECTED_BY: [read: () => unknown, fields: string[]][] = [
+    [() => draft.bookId, ["bookId"]],
+    [() => draft.title, ["title"]],
+    [() => draft.amount, ["amountMinor", "shareAmounts", "payers"]],
+    [() => draft.currency, ["currency", "amountMinor"]],
+    [
+      () => JSON.stringify(draft.exchange),
+      ["exchangeRate", "convertedAmountMinor"],
+    ],
+    [() => draft.date, ["date"]],
+    [() => draft.category, ["category"]],
+    [
+      () => `${draft.payerMode} ${draft.paidByUserId}`,
+      ["paidByUserId", "paidByParticipantId", "payers"],
+    ],
+    [() => JSON.stringify(draft.payers), ["payers"]],
+    [
+      () =>
+        JSON.stringify([
+          draft.splitMode,
+          draft.customSplitBy,
+          draft.shares,
+          draft.shareAmounts,
+          draft.shareParts,
+        ]),
+      ["splitMode", "shares", "shareAmounts"],
+    ],
+    [
+      () => `${draft.splitMode} ${draft.participants.join()}`,
+      ["participantIds", "outsideParticipantIds"],
+    ],
+    [() => draft.payee, ["payee"]],
+    [() => draft.deductible, ["deductible"]],
+    [() => draft.assetId, ["assetId"]],
+    [() => draft.roomId, ["roomId"]],
+    [() => draft.defectId, ["defectId"]],
+    [() => draft.serviceLogId, ["serviceLogId"]],
+    [() => draft.tagIds.join(), ["tagIds"]],
+    [() => draft.notes, ["notes"]],
+    [() => draft.financeSuggestionId, ["financeSuggestionId"]],
+  ];
+  for (const [read, fields] of CORRECTED_BY) {
+    $effect(() => {
+      void read();
+      untrack(() => clearErrors(fields));
+    });
+  }
+
+  function pickCategory() {
     if (!draft.countsTouched) {
-      draft.countsAsExpense =
-        COST_CATEGORY_COUNTS_AS_EXPENSE[next as CostCategory];
+      draft.countsAsExpense = countsByDefault(draft.category);
     }
   }
 
@@ -523,21 +582,94 @@
     });
   }
 
-  /** The entry is booked: a receipt that does not arrive is named, and can be added on the page of the entry. */
-  async function attach(saved: CostEntry, receipt: File) {
+  async function undo(saved: CostEntry) {
+    try {
+      await api.call(endpoints.costsDelete, { params: { id: saved.id } });
+      toast.success(m.quick_undone_toast({ title: saved.title }));
+      await refreshAll();
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    }
+  }
+
+  /** The new entry is booked: say so, offer to undo it or add another, and show it in the list. */
+  async function finish(saved: CostEntry, withoutReceipt = false) {
+    toast.success(
+      m.quick_saved_toast({
+        title: saved.title,
+        amount: formatMoney(saved.amountMinor, saved.currency),
+      }),
+      {
+        description: withoutReceipt ? m.quick_saved_no_receipt() : undefined,
+        duration: 10_000,
+        action: { label: m.common_undo(), onClick: () => void undo(saved) },
+        cancel: {
+          label: m.quick_another(),
+          onClick: () =>
+            void goto(
+              resolve(`costs/new?book=${encodeURIComponent(saved.bookId)}`),
+            ),
+        },
+      },
+    );
+    leaving = true;
+    await goto(resolve(`costs${savedCostsQuery(saved, today)}`), {
+      refreshAll: true,
+    });
+  }
+
+  /** The entry is booked; a receipt that does not arrive leaves the choice to the person (`orphan`). */
+  async function attach(saved: CostEntry, receipt: File): Promise<boolean> {
     progress = 0;
     try {
       await uploadAttachment(
         { file: receipt, ownerType: "cost", ownerId: saved.id },
         (fraction) => (progress = fraction),
       );
+      return true;
     } catch (err) {
-      toast.error(m.quick_orphan_title(), {
-        description: uploadErrorMessage(err),
-        duration: 10_000,
-      });
+      orphan = { cost: saved, file: receipt, error: uploadErrorMessage(err) };
+      return false;
     } finally {
       progress = null;
+    }
+  }
+
+  async function retryReceipt() {
+    if (!orphan || orphanBusy) return;
+    orphanBusy = "retry";
+    try {
+      const { cost, file: receipt } = orphan;
+      if (await attach(cost, receipt)) await finish(cost);
+    } finally {
+      orphanBusy = null;
+    }
+  }
+
+  async function skipReceipt() {
+    if (!orphan || orphanBusy) return;
+    orphanBusy = "skip";
+    try {
+      await finish(orphan.cost, true);
+    } finally {
+      orphanBusy = null;
+    }
+  }
+
+  async function undoOrphan() {
+    if (!orphan || orphanBusy) return;
+    orphanBusy = "undo";
+    const { cost } = orphan;
+    try {
+      await api.call(endpoints.costsDelete, { params: { id: cost.id } });
+      orphan = null;
+      // the form is the person's again, unsaved
+      leaving = false;
+      toast.success(m.quick_undone_toast({ title: cost.title }));
+    } catch (err) {
+      toast.error(apiErrorMessage(err));
+    } finally {
+      orphanBusy = null;
     }
   }
 
@@ -576,13 +708,12 @@
       if (!entry) {
         idempotencyKey = newIdempotencyKey();
         unanswered = false;
-        if (file) await attach(saved, file);
+        leaving = true;
+        rememberLastBook(currentUserId, saved.bookId);
+        if (!file || (await attach(saved, file))) await finish(saved);
+        return;
       }
-      toast.success(
-        entry
-          ? m.cost_saved_toast({ title: saved.title })
-          : m.cost_created_toast({ title: saved.title }),
-      );
+      toast.success(m.cost_saved_toast({ title: saved.title }));
       leaving = true;
       await goto(resolve(`costs/${saved.id}`), {
         refreshAll: true,
@@ -610,7 +741,7 @@
                 ? { conflict: m.cost_fuel_conflict() }
                 : {},
             )
-          : quickErrorMessage(err);
+          : saveErrorMessage(err);
       }
       focusFirstError();
     } finally {
@@ -621,172 +752,147 @@
   const cancelHref = $derived(
     entry ? resolve(`costs/${entry.id}`) : resolve("costs"),
   );
+  const saveLabel = $derived(
+    entry
+      ? m.common_save()
+      : amount.ok
+        ? m.quick_save_amount({
+            amount: formatMoney(amount.amountMinor, draft.currency),
+          })
+        : m.quick_save(),
+  );
 </script>
 
 <LeaveGuard {dirty} />
 
-<form
-  bind:this={formEl}
-  class="flex flex-col gap-6"
-  onsubmit={submit}
-  novalidate
->
-  <Card.Root>
-    <Card.Content class="flex flex-col gap-5">
-      {#if selectableBooks.length > 1}
-        <BookPicker
-          id="cost-book"
-          books={selectableBooks}
-          bind:value={draft.bookId}
-          error={errors.bookId}
-          onchange={pickBook}
-        />
-      {/if}
-      {#if bookNote}
-        <p
-          class="text-muted-foreground bg-muted/50 -mt-2 rounded-lg border px-3 py-2 text-xs text-pretty"
-          aria-live="polite"
-        >
-          {bookNote}
-        </p>
-      {/if}
+{#snippet payment()}
+  <Field
+    id="cost-payer"
+    label={m.cost_paid_by()}
+    hint={showPayerHint ? m.cost_payer_missing_hint() : undefined}
+    error={errors.paidByUserId ?? errors.paidByParticipantId}
+  >
+    {#snippet children({ describedby, invalid })}
+      <OptionSelect
+        id="cost-payer"
+        value={payerValue}
+        options={payerOptions}
+        onchange={pickPayer}
+        {invalid}
+        {describedby}
+      />
+    {/snippet}
+  </Field>
+{/snippet}
 
-      <Field id="cost-title" label={m.cost_title()} error={errors.title}>
-        {#snippet children({ describedby, invalid })}
-          <Input
-            id="cost-title"
-            class="h-10"
-            required
-            maxlength={COST_TITLE_MAX}
-            autocomplete="off"
-            placeholder={m.cost_title_placeholder()}
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedby}
-            bind:value={draft.title}
-          />
-        {/snippet}
-      </Field>
+{#snippet split()}
+  {#if draft.payerMode === "several"}
+    <PayersEditor
+      id="cost-payers"
+      bind:inputs={draft.payers}
+      people={formPeople}
+      amountMinor={amount.ok ? amount.amountMinor : undefined}
+      currency={draft.currency}
+      error={errors.payers}
+    />
+  {/if}
+  <div class="flex min-w-0 flex-col gap-2">
+    <SplitEditor
+      id="cost-split"
+      bind:mode={draft.splitMode}
+      bind:shares={draft.shares}
+      bind:participants={draft.participants}
+      allowAmounts
+      allowOwnership={!group || keepsOwnership}
+      bind:splitBy={draft.customSplitBy}
+      bind:amounts={draft.shareAmounts}
+      bind:parts={draft.shareParts}
+      bind:typedIn={draft.sharesTypedIn}
+      people={formPeople}
+      frozen={entry?.splitMode === "ownership"
+        ? entryShareItems(entry)
+        : undefined}
+      amountMinor={amount.ok ? amount.amountMinor : undefined}
+      currency={draft.currency}
+      error={errors.shareAmounts ?? errors.shares}
+      participantsError={errors.participantIds ?? errors.outsideParticipantIds}
+      onmodechange={() => (draft.splitTouched = true)}
+    />
+    {#if entry && draft.splitMode === entry.splitMode && (draft.splitMode === "ownership" || draft.splitMode === "equal")}
+      <p class="text-muted-foreground text-xs text-pretty">
+        {m.cost_split_frozen_hint()}
+      </p>
+    {/if}
+  </div>
+{/snippet}
 
-      <Field
-        id="cost-amount"
-        label={m.cost_amount_in({ currency: draft.currency })}
-        error={errors.amountMinor}
+{#if orphan}
+  <div
+    class="border-destructive/40 bg-card flex flex-col gap-3 rounded-xl border p-4"
+    role="alert"
+  >
+    <h2 class="text-destructive text-base font-semibold">
+      {m.quick_orphan_title()}
+    </h2>
+    <p class="text-sm text-pretty">
+      {m.quick_orphan_body({
+        title: orphan.cost.title,
+        amount: formatMoney(orphan.cost.amountMinor, orphan.cost.currency),
+      })}
+    </p>
+    <p class="text-destructive text-sm text-pretty">{orphan.error}</p>
+    <div class="flex flex-col gap-2">
+      <Button size="lg" disabled={orphanBusy !== null} onclick={retryReceipt}>
+        {#if orphanBusy === "retry"}
+          <LoaderCircleIcon class="animate-spin" />{m.quick_receipt_sending()}
+        {:else}
+          {m.common_retry()}
+        {/if}
+      </Button>
+      <Button
+        size="lg"
+        variant="outline"
+        disabled={orphanBusy !== null}
+        onclick={skipReceipt}
       >
-        {#snippet children({ describedby, invalid })}
-          <Input
+        {m.quick_orphan_skip()}
+      </Button>
+      <Button
+        size="lg"
+        variant="ghost"
+        class="text-destructive hover:text-destructive"
+        disabled={orphanBusy !== null}
+        onclick={undoOrphan}
+      >
+        {#if orphanBusy === "undo"}
+          <LoaderCircleIcon class="animate-spin" />{m.common_deleting()}
+        {:else}
+          {m.quick_orphan_undo()}
+        {/if}
+      </Button>
+    </div>
+  </div>
+{:else}
+  <form
+    bind:this={formEl}
+    class="flex flex-col gap-6"
+    onsubmit={submit}
+    novalidate
+  >
+    <Card.Root>
+      <Card.Content class="flex flex-col gap-5">
+        <div class="flex min-w-0 flex-col gap-3">
+          <AmountField
             id="cost-amount"
-            class="h-10 text-end tabular-nums"
-            type="text"
-            inputmode="decimal"
-            required
-            autocomplete="off"
-            placeholder="0.00"
-            disabled={owned}
-            aria-invalid={invalid || undefined}
-            aria-describedby={describedby}
             bind:value={draft.amount}
+            bind:ref={amountEl}
+            currency={draft.currency}
+            household={currency}
+            disabled={owned}
+            error={errors.amountMinor}
+            currencyError={errors.currency}
+            oncurrency={pickCurrency}
           />
-        {/snippet}
-      </Field>
-
-      <div class="grid gap-5 sm:grid-cols-2">
-        <Field id="cost-date" label={m.cost_date()} error={errors.date}>
-          {#snippet children({ describedby, invalid })}
-            <Input
-              id="cost-date"
-              class="h-10"
-              type="date"
-              required
-              disabled={owned}
-              aria-invalid={invalid || undefined}
-              aria-describedby={describedby}
-              bind:value={draft.date}
-            />
-          {/snippet}
-        </Field>
-        <Field
-          id="cost-category"
-          label={m.cost_category()}
-          error={errors.category}
-        >
-          {#snippet children({ describedby, invalid })}
-            <OptionSelect
-              id="cost-category"
-              bind:value={draft.category}
-              options={categoryOptions}
-              placeholder={m.cost_category_choose()}
-              onchange={pickCategory}
-              {invalid}
-              {describedby}
-            />
-          {/snippet}
-        </Field>
-      </div>
-
-      {#if matchable}
-        <FinanceMatches
-          id="cost-matches"
-          query={matchFor}
-          bind:value={draft.financeSuggestionId}
-          refresh={matchRefresh}
-          disabled={pending}
-          error={errors.financeSuggestionId}
-        />
-      {:else if entry?.financeLinked}
-        <p
-          class="text-muted-foreground bg-muted/50 rounded-lg border px-3 py-2 text-xs text-pretty"
-        >
-          {m.cost_bank_linked_note()}
-        </p>
-      {/if}
-
-      <FormMore
-        bind:open={moreOpen}
-        filled={moreFilled}
-        summary={moreSummary}
-        invalid={moreInvalid}
-      >
-        <section class="flex flex-col gap-5" aria-labelledby="cost-more-amount">
-          <h3 id="cost-more-amount" class="text-sm font-semibold">
-            {m.cost_amount()}
-          </h3>
-          <div class="flex flex-col gap-2">
-            <span class="text-sm leading-none font-medium">
-              {m.cost_kind()}
-            </span>
-            <Segmented
-              options={kindOptions}
-              bind:value={
-                () => (draft.refund ? "refund" : "expense"),
-                (value) => (draft.refund = value === "refund")
-              }
-              label={m.cost_kind()}
-              disabled={owned}
-            />
-            {#if draft.refund}
-              <p class="text-muted-foreground text-xs text-pretty">
-                {m.cost_kind_refund_hint()}
-              </p>
-            {/if}
-          </div>
-
-          <Field
-            id="cost-currency"
-            label={m.cost_currency()}
-            error={errors.currency}
-          >
-            {#snippet children({ describedby, invalid })}
-              <CurrencySelect
-                id="cost-currency"
-                value={draft.currency}
-                household={currency}
-                disabled={owned}
-                onchange={pickCurrency}
-                {invalid}
-                {describedby}
-              />
-            {/snippet}
-          </Field>
           {#if owned}
             <p
               class="text-muted-foreground bg-muted/50 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 text-xs text-pretty"
@@ -813,69 +919,115 @@
               {rates}
             />
           {/if}
-        </section>
+        </div>
 
-        <section
-          class="flex flex-col gap-5"
-          aria-labelledby="cost-more-payment"
+        <Field
+          id="cost-title"
+          label={m.cost_title()}
+          optional
+          hint={m.quick_title_hint()}
+          error={errors.title}
         >
-          <h3 id="cost-more-payment" class="text-sm font-semibold">
-            {m.cost_form_payment()}
-          </h3>
+          {#snippet children({ describedby, invalid })}
+            <Input
+              id="cost-title"
+              class="h-10"
+              maxlength={COST_TITLE_MAX}
+              autocomplete="off"
+              placeholder={m.cost_title_placeholder()}
+              aria-invalid={invalid || undefined}
+              aria-describedby={describedby}
+              bind:value={draft.title}
+            />
+          {/snippet}
+        </Field>
+
+        <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field
-            id="cost-payer"
-            label={m.cost_paid_by()}
-            hint={showPayerHint ? m.cost_payer_missing_hint() : undefined}
-            error={errors.paidByUserId ?? errors.paidByParticipantId}
+            id="cost-category"
+            label={m.cost_category()}
+            error={errors.category}
           >
             {#snippet children({ describedby, invalid })}
-              <OptionSelect
-                id="cost-payer"
-                value={payerValue}
-                options={payerOptions}
-                onchange={pickPayer}
+              <CategorySelect
+                id="cost-category"
+                bind:value={draft.category}
+                bookId={draft.bookId}
+                taxRelevant={taxApplies}
+                onchange={pickCategory}
                 {invalid}
                 {describedby}
               />
             {/snippet}
           </Field>
+          <Field id="cost-date" label={m.cost_date()} error={errors.date}>
+            {#snippet children({ describedby, invalid })}
+              <Input
+                id="cost-date"
+                class="h-10"
+                type="date"
+                required
+                disabled={owned}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedby}
+                bind:value={draft.date}
+              />
+            {/snippet}
+          </Field>
+        </div>
 
-          {#if draft.payerMode === "several"}
-            <PayersEditor
-              id="cost-payers"
-              bind:inputs={draft.payers}
-              people={formPeople}
-              amountMinor={amount.ok ? amount.amountMinor : undefined}
-              currency={draft.currency}
-              error={errors.payers}
-            />
-          {/if}
-
-          <SplitEditor
-            id="cost-split"
-            bind:mode={draft.splitMode}
-            bind:shares={draft.shares}
-            bind:participants={draft.participants}
-            allowAmounts
-            allowOwnership={!group || keepsOwnership}
-            bind:splitBy={draft.customSplitBy}
-            bind:amounts={draft.shareAmounts}
-            bind:parts={draft.shareParts}
-            bind:typedIn={draft.sharesTypedIn}
-            people={formPeople}
-            amountMinor={amount.ok ? amount.amountMinor : undefined}
-            currency={draft.currency}
-            error={errors.shareAmounts ?? errors.shares}
-            participantsError={errors.participantIds ??
-              errors.outsideParticipantIds}
-            onmodechange={() => (draft.splitTouched = true)}
+        {#if matchable}
+          <FinanceMatches
+            id="cost-matches"
+            query={matchFor}
+            bind:value={draft.financeSuggestionId}
+            refresh={matchRefresh}
+            disabled={pending}
+            error={errors.financeSuggestionId}
           />
-          {#if entry && draft.splitMode === entry.splitMode && draft.splitMode !== "custom"}
-            <p class="text-muted-foreground -mt-2 text-xs text-pretty">
-              {m.cost_split_frozen_hint()}
-            </p>
-          {/if}
+        {:else if entry?.financeLinked}
+          <p
+            class="text-muted-foreground bg-muted/50 rounded-lg border px-3 py-2 text-xs text-pretty"
+          >
+            {m.cost_bank_linked_note()}
+          </p>
+        {/if}
 
+        {#if selectableBooks.length > 1 || shared}
+          <div
+            class={cn(
+              "grid grid-cols-1 gap-5",
+              selectableBooks.length > 1 && shared && "sm:grid-cols-2",
+            )}
+          >
+            {#if selectableBooks.length > 1}
+              <BookPicker
+                id="cost-book"
+                books={selectableBooks}
+                bind:value={draft.bookId}
+                error={errors.bookId}
+                onchange={pickBook}
+              />
+            {/if}
+            {#if shared}{@render payment()}{/if}
+          </div>
+        {/if}
+        {#if bookNote}
+          <p
+            class="text-muted-foreground bg-muted/50 -mt-2 rounded-lg border px-3 py-2 text-xs text-pretty"
+            aria-live="polite"
+          >
+            {bookNote}
+          </p>
+        {/if}
+        {#if shared}{@render split()}{/if}
+
+        <FormMore
+          bind:open={moreOpen}
+          filled={moreFilled}
+          summary={moreSummary}
+          invalid={moreInvalid}
+        >
           <Field
             id="cost-payee"
             label={m.cost_payee()}
@@ -896,104 +1048,22 @@
             {/snippet}
           </Field>
 
-          <SwitchField
-            id="cost-counts"
-            bind:checked={draft.countsAsExpense}
-            label={m.cost_counts_as_expense()}
-            hint={m.cost_counts_as_expense_hint()}
-            onchange={() => (draft.countsTouched = true)}
-          />
-
-          {#if taxApplies}
-            <Field
-              id="cost-deductible"
-              label={m.cost_deductible()}
-              hint={m.cost_deductible_hint()}
-              error={errors.deductible}
-            >
-              {#snippet children({ describedby, invalid })}
-                <OptionSelect
-                  id="cost-deductible"
-                  bind:value={draft.deductible}
-                  options={deductibleOptions}
-                  {invalid}
-                  {describedby}
-                />
-              {/snippet}
-            </Field>
+          {#if !shared}
+            {@render payment()}
+            {@render split()}
           {/if}
-        </section>
 
-        <section class="flex flex-col gap-5" aria-labelledby="cost-more-links">
-          <h3 id="cost-more-links" class="text-sm font-semibold">
-            {m.cost_form_links()}
-          </h3>
-          <div class="grid gap-5 sm:grid-cols-2">
-            <Field
-              id="cost-asset"
-              label={m.cost_asset()}
-              hint={owned ? m.cost_fuel_asset_locked() : undefined}
-              error={errors.assetId}
-            >
-              {#snippet children({ describedby, invalid })}
-                <OptionSelect
-                  id="cost-asset"
-                  bind:value={draft.assetId}
-                  options={assetOptions}
-                  onchange={pickAsset}
-                  disabled={owned}
-                  {invalid}
-                  {describedby}
-                />
-              {/snippet}
-            </Field>
-            <Field id="cost-room" label={m.cost_room()} error={errors.roomId}>
-              {#snippet children({ describedby, invalid })}
-                <OptionSelect
-                  id="cost-room"
-                  bind:value={draft.roomId}
-                  options={roomOptions}
-                  {invalid}
-                  {describedby}
-                />
-              {/snippet}
-            </Field>
-            <Field
-              id="cost-defect"
-              label={m.cost_defect()}
-              hint={m.cost_defect_hint()}
-              error={errors.defectId}
-            >
-              {#snippet children({ describedby, invalid })}
-                <OptionSelect
-                  id="cost-defect"
-                  bind:value={draft.defectId}
-                  options={defectOptions}
-                  {invalid}
-                  {describedby}
-                />
-              {/snippet}
-            </Field>
-            <Field
-              id="cost-service"
-              label={m.cost_service_entry()}
-              hint={serviceLoading
-                ? m.common_loading()
-                : m.cost_service_entry_hint()}
-              error={errors.serviceLogId ?? serviceError}
-            >
-              {#snippet children({ describedby, invalid })}
-                <OptionSelect
-                  id="cost-service"
-                  bind:value={draft.serviceLogId}
-                  options={serviceOptions}
-                  onchange={pickServiceEntry}
-                  {invalid}
-                  {describedby}
-                />
-              {/snippet}
-            </Field>
-          </div>
+          {#if !entry}
+            <div class="flex min-w-0 flex-col gap-2">
+              <span class="text-sm leading-none font-medium">
+                {m.quick_receipt_file()}
+                <span class="text-muted-foreground font-normal">
+                  ({m.common_optional()})
+                </span>
+              </span>
+              <ReceiptPicker id="cost-receipt" bind:file disabled={pending} />
+            </div>
+          {/if}
 
           <TagPicker
             id="cost-tags"
@@ -1022,56 +1092,159 @@
               />
             {/snippet}
           </Field>
-          {#if !entry}
-            <div class="flex min-w-0 flex-col gap-2">
-              <span class="text-sm leading-none font-medium">
-                {m.quick_receipt_file()}
-                <span class="text-muted-foreground font-normal">
-                  ({m.common_optional()})
-                </span>
-              </span>
-              <ReceiptPicker id="cost-receipt" bind:file disabled={pending} />
-            </div>
-          {/if}
-        </section>
-      </FormMore>
-    </Card.Content>
-  </Card.Root>
 
-  <div
-    class="bg-background/90 sticky bottom-0 z-10 -mx-4 flex flex-col gap-3 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:-mx-8 md:px-8"
-  >
-    <FormAlert message={formError} />
-    <div class="flex justify-end gap-2">
-      <Button
-        href={cancelHref}
-        variant="outline"
-        size="lg"
-        class={cn(
-          "flex-1 sm:flex-none",
-          pending && "pointer-events-none opacity-50",
-        )}
-      >
-        {m.common_cancel()}
-      </Button>
-      <Button
-        type="submit"
-        size="lg"
-        class="flex-1 sm:flex-none"
-        disabled={pending}
-      >
-        {#if progress !== null}
-          <LoaderCircleIcon class="animate-spin" />{m.quick_receipt_uploading({
-            percent: Math.round(progress * 100),
-          })}
-        {:else if pending}
-          <LoaderCircleIcon class="animate-spin" />{m.common_saving()}
-        {:else if entry}
-          {m.common_save()}
-        {:else}
-          {m.common_create()}
-        {/if}
-      </Button>
+          <section
+            class="flex flex-col gap-5"
+            aria-labelledby="cost-more-links"
+          >
+            <h3 id="cost-more-links" class="text-sm font-semibold">
+              {m.cost_form_links()}
+            </h3>
+            <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+              <Field
+                id="cost-asset"
+                label={m.cost_asset()}
+                hint={owned ? m.cost_fuel_asset_locked() : undefined}
+                error={errors.assetId}
+              >
+                {#snippet children({ describedby, invalid })}
+                  <OptionSelect
+                    id="cost-asset"
+                    bind:value={draft.assetId}
+                    options={assetOptions}
+                    onchange={pickAsset}
+                    disabled={owned}
+                    {invalid}
+                    {describedby}
+                  />
+                {/snippet}
+              </Field>
+              <Field id="cost-room" label={m.cost_room()} error={errors.roomId}>
+                {#snippet children({ describedby, invalid })}
+                  <OptionSelect
+                    id="cost-room"
+                    bind:value={draft.roomId}
+                    options={roomOptions}
+                    {invalid}
+                    {describedby}
+                  />
+                {/snippet}
+              </Field>
+              <Field
+                id="cost-defect"
+                label={m.cost_defect()}
+                hint={m.cost_defect_hint()}
+                error={errors.defectId}
+              >
+                {#snippet children({ describedby, invalid })}
+                  <OptionSelect
+                    id="cost-defect"
+                    bind:value={draft.defectId}
+                    options={defectOptions}
+                    {invalid}
+                    {describedby}
+                  />
+                {/snippet}
+              </Field>
+              <Field
+                id="cost-service"
+                label={m.cost_service_entry()}
+                hint={serviceLoading
+                  ? m.common_loading()
+                  : m.cost_service_entry_hint()}
+                error={errors.serviceLogId ?? serviceError}
+              >
+                {#snippet children({ describedby, invalid })}
+                  <OptionSelect
+                    id="cost-service"
+                    bind:value={draft.serviceLogId}
+                    options={serviceOptions}
+                    onchange={pickServiceEntry}
+                    {invalid}
+                    {describedby}
+                  />
+                {/snippet}
+              </Field>
+            </div>
+          </section>
+
+          <section
+            class="flex flex-col gap-5"
+            aria-labelledby="cost-more-counting"
+          >
+            <h3 id="cost-more-counting" class="text-sm font-semibold">
+              {m.cost_form_counting()}
+            </h3>
+            <SwitchField
+              id="cost-refund"
+              bind:checked={draft.refund}
+              label={m.cost_kind_refund()}
+              hint={m.cost_kind_refund_hint()}
+              disabled={owned}
+            />
+            <SwitchField
+              id="cost-counts"
+              bind:checked={draft.countsAsExpense}
+              label={m.cost_counts_as_expense()}
+              hint={m.cost_counts_as_expense_hint()}
+              onchange={() => (draft.countsTouched = true)}
+            />
+            {#if taxApplies}
+              <Field
+                id="cost-deductible"
+                label={m.cost_deductible()}
+                hint={m.cost_deductible_hint()}
+                error={errors.deductible}
+              >
+                {#snippet children({ describedby, invalid })}
+                  <OptionSelect
+                    id="cost-deductible"
+                    bind:value={draft.deductible}
+                    options={deductibleOptions}
+                    {invalid}
+                    {describedby}
+                  />
+                {/snippet}
+              </Field>
+            {/if}
+          </section>
+        </FormMore>
+      </Card.Content>
+    </Card.Root>
+
+    <div
+      class={cn(
+        "bg-background/95 sticky bottom-0 z-10 -mx-4 flex flex-col gap-3 border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur",
+        "md:mx-0 md:rounded-xl md:border md:pb-3",
+      )}
+    >
+      <FormAlert message={formError} />
+      <div class="flex gap-2">
+        <Button
+          href={cancelHref}
+          variant="outline"
+          size="lg"
+          class={cn("shrink-0", pending && "pointer-events-none opacity-50")}
+        >
+          {m.common_cancel()}
+        </Button>
+        <Button
+          type="submit"
+          size="lg"
+          class="min-w-0 flex-1"
+          disabled={pending}
+        >
+          {#if progress !== null}
+            <LoaderCircleIcon class="animate-spin" />{m.quick_receipt_uploading(
+              { percent: Math.round(progress * 100) },
+            )}
+          {:else if pending}
+            <LoaderCircleIcon class="animate-spin" />{m.common_saving()}
+          {:else}
+            <span class="truncate">{saveLabel}</span>
+          {/if}
+        </Button>
+      </div>
     </div>
-  </div>
-</form>
+  </form>
+{/if}

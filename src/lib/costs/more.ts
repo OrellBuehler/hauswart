@@ -3,14 +3,15 @@ import type { CostBook } from "#lib/api/schemas/cost-books.ts";
 import { formatList } from "#lib/format.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { countsByDefault, type CostDraft } from "./form";
-import type { QuickDraft, QuickSplit, ReceiptDraft } from "./quick";
+import type { ReceiptDraft } from "./receipt-form";
 import type { RecurrenceDraft } from "./recurrences";
 import type { SettlementDraft } from "./settlements";
 
 /*
  * "Weitere Angaben" of the costs forms: what is in the section, how many of its fields hold something other than their
- * default, the one line that names a default which changes the meaning of the entry (who paid, how it is split), and which
- * errors open it. The apps do the same in `feature/costs/FormMore.kt`; both are tested with the same cases.
+ * default, the one line that names what in it changes the meaning of the entry, and which errors open it. Who paid and how it
+ * is split stand above the section where the form has room for them (`paymentAbove`); the apps (`CostsFormMore.kt`) have them
+ * inside, so there the line names them.
  */
 
 /** Somebody who can pay or bear a part. */
@@ -105,8 +106,6 @@ function splitChanged(input: {
 
 /** What the payment block (payer, split) of a new entry starts with, and who the people are. */
 export type PaymentMoreContext = {
-  /** The household's currency. */
-  household: string;
   /** Who a new entry says paid: the person writing it, "" when that person is not among the people. */
   defaultPayer: string;
   people: readonly MorePerson[];
@@ -114,12 +113,13 @@ export type PaymentMoreContext = {
   bookMode: CostSplitMode;
   /** The tax class means something in the chosen book. */
   taxApplies: boolean;
+  /** Payer and split are on screen above the section, so it neither counts nor names them. */
+  paymentAbove?: boolean | undefined;
 };
 
 type PaymentFields = Pick<
   CostDraft,
   | "refund"
-  | "currency"
   | "paidByUserId"
   | "splitMode"
   | "participants"
@@ -140,15 +140,16 @@ function paymentFilled(
 ): number {
   const changed = [
     draft.refund,
-    draft.currency !== ctx.household,
-    draft.several || draft.paidByUserId !== ctx.defaultPayer,
+    !ctx.paymentAbove &&
+      (draft.several || draft.paidByUserId !== ctx.defaultPayer),
     draft.payee.trim() !== "",
-    splitChanged({
-      mode: draft.splitMode,
-      participants: draft.participants,
-      people: ctx.people,
-      bookMode: ctx.bookMode,
-    }),
+    !ctx.paymentAbove &&
+      splitChanged({
+        mode: draft.splitMode,
+        participants: draft.participants,
+        people: ctx.people,
+        bookMode: ctx.bookMode,
+      }),
     draft.countsAsExpense !== countsByDefault(draft.category),
     ctx.taxApplies && draft.deductible !== "unknown",
     draft.assetId !== "",
@@ -162,36 +163,37 @@ function paymentFilled(
 function paymentSummary(draft: PaymentFields, ctx: PaymentMoreContext): string {
   return moreLine([
     draft.refund && m.cost_more_refund(),
-    payerPhrase({
-      several: draft.several,
-      paidBy: draft.paidByUserId,
-      me: ctx.defaultPayer,
-      people: ctx.people,
-    }),
-    splitPhrase({
-      mode: draft.splitMode,
-      participants: draft.participants,
-      people: ctx.people,
-    }),
-    draft.currency !== ctx.household &&
-      m.cost_more_currency({ currency: draft.currency }),
+    !ctx.paymentAbove &&
+      payerPhrase({
+        several: draft.several,
+        paidBy: draft.paidByUserId,
+        me: ctx.defaultPayer,
+        people: ctx.people,
+      }),
+    !ctx.paymentAbove &&
+      splitPhrase({
+        mode: draft.splitMode,
+        participants: draft.participants,
+        people: ctx.people,
+      }),
   ]);
 }
 
-/** The request fields behind "Weitere Angaben" of the cost form. */
-export const COST_MORE_FIELDS = [
-  "currency",
-  "exchangeRate",
-  "convertedAmountMinor",
+/** The request fields that say who paid and how it is split: behind the section only where the form keeps them there. */
+export const PAYMENT_FIELDS = [
   "paidByUserId",
   "paidByParticipantId",
   "payers",
-  "payee",
   "splitMode",
   "shares",
   "shareAmounts",
   "participantIds",
   "outsideParticipantIds",
+] as const;
+
+/** The request fields behind "Weitere Angaben" of the cost form, besides payer and split (`PAYMENT_FIELDS`). */
+export const COST_MORE_FIELDS = [
+  "payee",
   "countsAsExpense",
   "deductible",
   "assetId",
@@ -216,7 +218,7 @@ export function costMoreFilled(
   );
 }
 
-/** "Bezahlt von dir, nach Eigentum geteilt": the defaults of the cost form that change what the entry means. */
+/** What in the section changes the meaning of the entry: "Rückerstattung", and payer and split where they are inside. */
 export function costMoreSummary(
   draft: CostDraft,
   ctx: PaymentMoreContext,
@@ -227,17 +229,12 @@ export function costMoreSummary(
   );
 }
 
-/** The request fields behind "Weitere Angaben" of the recurring cost form. */
+/** The request fields behind "Weitere Angaben" of the recurring cost form, besides payer and split (`PAYMENT_FIELDS`). */
 export const RECURRENCE_MORE_FIELDS = [
-  "currency",
   "interval",
   "dayOfMonth",
   "endDate",
-  "paidByUserId",
   "payee",
-  "splitMode",
-  "shares",
-  "participantIds",
   "countsAsExpense",
   "deductible",
   "assetId",
@@ -278,10 +275,7 @@ export function recurrenceMoreSummary(
 
 /** The request fields behind "Weitere Angaben" of the finance suggestion that books a cost. */
 export const ACCEPT_MORE_FIELDS = [
-  "paidByUserId",
-  "splitMode",
-  "shares",
-  "participantIds",
+  ...PAYMENT_FIELDS,
   "countsAsExpense",
   "deductible",
   "assetId",
@@ -315,7 +309,6 @@ export function acceptMoreFilled(
       ...input,
       several: false,
       refund: false,
-      currency: ctx.household,
       payee: "",
       assetId: input.assetId === ctx.offeredAssetId ? "" : input.assetId,
     },
@@ -334,91 +327,10 @@ export function acceptMoreSummary(
       ...input,
       several: false,
       refund: false,
-      currency: ctx.household,
       payee: "",
     },
     ctx,
   );
-}
-
-/** The request fields behind "Weitere Angaben" of the quick entry. */
-export const QUICK_MORE_FIELDS = [
-  "date",
-  "title",
-  "payee",
-  "assetId",
-  "paidByUserId",
-  "participants",
-  "tagIds",
-] as const;
-
-export type QuickMoreContext = {
-  /** Who a new quick entry says paid: the person writing it. */
-  defaultPayer: string;
-  people: readonly MorePerson[];
-  book: Pick<CostBook, "defaultSplitMode"> | undefined;
-  /** What the "for whom" chips mean now (`quickSplit`). */
-  split: QuickSplit;
-  today: string;
-  /** A receipt is picked. */
-  receipt: boolean;
-};
-
-/** The split the chips mean, as the line says it. */
-function quickSplitPhrase(ctx: QuickMoreContext, draft: QuickDraft): string {
-  const mode: CostSplitMode = ctx.book?.defaultSplitMode ?? "ownership";
-  switch (ctx.split.kind) {
-    case "unchosen":
-      return m.cost_more_split_unchosen();
-    case "none":
-      return m.cost_more_split_none();
-    case "book_default":
-      return splitPhrase({
-        mode,
-        participants: draft.participants,
-        people: ctx.people,
-      });
-    case "equal":
-      return splitPhrase({
-        mode: "equal",
-        participants: ctx.split.participantIds ?? draft.participants,
-        people: ctx.people,
-      });
-  }
-}
-
-/** How many fields of the quick entry's section hold something other than a new entry's start. */
-export function quickMoreFilled(
-  draft: QuickDraft,
-  ctx: QuickMoreContext,
-): number {
-  const changed = [
-    ctx.receipt,
-    draft.paidByUserId !== ctx.defaultPayer,
-    ctx.split.kind !== "book_default",
-    draft.tagIds.length > 0,
-    draft.date !== ctx.today,
-    draft.payee.trim() !== "",
-    draft.title.trim() !== "",
-    draft.assetId !== "",
-  ];
-  return changed.filter(Boolean).length;
-}
-
-/** "Bezahlt von dir, nach Eigentum geteilt": who paid and how the quick entry is divided. */
-export function quickMoreSummary(
-  draft: QuickDraft,
-  ctx: QuickMoreContext,
-): string {
-  return moreLine([
-    payerPhrase({
-      several: false,
-      paidBy: draft.paidByUserId,
-      me: ctx.defaultPayer,
-      people: ctx.people,
-    }),
-    quickSplitPhrase(ctx, draft),
-  ]);
 }
 
 /** The request fields behind "Weitere Angaben" of a fuel receipt (a plain receipt has too few fields for the section). */

@@ -167,7 +167,7 @@
     await invalidateAfterOverlay();
   }
 
-  const submitHref = resolve("costs/quick?mode=receipt");
+  const submitHref = resolve("costs/receipts/new");
   const chip =
     "inline-flex min-h-10 max-w-full items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:min-h-11";
 </script>

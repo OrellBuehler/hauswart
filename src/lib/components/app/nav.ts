@@ -238,15 +238,9 @@ export function isMoreActive(pathname: string): boolean {
   return !mobileTabs.some((item) => isNavActive(item, pathname));
 }
 
-/**
- * Whether the bottom bar is shown on this page. Forms (`/new`, `/edit`) and the quick entry of costs
- * keep their save bar at the bottom of the screen.
- */
+/** Whether the bottom bar is shown on this page. Forms (`/new`, `/edit`) keep their save bar at the bottom of the screen. */
 export function showsBottomNav(pathname: string): boolean {
-  return (
-    !/\/(?:new|edit)\/?$/.test(pathname) &&
-    !/^\/costs\/quick\/?$/.test(pathname)
-  );
+  return !/\/(?:new|edit)\/?$/.test(pathname);
 }
 
 /** Pages that use the whole width from `md` on and bring their own margins: a list beside what it lists. */

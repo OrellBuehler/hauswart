@@ -5,6 +5,7 @@ import {
   type CostSplitMode,
 } from "#lib/api/enums.ts";
 import {
+  COST_TITLE_MAX,
   MAX_COST_MINOR,
   SHARE_BPS_TOTAL,
   createCostRequestSchema,
@@ -26,7 +27,7 @@ import {
 } from "#lib/money.ts";
 import { m } from "#lib/paraglide/messages.js";
 import { issuesToErrors } from "#lib/tasks/field-errors.ts";
-import { defaultBook, openBooks } from "./books";
+import { chooseEntryBook, defaultBook } from "./books";
 import {
   amountInputsOf,
   checkedAmountsOf,
@@ -53,6 +54,7 @@ import {
   type PayerInputs,
   type PayerMode,
 } from "./payers";
+import { categoryLabels } from "./labels";
 import { bearersOf, payersOf, personRef } from "./people";
 import {
   equalShares,
@@ -78,6 +80,7 @@ export {
 export type CostDraft = {
   /** The book the entry is booked into; empty only when no book is known (the server then takes its default). */
   bookId: string;
+  /** Left empty, the title is the payee, else the category (`entryTitle`). */
   title: string;
   /** The amount as typed. The sign comes from `refund`, or from a minus in the text. */
   amount: string;
@@ -185,7 +188,7 @@ export function startingBook(
   books: readonly CostBook[],
   bookId?: string | undefined,
 ): CostBook | undefined {
-  return openBooks(books).find((b) => b.id === bookId) ?? defaultBook(books);
+  return chooseEntryBook({ requested: bookId, books });
 }
 
 export function newDraft(defaults: NewDraftDefaults): CostDraft {
@@ -343,6 +346,33 @@ export function draftFromEntry(
 export type ParsedAmount =
   { ok: true; amountMinor: number } | { ok: false; error: string };
 
+/** A typed amount with the separator left dangling ("12." or "12,") is read as the whole number. */
+export function cleanAmount(text: string): string {
+  return text.trim().replace(/[.,]$/, "");
+}
+
+/** The title of an entry: what was typed, else the payee, else the name of the category; never longer than the API takes. */
+export function entryTitle(
+  draft: Pick<CostDraft, "title" | "payee" | "category">,
+): string {
+  const text =
+    draft.title.trim() ||
+    draft.payee.trim() ||
+    (draft.category ? categoryLabels[draft.category]() : "");
+  return text.slice(0, COST_TITLE_MAX);
+}
+
+/** The costs page for the book (and year, when it is not this one) an entry was booked into. */
+export function savedCostsQuery(
+  saved: Pick<CostEntry, "bookId" | "date">,
+  today: string,
+): string {
+  const params = new URLSearchParams({ book: saved.bookId });
+  const year = saved.date.slice(0, 4);
+  if (year !== today.slice(0, 4)) params.set("year", year);
+  return `?${params.toString()}`;
+}
+
 /** The signed amount in minor units: a refund is negative, and so is anything typed with a minus. */
 export function parseDraftAmount(
   amount: string,
@@ -352,7 +382,7 @@ export function parseDraftAmount(
   if (!currencySchema.safeParse(currency).success) {
     return { ok: false, error: m.cost_amount_needs_currency() };
   }
-  const value = readMoney(amount, currency);
+  const value = readMoney(cleanAmount(amount), currency);
   if (value === null) return { ok: false, error: m.field_required() };
   if (value === undefined) {
     return {
@@ -460,7 +490,6 @@ function check(
   options: BuildOptions = {},
 ): Checked {
   const errors: Record<string, string> = {};
-  if (!draft.title.trim()) errors.title = m.field_required();
   if (!currencySchema.safeParse(draft.currency).success) {
     errors.currency = m.cost_currency_invalid();
   }
@@ -642,7 +671,7 @@ export function buildCreateBody(
   const body = {
     ...(draft.bookId ? { bookId: draft.bookId } : {}),
     date: draft.date,
-    title: draft.title.trim(),
+    title: entryTitle(draft),
     amountMinor,
     currency: draft.currency,
     category: draft.category,
@@ -855,7 +884,7 @@ export function buildUpdateBody(
   }
   const outside = options.outside ?? NO_PEOPLE;
   const patch: Record<string, unknown> = {};
-  const title = draft.title.trim();
+  const title = entryTitle(draft);
   // A fuel log entry owns the date, amount, currency and device of the entry it booked: they stay with it.
   const owned = Boolean(entry.fuelLogId);
   // The amount and currency the entry will have.

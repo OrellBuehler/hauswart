@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { render } from "svelte/server";
 import type { Asset } from "#lib/api/schemas/assets.ts";
 import type { CostBook } from "#lib/api/schemas/cost-books.ts";
-import type { ReceiptKind } from "#lib/costs/quick.ts";
-import QuickReceipt from "./quick-receipt.svelte";
+import type { ReceiptKind } from "#lib/costs/receipt-form.ts";
+import ReceiptForm from "./receipt-form.svelte";
 
 const asset = (over: Partial<Asset>): Asset =>
   ({
@@ -38,7 +38,7 @@ const html = (
   assets: Asset[],
   props: { requestedKind?: ReceiptKind; fromCarId?: string | null } = {},
 ) =>
-  render(QuickReceipt as never, {
+  render(ReceiptForm as never, {
     props: {
       books: [book("b1", "Haushalt"), book("b2", "Auto")],
       assets,
@@ -113,6 +113,6 @@ describe("the form for a receipt in the queue", () => {
     expect(body).not.toContain("Wähle zuerst das Fahrzeug.");
     expect(
       html([car("car1", "Kombi")], { requestedKind: "fuel_receipt" }),
-    ).toContain('href="/costs"');
+    ).toContain('href="/costs/receipts"');
   });
 });

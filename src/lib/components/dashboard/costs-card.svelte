@@ -163,7 +163,7 @@
       {/if}
       {#if canWrite}
         <Button
-          href={resolve("costs/quick")}
+          href={resolve("costs/new")}
           variant="outline"
           size="lg"
           class="self-start"

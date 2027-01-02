@@ -136,7 +136,6 @@
 >
   <BookPicker
     id="move-book"
-    compact
     books={choices}
     bind:value={bookId}
     label={m.costs_move_to()}

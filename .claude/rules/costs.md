@@ -202,8 +202,8 @@ suggestedPaymentCount}`, the caller's own place across all books with recorded p
   everywhere; text cells that start with `= + - @` tab or CR get an apostrophe (formula injection).
 - **Recent categories** (`GET /costs/recent-categories?bookId=`, scope `read`; `costs_recent.go`): how often each category was used by the newest
   100 entries of each book (`RECENT_CATEGORY_ENTRIES`, newest = the list's order, every entry, archived books too) as rows `{bookId, category, count}` per
-  book in the order of the books, most used first; with `bookId` that book alone (404 when it does not exist). It is what the quick entry ranks its category
-  chips by (`rankCategories` adds the counts) instead of reading a hundred whole entries.
+  book in the order of the books, most used first; with `bookId` that book alone (404 when it does not exist). It is what the cost form (and the apps' quick entry) ranks the
+  categories by (`rankCategories` adds the counts) instead of reading a hundred whole entries.
 - **Defects and service log entries** carry `costs: {totalMinor, count}` (household currency, refunds netted; `totalMinor` counts an entry in another
   currency by its frozen conversion and leaves one without it out, `count` is every entry linked to it; their legacy `costEntryId` column is unused).
   The sum is a correlated subquery in the list select (`costsOfSQL`) plus, for the entries of group books, what the household's members bear of them

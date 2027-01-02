@@ -58,15 +58,15 @@ paths:
 - **Absolute asset paths.** `paths.relative` is `false` (pinned by `src/paths.test.ts`): the precached `/offline`
   page is served as the fallback on any URL, and relative `./_app/…` links would miss the cache on nested paths.
   `docker-smoke.sh` checks that the offline page links no relative assets and that every precache URL answers 200.
-- **Manifest extras and meta.** `shortcuts` (add expense `/costs/quick`, submit receipt `/costs/quick?mode=receipt`, new task, record defect,
-  emergency, search, in that order because Android launchers show about four; names in the browser's language), `color_scheme_dark`,
+- **Manifest extras and meta.** `shortcuts` (add expense `/costs/new`, submit receipt `/costs/receipts/new`, new task, record defect,
+  emergency, search, in that order because Android launchers show about four; names in the browser's language; an installed app keeps the addresses it was installed with for a while, so `/costs/quick`, the former address of both, redirects), `color_scheme_dark`,
   `categories`; `format-detection: telephone=no`. No `viewport-fit=cover` and the
   status bar stays `default` (iOS 26 draws an edge blur over `cover` pages), so safe-area insets are 0 except at the
   bottom where the shell adds them explicitly.
 - **No share target** (`share_target`; Chromium only, Safari ignores it): a shared file arrives as a multipart `POST` navigation to an address of the app.
-  Answering it takes either (a) a server route outside `/api/v1` (say `/costs/quick/share`): `crossSiteWrite` (`internal/web/server.go`) would refuse the
+  Answering it takes either (a) a server route outside `/api/v1` (say `/costs/receipts/share`): `crossSiteWrite` (`internal/web/server.go`) would refuse the
   request, so that one path needs its own exemption and its own guard (the session cookie is SameSite=Lax, which is no substitute for the origin
-  check), and the route should only park the file for the signed-in person and open the quick page to confirm it, never book anything; or (b) a
+  check), and the route should only park the file for the signed-in person and open the form for a receipt to confirm it, never book anything; or (b) a
   service worker `fetch` handler for that one `POST` that keeps the file in the worker's
   storage until the page uploads it, which the rule above ("never holds user data") would have to allow as a narrow, deliberate exception.
   Neither is built.

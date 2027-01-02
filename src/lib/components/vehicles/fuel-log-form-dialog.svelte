@@ -332,7 +332,6 @@
     {#if showBook}
       <BookPicker
         id="fuel-book"
-        compact
         books={selectableBooks}
         bind:value={draft.bookId}
         hint={m.fuel_book_hint()}

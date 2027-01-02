@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { COST_SPLIT_MODES, type CostSplitMode } from "#lib/api/enums.ts";
-  import Segmented from "#lib/components/tasks/segmented.svelte";
+  import type { CostSplitMode } from "#lib/api/enums.ts";
+  import Field from "#lib/components/tasks/field.svelte";
+  import OptionSelect from "#lib/components/tasks/option-select.svelte";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -8,7 +9,6 @@
   import {
     customSplitView,
     spread,
-    switchedTo,
     withInput,
     withRest,
     type CustomSplitInputs,
@@ -16,12 +16,19 @@
   } from "#lib/costs/custom-split.ts";
   import {
     equalPreview,
-    equalShares,
     parseShares,
     sharePreview,
+    type CostShareItem,
   } from "#lib/costs/form.ts";
-  import { splitModeHints, splitModeLabels } from "#lib/costs/labels.ts";
+  import { splitChoiceLabels, splitModeHints } from "#lib/costs/labels.ts";
   import type { CostPerson } from "#lib/costs/people.ts";
+  import { ownershipShareItems } from "#lib/costs/shares.ts";
+  import {
+    choiceOf,
+    splitChoices,
+    withChoice,
+    type SplitChoice,
+  } from "#lib/costs/split-choice.ts";
   import { formatPercent } from "#lib/format.ts";
   import { formatMoney } from "#lib/format-money.ts";
   import { m } from "#lib/paraglide/messages.js";
@@ -38,6 +45,7 @@
     parts = $bindable({}),
     typedIn = $bindable(""),
     people,
+    frozen,
     amountMinor,
     currency,
     error,
@@ -69,6 +77,8 @@
     typedIn?: SplitBy | "";
     /** Everybody who can be named: members and, in a group book, people outside the household; archived ones only where kept. */
     people: readonly CostPerson[];
+    /** The shares an entry split by ownership was booked with: they stay as long as the split does. */
+    frozen?: readonly CostShareItem[] | undefined;
     /** The entry's amount, when it is known and valid; shows each person's part. */
     amountMinor?: number | undefined;
     currency: string;
@@ -85,18 +95,10 @@
 
   const userIds = $derived(people.map((p) => p.id));
   const options = $derived(
-    COST_SPLIT_MODES.filter(
-      (value) => allowOwnership || value !== "ownership",
-    ).map((value) => ({
-      value,
-      label: splitModeLabels[value](),
-    })),
+    splitChoices({ ownership: allowOwnership, amounts: allowAmounts }).map(
+      (value) => ({ value, label: splitChoiceLabels[value]() }),
+    ),
   );
-  const splitByOptions = $derived([
-    { value: "percent" as const, label: m.cost_shares_by_percent() },
-    { value: "amount" as const, label: m.cost_shares_by_amount() },
-    { value: "parts" as const, label: m.cost_shares_by_parts() },
-  ]);
   const ctx = $derived({ amountMinor, userIds, currency });
   const inputs = $derived<CustomSplitInputs>({
     splitBy: allowAmounts ? splitBy : "percent",
@@ -106,6 +108,13 @@
     typedIn,
   });
   const view = $derived(customSplitView(inputs, ctx));
+  const choice = $derived(choiceOf(mode, view.splitBy));
+  const owned = $derived(frozen ?? ownershipShareItems(people));
+  const ownedParts = $derived(
+    amountMinor !== undefined
+      ? sharePreview(amountMinor, owned)
+      : new Map<string, number>(),
+  );
   const parsed = $derived(parseShares(shares, userIds));
   /** In percent each person's part of the amount; in amount mode the parts are the fields themselves. */
   const preview = $derived(
@@ -142,11 +151,15 @@
     typedIn = next.typedIn;
   }
 
-  function pick(next: CostSplitMode) {
-    if (next === "custom" && parsed.items.length === 0) {
-      shares = equalShares(userIds);
-    }
-    onmodechange?.(next);
+  function pick(next: SplitChoice) {
+    const picked = withChoice(
+      next,
+      { mode, inputs, participants, ownership: owned },
+      ctx,
+    );
+    mode = picked.mode;
+    apply(picked.inputs);
+    onmodechange?.(picked.mode);
   }
 
   function toggle(userId: string, on: boolean) {
@@ -157,23 +170,45 @@
 </script>
 
 <div class={cn("flex flex-col gap-3", className)}>
-  <div class="flex flex-col gap-2">
-    <span class="text-sm leading-none font-medium">{m.cost_split()}</span>
-    <Segmented
-      {options}
-      bind:value={mode}
-      label={m.cost_split()}
-      onchange={pick}
-    />
-    <p class="text-muted-foreground text-xs text-pretty">{hint}</p>
-  </div>
+  <Field id={`${id}-mode`} label={m.cost_split()} {hint}>
+    {#snippet children({ describedby })}
+      <OptionSelect
+        id={`${id}-mode`}
+        value={choice}
+        {options}
+        onchange={(next) => pick(next as SplitChoice)}
+        {describedby}
+      />
+    {/snippet}
+  </Field>
+
+  {#if mode === "ownership"}
+    <ul class="divide-y rounded-lg border">
+      {#each people as person (person.id)}
+        {@const bps =
+          owned.find((share) => share.userId === person.id)?.shareBps ?? 0}
+        {@const part = ownedParts.get(person.id)}
+        <li class="flex items-center gap-3 px-3 py-2.5 text-sm">
+          <span class="min-w-0 flex-1 truncate">{person.displayName}</span>
+          <span class="text-muted-foreground text-xs tabular-nums">
+            {m.cost_percent({ value: formatPercent(bps) })}
+          </span>
+          {#if part !== undefined}
+            <span class="min-w-20 text-end tabular-nums">
+              {formatMoney(part, currency)}
+            </span>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
 
   {#if mode === "equal" && allowParticipants}
     <div
       role="group"
       aria-labelledby={`${id}-whom`}
       aria-describedby={participantsError ? `${id}-whom-error` : undefined}
-      class="flex flex-col gap-1"
+      class="flex flex-col gap-2"
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span id={`${id}-whom`} class="text-sm leading-none font-medium">
@@ -190,12 +225,12 @@
           </Button>
         {/if}
       </div>
-      <ul class="flex flex-col">
+      <ul class="divide-y overflow-hidden rounded-lg border">
         {#each people as person (person.id)}
           {@const part = equalParts.get(person.id)}
           <li>
             <label
-              class="hover:bg-accent/50 flex min-h-11 cursor-pointer items-center gap-3 rounded-md px-1 py-1"
+              class="hover:bg-accent/50 flex min-h-11 cursor-pointer items-center gap-3 px-3 py-1"
             >
               <Checkbox
                 checked={participants.includes(person.id)}
@@ -216,7 +251,7 @@
                 {/if}
               </span>
               {#if part !== undefined}
-                <span class="text-muted-foreground text-xs tabular-nums">
+                <span class="text-sm tabular-nums">
                   {formatMoney(part, currency)}
                 </span>
               {/if}
@@ -233,19 +268,6 @@
   {/if}
 
   {#if mode === "custom"}
-    {#if allowAmounts}
-      <div class="flex flex-col gap-2">
-        <span class="text-sm leading-none font-medium">
-          {m.cost_shares_by()}
-        </span>
-        <Segmented
-          options={splitByOptions}
-          value={view.splitBy}
-          label={m.cost_shares_by()}
-          onchange={(next) => apply(switchedTo(inputs, next, ctx))}
-        />
-      </div>
-    {/if}
     <fieldset
       class="flex flex-col gap-3 rounded-lg border p-3"
       aria-describedby={error ? `${id}-error` : `${id}-total`}

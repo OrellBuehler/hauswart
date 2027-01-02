@@ -88,8 +88,8 @@ mobile/viewer/                   the 3D view of the mobile apps' web view: page.
                                  viewer-bundle.test.ts fails when either copy is stale (see "The 3D view" in mobile/CLAUDE.md)
 src/lib/costs/exchange.ts        client-safe: exact conversion of an amount into the household currency with a typed rate (BigInt), implied rate, `householdAmount`
 src/lib/costs/                   client-safe: recurrence.ts (the rule of a recurring cost, pure), names.ts (`nameKey`, how names of tags and books are compared); client-safe UI logic of the costs pages: books.ts (book choice, icons), book-memory.ts, filters.ts, form.ts (draft ->
-                                 request bodies), balances.ts (wording), settlements.ts (drafts, bodies, filters, `canSwapParties`), settlement-rights.ts (`mayRecordPayment`: who may record, change or delete a payment, the server's rule for the forms), load.ts, quick.ts (category ranking,
-                                 chips -> split, quick draft -> bodies), receipts.ts (queue page helpers), tags.ts (colours, choosing, names), budgets.ts
+                                 request bodies), balances.ts (wording), settlements.ts (drafts, bodies, filters, `canSwapParties`), settlement-rights.ts (`mayRecordPayment`: who may record, change or delete a payment, the server's rule for the forms), load.ts, categories.ts (what was used most), split-choice.ts (the one
+                                 list of ways to divide), save-errors.ts, receipt-form.ts (receipt draft -> body, its key), receipts.ts (queue page helpers), tags.ts (colours, choosing, names), budgets.ts
                                  (view, display, form), recurrences.ts (rule wording, preview, drafts, bodies), recurrence-controls.svelte.ts (pause, resume, book now),
                                  forecast.ts, forecast-values.ts (the forecast page: groups and words; the fields for years and prices),
                                  matches.ts (what the form asks the bank for), shares.ts (percent shares: parse, check, preview), custom-split.ts (the custom
@@ -100,7 +100,7 @@ src/lib/costs/                   client-safe: recurrence.ts (the rule of a recur
                                  household spent: conversion and the members' part of a group book), book-people.ts (the people section of the book form: draft, checks, requests,
                                  the 409 of people who cannot be left out), book-change.ts (what a form keeps when its book changes), move.ts (move dialog wording), import-labels.ts (labels of
                                  every import enum and refusal), import-queue.ts (`LatestOnly`: one request at a time, latest answer only, the budget wait),
-                                 import-page.ts (the import page's decisions: stale, why booking is off, which refusals clear, sheets offered, issue counts, done wording with the years); see "Costs in the web app", "Quick entry, receipts and the review flag in the
+                                 import-page.ts (the import page's decisions: stale, why booking is off, which refusals clear, sheets offered, issue counts, done wording with the years); see "Costs in the web app", "Receipts and the review flag in the
                                  web app", "Tags, budgets, recurring costs and bank matching in the web app", "The custom split typed as amounts",
                                  "Payers, parts, other currencies and people outside the household in the web app" and
                                  "Importing a spreadsheet"

@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { dismissHistoryHint, historyHintDismissed } from "./balance-hint";
 import {
   forgetBook,
-  loadQuickBook,
+  loadLastBook,
   loadRememberedBook,
   rememberBook,
-  rememberQuickBook,
+  rememberLastBook,
 } from "./book-memory";
 
 function storage(initial: Record<string, string> = {}) {
@@ -75,34 +75,34 @@ describe("the book of the last quick entry", () => {
   it("is nothing before a quick entry, and kept per person", () => {
     const store = storage();
     vi.stubGlobal("localStorage", store);
-    expect(loadQuickBook("u1")).toBeNull();
-    rememberQuickBook("u1", "b2");
-    expect(loadQuickBook("u1")).toBe("b2");
-    expect(loadQuickBook("u2")).toBeNull();
+    expect(loadLastBook("u1")).toBeNull();
+    rememberLastBook("u1", "b2");
+    expect(loadLastBook("u1")).toBe("b2");
+    expect(loadLastBook("u2")).toBeNull();
     expect(store.items.get("hauswart:quick-book:u1")).toBe("b2");
   });
 
   it("does not touch the book the costs page showed last", () => {
     vi.stubGlobal("localStorage", storage());
     rememberBook("u1", "b1");
-    rememberQuickBook("u1", "b2");
+    rememberLastBook("u1", "b2");
     expect(loadRememberedBook("u1")).toBe("b1");
     forgetBook("u1");
-    expect(loadQuickBook("u1")).toBe("b2");
+    expect(loadLastBook("u1")).toBe("b2");
   });
 
   it("stores no book when there is none to store", () => {
     const store = storage();
     vi.stubGlobal("localStorage", store);
-    rememberQuickBook("u1", "");
+    rememberLastBook("u1", "");
     expect(store.items.size).toBe(0);
   });
 
   it("goes without when the browser refuses storage, and says so in the log", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubGlobal("localStorage", refusing);
-    expect(loadQuickBook("u1")).toBeNull();
-    expect(() => rememberQuickBook("u1", "b2")).not.toThrow();
+    expect(loadLastBook("u1")).toBeNull();
+    expect(() => rememberLastBook("u1", "b2")).not.toThrow();
     expect(warn).toHaveBeenCalledTimes(2);
   });
 });

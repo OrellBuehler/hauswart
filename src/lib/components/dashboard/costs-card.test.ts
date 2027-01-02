@@ -59,10 +59,10 @@ describe("the dashboard's costs card", () => {
     expect(body).toContain("Saldo über alle Bücher");
   });
 
-  it("offers the quick entry to people who may book costs", () => {
-    expect(html(costs(), balances(), true)).toContain('href="/costs/quick"');
+  it("offers a new entry to people who may book costs", () => {
+    expect(html(costs(), balances(), true)).toContain('href="/costs/new"');
     expect(html(costs(), balances(), true)).toContain("Ausgabe erfassen");
-    expect(html(costs(), balances())).not.toContain("/costs/quick");
+    expect(html(costs(), balances())).not.toContain("/costs/new");
   });
 
   it("still shows the year and says so when the balances could not be worked out", () => {

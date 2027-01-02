@@ -14,7 +14,7 @@
   <title>{m.recurrence_edit_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<div class="flex flex-col gap-6">
+<div class="mx-auto flex w-full max-w-2xl flex-col gap-6">
   <div class="flex flex-col gap-4">
     <Button
       href={resolve(`costs/recurring/${data.recurrence.id}`)}
