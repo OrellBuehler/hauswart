@@ -710,8 +710,9 @@ and the calls that fetch them whole), `feature/outbox/` (`PendingRows.kt`: the r
   request under other privileges (a changed role or token) as another one, so an earlier attempt may have been carried out, and neither the same key (same 409) nor a new one (could do it twice) is safe; the text says it may have been carried out and to check. Other refused items can be sent again and discarded, not changed.
   **A task action is pinned to when and what it was entered for:** `occurrenceKey` is always sent (the state the screen showed: `TaskDetail.state`,
   the list's `Task.state`, `DashboardTask.occurrenceKey`, never the placeholder `none`), so a completion entered on Monday and sent on Wednesday settles
-  that occurrence, and when somebody else did meanwhile the server records one more completion for it (it never refuses an occurrence, see
-  `.claude/rules/tasks.md`) instead of settling the next one. `stampField = "completedAt"` (complete and skip, `keyInBody` only: the header's key compares
+  that occurrence, and when somebody else did meanwhile the server records one more completion for it instead of settling the next one. A task that does not come
+  again takes no second one: the answer is the first completion (`alreadySettled`, `finishedNotice`), and only one with a note or a service log
+  entry is refused (`already_settled`, `task_already_settled`), see `.claude/rules/tasks.md`. `stampField = "completedAt"` (complete and skip, `keyInBody` only: the header's key compares
   the body, so the body must not change between attempts) makes the sender add the time the item was made as that field when the item is sent
   **more than five minutes** after it was made and the body has none; a prompt send is unchanged (a fast device clock does nothing), a date the person
   chose is never replaced, and when the server refuses the stamped time as a future one (a device clock far ahead) the request is sent once more without it.

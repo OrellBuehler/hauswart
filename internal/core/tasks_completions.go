@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/orellbuehler/hauswart/internal/contract"
 	"github.com/orellbuehler/hauswart/internal/dates"
 	"github.com/orellbuehler/hauswart/internal/db"
+	"github.com/orellbuehler/hauswart/internal/js"
 	"github.com/orellbuehler/hauswart/internal/row"
 )
 
@@ -29,6 +31,8 @@ type CompleteInput struct {
 	CompletedAt    *dates.Instant
 	IdempotencyKey *string
 	CounterValue   *float64
+	// LogsWork: a service log entry is to be written with it.
+	LogsWork bool
 }
 
 func queryCompletions(c *app.Ctx, rest string, args ...any) ([]contract.Completion, error) {
@@ -115,9 +119,44 @@ func counterSnapshot(c *app.Ctx, task row.Task, completedDate string) (*float64,
 	return nil, err
 }
 
-// recordCompletion writes the completion with what follows of it (stock bookings, ...) in one transaction. replayed: the
-// idempotency key was used for this task before and nothing was written.
-func recordCompletion(c *app.Ctx, taskID string, in CompleteInput) (id string, replayed bool, err error) {
+// settlingCompletion is the completion that settled the occurrence asked for, nil while that one is open. The reasons are the
+// engine's verdict: a one-off, warranty or bill task and a condition that holds on keep showing an occurrence that is done,
+// every other task shows its next one. What was only skipped can still be done.
+func settlingCompletion(c *app.Ctx, task taskRecord, in CompleteInput) (*row.TaskCompletion, error) {
+	if task.State == nil || !isSettled(task.State.Reasons) {
+		return nil, nil
+	}
+	trigger, err := storedTrigger(task.Task)
+	if err != nil {
+		return nil, err
+	}
+	shown := task.State.OccurrenceKey
+	// Any completion settles a one-off task, also after its date was changed.
+	anyKey := trigger.Type == "one_off"
+	if in.OccurrenceKey != nil && *in.OccurrenceKey != shown && !anyKey {
+		return nil, nil
+	}
+	// A calendar whose events are all done shows no occurrence.
+	anyKey = anyKey || shown == "none"
+	return db.Find[row.TaskCompletion](c.DB, "WHERE task_id = ? AND revoked_at IS NULL AND kind IN (?, ?) AND (? OR occurrence_key = ?)"+
+		" ORDER BY completed_at DESC, rowid DESC", task.ID, contract.CompletionKindDone, in.Kind, anyKey, shown)
+}
+
+func isSettled(reasons []string) bool {
+	return slices.ContainsFunc(reasons, func(reason string) bool {
+		return reason == contract.DueReasonCompleted || reason == contract.DueReasonSkipped || reason == contract.DueReasonAcknowledged
+	})
+}
+
+type recorded struct {
+	id string
+	// replayed: the idempotency key was used for this task before. settled: the occurrence had a completion already.
+	// Nothing was written in either case.
+	replayed, settled bool
+}
+
+// recordCompletion writes the completion with what follows of it (stock bookings, ...) in one transaction.
+func recordCompletion(c *app.Ctx, taskID string, in CompleteInput) (out recorded, err error) {
 	err = c.Tx(func() error {
 		task, err := getTaskRecord(c, taskID)
 		if err != nil {
@@ -137,9 +176,20 @@ func recordCompletion(c *app.Ctx, taskID string, in CompleteInput) (id string, r
 				if found.TaskID != taskID {
 					return app.Conflict("This idempotency key was used for another task")
 				}
-				id, replayed = found.ID, true
+				out = recorded{id: found.ID, replayed: true}
 				return nil
 			}
+		}
+		settling, err := settlingCompletion(c, task, in)
+		if err != nil {
+			return err
+		}
+		if settling != nil {
+			if in.LogsWork || in.Note != nil && js.Trim(*in.Note) != "" {
+				return app.Conflict("This task is done already").With(map[string]any{"code": contract.CompletionConflictCodeAlreadySettled})
+			}
+			out = recorded{id: settling.ID, settled: true}
+			return nil
 		}
 		at := or(in.CompletedAt, c.Instant())
 		if int64(at) > c.Now+completionFutureToleranceMS {
@@ -169,29 +219,37 @@ func recordCompletion(c *app.Ctx, taskID string, in CompleteInput) (id string, r
 		if err != nil {
 			return err
 		}
-		id = done.ID
-		return OnCompletionRecorded.Emit(c, wire[CompletionFacts](done))
+		out.id = done.ID
+		if err := OnCompletionRecorded.Emit(c, wire[CompletionFacts](done)); err != nil {
+			return err
+		}
+		// In the same transaction, so the next request sees that the occurrence is settled.
+		_, err = evaluateTask(c, taskID)
+		return err
 	})
-	return id, replayed, err
+	return out, err
 }
 
 // CompleteTask records that a task was done or deliberately skipped and evaluates it, so the caller sees the next due date
-// at once. replayed is true when the idempotency key matched an earlier request and nothing was written.
+// at once. replayed is true when nothing was written: the idempotency key matched an earlier request, or the occurrence is
+// settled already, which answers the completion that settled it.
 func CompleteTask(c *app.Ctx, taskID string, in CompleteInput) (completion contract.Completion, task contract.Task, replayed bool, err error) {
-	id, replayed, err := recordCompletion(c, taskID, in)
+	out, replayed, err := completeTask(c, taskID, in)
+	return out.Completion, out.Task, replayed, err
+}
+
+func completeTask(c *app.Ctx, taskID string, in CompleteInput) (out contract.CompleteTaskResponse, replayed bool, err error) {
+	done, err := recordCompletion(c, taskID, in)
 	if err != nil {
-		return completion, task, false, err
+		return out, false, err
 	}
-	if !replayed {
-		if _, err := evaluateTask(c, taskID); err != nil {
-			return completion, task, false, err
-		}
+	if done.settled {
+		out.AlreadySettled = &done.settled
 	}
-	if completion, err = GetCompletion(c, id); err != nil {
-		return completion, task, replayed, err
+	if out.Completion, err = GetCompletion(c, done.id); err == nil {
+		out.Task, err = GetTask(c, taskID)
 	}
-	task, err = GetTask(c, taskID)
-	return completion, task, replayed, err
+	return out, done.replayed || done.settled, err
 }
 
 // CompleteTaskByCaller is what the complete endpoint does: the completion, the service log entry asked for with it and
@@ -207,10 +265,10 @@ func CompleteTaskByCaller(ctx context.Context, c *app.Ctx, taskID string, in con
 			return out, false, err
 		}
 	}
-	out.Completion, out.Task, replayed, err = CompleteTask(c, taskID, CompleteInput{
+	out, replayed, err = completeTask(c, taskID, CompleteInput{
 		Kind: contract.CompletionKindDone, Source: CompletionSourceFor(c.Principal, in.Source), UserID: c.UserID(),
 		Note: in.Note.V, OccurrenceKey: in.OccurrenceKey, CompletedAt: in.CompletedAt, IdempotencyKey: in.IdempotencyKey,
-		CounterValue: in.CounterValue,
+		CounterValue: in.CounterValue, LogsWork: in.ServiceLog != nil,
 	})
 	if err != nil {
 		return out, false, err
@@ -239,11 +297,10 @@ func CompleteTaskByCaller(ctx context.Context, c *app.Ctx, taskID string, in con
 
 // SkipTaskByCaller skips the occurrence.
 func SkipTaskByCaller(c *app.Ctx, taskID string, in contract.SkipTaskRequest) (out contract.CompleteTaskResponse, replayed bool, err error) {
-	out.Completion, out.Task, replayed, err = CompleteTask(c, taskID, CompleteInput{
+	return completeTask(c, taskID, CompleteInput{
 		Kind: contract.CompletionKindSkipped, Source: CompletionSourceFor(c.Principal, in.Source), UserID: c.UserID(),
 		Note: in.Note.V, OccurrenceKey: in.OccurrenceKey, CompletedAt: in.CompletedAt, IdempotencyKey: in.IdempotencyKey,
 	})
-	return out, replayed, err
 }
 
 // undoCompletion revokes a completion and evaluates its task, which restores the previous due date. Anyone may undo, within

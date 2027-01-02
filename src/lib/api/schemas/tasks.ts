@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ASSIGN_MODES,
+  COMPLETION_CONFLICT_CODES,
   COMPLETION_KINDS,
   COMPLETION_SOURCES,
   DUE_KINDS,
@@ -407,6 +408,13 @@ export const completeTaskResponseSchema = z.object({
   task: taskSchema,
   /** The service log entry created with `serviceLog`; null when none was asked for. */
   serviceLog: serviceLogEntrySchema.nullable(),
+  /** The occurrence was settled before this request: `completion` is the one that did it and nothing was written. */
+  alreadySettled: z.boolean().optional(),
+});
+
+/** `error.details` of a 409 that refuses a note or a service log entry for an occurrence that is settled. */
+export const completionConflictDetailsSchema = z.object({
+  code: z.enum(COMPLETION_CONFLICT_CODES),
 });
 
 export const snoozeTaskRequestSchema = z.strictObject({

@@ -410,9 +410,7 @@ func mayCompleteTask(a row.Appointment, task contract.Task) bool {
 			return false
 		}
 	}
-	return !slices.ContainsFunc(state.Reasons, func(reason string) bool {
-		return reason == contract.DueReasonCompleted || reason == contract.DueReasonSkipped || reason == contract.DueReasonAcknowledged
-	})
+	return !isSettled(state.Reasons)
 }
 
 func CompleteAppointment(c *app.Ctx, id string, in contract.CompleteAppointmentRequest) (out contract.CompleteAppointmentResponse, err error) {

@@ -38,12 +38,14 @@ struct TaskDetailScreen: View {
                             } label: {
                                 Label(tr("common_edit"), systemImage: "pencil")
                             }
-                            if !view.archived && state.waitingText == nil {
+                            if view.canComplete && state.waitingText == nil {
                                 Button {
                                     action = TaskActionRequest(taskId: id, mode: TaskActionStoreKt.ACTION_COMPLETE)
                                 } label: {
                                     Label(tr("task_complete_with_note"), systemImage: "square.and.pencil")
                                 }
+                            }
+                            if view.canSkip && state.waitingText == nil {
                                 Button {
                                     action = TaskActionRequest(taskId: id, mode: TaskActionStoreKt.ACTION_SKIP)
                                 } label: {
@@ -227,7 +229,7 @@ struct TaskDetailScreen: View {
                         .foregroundStyle(Tone.red)
                 }
             }
-            if !view.archived && state.waitingText == nil {
+            if view.canComplete && state.waitingText == nil {
                 Button {
                     if view.needsReading {
                         action = TaskActionRequest(taskId: id, mode: TaskActionStoreKt.ACTION_COMPLETE)

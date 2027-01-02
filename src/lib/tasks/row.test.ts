@@ -48,6 +48,26 @@ describe("the open notes of a task's asset on its row", () => {
   });
 });
 
+describe("what a listed task still offers", () => {
+  const withReasons = (...reasons: string[]) =>
+    rowFromTask(
+      { ...task, state: { reasons, currentAssigneeUserIds: [] } } as never,
+      new Map(),
+    );
+
+  it("is nothing once its occurrence is done, and completing once it was skipped", () => {
+    expect(withReasons("completed")).toMatchObject({
+      done: true,
+      settled: true,
+    });
+    expect(withReasons("skipped")).toMatchObject({
+      done: false,
+      settled: true,
+    });
+    expect(withReasons()).toMatchObject({ done: false, settled: false });
+  });
+});
+
 describe("the vehicle whose odometer a task counts on", () => {
   const entry = (odometerAssetId: string | null) =>
     ({
@@ -106,7 +126,7 @@ const taskWith = (state: object | null): Task =>
     archivedAt: null,
     snoozedUntil: null,
     commentCount: 0,
-    state,
+    state: state && { reasons: [], ...state },
   }) as unknown as Task;
 
 const guess = { date: "2026-11-03", confidence: "medium" };

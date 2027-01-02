@@ -18,11 +18,19 @@ export async function completeWithUndo(
   source: "manual" | "qr" = "manual",
 ): Promise<boolean> {
   try {
-    const { completion } = await api.call(endpoints.tasksComplete, {
+    const {
+      completion,
+      task: { title },
+      alreadySettled,
+    } = await api.call(endpoints.tasksComplete, {
       params: { id: task.id },
       body: { source },
     });
     await refreshAll();
+    if (alreadySettled) {
+      toast.info(m.toast_already_settled({ title }));
+      return true;
+    }
     toast.success(message, {
       duration: TOAST_MS,
       action: {

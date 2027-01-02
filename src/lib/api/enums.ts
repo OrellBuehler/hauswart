@@ -153,6 +153,9 @@ export const COST_CONFLICT_CODES = [
 ] as const;
 export type CostConflictCode = (typeof COST_CONFLICT_CODES)[number];
 
+/** `error.details.code` of the 409 on a completion with a note or a service log entry for an occurrence that is settled. */
+export const COMPLETION_CONFLICT_CODES = ["already_settled"] as const;
+
 /**
  * The parts of the household's data that `GET /sync/state` gives a token for: the token changes when anything a screen of
  * that part shows changed, so a client with a copy of the data reads again only the topics whose token moved. A newer

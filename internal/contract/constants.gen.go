@@ -279,6 +279,12 @@ const (
 var CommentEntityTypes = []string{CommentEntityTypeTask, CommentEntityTypeDefect, CommentEntityTypeAsset, CommentEntityTypeRoom, CommentEntityTypePart, CommentEntityTypeContact, CommentEntityTypeServiceLog, CommentEntityTypeAssetHint, CommentEntityTypeDocPage, CommentEntityTypeCost, CommentEntityTypeInsurancePolicy, CommentEntityTypeAppointment}
 
 const (
+	CompletionConflictCodeAlreadySettled = "already_settled"
+)
+
+var CompletionConflictCodes = []string{CompletionConflictCodeAlreadySettled}
+
+const (
 	CompletionKindDone    = "done"
 	CompletionKindSkipped = "skipped"
 )

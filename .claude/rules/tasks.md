@@ -54,8 +54,16 @@ paths:
   `notification` when it says so); a token is attributed by its kind (`mcp`, `ha`, otherwise
   `api`) and its own `source` field is ignored. `idempotencyKey` makes retries return the first
   completion (200 instead of 201). Undo is a soft revoke within 7 days of recording, by any member.
-  **A given `occurrenceKey` is stored as it is, and never refused**: an occurrence somebody settled already gets a second completion
-  row, and the next one is not settled by it. `completedAt` is checked only against the future (more than 5 minutes ahead is a 400
+  **An occurrence that is done takes no second completion** while the task still shows it: a one-off, warranty or bill task and a state
+  condition keep their occurrence when it is done (`state.reasons` has `completed` or `acknowledged`; a Home Assistant calendar without open
+  events too), so a repeat (another person, an old page, an app that waited offline) answers 200 with the completion that settled it and
+  `alreadySettled: true`, and nothing is written (`settlingCompletion`, `internal/core/tasks_completions.go`; recording and evaluating are one
+  transaction, so two requests at once cannot both get through). With a note or a `serviceLog`, which would be lost, it is a 409 with
+  `details.code` `already_settled`. Skipping is the same; what was only skipped can still be completed, and after an undo it is open again.
+  The clients offer no "Erledigt" then and nothing to skip or put off (`isDone` / `isSettled`: `lib/tasks/settled.ts`, `TaskRows.kt`;
+  `canComplete` / `canSkip` in the apps), and say "war schon abgeschlossen" without "Rückgängig", which would take back somebody else's completion.
+  **Any other given `occurrenceKey` is stored as it is**: a recurring task has moved on, so an occurrence somebody settled already gets a second
+  completion row, and the next one is not settled by it. `completedAt` is checked only against the future (more than 5 minutes ahead is a 400
   on the field); the idempotency key is looked up before that check and compared by task id only, so a repeat may carry other
   `completedAt`/`occurrenceKey` values than the first request. The apps queue completions and skips offline and send the
   occurrence they showed (`occurrenceKey` of the task's state; `DashboardTask.occurrenceKey` for a dashboard row) and, when the item

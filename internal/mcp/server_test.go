@@ -82,10 +82,10 @@ func post(t *testing.T, srv *Server, header map[string]string, body string) (int
 	return status, decoded(t, answer)
 }
 
-// sinceRecorded are the tools that are newer than the recorded lists, changedSince the ones with other arguments than then;
+// sinceRecorded are the tools that are newer than the recorded lists, changedSince the ones with other arguments or another description than then;
 // tests/mcp/server.test.ts names every tool.
 var sinceRecorded, changedSince = []string{"list_activity", "get_cost_forecast", "decide_cost_forecast"},
-	[]string{"create_task", "update_task", "create_asset", "update_asset"}
+	[]string{"create_task", "update_task", "create_asset", "update_asset", "complete_task"}
 
 func TestToolList(t *testing.T) {
 	var sets map[string]struct {

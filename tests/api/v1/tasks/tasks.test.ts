@@ -760,6 +760,194 @@ describe("tasks API", () => {
       ).toBe(400);
     });
 
+    describe("an occurrence that is done", () => {
+      const oneOff = { v: 1, type: "one_off", date: today(-5) };
+      const warranty = { v: 1, type: "warranty", until: today(5) };
+      type Done = {
+        completion: { id: string; kind: string };
+        task: { state: { reasons: string[]; occurrenceKey: string } };
+        alreadySettled?: boolean;
+      };
+      const entries = async (
+        call: ReturnType<typeof createCaller>,
+        taskId: string,
+      ) =>
+        (
+          (await call("GET", `/api/v1/completions?taskId=${taskId}`)).body as {
+            items: { id: string; kind: string }[];
+          }
+        ).items;
+
+      it.each([
+        ["one-off", oneOff],
+        ["warranty", warranty],
+      ])(
+        "takes no second completion (%s), whoever sends it and however",
+        async (_, trigger) => {
+          const { call } = await member();
+          const other = await member();
+          const task = (await create(call, { trigger })).body as TaskBody;
+          const path = `/api/v1/tasks/${task.id}/complete`;
+          const first = await call("POST", path, { json: { note: "gemacht" } });
+          expect(first.res.status).toBe(201);
+          const { completion, alreadySettled } = first.body as Done;
+          expect(alreadySettled).toBeUndefined();
+          const device = createCaller({
+            bearer: createTestToken(other.user, {
+              kind: "mobile",
+              scopes: ["read", "write"],
+            }).token,
+          });
+          for (const [caller, json] of [
+            [call, {}],
+            [other.call, { idempotencyKey: "another-tap-aaaa" }],
+            [
+              device,
+              {
+                idempotencyKey: "another-tap-bbbb",
+                occurrenceKey: task.state?.occurrenceKey,
+                completedAt: new Date(Date.now() - 3_600_000).toISOString(),
+              },
+            ],
+          ] as const) {
+            const again = await caller("POST", path, { json });
+            expect(again.res.status).toBe(200);
+            expect(again.body).toMatchObject({
+              completion: { id: completion.id, note: "gemacht" },
+              task: { state: { status: "ok", reasons: ["completed"] } },
+              alreadySettled: true,
+            });
+          }
+          const skipped = await call("POST", `/api/v1/tasks/${task.id}/skip`, {
+            json: {},
+          });
+          expect(skipped.res.status).toBe(200);
+          expect(skipped.body).toMatchObject({
+            completion: { id: completion.id, kind: "done" },
+            alreadySettled: true,
+          });
+          expect(await entries(call, task.id)).toHaveLength(1);
+        },
+      );
+
+      it("takes one of several that arrive at once", async () => {
+        const { call } = await member();
+        const task = (await create(call, { trigger: oneOff })).body as TaskBody;
+        const answers = await Promise.all(
+          Array.from({ length: 5 }, () =>
+            call("POST", `/api/v1/tasks/${task.id}/complete`, { json: {} }),
+          ),
+        );
+        expect(answers.map((r) => r.res.status).sort()).toEqual([
+          200, 200, 200, 200, 201,
+        ]);
+        expect(await entries(call, task.id)).toHaveLength(1);
+      });
+
+      it("answers the repeat of the same request as before", async () => {
+        const { call } = await member();
+        const task = (await create(call, { trigger: oneOff })).body as TaskBody;
+        const path = `/api/v1/tasks/${task.id}/complete`;
+        const json = { idempotencyKey: "same-tap-aaaa", note: "gemacht" };
+        const first = await call("POST", path, { json });
+        const second = await call("POST", path, { json });
+        expect([first.res.status, second.res.status]).toEqual([201, 200]);
+        expect((second.body as Done).completion.id).toBe(
+          (first.body as Done).completion.id,
+        );
+        expect((second.body as Done).alreadySettled).toBeUndefined();
+      });
+
+      it("refuses what would be lost: a note or a service log entry", async () => {
+        const { call } = await member();
+        const asset = (
+          await call("POST", "/api/v1/assets", {
+            json: { name: "Lüftung", kind: "device" },
+          })
+        ).body as { id: string };
+        const task = (
+          await create(call, { trigger: oneOff, assetId: asset.id })
+        ).body as TaskBody;
+        const path = `/api/v1/tasks/${task.id}/complete`;
+        await call("POST", path, { json: {} });
+        for (const json of [
+          { note: "noch etwas" },
+          { serviceLog: { kind: "maintenance", title: "Service" } },
+        ]) {
+          const r = await call("POST", path, { json });
+          expect([r.res.status, errorCode(r)]).toEqual([409, "conflict"]);
+          expect(r.body).toMatchObject({
+            error: { details: { code: "already_settled" } },
+          });
+        }
+        expect(await entries(call, task.id)).toHaveLength(1);
+        const log = (
+          await call("GET", `/api/v1/assets/${asset.id}/service-log`)
+        ).body as { items: unknown[] };
+        expect(log.items).toHaveLength(0);
+      });
+
+      it("takes one again after the first was undone", async () => {
+        const { call } = await member();
+        const task = (await create(call, { trigger: oneOff })).body as TaskBody;
+        const path = `/api/v1/tasks/${task.id}/complete`;
+        const first = (await call("POST", path, { json: {} })).body as Done;
+        await call("DELETE", `/api/v1/completions/${first.completion.id}`);
+        const again = await call("POST", path, { json: {} });
+        expect(again.res.status).toBe(201);
+        expect(await entries(call, task.id)).toHaveLength(1);
+      });
+
+      it("can still be done after it was skipped, once", async () => {
+        const { call } = await member();
+        const task = (await create(call, { trigger: oneOff })).body as TaskBody;
+        const skip = `/api/v1/tasks/${task.id}/skip`;
+        expect((await call("POST", skip, { json: {} })).res.status).toBe(201);
+        expect((await call("POST", skip, { json: {} })).res.status).toBe(200);
+        const path = `/api/v1/tasks/${task.id}/complete`;
+        const done = await call("POST", path, { json: {} });
+        expect(done.res.status).toBe(201);
+        expect((done.body as Done).task.state.reasons).toEqual(["completed"]);
+        expect((await call("POST", path, { json: {} })).res.status).toBe(200);
+        expect((await entries(call, task.id)).map((c) => c.kind)).toEqual([
+          "done",
+          "skipped",
+        ]);
+      });
+
+      it("leaves a recurring task its next one", async () => {
+        const { call } = await member();
+        const task = (await create(call, { trigger: interval(today(-1)) }))
+          .body as TaskBody;
+        const path = `/api/v1/tasks/${task.id}/complete`;
+        for (let i = 0; i < 2; i++)
+          expect((await call("POST", path, { json: {} })).res.status).toBe(201);
+        const late = await call("POST", path, {
+          json: { occurrenceKey: task.state?.occurrenceKey },
+        });
+        expect(late.res.status).toBe(201);
+        expect(await entries(call, task.id)).toHaveLength(3);
+      });
+
+      it("counts every completion a period asks for", async () => {
+        const { call } = await member();
+        const task = (
+          await create(call, {
+            trigger: { v: 1, type: "min_per_period", count: 3, period: "year" },
+          })
+        ).body as TaskBody;
+        for (let i = 0; i < 3; i++)
+          expect(
+            (
+              await call("POST", `/api/v1/tasks/${task.id}/complete`, {
+                json: {},
+              })
+            ).res.status,
+          ).toBe(201);
+        expect(await entries(call, task.id)).toHaveLength(3);
+      });
+    });
+
     it("refuses to complete an archived task", async () => {
       const { call } = await member();
       const task = (await create(call, {})).body as TaskBody;

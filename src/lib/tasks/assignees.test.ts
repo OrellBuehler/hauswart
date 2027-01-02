@@ -130,6 +130,7 @@ describe("a task row shows everyone the task belongs to", () => {
     snoozedUntil: null,
     state: {
       status: "open",
+      reasons: [],
       currentAssigneeUserId: "u1",
       currentAssigneeUserIds: ["u1", "u2"],
     },
@@ -145,7 +146,7 @@ describe("a task row shows everyone the task belongs to", () => {
   it("from a listed task of an older server", () => {
     const old = {
       ...task,
-      state: { status: "open", currentAssigneeUserId: "u2" },
+      state: { status: "open", reasons: [], currentAssigneeUserId: "u2" },
     } as unknown as Task;
     expect(rowFromTask(old, people).assignees).toEqual([
       { id: "u2", name: "Ben" },

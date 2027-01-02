@@ -81,13 +81,25 @@ internal suspend fun completeWithoutDialog(
             app.api.tasks.tasksComplete(taskId, body.copy(idempotencyKey = key))
         }
     when (delivery) {
-        is Delivery.Sent ->
-            shown(
-                TaskNotice(tr("toast_completed", "title" to title), UndoToken("completion", delivery.value.completion.id, taskId, null)),
-            )
+        is Delivery.Sent -> shown(finishedNotice("toast_completed", title, delivery.value))
         Delivery.Queued -> shown(TaskNotice(tr("m_outbox_queued_task"), null))
     }
 }
+
+/**
+ * What a completion or skip says ([key]), with its way back. An occurrence that was settled before says so instead, without a way back:
+ * that would take back what somebody else did.
+ */
+internal fun finishedNotice(
+    key: String,
+    title: String,
+    answer: TasksCompleteResponse,
+): TaskNotice =
+    if (answer.alreadySettled == true) {
+        TaskNotice(tr("toast_already_settled", "title" to title), null)
+    } else {
+        TaskNotice(tr(key, "title" to title), UndoToken("completion", answer.completion.id, answer.completion.taskId, null))
+    }
 
 data class TaskGroup(
     val key: String,

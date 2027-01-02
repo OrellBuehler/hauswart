@@ -19,6 +19,7 @@
   import { hintKindIcons, hintTones } from "#lib/hints/labels.ts";
   import { cn } from "#lib/utils.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { isDone } from "#lib/tasks/settled.ts";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
@@ -168,19 +169,21 @@
           >
             {#if task}
               <DueBadge state={task.state} />
-              <Button
-                size="lg"
-                disabled={watering !== null}
-                aria-label={m.plants_water_aria({ name: plant.name })}
-                onclick={() => water(plant.id, plant.name)}
-              >
-                {#if watering === plant.id}
-                  <LoaderCircleIcon class="animate-spin" />
-                {:else}
-                  <DropletsIcon />
-                {/if}
-                {m.plants_water()}
-              </Button>
+              {#if !isDone(task.state)}
+                <Button
+                  size="lg"
+                  disabled={watering !== null}
+                  aria-label={m.plants_water_aria({ name: plant.name })}
+                  onclick={() => water(plant.id, plant.name)}
+                >
+                  {#if watering === plant.id}
+                    <LoaderCircleIcon class="animate-spin" />
+                  {:else}
+                    <DropletsIcon />
+                  {/if}
+                  {m.plants_water()}
+                </Button>
+              {/if}
             {:else}
               <span class="text-muted-foreground text-xs">
                 {m.plants_no_plan()}

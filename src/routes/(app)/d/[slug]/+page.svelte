@@ -18,6 +18,7 @@
   import { Button } from "#lib/components/ui/button/index.js";
   import { formatDay } from "#lib/format.ts";
   import { m } from "#lib/paraglide/messages.js";
+  import { isDone } from "#lib/tasks/settled.ts";
   import type { PageProps } from "./$types";
 
   let { data }: PageProps = $props();
@@ -161,20 +162,22 @@
                 </a>
                 <DueBadge state={task.state} />
               </div>
-              <Button
-                size="lg"
-                variant="outline"
-                disabled={busy !== null}
-                aria-label={m.qr_done_anyway_aria({ title: task.title })}
-                onclick={() => done(task)}
-              >
-                {#if busy === task.id}
-                  <LoaderCircleIcon class="animate-spin" />
-                {:else}
-                  <CheckIcon />
-                {/if}
-                {m.qr_done()}
-              </Button>
+              {#if !isDone(task.state)}
+                <Button
+                  size="lg"
+                  variant="outline"
+                  disabled={busy !== null}
+                  aria-label={m.qr_done_anyway_aria({ title: task.title })}
+                  onclick={() => done(task)}
+                >
+                  {#if busy === task.id}
+                    <LoaderCircleIcon class="animate-spin" />
+                  {:else}
+                    <CheckIcon />
+                  {/if}
+                  {m.qr_done()}
+                </Button>
+              {/if}
             </li>
           {/each}
         </ul>

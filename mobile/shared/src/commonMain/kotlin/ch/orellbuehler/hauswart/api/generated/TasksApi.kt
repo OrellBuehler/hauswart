@@ -114,7 +114,7 @@ class TasksApi internal constructor(
     /**
      * Mark a task done
      *
-     * Returns the completion and the re-evaluated task. A repeated idempotencyKey returns the first completion with status 200. Browser sessions are attributed as manual (or qr when sent); API tokens by their kind (mcp, ha, otherwise api) and their source field is ignored. Linked spare parts are taken out of stock. With serviceLog the work is also logged on the task's asset (400 for a task without an asset); the entry comes back as serviceLog, and serviceLog.resolvedNoteIds resolves notes of that asset with it (undoing the completion reopens them, except a note that has become a defect meanwhile; another asset's note is a 400 and nothing is completed). The returned task is read after the entry was written, so its openNoteCount is current. A counterValue of a task that counts on a vehicle's odometer is a reading of it: A reading below the one before its date or above the one after it is a 400 on the value field (`counterValue` here) whose `details` carry `code` (`lower_than_previous` or `higher_than_next`), `field` and `reading` (`{value, date}` of the neighbouring reading in the way) besides the English field error; no such code for any other problem.
+     * Returns the completion and the re-evaluated task. A repeated idempotencyKey returns the first completion with status 200. So does an occurrence that is done already while the task still shows it (a one-off, warranty or bill task, a condition that holds on): it takes no second completion, the answer is the one that settled it, with alreadySettled true. With a note or a serviceLog, which would be lost, that is a 409 with details.code already_settled. Undo the completion to record another one; what was skipped can still be completed. Browser sessions are attributed as manual (or qr when sent); API tokens by their kind (mcp, ha, otherwise api) and their source field is ignored. Linked spare parts are taken out of stock. With serviceLog the work is also logged on the task's asset (400 for a task without an asset); the entry comes back as serviceLog, and serviceLog.resolvedNoteIds resolves notes of that asset with it (undoing the completion reopens them, except a note that has become a defect meanwhile; another asset's note is a 400 and nothing is completed). The returned task is read after the entry was written, so its openNoteCount is current. A counterValue of a task that counts on a vehicle's odometer is a reading of it: A reading below the one before its date or above the one after it is a 400 on the value field (`counterValue` here) whose `details` carry `code` (`lower_than_previous` or `higher_than_next`), `field` and `reading` (`{value, date}` of the neighbouring reading in the way) besides the English field error; no such code for any other problem.
      */
     suspend fun tasksComplete(
         id: String,
@@ -125,7 +125,7 @@ class TasksApi internal constructor(
     /**
      * Skip the current occurrence of a task
      *
-     * Like complete, but recorded as skipped: the next occurrence follows without counting as done.
+     * Like complete, but recorded as skipped: the next occurrence follows without counting as done. An occurrence that is done or skipped already stays as it is (alreadySettled, as for complete).
      */
     suspend fun tasksSkip(
         id: String,
@@ -366,6 +366,7 @@ data class TasksCompleteResponse(
     val completion: Completion,
     val task: Task,
     val serviceLog: ServiceLogEntry?,
+    val alreadySettled: Boolean? = null,
 )
 
 @Serializable
