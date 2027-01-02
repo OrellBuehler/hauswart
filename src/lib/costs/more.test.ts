@@ -6,7 +6,7 @@ import {
   BOOK_MORE_FIELDS,
   COST_MORE_FIELDS,
   FUEL_RECEIPT_MORE_FIELDS,
-  QUICK_MORE_FIELDS,
+  PAYMENT_FIELDS,
   RECURRENCE_MORE_FIELDS,
   SETTLEMENT_MORE_FIELDS,
   acceptMoreFilled,
@@ -18,15 +18,12 @@ import {
   fuelReceiptMoreFilled,
   hasMoreError,
   moreLine,
-  quickMoreFilled,
-  quickMoreSummary,
   recurrenceMoreFilled,
   recurrenceMoreSummary,
   settlementMoreFilled,
   settlementMoreSummary,
   type PaymentMoreContext,
 } from "./more";
-import { newQuickDraft, quickSplit } from "./quick";
 import { newRecurrenceDraft } from "./recurrences";
 import { emptySettlementDraft } from "./settlements";
 
@@ -58,7 +55,6 @@ const flat = book();
 const trip = book({ id: "b2", name: "Ferien", defaultSplitMode: "equal" });
 
 const ctx: PaymentMoreContext = {
-  household: "CHF",
   defaultPayer: "u1",
   people,
   bookMode: "ownership",
@@ -99,11 +95,13 @@ describe("hasMoreError", () => {
   });
 
   it("knows the fields of every form", () => {
-    expect(hasMoreError({ shares: "x" }, RECURRENCE_MORE_FIELDS)).toBe(true);
+    expect(hasMoreError({ shares: "x" }, RECURRENCE_MORE_FIELDS)).toBe(false);
+    expect(hasMoreError({ shares: "x" }, COST_MORE_FIELDS)).toBe(false);
+    expect(hasMoreError({ shares: "x" }, PAYMENT_FIELDS)).toBe(true);
+    expect(hasMoreError({ shares: "x" }, ACCEPT_MORE_FIELDS)).toBe(true);
     expect(hasMoreError({ dayOfMonth: "x" }, RECURRENCE_MORE_FIELDS)).toBe(
       true,
     );
-    expect(hasMoreError({ participants: "x" }, QUICK_MORE_FIELDS)).toBe(true);
     expect(hasMoreError({ note: "x" }, SETTLEMENT_MORE_FIELDS)).toBe(true);
     expect(hasMoreError({ amountMinor: "x" }, SETTLEMENT_MORE_FIELDS)).toBe(
       false,
@@ -134,10 +132,10 @@ describe("the cost form", () => {
       summary: "Rückerstattung, bezahlt von dir, nach Eigentum geteilt",
     },
     {
-      name: "another currency",
+      name: "another currency, which stands beside the amount",
       change: (d) => (d.currency = "EUR"),
-      filled: 1,
-      summary: "Bezahlt von dir, nach Eigentum geteilt, in EUR",
+      filled: 0,
+      summary: "Bezahlt von dir, nach Eigentum geteilt",
     },
     {
       name: "another person paid",
@@ -241,6 +239,22 @@ describe("the cost form", () => {
     expect(costMoreFilled(draft, { ...ctx, bookMode: "equal" })).toBe(0);
   });
 
+  it("leaves out who paid and how it is split when both stand above the section", () => {
+    const above = { ...ctx, paymentAbove: true };
+    const draft = {
+      ...fresh(),
+      paidByUserId: "u2",
+      splitMode: "custom" as const,
+    };
+    expect(costMoreFilled(draft, above)).toBe(0);
+    expect(costMoreSummary(draft, above)).toBe("");
+    draft.refund = true;
+    draft.payee = "Beispiel Laden";
+    expect(costMoreFilled(draft, above)).toBe(2);
+    expect(costMoreSummary(draft, above)).toBe("Rückerstattung");
+    expect(costMoreFilled(draft, { ...above, receipt: true })).toBe(3);
+  });
+
   it("names a person who is gone", () => {
     const draft = { ...fresh(), paidByUserId: "gone" };
     expect(costMoreSummary(draft, ctx)).toBe(
@@ -290,14 +304,14 @@ describe("the recurring cost form", () => {
     expect(recurrenceMoreFilled(d, ctx)).toBe(1);
   });
 
-  it("names a refund and another currency", () => {
+  it("names a refund, and not the currency beside the amount", () => {
     const d = draft();
     d.refund = true;
     d.currency = "EUR";
     expect(recurrenceMoreSummary(d, ctx)).toBe(
-      "Rückerstattung, bezahlt von dir, nach Eigentum geteilt, in EUR",
+      "Rückerstattung, bezahlt von dir, nach Eigentum geteilt",
     );
-    expect(recurrenceMoreFilled(d, ctx)).toBe(2);
+    expect(recurrenceMoreFilled(d, ctx)).toBe(1);
   });
 });
 
@@ -343,77 +357,6 @@ describe("the dialog that books a bank suggestion", () => {
     expect(acceptMoreSummary({ ...start, paidByUserId: "u2" }, accept)).toBe(
       "Bezahlt von Ben, nach Eigentum geteilt",
     );
-  });
-});
-
-describe("the quick entry", () => {
-  const quick = () =>
-    newQuickDraft({
-      today: "2026-12-17",
-      bookId: "b1",
-      paidByUserId: "u1",
-      userIds,
-      books: [flat, trip],
-    });
-  const quickCtx = (
-    draft: ReturnType<typeof quick>,
-    over: { book?: CostBook; receipt?: boolean } = {},
-  ) => {
-    const chosen = over.book ?? flat;
-    return {
-      defaultPayer: "u1",
-      people,
-      book: chosen,
-      split: quickSplit(chosen, draft.participants, userIds, draft.notShared),
-      today: "2026-12-17",
-      receipt: over.receipt ?? false,
-    };
-  };
-
-  it("starts with nothing in the section", () => {
-    const d = quick();
-    expect(quickMoreFilled(d, quickCtx(d))).toBe(0);
-    expect(quickMoreSummary(d, quickCtx(d))).toBe(
-      "Bezahlt von dir, nach Eigentum geteilt",
-    );
-  });
-
-  it("says equal for a book that splits equally", () => {
-    const d = { ...quick(), bookId: "b2" };
-    expect(quickMoreSummary(d, quickCtx(d, { book: trip }))).toBe(
-      "Bezahlt von dir, gleich unter allen geteilt",
-    );
-  });
-
-  it("names who paid and who it is for", () => {
-    const d = { ...quick(), paidByUserId: "u2", participants: ["u1"] };
-    expect(quickMoreSummary(d, quickCtx(d))).toBe(
-      "Bezahlt von Ben, gleich unter Anna geteilt",
-    );
-    expect(quickMoreFilled(d, quickCtx(d))).toBe(2);
-  });
-
-  it("says that nobody is chosen and that it is not shared", () => {
-    const none = { ...quick(), participants: [] as string[] };
-    expect(quickMoreSummary(none, quickCtx(none))).toBe(
-      "Bezahlt von dir, niemand ausgewählt",
-    );
-    const notShared = { ...none, notShared: true };
-    expect(quickMoreSummary(notShared, quickCtx(notShared))).toBe(
-      "Bezahlt von dir, nicht geteilt",
-    );
-  });
-
-  it("counts the rest of the section", () => {
-    const d = {
-      ...quick(),
-      date: "2026-12-16",
-      payee: "Beispiel Laden",
-      title: "Einkauf",
-      assetId: "a1",
-      tagIds: ["t1"],
-    };
-    expect(quickMoreFilled(d, quickCtx(d, { receipt: true }))).toBe(6);
   });
 });
 

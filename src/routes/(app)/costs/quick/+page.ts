@@ -1,34 +1,17 @@
-import { createApiClient } from "#lib/api/client.ts";
-import {
-  loadCostBooks,
-  loadCostTags,
-  loadHouseholdToday,
-  tryLoadFinanceConnected,
-} from "#lib/costs/load.ts";
-import { loadDirectory, loadPlaces } from "#lib/tasks/load.ts";
+import { redirect } from "@sveltejs/kit";
 import type { PageLoad } from "./$types";
 
-export const load: PageLoad = async ({ fetch, url, untrack }) => {
-  const client = createApiClient(fetch);
-  // The mode and book in the address are read by the page; they must not load everything again.
-  const redirectTo = untrack(() => url.pathname + url.search);
-  // The recent categories that order the chips are fetched by the form itself, so the page does not wait for them.
-  const [{ household, today }, books, people, places, tags, financeConnected] =
-    await Promise.all([
-      loadHouseholdToday(client, redirectTo),
-      loadCostBooks(client, redirectTo),
-      loadDirectory(client, redirectTo),
-      loadPlaces(client, redirectTo),
-      loadCostTags(client, redirectTo),
-      tryLoadFinanceConnected(client, redirectTo),
-    ]);
-  return {
-    books,
-    tags,
-    financeConnected,
-    people,
-    assets: places.assets.filter((asset) => !asset.archivedAt),
-    currency: household.currency,
-    today,
-  };
+/** What the two pages that replaced the quick entry understand of its address. */
+const CARRIED = { expense: ["book"], receipt: ["kind", "asset"] } as const;
+
+/** Installed apps keep the addresses of their home screen shortcuts, and so do bookmarks. */
+export const load: PageLoad = ({ url }) => {
+  const receipt = url.searchParams.get("mode") === "receipt";
+  const query = new URLSearchParams();
+  for (const name of CARRIED[receipt ? "receipt" : "expense"]) {
+    const value = url.searchParams.get(name);
+    if (value) query.set(name, value);
+  }
+  const path = receipt ? "/costs/receipts/new" : "/costs/new";
+  redirect(307, query.size > 0 ? `${path}?${query}` : path);
 };

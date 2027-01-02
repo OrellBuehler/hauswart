@@ -12,6 +12,7 @@ import {
   bookIcons,
   bookParam,
   chooseBook,
+  chooseEntryBook,
   defaultBook,
   fuelBook,
   memberBookChoices,
@@ -163,6 +164,49 @@ describe("chooseBook", () => {
       fromMemory: false,
       staleMemory: false,
     });
+  });
+});
+
+describe("the book a new entry starts in", () => {
+  const choose = (input: Partial<Parameters<typeof chooseEntryBook>[0]>) =>
+    chooseEntryBook({ books, ...input })?.id;
+
+  it("is the one in the address, then the last entry's, then the costs page's, then the default", () => {
+    const open = [...books, book({ id: "b5", name: "Auto" })];
+    expect(
+      choose({
+        requested: "b2",
+        lastUsed: "b5",
+        remembered: "b1",
+        books: open,
+      }),
+    ).toBe("b2");
+    expect(choose({ lastUsed: "b5", remembered: "b2", books: open })).toBe(
+      "b5",
+    );
+    expect(choose({ remembered: "b2" })).toBe("b2");
+    expect(choose({})).toBe("b1");
+  });
+
+  it("skips a book that takes no entries or does not exist", () => {
+    expect(choose({ requested: "b4", lastUsed: "b2" })).toBe("b2");
+    expect(choose({ requested: "gone", remembered: "b2" })).toBe("b2");
+    expect(choose({ requested: "b4" })).toBe("b1");
+  });
+
+  it("reads 'every book' (empty) as no choice", () => {
+    expect(choose({ remembered: "" })).toBe("b1");
+    expect(choose({ requested: null, lastUsed: null })).toBe("b1");
+  });
+
+  it("may be a group book: the form knows its people", () => {
+    const trip = book({ id: "g1", name: "Reise", group: true });
+    expect(choose({ lastUsed: "g1", books: [...books, trip] })).toBe("g1");
+  });
+
+  it("is the first open book without a default, and none without books", () => {
+    expect(choose({ books: [book({ id: "x" }), book({ id: "y" })] })).toBe("x");
+    expect(choose({ books: [] })).toBeUndefined();
   });
 });
 

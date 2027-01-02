@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+No database migrations.
+
+### Changed
+
+- **One form for costs in the browser.** Entering a cost and editing it is the same page now; the short form beside the full one is gone. The
+  book, who paid, the split, the category and the currency are dropdowns instead of rows of tabs. Who paid and how it is split are always
+  on screen when there is more than one person, and percent, amounts and parts (2 : 1) are in the same list as "by ownership" and "equally", with what each
+  person bears next to the name. The title is optional: without one the payee counts, else the category. The form for recurring costs looks the same.
+- **Handing in a receipt without typing anything has a page of its own**, linked from the cost form, the receipts and the dashboard. Shortcuts on the
+  home screen and bookmarks to the old page lead to the new ones.
+
 ## 1.5.2
 
 No database migrations. The apps from 1.5.1 and before work with it as they are.

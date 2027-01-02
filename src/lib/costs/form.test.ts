@@ -5,13 +5,16 @@ import {
   buildCreateBody,
   buildUpdateBody,
   chosenParticipants,
+  cleanAmount,
   customSplitOf,
   draftFromEntry,
   entryParticipants,
+  entryTitle,
   equalShares,
   newDraft,
   parseDraftAmount,
   parseShares,
+  savedCostsQuery,
   equalPreview,
   sharePreview,
   splitAfterBook,
@@ -323,12 +326,7 @@ describe("creating", () => {
       USERS,
     );
     expect(body).toBeUndefined();
-    expect(Object.keys(errors).sort()).toEqual([
-      "currency",
-      "date",
-      "shares",
-      "title",
-    ]);
+    expect(Object.keys(errors).sort()).toEqual(["currency", "date", "shares"]);
   });
 
   it("explains an amount that is not a number or zero", () => {
@@ -1309,5 +1307,66 @@ describe("a custom split by amount", () => {
         { userId: "u2", amountMinor: 50000 },
       ],
     });
+  });
+});
+
+describe("amounts and titles", () => {
+  it("reads a dangling separator as the whole number", () => {
+    expect(cleanAmount(" 12. ")).toBe("12");
+    expect(cleanAmount("12,")).toBe("12");
+    expect(cleanAmount("12,50")).toBe("12,50");
+    expect(cleanAmount("")).toBe("");
+    expect(parseDraftAmount("12.", false, "CHF")).toEqual({
+      ok: true,
+      amountMinor: 1200,
+    });
+  });
+
+  it("titles an entry by what was typed, else the payee, else the category", () => {
+    expect(
+      entryTitle({
+        title: " Wocheneinkauf ",
+        payee: "Beispiel AG",
+        category: "groceries",
+      }),
+    ).toBe("Wocheneinkauf");
+    expect(
+      entryTitle({ title: " ", payee: " Beispiel AG ", category: "groceries" }),
+    ).toBe("Beispiel AG");
+    expect(entryTitle({ title: "", payee: "", category: "groceries" })).toBe(
+      m.cost_category_groceries(),
+    );
+    expect(entryTitle({ title: "", payee: "", category: "" })).toBe("");
+  });
+
+  it("never makes a title longer than the API takes", () => {
+    expect(
+      entryTitle({
+        title: "x".repeat(300),
+        payee: "",
+        category: "groceries",
+      }),
+    ).toHaveLength(200);
+  });
+
+  it("books an entry without a title under its category, and gives an emptied title back to it", () => {
+    const { body } = buildCreateBody(draft({ title: "" }), USERS);
+    expect(body).toMatchObject({ title: m.cost_category_repair() });
+    const stored = entry({ title: "Dishwasher repair", payee: null });
+    const edited = { ...draftFromEntry(stored, USERS), title: "" };
+    expect(buildUpdateBody(edited, stored, USERS).body).toEqual({
+      title: m.cost_category_repair(),
+    });
+  });
+});
+
+describe("where the person lands after saving", () => {
+  it("opens the book the entry went to, and the year only when it is another", () => {
+    expect(
+      savedCostsQuery({ bookId: "b2", date: "2026-10-01" }, "2026-10-12"),
+    ).toBe("?book=b2");
+    expect(
+      savedCostsQuery({ bookId: "b2", date: "2025-12-31" }, "2026-10-12"),
+    ).toBe("?book=b2&year=2025");
   });
 });

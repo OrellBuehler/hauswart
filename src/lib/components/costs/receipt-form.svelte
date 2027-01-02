@@ -34,15 +34,14 @@
   } from "#lib/costs/more.ts";
   import {
     buildReceiptTaskBody,
-    isKeyConflict,
     newReceiptDraft,
-    quickErrorMessage,
     receiptKeyFor,
     receiptTaskErrors,
     type ReceiptDraft,
     type ReceiptKey,
     type ReceiptKind,
-  } from "#lib/costs/quick.ts";
+  } from "#lib/costs/receipt-form.ts";
+  import { isKeyConflict, saveErrorMessage } from "#lib/costs/save-errors.ts";
   import { apiErrorMessage } from "#lib/error-message.ts";
   import { isApiError } from "#lib/api/errors.ts";
   import { hasBattery } from "#lib/garage/parts.ts";
@@ -61,7 +60,6 @@
     today,
     requestedKind = "receipt",
     fromCarId = null,
-    active = true,
   }: {
     /** Every cost book, archived ones included (only open ones are offered). */
     books: CostBook[];
@@ -73,13 +71,11 @@
     requestedKind?: ReceiptKind;
     /** The car whose page the form was opened from: it is chosen, and the form leads back to its fuel log. */
     fromCarId?: string | null;
-    /** The form is on screen: the page keeps it mounted next to the expense form, which must not load a car for it. */
-    active?: boolean;
   } = $props();
 
   /** The choice that leaves the book to whoever reads the receipt. */
   const OPEN = "__open__";
-  /** Chips up to this many books or cars, a select beyond. */
+  /** Chips up to this many cars, a select beyond. */
   const CHIPS_MAX = 5;
 
   const cars = $derived(assets.filter((asset) => asset.kind === "vehicle"));
@@ -127,7 +123,7 @@
    */
   const reading = new VehicleReading();
   $effect(() => {
-    if (!active || !carId) return;
+    if (!carId) return;
     const id = carId;
     return untrack(() => reading.load(id));
   });
@@ -276,8 +272,8 @@
             onClick: () =>
               void goto(
                 isFuel
-                  ? resolve("costs/quick?mode=receipt&kind=fuel")
-                  : resolve("costs/quick?mode=receipt"),
+                  ? resolve("costs/receipts/new?kind=fuel")
+                  : resolve("costs/receipts/new"),
               ),
           },
     });
@@ -321,7 +317,7 @@
             ? m.form_check_fields()
             : isApiError(err) && !isKeyConflict(err)
               ? uploadErrorMessage(err)
-              : quickErrorMessage(err, "receipt");
+              : saveErrorMessage(err, "receipt");
         // Only a key that stands for another receipt is spent; for every other failure the same key is right for the retry.
         if (isKeyConflict(err)) {
           upload = { key: newIdempotencyKey(), sent: null };
@@ -342,41 +338,24 @@
 
 {#snippet bookField()}
   {#if open.length > 1}
-    <div class="flex min-w-0 flex-col gap-2">
-      <span class="text-sm leading-none font-medium">
-        {m.cost_book()}
-        <span class="text-muted-foreground font-normal">
-          ({m.common_optional()})
-        </span>
-      </span>
-      {#if open.length <= CHIPS_MAX}
-        <ChoiceChips
-          options={bookOptions}
-          label={m.cost_book()}
-          bind:value={bookChoice}
-          disabled={busy}
-          invalid={Boolean(errors.bookId)}
-          describedby={errors.bookId ? "queue-book-error" : undefined}
-        />
-      {:else}
+    <Field
+      id="queue-book"
+      label={m.cost_book()}
+      optional
+      hint={m.quick_receipt_book_hint()}
+      error={errors.bookId}
+    >
+      {#snippet children({ describedby, invalid })}
         <OptionSelect
           id="queue-book"
           bind:value={bookChoice}
           options={bookOptions}
           disabled={busy}
-          invalid={Boolean(errors.bookId)}
-          describedby={errors.bookId ? "queue-book-error" : undefined}
+          {invalid}
+          {describedby}
         />
-      {/if}
-      <p class="text-muted-foreground text-xs text-pretty">
-        {m.quick_receipt_book_hint()}
-      </p>
-      {#if errors.bookId}
-        <p id="queue-book-error" class="text-destructive text-xs text-pretty">
-          {errors.bookId}
-        </p>
-      {/if}
-    </div>
+      {/snippet}
+    </Field>
   {/if}
   <GroupBooksNote {books} form={!fuel} />
 {/snippet}
@@ -565,7 +544,7 @@
     {/if}
     <div class="flex gap-2">
       <Button
-        href={fromCarId ? fuelLogHref(fromCarId) : resolve("costs")}
+        href={fromCarId ? fuelLogHref(fromCarId) : resolve("costs/receipts")}
         variant="outline"
         size="lg"
         class={cn(

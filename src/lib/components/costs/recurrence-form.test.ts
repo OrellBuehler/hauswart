@@ -15,6 +15,9 @@ const book = {
   group: false,
 } as CostBook;
 
+const anna = { id: "u1", displayName: "Anna", ownershipBps: 10_000 };
+const ben = { id: "u2", displayName: "Ben", ownershipBps: 0 };
+
 const recurrence = (currency: string): CostRecurrence =>
   ({
     id: "r1",
@@ -52,13 +55,13 @@ const recurrence = (currency: string): CostRecurrence =>
     updatedAt: "2026-01-01T08:00:00.000Z",
   }) as CostRecurrence;
 
-const html = (currency: string) =>
+const html = (currency: string, people = [anna]) =>
   render(RecurrenceForm as never, {
     props: {
       recurrence: recurrence(currency),
       rooms: [],
       assets: [],
-      people: [{ id: "u1", displayName: "Anna", ownershipBps: 10_000 }],
+      people,
       books: [book],
       tags: [],
       currency: "CHF",
@@ -81,5 +84,13 @@ describe("RecurrenceForm", () => {
     expect(body).not.toContain(
       m.recurrence_currency_other_hint({ currency: "CHF" }),
     );
+  });
+
+  it("asks who pays and how it is split before the optional fields, once there are several people", () => {
+    const above = (body: string) => body.slice(0, body.indexOf(m.form_more()));
+    expect(above(html("CHF", [anna, ben]))).toContain('id="rec-split-mode"');
+    expect(above(html("CHF", [anna, ben]))).toContain('id="rec-payer"');
+    expect(above(html("CHF"))).not.toContain('id="rec-split-mode"');
+    expect(html("CHF")).toContain('id="rec-split-mode"');
   });
 });

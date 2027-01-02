@@ -93,8 +93,8 @@ describe("web app manifest", () => {
   describe("shortcuts", () => {
     it("jump to the places used from the home screen, named in the given language", () => {
       expect(manifest.shortcuts.map((s) => [s.name, s.url])).toEqual([
-        ["Add expense", "/costs/quick"],
-        ["Submit receipt", "/costs/quick?mode=receipt"],
+        ["Add expense", "/costs/new"],
+        ["Submit receipt", "/costs/receipts/new"],
         ["New task", "/tasks/new"],
         ["Record defect", "/defects/new"],
         ["Emergency", "/emergency"],
@@ -120,8 +120,8 @@ describe("web app manifest", () => {
 
     it("put the two ways to book an expense first, where a phone's launcher shows them", () => {
       expect(manifest.shortcuts.slice(0, 2).map((s) => s.url)).toEqual([
-        "/costs/quick",
-        "/costs/quick?mode=receipt",
+        "/costs/new",
+        "/costs/receipts/new",
       ]);
     });
 

@@ -43,7 +43,7 @@ const PARENT_PAGES: Record<string, string> = {
  * - `/garage/12` -> `/garage`, `/assets/new?kind=vehicle` -> `/garage` (a vehicle is not in the inventory)
  * - `/rooms/12/qr` -> `/rooms/12`, `/costs/inbox` -> `/costs`
  * - `/rooms/plan` -> `/rooms`, `/rooms/plan?plan=3&room=5` -> the whole plan `/rooms/plan?plan=3`
- * - `/costs/quick?mode=receipt&kind=fuel&asset=12` -> the fuel log of that car, which the form was opened from
+ * - `/costs/receipts/new?kind=fuel&asset=12` -> the fuel log of that car, which the form was opened from
  */
 export function backTarget(pathname: string, search = ""): string | null {
   if (isNewVehicle(pathname, search)) return "/garage";
@@ -76,14 +76,11 @@ export function isNewVehicle(pathname: string, search: string): boolean {
   );
 }
 
-/** The car whose fuel receipt is being uploaded: `/costs/quick?mode=receipt&kind=fuel&asset=<id>`. */
+/** The car whose fuel receipt is being uploaded: `/costs/receipts/new?kind=fuel&asset=<id>`. */
 function fuelReceiptOf(pathname: string, search: string): string | null {
-  if (!/^\/costs\/quick\/?$/.test(pathname)) return null;
+  if (!/^\/costs\/receipts\/new\/?$/.test(pathname)) return null;
   const params = new URLSearchParams(search);
-  if (params.get("mode") !== "receipt" || params.get("kind") !== "fuel") {
-    return null;
-  }
-  return params.get("asset") || null;
+  return params.get("kind") === "fuel" ? params.get("asset") || null : null;
 }
 
 /** The whole floor plan, from one room of it: `/rooms/plan?room=<id>` or `?asset=<id>`. */

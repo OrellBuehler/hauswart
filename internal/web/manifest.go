@@ -50,7 +50,7 @@ func sendManifest(w http.ResponseWriter, r *http.Request) {
 	// Long-press menu of the home screen icon. The two ways to put an expense in come first: Android shows about four.
 	var shortcuts []manifestShortcut
 	for _, s := range [][2]string{
-		{"pwa_shortcut_expense", "/costs/quick"}, {"pwa_shortcut_receipt", "/costs/quick?mode=receipt"}, {"task_new", "/tasks/new"},
+		{"pwa_shortcut_expense", "/costs/new"}, {"pwa_shortcut_receipt", "/costs/receipts/new"}, {"task_new", "/tasks/new"},
 		{"defect_new", "/defects/new"}, {"nav_emergency", "/emergency"}, {"search_page_title", "/search"},
 	} {
 		text := i18n.T(locale, s[0])

@@ -630,7 +630,7 @@ book form). Strings: `messages/{de,en}/costpeople.json` (31 `m_` keys) plus web 
   "Anna bestätigt den Eingang" instead of the button) and `canEdit` on a recorded one (`SettlementRowView.canEdit`: no menu, no swipe), both read as
   allowed when an older server leaves them out. A new payment starts with the person as the receiver (`SettlementEditStore`), and the server's 403
   `settlement_receiver_only` is worded by `uiErrorOf` (`UiError.detailCode`).
-- **The costs tab** follows the web's page (`costs-ui.md`): one add button (`cost_new`: the quick entry, for a group book on screen the full form,
+- **The costs tab** follows the web's page (`costs-ui.md`), except that the web has one form for a cost entry and no quick entry: one add button (`cost_new`: the quick entry, for a group book on screen the full form,
   `CostsListState.groupBook`), the filters behind one toolbar button (`filterChips` / `clearFilter` while they are closed), picking entries to move in
   `CostsMoreMenu`, the year with its total between the arrows and one line to the balances (`balanceLine`).
 - **Quick entry to full form.** "Ausführliches Formular" hands the draft, its photo, the idempotency key and the bank transaction over
@@ -652,7 +652,7 @@ book form). Strings: `messages/{de,en}/costpeople.json` (31 `m_` keys) plus web 
   conversion only when the rate or amount differs from the stored one (`conversionPatch`), `null` to clear it. Group books accept no
   ownership split (`bookSplitOptions(group)`), recurring costs, receipts, the finance inbox, the fuel log and the quick entry never offer
   a group book (`openOrdinaryBooks`, `defaultOrdinaryBook`).
-- **Not in the apps (as on the web):** quick entry in another currency, conversions in the receipt queue, editing the rate of a whole
+- **Not in the apps:** quick entry in another currency, conversions in the receipt queue, editing the rate of a whole
   book, a rates source other than what the household entered before (`GET /costs/exchange-rates`).
 
 ### To verify on a device (costs with people)

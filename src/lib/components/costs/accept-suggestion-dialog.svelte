@@ -154,7 +154,6 @@
     notes,
   });
   const moreContext = $derived<PaymentMoreContext>({
-    household: cost?.currency ?? "",
     defaultPayer,
     people,
     bookMode: book?.defaultSplitMode ?? "ownership",
@@ -384,7 +383,6 @@
     {#if selectableBooks.length > 1}
       <BookPicker
         id="accept-book"
-        compact
         books={selectableBooks}
         bind:value={bookId}
         onchange={pickBook}

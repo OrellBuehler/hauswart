@@ -19,6 +19,8 @@ import { m } from "#lib/paraglide/messages.js";
 export type CostPerson = Pick<DirectoryUser, "id" | "displayName"> & {
   /** A person outside the household (a group book); everybody else is a member. */
   outside?: boolean;
+  /** What a member owns of the home, for a split by ownership. */
+  ownershipBps?: number;
   /** Closed to new entries; still on the entries and payments they are part of. */
   archived?: boolean;
 };
@@ -49,13 +51,17 @@ function personOfParticipant(participant: CostBookParticipant): CostPerson {
   };
 }
 
+type Member = Pick<DirectoryUser, "id" | "displayName"> &
+  Partial<Pick<DirectoryUser, "ownershipBps">>;
+
 /** The household's members as people. */
-export function membersAsPeople(
-  directory: readonly Pick<DirectoryUser, "id" | "displayName">[],
-): CostPerson[] {
+export function membersAsPeople(directory: readonly Member[]): CostPerson[] {
   return directory.map((user) => ({
     id: user.id,
     displayName: user.displayName,
+    ...(user.ownershipBps === undefined
+      ? {}
+      : { ownershipBps: user.ownershipBps }),
   }));
 }
 
@@ -66,7 +72,7 @@ export function membersAsPeople(
  */
 export function peopleOf(
   book: Pick<CostBook, "group" | "participants"> | null | undefined,
-  directory: readonly Pick<DirectoryUser, "id" | "displayName">[],
+  directory: readonly Member[],
 ): CostPerson[] {
   const participants = book?.participants;
   return book?.group === true && participants && participants.length > 0

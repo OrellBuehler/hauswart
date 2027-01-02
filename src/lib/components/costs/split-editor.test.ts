@@ -25,12 +25,39 @@ const html = (props: Record<string, unknown>) =>
   }).body;
 
 describe("SplitEditor", () => {
-  it("offers percent or amount only where amounts can be saved", () => {
-    expect(html({})).not.toContain(m.cost_shares_by());
-    const body = html({ allowAmounts: true });
-    expect(body).toContain(m.cost_shares_by());
-    expect(body).toContain(m.cost_shares_by_percent());
-    expect(body).toContain(m.cost_shares_by_amount());
+  it("names the way an entry is divided in one picker", () => {
+    expect(html({})).toContain(m.cost_split_percent());
+    expect(html({ allowAmounts: true, splitBy: "amount" })).toContain(
+      m.cost_split_amount(),
+    );
+    expect(html({ mode: "equal" })).toContain(m.cost_split_equal());
+    expect(html({ mode: "none" })).toContain(m.cost_split_none());
+  });
+
+  it("shows what each person bears of a split by ownership", () => {
+    const owners = [
+      { id: "u1", displayName: "Person Eins", ownershipBps: 7_000 },
+      { id: "u2", displayName: "Person Zwei", ownershipBps: 3_000 },
+    ];
+    const today = html({
+      mode: "ownership",
+      people: owners,
+      amountMinor: 10_000,
+    });
+    expect(today).toContain(m.cost_percent({ value: "70" }));
+    expect(today).toContain(formatMoney(3_000, "CHF"));
+    // an entry keeps the shares it was booked with
+    const booked = html({
+      mode: "ownership",
+      people: owners,
+      amountMinor: 10_000,
+      frozen: [
+        { userId: "u1", shareBps: 6_000 },
+        { userId: "u2", shareBps: 4_000 },
+      ],
+    });
+    expect(booked).toContain(m.cost_percent({ value: "60" }));
+    expect(booked).toContain(formatMoney(4_000, "CHF"));
   });
 
   it("never shows amounts where they cannot be saved, whatever it is handed", () => {
@@ -96,11 +123,6 @@ describe("SplitEditor", () => {
 });
 
 describe("SplitEditor in parts", () => {
-  it("offers parts as a third way next to percent and amount", () => {
-    const body = html({ allowAmounts: true });
-    expect(body).toContain(m.cost_shares_by_parts());
-  });
-
   it("shows each person's part to the cent for a 2:1 split, and sums that agree", () => {
     const body = html({
       allowAmounts: true,
@@ -120,7 +142,7 @@ describe("SplitEditor in parts", () => {
 
   it("does not offer parts where amounts cannot be saved", () => {
     const body = html({ splitBy: "parts", parts: { u1: "2", u2: "1" } });
-    expect(body).not.toContain(m.cost_shares_by());
+    expect(body).toContain(m.cost_split_percent());
     expect(body).not.toContain(
       m.cost_share_parts_person({ name: "Person Eins" }),
     );
@@ -146,12 +168,6 @@ describe("SplitEditor in a group book", () => {
     expect(body).toContain("Carla");
     expect(body).toContain(m.cost_person_outside());
     expect(body).toContain(m.cost_person_archived());
-  });
-
-  it("has no split by ownership shares", () => {
-    const body = html({ people: group, allowOwnership: false });
-    expect(body).not.toContain(m.cost_split_ownership());
-    expect(html({ people })).toContain(m.cost_split_ownership());
   });
 });
 

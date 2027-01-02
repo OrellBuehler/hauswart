@@ -14,8 +14,8 @@ paths:
 # Receipt queue
 
 A work queue for an assistant: a person puts a photo or PDF of a receipt in the app, an MCP client reads it, books the cost
-entries with the tools that exist and closes the task. The web app has the page `/costs/receipts` and the receipt mode of the quick entry (see
-"Quick entry, receipts and the review flag in the web app").
+entries with the tools that exist and closes the task. The web app has the page `/costs/receipts` and the form `/costs/receipts/new` (see
+"Receipts and the review flag in the web app").
 
 - **The table** (`ai_tasks`, migration `0028`, together with the review flag of cost entries; `internal/core/aitasks.go`): `kind`, `status`
   (`pending|done|dismissed`), `note` (the uploader's words, at most 1000 characters), `createdByUserId` (the uploader), the hints `bookId`
@@ -121,7 +121,7 @@ entries with the tools that exist and closes the task. The web app has the page 
   odometer and fill type as the uploader gave them (never read off the photo), the receipt's date (`fuel.date` if none is legible), its
   quantity and amount and `receiptTaskId`; a `create_cost` of its own for shop items on the receipt; disagreements go in the note; a
   refused odometer is dismissed, not changed. It is in the answer, not the description, to spare the context budget.
-- **The upload forms**: the web app's is in `costs-ui.md`, "Quick entry, receipts and the review flag"; the Android and iOS apps offer both
+- **The upload forms**: the web app's is in `costs-ui.md`, "Receipts and the review flag in the web app"; the Android and iOS apps offer both
   kinds too, also without a connection (`mobile/CLAUDE.md`, "Receipt queue" under "What exists").
 - **Not built**: reopening a dismissed task, retention of dismissed tasks, the kinds `service_invoice` and `insurance_policy`, and a way to
   complete a task by hand in the web app.

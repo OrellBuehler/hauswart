@@ -13,10 +13,11 @@ function known(id: string | null, items: { id: string }[]): string | undefined {
 
 export const load: PageLoad = async ({ fetch, url }) => {
   const client = createApiClient(fetch);
+  const redirectTo = url.pathname + url.search;
   const [context, financeConnected, rates] = await Promise.all([
-    loadCostContext(client, url.pathname),
-    tryLoadFinanceConnected(client, url.pathname),
-    tryLoadExchangeRates(client, url.pathname),
+    loadCostContext(client, redirectTo),
+    tryLoadFinanceConnected(client, redirectTo),
+    tryLoadExchangeRates(client, redirectTo),
   ]);
   return {
     ...context,

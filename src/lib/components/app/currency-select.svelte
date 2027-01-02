@@ -11,12 +11,16 @@
   let {
     value = $bindable(""),
     household = "",
+    compact = false,
     ...rest
   }: {
     id?: string;
     value?: string;
     /** The household's currency, offered first. */
     household?: string;
+    /** The closed field shows the code alone; give it a `label` then. */
+    compact?: boolean;
+    label?: string;
     disabled?: boolean;
     invalid?: boolean;
     describedby?: string | undefined;
@@ -42,6 +46,7 @@
     currencyChoices(household, ...kept, value).map((code) => ({
       value: code,
       label: currencyLabel(code, getLocale()),
+      ...(compact ? { short: code } : {}),
     })),
   );
 </script>

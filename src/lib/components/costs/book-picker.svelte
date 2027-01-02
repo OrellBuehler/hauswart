@@ -1,10 +1,9 @@
 <script lang="ts">
   import type { CostBook } from "#lib/api/schemas/cost-books.ts";
+  import Field from "#lib/components/tasks/field.svelte";
   import OptionSelect from "#lib/components/tasks/option-select.svelte";
-  import Segmented from "#lib/components/tasks/segmented.svelte";
-  import { Label } from "#lib/components/ui/label/index.js";
+  import { bookIconFor } from "#lib/costs/books.ts";
   import { m } from "#lib/paraglide/messages.js";
-  import { cn } from "#lib/utils.ts";
 
   let {
     id,
@@ -14,7 +13,6 @@
     hint,
     error,
     disabled = false,
-    compact = false,
     class: className,
     onchange,
   }: {
@@ -26,9 +24,7 @@
     hint?: string | undefined;
     error?: string | undefined;
     disabled?: boolean;
-    /** Always a select, where there is no room for a row of buttons (a dialog on a phone). */
-    compact?: boolean;
-    class?: string;
+    class?: string | undefined;
     onchange?: (bookId: string) => void;
   } = $props();
 
@@ -40,45 +36,21 @@
         : book.group
           ? m.cost_book_group_option({ name: book.name })
           : book.name,
+      icon: bookIconFor(book.icon),
     })),
-  );
-  const describedby = $derived(
-    [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
-      .filter(Boolean)
-      .join(" ") || undefined,
   );
 </script>
 
-<div class={cn("flex min-w-0 flex-col gap-2", className)}>
-  {#if options.length <= 4 && !compact}
-    <span class="text-sm leading-none font-medium">{label}</span>
-    <Segmented
-      {options}
-      bind:value
-      {label}
-      {disabled}
-      onchange={(next) => onchange?.(next)}
-    />
-  {:else}
-    <Label for={id}>{label}</Label>
+<Field {id} {label} {hint} {error} class={className}>
+  {#snippet children({ describedby, invalid })}
     <OptionSelect
       {id}
       bind:value
       {options}
       {disabled}
-      invalid={Boolean(error)}
+      {invalid}
       {describedby}
       onchange={(next) => onchange?.(next)}
     />
-  {/if}
-  {#if hint}
-    <p id={`${id}-hint`} class="text-muted-foreground text-xs text-pretty">
-      {hint}
-    </p>
-  {/if}
-  {#if error}
-    <p id={`${id}-error`} class="text-destructive text-xs text-pretty">
-      {error}
-    </p>
-  {/if}
-</div>
+  {/snippet}
+</Field>

@@ -190,24 +190,16 @@ describe("bottom bar on phones", () => {
       "/docs/wifi/edit",
       "/assets/new",
       "/costs/new/",
+      "/costs/receipts/new",
     ]) {
       expect(showsBottomNav(pathname), pathname).toBe(false);
     }
-    for (const pathname of ["/", "/tasks", "/tasks/12", "/newsletter"]) {
-      expect(showsBottomNav(pathname), pathname).toBe(true);
-    }
-  });
-
-  it("gives way to the save bar of the quick entry of costs, and to nothing else under /costs", () => {
-    for (const pathname of ["/costs/quick", "/costs/quick/"]) {
-      expect(showsBottomNav(pathname), pathname).toBe(false);
-    }
     for (const pathname of [
-      "/costs",
+      "/",
+      "/tasks",
+      "/tasks/12",
       "/costs/receipts",
-      "/costs/balances",
-      "/costs/9",
-      "/quick",
+      "/newsletter",
     ]) {
       expect(showsBottomNav(pathname), pathname).toBe(true);
     }

@@ -24,6 +24,41 @@ export function equalShares(
   );
 }
 
+/** The shares the server freezes for an equal split: the people in id order (`compareIds`), the first ones take the remainder. */
+export function equalShareItems(userIds: readonly string[]): CostShareItem[] {
+  return weighedShares(userIds.map((userId) => ({ userId, weight: 1 })));
+}
+
+/**
+ * The shares the server freezes for a split by ownership booked today: everybody by their ownership share, nobody with 0%
+ * bears anything, and everybody the same when nobody has one.
+ */
+export function ownershipShareItems(
+  people: readonly { id: string; ownershipBps?: number | undefined }[],
+): CostShareItem[] {
+  const weights = people.map((person) => ({
+    userId: person.id,
+    weight: Math.max(0, person.ownershipBps ?? 0),
+  }));
+  return weights.some((w) => w.weight > 0)
+    ? weighedShares(weights)
+    : equalShareItems(people.map((person) => person.id));
+}
+
+function weighedShares(
+  weights: readonly { userId: string; weight: number }[],
+): CostShareItem[] {
+  if (weights.length === 0) return [];
+  const sorted = [...weights].sort((a, b) => compareIds(a.userId, b.userId));
+  const bps = allocate(
+    minor(SHARE_BPS_TOTAL),
+    sorted.map((w) => w.weight),
+  );
+  return sorted
+    .map((w, i) => ({ userId: w.userId, shareBps: bps[i] as number }))
+    .filter((share) => share.shareBps > 0);
+}
+
 export function sharesToInputs(
   shares: readonly CostShareItem[],
   userIds: readonly string[],

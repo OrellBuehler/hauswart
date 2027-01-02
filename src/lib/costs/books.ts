@@ -123,8 +123,26 @@ export function defaultBook(books: readonly CostBook[]): CostBook | undefined {
 }
 
 /**
+ * The book a new entry starts in: the one the address names, else the one the last entry went to, else the one the costs
+ * page showed last, else the default book. Only books that take entries count.
+ */
+export function chooseEntryBook(input: {
+  requested?: string | null | undefined;
+  lastUsed?: string | null | undefined;
+  remembered?: string | null | undefined;
+  books: readonly CostBook[];
+}): CostBook | undefined {
+  const open = openBooks(input.books);
+  for (const id of [input.requested, input.lastUsed, input.remembered]) {
+    const book = open.find((b) => b.id === id);
+    if (book) return book;
+  }
+  return defaultBook(input.books);
+}
+
+/**
  * The books that take entries and have no people of their own: where a booking that names household members only (a
- * recurring cost, a fuel fill, the quick entry, a finance suggestion, a spreadsheet import) can go. A group book has its
+ * recurring cost, a fuel fill, a receipt's hint, a finance suggestion, a spreadsheet import) can go. A group book has its
  * own people, so those places leave it out instead of sending something the server refuses.
  */
 export function memberBooks<T extends Pick<CostBook, "archivedAt" | "group">>(
